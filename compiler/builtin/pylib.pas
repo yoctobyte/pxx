@@ -1592,7 +1592,9 @@ function pyis_coll(const v: Variant; const nm: AnsiString): Boolean;
 procedure pysub_take(q: TPyDeque; src: TPyDeque); overload;
 procedure pysub_take(b: TPyBytes; src: TPyBytes); overload;
 { `t += u` on a tuple or frozenset binds a new one }
+function pyset_augrhs(l: TPyList; const v: Variant; op: Int64): TPyList;
 function pylist_augrhs(l: TPyList; const v: Variant): TPyList;
+procedure pylist_augext(l: TPyList; r: TPyList);
 function pylist_isfixed(l: TPyList): Boolean;
 function pylist_unshared(l: TPyList): TPyList;
 { the one argument in a collected `*args`, an empty tuple without it }
@@ -3001,6 +3003,13 @@ function pyvar_to_index(const v: Variant): Int64;
   the second asks __index__ too. }
 function pyvar_as_int(const v: Variant): Int64;
 function pyvar_as_index(const v: Variant): Int64;
+function pydck_str(const v: Variant; rep: Integer): AnsiString;
+function pydck_len(const v: Variant): Int64;
+function pydck_leni(n: Int64): Int64;
+function pydck_bool(const v: Variant): Boolean;
+function pydck_int(const v: Variant): Variant;
+function pydck_index(const v: Variant): Variant;
+function pydck_float(const v: Variant): Double;
 { Polymorphic operations over a VARIANT operand -- which a for-in loop
   variable always is. Python dispatches these on the RUNTIME type, so they
   cannot be resolved when lowering: `len(v)` picked an overload by static
@@ -3250,6 +3259,7 @@ function pybytes_concat(a, b: TPyBytes): TPyBytes;
 function pybytes_isfixed(b: TPyBytes): Boolean;       { bytes, which += does not change }
 function pybytes_unshared(b: TPyBytes): TPyBytes;     { a copy }
 procedure pybytes_augext(b: TPyBytes; const v: Variant);  { b += v }
+procedure pybytes_augrep(b: TPyBytes; const v: Variant);  { b *= n }
 function pybytes_eq(a, b: TPyBytes): Boolean;
 { Lexicographic ORDER for bytes, -1/0/1, the same contract pylist_cmp has:
   element by element, then the shorter sequence first. Ordering operators on two
@@ -3871,6 +3881,7 @@ function pydict_sub(a: TPyDict; b: TPyDict): TPyDict;
 { the augmented forms, IN PLACE: an alias of `a` sees the change. op as in
   PyCounterOp; `|=` on two plain dicts is update. }
 procedure pydict_iop(a: TPyDict; b: TPyDict; op: Int64);
+procedure pydict_iop_v(a: TPyDict; const b: Variant; op: Int64);
 { `sub in s` on a STRING is SUBSTRING containment in Python, not element
   membership. Without a case of its own it reached pycontains, which read the
   string handle as a TPyList and scanned its header words as variant slots —
@@ -14406,7 +14417,7 @@ begin
     OUTSIDE 0..255 is a ValueError in CPython, not simply absent. Answering
     False there would be a plausible wrong answer for what is really a type
     error, so it raises. }
-  want := pyvar_to_int(v);
+  if pyvartag(v) = 8193 then want := -1 else want := pyvar_to_int(v);
   if (want < 0) or (want > 255) then
     raise ValueError.Create('byte must be in range(0, 256)');
   for k := 0 to b.FLen - 1 do
@@ -14615,6 +14626,27 @@ begin
   PXXObjRelease(Pointer(r));
 end;
 
+{ ..with anything on the right: `d |= [("a", 1)]` is an update }
+procedure pydict_iop_v(a: TPyDict; const b: Variant; op: Int64);
+var ln: AnsiString;
+begin
+  if pyvartag(b) = 7 then
+    if TObject(pyvarobj(b)) is TPyDict then
+    begin
+      pydict_iop(a, TPyDict(pyvarobj(b)), op);
+      Exit;
+    end;
+  if (a <> nil) and (op = 0) and not a.FCounterMode then
+  begin
+    a.update(b);
+    Exit;
+  end;
+  if a = nil then ln := 'NoneType' else if a.FCounterMode then ln := 'Counter' else ln := 'dict';
+  if op = 0 then ln := '|=: ''' + ln else if op = 1 then ln := '&=: ''' + ln
+  else if op = 2 then ln := '+=: ''' + ln else ln := '-=: ''' + ln;
+  raise TypeError.Create('unsupported operand type(s) for ' + ln + ''' and ''' + pytype_name_v(b) + '''');
+end;
+
 procedure PyDictSameKind(d, like: TPyDict);
 begin
   d.FHasFactory := like.FHasFactory;
@@ -14661,10 +14693,12 @@ end;
 function PyArithKind(p: PPyVarRec): Integer; forward;
 
 function pystr_contains_v(const s: AnsiString; const v: Variant): Boolean;
+var w: Variant;
 begin
-  if not (pyvartag(v) in [5, 6]) and (PyArithKind(PPyVarRec(@v)) <> 0) then
+  if pyvartag(v) = 7 then w := pyvar_plain(v) else w := v;
+  if not (pyvartag(w) in [5, 6]) then
     raise TypeError.Create('''in <string>'' requires string as left operand, not ' + pytype_name_v(v));
-  Result := pystr_contains(s, pystr_of(v));
+  Result := pystr_contains(s, pystr_of(w));
 end;
 
 function pyvar_contains(const c: Variant; const v: Variant): Boolean;
@@ -18106,7 +18140,7 @@ var i: Integer; k: Variant;
 begin
   Result := pynone;
   if not FCounterMode then
-    raise TypeError.Create('dict.update expects a mapping or an iterable of pairs');
+    if s <> '' then raise ValueError.Create('dictionary update sequence element #0 has length 1; 2 is required') else Exit;
   for i := 1 to Length(s) do
   begin
     { pystr_ofchar, NOT a bare s[i]. See the interface note: a raw Char is
@@ -19715,6 +19749,7 @@ end;
   kind: 0 str  1 int  2 float  3 bool  4 unknown
   bug-nilpy-statically-clashing-operands-refuse-without-naming-the-types }
 procedure PyOperandClashError(op: Int64; lk: Int64; rk: Int64); forward;
+procedure PyOperandClashV(const a, b: Variant; op: Int64); forward;
 
 { The operand type as Python spells it, from the compiler's small code. }
 function PyClashKindName(k: Int64): AnsiString;
@@ -19745,12 +19780,10 @@ end;
   two messages of its own for `+` and `*` that mention neither in that form.
   All four are reproduced, because a program that greps a message is the only
   reason the wording matters at all. }
-procedure PyOperandClashError(op: Int64; lk: Int64; rk: Int64);
-var ln, rn, q: AnsiString;
+procedure PyClashRaise(op: Int64; const ln, rn: AnsiString; lk, rk: Int64);
+var q: AnsiString;
 begin
   q := Chr(39);
-  ln := PyClashKindName(lk);
-  rn := PyClashKindName(rk);
   if op >= 7 then
     raise TypeError.Create(q + PyClashOpName(op) + q +
       ' not supported between instances of ' + q + ln + q + ' and ' + q + rn + q);
@@ -19767,6 +19800,17 @@ begin
   end;
   raise TypeError.Create('unsupported operand type(s) for ' + PyClashOpName(op) +
     ': ' + q + ln + q + ' and ' + q + rn + q);
+end;
+
+procedure PyOperandClashError(op: Int64; lk: Int64; rk: Int64);
+begin
+  PyClashRaise(op, PyClashKindName(lk), PyClashKindName(rk), lk, rk);
+end;
+
+{ ..with the operands, which have run by then: `str(f()) - g()` }
+procedure PyOperandClashV(const a, b: Variant; op: Int64);
+begin
+  PyClashRaise(op, pytype_name_v(a), pytype_name_v(b), Ord(not pyvar_is_strtag(a)), Ord(not pyvar_is_strtag(b)));
 end;
 
 procedure PyUnsupportedOperandError;
@@ -19902,7 +19946,7 @@ function PyObjToIndex(const v: Variant): Int64;
 var r: Variant;
 begin
   if PyUserObjNoArgDunder(TObject(Pointer(PPyVarRec(@v)^.Payload)), '__index__', r) then
-    PyObjToIndex := pyvar_to_int(r)
+    PyObjToIndex := pyvar_to_int(pydck_index(r))
   else
     PyObjToIndex := pyvar_to_int(v);
 end;
@@ -19928,13 +19972,99 @@ begin
   end;
 end;
 
+{ What a special method handed back, `return` forgotten or of another type:
+  CPython's TypeError. }
+function pydck_str(const v: Variant; rep: Integer): AnsiString;
+var t: Integer; nm: AnsiString; plain: Variant;
+begin
+  t := pyvartag(v);
+  if (t = 5) or (t = 6) then begin Result := pystr_of(v); Exit; end;
+  if t = 7 then
+  begin
+    plain := pyvar_plain(v);
+    t := pyvartag(plain);
+    if (t = 5) or (t = 6) then begin Result := pystr_of(plain); Exit; end;
+  end;
+  if rep <> 0 then nm := '__repr__' else nm := '__str__';
+  raise TypeError.Create(nm + ' returned non-string (type ' + pytype_name_v(v) + ')');
+end;
+
+function pydck_len(const v: Variant): Int64;
+begin
+  if pyvartag(v) >= 8192 then raise OverflowError.Create('cannot fit ''int'' into an index-sized integer');
+  Result := pyvar_as_index(v);
+  if Result < 0 then raise ValueError.Create('__len__() should return >= 0');
+end;
+
+function pydck_leni(n: Int64): Int64;
+begin
+  if n < 0 then raise ValueError.Create('__len__() should return >= 0');
+  Result := n;
+end;
+
+function pydck_bool(const v: Variant): Boolean;
+begin
+  if pyvartag(v) <> 4 then
+    raise TypeError.Create('__bool__ should return bool, returned ' + pytype_name_v(v));
+  Result := PPyVarRec(@v)^.Payload and 1 <> 0;
+end;
+
+function PyDckInt(const v: Variant; const nm: AnsiString): Variant;
+var t: Integer; plain: Variant;
+begin
+  t := pyvartag(v);
+  if (t = 1) or (t = 2) or (t >= 8192) then begin Result := v; Exit; end;
+  if t = 4 then begin Result := pyvar_of_int(PPyVarRec(@v)^.Payload and 1); Exit; end;
+  if t = 7 then
+  begin
+    plain := pyvar_plain(v);
+    t := pyvartag(plain);
+    if (t = 1) or (t = 2) or (t >= 8192) then begin Result := plain; Exit; end;
+  end;
+  if nm = '__hash__' then raise TypeError.Create('__hash__ method should return an integer');
+  raise TypeError.Create(nm + ' returned non-int (type ' + pytype_name_v(v) + ')');
+end;
+
+function PyDckBytes(const v: Variant): TPyBytes;
+begin
+  if pyvartag(v) = 7 then
+    if TObject(pyvarobj(v)) is TPyBytes then
+    begin
+      Result := TPyBytes(pyvarobj(v));
+      Exit;
+    end;
+  raise TypeError.Create('__bytes__ returned non-bytes (type ' + pytype_name_v(v) + ')');
+end;
+
+function pydck_int(const v: Variant): Variant;
+begin
+  Result := PyDckInt(v, '__int__');
+end;
+
+function pydck_index(const v: Variant): Variant;
+begin
+  Result := PyDckInt(v, '__index__');
+end;
+
+function pydck_float(const v: Variant): Double;
+var plain: Variant;
+begin
+  if pyvartag(v) = 3 then begin Result := pyvar_to_float(v); Exit; end;
+  if pyvartag(v) = 7 then
+  begin
+    plain := pyvar_plain(v);
+    if pyvartag(plain) = 3 then begin Result := pyvar_to_float(plain); Exit; end;
+  end;
+  raise TypeError.Create('__float__ returned non-float (type ' + pytype_name_v(v) + ')');
+end;
+
 function pyvar_as_index(const v: Variant): Int64;
 var r: Variant;
 begin
   if PPyVarRec(@v)^.VType = 7 then
     if PyUserObjNoArgDunder(TObject(Pointer(PPyVarRec(@v)^.Payload)), '__index__', r) then
     begin
-      pyvar_as_index := pyvar_as_int(r);
+      pyvar_as_index := pyvar_as_int(pydck_index(r));
       Exit;
     end;
   pyvar_as_index := pyvar_as_int(v);
@@ -20119,12 +20249,12 @@ begin
       PyFindTruthDunders(o, mb, ml);
       if (mb <> nil) and PyUserObjNoArgMeth(o, mb, dv) then
       begin
-        Result := pyvar_to_bool(dv);
+        Result := pydck_bool(dv);
         Exit;
       end;
       if (ml <> nil) and PyUserObjNoArgMeth(o, ml, dv) then
       begin
-        Result := pyvar_to_int(dv) <> 0;
+        Result := pydck_len(dv) <> 0;
         Exit;
       end;
     end;
@@ -20140,9 +20270,9 @@ begin
     begin
       PyFindTruthDunders(o, mb, ml);
       if (mb <> nil) and PyUserObjNoArgMeth(o, mb, dv) then
-        Result := pyvar_to_bool(dv)
+        Result := pydck_bool(dv)
       else if (ml <> nil) and PyUserObjNoArgMeth(o, ml, dv) then
-        Result := pyvar_to_int(dv) <> 0
+        Result := pydck_len(dv) <> 0
       else Result := p^.Payload <> 0;
     end;
   end
@@ -20245,7 +20375,7 @@ begin
     if PyVarSubObj(p) <> nil then
       if PyUserObjNoArgDunder(o, '__len__', lv) then
       begin
-        Result := pyvar_to_int(lv);
+        Result := pydck_len(lv);
         Exit;
       end;
     if o is TPyList then Result := TPyList(o).count
@@ -20264,7 +20394,7 @@ begin
       the same class answered. The for-loop's index walk (PYITER_K_SEQOBJ)
       already asks the same dunder the same way. }
     else if PyUserObjNoArgDunder(o, '__len__', lv) then
-      Result := pyvar_to_int(lv)
+      Result := pydck_len(lv)
     else
     begin
       raise TypeError.Create('object of type ''' + pytype_name_v(v) + ''' has no len()');
@@ -20344,6 +20474,12 @@ begin
     if (o is TPyList) and (TPyList(o).FKind = PYSEQ_LIST) then
     begin
       pylist_repeat_inplace(TPyList(o), pyvar_to_int(b));
+      Result := a;
+      Exit;
+    end;
+    if (o is TPyBytes) and TPyBytes(o).FIsByteArray then
+    begin
+      pybytes_augrep(TPyBytes(o), b);
       Result := a;
       Exit;
     end;
@@ -21225,9 +21361,11 @@ begin
   else if p^.VType = 3 then
     Result := PyFloatToIntV(PPyDouble(@p^.Payload)^)
   else if (p^.VType = 7) and
-          (PyUserObjNoArgDunder(TObject(Pointer(p^.Payload)), '__int__', r) or
-           PyUserObjNoArgDunder(TObject(Pointer(p^.Payload)), '__index__', r)) then
-    Result := r
+          PyUserObjNoArgDunder(TObject(Pointer(p^.Payload)), '__int__', r) then
+    Result := pydck_int(r)
+  else if (p^.VType = 7) and
+          PyUserObjNoArgDunder(TObject(Pointer(p^.Payload)), '__index__', r) then
+    Result := pydck_index(r)
   else if p^.VType = 6 then
   begin
     { VT_STRING: `int(v)` where the variant holds TEXT parses it — pyvar_to_int
@@ -21600,6 +21738,9 @@ begin
   if pa^.VType = 7 then
   begin
     oa := TObject(pyvarobj(a));
+    { an object with a method for it is asked before the list is extended }
+    if (pyvartag(b) = 7) and PyUserObjHasDunder(TObject(pyvarobj(b)), '__radd__') then
+      if PyVarUserArith(a, b, '__add__', '__radd__', Result) then Exit;
     { a LIST only: a tuple is immutable, `t += (3,)` binds a new one }
     if (oa is TPyList) and (TPyList(oa).FKind = PYSEQ_LIST) then
     begin
@@ -21826,6 +21967,12 @@ begin
   { ...and `>>`: arithmetic (floor) shift in the promo runtime, op 10. }
   if PyVarUserArith(a, b, '__rshift__', '__rrshift__', Result) then Exit;
   if not (PyIsNumTag(@a) and PyIsNumTag(@b)) or PyVarIsFloat(@a) or PyVarIsFloat(@b) then PyNoneArith(@a, @b, 10);
+  if pyvartag(b) = 8193 then
+  begin
+    if Copy(pystr_of(b), 1, 1) = '-' then raise ValueError.Create('negative shift count');
+    if Copy(pystr_of(a), 1, 1) = '-' then Result := pyvar_of_int(-1) else Result := pyvar_of_int(0);
+    Exit;
+  end;
   PXXPromoVarArithTry(@Result, @a, @b, 10);
 end;
 
@@ -22057,11 +22204,22 @@ function PyVarSetAugInPlace(const a, b: Variant; op: Integer; var res: Variant):
 var oa, ob: TObject;
 begin
   Result := False;
-  if (pyvartag(a) <> 7) or (pyvartag(b) <> 7) then Exit;
-  oa := TObject(pyvarobj(a)); ob := TObject(pyvarobj(b));
-  if (oa = nil) or (ob = nil) then Exit;
+  if pyvartag(a) <> 7 then Exit;
+  oa := TObject(pyvarobj(a));
+  if oa = nil then Exit;
+  ob := nil;
+  if pyvartag(b) = 7 then ob := TObject(pyvarobj(b));
+  if (op = 0) and (oa is TPyDict) then
+    if not TPyDict(oa).FCounterMode and ((ob = nil) or not (ob is TPyDict)) then
+    begin
+      TPyDict(oa).update(b);
+      res := a;
+      Result := True;
+      Exit;
+    end;
+  if ob = nil then Exit;
   if (op < 4) and (oa is TPyList) and (TPyList(oa).FKind = PYSEQ_SET) and
-     (ob is TPyList) then
+     (ob is TPyList) and (TPyList(ob).FKind in [PYSEQ_SET, PYSEQ_FROZENSET, PYSEQ_KEYS, PYSEQ_ITEMS]) then
   begin
     if op = 3 then TPyList(oa).setdiff(TPyList(ob))
     else if op = 0 then TPyList(oa).setupdate(TPyList(ob))
@@ -25984,9 +26142,11 @@ begin
   t := pyvartag(v);
   if (t = 5) or (t = 6) then Result := pyfloat_parse(pystr_of(v))
   else if (t = 7) and
-          (PyUserObjNoArgDunder(TObject(Pointer(PPyVarRec(@v)^.Payload)), '__float__', r) or
-           PyUserObjNoArgDunder(TObject(Pointer(PPyVarRec(@v)^.Payload)), '__index__', r)) then
-    Result := pyvar_to_float(r)
+          PyUserObjNoArgDunder(TObject(Pointer(PPyVarRec(@v)^.Payload)), '__float__', r) then
+    Result := pydck_float(r)
+  else if (t = 7) and
+          PyUserObjNoArgDunder(TObject(Pointer(PPyVarRec(@v)^.Payload)), '__index__', r) then
+    Result := pyvar_to_float(pydck_index(r))
   else if (t = 7) and (TObject(Pointer(PPyVarRec(@v)^.Payload)) is TPyBytes) then
   begin
     b := TPyBytes(Pointer(PPyVarRec(@v)^.Payload));
@@ -29786,9 +29946,10 @@ begin
     member (`2.0 in range(3)` is True), so it is converted and compared, not
     rejected. }
   if (t <> 1) and (t <> 2) and (t <> 3) and (t <> 4) then Exit;
-  if t = 4 then
+  if t = 3 then
   begin
     { a float: only an exact integer value can be in a range }
+    if not (Abs(pyvar_to_float(v)) < 9.0e18) then Exit;
     if pyvar_to_float(v) <> Int64(Trunc(pyvar_to_float(v))) then Exit;
   end;
   x := pyvar_to_int(v);
@@ -33502,9 +33663,7 @@ begin
     end;
     if PyUserObjNoArgDunder(o, '__bytes__', r) then
     begin
-      if not (TObject(pyvarobj(r)) is TPyBytes) then
-        raise TypeError.Create('__bytes__ returned non-bytes (type ' + pytype_name_v(r) + ')');
-      Result := bytes(TPyBytes(pyvarobj(r)));
+      Result := bytes(PyDckBytes(r));
       Exit;
     end;
     { A range or an iterator is an iterable of ints, which CPython takes:
@@ -34295,6 +34454,19 @@ end;
 
 { `b"%s-%d" % args` (PEP 461): the str formatter over the bytes as latin-1.
   %s and %b take bytes, %a and %r the ascii(), %c a byte. }
+{ `"ab" % x` with nothing in the format: quiet for one x with a __getitem__, a
+  dict or a list, but not for a tuple, a set or a number }
+function PyFmtKeepsQuiet(const v: Variant): Boolean;
+var o: TObject;
+begin
+  Result := False;
+  if pyvartag(v) <> 7 then Exit;
+  o := TObject(pyvarobj(v));
+  if o is TPyList then Result := TPyList(o).FKind = PYSEQ_LIST
+  else Result := (o is TPyDict) or (o is TPyBytes) or (o is TPyRange) or (o is TPyDeque) or
+                 PyUserObjHasDunder(o, '__getitem__');
+end;
+
 function pybytes_percent(b: TPyBytes; const args: Variant): TPyBytes;
 var f, o, key: AnsiString; i, at: Integer; src, dst: TPyList; d: TPyDict; v, w: Variant; r: TPyBytes;
 
@@ -34320,7 +34492,7 @@ var f, o, key: AnsiString; i, at: Integer; src, dst: TPyList; d: TPyDict; v, w: 
       end;
       if not ch and PyUserObjNoArgDunder(TObject(pyvarobj(x)), '__bytes__', q) then
       begin
-        Raw := TPyBytes(pyvarobj(q)).decode('latin-1');
+        Raw := PyDckBytes(q).decode('latin-1');
         Exit;
       end;
     end;
@@ -34405,7 +34577,8 @@ begin
     end;
     Inc(i);
   end;
-  if (d = nil) and (at < src.count) then
+  if (d = nil) and (at < src.count) and
+     (not PyFmtKeepsQuiet(args) or (pyvartag(args) = 7) and (TObject(pyvarobj(args)) is TPyBytes)) then
     raise TypeError.Create('not all arguments converted during bytes formatting');
   dst.FKind := PYSEQ_TUPLE;
   w := TObject(dst);
@@ -34739,7 +34912,7 @@ begin
     both yield "ab" while `"ab" % (1, 2)` and `"ab" % 5` raise. Measured
     against CPython rather than reasoned from the docs. }
   if (argi < nargs) and
-     ((lst <> nil) or (PPyVarRec(@args)^.VType <> 7)) then
+     ((lst <> nil) or not PyFmtKeepsQuiet(args)) then
     raise TypeError.Create('not all arguments converted during string formatting');
   Result := outS;
 end;
@@ -35643,6 +35816,9 @@ begin
     sv := spec;
     if PyUserArithCall1(o, nil, sv, '__format__', r) then
     begin
+      if (pyvartag(r) <> 5) and (pyvartag(r) <> 6) then
+        if (pyvartag(r) <> 7) or not PyValObjs then
+          raise TypeError.Create('__format__ must return a str, not ' + pytype_name_v(r));
       Result := pystr_of(r);
       Exit;
     end;
@@ -37832,6 +38008,28 @@ end;
 { `b * n` — Python bytes repetition (uforth FILL's `bytes([ch]) * u`).
   TPyBytes deliberately has no .append (name-collision note at the class), so
   the result is sized up front and filled with put. }
+procedure pybytes_augrep(b: TPyBytes; const v: Variant);
+var n: Int64; more: Variant;
+begin
+  if not (pyvartag(v) in [1, 2, 4]) then
+  begin
+    { an object with a method for it, else the TypeError }
+    more := TObject(b);
+    more := pymul_v(more, v);
+    Exit;
+  end;
+  n := pyvar_to_int(v);
+  if n < 1 then
+  begin
+    if b.FIsByteArray then b.clear else b.FLen := 0;
+  end
+  else if n > 1 then
+  begin
+    more := TObject(pybytes_repeat(b, n - 1));
+    pybytes_augext(b, more);
+  end;
+end;
+
 function pybytes_repeat(b: TPyBytes; n: Int64): TPyBytes;
 var r: TPyBytes; k, w: Integer;
 begin
@@ -42494,10 +42692,12 @@ begin
   begin
     vfn := TPyHashVFn(mi^.Code);
     hv := vfn(Pointer(o));
-    h := NativeUInt(pyvar_to_int(hv));
+    h := NativeUInt(pyvar_to_int(PyDckInt(hv, '__hash__')));
     PyUserObjHash := True;
     Exit;
   end;
+  if (mi^.RetKind = 23) or (mi^.RetKind = 19) or (mi^.RetKind = 6) then
+    raise TypeError.Create('__hash__ method should return an integer');
   if (mi^.RetKind <> 13) and (mi^.RetKind <> 1) and (mi^.RetKind <> 15) then Exit;
   fn := TPyHashFn(mi^.Code);
   h := NativeUInt(fn(Pointer(o)));
@@ -42973,11 +43173,46 @@ begin
   Result := (l <> nil) and ((l.FKind = PYSEQ_TUPLE) or (l.FKind = PYSEQ_FROZENSET));
 end;
 
+function pyset_augrhs(l: TPyList; const v: Variant; op: Int64): TPyList;
+{ `s -= v`, `|=`, `&=`, `^=`: sets on both sides, or a TypeError. Owned. }
+var sym, tn: AnsiString; o: TObject;
+begin
+  if op = 0 then sym := '|=' else if op = 1 then sym := '&=' else if op = 2 then sym := '^=' else sym := '-=';
+  o := nil;
+  if pyvartag(v) = 7 then o := TObject(pyvarobj(v));
+  if (o <> nil) and (o is TPyList) then PySetRequireSets(l, TPyList(o), sym)
+  else if (l <> nil) and not (l.FKind in [PYSEQ_KEYS, PYSEQ_ITEMS]) then
+  begin
+    tn := PySeqKindName(l.FKind);
+    raise TypeError.Create('unsupported operand type(s) for ' + sym + ': ''' + tn + ''' and ''' + pytype_name_v(v) + '''');
+  end;
+  Result := pystar_as_list(v);
+end;
+
+procedure PyAugAddKinds(l: TPyList; rk: Integer; const tn: AnsiString);
+begin
+  if l.FKind = PYSEQ_TUPLE then
+  begin
+    if rk <> PYSEQ_TUPLE then
+      raise TypeError.Create('can only concatenate tuple (not "' + tn + '") to tuple');
+  end
+  else if l.FKind <> PYSEQ_LIST then
+    raise TypeError.Create('unsupported operand type(s) for +=: ''' + PySeqKindName(l.FKind) + ''' and ''' + tn + '''');
+end;
+
+procedure pylist_augext(l: TPyList; r: TPyList);
+{ `l += r` of two sequences }
+begin
+  if (l <> nil) and (r <> nil) and (l.FKind <> PYSEQ_LIST) then PyAugAddKinds(l, r.FKind, PySeqKindName(r.FKind));
+  l.extend(r);
+end;
+
 function pylist_augrhs(l: TPyList; const v: Variant): TPyList;
 { `l += v`: a list takes any iterable, a tuple only a tuple. Owned. }
 begin
-  if (l <> nil) and (l.FKind = PYSEQ_TUPLE) and (pytype_name_v(v) <> 'tuple') then
-    raise TypeError.Create('can only concatenate tuple (not "' + pytype_name_v(v) + '") to tuple');
+  if (l <> nil) and (l.FKind <> PYSEQ_LIST) then
+    if pytype_name_v(v) = 'tuple' then PyAugAddKinds(l, PYSEQ_TUPLE, 'tuple')
+    else PyAugAddKinds(l, PYSEQ_LIST, pytype_name_v(v));
   Result := pystar_as_list(v);
 end;
 

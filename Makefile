@@ -7942,6 +7942,20 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n101_4 | diff -u test/test_nilpy_integers_that_outgrow_a_field.expected -
 	./$(COMPILER) test/test_nilpy_class_attributes_set_by_class_methods.npy $(TESTTMP)/test_nilpy_n101_5
 	$(TESTTMP)/test_nilpy_n101_5 | diff -u test/test_nilpy_class_attributes_set_by_class_methods.expected -
+	./$(COMPILER) test/test_nilpy_operators_on_unsuited_types.npy $(TESTTMP)/test_nilpy_n102_0
+	$(TESTTMP)/test_nilpy_n102_0 | diff -u test/test_nilpy_operators_on_unsuited_types.expected -
+	./$(COMPILER) test/test_nilpy_special_methods_must_answer_their_type.npy $(TESTTMP)/test_nilpy_n102_1
+	$(TESTTMP)/test_nilpy_n102_1 | diff -u test/test_nilpy_special_methods_must_answer_their_type.expected -
+	./$(COMPILER) test/test_nilpy_builtin_methods_with_optional_arguments_as_values.npy $(TESTTMP)/test_nilpy_n102_2
+	$(TESTTMP)/test_nilpy_n102_2 | diff -u test/test_nilpy_builtin_methods_with_optional_arguments_as_values.expected -
+	./$(COMPILER) test/test_nilpy_dict_updates_in_place.npy $(TESTTMP)/test_nilpy_n102_3
+	$(TESTTMP)/test_nilpy_n102_3 | diff -u test/test_nilpy_dict_updates_in_place.expected -
+	./$(COMPILER) test/test_nilpy_operands_run_before_a_type_error.npy $(TESTTMP)/test_nilpy_n102_4
+	$(TESTTMP)/test_nilpy_n102_4 | diff -u test/test_nilpy_operands_run_before_a_type_error.expected -
+	./$(COMPILER) test/test_nilpy_everyday_inventory.npy $(TESTTMP)/test_nilpy_n102_5
+	$(TESTTMP)/test_nilpy_n102_5 | diff -u test/test_nilpy_everyday_inventory.expected -
+	./$(COMPILER) test/test_nilpy_everyday_state_machines.npy $(TESTTMP)/test_nilpy_n102_6
+	$(TESTTMP)/test_nilpy_n102_6 | diff -u test/test_nilpy_everyday_state_machines.expected -
 	./$(COMPILER) test/test_nilpy_a_class_out_of_a_conditional_return.npy $(TESTTMP)/test_nilpy_n89_0
 	$(TESTTMP)/test_nilpy_n89_0 | diff -u test/test_nilpy_a_class_out_of_a_conditional_return.expected -
 	./$(COMPILER) --target=i386 test/test_nilpy_wsgiref_module.npy $(TESTTMP)/test_nilpy_n85_i386

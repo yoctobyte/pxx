@@ -9483,12 +9483,38 @@ begin
   begin
     if Pos(k, ':copy:pop:clear:') > 0 then Result := 1
     else if Pos(k, ':add:discard:remove:union:intersection:difference:symmetric_difference:issubset:issuperset:isdisjoint:update:') > 0 then Result := 2;
-  end;
+  end
+  else if t = 'bytes' then
+  begin
+    if Pos(k, ':decode:strip:split:hex:upper:lower:') > 0 then Result := 1;
+  end
+  else if (t = 'int') and (Pos(k, ':bit_length:bit_count:') > 0) or
+          (t = 'float') and (Pos(k, ':is_integer:hex:as_integer_ratio:') > 0) then Result := 1;
+end;
+
+{ What such a method also takes, with the value it has when left out:
+  `f = str.split; f(s, ",")` }
+function PySubTypeMethOpt(const t, m: AnsiString): AnsiString;
+var k: AnsiString;
+begin
+  k := ':' + m + ':';
+  Result := '';
+  if (t = 'str') or (t = 'bytes') then
+  begin
+    if Pos(k, ':strip:lstrip:rstrip:') > 0 then Result := '_pxxo1=None'
+    else if Pos(k, ':split:rsplit:') > 0 then Result := '_pxxo1=None, _pxxo2=-1'
+    else if m = 'splitlines' then Result := '_pxxo1=False'
+    else if (m = 'encode') or (m = 'decode') then Result := '_pxxo1="utf-8", _pxxo2="strict"'
+    else if m = 'replace' then Result := '_pxxo1=-1'
+    else if Pos(k, ':ljust:rjust:center:') > 0 then Result := '_pxxo1=" "';
+  end
+  else if (t = 'dict') and (m = 'get') then Result := '_pxxo1=None'
+  else if (t = 'list') and (m = 'pop') then Result := '_pxxo1=-1';
 end;
 
 { `map(str.strip, xs)`, `reduce(set.union, ss)`: the method as a lambda }
 procedure PySubTypeMethods(lo: Integer);
-var i, n, k, c, e: Integer; t, m, a, w: AnsiString; b: TPyTokBuf;
+var i, n, k, c, e: Integer; t, m, a, w, o: AnsiString; b: TPyTokBuf;
 begin
   for i := TokCount - 4 downto lo + 1 do
   begin
@@ -9508,11 +9534,16 @@ begin
       Continue;
     end;
     n := PySubTypeMethArgs(t, m);
+    { a default `f=str.lower` would be typed a str }
+    if (n = 0) and (t = 'str') and (Tokens[i - 1].Kind = tkAssign) and (Tokens[i + 3].Kind in [tkComma, tkRParen]) and
+       (Pos(':' + m + ':', ':lower:upper:title:capitalize:swapcase:casefold:isdigit:isalpha:isalnum:isspace:isupper:islower:' +
+                           'isnumeric:isdecimal:isidentifier:istitle:isprintable:isascii:') > 0) then n := 1;
     if (n = 0) and (Pos(':' + t + '.' + m + ':', ':str.lower:str.upper:str.title:str.capitalize:str.isdigit:str.isalpha:') = 0) or
        (PySubTopDef(lo, i) >= 0) then Continue;
     { `__getattr__ = dict.get` in a class; and `dict.get(self, k)` in a subclass
       of dict passes over its own get: the parser does both }
-    if PySubInClassBody(i, lo) or (Tokens[i + 3].Kind = tkLParen) and (t <> 'str') then Continue;
+    if PySubInClassBody(i, lo) and (Tokens[i - 1].Kind = tkAssign) and PyNcLineStart(i - 2, lo) or
+       (Tokens[i + 3].Kind = tkLParen) and (t <> 'str') then Continue;
     if Tokens[i + 3].Kind = tkLParen then
     begin
       { `str.strip(x, y)` is `(x).strip(y)` }
@@ -9543,6 +9574,14 @@ begin
     end;
     w := '';
     if a <> '' then w := ', ' + a;
+    o := PySubTypeMethOpt(t, m);
+    if o <> '' then
+    begin
+      w := w + ', ' + o;
+      if a <> '' then a := a + ', ';
+      a := a + '_pxxo1';
+      if Pos('_pxxo2', o) > 0 then a := a + ', _pxxo2';
+    end;
     PySubSnippet('(lambda _pxxs' + w + ': _pxxs.' + m + '(' + a + '))'#10, Tokens[i].Line, b);
     while b.T[b.N - 1].Kind in [tkNewline, tkEOF] do Dec(b.N);
     RemoveTokens(i, 3);

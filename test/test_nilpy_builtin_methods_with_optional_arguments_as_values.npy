@@ -1,0 +1,40 @@
+print(list(map(str.strip, [" a ", "b "])))
+f = str.split
+print(f("a b"), f("a,b,c", ","), f("a,b,c", ",", 1))
+g = str.replace; print(g("abab", "a", "x"), g("abab", "a", "x", 1))
+h = str.rjust; print(h("a", 4), h("a", 4, "*"))
+print(list(map(bytes.decode, [b"a", b"b"])), list(map(int.bit_length, [1, 255])), list(map(float.is_integer, [1.0, 1.5])))
+get = dict.get; print(get({1: 2}, 1), get({1: 2}, 3), get({1: 2}, 3, "d"))
+l = [1, 2, 3]; pop = list.pop; print(pop(l), pop(l, 0), l)
+class Conv:
+    fns = [str.strip, str.upper, str.title]
+    by = {"s": str.split, "l": str.lower}
+    norm = staticmethod(str.strip)
+    def __init__(self, f=str.lower): self.f = f
+    def go(self, s): return [f(s) for f in self.fns], self.by["s"](s), self.f(s), self.norm(s)
+print(Conv().go(" a B "), Conv(str.swapcase).go("x Y"))
+class D(dict):
+    __getattr__ = dict.get
+    __setattr__ = dict.__setitem__
+d = D(); d.a = 5; print(d.a, d.b, d)
+from functools import partial
+clean = partial(str.replace, "a-b"); print(clean("-", "+"))
+import re
+print(sorted(["b", "A", "c"], key=str.casefold), max(["aa", "b"], key=len), list(filter(str.isdigit, "a1b2")))
+print(";".join(map(str.zfill, ["1", "22"], [3, 3])), list(map(str.startswith, ["ab", "cd"], ["a", "x"])))
+def t(f):
+    try: print(f())
+    except Exception as e: print(type(e).__name__, e)
+class Conv:
+    fns = [str.strip, str.upper, str.title]
+    by = {"s": str.split, "l": str.lower}
+    norm = staticmethod(str.strip)
+    low = staticmethod(lambda s: s.lower())
+    def __init__(self, f=str.lower): self.f = f
+    def a(self, s): return [f(s) for f in self.fns]
+    def b(self, s): return self.by["s"](s)
+    def c(self, s): return self.f(s)
+    def d(self, s): return self.norm(s)
+    def e(self, s): return self.low(s)
+c = Conv()
+t(lambda: c.a(" a B ")); t(lambda: c.b(" a B ")); t(lambda: c.c(" a B ")); t(lambda: c.d(" a B ")); t(lambda: c.e("A")); t(lambda: Conv.norm(" x "))

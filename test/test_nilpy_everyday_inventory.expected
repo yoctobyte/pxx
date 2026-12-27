@@ -1,0 +1,33 @@
+[Item('nut', 20, 0.10), Item('bolt', 10, 0.25), Item('gear', 3, 12.50)] Item('gear', 3, 12.50)
+qty: bad value -1 | qty
+qty: expected int, got str | qty
+name: bad value '  ' | name
+price: expected float, got str | price
+4 True False ['bolt', 'nut', 'gear', 'cog'] ['bolt', 'nut', 'gear', 'cog']
+{
+ "bolt": {
+  "q": 10,
+  "t": 2.5
+ },
+ "cog": {
+  "q": 2,
+  "t": 6.0
+ },
+ "gear": {
+  "q": 3,
+  "t": 37.5
+ },
+ "nut": {
+  "q": 20,
+  "t": 2.0
+ }
+}
+{3: ['the', 'fox', 'the', 'dog'], 4: ['over', 'lazy'], 5: ['quick', 'brown', 'jumps']}
+620448401733239439360000 6.5
+* Lorem ipsum dolor sit amet,
+  consectetur adipiscing elit,
+  sed do eiusmod
+home@ME work@YOU
+2024-03-01 01:15:00 2024-03-01T01:15:00 Fri 01 Mar 2024 01:15 60
+Al owes $5 Bo owes $${amt}
+[('i', 4), ('s', 4)] Counter({'i': 3, 's': 3, 'm': 1, 'p': 1}) Counter({'i': 4, 's': 4, 'p': 2, 'm': 1})

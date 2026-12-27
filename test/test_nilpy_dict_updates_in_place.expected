@@ -1,0 +1,33 @@
+{1: 2, 3: 4}
+{1: 2, 'x': 'y'}
+ValueError dictionary update sequence element #0 has length 1; 2 is required
+TypeError 'int' object is not iterable
+TypeError 'NoneType' object is not iterable
+{1: 2, 7: 8}
+TypeError object is not iterable
+{1: 2}
+ValueError dictionary update sequence element #0 has length 3; 2 is required
+TypeError object is not iterable
+{1: 2, 3: 4}
+ValueError dictionary update sequence element #0 has length 1; 2 is required
+TypeError 'int' object is not iterable
+{1: 2, 5: 6}
+({1: 2, 3: 4}, True)
+{1: 2, 3: 4}
+ValueError dictionary update sequence element #0 has length 1; 2 is required
+ValueError dictionary update sequence element #0 has length 1; 2 is required
+TypeError 'int' object is not iterable
+TypeError 'int' object is not iterable
+({1: 2, 7: 8}, True)
+{1: 2, 7: 8}
+TypeError object is not iterable
+TypeError object is not iterable
+({1: 2, 'a': 'b'}, True)
+{1: 2, 'a': 'b'}
+TypeError unsupported operand type(s) for |: 'dict' and 'list'
+{'a': 1, 'b': 2, 'c': 3, 'd': 4}
+[('a', 3), ('b', 2)]
+{1: [2], 3: [4], 5: [6]}
+TE
+TE
+None

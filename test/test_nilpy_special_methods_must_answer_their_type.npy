@@ -1,0 +1,45 @@
+def t(n, f):
+    try: print(n, repr(f()))
+    except Exception as e: print(n, type(e).__name__)
+class V:
+    def __init__(self, v): self.v = v
+    def __len__(self): return self.v
+class W:
+    def __init__(self, v): self.v = v
+    def __bool__(self): return self.v
+    def __index__(self): return self.v
+    def __int__(self): return self.v
+    def __float__(self): return self.v
+    def __str__(self): return self.v
+    def __repr__(self): return self.v
+    def __hash__(self): return self.v
+    def __contains__(self, x): return self.v
+    def __bytes__(self): return self.v
+    def __format__(self, s): return self.v
+class S:
+    def __len__(self): return "s"
+class F:
+    def __len__(self): return 2.5
+class N:
+    def __len__(self): return -1
+class I:
+    def __index__(self): return "s"
+    def __float__(self): return 1
+    def __str__(self): return 5
+    def __hash__(self): return "h"
+    def __bool__(self): return 1
+for v in (3, "s", 2.5, None, [1]):
+    o = V(v); w = W(v)
+    t("len", lambda: len(o)); t("bool-len", lambda: bool(o)); t("not", lambda: not o)
+    t("if", lambda: 1 if o else 0)
+    t("bool", lambda: bool(w)); t("ifb", lambda: 1 if w else 0); t("index", lambda: [1, 2, 3, 4, 5][w])
+    t("int", lambda: int(w)); t("float", lambda: float(w)); t("str", lambda: str(w))
+    t("hash", lambda: hash(w)); t("in", lambda: 1 in w)
+    t("fmt", lambda: f"{w}"); t("fmt2", lambda: format(w, "x")); t("hex", lambda: hex(w)); t("range", lambda: len(range(w)))
+    t("bytes", lambda: bytes(w)); t("mul", lambda: [1] * w); t("repr", lambda: repr(w)); t("r!", lambda: f"{w!r}")
+for c in (S(), F(), N()):
+    t("L", lambda: len(c)); t("B", lambda: bool(c))
+t("s", lambda: len(S())); t("f", lambda: len(F())); t("n", lambda: len(N())); t("nb", lambda: bool(N()))
+i = I()
+t("i", lambda: [1][i]); t("if", lambda: float(i)); t("is", lambda: str(i)); t("ih", lambda: hash(i)); t("ib", lambda: bool(i))
+t("i2", lambda: [1][I()]); t("if2", lambda: float(I())); t("is2", lambda: str(I())); t("ih2", lambda: hash(I())); t("ib2", lambda: bool(I())); t("ii", lambda: int(I()))

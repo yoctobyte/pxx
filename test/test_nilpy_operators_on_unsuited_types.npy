@@ -1,0 +1,345 @@
+# --- af
+def af_f():
+    x = 7; y = 2.5
+    r = x and y
+    s = x or y
+    return r, s, x and y, 0 or 2.5, 2.5 and 7
+print(af_f())
+
+# --- ag
+def ag_a():
+    f = 2.5
+    g = 2 ** 70
+    f /= g
+    print(f)
+def ag_b():
+    f = 2.5
+    f /= 1180591620717411303424
+    print(f)
+def ag_c(v):
+    f = 2.5
+    f /= v
+    print(f)
+def ag_d():
+    x = [1, 2]
+    try:
+        x *= [1]
+    except TypeError as ag_e:
+        print("TypeError")
+    print(x)
+def ag_e():
+    x = [1, 2]
+    try:
+        x *= 2.5
+    except TypeError as ag_e:
+        print("TypeError")
+    try:
+        x *= "a"
+    except TypeError as ag_e:
+        print("TypeError")
+    print(x)
+class ag_C:
+    def __radd__(self, o):
+        return ("radd", 3)
+def ag_f():
+    x = [1, 2]
+    x += ag_C()
+    print(x)
+def ag_g(p, q):
+    print(p + q)
+ag_a(); ag_b(); ag_c(4); ag_c(2 ** 70); ag_d(); ag_e(); ag_f(); ag_g([1], ag_C()); ag_g(bytearray(b"a"), ag_C())
+class ag_H:
+    def __init__(self):
+        self.q = 7
+def ag_h(y):
+    o = ag_H()
+    o.q **= y
+    print(o.q)
+ag_h(3); ag_h(0); ag_h(2.5)
+def ag_k(i, s):
+    print(i is s, s is i, i is not s)
+ag_k(3, "a")
+i = 3
+s = "a"
+print(i is s, s is i, True is s)
+
+# --- ah
+def ah_c(v):
+    f = 2.5
+    f /= v
+    print(f)
+ah_c(4)
+ah_c(2.0)
+
+# --- ai
+def ai_k(i, s):
+    print(i is s)
+i = 3
+s = "a"
+print(i is s)
+
+# --- aj
+class aj_H:
+    def __init__(self):
+        self.q = 7
+def aj_h(y):
+    o = aj_H()
+    o.q **= y
+    print(o.q)
+aj_h(3)
+class aj_J:
+    pass
+def aj_j(y):
+    o = aj_J()
+    o.q = 7
+    o.q **= y
+    print(o.q)
+aj_j(3)
+def aj_m():
+    o = aj_H()
+    y = 3
+    o.q **= y
+    print(o.q)
+    o.q &= y
+    print(o.q)
+aj_m()
+def aj_n():
+    o = aj_H()
+    y = 2.5
+    try:
+        o.q &= y
+    except TypeError as e:
+        print("TypeError")
+    print(o.q)
+aj_n()
+
+# --- al
+class al_J:
+    pass
+def al_j():
+    o = al_J()
+    o.q = 7
+    o.q += 3
+    print(o.q)
+    o.q *= 3
+    print(o.q)
+    y = 2
+    o.q **= y
+    print(o.q)
+    o.q = 2.5
+    o.q **= 2
+    print(o.q)
+def al_k():
+    o = al_J()
+    o.r = 7
+    o.r **= 2
+    print(o.r)
+def al_l():
+    o = al_J()
+    o.s = 7
+    o.s **= 2
+    o.s += 1
+    print(o.s)
+al_j(); al_k(); al_l()
+
+# --- am
+def am_a():
+    x = [1, 2]
+    try:
+        x //= [1]
+    except TypeError as am_e:
+        print("TypeError")
+    print(x)
+def am_b():
+    x = [1, 2]
+    try:
+        x //= {1}
+    except TypeError as am_e:
+        print("TypeError")
+    print(x)
+def am_c():
+    x = [1, 2]
+    try:
+        x /= (1,)
+    except TypeError as am_e:
+        print("TypeError")
+    print(x)
+def am_d():
+    x = {"a": 1}
+    try:
+        x -= [1]
+    except TypeError as am_e:
+        print("TypeError")
+    try:
+        x *= 2
+    except TypeError as am_e:
+        print("TypeError")
+    try:
+        x += {"b": 2}
+    except TypeError as am_e:
+        print("TypeError")
+    try:
+        x %= 2
+    except TypeError as am_e:
+        print("TypeError")
+    print(x)
+def am_e():
+    x = (1, 2)
+    try:
+        x -= (1,)
+    except TypeError as am_e:
+        print("TypeError")
+    try:
+        x %= 3
+    except TypeError as am_e:
+        print("TypeError")
+    try:
+        x <<= 3
+    except TypeError as am_e:
+        print("TypeError")
+    print(x)
+def am_f():
+    x = b"ab"
+    try:
+        x -= b"a"
+    except TypeError as am_e:
+        print("TypeError")
+    try:
+        x //= 2
+    except TypeError as am_e:
+        print("TypeError")
+    print(x)
+def am_g(r):
+    try:
+        print(r in "ab")
+    except TypeError as am_e:
+        print("TypeError")
+    try:
+        print(r not in "ab")
+    except TypeError as am_e:
+        print("TypeError")
+class am_C: pass
+am_a(); am_b(); am_c(); am_d(); am_e(); am_f(); am_g(range(2)); am_g(am_C()); am_g(3); am_g(None); am_g("a")
+
+# --- an
+class an_C: pass
+def an_a():
+    d = {1: 2}
+    try:
+        d |= an_C()
+    except TypeError as e:
+        print("TypeError")
+    print(d)
+def an_b():
+    d = {1: 2}
+    for f in (1, 2):
+        try:
+            if f == 1: d &= 7
+            else: d ^= {1}
+        except TypeError as e:
+            print("TypeError")
+    print(d)
+def an_c():
+    d = {1: 2}
+    try:
+        d <<= 7
+    except TypeError as e:
+        print("TypeError")
+    try:
+        d **= 7
+    except TypeError as e:
+        print("TypeError")
+    x = [1]
+    try:
+        x **= 2
+    except TypeError as e:
+        print("TypeError")
+    try:
+        x *= an_C()
+    except TypeError as e:
+        print("TypeError")
+    print(d)
+an_b(); an_c(); an_a()
+def an_s1():
+    s = {1, 2}
+    try:
+        s += [3]
+    except TypeError as e:
+        print("TypeError")
+    try:
+        s += {3}
+    except TypeError as e:
+        print("TypeError")
+    print(s)
+    t = (1, 2)
+    try:
+        t += [3]
+    except TypeError as e:
+        print("TypeError")
+    t += (3,)
+    u = t
+    t += ()
+    t += (9,)
+    print(t, u)
+    try:
+        t += range(3)
+    except TypeError as e:
+        print("TypeError")
+    f = frozenset([1])
+    try:
+        f += (1,)
+    except TypeError as e:
+        print("TypeError")
+    print(f)
+    x = [1]
+    y = x
+    x += (2, 3)
+    x += {4}
+    x += x
+    x += "ab"
+    x += range(2)
+    print(x, y is x)
+def an_s2(p, q):
+    try:
+        p += q
+    except TypeError as e:
+        print("TypeError")
+    print(p)
+an_s1()
+an_s2({1}, [2]); an_s2((1,), [2]); an_s2([1], (2,)); an_s2({1}, {2}); an_s2((1,), (2,))
+class an_L(list): pass
+def an_s3():
+    x = an_L([1])
+    x += [2]
+    x += (3,)
+    print(x, type(x).__name__)
+an_s3()
+
+# --- ao
+def ao_a():
+    y = bytearray(b"xy")
+    z = y
+    y *= 3
+    print(y, z, y is z)
+    y *= 0
+    print(y, z, y is z)
+    b = b"xy"
+    c = b
+    b *= 3
+    print(b, c)
+def ao_d(v):
+    w = v
+    v *= 2
+    print(v, w, v is w)
+class ao_H:
+    def __init__(self):
+        self.b = bytearray(b"ab")
+ao_a(); ao_d(bytearray(b"q")); ao_d(b"q"); ao_d([1]); ao_d((1,))
+h = ao_H()
+k = h.b
+h.b *= 2
+print(h.b, k)
+y = bytearray(b"xy")
+z = y
+y *= 3
+print(y, z)

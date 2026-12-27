@@ -1,0 +1,98 @@
+(2.5, 7, 2.5, 2.5, 7)
+2.117582368135751e-21
+2.117582368135751e-21
+0.625
+2.117582368135751e-21
+TypeError
+[1, 2]
+TypeError
+TypeError
+[1, 2]
+('radd', 3)
+('radd', 3)
+('radd', 3)
+343
+1
+129.64181424216494
+False False True
+False False False
+0.625
+1.25
+False
+343
+343
+343
+3
+TypeError
+7
+10
+30
+900
+6.25
+49
+50
+TypeError
+[1, 2]
+TypeError
+[1, 2]
+TypeError
+[1, 2]
+TypeError
+TypeError
+TypeError
+TypeError
+{'a': 1}
+TypeError
+TypeError
+TypeError
+(1, 2)
+TypeError
+TypeError
+b'ab'
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+True
+False
+TypeError
+TypeError
+{1: 2}
+TypeError
+TypeError
+TypeError
+TypeError
+{1: 2}
+TypeError
+{1: 2}
+TypeError
+TypeError
+{1, 2}
+TypeError
+(1, 2, 3, 9) (1, 2, 3)
+TypeError
+TypeError
+frozenset({1})
+[1, 2, 3, 4, 1, 2, 3, 4, 'a', 'b', 0, 1] True
+TypeError
+{1}
+TypeError
+(1,)
+[1, 2]
+TypeError
+{1}
+(1, 2)
+[1, 2, 3] an_L
+bytearray(b'xyxyxy') bytearray(b'xyxyxy') True
+bytearray(b'') bytearray(b'') True
+b'xyxyxy' b'xy'
+bytearray(b'qq') bytearray(b'qq') True
+b'qq' b'q' False
+[1, 1] [1, 1] True
+(1, 1) (1,) False
+bytearray(b'abab') bytearray(b'abab')
+bytearray(b'xyxyxy') bytearray(b'xyxyxy')

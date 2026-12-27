@@ -759,7 +759,8 @@ function PyNumWithObj(op: TTokenKind; left, right: Integer): Boolean;
 var ci: Integer;
 begin
   Result := False;
-  if not (TypeIsOrdinal(IntToTypeKind(ASTTk[left])) or TypeIsFloat(IntToTypeKind(ASTTk[left]))) or
+  if (op in [tkMinus, tkSlash, tkDiv]) and PyIsStrBaseTk(IntToTypeKind(ASTTk[left])) then
+  else if not (TypeIsOrdinal(IntToTypeKind(ASTTk[left])) or TypeIsFloat(IntToTypeKind(ASTTk[left]))) or
      (IntToTypeKind(ASTTk[left]) in [tyPointer, tyClass, tyChar]) then Exit;
   if IntToTypeKind(ASTTk[right]) <> tyClass then Exit;
   if ResolveNodeRec(right) < REC_UCLASS_BASE then Exit;

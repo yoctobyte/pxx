@@ -1,0 +1,38 @@
+def t(f):
+    try: print(f())
+    except Exception as e: print(type(e).__name__, e)
+class A:
+    def __init__(self): self.b = {1: 2}; self.k = None
+    def go(self, v): self.k = v; self.b |= self.k; return self.b
+    def st(self): self.b |= [(3, 4)]; return self.b
+    def s2(self): self.b |= "ab"; return self.b
+    def s3(self): self.b |= 5; return self.b
+    def s4(self): self.b |= {5: 6}; return self.b
+for v in ([(3, 4)], ["xy"], "ab", 5, None, {7: 8}, [1], (), [(1, 2, 3)], {1, 2}): t(lambda: A().go(v))
+t(lambda: A().st()); t(lambda: A().s2()); t(lambda: A().s3()); t(lambda: A().s4())
+def loc(v):
+    d = {1: 2}; e = d
+    d |= v
+    return d, e is d
+def loc2(d, v):
+    d |= v
+    return d
+for v in ([(3, 4)], "ab", 5, {7: 8}, [1], {"ab"}): t(lambda: loc(v)); t(lambda: loc2({1: 2}, v))
+t(lambda: {1: 2} | [(3, 4)])
+def lit():
+    d = {}
+    d |= [("a", 1)]
+    d |= (("b", 2),)
+    d |= zip("cd", (3, 4))
+    return d
+t(lit)
+import collections
+def cn():
+    c = collections.Counter("aab"); c |= collections.Counter("bbb"); c += collections.Counter("a"); c -= collections.Counter("b"); print(sorted(c.items()))
+    d = collections.defaultdict(list); d |= {1: [2]}; d |= [(3, [4])]; d[5].append(6); print(dict(d))
+    d = {}
+    try: d -= {1: 2}
+    except TypeError: print("TE")
+    try: d &= [1]
+    except TypeError as e: print("TE")
+t(cn)

@@ -1,0 +1,101 @@
+# state machines, generators, matrix, text parsing
+from dataclasses import dataclass, field, replace, asdict, astuple
+from enum import Enum, IntEnum, Flag, auto
+from typing import Optional, List, Dict, NamedTuple
+import heapq, bisect, math, copy, contextlib, itertools
+class Tok(NamedTuple):
+    kind: str
+    val: object
+    pos: int = 0
+def lex(s):
+    i = 0
+    while i < len(s):
+        c = s[i]
+        if c.isspace(): i += 1; continue
+        if c.isdigit() or c == ".":
+            j = i
+            while j < len(s) and (s[j].isdigit() or s[j] == "."): j += 1
+            t = s[i:j]; yield Tok("num", float(t) if "." in t else int(t), i); i = j
+        elif c.isalpha():
+            j = i
+            while j < len(s) and s[j].isalnum(): j += 1
+            yield Tok("id", s[i:j], i); i = j
+        else: yield Tok(c, c, i); i += 1
+    yield Tok("eof", None, i)
+class Parser:
+    PREC = {"+": 1, "-": 1, "*": 2, "/": 2, "%": 2, "^": 3}
+    def __init__(self, s, env=None): self.toks = list(lex(s)); self.i = 0; self.env = env or {}
+    @property
+    def cur(self): return self.toks[self.i]
+    def eat(self, k=None):
+        t = self.cur
+        if k and t.kind != k: raise SyntaxError(f"expected {k} at {t.pos}, got {t.kind}")
+        self.i += 1; return t
+    def expr(self, p=0):
+        l = self.atom()
+        while self.cur.kind in self.PREC and self.PREC[self.cur.kind] > p:
+            o = self.eat().kind; r = self.expr(self.PREC[o] - (o == "^"))
+            l = {"+": lambda: l + r, "-": lambda: l - r, "*": lambda: l * r, "/": lambda: l / r, "%": lambda: l % r, "^": lambda: l ** r}[o]()
+        return l
+    def atom(self):
+        t = self.eat()
+        if t.kind == "num": return t.val
+        if t.kind == "-": return -self.expr(2)
+        if t.kind == "(":
+            v = self.expr(); self.eat(")"); return v
+        if t.kind == "id":
+            if self.cur.kind == "(":
+                self.eat(); a = []
+                while self.cur.kind != ")":
+                    a.append(self.expr())
+                    if self.cur.kind == ",": self.eat()
+                self.eat(")")
+                return {"sqrt": math.sqrt, "hypot": math.hypot}[t.val](*a)
+            return self.env[t.val]
+        raise SyntaxError(f"unexpected {t.kind!r} at {t.pos}")
+for s in ("1+2*3", "2^3^2", "(1+2)*-3", "7%4-10/4", "sqrt(16)+hypot(3,4)", "x*2^70", "1+", "(1", "y", "1/0", "2 3"):
+    try: print(s, "=", Parser(s, {"x": 3}).expr())
+    except (SyntaxError, KeyError, ZeroDivisionError) as e: print(s, type(e).__name__, e)
+class Color(Enum):
+    RED = auto(); GREEN = auto()
+    def swap(self): return Color.GREEN if self is Color.RED else Color.RED
+class P(IntEnum): LOW = 1; HIGH = 5
+class Perm(Flag): R = 4; W = 2; X = 1
+print(Color.RED.swap(), [c.name for c in Color], Color["GREEN"].value, P.HIGH > P.LOW, P(5), Perm.R | Perm.X, Perm.W in (Perm.R | Perm.W))
+@dataclass(order=True)
+class Task:
+    pri: int
+    name: str = field(compare=False)
+    deps: List[str] = field(default_factory=list, compare=False)
+    def __post_init__(self): self.name = self.name.title()
+q = [Task(3, "c"), Task(1, "a", ["x"]), Task(2, "b")]; heapq.heapify(q)
+while q: t = heapq.heappop(q); print(t, asdict(t), astuple(replace(t, pri=9)))
+@contextlib.contextmanager
+def tag(n, out):
+    out.append(f"<{n}>")
+    try: yield out
+    except ValueError as e: out.append(f"!{e}")
+    finally: out.append(f"</{n}>")
+o = []
+with tag("a", o) as z, tag("b", o): z.append("hi"); raise ValueError("oops")
+print("".join(o))
+def primes():
+    comp = {}; n = 2
+    while True:
+        if n not in comp: yield n; comp[n * n] = [n]
+        else:
+            for p in comp.pop(n): comp.setdefault(p + n, []).append(p)
+        n += 1
+print(list(itertools.islice(primes(), 12)), next(p for p in primes() if p > 100))
+m = [[1, 2], [3, 4]]; print(list(zip(*m)), [[sum(a * b for a, b in zip(r, c)) for c in zip(*m)] for r in m])
+def co():
+    tot = 0; n = 0
+    while True:
+        v = yield (tot / n if n else None)
+        if v is None: return tot
+        tot += v; n += 1
+c = co(); next(c); print(c.send(4), c.send(8))
+try: c.send(None)
+except StopIteration as e: print("ret", e.value)
+print(bisect.insort(l := [1, 3, 5], 4), l, copy.deepcopy(m) == m, math.isclose(0.1 + 0.2, 0.3))
+print(f"{1234567.891:,.2f} {255:#x} {5:>4}|{'ab':^6}|{0.256:.1%} {True!s:>6} {1e10:g} {-3:+d} {3.0!r:<5}|")

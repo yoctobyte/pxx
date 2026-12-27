@@ -18387,6 +18387,33 @@ begin
           constants, which would need the owning-local machinery an IR-built
           call bypasses.
           bug-nilpy-statically-clashing-operands-refuse-without-naming-the-types }
+        { the operands run first, but for a plain name or a literal }
+        cpi := FindProc('PyOperandClashV');
+        if (cpi >= 0) and
+           not ((ASTKind[ASTLeft[node]] in [AN_IDENT, AN_INT_LIT, AN_STR_LIT]) and
+                (ASTKind[ASTRight[node]] in [AN_IDENT, AN_INT_LIT, AN_STR_LIT])) then
+        begin
+          first := AllocNode(AN_ARG);
+          ASTLeft[first] := PyForceVariant(ASTLeft[node]);
+          last := AllocNode(AN_ARG);
+          ASTLeft[last] := PyForceVariant(ASTRight[node]);
+          ASTRight[first] := last;
+          argVal := AllocNode(AN_ARG);
+          ASTLeft[argVal] := AllocNode(AN_INT_LIT);
+          ASTIVal[ASTLeft[argVal]] := IRPyOpClashCode(Integer(ASTIVal[node]));
+          ASTTk[ASTLeft[argVal]] := Ord(tyInt64);
+          ASTRight[last] := argVal;
+          ASTRight[argVal] := -1;
+          ASTTk[first] := Ord(tyVariant);
+          ASTTk[last] := Ord(tyVariant);
+          ASTTk[argVal] := Ord(tyInt64);
+          foldK := AllocNode(AN_CALL);
+          ASTIVal[foldK] := cpi;
+          ASTLeft[foldK] := first;
+          ASTTk[foldK] := ASTTk[node];
+          Result := IRLowerAST(foldK);
+          Exit;
+        end;
         cpi := FindProc('PyOperandClashError');
         if cpi >= 0 then
         begin

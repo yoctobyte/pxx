@@ -576,6 +576,7 @@ var
     bug-n-a-method-call-on-an-optional-class-field-returns-a-raw-pointer }
   PyInferHdrLo, PyInferHdrHi: Integer;
   PyInferBodyLo, PyInferBodyHi: Integer;
+  PyCurStrDunder: Integer;     { compiling the body of a __str__ (1) or a __repr__ (2) }
   PyChaseBareDepth: Integer;   { recursion bound for PyChaseBareLocalClass; 0 at rest }
   PyChaseLastTk: TTypeKind;    { the kind PyChaseBareLocalClass's last chase found, class or not }
   PyInferFieldCi: Integer;     { the class whose fields PyInferFieldDecl is typing; -1 outside }
@@ -5274,6 +5275,16 @@ begin
             right := PyForceVariant(right);
           end;
       end;
+      { a str is no number: its handle was looked into }
+      if PyIsStrBaseTk(IntToTypeKind(ASTTk[left])) <> PyIsStrBaseTk(IntToTypeKind(ASTTk[right])) then
+        if TypeIsOrdinal(IntToTypeKind(ASTTk[left])) or TypeIsFloat(IntToTypeKind(ASTTk[left])) or
+           TypeIsPromoInt(IntToTypeKind(ASTTk[left])) or
+           TypeIsOrdinal(IntToTypeKind(ASTTk[right])) or TypeIsFloat(IntToTypeKind(ASTTk[right])) or
+           TypeIsPromoInt(IntToTypeKind(ASTTk[right])) then
+        begin
+          left := PyForceVariant(left);
+          right := PyForceVariant(right);
+        end;
       node := AllocNode(AN_BINOP);
       if neg then ASTIVal[node] := Ord(tkNeq) else ASTIVal[node] := Ord(tkEq);
       ASTLeft[node] := left; ASTRight[node] := right;
@@ -5386,6 +5397,7 @@ begin
         begin
           right := PyOperandFirst(left, right);
           right := PyCallMeth1(ucCi, PyRawName(UMthNOff[ucMmi], UMthNLen[ucMmi]), right, left);
+          if (right >= 0) and (IntToTypeKind(ASTTk[right]) <> tyBoolean) then right := PyMakeTruthy(right);
           if right >= 0 then dunderBuilt := True
           else Error('Nil Python: "in" could not call __contains__');
         end
@@ -6120,6 +6132,7 @@ begin
             or (PyIsStrBaseTk(tb) and (PyIsIntLikeTk(ta) or TypeIsFloat(ta) or (ta = tyBoolean)))
             or ((ta = tyBoolean) and (PyIsIntLikeTk(tb) or TypeIsFloat(tb)))
             or ((tb = tyBoolean) and (PyIsIntLikeTk(ta) or TypeIsFloat(ta)))
+            or (PyIsIntLikeTk(ta) and TypeIsFloat(tb)) or (TypeIsFloat(ta) and PyIsIntLikeTk(tb))
             or (ta = tb);
 end;
 
@@ -21757,16 +21770,20 @@ begin
   ASTRight[guard] := pair;
 end;
 
+function PyIsRepeatCountTk(tk: TTypeKind): Boolean; forward;
+
 function PyAugListNode(target: Integer; op: TTokenKind; rhs: Integer): Integer;
 { `xs += ys`, and `|=` `&=` `^=` `-=` on a set: the object itself is changed, so
   every name for it sees that. A tuple or frozenset is not: the target gets a
   copy first. -1 when the target is no list, or of a class over one with a
   dunder of its own. }
 var ci, own, copyMi, a: Integer; meth: AnsiString; guard, asgn: Integer;
+    onlyList: Boolean;   { the right side was checked against the target }
 begin
   Result := -1;
-  { `b += v` on bytes and bytearray, the same way }
-  if (op = tkPlus) and (IntToTypeKind(ASTTk[target]) = tyClass) and
+  { `b += v` on bytes and bytearray, the same way; `b *= n` }
+  if ((op = tkPlus) or (op = tkStar) and
+      (PyIsRepeatCountTk(IntToTypeKind(ASTTk[rhs])) or (IntToTypeKind(ASTTk[rhs]) = tyVariant))) and (IntToTypeKind(ASTTk[target]) = tyClass) and
      (ResolveNodeRec(target) = REC_UCLASS_BASE + FindUClass('TPyBytes')) then
   begin
     copyMi := FindProc('pybytes_unshared');
@@ -21779,7 +21796,8 @@ begin
     ASTLeft[ASTRight[a]] := PyForceVariant(rhs);
     ASTRight[ASTRight[a]] := -1;
     asgn := AllocNode(AN_CALL);
-    ASTIVal[asgn] := FindProc('pybytes_augext');
+    if op = tkStar then ASTIVal[asgn] := FindProc('pybytes_augrep')
+    else ASTIVal[asgn] := FindProc('pybytes_augext');
     ASTTk[asgn] := Ord(tyUnknown);
     ASTLeft[asgn] := a;
     Result := PySeqAppend(PySeqAppend(-1, guard), asgn);
@@ -21802,11 +21820,13 @@ begin
     ASTRight[rhs] := REC_UCLASS_BASE + ci;
   end;
   own := ResolveNodeRec(target) - REC_UCLASS_BASE;
+  onlyList := False;
   if own <> ci then
     if (FindUMeth(own, PyAugDunderName(op, True)) >= 0) or
        (FindUMeth(own, PyAugDunderName(op, False)) >= 0) then Exit;
   if (op = tkPlus) and (IntToTypeKind(ASTTk[rhs]) = tyVariant) then
   begin
+    onlyList := True;
     a := AllocNode(AN_ARG);
     ASTLeft[a] := CloneAST(target);
     ASTRight[a] := AllocNode(AN_ARG);
@@ -21819,9 +21839,41 @@ begin
     ASTTk[rhs] := Ord(tyClass);
     ASTRight[rhs] := REC_UCLASS_BASE + ci;
   end;
+  if op <> tkPlus then
+  begin
+    a := AllocNode(AN_ARG);
+    ASTLeft[a] := CloneAST(target);
+    ASTRight[a] := AllocNode(AN_ARG);
+    ASTLeft[ASTRight[a]] := PyForceVariant(rhs);
+    ASTRight[ASTRight[a]] := AllocNode(AN_ARG);
+    ASTLeft[ASTRight[ASTRight[a]]] := PyMakeIntLit(Ord(op = tkAnd) + 2 * Ord(op = tkXor) + 3 * Ord(op = tkMinus));
+    ASTRight[ASTRight[ASTRight[a]]] := -1;
+    rhs := AllocNode(AN_CALL);
+    ASTIVal[rhs] := FindProc('pyset_augrhs');
+    if ASTIVal[rhs] < 0 then Error('Nil Python: pylib (pyset_augrhs) not loaded');
+    ASTLeft[rhs] := a;
+    ASTTk[rhs] := Ord(tyClass);
+    ASTRight[rhs] := REC_UCLASS_BASE + ci;
+  end;
   copyMi := FindProc('pylist_unshared');
   if copyMi < 0 then Error('Nil Python: pylib (pylist_unshared) not loaded');
   PyAugCopyGuard(target, PyCallProc1('pylist_isfixed', CloneAST(target)), copyMi, guard);
+  if (op = tkPlus) and not onlyList then
+  begin
+    { a set has no `+=`, and a tuple takes only a tuple }
+    a := AllocNode(AN_ARG);
+    ASTLeft[a] := target;
+    ASTRight[a] := AllocNode(AN_ARG);
+    ASTLeft[ASTRight[a]] := rhs;
+    ASTRight[ASTRight[a]] := -1;
+    asgn := AllocNode(AN_CALL);
+    ASTIVal[asgn] := FindProc('pylist_augext');
+    if ASTIVal[asgn] < 0 then Error('Nil Python: pylib (pylist_augext) not loaded');
+    ASTTk[asgn] := Ord(tyUnknown);
+    ASTLeft[asgn] := a;
+    Result := PySeqAppend(PySeqAppend(-1, guard), asgn);
+    Exit;
+  end;
   a := PyCallMeth1(ci, meth, target, rhs);
   if a < 0 then Error('Nil Python: pylib TPyList.' + meth + ' not loaded');
   Result := PySeqAppend(PySeqAppend(-1, guard), a);
@@ -21870,6 +21922,8 @@ begin
     ASTLeft[binN] := lhsN;
     ASTRight[binN] := valNode;
     ASTTk[binN] := UFldTk[fi];
+    if augOp = Ord(tkPowEq) then binN := PyAugValue(lhsN, valNode, tkPowEq, True)
+    else
     { a Variant operand makes a Variant sum; typed as the field's int, the
       store took the ADDRESS of the sum }
     if IntToTypeKind(ASTTk[valNode]) = tyVariant then ASTTk[binN] := Ord(tyVariant);
@@ -21955,13 +22009,7 @@ begin
       whose class was not a candidate left `x.n` holding 1 -- silently, and
       only through the fallback, which is the arm nobody's fixture reaches.
       Same ticket as PyVariantFieldStore's dunder arm above. }
-    dynBin := AllocNode(AN_BINOP);
-    ASTIVal[dynBin] := augOp;
-    ASTLeft[dynBin] := PyMakeDynAttrGet(baseNode, fname);
-    ASTRight[dynBin] := valNode;
-    ASTTk[dynBin] := Ord(tyVariant);
-    if PyAugMarkedTok(TTokenKind(augOp)) then
-      ASTSLen[dynBin] := PY_BINOP_AUGMENTED;
+    dynBin := PyAugValue(PyMakeDynAttrGet(baseNode, fname), valNode, TTokenKind(augOp), augOp = Ord(tkPowEq));
     Result := PyMakeDynAttrSet(baseNode, fname, dynBin);
   end
   else
@@ -37836,6 +37884,47 @@ begin
   if bind then Result := PyFoldHoistSince(hoistTail, Result);
 end;
 
+function PyStrDunderChecked(n: Integer): Integer;
+{ What a __str__ or __repr__ returns, when it is not known to be a str. }
+var a, b: Integer;
+begin
+  a := AllocNode(AN_ARG);
+  ASTLeft[a] := PyForceVariant(n);
+  b := AllocNode(AN_ARG);
+  ASTLeft[b] := PyMakeIntLit(PyCurStrDunder - 1);
+  ASTRight[a] := b;
+  Result := AllocNode(AN_CALL);
+  ASTIVal[Result] := FindProc('pydck_str');
+  if ASTIVal[Result] < 0 then Error('Nil Python: pylib (pydck_str) not loaded');
+  ASTTk[Result] := Ord(tyAnsiString);
+  ASTLeft[Result] := a;
+end;
+
+function PyCheckDunderResult(const mname: AnsiString; n: Integer): Integer;
+{ `len(o)`, `if o`, `int(o)` with the method's result n: one whose type is not
+  known to be right is checked when it runs. __str__ and __repr__ check at their
+  `return`. }
+var tk: TTypeKind;
+begin
+  Result := n;
+  tk := IntToTypeKind(ASTTk[n]);
+  if mname = '__bool__' then
+  begin
+    if tk <> tyBoolean then Result := PyCallProc1('pydck_bool', PyForceVariant(n));
+  end
+  else if mname = '__float__' then
+  begin
+    if not TypeIsFloat(tk) then Result := PyCallProc1('pydck_float', PyForceVariant(n));
+  end
+  else if PyIsMachineIntTk(tk) then
+  begin
+    if mname = '__len__' then Result := PyCallProc1('pydck_leni', n);
+  end
+  else if mname = '__len__' then Result := PyCallProc1('pydck_len', PyForceVariant(n))
+  else if mname = '__index__' then Result := PyCallProc1('pydck_index', PyForceVariant(n))
+  else if mname = '__int__' then Result := PyCallProc1('pydck_int', PyForceVariant(n));
+end;
+
 function PyCallMeth1(ci: Integer; const mname: AnsiString;
                      selfNode, argNode: Integer): Integer;
 var mmi, mpi, selfArg, valArg, hoistTail, nextArg: Integer;
@@ -37879,6 +37968,7 @@ begin
     PyFillDefaultsUpTo(mpi, Procs[mpi].ParamCount, nextArg, selfArg, valArg, -1);
   Result := PyAllocMethCallNode(ci, mmi, mpi);
   ASTLeft[Result] := selfArg;
+  if argNode < 0 then Result := PyCheckDunderResult(mname, Result);
   if ownRecv then Result := PyFoldHoistSince(hoistTail, Result);
 end;
 
@@ -42450,6 +42540,25 @@ begin
     end;
   end;
   if PyExprMode then PyNotImplOperands('__pow__', '__rpow__', ppBase, ppExp);
+  if PyExprMode and (IntToTypeKind(ASTTk[ppBase]) = tyClass) then
+    if PyNodeIsListKin(ppBase) or (ResolveNodeRec(ppBase) = REC_UCLASS_BASE + FindUClass('TPyDict')) or
+       (ResolveNodeRec(ppBase) = REC_UCLASS_BASE + FindUClass('TPyBytes')) then
+    begin
+      ppBase := PyForceVariant(ppBase);
+      ppExp := PyForceVariant(ppExp);
+    end;
+  { a float and what is no number: the run time words the TypeError }
+  if PyExprMode and
+     ((TypeIsFloat(IntToTypeKind(ASTTk[ppBase])) and
+       (PyIsStrBaseTk(IntToTypeKind(ASTTk[ppExp])) or (IntToTypeKind(ASTTk[ppExp]) = tyClass))) or
+      (TypeIsFloat(IntToTypeKind(ASTTk[ppExp])) and
+       (PyIsStrBaseTk(IntToTypeKind(ASTTk[ppBase])) or (IntToTypeKind(ASTTk[ppBase]) = tyClass) and
+        ((PyNodeUserCi(ppBase) < 0) or (FindUMeth(PyNodeUserCi(ppBase), '__pow__') < 0))))) and
+     (PyReflectedDunder('__rpow__', ppBase, ppExp) < 0) then
+  begin
+    ppBase := PyForceVariant(ppBase);
+    ppExp := PyForceVariant(ppExp);
+  end;
   if PyExprMode and (IntToTypeKind(ASTTk[ppBase]) <> tyClass) then
   begin
     node := PyReflectedDunder('__rpow__', ppBase, ppExp);
@@ -42752,6 +42861,63 @@ begin
                     (k = tkShl) or (k = tkShr);
 end;
 
+function PyAugAtRunTime(op: TTokenKind; l, r: Integer; out wide: Boolean): Boolean;
+{ `x op= y` whose static types do not make the plain machine operation: `f &= 1`
+  on a float, `s ^= s`, `n *= [1, 2]`, `b //= b` of bools. The run-time operator
+  does it or raises. wide: it can answer what x's own type cannot hold. }
+var a, b: TTypeKind; bits: Boolean;
+begin
+  Result := False;
+  wide := False;
+  a := IntToTypeKind(ASTTk[l]);
+  b := IntToTypeKind(ASTTk[r]);
+  if a = tyClass then
+  begin
+    { `xs += obj` where obj has a method for it, asked before the list is
+      extended; `xs *= "a"` }
+    if (ResolveNodeRec(l) < REC_UCLASS_BASE) or not PyRecIsPylibOwnClass(ResolveNodeRec(l)) then Exit;
+    if PyNodeUserCi(r) >= 0 then Result := (op = tkStar) or (FindUMeth(PyNodeUserCi(r), PyReflName(op)) >= 0)
+    else Result := (op = tkStar) and
+                   (PyNodeIsListKin(l) or (ResolveNodeRec(l) = REC_UCLASS_BASE + FindUClass('TPyBytes'))) and
+                   ((b = tyClass) or PyIsStrBaseTk(b) or TypeIsFloat(b));
+    { what a list, a dict and bytes have no operator for }
+    if PyNodeIsListKin(l) or (ResolveNodeRec(l) = REC_UCLASS_BASE + FindUClass('TPyDict')) or
+       (ResolveNodeRec(l) = REC_UCLASS_BASE + FindUClass('TPyBytes')) or
+       (ResolveNodeRec(l) = REC_UCLASS_BASE + FindUClass('TPyRange')) then
+      if (ResolveNodeRec(l) = REC_UCLASS_BASE + FindUClass('TPyRange')) or (op in [tkDiv, tkMod, tkSlash, tkShl, tkShr]) then Result := True
+      else if (op in [tkStar, tkXor]) and (ResolveNodeRec(l) = REC_UCLASS_BASE + FindUClass('TPyDict')) then Result := True
+      else if (op in [tkMinus, tkAnd, tkOr, tkXor]) and
+              (ResolveNodeRec(l) = REC_UCLASS_BASE + FindUClass('TPyBytes')) then Result := True;
+    wide := True;
+    Exit;
+  end;
+  if (op = tkSlash) and (b = tyVariant) and
+     (TypeIsFloat(a) or TypeIsOrdinal(a) or TypeIsPromoInt(a)) and not (a in [tyPointer, tyChar]) then
+  begin
+    { the machine division took the address of the divisor's value }
+    Result := True;
+    wide := True;
+    Exit;
+  end;
+  if (a = tyVariant) or (b = tyVariant) or (a = tyUnknown) or (b = tyUnknown) or
+     (a = tyPointer) or (b = tyPointer) then Exit;
+  bits := op in [tkAnd, tkOr, tkXor, tkShl, tkShr];
+  if b = tyClass then
+  begin
+    Result := True;
+    wide := (op = tkStar) or (PyNodeUserCi(r) >= 0);
+  end
+  else if TypeIsFloat(a) or TypeIsFloat(b) then
+    Result := bits or ((op = tkSlash) and TypeIsPromoInt(b))
+  else if PyIsStrBaseTk(a) then Result := bits or (op = tkMod)
+  else if (a = tyBoolean) and (b = tyBoolean) then
+  begin
+    Result := op in [tkDiv, tkMod, tkShl, tkShr];
+    wide := True;
+  end
+  else if TypeIsPromoInt(b) and (op = tkShr) then Result := True;
+end;
+
 { The value `d[k] op= rhs` stores, where `elem` is the element as it is now:
   the operator's in-place form when the element has one (`d[k] *= 3` repeats
   the very list d holds, and an alias of it sees that), else the plain result.
@@ -42782,6 +42948,12 @@ begin
   ASTTk[Result] := Ord(tyVariant);
   if PyAugMarkedTok(binTk) and (IntToTypeKind(ASTTk[elem]) = tyVariant) then
     ASTSLen[Result] := PY_BINOP_AUGMENTED;
+end;
+
+function PyAugFldTok(k: TTokenKind): TTokenKind;
+{ PyAugBinTok with `**=`, which has no binary token, as itself }
+begin
+  if k = tkPowEq then Result := k else Result := PyAugBinTok(k);
 end;
 
 function PyAugBinTok(k: TTokenKind): TTokenKind;
@@ -42871,26 +43043,26 @@ function PyAugDictNode(lhsNode: Integer; binTk: TTokenKind; rhsNode: Integer): I
   in-place pylib call, which IS the statement. Without it the two HANDLES were
   added. -1 when the target is not a dict or the operator is another one.
   feature-nilpy-counter-api-beyond-the-constructor }
-var op, a0, a1, a2: Integer;
+var op, a0, a1, a2: Integer; any: Boolean; pn: AnsiString;
 begin
   Result := -1;
   if not PyDictPairFor(lhsNode, lhsNode, PyAugDunderName(binTk, True), PyAugDunderName(binTk, False)) then Exit;
-  if IntToTypeKind(ASTTk[rhsNode]) = tyVariant then
-    rhsNode := PyCallProc1('pydict_v', rhsNode);
-  if not PyDictPairFor(rhsNode, rhsNode, '', '') then Exit;
+  any := not PyDictPairFor(rhsNode, rhsNode, '', '');
+  if any then rhsNode := PyForceVariant(rhsNode);
   if binTk = tkOr then op := 0
   else if binTk = tkAnd then op := 1
   else if binTk = tkPlus then op := 2
   else if binTk = tkMinus then op := 3
   else Exit;
-  if FindProc('pydict_iop') < 0 then Exit;
+  if any then pn := 'pydict_iop_v' else pn := 'pydict_iop';
+  if FindProc(pn) < 0 then Exit;
   a0 := AllocNode(AN_ARG); ASTLeft[a0] := lhsNode;
   a1 := AllocNode(AN_ARG); ASTLeft[a1] := rhsNode;
   a2 := AllocNode(AN_ARG); ASTLeft[a2] := AllocNode(AN_INT_LIT);
   ASTIVal[ASTLeft[a2]] := op; ASTTk[ASTLeft[a2]] := Ord(tyInt64);
   ASTRight[a0] := a1; ASTRight[a1] := a2; ASTRight[a2] := -1;
   Result := AllocNode(AN_CALL);
-  ASTIVal[Result] := FindProc('pydict_iop');
+  ASTIVal[Result] := FindProc(pn);
   ASTTk[Result] := Ord(tyUnknown);
   ASTLeft[Result] := a0;
 end;
@@ -46937,7 +47109,7 @@ var chainN: Integer;   { targets in a chained assignment `a = b = v` }
     unpStar: Boolean;   { the unsupported-unpack diagnostic below }
     annSig: Integer;   { Callable signature of an annotated target, or -1 }
     cbSig, cbCode, cbThunk, cbNode: Integer;   { callable value into a procedural SLOT }
-    augTk: TTokenKind;
+    augTk: TTokenKind; augWide: Boolean;
     mmi, mpi, selfArg, lastArg, argNode, kwIdx, j, k: Integer;   { inherited (super()) call }
     cmpTmp, cmpSeq, cmpAsgn: Integer;   { comprehension into a non-list target }
     cmpExisted: Boolean;
@@ -47801,8 +47973,11 @@ begin
             answered None with no diagnostic. Box it exactly as `g = lambda...`
             does (bug-nilpy-returning-a-nested-def-yields-none). }
           ASTLeft[node] := PyBoxCallableValue(CurASTNode);
+        if (PyCurStrDunder > 0) and not (IntToTypeKind(ASTTk[ASTLeft[node]]) in [tyAnsiString, tyString, tyChar]) then
+          ASTLeft[node] := PyStrDunderChecked(ASTLeft[node]);
       end;
-    end;
+    end
+    else if PyCurStrDunder > 0 then ASTLeft[node] := PyStrDunderChecked(PyMakeNone);
     Result := node;
     Exit;
   end;
@@ -48001,6 +48176,16 @@ begin
       Next;
       PyParseBoolExpr;
       { list += list is in-place extend, and the whole statement IS the call }
+      if PyAugAtRunTime(augTk, lhsNode, CurASTNode, augWide) then
+      begin
+        if augWide and PyTypingPass and (ASTKind[lhsNode] = AN_IDENT) then
+          PyNoteLocalType(Syms[Integer(ASTIVal[lhsNode])].Name, tyVariant, REC_NONE);
+        node := PyAugValue(PyForceVariant(lhsNode), PyForceVariant(CurASTNode), augTk, False);
+        Result := AllocNode(AN_ASSIGN);
+        ASTLeft[Result] := CloneAST(lhsNode);
+        ASTRight[Result] := node;
+        Exit;
+      end;
       Result := PyAugListNode(lhsNode, augTk, CurASTNode);
       if Result >= 0 then Exit;
       { `h.acc += 5` where the field holds a user class: dispatch __iadd__ /
@@ -48298,6 +48483,15 @@ begin
     { a list, tuple or set. `s |= other` and its kin fell through to the general
       operators once and left the set EMPTY.
       bug-nilpy-set-augmented-union-does-nothing }
+    if PyAugAtRunTime(augTk, PyMakeIdent(symIdx), CurASTNode, augWide) then
+    begin
+      if augWide and PyTypingPass then PyNoteLocalType(name, tyVariant, REC_NONE);
+      node := PyAugValue(PyForceVariant(PyMakeIdent(symIdx)), PyForceVariant(CurASTNode), augTk, False);
+      Result := AllocNode(AN_ASSIGN);
+      ASTLeft[Result] := PyMakeIdent(symIdx);
+      ASTRight[Result] := node;
+      Exit;
+    end;
     Result := PyAugListNode(PyMakeIdent(symIdx), augTk, CurASTNode);
     if Result >= 0 then Exit;
     { a USER class instance: __iadd__, else __add__ and rebind (Python's rule).
@@ -62984,7 +63178,19 @@ begin
     NilPy string local is a MANAGED AnsiString now, and without this the first
     assignment released stale stack bytes (`decq -0x10(%rax)` on garbage). }
   EmitManagedLocalsZeroInit(Procs[procIdx].ScopeBase);
+  PyCurStrDunder := 0;
+  if (Procs[procIdx].RetSymIdx >= 0) and not isGenDef and PyStrDunderName(origName) then
+    if Syms[Procs[procIdx].RetSymIdx].TypeKind = tyAnsiString then
+      PyCurStrDunder := 1 + Ord(origName = '__repr__');
   bodyNode := PyParseBlock; Expect(tkDedent, 'dedent');
+  if PyCurStrDunder > 0 then
+    if not PyBlockAlwaysExits(bodyStart - 1) then
+    begin
+      pbAsgn := AllocNode(AN_EXIT);
+      ASTLeft[pbAsgn] := PyStrDunderChecked(PyMakeNone);
+      bodyNode := PySeqAppend(bodyNode, pbAsgn);
+    end;
+  PyCurStrDunder := 0;
   pbInit := -1;
   for i := 0 to nparams - 1 do
     if (i < MAX_PROC_PARAMS) and (pbLocal[i] >= 0) then
@@ -71666,16 +71872,12 @@ begin
                 tk := tyUnknown;
                 Exit;
               end;
-              if PyAugBinTok(CurTok.Kind) <> tkEOF then
+              if PyAugFldTok(CurTok.Kind) <> tkEOF then
               begin
-                fldIdx := Ord(PyAugBinTok(CurTok.Kind));
+                fldIdx := Ord(PyAugFldTok(CurTok.Kind));
                 Next;
                 ParseArgExpr;
-                mcallNode := AllocNode(AN_BINOP);
-                ASTIVal[mcallNode] := fldIdx;
-                ASTLeft[mcallNode] := PyMakeDynAttrGet(node, fieldName);
-                ASTRight[mcallNode] := CurASTNode;
-                ASTTk[mcallNode] := Ord(tyVariant);
+                mcallNode := PyAugValue(PyMakeDynAttrGet(node, fieldName), CurASTNode, TTokenKind(fldIdx), fldIdx = Ord(tkPowEq));
                 node := AllocNode(AN_CLASSREF);
                 ASTIVal[node] := ci;
                 ASTTk[node] := Ord(tyPointer);
@@ -72928,16 +73130,12 @@ begin
           node := PyMakeDynAttrSet(node, fieldName, CurASTNode);
           tk := tyUnknown; Result := node; Exit;
         end;
-        if PyAugBinTok(CurTok.Kind) <> tkEOF then
+        if PyAugFldTok(CurTok.Kind) <> tkEOF then
         begin
-          fldSigPi := Ord(PyAugBinTok(CurTok.Kind));
+          fldSigPi := Ord(PyAugFldTok(CurTok.Kind));
           Next;
           ParseArgExpr;
-          callIndNode := AllocNode(AN_BINOP);
-          ASTIVal[callIndNode] := fldSigPi;
-          ASTLeft[callIndNode] := PyClsAttrOvrGet(node, fieldName, cvIdx);
-          ASTRight[callIndNode] := CurASTNode;
-          ASTTk[callIndNode] := Ord(tyVariant);
+          callIndNode := PyAugValue(PyClsAttrOvrGet(node, fieldName, cvIdx), CurASTNode, TTokenKind(fldSigPi), fldSigPi = Ord(tkPowEq));
           node := PyMakeDynAttrSet(node, fieldName, callIndNode);
           tk := tyUnknown; Result := node; Exit;
         end;
@@ -72975,16 +73173,12 @@ begin
         end;
         { augmented assignment `vm._x += v` -> set(x, get(x) OP v). The base is
           re-read in the get; fine for the side-effect-free receivers here. }
-        if PyAugBinTok(CurTok.Kind) <> tkEOF then
+        if PyAugFldTok(CurTok.Kind) <> tkEOF then
         begin
-          fldSigPi := Ord(PyAugBinTok(CurTok.Kind));   { the binary op }
+          fldSigPi := Ord(PyAugFldTok(CurTok.Kind));   { the binary op }
           Next;
           ParseArgExpr;
-          callIndNode := AllocNode(AN_BINOP);
-          ASTIVal[callIndNode] := fldSigPi;
-          ASTLeft[callIndNode] := PyMakeDynAttrGet(node, fieldName);
-          ASTRight[callIndNode] := CurASTNode;
-          ASTTk[callIndNode] := Ord(tyVariant);
+          callIndNode := PyAugValue(PyMakeDynAttrGet(node, fieldName), CurASTNode, TTokenKind(fldSigPi), fldSigPi = Ord(tkPowEq));
           node := PyMakeDynAttrSet(node, fieldName, callIndNode);
           tk := tyUnknown; Result := node; Exit;
         end;
@@ -73164,7 +73358,7 @@ begin
           see PyMakeVariantPropRecv for why only the store half is refused. }
         propIsStore := (TokPos < TokCount) and
                        ((Tokens[TokPos].Kind = tkAssign) or
-                        (PyAugBinTok(Tokens[TokPos].Kind) <> tkEOF));
+                        (PyAugFldTok(Tokens[TokPos].Kind) <> tkEOF));
         propRecvNode := PyMakeVariantPropRecv(node, fieldName, propRecvCi,
                                               propIsStore, propRecvAmbig);
         indexNode := -1;
@@ -73218,10 +73412,10 @@ begin
           TokPos := fldSetSave - 1; Next;
           PyHoistDrop(hoistTail);
         end
-        else if PyAugBinTok(CurTok.Kind) <> tkEOF then
+        else if PyAugFldTok(CurTok.Kind) <> tkEOF then
         begin
           fldSetSave := TokPos;
-          fldSetOp := Ord(PyAugBinTok(CurTok.Kind));
+          fldSetOp := Ord(PyAugFldTok(CurTok.Kind));
           Next;
           PyParseBoolExpr;
           indexNode := PyMakeVariantFieldSet(node, fieldName, CurASTNode,
@@ -73257,16 +73451,12 @@ begin
             node := PyMakeDynAttrSet(node, fieldName, CurASTNode);
             tk := tyUnknown; Result := node; Exit;
           end;
-          if PyAugBinTok(CurTok.Kind) <> tkEOF then
+          if PyAugFldTok(CurTok.Kind) <> tkEOF then
           begin
-            fldSigPi := Ord(PyAugBinTok(CurTok.Kind));
+            fldSigPi := Ord(PyAugFldTok(CurTok.Kind));
             Next;
             PyParseBoolExpr;
-            callIndNode := AllocNode(AN_BINOP);
-            ASTIVal[callIndNode] := fldSigPi;
-            ASTLeft[callIndNode] := PyClsAttrOvrGet(node, fieldName, fldIdx);
-            ASTRight[callIndNode] := CurASTNode;
-            ASTTk[callIndNode] := Ord(tyVariant);
+            callIndNode := PyAugValue(PyClsAttrOvrGet(node, fieldName, fldIdx), CurASTNode, TTokenKind(fldSigPi), fldSigPi = Ord(tkPowEq));
             node := PyMakeDynAttrSet(node, fieldName, callIndNode);
             tk := tyUnknown; Result := node; Exit;
           end;
@@ -73280,7 +73470,7 @@ begin
           fldSigPi := AllocNode(AN_IDENT);
           ASTIVal[fldSigPi] := fldIdx;
           ASTTk[fldSigPi] := Ord(Syms[fldIdx].TypeKind);
-          if (CurTok.Kind <> tkAssign) and (PyAugBinTok(CurTok.Kind) = tkEOF) then
+          if (CurTok.Kind <> tkAssign) and (PyAugFldTok(CurTok.Kind) = tkEOF) then
           begin
             node := PyEvalOnce(node);
             node := PyClsAttrOfClass(node, fieldName, fldIdx, fldSigPi);
@@ -73307,18 +73497,12 @@ begin
           receiver is a Variant here whenever its type is not pinned -- an
           unannotated param, or any param of a def in an imported module.
           bug-nilpy-augmented-assign-to-a-dynamic-attr-of-a-variant-is-dropped }
-        if PyAugBinTok(CurTok.Kind) <> tkEOF then
+        if PyAugFldTok(CurTok.Kind) <> tkEOF then
         begin
-          fldSigPi := Ord(PyAugBinTok(CurTok.Kind));
+          fldSigPi := Ord(PyAugFldTok(CurTok.Kind));
           Next;
           PyParseBoolExpr;
-          callIndNode := AllocNode(AN_BINOP);
-          ASTIVal[callIndNode] := fldSigPi;
-          ASTLeft[callIndNode] := PyMakeDynAttrGet(node, fieldName);
-          ASTRight[callIndNode] := CurASTNode;
-          ASTTk[callIndNode] := Ord(tyVariant);
-          if PyAugMarkedTok(TTokenKind(fldSigPi)) then
-            ASTSLen[callIndNode] := PY_BINOP_AUGMENTED;
+          callIndNode := PyAugValue(PyMakeDynAttrGet(node, fieldName), CurASTNode, TTokenKind(fldSigPi), fldSigPi = Ord(tkPowEq));
           node := PyMakeDynAttrSet(node, fieldName, callIndNode);
           tk := tyUnknown; Result := node; Exit;
         end;
@@ -73526,7 +73710,7 @@ begin
         if (not isAssign) and (not UPropIsIndexed[pri]) and
            (UPropReadMLen[pri] > 0) and (UPropWriteMLen[pri] > 0) and
            (CurTok.Kind = tkIdent) and (TokPos < TokCount) and
-           (PyAugBinTok(Tokens[TokPos].Kind) <> tkEOF) then
+           (PyAugFldTok(Tokens[TokPos].Kind) <> tkEOF) then
         begin
           methName := '';
           for i := 0 to UPropReadMLen[pri] - 1 do
@@ -73549,7 +73733,7 @@ begin
           ASTLeft[augRead] := mselfArg;
 
           Next;                       { the property name }
-          augBin := PyAugBinTok(CurTok.Kind);
+          augBin := PyAugFldTok(CurTok.Kind);
           Next;                       { the augmented operator }
           ParseExpr;
           augNode := AllocNode(AN_BINOP);
@@ -73557,6 +73741,7 @@ begin
           ASTLeft[augNode] := augRead;
           ASTRight[augNode] := CurASTNode;
           ASTTk[augNode] := Ord(Procs[mpi].RetType);
+          if augBin = tkPowEq then augNode := PyAugValue(augRead, CurASTNode, augBin, True);
 
           methName := '';
           for i := 0 to UPropWriteMLen[pri] - 1 do
@@ -74226,7 +74411,7 @@ begin
             static resolution FPC gives them).
             bug-nilpy-self-class-attribute-in-an-inherited-method-reads-the-base-value }
           if (CurTok.Kind <> tkAssign) and
-             (PyAugBinTok(CurTok.Kind) = tkEOF) and
+             (PyAugFldTok(CurTok.Kind) = tkEOF) and
              PyClsAttrRedeclaredCi(recName - REC_UCLASS_BASE, fieldName) then
           begin
             cvIdx := PyMakeClsAttrInstGet(node, fieldName);

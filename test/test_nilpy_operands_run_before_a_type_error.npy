@@ -1,0 +1,15 @@
+L = []
+def g(v): L.append(v); return v
+def a():
+    try: str(g(1)) // (g(2), 2)
+    except TypeError as e: print(L, e)
+def b():
+    try: str(g(3)) < 5
+    except TypeError as e: print(L, e)
+def c():
+    try: ~str(g(4))
+    except TypeError as e: print(L, e)
+def d():
+    try: str(g(5)) - g(6)
+    except TypeError as e: print(L, e)
+a(); b(); c(); d()

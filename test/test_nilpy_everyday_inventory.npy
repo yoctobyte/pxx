@@ -1,0 +1,58 @@
+# inventory with validation, custom errors, context managers
+import re, json, textwrap, itertools, collections, functools, operator, string, datetime, io, csv
+class ValidationError(Exception):
+    def __init__(self, field, msg):
+        super().__init__(f"{field}: {msg}")
+        self.field = field
+class Field:
+    def __init__(self, typ, default=None, check=None):
+        self.typ, self.default, self.check = typ, default, check
+    def __set_name__(self, owner, name): self.name = "_" + name
+    def __get__(self, obj, owner=None):
+        if obj is None: return self
+        return obj.__dict__.get(self.name, self.default)
+    def __set__(self, obj, value):
+        if not isinstance(value, self.typ): raise ValidationError(self.name[1:], f"expected {self.typ.__name__}, got {type(value).__name__}")
+        if self.check and not self.check(value): raise ValidationError(self.name[1:], f"bad value {value!r}")
+        obj.__dict__[self.name] = value
+class Item:
+    name = Field(str, "", str.strip)
+    qty = Field(int, 0, lambda q: q >= 0)
+    price = Field(float, 0.0)
+    def __init__(self, name, qty=1, price=1.0):
+        self.name = name; self.qty = qty; self.price = price
+    @property
+    def total(self): return self.qty * self.price
+    def __repr__(self): return f"Item({self.name!r}, {self.qty}, {self.price:.2f})"
+    def __lt__(self, o): return (self.total, self.name) < (o.total, o.name)
+    def __gt__(self, o): return o < self
+class Inventory:
+    def __init__(self): self._d = {}
+    def __getitem__(self, k): return self._d[k]
+    def __setitem__(self, k, v): self._d[k] = v
+    def __iter__(self): return iter(self._d)
+    def __len__(self): return len(self._d)
+    def __contains__(self, k): return k in self._d
+    def __ior__(self, other):
+        for k in other: self[k] = other[k]
+        return self
+inv = Inventory()
+for row in csv.reader(io.StringIO("bolt,10,0.25\nnut,20,0.1\n gear,3,12.5\n")):
+    n, q, p = row
+    inv[n.strip()] = Item(n.strip(), int(q), float(p))
+print(sorted(inv[k] for k in inv), max(inv[k] for k in inv))
+for bad in (("x", -1, 1.0), ("x", "2", 1.0), ("  ", 1, 1.0), ("x", 1, "p")):
+    try: Item(*bad)
+    except ValidationError as e: print(e, "|", e.field)
+other = Inventory(); other["cog"] = Item("cog", 2, 3.0); inv |= other
+print(len(inv), "cog" in inv, "zzz" in inv, list(inv), [*inv])
+print(json.dumps({k: {"q": inv[k].qty, "t": round(inv[k].total, 2)} for k in inv}, indent=1, sort_keys=True))
+g = itertools.groupby(sorted("the quick brown fox jumps over the lazy dog".split(), key=len), key=len)
+print({k: list(v) for k, v in g})
+print(functools.reduce(operator.mul, range(1, 25)), sum(map(operator.itemgetter(1), [(1, 2), (3, 4.5)])))
+print(textwrap.fill("Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod", 30, initial_indent="* ", subsequent_indent="  "))
+print(re.sub(r"(?P<a>\w+)@(?P<b>\w+)", lambda m: m["b"] + "@" + m.group("a").upper(), "me@home you@work"))
+d = datetime.datetime(2024, 2, 28, 23, 30) + datetime.timedelta(hours=25, minutes=45)
+print(d, d.isoformat(), d.strftime("%a %d %b %Y %H:%M"), (d - datetime.datetime(2024, 1, 1)).days)
+t = string.Template("$who owes $$${amt}"); print(t.substitute(who="Al", amt=5), t.safe_substitute(who="Bo"))
+c = collections.Counter("mississippi"); print(c.most_common(2), c - collections.Counter("sip"), +c)

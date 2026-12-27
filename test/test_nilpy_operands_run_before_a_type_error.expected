@@ -1,0 +1,4 @@
+[1, 2] unsupported operand type(s) for //: 'str' and 'tuple'
+[1, 2, 3] '<' not supported between instances of 'str' and 'int'
+[1, 2, 3, 4] bad operand type for unary ~: 'str'
+[1, 2, 3, 4, 5, 6] unsupported operand type(s) for -: 'str' and 'int'
