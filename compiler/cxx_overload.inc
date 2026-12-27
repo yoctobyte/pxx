@@ -1610,6 +1610,29 @@ begin
   Result := True;
 end;
 
+{ is constructor d one its class inherits (`using B::B;`, CxsInheritedCtors' copies)? }
+function CxoIsInheritedCtor(d: Integer): Boolean;
+var l, i: Integer;
+begin
+  Result := False;
+  l := CxsInheritedCtors(CtSOwner[CtDScope[d]]);
+  for i := 0 to CtListLen(l) - 1 do
+    if CtListAt(l, i) = d then begin Result := True; Exit; end;
+end;
+
+{ do functions da and db take the same types for their first n parameters? }
+function CxoSameParams(da, db, n: Integer): Boolean;
+var fa, fb, i: Integer;
+begin
+  Result := False;
+  fa := CtDType[da]; fb := CtDType[db];
+  if (fa < 0) or (fb < 0) or (CtTKind[fa] <> ctkFunc) or (CtTKind[fb] <> ctkFunc) then Exit;
+  if (CtListLen(CtTList[fa]) < n) or (CtListLen(CtTList[fb]) < n) then Exit;
+  for i := 0 to n - 1 do
+    if CtListAt(CtTList[fa], i) <> CtListAt(CtTList[fb], i) then Exit;
+  Result := True;
+end;
+
 { +1 if candidate row a is better than row b ([over.match.best]) }
 function CxoBetterRow(a, da, b, db, na: Integer): Boolean;
 var i, c, better: Integer; ta, tb: Boolean;
@@ -1636,6 +1659,18 @@ begin
   if ta and tb and (CtDPattern[da] >= 0) and (CtDPattern[db] >= 0)
      and (CtDKind[CtDPattern[da]] = cdkTemplate) and (CtDKind[CtDPattern[db]] = cdkTemplate) then
     Result := CxtMoreSpecialized(CtDPattern[da], CtDPattern[db], na);
+  if Result then Exit;
+  { [over.match.best]/1.7 (C++17): a constructor of class D beats one D
+    inherits from a base when every argument's parameter has the same
+    type in both: llvm DenseSet<StringRef> () (`using BaseT::BaseT;`,
+    the base's `explicit DenseSetImpl (unsigned InitialReserve = 0)`) was
+    ambiguous against DenseSet's implicit default constructor }
+  if ((CtDFlags[da] and cdfCtor) <> 0) and ((CtDFlags[db] and cdfCtor) <> 0) and
+     (CtDScope[da] >= 0) and (CtDScope[db] >= 0) and
+     (CtSOwner[CtDScope[da]] = CtSOwner[CtDScope[db]]) and
+     CxoIsInheritedCtor(db) and not CxoIsInheritedCtor(da) and
+     CxoSameParams(da, db, na) then
+    Result := True;
 end;
 
 { ---- redeclared function templates ----
