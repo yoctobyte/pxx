@@ -567,6 +567,7 @@ begin
 end;
 
 function CxtValueParamNamed(const name: AnsiString): Integer; forward;
+function CxtValueParamOfNode(e: Integer): Integer; forward;
 
 { e names a bound non-type template parameter (N): its value }
 function CxtBoundValueName(e: Integer; var v: Int64): Boolean;
@@ -574,7 +575,7 @@ var p, a: Integer;
 begin
   Result := False;
   if (CtNKind[e] <> cnkName) or (CtNQual[e] <> -1) or (CtNTArgs[e] >= 0) then Exit;
-  p := CxtValueParamNamed(CtNStr[e]);
+  p := CxtValueParamOfNode(e);
   if p < 0 then Exit;
   a := CxtBound(p);
   if (a < 0) or (CtAKind[a] <> 2) then Exit;
@@ -1928,6 +1929,31 @@ begin
     end;
 end;
 
+{ the bound value parameter name node e stands for: by its name, else
+  (a member defined out of line under other names, `template <bool
+  Const> bool Base<Const>::f` of a `template <bool C> class Base`) the
+  parameter its own scope finds, bound as the class's at its depth and
+  index. clang DynamicRecursiveASTVisitor.cpp: Impl<Const> (*this)
+  instantiated Impl with the unfolded name `Const`, an instance of its
+  own that no Base<false> converted to }
+function CxtValueParamOfNode(e: Integer): Integer;
+var c, i, q, w: Integer;
+begin
+  Result := CxtValueParamNamed(CtNStr[e]);
+  if (Result >= 0) or (CtNScope[e] < 0) then Exit;
+  { the parser's lookup: the parameter scope's alternate is where the
+    definition is written, its template header (CpSetAlt) }
+  w := CpLookupFrom(CtNScope[e], CtNStr[e]);
+  if (w < 0) or (CtDKind[w] <> cdkTValueParm) then Exit;
+  for c := CxtCtxN - 1 downto CxtCtxBase do
+    for i := 0 to CtListLen(CxtCtxParams[c]) - 1 do begin
+      q := CtListAt(CxtCtxParams[c], i);
+      if (CtDKind[q] = cdkTValueParm) and (CtDDepth[q] = CtDDepth[w]) and (CtDIndex[q] = CtDIndex[w]) then begin
+        Result := q; Exit;
+      end;
+    end;
+end;
+
 { the type parameter of the binding stack named name, or -1 }
 function CxtTypeParamNamed(const name: AnsiString): Integer;
 var c, i, q: Integer;
@@ -2096,7 +2122,7 @@ begin
       end;
       { N, or an element of Ns inside an expansion }
       if (CtNKind[e] = cnkName) and (CtNQual[e] = -1) and (CtNTArgs[e] < 0) then begin
-        p := CxtValueParamNamed(CtNStr[e]);
+        p := CxtValueParamOfNode(e);
         if p >= 0 then begin
           b := CxtBound(p);
           if (b >= 0) and (CtAKind[b] = 4) and (CxtPackIdx >= 0) and (CxtPackIdx < CtListLen(CtAType[b])) then
