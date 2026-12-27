@@ -1838,7 +1838,14 @@ begin
       { a member template of a class template's pattern: the instance's own
         (tree<int>::impl, whose bases name tree<int>'s typedefs; std::
         _Rb_tree<...>::_Rb_tree_impl<_Key_compare> : _Header_t) }
-      if (CtDKind[i] = cdkTemplate) and (CxtNIDepth = 0) and CxtNestedInPattern(i) then begin
+      { ...a partial specialization's too (googlemock's Action<R (Args...)>
+        ::IgnoreArgs in Init's body: the pattern's, mangled under T_ and
+        Args, its operator () returning the pattern's R). Not one with
+        partial specializations of its own: the instance's copy is
+        matched against none, and _Multi_array<...>::__untag_result was
+        always false_type (std::visit took the __invoke_r branch) }
+      if (CtDKind[i] = cdkTemplate) and (CxtNIDepth = 0) and
+         (CxtNestedInPattern(i) or CxtNestedInPartialSpec(i)) then begin
         { not re-entered: instantiating the enclosing class meets its own
           members' template-ids again (std::swap through ADL never ended) }
         Inc(CxtNIDepth);
@@ -4489,6 +4496,7 @@ end;
   <_Sp_alloc_shared_tag<_Tp>>, is chained on the pattern's only). Not yet:
   a specialization naming the enclosing class's parameters (in<T *, L> of
   O<L>) never matches; it is not taken wrongly either }
+function CxtChooseSpec(tmpl, targs: Integer; var sargs: Integer): Integer; forward;
 function CxtSpecSource(tmpl: Integer): Integer;
 var s, o, t, pc, m: Integer;
 begin
@@ -4502,7 +4510,18 @@ begin
   if (CtDKind[t] = cdkTemplate) and (CtDPattern[t] >= 0) then pc := CtDPattern[t] else pc := t;
   if (pc = o) or (CtDInner[pc] < 0) then Exit;
   m := CtLookupHere(CtDInner[pc], CtDName[tmpl]);
-  if (m >= 0) and (m <> tmpl) and (CtDKind[m] = cdkTemplate) and (CtDSpecFirst[m] >= 0) then Result := m;
+  if (m >= 0) and (m <> tmpl) and (CtDKind[m] = cdkTemplate) and (CtDSpecFirst[m] >= 0) then begin Result := m; Exit; end;
+  { an instance made from a partial specialization: the member template
+    is that specialization's (variant's _Multi_array<_Ret (*) (...), ...>
+    ::__untag_result, whose own partial specializations make
+    __result_is_deduced) }
+  if (CtDKind[t] = cdkTemplate) and (CtDTArgs[o] >= 0) then begin
+    pc := CxtChooseSpec(t, CtDTArgs[o], m);
+    if (pc >= 0) and (CtDInner[pc] >= 0) then begin
+      m := CtLookupHere(CtDInner[pc], CtDName[tmpl]);
+      if (m >= 0) and (m <> tmpl) and (CtDKind[m] = cdkTemplate) and (CtDSpecFirst[m] >= 0) then Result := m;
+    end;
+  end;
 end;
 
 { does template parameter list l have a pack: a specialization's
