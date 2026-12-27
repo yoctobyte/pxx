@@ -1,0 +1,8 @@
+zip = lambda *a: list(map(None, *a)) if 0 else "z"
+print(zip([1], [2]))
+def main():
+    print(max(3, 4))
+max = lambda a, b: "mine"
+main()
+pow = lambda a, b: a ** b + 1
+print(pow(2, 3), [pow(i, 2) for i in (1, 2)])

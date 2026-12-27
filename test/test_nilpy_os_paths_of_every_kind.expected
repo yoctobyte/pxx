@@ -1,0 +1,12 @@
+[b'a1', b'a2', b'c'] ['a1', 'a2', 'c'] ['a1', 'a2', 'c']
+True True True False
+2
+b'f'
+TypeError
+TypeError
+TypeError
+TypeError
+['c'] ['c'] ['c']
+False
+3 3 3 3 3 bytes
+[Errno 2] No such file or directory: ''

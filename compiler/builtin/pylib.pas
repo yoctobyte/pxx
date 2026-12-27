@@ -2254,6 +2254,7 @@ function pytime_time: Double;
   excludes them. Order is the filesystem's, which CPython also does not promise;
   a caller that needs an order sorts. }
 function pyos_listdir(const path: AnsiString): TPyList;
+function pyos_listdir_v(const path: Variant = -1): TPyList;
 function pyos_getcwd: AnsiString;
 { sys.exit([arg]) — CPython's exit STATUS rules: no argument or None is 0, an
   int is that status, and anything else is PRINTED to stderr and the status is
@@ -12014,21 +12015,62 @@ begin
   end;
 end;
 
+{ Has the object in this slot a __hash__ that its program wrote? }
+function PyOwnHash(p: PPyVarRec): Boolean;
+var o: TObject; cls: PClassRTTI;
+begin
+  Result := False;
+  if (p^.VType <> 7) or (p^.Payload = 0) then Exit;
+  o := TObject(Pointer(NativeInt(p^.Payload)));
+  if (o is TPyList) or (o is TPyDict) or (o is TPyBytes) then Exit;
+  cls := GetInstanceRTTI(Pointer(o));
+  Result := (cls <> nil) and (PyFindDunder(cls, '__hash__') <> nil);
+end;
+
+{ Is the key in slot p the one q, whose PyVarHashKey is hq? The same object is;
+  another is asked by __eq__ only if the hashes agree. }
+function PyKeyEq(p, q: PPyVarRec; hq: NativeUInt): Boolean;
+begin
+  if (p^.VType = 7) or (q^.VType = 7) then
+  begin
+    if (p^.VType = q^.VType) and (p^.Payload = q^.Payload) then begin Result := True; Exit; end;
+    if PyOwnHash(p) or PyOwnHash(q) then
+      if PyVarHashKey(p) <> hq then begin Result := False; Exit; end;
+  end;
+  Result := PyVarEq(p, q);
+end;
+
 { Where the element equal to q is, or -1. An unhashable q raises.
   In a --threadsafe program only the routines that change the set build the
   index (PySetAdd, and a removal before it searches): threads that share a set
   and only test it must not write to it, so a search of a set whose index is
   behind walks it instead. }
 function PySetFind(l: TPyList; q: PPyVarRec): Integer;
-var i, pos: Integer; h: NativeUInt; p: PInteger;
+var i, pos: Integer; h: NativeUInt; p: PInteger; e: PPyVarRec; found: Boolean;
 begin
   {$ifndef PXX_THREADSAFE}if q^.VType = 7 then begin PyHashFor := 2; PyHashWhole := Pointer(NativeInt(q^.Payload)); end;{$endif}
   if (l.FLen <= PYIDX_MIN)
      {$ifdef PXX_THREADSAFE} or (l.FIdx = nil) or (l.FIdx[1] <> l.FLen) {$endif} then
   begin
-    if q^.VType = 7 then h := PyVarHashKey(q);      { for its TypeError }
+    if q^.VType <> 7 then
+    begin
+      e := PPyVarRec(l.FItems);
+      for i := 0 to l.FLen - 1 do
+      begin
+        if e^.VType <> 7 then found := PyVarEq(e, q) else found := PyKeyEq(e, q, PyVarHashKey(q));
+        if found then
+        begin
+          Result := i;
+          Exit;
+        end;
+        e := PPyVarRec(NativeInt(e) + 16);
+      end;
+      Result := -1;
+      Exit;
+    end;
+    h := PyVarHashKey(q);      { and its TypeError }
     for i := 0 to l.FLen - 1 do
-      if PyVarEq(PPyVarRec(NativeInt(l.FItems) + i * 16), q) then
+      if PyKeyEq(PPyVarRec(NativeInt(l.FItems) + i * 16), q, h) then
       begin
         Result := i;
         Exit;
@@ -12048,7 +12090,7 @@ begin
     i := p[PYIDX_HDR + pos];
     if i >= 0 then
     begin
-      if PyVarEq(PPyVarRec(NativeInt(l.FItems) + i * 16), q) then
+      if PyKeyEq(PPyVarRec(NativeInt(l.FItems) + i * 16), q, h) then
       begin
         Result := i;
         Exit;
@@ -15567,7 +15609,7 @@ begin
     { defensive linear fallback — store() always builds the index, so this only
       runs if a dict somehow held entries with no index }
     for i := 0 to d.FTop - 1 do
-      if PyVarEq(PPyVarRec(NativeInt(d.FKeys) + i * 16), q) then
+      if PyKeyEq(PPyVarRec(NativeInt(d.FKeys) + i * 16), q, hk) then
       begin Result := i; Exit; end;
     Exit;
   end;
@@ -15578,7 +15620,7 @@ begin
     idx := PInteger(NativeInt(d.FHash) + NativeInt(pos) * 4)^;
     if idx >= 0 then
     begin
-      if PyVarEq(PPyVarRec(NativeInt(d.FKeys) + idx * 16), q) then
+      if PyKeyEq(PPyVarRec(NativeInt(d.FKeys) + idx * 16), q, hk) then
       begin Result := idx; Exit; end;
     end
     else if idx = -1 then Exit;   { empty slot -> key absent }
@@ -19596,7 +19638,7 @@ function PyDictIndexOfPtr(d: TPyDict; q: PPyVarRec): Integer;
   fallback for the never-indexed dict. }
 var
   i: Integer;
-  mask, pos: NativeUInt;
+  mask, pos, hk: NativeUInt;
   idx: Integer;
 begin
   Result := -1;
@@ -19604,18 +19646,19 @@ begin
   if d.FHashCap = 0 then
   begin
     for i := 0 to d.FTop - 1 do
-      if PyVarEq(PPyVarRec(NativeInt(d.FKeys) + i * 16), q) then
+      if PyKeyEq(PPyVarRec(NativeInt(d.FKeys) + i * 16), q, PyVarHashKey(q)) then
       begin Result := i; Exit; end;
     Exit;
   end;
   mask := NativeUInt(d.FHashCap) - 1;
-  pos := PyVarHashKey(q) and mask;
+  hk := PyVarHashKey(q);
+  pos := hk and mask;
   while True do
   begin
     idx := PInteger(NativeInt(d.FHash) + NativeInt(pos) * 4)^;
     if idx >= 0 then
     begin
-      if PyVarEq(PPyVarRec(NativeInt(d.FKeys) + idx * 16), q) then
+      if PyKeyEq(PPyVarRec(NativeInt(d.FKeys) + idx * 16), q, hk) then
       begin Result := idx; Exit; end;
     end
     else if idx = -1 then Exit;        { empty slot -> key absent }
@@ -43827,6 +43870,27 @@ begin
     end;
   end;
   raise TypeError.Create('expected str, bytes or os.PathLike object, not ' + pytype_name_v(v));
+end;
+
+function pyos_listdir_v(const path: Variant = -1): TPyList;
+{ os.listdir as Python has it: '.' when there is no path, a descriptor, and the
+  names of a bytes path are bytes. }
+var i: Integer; w: Variant; s: AnsiString; k: Integer;
+begin
+  k := pyvartag(path);
+  if (k = 0) or (k in [1, 2]) and (pyint_v(path) = -1) then Result := pyos_listdir('.')
+  else if (k = 1) or (k = 2) then Result := pyos_listdir('/proc/self/fd/' + pystr_of(pyint_v(path)))
+  else
+  begin
+    Result := pyos_listdir(pyfspath_arg(path));
+    if (k = 7) and (TObject(pyvarobj(path)) is TPyBytes) then
+      for i := 0 to Result.count - 1 do
+      begin
+        s := Result.at(i);
+        w := TObject(pystr_encode(s));
+        Result.put(i, w);
+      end;
+  end;
 end;
 
 function pyis_coll(const v: Variant; const nm: AnsiString): Boolean;

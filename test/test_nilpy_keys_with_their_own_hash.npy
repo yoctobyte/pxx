@@ -1,0 +1,15 @@
+class A:
+    def __init__(self, h): self.h = h
+    def __eq__(self, o): print("eq"); return True
+    def __hash__(self): return self.h
+a, b, c = A(1), A(2), A(1)
+s = {a, b}; print(len(s)); s.add(c); print(len(s))
+d = {a: 1}; d[b] = 2; print(len(d)); d[c] = 3; print(len(d), d[a], d[b])
+print(b in {a: 1}, b in {a}, c in {a}, b in [a], d.get(A(5)))
+print(len(set([A(1), A(2), A(3), A(1)])), len({A(i % 4): i for i in range(20)}))
+s.discard(A(9)); print(len(s)); s.discard(A(2)); print(len(s))
+print(len(s | {A(7)}), len(s & {A(7)}), len(s & {A(1)}), len(s - {A(7)}))
+class T(tuple):
+    def __hash__(self): return 7
+    def __eq__(self, o): return True
+print(len({T((1,)), T((2,)), T((1,))}), 1 in {T((1,))})

@@ -1,0 +1,24 @@
+import os, tempfile, pathlib
+d = tempfile.mkdtemp(); b = os.fsencode(d)
+os.mkdir(b + b"/a1"); os.mkdir(pathlib.Path(d) / "a2"); os.makedirs(b + b"/c/d")
+print(sorted(os.listdir(b)), sorted(os.listdir(d)), sorted(os.listdir(pathlib.Path(d))))
+print(os.stat(b).st_size > 0, os.access(b, 4), os.path.isdir(b + b"/a1"), os.path.exists(b"/nope"))
+os.rename(b + b"/a1", b + b"/a9"); os.rmdir(b + b"/a9"); os.rmdir(b + b"/a2")
+f = os.open(b + b"/f", os.O_CREAT | os.O_WRONLY); os.write(f, b"xy"); os.close(f)
+print(os.path.getsize(b + b"/f")); os.symlink(b"f", b + b"/l"); print(os.readlink(b + b"/l")); os.unlink(b + b"/l"); os.remove(b + b"/f")
+for bad in (["x"], 1.5, {}):
+    try: os.mkdir(bad)
+    except TypeError as e: print("TypeError")
+try: os.rmdir([1])
+except TypeError as e: print("TypeError")
+os.chdir(b); fd = os.open(b".", 0); print(os.listdir(fd), os.listdir(None), os.listdir()); os.chdir("/")
+os.removedirs(b + b"/c/d"); print(os.path.exists(d))
+d = tempfile.mkdtemp(); os.chdir(d)
+for n in "abc": open(n, "w").close()
+from os import listdir
+f = os.listdir
+print(len(f()), len(listdir()), len(f(d)), len(list(os.scandir())), len(os.listdir(b".")), type(os.listdir(b".")[0]).__name__)
+try: os.listdir("")
+except OSError as e: print(e)
+import shutil
+os.chdir("/"); shutil.rmtree(d)

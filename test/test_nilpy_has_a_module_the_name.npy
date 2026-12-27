@@ -1,0 +1,4 @@
+import sys, time, shutil, os
+print(hasattr(sys,'getrecursionlimit'), hasattr(sys,'getwindowsversion'), hasattr(time,'tzset'), hasattr(shutil,'make_archive'), hasattr(time,'clock'), hasattr(os,'getlogin'), hasattr(os,'geteuid'), hasattr(os, 'nope'), hasattr(os, 'startfile'), hasattr(os, "wait4"))
+if hasattr(sys, "getwindowsversion"): sys.nothing()
+elif hasattr(sys, "getrecursionlimit"): print(sys.getrecursionlimit())

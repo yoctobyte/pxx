@@ -2709,12 +2709,14 @@ begin
      (dotted = 'os.path.split') or (dotted = 'os.path.normpath') or
      (dotted = 'os.path.getsize') or (dotted = 'os.path.getmtime') or
      (dotted = 'os.path.expanduser') or (dotted = 'os.remove') or
-     (dotted = 'os.stat') or (dotted = 'os.listdir') or (dotted = 'os.mkdir') or
+     (dotted = 'os.stat') or (dotted = 'os.mkdir') or
      (dotted = 'os.rmdir') or (dotted = 'sys.stdout.write') or
      (dotted = 'sys.stderr.write') or
      (dotted = 'random.choice') or (dotted = 'random.shuffle') or
      (dotted = 'random.seed') then
     Result := 'x'
+  else if dotted = 'os.listdir' then
+    Result := 'x='
   else if (dotted = 'os.rename') or (dotted = 'os.replace') or
      (dotted = 'random.randint') or (dotted = 'random.uniform') then
     Result := 'x|y'

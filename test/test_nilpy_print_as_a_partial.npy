@@ -1,0 +1,5 @@
+import functools
+print = functools.partial(print, flush=True)
+print("a", "b", sep="-")
+def f(x): print("in", x, end="!\n")
+f(3)

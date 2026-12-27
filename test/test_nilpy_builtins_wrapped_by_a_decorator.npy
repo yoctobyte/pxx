@@ -1,0 +1,13 @@
+def print_all(*a, print=print): print(*a)
+print_all(1, 2)
+def noisy(f):
+    def g(*a): print("call"); return f(*a)
+    return g
+len = noisy(len)
+print(len([1, 2]))
+sorted = noisy(sorted); print(sorted([2, 1]))
+def h(): return len("abc")
+print(h())
+class K:
+    def m(self): return len("xy")
+print(K().m())

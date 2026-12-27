@@ -1,0 +1,36 @@
+True 3 3
+True 19 True 9 True True
+True 1024 True 16
+True 5 True 17
+False False
+5
+5 bytearray(b'abc') bytearray(b'de\x00\x00')
+True 3
+5 bytearray(b'ello ')
+100
+[Errno 22] Invalid argument
+8
+b'hello wo'
+b'v1' ['user.k', 'user.z']
+['user.z']
+OSError True
+True bytes ['x', 'y']
+[([], ['x', 'y'])]
+0o10600
+1050668 8 300
+3
+7
+(0.0, 0.0)
+b'\x01\x00\x00\x00\x00\x00\x00\x00' (0, 0)
+99 True 0 3
+True
+7 -9 6
+2 spawned
+
+[Errno 2] No such file or directory: 'no-such-program'
+1 b'1' None True
+255 4096 True
+True UTF-8 None
+9
+True 67 3 8 1 True False
+8 2

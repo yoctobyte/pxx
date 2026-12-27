@@ -552,3 +552,4 @@ function PyOwnSame(a, b: Integer): Boolean; forward;
 function PySubImportSpot(lo: Integer): Integer; forward;
 function PySubLineEnd(i: Integer): Integer; forward;
 function PyUMethOwner(ci, mmi: Integer): Integer; forward;
+function PySubSplitWord(const m, nm: AnsiString): Boolean; forward;

@@ -1,0 +1,20 @@
+class S:
+    class __N:
+        v = 3
+        class __In: w = 4
+        def g(self): return self.__In.w
+    class __M(__N): pass
+    def go(self): return self.__N().v, S.__N.v, S.__M().g()
+print(S().go())
+class Sym:
+    class __EOF(Exception): pass
+    class Bad(Exception): pass
+    def rd(self, n):
+        if n == 0: raise Sym.__EOF()
+        if n == 1: raise self.Bad("b")
+        return n
+    def go(self, n):
+        try: return self.rd(n)
+        except Sym.__EOF: return "eof"
+        except Sym.Bad as e: return "bad", str(e)
+print([Sym().go(i) for i in range(3)])

@@ -5446,24 +5446,47 @@ var PySubExcHook: Boolean = False;   { a program that names sys.excepthook }
 
 { The names of sys that are in lib/rtl/mimic__pxxsys.py, and those of shutil in
   mimic__pxxarchive.py }
-function PySubSplitName(const m: AnsiString; k: Integer): Boolean;
+function PySubSplitWord(const m, nm: AnsiString): Boolean;
+const OSX =
+    ':major:minor:readinto:confstr:WCOREDUMP:WIFCONTINUED:WIFSTOPPED:WSTOPSIG:wait4:wait3:waitid_result:waitid:setuid:setgid:setreuid:' +
+    'setregid:setresuid:setresgid:seteuid:setegid:getresuid:getresgid:setgroups:getgrouplist:initgroups:' +
+    'setxattr:getxattr:listxattr:removexattr:pipe2:fchdir:chroot:makedev:mknod:closerange:readv:writev:' +
+    'preadv:pwritev:posix_fadvise:posix_fallocate:copy_file_range:splice:lockf:fwalk:fpathconf:pathconf:' +
+    'memfd_create:eventfd:eventfd_read:eventfd_write:pidfd_open:setns:unshare:timerfd_create:' +
+    'timerfd_settime_ns:timerfd_gettime_ns:timerfd_settime:timerfd_gettime:sched_param:' +
+    'sched_get_priority_max:sched_get_priority_min:sched_getscheduler:sched_setscheduler:sched_getparam:' +
+    'sched_setparam:sched_setaffinity:sched_rr_get_interval:spawnv:spawnve:spawnvp:spawnvpe:spawnl:' +
+    'spawnle:spawnlp:spawnlpe:execle:execlpe:posix_spawn:posix_spawnp:posix_openpt:grantpt:unlockpt:' +
+    'ptsname:login_tty:forkpty:device_encoding:getcwdb:getenvb:CLD_CONTINUED:CLD_DUMPED:CLD_EXITED:' +
+    'CLD_KILLED:CLD_STOPPED:CLD_TRAPPED:CLONE_FILES:CLONE_FS:CLONE_NEWCGROUP:CLONE_NEWIPC:CLONE_NEWNET:' +
+    'CLONE_NEWNS:CLONE_NEWPID:CLONE_NEWTIME:CLONE_NEWUSER:CLONE_NEWUTS:CLONE_SIGHAND:CLONE_SYSVSEM:' +
+    'CLONE_THREAD:CLONE_VM:EFD_CLOEXEC:EFD_NONBLOCK:EFD_SEMAPHORE:EX_CANTCREAT:EX_NOHOST:EX_NOUSER:' +
+    'EX_OSFILE:EX_PROTOCOL:F_LOCK:F_TEST:F_TLOCK:F_ULOCK:MFD_ALLOW_SEALING:MFD_CLOEXEC:MFD_HUGETLB:' +
+    'MFD_HUGE_16GB:MFD_HUGE_16MB:MFD_HUGE_1GB:MFD_HUGE_1MB:MFD_HUGE_256MB:MFD_HUGE_2GB:MFD_HUGE_2MB:' +
+    'MFD_HUGE_32MB:MFD_HUGE_512KB:MFD_HUGE_512MB:MFD_HUGE_64KB:MFD_HUGE_8MB:MFD_HUGE_MASK:MFD_HUGE_SHIFT:' +
+    'O_ASYNC:O_DIRECT:O_FSYNC:O_LARGEFILE:O_NOATIME:O_RSYNC:O_TMPFILE:PIDFD_NONBLOCK:POSIX_FADV_DONTNEED:' +
+    'POSIX_FADV_NOREUSE:POSIX_FADV_NORMAL:POSIX_FADV_RANDOM:POSIX_FADV_SEQUENTIAL:POSIX_FADV_WILLNEED:' +
+    'POSIX_SPAWN_CLOSE:POSIX_SPAWN_CLOSEFROM:POSIX_SPAWN_DUP2:POSIX_SPAWN_OPEN:P_ALL:P_NOWAIT:P_NOWAITO:' +
+    'P_PGID:P_PID:P_PIDFD:P_WAIT:RTLD_DEEPBIND:RTLD_GLOBAL:RTLD_LAZY:RTLD_LOCAL:RTLD_NODELETE:RTLD_NOLOAD:' +
+    'RTLD_NOW:RWF_APPEND:RWF_DSYNC:RWF_HIPRI:RWF_NOWAIT:RWF_SYNC:SCHED_BATCH:SCHED_DEADLINE:SCHED_FIFO:' +
+    'SCHED_IDLE:SCHED_NORMAL:SCHED_OTHER:SCHED_RESET_ON_FORK:SCHED_RR:SEEK_DATA:SEEK_HOLE:SPLICE_F_MORE:' +
+    'SPLICE_F_MOVE:SPLICE_F_NONBLOCK:ST_APPEND:ST_MANDLOCK:ST_NOATIME:ST_NODEV:ST_NODIRATIME:ST_NOEXEC:' +
+    'ST_RELATIME:ST_SYNCHRONOUS:ST_WRITE:TFD_CLOEXEC:TFD_NONBLOCK:TFD_TIMER_ABSTIME:' +
+    'TFD_TIMER_CANCEL_ON_SET:TMP_MAX:WCONTINUED:WEXITED:WNOWAIT:WSTOPPED:XATTR_CREATE:XATTR_REPLACE:' +
+    'XATTR_SIZE_MAX:supports_bytes_environ:confstr_names:pathconf_names:environb:supports_dir_fd:' +
+    'supports_effective_ids:supports_fd:supports_follow_symlinks:';
 var w: AnsiString;
 begin
   Result := False;
-  if Tokens[k].Kind <> tkIdent then Exit;
-  w := ':' + PyLexTokText(k) + ':';
-  if m = 'time' then Result := Pos(w, ':timezone:altzone:daylight:tzname:tzset:') > 0
+  w := ':' + nm + ':';
+  if m = 'os' then Result := Pos(w, OSX) > 0
+  else if m = 'time' then Result := Pos(w, ':timezone:altzone:daylight:tzname:tzset:') > 0
   else if m = 'shutil' then
     Result := Pos(w, ':make_archive:unpack_archive:get_archive_formats:get_unpack_formats:register_archive_format:' +
                      'unregister_archive_format:register_unpack_format:unregister_unpack_format:ReadError:' +
                      'RegistryError:') > 0
-  else if w = ':excepthook:' then
-  begin
-    PySubExcHook := True;
-    Result := True;
-  end
-  else
-  Result := (Pos(w, ':intern:getrecursionlimit:setrecursionlimit:getsizeof:getdefaultencoding:getfilesystemencoding:' +
+  else if m = 'sys' then
+  Result := (w = ':excepthook:') or (Pos(w, ':intern:getrecursionlimit:setrecursionlimit:getsizeof:getdefaultencoding:getfilesystemencoding:' +
                     'getfilesystemencodeerrors:maxunicode:float_info:int_info:hash_info:thread_info:flags:prefix:') > 0) or
             (Pos(w, ':exec_prefix:base_prefix:base_exec_prefix:platlibdir:abiflags:api_version:float_repr_style:' +
                     'dont_write_bytecode:pycache_prefix:warnoptions:meta_path:path_hooks:path_importer_cache:copyright:') > 0) or
@@ -5471,6 +5494,12 @@ begin
                     'get_int_max_str_digits:set_int_max_str_digits:getrefcount:getallocatedblocks:getunicodeinternedsize:') > 0) or
             (Pos(w, ':is_finalizing:displayhook:__displayhook__:__excepthook__:settrace:setprofile:gettrace:getprofile:addaudithook:' +
                     'audit:exception:') > 0);
+end;
+
+function PySubSplitName(const m: AnsiString; k: Integer): Boolean;
+begin
+  Result := (Tokens[k].Kind = tkIdent) and PySubSplitWord(m, PyLexTokText(k));
+  if Result and PyNcIs(k, 'excepthook') then PySubExcHook := True;
 end;
 
 { `sys.intern(s)`, `from sys import intern, argv`: what the runtime does not have
@@ -16813,7 +16842,7 @@ end;
   names. The class is the innermost one; `__x__` stays. }
 procedure PySubPrivate(lo: Integer);
 const MAXD = 40;
-var i, d, n, j: Integer; w, c: AnsiString; pend: Boolean;
+var i, d, n, j, k: Integer; w, c: AnsiString; pend: Boolean;
     name: array[0..MAXD] of AnsiString; at: array[0..MAXD] of Integer;   { the depth its body closes at }
 begin
   d := 0;
@@ -16847,6 +16876,15 @@ begin
           if Tokens[j].Kind = tkLParen then j := PySubClose(j) + 1;
           if Tokens[j].Kind = tkColon then
           begin
+            { its own name and its bases are names of the class around it }
+            if (n > 0) and (name[n - 1] <> '') then
+              for k := i + 1 to j - 1 do
+                if Tokens[k].Kind = tkIdent then
+                begin
+                  w := PyLexTokText(k);
+                  if (Copy(w, 1, 2) = '__') and (Copy(w, Length(w) - 1, 2) <> '__') and (Copy(w, 1, 5) <> '__pxx') then
+                    PyNcSetName(k, '_' + name[n - 1] + w);
+                end;
             name[n] := c;
             at[n] := d;
             Inc(n);
@@ -20622,8 +20660,236 @@ begin
   end;
 end;
 
+{ `print = partial(print, flush=True)`, `max = lambda ..` in the module, or in a
+  def that says `global max`: the parser takes a call of the name for the
+  built-in. The variable gets a name of its own; lines of the module that run
+  before it is bound mean the built-in, and where a def may run first the
+  variable starts as the built-in. `try: range = xrange` raises, as Python 3
+  has no xrange. }
+procedure PySubVarBuiltins(lo: Integer);
+const NAMES = ':all:any:bin:bool:breakpoint:bytearray:bytes:callable:complex:dict:dir:getattr:hasattr:hex:' +
+              'isinstance:issubclass:iter:len:list:max:memoryview:min:next:oct:pow:print:repr:reversed:' +
+              'sorted:sum:tuple:zip:';
+      OLD = ':raw_input:xrange:unicode:basestring:long:unichr:reduce:file:cmp:execfile:intern:reload:';
+var i, k, n, first, firstEnd, at: Integer; where: array of Integer; nm, own, done: AnsiString; b: TPyTokBuf; called, start, other: Boolean;
+
+  { the innermost def around token k that has k in its body, or -1 }
+  function DefOf(k: Integer): Integer;
+  var o: Integer;
+  begin
+    o := PyNcLineOf(k);
+    if (Tokens[o].Kind = tkFunction) and (o < k) and (Tokens[o + 2].Kind = tkLParen) and (k > PySubClose(o + 2)) then begin Result := o; Exit; end;
+    Result := PySubOuter(k, lo);
+    while (Result >= lo) and (Tokens[Result].Kind <> tkFunction) do Result := PySubOuter(Result, lo);
+  end;
+
+  { does the def at d say `global nm`? }
+  function Globals(d: Integer): Boolean;
+  var j, g: Integer;
+  begin
+    Result := False;
+    if d < lo then Exit;
+    for j := d + 3 to PyNcEnd(d) - 1 do
+      if PyNcIs(j, nm) and (Tokens[j - 1].Kind in [tkIdent, tkComma]) and not Result then
+      begin
+        g := j - 1;
+        while (Tokens[g].Kind = tkComma) and (Tokens[g - 1].Kind = tkIdent) do g := g - 2;
+        Result := PyNcIs(g, 'global') and PyNcLineStart(g, lo);
+      end;
+  end;
+
+  { is token k the module's variable, as far as names go? }
+  function Mine(k: Integer): Boolean;
+  var z: Integer;
+  begin
+    Result := False;
+    if (k > lo) and (Tokens[k - 1].Kind in [tkDot, tkFunction, tkClass, tkUses]) then Exit;
+    if (Tokens[k + 1].Kind = tkAssign) and (k > lo) and (Tokens[k - 1].Kind in [tkLParen, tkComma]) then
+    begin
+      z := PySubTop(k, TokCount - 1, tkRParen, '');
+      if z < PySubLineEnd(k) then Exit;
+    end;
+    if (Tokens[k + 1].Kind in [tkAssign, tkColon]) and PySubInClassBody(k, lo) then Exit;
+    Result := Globals(DefOf(k)) or not ((k > lo) and PySubBoundIn(k, lo, nm));
+  end;
+
+begin
+  if lo < 0 then lo := 0;
+  done := ':';
+  i := lo;
+  while i < TokCount - 3 do
+  begin
+    if not ((Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkAssign) and PyNcLineStart(i, lo)) then begin Inc(i); Continue; end;
+    nm := PyLexTokText(i);
+    { Python 2's names }
+    if (Tokens[i + 2].Kind = tkIdent) and (Tokens[i + 3].Kind = tkNewline) and (Pos(':' + PyLexTokText(i + 2) + ':', OLD) > 0) and
+       (Pos(':' + nm + ':', ':input:range:str:chr:open:map:zip:filter:int:') > 0) and (PySubOuter(i, lo) >= lo) and
+       (Tokens[PySubOuter(i, lo)].Kind = tkTry) then
+    begin
+      own := PyLexTokText(i + 2);
+      other := False;
+      for k := lo to TokCount - 3 do
+        if PyNcIs(k, own) and (k <> i + 2) and
+           ((Tokens[k + 1].Kind = tkAssign) or (k > lo) and (Tokens[k - 1].Kind in [tkUses, tkFunction, tkClass, tkComma])) then other := True;
+      if not other then
+      begin
+        PySubSnippet('raise NameError("name ''' + own + ''' is not defined")'#10, Tokens[i].Line, b);
+        while (b.N > 0) and (b.T[b.N - 1].Kind in [tkNewline, tkEOF]) do Dec(b.N);
+        RemoveTokens(i, 3);
+        PyTbInsert(i, b);
+        i := i + b.N;
+        Continue;
+      end;
+    end;
+    if (Pos(':' + nm + ':', NAMES) = 0) or (Pos(':' + nm + ':', done) > 0) or not Mine(i) or
+       PySubInClassBody(i, lo) then begin Inc(i); Continue; end;
+    done := done + nm + ':';
+    first := i;
+    firstEnd := PySubLineEnd(i);
+    called := False;
+    start := (DefOf(i) >= lo) or (PySubOuter(i, lo) >= lo);
+    other := False;
+    for k := lo to TokCount - 3 do
+      if PyNcIs(k, nm) then
+      begin
+        if (k > lo) and (Tokens[k - 1].Kind in [tkFunction, tkClass, tkUses]) or PyNcIs(k - 1, 'as') and (k > lo) or
+           (k > lo) and PySubIsFor(k - 1) and PyNcLineStart(k - 1, lo) then other := other or (PySubOuter(k, lo) < lo);
+        if Mine(k) then
+          if DefOf(k) >= lo then
+          begin
+            if Tokens[k + 1].Kind = tkLParen then called := True;
+            if k < first then start := True;
+          end
+          else if (k > firstEnd) and (Tokens[k + 1].Kind = tkLParen) then called := True;
+      end;
+    if other or not called then begin Inc(i); Continue; end;
+    own := '_pxxpv_' + nm;
+    n := 0;
+    for k := lo to TokCount - 3 do
+      if PyNcIs(k, nm) and Mine(k) then
+        if (DefOf(k) >= lo) or (k = first) or (k >= firstEnd) or
+           (Tokens[k + 1].Kind = tkAssign) and PyNcLineStart(k, lo) then
+        begin
+          { all of them first: a renamed `global max` says no more what a def means }
+          if n > High(where) then SetLength(where, n * 2 + 32);
+          where[n] := k;
+          Inc(n);
+        end;
+    for k := 0 to n - 1 do PyNcSetName(where[k], own);
+    if start then
+    begin
+      at := PySubTopLine(lo);
+      PySubSnippet(own + ' = ' + nm + #10, Tokens[at].Line, b);
+      while (b.N > 0) and (b.T[b.N - 1].Kind = tkEOF) do Dec(b.N);
+      PySubInsertTop(at, lo, b);
+      i := i + b.N;
+    end;
+    Inc(i);
+  end;
+end;
+
+{ `from enum import Enum` and further on a `class Enum:` of the program's own:
+  the lines before that class mean the imported one, which gets a hidden name. }
+procedure PySubImpClass(lo: Integer);
+var i, k, e, j, u, c, m, o: Integer; nm, own: AnsiString; b: TPyTokBuf; inDef: Boolean;
+begin
+  if lo < 0 then lo := 0;
+  i := lo;
+  while i < TokCount - 4 do
+  begin
+    if not (PyNcIs(i, 'from') and PyNcLineStart(i, lo) and (Tokens[i + 1].Kind = tkIdent) and
+            (PySubOuter(i, lo) < 0)) then begin Inc(i); Continue; end;
+    e := PySubLineEnd(i);
+    k := PySubTop(i, e, tkUses, '');
+    if (k < 0) or (Tokens[e].Kind <> tkNewline) then begin i := e; Continue; end;
+    Inc(k);
+    while k < e do
+    begin
+      if (Tokens[k].Kind <> tkIdent) or PyNcIs(k, 'as') then begin Inc(k); Continue; end;
+      u := k;
+      if PyNcIs(k + 1, 'as') then u := k + 2;
+      nm := PyLexTokText(u);
+      c := -1;
+      for j := e + 1 to TokCount - 3 do
+        if (c < 0) and (Tokens[j].Kind = tkClass) and PyNcIs(j + 1, nm) and (PySubOuter(j, lo) < 0) then c := j;
+      if c >= 0 then
+      begin
+        own := '_pxxic_' + nm;
+        m := e + 1;
+        while m <= c + 1 do
+        begin
+          { the class's own bases may name the imported one }
+          if (m = c + 1) and (Tokens[c + 2].Kind = tkLParen) then
+          begin
+            for j := c + 3 to PySubClose(c + 2) - 1 do
+              if PyNcIs(j, nm) and (Tokens[j - 1].Kind <> tkDot) then PyNcSetName(j, own);
+          end
+          else if (m < c) and PyNcIs(m, nm) and not (Tokens[m - 1].Kind in [tkDot, tkFunction, tkClass]) and
+                  not PySubBoundIn(m, lo, nm) then
+          begin
+            inDef := False;
+            o := PySubOuter(m, lo);
+            while o >= lo do
+            begin
+              if Tokens[o].Kind = tkFunction then inDef := True;
+              o := PySubOuter(o, lo);
+            end;
+            if not inDef then PyNcSetName(m, own);
+          end;
+          Inc(m);
+        end;
+        if u > k then PyNcSetName(u, own)
+        else
+        begin
+          PyTbInit(b);
+          PyTbAdd(b, tkIdent, 'as', Tokens[k].Line);
+          PyTbAdd(b, tkIdent, own, Tokens[k].Line);
+          PyTbInsert(k + 1, b);
+          u := k + 2;
+          e := e + 2;
+        end;
+      end;
+      k := u + 1;
+    end;
+    i := e;
+  end;
+end;
+
+{ `from collections import Counter as X` and `class My(X)`: the base says which
+  collection it is, by the module's own name for it (PySubCollBases). }
+procedure PySubCollAliasBases(lo: Integer);
+var i, k, e, j, z: Integer; nm, own: AnsiString;
+begin
+  if lo < 0 then lo := 0;
+  for i := lo to TokCount - 6 do
+    if PyNcIs(i, 'from') and PyNcIs(i + 1, 'collections') and (Tokens[i + 2].Kind = tkUses) then
+    begin
+      e := PySubLineEnd(i);
+      for k := i + 3 to e - 2 do
+        if (Tokens[k].Kind = tkIdent) and PyNcIs(k + 1, 'as') and (Tokens[k + 2].Kind = tkIdent) and
+           (Pos(':' + PyLexTokText(k) + ':', ':Counter:OrderedDict:deque:defaultdict:') > 0) then
+        begin
+          nm := PyLexTokText(k);
+          own := PyLexTokText(k + 2);
+          for j := e to TokCount - 5 do
+            if (Tokens[j].Kind = tkClass) and (Tokens[j + 1].Kind = tkIdent) and (Tokens[j + 2].Kind = tkLParen) then
+              for z := j + 3 to PySubClose(j + 2) - 1 do
+                if PyNcIs(z, own) and (Tokens[z - 1].Kind in [tkLParen, tkComma]) and
+                   (Tokens[z + 1].Kind in [tkRParen, tkComma]) then PyNcSetName(z, nm);
+        end;
+    end;
+end;
+
 procedure PySubLower(lo: Integer);
 begin
+  { before the passes that write down what a def shares with the module }
+  if not PySubBusy and not PyLexAppending then
+  begin
+    PySubKnownIfs(lo);
+    PySubVarBuiltins(lo);
+  end;
+  if not PySubBusy then PySubImpClass(lo);
+  if not PySubBusy then PySubCollAliasBases(lo);
   if not PySubBusy then PySubOwnBuiltins(lo);
   if not PySubBusy then PySubRebinds(lo);
   if not PySubBusy then PySubDoctest(lo);
@@ -20683,6 +20949,7 @@ begin
   PySubModSplit(lo, 'sys', '_pxxsys');
   PySubModSplit(lo, 'shutil', '_pxxarchive');
   PySubModSplit(lo, 'time', '_pxxtz');
+  PySubModSplit(lo, 'os', '_pxxosx');
   PySubWholeMod(lo, 'urllib', 'request', '_pxxopener', True);
   PySubWholeMod(lo, 'http', 'client', '_pxxhttps', False);
   PySubTlsMod(lo, 'smtplib', '_pxxsmtps', 'SMTP_SSL', 'starttls');

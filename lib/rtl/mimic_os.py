@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: 0BSD
 """The part of os that is not in the runtime itself (pylib), on Linux."""
+from typing import Any
 import io
 import _pxxos
 
@@ -67,7 +68,7 @@ class PathLike:
         raise NotImplementedError
 
 
-def fspath(path):
+def fspath(path: Any):
     if isinstance(path, (str, bytes)):
         return path
     if hasattr(path, "__fspath__"):
@@ -75,19 +76,19 @@ def fspath(path):
     raise TypeError("expected str, bytes or os.PathLike object, not " + type(path).__name__)
 
 
-def _p(path):
+def _p(path: Any):
     if isinstance(path, str):
         return path
     path = fspath(path)
     return path.decode() if isinstance(path, bytes) else path
 
 
-def fsencode(filename):
+def fsencode(filename: Any):
     filename = fspath(filename)
     return filename.encode() if isinstance(filename, str) else filename
 
 
-def fsdecode(filename):
+def fsdecode(filename: Any):
     filename = fspath(filename)
     return filename.decode() if isinstance(filename, bytes) else filename
 
@@ -121,7 +122,7 @@ class stat_result:
         return "os.stat_result(" + ", ".join([names[i] + "=" + str(t[i]) for i in range(10)]) + ")"
 
 
-def lstat(path):
+def lstat(path: Any):
     return stat_result(_pxxos.px_stat(1, _p(path), 0, False))
 
 
@@ -199,11 +200,11 @@ def _entries(folder):
     return [DirEntry(folder, raw[i], raw[i + 1]) for i in range(0, len(raw), 2)]
 
 
-def scandir(path="."):
+def scandir(path: Any = "."):
     return _Scan(_entries(_p(path)))
 
 
-def walk(top, topdown=True, onerror=None, followlinks=False):
+def walk(top: Any, topdown=True, onerror=None, followlinks=False):
     top = _p(top)
     try:
         entries = _entries(top)
@@ -236,11 +237,11 @@ def walk(top, topdown=True, onerror=None, followlinks=False):
         yield top, dirs, files
 
 
-def unlink(path):
+def unlink(path: Any):
     _pxxos.px_path1(0, _p(path), 0, 0)
 
 
-def chmod(path, mode):
+def chmod(path: Any, mode):
     if isinstance(path, int):
         _pxxos.px_num(13, int(path), mode, 0)
     else:
@@ -251,11 +252,11 @@ def fchmod(fd, mode):
     _pxxos.px_num(13, fd, mode, 0)
 
 
-def chdir(path):
+def chdir(path: Any):
     _pxxos.px_path1(2, _p(path), 0, 0)
 
 
-def truncate(path, length):
+def truncate(path: Any, length):
     if isinstance(path, int):
         _pxxos.px_num(11, int(path), length, 0)
     else:
@@ -266,11 +267,11 @@ def ftruncate(fd, length):
     _pxxos.px_num(11, fd, length, 0)
 
 
-def chown(path, uid, gid):
+def chown(path: Any, uid, gid):
     _pxxos.px_path1(4, _p(path), uid, gid)
 
 
-def lchown(path, uid, gid):
+def lchown(path: Any, uid, gid):
     _pxxos.px_path1(5, _p(path), uid, gid)
 
 
@@ -278,27 +279,28 @@ def fchown(fd, uid, gid):
     _pxxos.px_num(18, fd, uid, gid)
 
 
-def open(path, flags, mode=0o777):
+def open(path: Any, flags, mode=0o777):
     return _pxxos.px_path1(6, _p(path), flags | O_CLOEXEC, mode)
 
 
-def mkfifo(path, mode=0o666):
+def mkfifo(path: Any, mode=0o666):
     _pxxos.px_path1(7, _p(path), mode | 0o010000, 0)
 
 
-def symlink(src, dst, target_is_directory=False):
+def symlink(src: Any, dst: Any, target_is_directory=False):
     _pxxos.px_path2(0, _p(src), _p(dst))
 
 
-def link(src, dst):
+def link(src: Any, dst: Any):
     _pxxos.px_path2(1, _p(src), _p(dst))
 
 
-def readlink(path):
-    return _pxxos.px_readlink(_p(path))
+def readlink(path: Any) -> Any:
+    r = _pxxos.px_readlink(_p(path))
+    return r.encode() if isinstance(path, bytes) else r
 
 
-def utime(path, times=None, *, ns=None):
+def utime(path: Any, times=None, *, ns=None):
     if times is not None and ns is not None:
         raise ValueError("utime: you may specify either 'times' or 'ns' but not both")
     if ns is not None:
@@ -311,7 +313,7 @@ def utime(path, times=None, *, ns=None):
     _pxxos.px_utime(_p(path), a // 1000000000, a % 1000000000, m // 1000000000, m % 1000000000)
 
 
-def removedirs(name):
+def removedirs(name: Any):
     import os
     name = _p(name)
     os.rmdir(name)
@@ -326,7 +328,7 @@ def removedirs(name):
             break
 
 
-def renames(old, new):
+def renames(old: Any, new: Any):
     import os
     head = os.path.dirname(new)
     if head and not os.path.exists(head):
@@ -512,12 +514,12 @@ def cpu_count():
 _putenv = {}
 
 
-def putenv(name, value):
+def putenv(name: Any, value: Any):
     name = fsdecode(name)
     _putenv[name] = (fsdecode(value), os.environ.get(name))
 
 
-def unsetenv(name):
+def unsetenv(name: Any):
     name = fsdecode(name)
     _putenv[name] = (None, os.environ.get(name))
 
@@ -538,7 +540,7 @@ def _environ_list(env):
     return [str(k) + "=" + str(env[k]) for k in env]
 
 
-def execve(path, argv, env):
+def execve(path: Any, argv, env):
     argv = [_p(a) for a in argv]
     if not argv:
         raise ValueError("execve: argv must not be empty")
@@ -546,7 +548,7 @@ def execve(path, argv, env):
     _pxxos.px_failed(r, "")
 
 
-def execv(path, argv):
+def execv(path: Any, argv):
     import os
     execve(path, argv, _own_env())
 
@@ -558,7 +560,7 @@ def get_exec_path(env=None):
     return env.get("PATH", defpath).split(":")
 
 
-def _execvpe(file, argv, env):
+def _execvpe(file: Any, argv, env):
     import os
     file = _p(file)
     if "/" in file:
@@ -572,20 +574,20 @@ def _execvpe(file, argv, env):
     _pxxos.px_failed(failed, "")
 
 
-def execvp(file, argv):
+def execvp(file: Any, argv):
     import os
     _execvpe(file, argv, _own_env())
 
 
-def execvpe(file, argv, env):
+def execvpe(file: Any, argv, env):
     _execvpe(file, argv, env)
 
 
-def execl(path, *argv):
+def execl(path: Any, *argv):
     execv(path, list(argv))
 
 
-def execlp(file, *argv):
+def execlp(file: Any, *argv):
     execvp(file, list(argv))
 
 
@@ -746,36 +748,36 @@ def getenv(key, default=None):
     return os.getenv(key, default)
 
 
-def listdir(path="."):
+def listdir(path: Any = "."):
     import os
     return os.listdir(_p(path))
 
 
-def remove(path):
+def remove(path: Any):
     unlink(path)
 
 
-def rmdir(path):
+def rmdir(path: Any):
     import os
     os.rmdir(_p(path))
 
 
-def mkdir(path, mode=0o777):
+def mkdir(path: Any, mode=0o777):
     import os
     os.mkdir(_p(path), mode)
 
 
-def makedirs(name, mode=0o777, exist_ok=False):
+def makedirs(name: Any, mode=0o777, exist_ok=False):
     import os
     os.makedirs(_p(name), mode, exist_ok)
 
 
-def rename(src, dst):
+def rename(src: Any, dst: Any):
     import os
     os.rename(_p(src), _p(dst))
 
 
-def replace(src, dst):
+def replace(src: Any, dst: Any):
     import os
     os.replace(_p(src), _p(dst))
 
@@ -785,7 +787,7 @@ def close(fd):
     os.close(fd)
 
 
-def stat(path):
+def stat(path: Any):
     return stat_result(_pxxos.px_stat(0, _p(path), 0, False))
 
 
@@ -827,7 +829,7 @@ class statvfs_result(_Named):
                    self.f_files, self.f_ffree, self.f_favail, self.f_flag, self.f_namemax)
 
 
-def statvfs(path):
+def statvfs(path: Any):
     if isinstance(path, int):
         return statvfs_result(_pxxos.px_statvfs("", int(path)))
     return statvfs_result(_pxxos.px_statvfs(_p(path), -1))
@@ -937,7 +939,7 @@ def _meminfo(key):
     return -1
 
 
-def sysconf(name):
+def sysconf(name: Any):
     if isinstance(name, str):
         if name not in sysconf_names:
             raise ValueError("unrecognized configuration name")

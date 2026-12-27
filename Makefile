@@ -8034,6 +8034,28 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n110_4 | diff -u test/test_nilpy_small_gaps_of_real_programs.expected -
 	./$(COMPILER) test/test_nilpy_own_def_after_builtin_use.npy $(TESTTMP)/test_nilpy_n110_5
 	$(TESTTMP)/test_nilpy_n110_5 | diff -u test/test_nilpy_own_def_after_builtin_use.expected -
+	./$(COMPILER) test/test_nilpy_os_in_full.npy $(TESTTMP)/test_nilpy_n111_0
+	$(TESTTMP)/test_nilpy_n111_0 | diff -u test/test_nilpy_os_in_full.expected -
+	./$(COMPILER) test/test_nilpy_os_paths_of_every_kind.npy $(TESTTMP)/test_nilpy_n111_1
+	$(TESTTMP)/test_nilpy_n111_1 | diff -u test/test_nilpy_os_paths_of_every_kind.expected -
+	./$(COMPILER) test/test_nilpy_has_a_module_the_name.npy $(TESTTMP)/test_nilpy_n111_2
+	$(TESTTMP)/test_nilpy_n111_2 | diff -u test/test_nilpy_has_a_module_the_name.expected -
+	./$(COMPILER) test/test_nilpy_private_classes_in_classes.npy $(TESTTMP)/test_nilpy_n111_3
+	$(TESTTMP)/test_nilpy_n111_3 | diff -u test/test_nilpy_private_classes_in_classes.expected -
+	./$(COMPILER) test/test_nilpy_imported_class_defined_again.npy $(TESTTMP)/test_nilpy_n111_4
+	$(TESTTMP)/test_nilpy_n111_4 | diff -u test/test_nilpy_imported_class_defined_again.expected -
+	./$(COMPILER) test/test_nilpy_builtin_names_as_variables.npy $(TESTTMP)/test_nilpy_n111_5
+	$(TESTTMP)/test_nilpy_n111_5 | diff -u test/test_nilpy_builtin_names_as_variables.expected -
+	./$(COMPILER) test/test_nilpy_print_as_a_partial.npy $(TESTTMP)/test_nilpy_n111_6
+	$(TESTTMP)/test_nilpy_n111_6 | diff -u test/test_nilpy_print_as_a_partial.expected -
+	./$(COMPILER) test/test_nilpy_builtin_names_set_by_a_def.npy $(TESTTMP)/test_nilpy_n111_7
+	$(TESTTMP)/test_nilpy_n111_7 | diff -u test/test_nilpy_builtin_names_set_by_a_def.expected -
+	./$(COMPILER) test/test_nilpy_builtin_names_as_lambdas.npy $(TESTTMP)/test_nilpy_n111_8
+	$(TESTTMP)/test_nilpy_n111_8 | diff -u test/test_nilpy_builtin_names_as_lambdas.expected -
+	./$(COMPILER) test/test_nilpy_builtins_wrapped_by_a_decorator.npy $(TESTTMP)/test_nilpy_n111_9
+	$(TESTTMP)/test_nilpy_n111_9 | diff -u test/test_nilpy_builtins_wrapped_by_a_decorator.expected -
+	./$(COMPILER) test/test_nilpy_keys_with_their_own_hash.npy $(TESTTMP)/test_nilpy_n111_10
+	$(TESTTMP)/test_nilpy_n111_10 | diff -u test/test_nilpy_keys_with_their_own_hash.expected -
 	./$(COMPILER) test/test_nilpy_a_class_out_of_a_conditional_return.npy $(TESTTMP)/test_nilpy_n89_0
 	$(TESTTMP)/test_nilpy_n89_0 | diff -u test/test_nilpy_a_class_out_of_a_conditional_return.expected -
 	./$(COMPILER) --target=i386 test/test_nilpy_wsgiref_module.npy $(TESTTMP)/test_nilpy_n85_i386

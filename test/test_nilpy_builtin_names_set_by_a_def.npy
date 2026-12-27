@@ -1,0 +1,28 @@
+import sys
+PY3 = sys.version_info[0] >= 3
+if PY3:
+    text = str
+    unicode = str
+    long = int
+else:
+    text = unicode
+print(text("a"), long(3), isinstance("x", unicode))
+try:
+    basestring
+except NameError:
+    basestring = str
+print(isinstance("a", basestring))
+try: from itertools import izip as zip
+except ImportError: pass
+print(list(zip([1], [2])))
+def setup():
+    global max
+    old = max
+    max = lambda *a: old(*a) * 10
+print(max(1, 2)); setup(); print(max(1, 2))
+def loc(xs):
+    max = xs[0]
+    for x in xs:
+        if x > max: max = x
+    return max
+print(loc([1, 5, 2]))

@@ -20161,7 +20161,7 @@ begin
   else if dotted = 'os.startfile' then Result := 'pyos_startfile'
   else if dotted = 'os.rename' then Result := 'pyos_rename'
   else if dotted = 'os.stat' then Result := 'pyos_stat'
-  else if dotted = 'os.listdir' then Result := 'pyos_listdir'
+  else if dotted = 'os.listdir' then Result := 'pyos_listdir_v'
   else if dotted = 'os.replace' then Result := 'pyos_replace'
   else if dotted = 'os.makedirs' then Result := 'pyos_makedirs'
   else if dotted = 'os.mkdir' then Result := 'pyos_mkdir'
@@ -20497,8 +20497,7 @@ begin
   if (n < 0) or (i < 0) or (i >= Procs[procIdx].ParamCount) or Procs[procIdx].Params[i].IsRef then Exit;
   if Procs[procIdx].Params[i].TypeKind <> tyAnsiString then Exit;
   if (IntToTypeKind(ASTTk[n]) = tyVariant) or
-     (IntToTypeKind(ASTTk[n]) = tyClass) and not PyRecIsPylibOwnClass(ResolveNodeRec(n)) or
-     TypeIsFloat(IntToTypeKind(ASTTk[n])) then
+     (IntToTypeKind(ASTTk[n]) = tyClass) or TypeIsFloat(IntToTypeKind(ASTTk[n])) then
     Result := PyCallProc1('pyfspath_arg', PyForceVariant(n));
 end;
 
@@ -67898,6 +67897,9 @@ begin
   u := FindUnitOrAlias(LowerCase(recv));
   root := PyUnitAliasRootName(recv);
   if root = '' then root := LowerCase(recv);
+  if (root = 'os') and (memb = 'startfile') then begin Result := 0; Exit; end;   { Windows has it }
+  { what a module of ours beside it has }
+  if PySubSplitWord(root, memb) or PySubSplitWord(LowerCase(recv), memb) then begin Result := 1; Exit; end;
   { CASE-INSENSITIVE for a unit, because that is how the door resolves a
     member of one -- lib/rtl units are Pascal, and `math.pi` reaches math.pas's
     Pi. So `hasattr(math, "SQRT")` answers True where CPython says False; only

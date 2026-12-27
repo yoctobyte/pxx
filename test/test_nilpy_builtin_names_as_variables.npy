@@ -1,0 +1,12 @@
+try: input = raw_input
+except NameError: pass
+try: range = xrange
+except NameError: pass
+print(list(range(3)))
+sum = 0
+for i in range(5): sum += i
+print(sum)
+max = 5; min = 1; list = [3, 1]; dict = {"a": 1}; next = None; all = "x"; id = 4; type = "t"; str = "s"; len = 3
+print(max - min, list[0], dict["a"], next, all, id, type, str, len)
+def g(): return max + len, list
+print(g())
