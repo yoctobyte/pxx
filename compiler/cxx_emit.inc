@@ -6411,6 +6411,10 @@ begin
   CxgProtos := '# 1 "stdc++.h"' + #10 +
                'void *_Znwm(unsigned long);' + #10 + 'void *_Znam(unsigned long);' + #10 +
                'void _ZdlPv(void *);' + #10 + 'void _ZdaPv(void *);' + #10 +
+               { the C stage calls abort for __builtin_trap (LLVM_BUILTIN_TRAP):
+                 declared whether or not the unit includes <cstdlib> (llvm
+                 yaml-parser-fuzzer) }
+               'void abort(void);' + #10 +
                '# 1 "' + CxFiles[0] + '"' + #10;
   { in worklist order; emitting can use more (an implicit constructor
     calls a base's), so analyse and emit until nothing new turns up }
