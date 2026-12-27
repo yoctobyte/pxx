@@ -6152,6 +6152,7 @@ var
   PyValueNames: AnsiString;   { `:T:U:`, the classes over str, int or float (PySubValues) }
   PyReNames, PyNewNames, PyPlainNames: AnsiString; { `:A:B:`, the classes with a __new__, own or inherited, and those whose bases are ordinary ones (PySubNew) }
   PyInitSubNames: AnsiString; { `:A:B:`, the classes with an __init_subclass__, own or inherited (PySubInitSub) }
+  PyHasMarks: Boolean;       { NilPy: PyHasLower gave the program `_pxx_has_n` marks; pylib is told at its start }
   PyOpenFieldNames: AnsiString; { `:A:B:`, the classes whose fields a computed setattr may write (PySubOpenFields) }
   PyNtNames: AnsiString;  { ':P:Q:', the namedtuples the token pass wrote }
   PyNtFrozen: Boolean;    { some namedtuple exists: its fields are frozen as well }

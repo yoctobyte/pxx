@@ -1159,6 +1159,106 @@ begin
   end;
 end;
 
+{ `f(x).k = 1, 2` is `f(x).k = (1, 2)`, and `f(x).k, y = v` takes the parts in
+  names of its own first. }
+procedure PySubCallTargets(lo: Integer);
+var i, j, k, e, n, nCalls: Integer; hasCall, ok, comma: Boolean;
+    tLo, tHi: array[0..15] of Integer;
+    nm: array[0..15] of AnsiString;
+    left: AnsiString; b, v: TPyTokBuf;
+
+  { the end of the target at k, `a.b(c)[d].e`; -1 for anything else }
+  function Target(k: Integer; out call: Boolean): Integer;
+  begin
+    Result := -1;
+    call := False;
+    if Tokens[k].Kind <> tkIdent then Exit;
+    Inc(k);
+    while Tokens[k].Kind in [tkDot, tkLParen, tkLBrack] do
+      if Tokens[k].Kind = tkDot then k := k + 2
+      else
+      begin
+        if Tokens[k].Kind = tkLParen then call := True;
+        k := PySubClose(k) + 1;
+      end;
+    if Tokens[k - 1].Kind <> tkRParen then Result := k;
+  end;
+
+begin
+  for i := TokCount - 6 downto lo + 1 do
+  begin
+    if (Tokens[i].Kind <> tkIdent) or not (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkColon]) then Continue;
+    n := 0;
+    nCalls := 0;
+    ok := True;
+    k := i;
+    while ok and (n < 16) do
+    begin
+      if Tokens[k].Kind = tkStar then Inc(k);
+      e := Target(k, hasCall);
+      if e < 0 then ok := False
+      else
+      begin
+        tLo[n] := k;
+        tHi[n] := e;
+        if hasCall then Inc(nCalls);
+        Inc(n);
+        k := e;
+        if Tokens[k].Kind <> tkComma then Break;
+        Inc(k);
+        if Tokens[k].Kind = tkAssign then Break;
+      end;
+    end;
+    if not ok or (nCalls = 0) or (Tokens[k].Kind <> tkAssign) then Continue;
+    { the value: to the end of the statement, no second `=` }
+    comma := False;
+    j := k + 1;
+    while not (Tokens[j].Kind in [tkNewline, tkSemicolon, tkEOF, tkAssign]) do
+    begin
+      if Tokens[j].Kind = tkComma then comma := True;
+      if Tokens[j].Kind in [tkRParen, tkRBrack, tkEnd] then Break;   { `def f(a: g(x).k = 1)` }
+      if Tokens[j].Kind in [tkLParen, tkLBrack, tkBegin] then j := PySubClose(j) + 1 else Inc(j);
+    end;
+    if (Tokens[j].Kind in [tkAssign, tkEOF, tkRParen, tkRBrack, tkEnd]) or PyNcIs(k + 1, 'yield') then Continue;
+    if (n = 1) and (Tokens[k - 1].Kind <> tkComma) then
+    begin
+      if not comma then Continue;
+      PyLexSnippet('()'#10, Tokens[i].Line, b);
+      PyTbInit(v);
+      PyTbTok(v, b.T[1]);
+      PyTbInsert(j, v);
+      PyTbInit(v);
+      PyTbTok(v, b.T[0]);
+      PyTbInsert(k + 1, v);
+      Continue;
+    end;
+    if Tokens[i - 1].Kind = tkColon then Continue;
+    { behind the statement: `target = part`, in the order of the text }
+    PyTbInit(v);
+    left := '';
+    for e := 0 to n - 1 do
+    begin
+      nm[e] := PyHiddenName('part');
+      if Tokens[tLo[e] - 1].Kind = tkStar then left := left + '*';
+      left := left + nm[e] + ', ';
+      PyLexSnippet('x; y = ' + nm[e] + #10, Tokens[i].Line, b);
+      PyTbTok(v, b.T[1]);
+      for k := tLo[e] to tHi[e] - 1 do PyTbTok(v, Tokens[k]);
+      PyTbTok(v, b.T[3]);
+      PyTbTok(v, b.T[4]);
+    end;
+    PyTbInsert(j, v);
+    PyLexSnippet(left + '= x'#10, Tokens[i].Line, b);
+    PyTbInit(v);
+    for k := 0 to b.N - 1 do
+      if b.T[k].Kind = tkAssign then Break else PyTbTok(v, b.T[k]);
+    k := tHi[n - 1];
+    if Tokens[k].Kind = tkComma then Inc(k);
+    RemoveTokens(i, k - i);
+    PyTbInsert(i, v);
+  end;
+end;
+
 { `def f(self: T, ..)` says nothing of self that the class does not;
   `object.__getattr__` is not there: an AttributeError when it is called. }
 procedure PySubSelfAnn(lo: Integer);
@@ -2786,7 +2886,9 @@ end;
   variants: their names go to PyOpenFieldNames. On `self` that is the class
   around it with its bases and subclasses, else every class of the module. A
   class of another module stays typed and a value it cannot hold is refused at
-  run time: one call in a library must not box the fields of every program. }
+  run time: one call in a library must not box the fields of every program.
+  A lambda in a class body, `property(get, lambda s, v: setattr(s, "c", v))`,
+  counts too: only the statement is seen as a store of c. }
 procedure PySubOpenFields(lo: Integer);
 var i, k, e, m, d, c: Integer; every, selfs, hit, more: Boolean; mine, local, nm: AnsiString;
 begin
@@ -2816,6 +2918,15 @@ begin
         if Tokens[k].Kind = tkComma then
           hit := (Tokens[k + 1].Kind <> tkString) or (Tokens[k + 2].Kind <> tkComma);
         selfs := PyNcIs(i + 2, 'self') and (k = i + 3);
+        { the statements are stores by now, `o.c = v` }
+        if not hit and (Tokens[k].Kind = tkComma) then
+          for m := lo to i - 1 do
+            if (Tokens[m].Kind = tkClass) and (Tokens[m + 1].Kind = tkIdent) and PyNcLineStart(m, lo) then
+              if PyNcEnd(m) > i then
+              begin
+                hit := True;
+                selfs := True;
+              end;
       end
       else if PyNcIs(i, '__dict__') and (i > lo + 1) and (Tokens[i - 1].Kind = tkDot) and
               (((Tokens[i + 1].Kind = tkDot) and PyNcIs(i + 2, 'update')) or
@@ -18430,6 +18541,7 @@ begin
   PySubBuiltins(lo);
   PySubKwItems(lo);
   PySubCallCommas(lo);
+  PySubCallTargets(lo);
   PySubSelfAnn(lo);
   PySubNotWindows(lo);
   PySubZipStrict(lo);

@@ -514,6 +514,7 @@ function PySubInClassBody(i, lo: Integer): Boolean; forward;
 function PyDequeType: Integer; forward;   { collections.deque as a value }
 function PySubTopLine(lo: Integer): Integer; forward;
 procedure PySubInsertTop(at, lo: Integer; const b: TPyTokBuf); forward;
+function PyHaInline(j: Integer): Boolean; forward;
 function PyCleanDoc(const s: AnsiString): AnsiString; forward;
 function PyDocOf(n: Integer): AnsiString; forward;
 function PyProgramReadsHdr: Boolean; forward;   { rtti_emit.inc }

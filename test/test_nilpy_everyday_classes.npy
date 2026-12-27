@@ -1,0 +1,67 @@
+from typing import Any, Optional, Callable, Generic, TypeVar, Protocol, NamedTuple, overload
+import collections, itertools, functools, re, string, textwrap
+T = TypeVar("T")
+class Stack(Generic[T]):
+    def __init__(self) -> None: self._d: list[T] = []
+    def push(self, x: T) -> "Stack[T]": self._d.append(x); return self
+    def pop(self) -> Optional[T]: return self._d.pop() if self._d else None
+    def __len__(self) -> int: return len(self._d)
+s = Stack[int]().push(1).push(2); print(s.pop(), len(s), s.pop(), s.pop())
+class Reg:
+    _r: dict[str, Callable[..., Any]] = {}
+    @classmethod
+    def reg(cls, name):
+        def deco(f): cls._r[name] = f; return f
+        return deco
+    @classmethod
+    def call(cls, n, *a, **k): return cls._r[n](*a, **k)
+@Reg.reg("add")
+def add(a, b=1): return a + b
+@Reg.reg("cls")
+class Foo:
+    def __init__(self, x): self.x = x
+print(Reg.call("add", 1), Reg.call("add", 1, b=5), Reg.call("cls", 3).x, sorted(Reg._r))
+class Ev:
+    def __init__(self): self.h = collections.defaultdict(list)
+    def on(self, n, f=None):
+        if f is None: return lambda g: self.on(n, g)
+        self.h[n].append(f); return f
+    def emit(self, n, *a): return [f(*a) for f in self.h[n]]
+e = Ev()
+@e.on("x")
+def hx(v): return v * 2
+e.on("x", lambda v: v + 1); e.on("x", str); print(e.emit("x", 5), e.emit("y"))
+class Tok(NamedTuple):
+    kind: str
+    val: Any = None
+    def show(self): return f"<{self.kind}:{self.val}>"
+def lex(t):
+    for m in re.finditer(r"(?P<num>\d+)|(?P<op>[-+*/()])|(?P<ws>\s+)", t):
+        k = m.lastgroup
+        if k != "ws": yield Tok(k, int(m[0]) if k == "num" else m[0])
+print([t.show() for t in lex("12 + 3*(4-1)")])
+class Parser:
+    P = {"+": (1, lambda a, b: a + b), "-": (1, lambda a, b: a - b), "*": (2, lambda a, b: a * b), "/": (2, lambda a, b: a / b)}
+    def __init__(self, t): self.t = list(lex(t)); self.i = 0
+    @property
+    def cur(self): return self.t[self.i] if self.i < len(self.t) else Tok("end")
+    def adv(self): t = self.cur; self.i += 1; return t
+    def expr(self, mp=0):
+        t = self.adv()
+        l = t.val if t.kind == "num" else self.expr() if t.val == "(" else -self.expr(3)
+        if t.val == "(": self.adv()
+        while self.cur.kind == "op" and self.cur.val in self.P and self.P[self.cur.val][0] > mp - (mp == 0):
+            pr, f = self.P[self.adv().val]
+            l = f(l, self.expr(pr))
+        return l
+for x in ("12 + 3*(4-1)", "-2*3+10/4", "2*(3+4)*5", "1-2-3"): print(x, "=", Parser(x).expr())
+def memo(f):
+    c = {}
+    @functools.wraps(f)
+    def w(*a):
+        if a not in c: c[a] = f(*a)
+        return c[a]
+    w.cache = c; return w
+@memo
+def fib(n): return n if n < 2 else fib(n - 1) + fib(n - 2)
+print(fib(80), len(fib.cache), fib.__name__)

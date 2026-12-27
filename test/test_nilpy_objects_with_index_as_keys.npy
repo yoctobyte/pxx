@@ -1,0 +1,22 @@
+class I:
+    def __init__(self, v): self.v = v
+    def __eq__(self, o): return isinstance(o, I) and self.v == o.v
+    def __hash__(self): return hash(self.v)
+    def __index__(self): return self.v
+    def __repr__(self): return f"I{self.v}"
+def t(n, f):
+    try: print(n, f())
+    except Exception as e: print(n, type(e).__name__, e)
+def u(d, k): return d[k]
+def us(d, k, v): d[k] = v; return d
+def ud(d, k): del d[k]; return d
+d = {I(1): 2, 1: 3}; L = [5, 6, 7]; i = I(1)
+t(1, lambda: d[I(1)]); t(2, lambda: d[i]); t(3, lambda: u(d, i)); t(4, lambda: d.get(i))
+t(5, lambda: us(dict(d), i, 9)); t(6, lambda: ud(dict(d), i))
+def loc():
+    e = {i: 1}; e[I(1)] = 4; e[i] += 1; del e[I(1)]; e[I(3)] = I(1); return e, e[I(3)], I(3) in e, 3 in e
+t(7, loc)
+t(8, lambda: L[i]); t(9, lambda: u(L, i)); t(10, lambda: us(L, i, 0)); t(11, lambda: "abc"[i]); t(12, lambda: L[i:]); t(13, lambda: (1, 2)[i])
+t(14, lambda: u("abc", i)); t(15, lambda: ud([1, 2, 3], i)); t(16, lambda: range(10)[i]); t(18, lambda: [0] * I(2))
+t(20, lambda: {I(1): 2}[I(1)]); t(28, lambda: [{I(1): 4}][0][I(1)]); t(29, lambda: [[1, 2]][0][I(1)]); t(21, lambda: list(range(I(3)))); t(22, lambda: "a" * i); t(23, lambda: (1 << i))
+t(24, lambda: chr(I(65)) + hex(i) + bin(i) + oct(i)); t(25, lambda: "%x" % i); t(26, lambda: int(i)); t(27, lambda: round(1.234, i))

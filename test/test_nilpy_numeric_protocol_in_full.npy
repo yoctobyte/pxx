@@ -1,0 +1,55 @@
+class Money:
+    def __init__(self, v): self.v = v
+    def __eq__(self, o): return isinstance(o, Money) and self.v == o.v
+    def __hash__(self): return hash(self.v)
+    def __lt__(self, o): return self.v < o.v if isinstance(o, Money) else NotImplemented
+    def __add__(self, o): return Money(self.v + (o.v if isinstance(o, Money) else o))
+    __radd__ = __add__
+    def __mul__(self, k): return Money(self.v * k)
+    __rmul__ = __mul__
+    def __neg__(self): return Money(-self.v)
+    def __abs__(self): return Money(abs(self.v))
+    def __bool__(self): return self.v != 0
+    def __int__(self): return int(self.v)
+    def __float__(self): return float(self.v)
+    def __round__(self, n=0): return Money(round(self.v, n))
+    def __repr__(self): return f"M{self.v}"
+    def __format__(self, s): return format(self.v, s) if s else repr(self)
+    def __divmod__(self, o): return divmod(self.v, o)
+    def __pow__(self, o, m=None): return Money(pow(self.v, o, m))
+    def __index__(self): return int(self.v)
+    def __matmul__(self, o): return "mat"
+    def __ipow__(self, o): self.v **= o; return self
+    def __floordiv__(self, o): return Money(self.v // o)
+    def __rfloordiv__(self, o): return Money(o // self.v)
+    def __truediv__(self, o): return self.v / o
+    def __mod__(self, o): return self.v % o
+    def __invert__(self): return Money(~self.v)
+    def __lshift__(self, o): return Money(self.v << o)
+L = [Money(3), Money(1), Money(2)]
+print(sorted(L), max(L), min(L), sum(L), sum(L, Money(10)), L.index(Money(2)), Money(1) in L, {Money(1), Money(1)}, {Money(1): 2}[Money(1)])
+m = Money(7); m += 1; print(m, 2 * m, m * 2, -m, abs(-m), bool(Money(0)), int(m), float(m), round(Money(2.567), 1), f"{m:05d} {m} {m!r:>6}")
+print(divmod(m, 3), m ** 2, pow(m, 2, 5), [0] * 3 + list(range(10))[m:], m @ 1, hex(m), m // 3, 30 // m, m / 4, m % 3, ~m, m << 1)
+m **= 2; print(m, m > Money(1), m >= 1 if False else "-", m != Money(64), not m)
+try: print(m < 3)
+except TypeError as e: print("TE", e)
+try: print(m <= Money(3))
+except TypeError as e: print("TE", e)
+try: print(m - 1)
+except TypeError as e: print("TE", e)
+def u(a, b): return a + b, b * 2, a == b, a < b
+print(u(Money(1), Money(2)), "%s %d %r" % (m, m, m), "{:.1f} {}".format(m, m))
+import functools
+@functools.total_ordering
+class V:
+    def __init__(self, *p): self.p = p
+    def __eq__(self, o): return self.p == o.p
+    def __lt__(self, o): return self.p < o.p
+    def __len__(self): return len(self.p)
+    def __getitem__(self, i): return self.p[i]
+    def __contains__(self, x): return x in self.p
+    def __reversed__(self): return reversed(self.p)
+    def __call__(self, *a, **k): return a, k
+v = V(1, 2, 3)
+print(v >= V(1, 2), v <= V(1), v[-1], v[::2], len(v), 2 in v, list(reversed(v)), [x for x in v], v(1, k=2), bool(V()), *v)
+print(sorted([V(2), V(1), V(1, 5)], key=lambda x: x, reverse=True)[0].p, V(1) > V(0) > V(-1), max(V(1), V(4)).p)

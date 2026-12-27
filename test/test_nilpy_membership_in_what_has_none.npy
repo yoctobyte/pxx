@@ -1,0 +1,9 @@
+def t(n, f):
+    try: print(n, f())
+    except Exception as e: print(n, type(e).__name__, e)
+d = {1: 2}; L = [1]; s = "a"; n = 5; f = 1.5; o = object(); b = b"a"
+class P: pass
+t(1, lambda: d in hash(1)); t(2, lambda: L in n); t(3, lambda: s in n); t(4, lambda: n in n); t(5, lambda: f in f); t(6, lambda: None in n)
+t(7, lambda: d not in n); t(8, lambda: s in f); t(9, lambda: n in None); t(10, lambda: s in None); t(11, lambda: d in True); t(12, lambda: P() in n)
+t(13, lambda: n in P()); t(14, lambda: s in P()); t(15, lambda: b in n); t(16, lambda: n in s); t(17, lambda: L in s); t(18, lambda: None in s); t(19, lambda: s in b); t(20, lambda: 97 in b)
+t(21, lambda: 300 in b); t(22, lambda: L in b); t(23, lambda: d in d); t(24, lambda: L in d); t(25, lambda: L in {1}); t(27, lambda: (1, 2) in 3)

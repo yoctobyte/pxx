@@ -3569,6 +3569,7 @@ type
     bug-a-nilpy-star-star-has-its-own-low-precision-pow }
   TPyPowFn = function(b, e: Double): Double;
 var
+  PyAttrMarks: Boolean;      { the program keeps marks of the attributes that are set (pyhasattr.inc) }
   PyPowHook: TPyPowFn;
 type
   { munmap for a TPyBytes whose FData is a file mapping (FMapLen > 0). pylib
@@ -4014,7 +4015,6 @@ function pysuper_missing(const name: AnsiString): Variant;   { super().name() ov
 function pyhas_marked(const v: Variant; const name: AnsiString): Boolean;   { hasattr(v, name) of a name pyhasattr.inc marks }
 function pyget_marked(const v: Variant; const name: AnsiString; const d: Variant): Variant;
 function pyattr_lazy(const o: Variant; const name: AnsiString; const v: Variant): Variant;   { the read v of o.name, which a __getattr__ may have to make }
-procedure pyattr_marks;             { the program has such marks }
 function pyhas_lazy(const v: Variant; const name: AnsiString): Boolean;
 function pyget_lazy(const v: Variant; const name: AnsiString; const d: Variant): Variant;
 function pyhas_flag(const v: Variant; const name: AnsiString): Boolean;   { the mark pyhasattr.inc keeps; True without one, and no __getattr__ is asked }
@@ -8334,12 +8334,26 @@ begin
   found := False;
 end;
 
+{ hasattr(o, "__dict__"): an object of the program's own classes has one, but
+  where __slots__ takes its place }
+function PyObjHasDict(obj: Pointer): Boolean;
+var k: Int64;
+begin
+  Result := (obj <> nil) and ((PyBoxKind(TObject(obj)) = 0) or PyIsSubObj(TObject(obj)));
+  if Result then Result := PyClsAttrSlotOf(Pointer(GetInstanceRTTI(obj)), '__slots__', k) = nil;
+end;
+
 function pydynattr_hasattr(obj: Pointer; const name: AnsiString): Boolean;
 var declFound: Boolean; dummy: Variant; slotKind: Int64; sf: Integer;
 begin
   Result := pydynattr_has(obj, name);
   if Result then Exit;
   if obj = nil then Exit;
+  if name = '__dict__' then
+  begin
+    Result := PyObjHasDict(obj);
+    Exit;
+  end;
   { a builtin's names are its table's. A dunder still has to be found below:
     getattr's default is chosen by this answer, and most are not readable. }
   sf := PySurfaceObj(obj, name);
@@ -8863,13 +8877,6 @@ begin
   if Copy(name, 1, 9) = '_pxx_has_' then Exit;
   fi := PyFindFieldCI(cls, '_pxx_has_' + name);
   if fi <> nil then PyStoreByKind(Pointer(NativeInt(obj) + NativeInt(fi^.Offset)), fi^.TypeKind, True);
-end;
-
-var PyAttrMarks: Boolean = False;
-
-procedure pyattr_marks;
-begin
-  PyAttrMarks := True;
 end;
 
 function PyDeclaredAttrGet(obj: Pointer; const name: AnsiString;
@@ -10604,6 +10611,11 @@ function pydynattr_has_v(const v: Variant; const name: AnsiString): Boolean;
   bug-nilpy-class-attribute-through-a-class-reference-reads-garbage }
 var k: Int64; mf: Boolean; mv: Variant;
 begin
+  if (name = '__dict__') and ((pyvartag(v) = 11) or (pyvartag(v) = 13) or (pyvartag(v) = 7) and (PyFnKey(v) = nil)) then
+  begin
+    Result := (pyvartag(v) <> 7) or PyObjHasDict(pyvarobj(v));
+    Exit;
+  end;
   if pyvartag(v) = 11 then
   begin
     { `__name__` must answer here too, or hasattr(cls, '__name__') says False
@@ -37070,6 +37082,11 @@ function pow(const a, b, m: Variant): Variant; overload;
 var x, y, r, g, ox, ny, q, t: Variant; w: Int64; neg: Boolean;
     po: TObject; mi: PMethInfo;
 begin
+  if pyvartag(m) = 0 then
+  begin
+    Result := pow(a, b);
+    Exit;
+  end;
   po := PyVarUserObj(PPyVarRec(@a));
   if po <> nil then
   begin

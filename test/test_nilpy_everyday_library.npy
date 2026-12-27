@@ -1,0 +1,64 @@
+import json, io, csv, os, sys, tempfile, datetime as dt, pathlib, contextlib, collections, heapq, bisect, operator, random, math
+@contextlib.contextmanager
+def cd(p):
+    o = os.getcwd(); os.chdir(p)
+    try: yield pathlib.Path(p)
+    finally: os.chdir(o)
+class Enc(json.JSONEncoder):
+    def default(self, o):
+        if isinstance(o, (set, frozenset)): return sorted(o)
+        if isinstance(o, dt.date): return o.isoformat()
+        if hasattr(o, "__dict__"): return {k: v for k, v in vars(o).items() if not k.startswith("_")}
+        return super().default(o)
+class Node:
+    def __init__(self, n, *kids): self.n = n; self.kids = list(kids); self._p = None
+    def walk(self, d=0):
+        yield d, self
+        for k in self.kids: yield from k.walk(d + 1)
+t = Node("a", Node("b", Node("c")), Node("d"))
+print(json.dumps(t, cls=Enc), json.dumps({"s": {3, 1}, "d": dt.date(2024, 1, 2)}, cls=Enc, indent=1))
+print(["-" * d + n.n for d, n in t.walk()])
+with tempfile.TemporaryDirectory() as td, cd(td) as p:
+    (p / "a.csv").write_text("n,v\nx,1\ny,2\n")
+    with open("a.csv", newline="") as f: rows = list(csv.DictReader(f))
+    print(rows, sum(int(r["v"]) for r in rows), sorted(x.name for x in p.iterdir()), (p / "a.csv").stat().st_size)
+    with open("b.txt", "w") as f: print("hé", 1, sep="|", file=f)
+    print((p / "b.txt").read_bytes(), os.path.splitext("b.txt"), p.joinpath("q", "r.tar.gz").suffixes)
+class Graph:
+    def __init__(self, es):
+        self.a = collections.defaultdict(dict)
+        for u, v, w in es: self.a[u][v] = w; self.a[v][u] = w
+    def dij(self, s):
+        d = {s: 0}; q = [(0, s)]
+        while q:
+            c, u = heapq.heappop(q)
+            if c > d.get(u, math.inf): continue
+            for v, w in self.a[u].items():
+                if (n := c + w) < d.get(v, math.inf): d[v] = n; heapq.heappush(q, (n, v))
+        return d
+print(Graph([("a", "b", 4), ("a", "c", 1), ("c", "b", 2), ("b", "d", 5)]).dij("a"))
+class Matrix:
+    def __init__(self, r): self.r = [list(x) for x in r]
+    def __matmul__(self, o): return Matrix([[sum(map(operator.mul, a, b)) for b in zip(*o.r)] for a in self.r])
+    def __eq__(self, o): return self.r == o.r
+    def __getitem__(self, ij): i, j = ij; return self.r[i][j]
+    def __setitem__(self, ij, v): self.r[ij[0]][ij[1]] = v
+    def __repr__(self): return "\n".join(" ".join(f"{x:>3}" for x in r) for r in self.r)
+    @property
+    def T(self): return Matrix(zip(*self.r))
+m = Matrix([[1, 2], [3, 4]]); print(m @ m, m.T, m[1, 0], sep="\n"); m[0, 1] += 5; print(m[0, 1], m == Matrix([[1, 7], [3, 4]]))
+class Temp:
+    def __init__(s, c): s.c = c
+    f = property(lambda s: s.c * 9 / 5 + 32, lambda s, v: setattr(s, "c", (v - 32) * 5 / 9))
+x = Temp(100); print(x.f); x.f = 32; print(x.c)
+try:
+    try: 1 / 0
+    except ZeroDivisionError as e: raise RuntimeError("wrap") from e
+except RuntimeError as e: print(repr(e), repr(e.__cause__), e.__suppress_context__)
+def outer():
+    n = 0
+    def inc(k=1): nonlocal n; n += k; return n
+    def get(): return n
+    return inc, get
+i, g = outer(); i(); i(5); print(g(), i(k=2))
+print(*(f"{a:<5}|{b:>6.2f}|{c:^7}|{d:,}" for a, b, c, d in [("x", 1.5, "mid", 1234567), ("yy", -2, None and 1 or "z", 10)]), sep="\n")

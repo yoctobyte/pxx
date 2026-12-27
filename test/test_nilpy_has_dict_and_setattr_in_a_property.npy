@@ -1,0 +1,28 @@
+class N:
+    def __init__(self): self.n = 1
+class M(N):
+    def go(self): self.z = 1
+def f(o):
+    if hasattr(o, "__dict__"): return {k: v for k, v in vars(o).items()}
+print(f(N()), f(M()), f(3))
+class Temp:
+    def __init__(s, c): s.c = c
+    def st(s, v): setattr(s, "c", v / 2)
+x = Temp(100); x.st(5); print(x.c)
+class Temp2:
+    def __init__(self, c): self.c = c
+    def st(self, v): setattr(self, "c", v / 2)
+    @staticmethod
+    def go(o, v): setattr(o, "c", v / 2)
+x = Temp2(100); x.st(5); print(x.c); Temp2.go(x, 3); print(x.c)
+def add(c): return c.c
+class Temp:
+    def __init__(s, c): s.c = c
+    f = property(lambda s: s.c * 9 / 5 + 32, lambda s, v: setattr(s, "c", (v - 32) * 5 / 9))
+x = Temp(100); print(x.f); x.f = 32; print(x.c)
+class N:
+    def __init__(self): self.n = 1
+class S:
+    __slots__ = ("a",)
+def f(o): return hasattr(o, "__dict__"), hasattr(o, "__class__"), hasattr(o, "__slots__")
+print(f(N()), hasattr(N(), "__dict__"), f(1), f([1]), f(f), f(N), f(S()), hasattr(S(), "__dict__"))

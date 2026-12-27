@@ -1,0 +1,23 @@
+class E:
+    def __len__(self): return 3
+    def __getitem__(self, k): raise IndexError
+class F:
+    def __getitem__(self, k):
+        if k > 1: raise IndexError("end")
+        return k
+class G:
+    def __len__(self): return 2
+    def __getitem__(self, k): return [5, 6][k]
+class H:
+    def __getitem__(self, k): raise KeyError(k)
+def u(o): return [y for y in o], list(o), tuple(o), 7 in o, sorted(o)
+def t(f):
+    try: print(f())
+    except Exception as e: print(type(e).__name__, e)
+for c in (E, F, G, H): t(lambda: u(c()))
+t(lambda: [y for y in E()]); t(lambda: list(E())); t(lambda: [y for y in F()]); t(lambda: [y for y in H()]); t(lambda: list(G())); t(lambda: 3 in E()); t(lambda: list(iter(E()))); t(lambda: list(reversed(G()))); t(lambda: list(enumerate(E())))
+def loop():
+    for x in E(): print(x)
+    else: print("else")
+    a, b = G(); return a, b, [*F()], dict(enumerate(F())), max(G()), list(zip(F(), G()))
+t(loop)

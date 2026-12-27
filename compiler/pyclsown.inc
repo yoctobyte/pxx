@@ -438,6 +438,9 @@ begin
       while (b.N > 0) and (b.T[b.N - 1].Kind in [tkNewline, tkIndent, tkDedent]) do Dec(b.N);
       for j := 1 to b.N - 1 do b.T[j - 1] := b.T[j];
       Dec(b.N);
+      if PyHaInline(edAt[i]) then
+        for j := 0 to b.N - 1 do
+          if b.T[j].Kind = tkNewline then b.T[j].Kind := tkSemicolon;
       PyTbInsert(edAt[i], b);
     end
     else if oneLine then

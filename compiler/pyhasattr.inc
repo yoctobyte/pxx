@@ -220,7 +220,8 @@ begin
   while (k > 0) and not (Tokens[k - 1].Kind in [tkNewline, tkIndent, tkDedent, tkEOF]) do Dec(k);
   Result := (k < j) and ((Tokens[k].Kind in [tkIf, tkElse, tkWhile, tkFor, tkTry, tkExcept, tkFinally, tkFunction, tkClass]) or
             PyNcIs(k, 'if') or PyNcIs(k, 'elif') or PyNcIs(k, 'while') or PyNcIs(k, 'for') or PyNcIs(k, 'try') or
-            PyNcIs(k, 'except') or PyNcIs(k, 'finally') or PyNcIs(k, 'with') or PyNcIs(k, 'async'));
+            PyNcIs(k, 'except') or PyNcIs(k, 'finally') or PyNcIs(k, 'with') or PyNcIs(k, 'async') or
+            (PyNcIs(k, 'case') and not (Tokens[k + 1].Kind in [tkDot, tkAssign])));
 end;
 
 { Is the receiver of the attribute at j the first parameter of the method
@@ -236,7 +237,10 @@ begin
   d := PyHaDefOf(j, c, depth);
   if (d < 0) or (Tokens[d + 2].Kind <> tkLParen) or (Tokens[d + 3].Kind <> tkIdent) then Exit;
   Result := PyOwnSame(d + 3, j - 2);
-  always := Result and (depth = 0) and PyNcIs(d + 1, '__init__');
+  { `self.n += 1` reads it first }
+  always := Result and (depth = 0) and PyNcIs(d + 1, '__init__') and
+            not (Tokens[j + 1].Kind in [tkPlusEq, tkMinusEq, tkStarEq, tkSlashEq, tkModEq, tkTrueDivEq, tkAmpEq,
+                                        tkPipeEq, tkXorEq, tkShlEq, tkShrEq, tkAtEq, tkPowEq]);
   { `if x: self.n = 0` }
   if always and PyHaInline(j) then
   begin
@@ -824,7 +828,7 @@ begin
           end;
           PyHaEdit(i, 2, '(x)', 0, -1);
           if isGet then PyHaEdit(e + 1, 3, '(x if ' + nm + ' else (__v__))', at + 2, e - 1)
-          else PyHaEdit(e + 1, 3, '(x and ' + nm + ')', 0, -1);
+          else PyHaEdit(e + 1, 3, '(x and not not ' + nm + ')', 0, -1);   { an unset mark is None on an untyped value }
         end
         else
       else if (Tokens[i].Kind = tkIdent) and (Tokens[i].SLen = 7) and (PyNcIs(i, 'hasattr') or PyNcIs(i, 'getattr')) then
@@ -887,12 +891,7 @@ begin
     PyTbInsert(PyHaAt[i], v);
   end;
   { a read whose name is known at run time only looks for the mark as well }
-  if isNilPy then
-  begin
-    at := PySubImportSpot(0);
-    PyLexSnippet('pyattr_marks()' + #10, Tokens[at].Line, b);
-    PySubInsertTop(at, 0, b);
-  end;
+  PyHasMarks := True;
   Inc(MainProgramTokCount, PyLexedRangeEnd(0) - mainEnd);
   if PxxDbgEnabled('n.hasattr') then
     for i := 0 to nNames - 1 do WriteLn('PXXDBG n.hasattr ', PyLexTokText(names[i]), ' hooks=', nHooks, ' edits=', PyHaN);

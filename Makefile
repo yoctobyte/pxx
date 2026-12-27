@@ -7828,6 +7828,26 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n98_4 | diff -u test/test_nilpy_augmented_after_del.expected -
 	./$(COMPILER) test/test_nilpy_an_object_equal_to_itself.npy $(TESTTMP)/test_nilpy_n98_5
 	$(TESTTMP)/test_nilpy_n98_5 | diff -u test/test_nilpy_an_object_equal_to_itself.expected -
+	./$(COMPILER) test/test_nilpy_marks_in_one_line_cases.npy $(TESTTMP)/test_nilpy_n99_0
+	$(TESTTMP)/test_nilpy_n99_0 | diff -u test/test_nilpy_marks_in_one_line_cases.expected -
+	./$(COMPILER) test/test_nilpy_targets_behind_a_call.npy $(TESTTMP)/test_nilpy_n99_1
+	$(TESTTMP)/test_nilpy_n99_1 | diff -u test/test_nilpy_targets_behind_a_call.expected -
+	./$(COMPILER) test/test_nilpy_membership_in_what_has_none.npy $(TESTTMP)/test_nilpy_n99_2
+	$(TESTTMP)/test_nilpy_n99_2 | diff -u test/test_nilpy_membership_in_what_has_none.expected -
+	./$(COMPILER) test/test_nilpy_objects_with_index_as_keys.npy $(TESTTMP)/test_nilpy_n99_3
+	$(TESTTMP)/test_nilpy_n99_3 | diff -u test/test_nilpy_objects_with_index_as_keys.expected -
+	./$(COMPILER) test/test_nilpy_numeric_protocol_in_full.npy $(TESTTMP)/test_nilpy_n99_4
+	$(TESTTMP)/test_nilpy_n99_4 | diff -u test/test_nilpy_numeric_protocol_in_full.expected -
+	./$(COMPILER) test/test_nilpy_has_dict_and_setattr_in_a_property.npy $(TESTTMP)/test_nilpy_n99_5
+	$(TESTTMP)/test_nilpy_n99_5 | diff -u test/test_nilpy_has_dict_and_setattr_in_a_property.expected -
+	./$(COMPILER) test/test_nilpy_iteration_by_getitem.npy $(TESTTMP)/test_nilpy_n99_6
+	$(TESTTMP)/test_nilpy_n99_6 | diff -u test/test_nilpy_iteration_by_getitem.expected -
+	./$(COMPILER) test/test_nilpy_everyday_classes.npy $(TESTTMP)/test_nilpy_n99_7
+	$(TESTTMP)/test_nilpy_n99_7 | diff -u test/test_nilpy_everyday_classes.expected -
+	./$(COMPILER) test/test_nilpy_everyday_library.npy $(TESTTMP)/test_nilpy_n99_8
+	$(TESTTMP)/test_nilpy_n99_8 | diff -u test/test_nilpy_everyday_library.expected -
+	./$(COMPILER) test/test_nilpy_pow_with_none.npy $(TESTTMP)/test_nilpy_n99_9
+	$(TESTTMP)/test_nilpy_n99_9 | diff -u test/test_nilpy_pow_with_none.expected -
 	./$(COMPILER) test/test_nilpy_a_class_out_of_a_conditional_return.npy $(TESTTMP)/test_nilpy_n89_0
 	$(TESTTMP)/test_nilpy_n89_0 | diff -u test/test_nilpy_a_class_out_of_a_conditional_return.expected -
 	./$(COMPILER) --target=i386 test/test_nilpy_wsgiref_module.npy $(TESTTMP)/test_nilpy_n85_i386

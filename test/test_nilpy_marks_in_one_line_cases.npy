@@ -1,0 +1,19 @@
+class A:
+    K = 1
+    def m(self, x):
+        match x:
+            case int(): type(self).K = 5
+            case str(): self.s = x
+            case [p, *_]: self.a = p; self.b = 2
+            case _: pass
+        return type(self).K
+    def n(self, x):
+        if x: type(self).K = x
+        elif x is None: type(self).K = "none"; self.c = 1
+        else: type(self).K = "zero"
+        for q in range(2): type(self).K = q, x
+        return type(self).K
+class B(A): K = 3
+o = B()
+for x in ("s", [1], None, 4): print(hasattr(o, "s"), hasattr(o, "a"), hasattr(o, "b"), o.m(x), A.K, B.K)
+for x in (0, 7, None): print(o.n(x), A.K, hasattr(o, "c"))

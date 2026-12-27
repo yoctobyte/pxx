@@ -5288,6 +5288,11 @@ begin
           PyRecIsCls(ResolveNodeRec(right), 'TPyFile')) then
         right := PyForceVariant(right);
       right := PyDrainIfCursor(right);
+      { `x in 5`: a TypeError when it runs }
+      if (IntToTypeKind(ASTTk[right]) in [tyInteger, tyInt8, tyInt16, tyInt32, tyInt64, tyUInt8, tyUInt16, tyUInt32,
+                                          tyUInt64, tyNativeInt, tyNativeUInt, tyBoolean, tySingle, tyDouble]) or
+         TypeIsPromoInt(IntToTypeKind(ASTTk[right])) then
+        right := PyForceVariant(right);
       { The container decides the helper, and getting it wrong is not a type
         error but a CRASH: pycontains would scan a TPyDict's or a string's
         header words as if they were variant slots.
@@ -18403,7 +18408,12 @@ begin
     the identical shape and the getter is never reached. }
   notIntN := PyIndexNotIntRaise(baseNode, idxNode);
   if notIntN >= 0 then idxNode := notIntN
-  else idxNode := PyIndexCoerce(idxNode);   { obj-as-subscript asks its __index__ }
+  { obj-as-subscript asks its __index__; the key of a dict is the object, and
+    what an untyped value is shows at run time }
+  else if (IntToTypeKind(ASTTk[baseNode]) <> tyVariant) and
+          ((IntToTypeKind(ASTTk[baseNode]) <> tyClass) or (ResolveNodeRec(baseNode) < REC_UCLASS_BASE) or
+           PyClassWantsIntIndex(ResolveNodeRec(baseNode) - REC_UCLASS_BASE)) then
+    idxNode := PyIndexCoerce(idxNode);
   if PyIsStrBaseTk(IntToTypeKind(ASTTk[baseNode])) then
   begin
     Result := PyMakeStrIndex(baseNode, idxNode);
@@ -39592,7 +39602,8 @@ begin
       if FindUMeth(ci, '__iter__') < 0 then ci := PyBuiltinIterBase(ci);
     if (not isIter) and (ci >= 0) and (iterCi >= 0) and
        ((FindUMeth(ci, '__iter__') >= 0) or
-        ((FindUMeth(ci, '__getitem__') >= 0) and (FindUMeth(ci, '__len__') < 0))) then
+        { a class of the program: its __len__ says nothing of where it ends }
+        ((FindUMeth(ci, '__getitem__') >= 0) and (UClsCaseSensFields[ci] or (FindUMeth(ci, '__len__') < 0)))) then
     begin
       { A FRESH instance (`for x in Cls(...)`) is the loop's to release, and
         the loop holds only the cursor -- the _owned entry drops the
@@ -68709,6 +68720,16 @@ begin
       mainNode := PySeqAppend(mainNode, powAsgn);
     end;
   end;
+  if PyHasMarks and (FindSym('PyAttrMarks') >= 0) then
+  begin
+    powAddr := AllocNode(AN_BOOL_LIT);
+    ASTIVal[powAddr] := 1;
+    ASTTk[powAddr] := Ord(tyBoolean);
+    powAsgn := AllocNode(AN_ASSIGN);
+    ASTLeft[powAsgn] := PyMakeIdent(FindSym('PyAttrMarks'));
+    ASTRight[powAsgn] := powAddr;
+    mainNode := PySeqAppend(mainNode, powAsgn);
+  end;
   PySkipNewlines;
   { `from mod import NAME as ALIAS` bindings, at the head of the module body —
     before any of its statements, which is where Python runs an import too. }
@@ -77991,6 +78012,8 @@ begin
           rndArg := rndRawArg;               { the un-unboxed argument }
           ParseArgExpr;
           Expect(tkRParen, ')');
+          CurASTNode := PyIndexCoerce(CurASTNode);
+          if IntToTypeKind(ASTTk[CurASTNode]) = tyClass then CurASTNode := PyForceVariant(CurASTNode);
           if IntToTypeKind(ASTTk[CurASTNode]) = tyVariant then
           begin
             prevTok := -1;

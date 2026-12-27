@@ -1,0 +1,26 @@
+1 TypeError argument of type 'int' is not a container or iterable
+2 TypeError argument of type 'int' is not a container or iterable
+3 TypeError argument of type 'int' is not a container or iterable
+4 TypeError argument of type 'int' is not a container or iterable
+5 TypeError argument of type 'float' is not a container or iterable
+6 TypeError argument of type 'int' is not a container or iterable
+7 TypeError argument of type 'int' is not a container or iterable
+8 TypeError argument of type 'float' is not a container or iterable
+9 TypeError argument of type 'NoneType' is not a container or iterable
+10 TypeError argument of type 'NoneType' is not a container or iterable
+11 TypeError argument of type 'bool' is not a container or iterable
+12 TypeError argument of type 'int' is not a container or iterable
+13 TypeError argument of type 'P' is not a container or iterable
+14 TypeError argument of type 'P' is not a container or iterable
+15 TypeError argument of type 'int' is not a container or iterable
+16 TypeError 'in <string>' requires string as left operand, not int
+17 TypeError 'in <string>' requires string as left operand, not list
+18 TypeError 'in <string>' requires string as left operand, not NoneType
+19 TypeError a bytes-like object is required, not 'str'
+20 True
+21 ValueError byte must be in range(0, 256)
+22 TypeError a bytes-like object is required, not 'list'
+23 TypeError cannot use 'dict' as a dict key (unhashable type: 'dict')
+24 TypeError cannot use 'list' as a dict key (unhashable type: 'list')
+25 TypeError cannot use 'list' as a set element (unhashable type: 'list')
+27 TypeError argument of type 'int' is not a container or iterable
