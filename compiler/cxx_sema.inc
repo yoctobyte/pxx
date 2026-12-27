@@ -4952,7 +4952,7 @@ end;
 { the operator functions a @ b may call: members of a's class, then
   non-members found from the current scope }
 function CxsOperatorCands(const op: AnsiString; a, b: Integer): Integer;
-var items: array of Integer; c, i, d, cls: Integer; l: Integer;
+var items, seen: array of Integer; c, i, d, cls, nSeen: Integer; l: Integer;
 
   { k: the associated class whose namespace s comes from, or -1. A class
     template instance's friend copy (CxtInstFriends) is found only through
@@ -4980,9 +4980,25 @@ var items: array of Integer; c, i, d, cls: Integer; l: Integer;
     ([basic.lookup.argdep]/2): `my << "x"`, my derived from std::ostream,
     finds std::operator<< (basic_ostringstream lives in std::__cxx11) }
   procedure AddClassNs(k, depth: Integer);
-  var bl, j, s, e: Integer;
+  var bl, j, s, e, ta, tt: Integer;
   begin
     if (k < 0) or (depth > 16) then Exit;
+    for j := 0 to nSeen - 1 do if seen[j] = k then Exit;
+    if nSeen >= Length(seen) then SetLength(seen, nSeen * 2 + 8);
+    seen[nSeen] := k; Inc(nSeen);
+    { a class template specialization: the classes and enums of its type
+      arguments too (llvm Orc DebugUtils.cpp's SequencePrinter printing a
+      DenseMapPair<orc::SymbolStringPtr, JITSymbolFlags> finds
+      orc::operator<< for SymbolFlagsMap::value_type) }
+    if (CtDKind[k] = cdkClass) or (CtDKind[k] = cdkUnion) then
+      for j := 0 to CtListLen(CtDTArgs[k]) - 1 do begin
+        ta := CtListAt(CtDTArgs[k], j);
+        if (ta < 0) or (CtAKind[ta] <> 1) or (CtAType[ta] < 0) then Continue;
+        tt := CtUnqual(CtNonRef(CtAType[ta]));
+        while (tt >= 0) and ((CtTKind[tt] = ctkPtr) or (CtTKind[tt] = ctkArray)) do tt := CtUnqual(CtTSub[tt]);
+        if (tt >= 0) and ((CtTKind[tt] = ctkClass) or (CtTKind[tt] = ctkEnum)) and (CtTDecl[tt] >= 0) then
+          AddClassNs(CtTDecl[tt], depth + 1);
+      end;
     s := CtDScope[k];
     while (s >= 0) and (CtSKind[s] <> cskNamespace) do s := CtSParent[s];
     { an inline namespace's enclosing namespace too ([namespace.def]/7):
@@ -5001,6 +5017,7 @@ var items: array of Integer; c, i, d, cls: Integer; l: Integer;
 
 begin
   c := 0;
+  nSeen := 0;
   SetLength(items, 8);
   cls := CxsClassOf(CtUnqual(CtNType[a]));
   if cls >= 0 then
