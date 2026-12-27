@@ -9116,7 +9116,13 @@ begin
     saveFn := CtSFirst[CtDInner[f]];
     while saveFn >= 0 do
     begin
-      if CtDKind[saveFn] = cdkParam then CtDType[saveFn] := CxsResolveT(CtDType[saveFn]);
+      if CtDKind[saveFn] = cdkParam then begin
+        CtDType[saveFn] := CxsResolveT(CtDType[saveFn]);
+        { a member alias template of the class's pattern, taken as the
+          instance's (clang DynamicRecursiveASTVisitor.h's MaybeConst<Stmt> *S) }
+        if CxoHasSpecial(CtDType[saveFn]) and not CxtDependent(CtDType[saveFn]) then
+          CtDType[saveFn] := CxsResolveT(CxoInstanceAlias(CtDType[saveFn], f));
+      end;
       saveFn := CtDNextInScope[saveFn];
     end;
   end;

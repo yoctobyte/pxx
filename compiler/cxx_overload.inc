@@ -1158,6 +1158,51 @@ begin
   if tmp.Kind = cxcNone then Result := False;
 end;
 
+{ does type t hold a class template (or alias) specialization not yet
+  resolved, under pointers and references? }
+function CxoHasSpecial(t: Integer): Boolean;
+var k: Integer;
+begin
+  Result := False;
+  k := 0;
+  while (t >= 0) and (k < 8) do begin
+    t := CtUnqual(t);
+    if CtTKind[t] = ctkSpecial then begin Result := True; Exit; end;
+    if not (CtTKind[t] in [ctkPtr, ctkLRef, ctkRRef]) then Exit;
+    t := CtTSub[t]; Inc(k);
+  end;
+end;
+
+{ t with a specialization of a member alias template of the pattern of
+  member d's class (`W<B>::M<int>`, B unbound) taken as the instance's
+  member of that name (W<false>::M<int>), under pointers and references }
+function CxoInstanceAlias(t, d: Integer): Integer;
+var u, tm, own, im: Integer;
+begin
+  Result := t;
+  if (t < 0) or (d < 0) or (CtDScope[d] < 0) or (CtSKind[CtDScope[d]] <> cskClass) then Exit;
+  own := CtSOwner[CtDScope[d]];
+  if (own < 0) or (CtDPattern[own] < 0) then Exit;
+  u := CtUnqual(t);
+  if CtTKind[u] in [ctkPtr, ctkLRef, ctkRRef] then begin
+    im := CxoInstanceAlias(CtTSub[u], d);
+    if im = CtTSub[u] then Exit;
+    case CtTKind[u] of
+      ctkPtr: Result := CtTyPtr(im);
+      ctkLRef: Result := CtTyLRef(im);
+    else Result := CtTyRRef(im);
+    end;
+    Result := CtTyCv(Result, CtTCv[t]);
+    Exit;
+  end;
+  if CtTKind[u] <> ctkSpecial then Exit;
+  tm := CtTDecl[u];
+  if (tm < 0) or (CtDScope[tm] < 0) or (CtSKind[CtDScope[tm]] <> cskClass) or (CtSOwner[CtDScope[tm]] = own) then Exit;
+  im := CxtMemberDecl(own, CtDName[tm]);
+  if (im < 0) or (im = tm) or (CtDKind[im] <> cdkTemplate) then Exit;
+  Result := CtTyCv(CtTySpecial(im, CtTList[u]), CtTCv[t]);
+end;
+
 function CxoListFitsAggregate(n, c, cnt: Integer): Boolean;
 var f, e, ft, fc: Integer; tmp: TCxoIcs;
 begin
@@ -1618,6 +1663,14 @@ begin
     k := r * CxoCandW + 1 + i;
     if i - first < np then begin
       pt := CtListAt(CxoParams(d), i - first);
+      { a member alias template's specialization left in an instance's
+        signature (clang DynamicRecursiveASTVisitor.h's TraverseStmt
+        (MaybeConst<Stmt> *), MaybeConst = conditional_t<IsConst, const T,
+        T>): resolved, or no pointer converts to it }
+      if (pt >= 0) and CxoHasSpecial(pt) and not CxtDependent(pt) then begin
+        pt := CxsResolveT(pt);
+        if CxoHasSpecial(pt) then pt := CxsResolveT(CxoInstanceAlias(pt, d));
+      end;
       if (CtNType[n] < 0) and (CtNList[n] >= 0) and
          ((CtNKind[n] = cnkName) or ((CtNKind[n] = cnkUnary) and (CtNOp[n] = '&'))) then begin
         { an overload set: viable, as an exact match, when it has a member
