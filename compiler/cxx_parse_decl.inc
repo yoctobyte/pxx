@@ -1223,7 +1223,7 @@ end;
 { ---------------------------------------------------------------- classes }
 
 procedure CpParseBases(cls: Integer);
-var items: array of Integer; n, acc, t: Integer; virt: Boolean;
+var items: array of Integer; n, acc, t, hd, tg: Integer; virt: Boolean;
 begin
   n := 0;
   SetLength(items, 4);
@@ -1242,7 +1242,20 @@ begin
     begin
       if (CtDFlags[cls] and cdfStruct) <> 0 then acc := ctaPublic else acc := ctaPrivate;
     end;
-    t := CpParseTypeName;
+    { only types are looked up for a base ([class.derived]/2): a data
+      member hiding the name is skipped (clang DeclCXX.h, `struct
+      DefinitionData *DefinitionData;` then `: public DefinitionData`) }
+    t := -1;
+    if CpIsIdent and (CpPeek(1) <> '::') and (CpPeek(1) <> '<') then
+    begin
+      hd := CpLookup(CpTok);
+      if (hd >= 0) and ((CtDKind[hd] = cdkField) or (CtDKind[hd] = cdkVar) or (CtDKind[hd] = cdkFunc)) then
+      begin
+        tg := CpLookupTag(CpTok);
+        if (tg >= 0) and (CpTypeOfDecl(tg) >= 0) then begin t := CpTypeOfDecl(tg); CpNext; end;
+      end;
+    end;
+    if t < 0 then t := CpParseTypeName;
     if t < 0 then
     begin
       if CpIs('decltype') then t := CpParseDecltype
