@@ -6375,6 +6375,50 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_object_special_methods_as_values.npy $(TESTTMP)/test_nilpy_b88_34_1_26
+	$(TESTTMP)/test_nilpy_b88_34_1_26 | diff -u test/test_nilpy_object_special_methods_as_values.expected -
+	./$(COMPILER) test/test_nilpy_property_over_a_field_of_a_base.npy $(TESTTMP)/test_nilpy_b88_33_1_26
+	$(TESTTMP)/test_nilpy_b88_33_1_26 | diff -u test/test_nilpy_property_over_a_field_of_a_base.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_mixin_of_a_package_with_relative_imports.npy $(TESTTMP)/test_nilpy_b88_32_1_26
+	$(TESTTMP)/test_nilpy_b88_32_1_26 | diff -u test/test_nilpy_mixin_of_a_package_with_relative_imports.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_name_missing_in_an_imported_module.npy $(TESTTMP)/test_nilpy_b88_31_1_26
+	$(TESTTMP)/test_nilpy_b88_31_1_26 | diff -u test/test_nilpy_a_name_missing_in_an_imported_module.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_imported_compat_modules.npy $(TESTTMP)/test_nilpy_b88_30_1_26
+	$(TESTTMP)/test_nilpy_b88_30_1_26 | diff -u test/test_nilpy_imported_compat_modules.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_imported_mixins_and_tables.npy $(TESTTMP)/test_nilpy_b88_29_1_26
+	$(TESTTMP)/test_nilpy_b88_29_1_26 | diff -u test/test_nilpy_imported_mixins_and_tables.expected -
+	./$(COMPILER) test/test_nilpy_modules_and_classes_of_one_name.npy $(TESTTMP)/test_nilpy_b88_28_1_26
+	$(TESTTMP)/test_nilpy_b88_28_1_26 | diff -u test/test_nilpy_modules_and_classes_of_one_name.expected -
+	./$(COMPILER) test/test_nilpy_operands_run_left_to_right.npy $(TESTTMP)/test_nilpy_b88_27_1_26
+	$(TESTTMP)/test_nilpy_b88_27_1_26 | diff -u test/test_nilpy_operands_run_left_to_right.expected -
+	./$(COMPILER) test/test_nilpy_classes_with_two_bases_before_their_statement.npy $(TESTTMP)/test_nilpy_b88_26_1_26
+	$(TESTTMP)/test_nilpy_b88_26_1_26 | diff -u test/test_nilpy_classes_with_two_bases_before_their_statement.expected -
+	./$(COMPILER) test/test_nilpy_methods_as_values_in_a_class_body.npy $(TESTTMP)/test_nilpy_b88_25_1_26
+	$(TESTTMP)/test_nilpy_b88_25_1_26 | diff -u test/test_nilpy_methods_as_values_in_a_class_body.expected -
+	./$(COMPILER) test/test_nilpy_namedtuple_defaults_and_hashes.npy $(TESTTMP)/test_nilpy_b88_24_1_26
+	$(TESTTMP)/test_nilpy_b88_24_1_26 | diff -u test/test_nilpy_namedtuple_defaults_and_hashes.expected -
+	./$(COMPILER) test/test_nilpy_library_shapes_compat.npy $(TESTTMP)/test_nilpy_b88_23_1_26
+	$(TESTTMP)/test_nilpy_b88_23_1_26 | diff -u test/test_nilpy_library_shapes_compat.expected -
+	./$(COMPILER) test/test_nilpy_library_shapes_decorated.npy $(TESTTMP)/test_nilpy_b88_22_1_26
+	$(TESTTMP)/test_nilpy_b88_22_1_26 | diff -u test/test_nilpy_library_shapes_decorated.expected -
+	./$(COMPILER) test/test_nilpy_library_shapes_super_and_properties.npy $(TESTTMP)/test_nilpy_b88_21_1_26
+	$(TESTTMP)/test_nilpy_b88_21_1_26 | diff -u test/test_nilpy_library_shapes_super_and_properties.expected -
+	./$(COMPILER) test/test_nilpy_library_shapes_calls.npy $(TESTTMP)/test_nilpy_b88_20_1_26
+	$(TESTTMP)/test_nilpy_b88_20_1_26 | diff -u test/test_nilpy_library_shapes_calls.expected -
+	./$(COMPILER) test/test_nilpy_library_shapes_modules.npy $(TESTTMP)/test_nilpy_b88_19_1_26
+	$(TESTTMP)/test_nilpy_b88_19_1_26 | diff -u test/test_nilpy_library_shapes_modules.expected -
+	./$(COMPILER) test/test_nilpy_library_shapes_classes.npy $(TESTTMP)/test_nilpy_b88_18_1_26
+	$(TESTTMP)/test_nilpy_b88_18_1_26 | diff -u test/test_nilpy_library_shapes_classes.expected -
+	./$(COMPILER) test/test_nilpy_library_shapes_containers.npy $(TESTTMP)/test_nilpy_b88_17_1_26
+	$(TESTTMP)/test_nilpy_b88_17_1_26 | diff -u test/test_nilpy_library_shapes_containers.expected -
+	./$(COMPILER) test/test_nilpy_library_shapes_chained_targets.npy $(TESTTMP)/test_nilpy_b88_16_1_26
+	$(TESTTMP)/test_nilpy_b88_16_1_26 | diff -u test/test_nilpy_library_shapes_chained_targets.expected -
+	./$(COMPILER) test/test_nilpy_library_shapes_names_and_tables.npy $(TESTTMP)/test_nilpy_b88_15_1_26
+	$(TESTTMP)/test_nilpy_b88_15_1_26 | diff -u test/test_nilpy_library_shapes_names_and_tables.expected -
+	./$(COMPILER) test/test_nilpy_library_shapes_new_and_class_values.npy $(TESTTMP)/test_nilpy_b88_14_1_26
+	$(TESTTMP)/test_nilpy_b88_14_1_26 | diff -u test/test_nilpy_library_shapes_new_and_class_values.expected -
+	./$(COMPILER) test/test_nilpy_library_shapes_typing_and_exceptions.npy $(TESTTMP)/test_nilpy_b88_13_1_26
+	$(TESTTMP)/test_nilpy_b88_13_1_26 | diff -u test/test_nilpy_library_shapes_typing_and_exceptions.expected -
 	./$(COMPILER) test/test_nilpy_an_annotated_field_without_a_value.npy $(TESTTMP)/test_nilpy_b87_15_1_26
 	$(TESTTMP)/test_nilpy_b87_15_1_26 | diff -u test/test_nilpy_an_annotated_field_without_a_value.expected -
 	./$(COMPILER) test/test_nilpy_builtin_names_as_unpacking_targets.npy $(TESTTMP)/test_nilpy_b88_12_1_26

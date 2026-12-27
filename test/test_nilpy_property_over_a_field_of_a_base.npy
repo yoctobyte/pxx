@@ -1,0 +1,51 @@
+# a property of a subclass covers a field its base class stores
+class Base:
+    def __init__(self, n, k=0):
+        self.name: str = n
+        self.k = k
+    def show(self): return self.name + "/" + str(self.k)
+    def grow(self):
+        self.k += 1
+        return self
+class Mid(Base):
+    def reset(self): self.name = "r"
+class Low(Mid):
+    def __init__(self, a): self.a = a
+    @property
+    def name(self): return self.a.upper()
+    @property
+    def k(self): return 7
+class Both(Mid):
+    @property
+    def name(self): return "<" + self.nn + ">"
+    @name.setter
+    def name(self, v): self.nn = v
+xs = [Base("b"), Mid("m", 2).grow(), Low("l"), Both("x")]
+print([x.show() for x in xs], [x.name for x in xs], [x.k for x in xs])
+xs[1].reset(); xs[3].reset()
+print(xs[1].name, xs[3].name, hasattr(xs[2], "name"), getattr(xs[2], "name"))
+b = Base("abc"); b.name += "d"; b.k *= 2
+print(b.name, len(b.name), b.k, b.name[1:], b.name.upper())
+class Pattern(object):
+    def __eq__(self, o): return repr(self) == repr(o)
+    def __hash__(self): return hash(repr(self))
+class Leaf(Pattern):
+    def __init__(self, name, value=None):
+        self.name, self.value = name, value
+    def __repr__(self): return '%s(%r, %r)' % (self.__class__.__name__, self.name, self.value)
+    def flat(self, *types): return [self] if not types or type(self) in types else []
+class Argument(Leaf):
+    pass
+class Option(Leaf):
+    def __init__(self, short=None, long=None, argcount=0, value=False):
+        self.short, self.long = short, long
+        self.argcount, self.value = argcount, value
+        self.value = None if value is False and argcount else value
+    @property
+    def name(self): return self.long or self.short
+    def __repr__(self): return 'Option(%r, %r, %r, %r)' % (self.short, self.long, self.argcount, self.value)
+xs = [Argument("x"), Option("-h", "--help"), Option("-s")]
+print([a.name for a in xs], dict((a.name, a.value) for a in xs))
+def f(o): return o.name
+print(f(xs[0]), f(xs[1]), any(o.name in ("-h", "--help") for o in xs))
+o = Option(None, "--speed", 1); print(o.name, o)

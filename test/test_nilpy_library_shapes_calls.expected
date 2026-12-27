@@ -1,0 +1,17 @@
+u mix+u
+mix
+top mix+mtop u
+M_2(a=1, b=2, items=(3, 4)) 2 (3, 4) ()
+N_2(a=3, b=3) N_2(a=3, b=4)
+ab cd C_3x 5
+{'scheme': False, 'path': True} {'scheme': False, 'path': 1, 'extra': 2}
+1
+1
+{'mx': [(1, 'a')]} {'mx': []}
+3 {'mx': [(1, 'a')]} {'mx': []}
+{'scheme': False, 'a': 1}
+M_10(a=1, items=(2, 3)) 2 (2, 3)
+M_11(a=1, b=(2, 3)) (2, 3)
+L-3 (-3, 1) {'a': -3} any 2.5 3 9
+L9 (9, 1) 4 {'a': 4} any 2.5 4
+[1]

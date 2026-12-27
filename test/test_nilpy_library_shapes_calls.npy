@@ -1,0 +1,146 @@
+# calls and signatures of real libraries
+# 1
+class Top_1:
+    @property
+    def c(self): return "top"
+    def m(self): return "mtop"
+class Mix_1(Top_1):
+    def __init__(self): self.on = False
+    @property
+    def c(self):
+        if self.on: return "mix"
+        return super().c
+    def m(self): return "mix+" + super().m()
+class U_1(Top_1):
+    @property
+    def c(self): return "u"
+    def m(self): return "u"
+class X_1(Mix_1, U_1): pass
+x_1 = X_1(); print(x_1.c, x_1.m()); x_1.on = True; print(x_1.c)
+print(Mix_1().c, Mix_1().m(), U_1().c)
+
+# 2
+from collections import namedtuple
+class M_2(namedtuple("M", ("a", "b", "items"))):
+    __slots__ = ()
+    def __new__(cls, a, b, *items): return super().__new__(cls, a, b, items)
+    def n(self): return len(self.items)
+m_2 = M_2(1, 2, 3, 4); print(m_2, m_2.n(), m_2.items, M_2(1, 2).items)
+class N_2(namedtuple("N", "a b")):
+    def __new__(cls, a, b=None): return super(N_2, cls).__new__(cls, a, b or a)
+print(N_2(3), N_2(3, 4))
+
+# 3
+class C_3:
+    def eol(s, p):
+        return s + p
+    eol = staticmethod(eol)
+    def mk(cls, v): return cls.__name__ + v
+    mk = classmethod(mk)
+    def _g(self): return 5
+    g = property(_g)
+print(C_3.eol("a", "b"), C_3().eol("c", "d"), C_3.mk("x"), C_3().g)
+
+# 4
+class V_4:
+    def __init__(self):
+        self.req = {"scheme": False, "path": False}
+        self.val = self.req.copy()
+    def add(self, *cs):
+        cs = [c.lower() for c in cs]
+        self.val.update({c: True for c in cs})
+        self.req.update({c: 1 for c in cs}, extra=2)
+        return self
+print(V_4().add("PATH").val, V_4().add("PATH").req)
+
+# 5
+from typing import TYPE_CHECKING, Protocol, TypeVar
+if TYPE_CHECKING:
+    _T_5 = TypeVar("_T")
+    class W_5(Protocol[_T_5]):
+        def write(self, b: _T_5) -> object: ...
+print(1)
+
+# 6
+from typing import TYPE_CHECKING, Protocol, TypeVar
+if TYPE_CHECKING:
+    X_6 = 1
+    class W_6(Protocol):
+        def write(self, b: int) -> object: ...
+print(1)
+
+# 7
+from typing import TypedDict, Optional
+Info_7 = TypedDict("Info", {"mx": list[tuple[int, str]], "un-x": Optional[str]}, total=False)
+i_7: Info_7 = {"mx": [(1, "a")]}
+j_7 = Info_7(mx=[])
+print(i_7, j_7)
+
+# 8
+from typing import TYPE_CHECKING, Protocol, TypeVar, TypedDict, List, Optional
+if TYPE_CHECKING:
+    _T_8 = TypeVar("_T", contravariant=True)
+    class W_8(Protocol[_T_8]):
+        def write(self, __b: _T_8) -> object: ...
+        # c
+    X_8 = 1
+Info_8 = TypedDict("Info", {"mx": list[tuple[int, str]], "un-x": Optional[str]}, total=False)
+def f_8(w: "W[bytes]") -> int: return 3
+i_8: Info_8 = {"mx": [(1, "a")]}
+j_8 = Info_8(mx=[])
+print(f_8(1), i_8, j_8)
+
+# 9
+class V_9:
+    def __init__(self):
+        self.req = {"scheme": False}
+        self.val = self.req.copy()
+    def add(self):
+        self.val.update({"a": 1})
+        return self
+print(V_9().add().val)
+
+# 10
+from collections import namedtuple
+class M_10(namedtuple("M", ("a", "items"))):
+    def n(self): return len(self.items)
+m_10 = M_10(1, (2, 3)); print(m_10, m_10.n(), m_10.items)
+
+# 11
+from collections import namedtuple
+class M_11(namedtuple("M", ("a", "b"))):
+    def __new__(cls, a, *b): return super().__new__(cls, a, b)
+m_11 = M_11(1, 2, 3); print(m_11, m_11.b)
+
+# 12
+class S_12:
+    def __init__(self, v): self.v = v
+    def length(self): return "L%d" % self.v
+    def pos(self): return (self.v, 1)
+    def set(self, x): self.v = x; return self
+    def list(self): return {"a": self.v}
+    def any(self): return "any"
+    def int(self): return 2.5
+    def abs(self): return S_12(abs(self.v))
+def a_12(s): return s.length()
+def b_12(s): return s.pos()
+def c_12(s): return s.set(9)
+def d_12(s): return s.list()
+def e_12(s): return s.any()
+def f_12(s): return s.int()
+def g_12(s): return s.abs()
+class H_12:
+    def __init__(self, s):
+        self.a = s.length(); self.b = s.pos(); self.c = s.set(4); self.d = s.list(); self.e = s.any(); self.f = s.int(); self.g = s.abs()
+s = S_12(-3); print(a_12(s), b_12(s), d_12(s), e_12(s), f_12(s), g_12(s).v, c_12(s).v)
+h_12 = H_12(s); print(h_12.a, h_12.b, h_12.c.v, h_12.d, h_12.e, h_12.f, h_12.g.v)
+
+# 13
+class T_13(tuple):
+    def __init__(self, a, items):
+        pysub = 1
+        self.items = items
+        self.b = a
+class L_13(list):
+    def __init__(self, items): super().__init__(items); self.items = items
+print(L_13([1]).items)

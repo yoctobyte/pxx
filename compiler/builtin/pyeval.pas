@@ -5153,6 +5153,31 @@ begin
   end;
 end;
 
+{ `def __init__(self, *args, level=1)`: parameters behind the star. The
+  signature of __init__ says where each argument goes. }
+function PyCtorBehindStar(cls: PClassRTTI; mi: PMethInfo; nPos: Integer; var av: TPyCtorArgv;
+                          kwNames, kwVals: TPyList; var res: Variant): Boolean;
+var star, i: Integer; inst: Pointer; l: TPyList; r: Variant;
+begin
+  Result := False;
+  star := Integer((mi^.Flags shr 8) and 255);
+  i := Integer(mi^.Arity) - 1;
+  if PySigKwSlot(PyMethSig(mi, i)) >= 0 then Dec(i);
+  if PySigKwOnlyAt(PyMethSig(mi, Integer(mi^.Arity) - 1)) < 0 then     { a bare star }
+    if (star = 0) or (star >= i + 1) then Exit;
+  inst := PXXObjAlloc(NativeInt(cls^.InstanceSize));
+  PPointer(inst)^ := cls^.VMTPtr;
+  l := TPyList.Create;
+  for i := 0 to nPos - 1 do l.append(av[i]);
+  r := PyBoxObjNew(inst);
+  try
+    Result := PyMethCallStagedL(inst, mi, l, kwNames, kwVals, res);
+    if Result then res := r else res := pynone;
+  finally
+    l.Free;
+  end;
+end;
+
 procedure PyClassRefNewV(const cb: Variant; nargs: Integer;
                          var av: TPyCtorArgv; kwd: TPyDict; var res: Variant);
 { kwd: what a `**kw` constructor collects, or nil; released here.
@@ -5269,6 +5294,8 @@ begin
     PPyRec(@res)^.Payload := Int64(NativeInt(inst));
     Exit;
   end;
+  if (mi <> nil) and (kwd = nil) then
+    if PyCtorBehindStar(cls, mi, nargs, av, nil, nil, res) then Exit;
   if mi <> nil then
   begin
     n := Integer(mi^.Arity) - 1;             { user args; index 0 is Self }
@@ -5466,6 +5493,7 @@ begin
     raise TypeError.Create('constructing ' + cls^.NamePtr^ + ' through a '
       + 'class value: its constructor carries no parameter names, so a '
       + 'keyword argument cannot be matched');
+  if PyCtorBehindStar(cls, mi, nPos, av, kwNames, kwVals, res) then Exit;
   kwIdx := PySigKwSlot(sig) + 1;
   star := Integer((mi^.Flags shr 8) and 255);
   if kwIdx > 0 then Dec(n);

@@ -1,0 +1,21 @@
+b'YWJj' b'hello' b'AQI='
+first
+A(x=1, y=2, z=False) B(p=None, q=None, r=None) B(p=3, q=None, r=None) C(p=1, q=2) C(p=5, q=2) A(x=1, y=2, z=4)
+p{1} True 2
+True True
+True
+first
+first
+[1, 2] [1]
+[1]
+[1, 2] [1]
+True
+1
+7
+7
+8 9 10 True
+unhashable type: 'V_12'
+cannot use 'V_12' as a dict key (unhashable type: 'V_12')
+unhashable type: 'list'
+1 2 3
+(1, 2) [1, 2, 1, 2] 2 [1, 1] 3 1 ['a', 'a']

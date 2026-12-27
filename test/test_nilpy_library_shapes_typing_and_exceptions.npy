@@ -1,0 +1,95 @@
+# small shapes met in real libraries: typing names, exceptions of two kinds
+# 1
+class tags_1():
+    @staticmethod
+    def tag(tag): return tag + 1
+    @staticmethod
+    def two(): return tags_1.tag(3)
+print(tags_1.tag(1), tags_1.two())
+
+# 2
+from itertools import product
+def f_2(op): 
+    d: dict = {zip: min, product: max}
+    return d[op](3, 4)
+print(f_2(zip), f_2(product))
+
+# 3
+def m_3(x): return (x > 1, x, [x])
+out_3 = []
+for i_3 in (1, 2):
+    a_3, __3, __3 = o_3 = m_3(i_3)
+    if a_3: out_3.append(o_3)
+o_3 = p_3, q_3, r_3 = m_3(5)
+(s_3, t_3), u_3 = v_3 = (1, 2), 3
+print(out_3, o_3, p_3, r_3, s_3, t_3, u_3, v_3)
+
+# 4
+def init_4(big):
+    global conv_4
+    if not big: conv_4 = bytearray
+    else:
+        from array import array
+        def conv_4(obj=0): return array("i", obj)
+init_4(False); print(conv_4(b"ab"))
+init_4(True); print(conv_4([1, 300]))
+
+# 5
+import re
+from typing import Optional, Pattern as RP, AnyStr
+class Pattern:
+    __slots__ = ("include",)
+    def __init__(self, inc: Optional[bool]) -> None: self.include = inc
+class RegexPattern_5(Pattern):
+    def __init__(self, pattern, include=None) -> None:
+        super().__init__(include)
+        if isinstance(pattern, str): regex = re.compile(pattern)
+        else: regex = pattern
+        self.regex: RP[AnyStr] = regex
+    def match_file(self, f):
+        m = self.regex.search(f)
+        return m is not None and m.group()
+print(RegexPattern_5("b+").match_file("abbc"))
+
+# 6
+from typing import ParamSpec
+P_6 = ParamSpec("P")
+print(1)
+
+# 7
+from typing import Callable, Any, Concatenate, ParamSpec, TypeVar
+P_7 = ParamSpec("P")
+WT_7 = TypeVar("WT")
+print(1)
+
+# 8
+from typing import Callable, Any, Concatenate, ParamSpec, TypeVar
+P_8 = ParamSpec("P")
+WT_8 = TypeVar("WT")
+def wrap_8(f: Callable[Concatenate[WT_8, P_8], Any]) -> Callable[Concatenate[WT_8, P_8], Any]:
+    def w(self: WT_8, *args: P_8.args, **kwargs: P_8.kwargs) -> Any: return f(self, *args, **kwargs)
+    return w
+print(wrap_8(lambda s, a: (s, a))(1, 2))
+
+# 9
+class C_9(dict):
+    __slots__ = ["lock"]
+    def __getattr__(self, name):
+        try:
+            if name in self.__slots__: return object.__getattribute__(self, name)
+            return self[name]
+        except KeyError: raise AttributeError(name)
+class D_9:
+    def __init__(self): self.x = 4
+    def g(self, n): return object.__getattribute__(self, n)
+c_9 = C_9(a=1); print(c_9.a, D_9().g("x"))
+try: D_9().g("zz")
+except AttributeError as e: print(e)
+
+# 10
+import sys
+if sys.platform == "win32":
+    def getuid(): raise RuntimeError("x")
+else:
+    from os import getuid
+print(getuid() >= 0)

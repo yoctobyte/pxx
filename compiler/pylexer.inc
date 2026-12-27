@@ -2309,6 +2309,53 @@ begin
   Result := True;
 end;
 
+{ `if TYPE_CHECKING:` with a class in it: its `from typing import ..` lines go
+  above the `if`, where that class goes too (a base must exist there). }
+procedure PyTypingLinesUp(lo: Integer);
+var i, k, e, z, n, j: Integer; has: Boolean; t: array of TRawToken; ps: array[0..1] of TRawToken;
+begin
+  i := lo;
+  while i < TokCount - 6 do
+  begin
+    if (Tokens[i].Kind = tkIf) and PyNcLineStart(i, lo) and PyNcIs(i + 1, 'TYPE_CHECKING') and (Tokens[i + 2].Kind = tkColon) then
+    begin
+      e := PyNcEnd(i);
+      has := False;
+      if e > 0 then
+        for k := i + 3 to e - 1 do
+          if (Tokens[k].Kind = tkClass) and PyNcLineStart(k, lo) then has := True;
+      k := i + 3;
+      if has then
+        while k < e - 1 do
+        begin
+          if PyNcIs(k, 'from') and PyNcLineStart(k, lo) and (PyNcIs(k + 1, 'typing') or PyNcIs(k + 1, 'typing_extensions')) and
+             (Tokens[k + 2].Kind = tkUses) then
+          begin
+            z := k;
+            while not (Tokens[z].Kind in [tkNewline, tkSemicolon, tkEOF]) do Inc(z);
+            if Tokens[z].Kind = tkNewline then
+            begin
+              n := z - k + 1;
+              SetLength(t, n);
+              for j := 0 to n - 1 do t[j] := Tokens[k + j];
+              RemoveTokens(k, n);
+              ps[0] := t[0];
+              ps[1] := t[n - 1];
+              InsertTokens(k, ps, 2);
+              PyNcSetName(k, 'pass');
+              InsertTokens(i, t, n);
+              Inc(i, n);
+              Inc(k, n);
+              e := PyNcEnd(i);
+            end;
+          end;
+          Inc(k);
+        end;
+    end;
+    Inc(i);
+  end;
+end;
+
 { Token q of a class statement about to move from h to `at` is evaluated by it.
   Fine when nothing in [at, h) binds the name. When all that does is a class
   moved before it out of the same arm (`A = A__pxxc3`), q reads the hidden
@@ -2348,6 +2395,7 @@ procedure PyClassRebind(lo: Integer);
 var k, j, d, d2, e, h, at, st, decSt, sEnd, i: Integer;
     nm, alt: AnsiString; ok, again, solo: Boolean; opq: Integer;
     ins: array[0..3] of TRawToken;
+  br: Integer; ann: Boolean;
 begin
   { 1. twice at module level }
   repeat
@@ -2493,11 +2541,19 @@ begin
       begin
         if (Tokens[e].Kind = tkFunction) and PyNcLineStart(e, lo) and (d2 = 1) then
         begin
-          { the def's header is evaluated, its body is not }
+          { the def's header is evaluated, its body and its annotations are not }
           j := e;
+          br := 0;
+          ann := False;
           while Tokens[j].Kind <> tkNewline do
           begin
-            if (Tokens[j].Kind = tkIdent) and (Tokens[j - 1].Kind <> tkDot) and
+            if Tokens[j].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(br)
+            else if Tokens[j].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(br)
+            else if (br = 1) and (Tokens[j].Kind = tkColon) then ann := True
+            else if (br = 1) and (Tokens[j].Kind in [tkComma, tkAssign]) then ann := False
+            else if (br = 0) and (Tokens[j].Kind = tkMinus) and (Tokens[j + 1].Kind = tkGt) then ann := True
+            else if (br = 0) and (Tokens[j].Kind = tkColon) then ann := False
+            else if (Tokens[j].Kind = tkIdent) and (Tokens[j - 1].Kind <> tkDot) and not ann and
                (j > e + 1) and not PyNcSettle(at, h, j) then ok := False;
             Inc(j);
           end;
@@ -2507,6 +2563,17 @@ begin
         end;
         if Tokens[e].Kind = tkIndent then Inc(d2)
         else if Tokens[e].Kind = tkDedent then Dec(d2)
+        else if (Tokens[e].Kind = tkLBrack) and (d2 = 0) and (e > k) then
+        begin
+          { `class A(Base[T])`: the T says nothing here }
+          br := 1;
+          while br > 0 do
+          begin
+            Inc(e);
+            if Tokens[e].Kind = tkLBrack then Inc(br)
+            else if (Tokens[e].Kind = tkRBrack) or (Tokens[e].Kind = tkNewline) then Dec(br);
+          end;
+        end
         else if (Tokens[e].Kind = tkIdent) and (e <> k + 1) and (Tokens[e - 1].Kind <> tkDot) and
                 not PyNcSettle(at, h, e) then ok := False;
         Inc(e);
@@ -4806,6 +4873,7 @@ begin
   PyTbLo := savedTbLo;
   PyMatchStatements(streamBase);
   PyNestedClassHoist(streamBase);
+  PyTypingLinesUp(streamBase);
   PyClassRebind(streamBase);
   PyParamOverClass(streamBase);
   PyClassBodySemicolons(streamBase, TokCount);

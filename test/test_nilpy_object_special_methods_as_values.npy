@@ -1,0 +1,16 @@
+# __hash__ = object.__hash__ and the like in a class, and as plain values
+class T:
+    def __init__(self, v): self.v = v
+    def __eq__(self, o): return self.v == o.v
+    __hash__ = object.__hash__
+class R:
+    def __repr__(self): return "R!"
+    __str__ = object.__str__
+class S(R):
+    __eq__ = object.__eq__
+    __ne__ = object.__ne__
+a = T(1); b = T(1)
+print(a == b, hash(a) == hash(a), hash(a) == hash(b), str(R()))
+s = S(); print(s == s, s != s, s == S(), s != S())
+r = object.__repr__
+print(r(R()).startswith("<"), list(map(object.__str__, [1, "a"])))

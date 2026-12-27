@@ -1,0 +1,131 @@
+# decorators written as calls, special methods as values
+# 1
+def load_1(s):
+    import json
+    return json.loads(s)
+def f_1(json=None):
+    if json is None: return "none"
+    return json()
+def g_1(json):
+    return json + 1
+def h_1():
+    json = [1, 2]
+    json.append(3)
+    return json, len(json)
+class A_1:
+    def __init__(self, json=None): self.json = json
+    def m(self): return self.json
+def k_1(**json): return json
+def r_1(a, json={}):
+    for json in [1, 2]: a += json
+    return a
+print(load_1("[1]"), f_1(), f_1(lambda: 5), g_1(3), h_1(), A_1(4).m(), A_1().m(), k_1(a=1), r_1(1))
+
+# 2
+def dumps_2(x, copy=None):
+    if copy is None: copy = x
+    return copy
+def c_2(x):
+    import copy
+    return copy.copy(x)
+def d_2(x):
+    from copy import deepcopy
+    return deepcopy(x)
+def e_2(deepcopy=True):
+    if deepcopy: return "deep"
+    return "no"
+def t_2(time):
+    return time * 2
+def now_2():
+    import time
+    return time.time() > 0
+print(dumps_2(1), dumps_2(1, 2), c_2([1]), d_2([2]), e_2(), e_2(False), t_2(4), now_2())
+
+# 3
+class S_3(object):
+    def __new__(cls, m):
+        self = super(S_3, cls).__new__(cls)
+        self.m = m
+        return self
+class B_3(object):
+    @classmethod
+    def make(cls, v):
+        o = cls(); o.v = v
+        return o
+class C_3(B_3):
+    @classmethod
+    def make(cls, v):
+        return super(C_3, cls).make(v + 1)
+class D_3(C_3):
+    @classmethod
+    def make(cls, v):
+        r = super(D_3, cls).make(v * 2)
+        return r
+print(S_3(3).m, C_3.make(1).v, D_3.make(5).v, type(D_3.make(1)).__name__)
+
+# 4
+import re
+from typing import Optional
+class Pattern_4:
+    def __init__(self, n): self.n = n
+class RP_4(Pattern_4):
+    def __init__(self, rx, n):
+        super().__init__(n)
+        self.regex: Optional[re.Pattern] = rx
+    def go(self, s):
+        m = self.regex.search(s)
+        return m.group(0) if m else None
+def f_4(p: re.Pattern, s: str) -> Optional[re.Match]:
+    return p.search(s)
+def g_4(p: "re.Pattern[str]") -> str: return p.pattern
+print(RP_4(re.compile("a+"), 1).go("baac"), f_4(re.compile("b"), "abc").start(), g_4(re.compile("x")))
+
+# 5
+class B_5:
+    @classmethod
+    def make(cls, v):
+        o = cls(); o.v = v
+        return o
+class C_5(B_5):
+    @classmethod
+    def make(cls, v): return super().make(v + 1)
+class E_5(C_5): pass
+print(C_5.make(1).v, type(E_5.make(1)).__name__)
+
+# 6
+class B_6:
+    tag = "B"
+    @classmethod
+    def make(cls, v, w=2, *r, **k):
+        return (cls.__name__, cls.tag, v, w, r, k)
+    @staticmethod
+    def st(a): return a * 2
+class C_6(B_6):
+    tag = "C"
+    @classmethod
+    def make(cls, v, **k):
+        a = super().make(v, 9, 8, z=1)
+        b = super(C_6, cls).make(v)
+        super().make(0)
+        return a, b, super().make(w=5, v=1)
+    @staticmethod
+    def st(a): return a + 1
+    @classmethod
+    def x(cls): return super().st(4), cls.st(4)
+    def inst(self): return super().make(3), super().st(5), super(C_6, self).make(1)
+class E_6(C_6): tag = "E"
+print(C_6.make(1))
+print(E_6.make(1))
+print(E_6.x(), E_6().inst())
+
+# 7
+class B_7:
+    @classmethod
+    def m(cls): return cls.__name__
+class C_7(B_7):
+    @classmethod
+    def m(cls): return super().m() + "x"
+    @classmethod
+    def n(cls): return cls.m()
+print(C_7.m())
+print(C_7.n())

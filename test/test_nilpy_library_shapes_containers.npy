@@ -1,0 +1,145 @@
+# containers, slices and their subclasses as libraries write them
+# 1
+class D_1:
+    z = 5
+    def __init__(self): self.x = 4
+    def m(self): return self.x
+    def __getattr__(self, n):
+        return ("ga", n)
+def g_1(o, n): return getattr(o, n, "none")
+d_1 = D_1()
+print(g_1(d_1, "x"), g_1(d_1, "z"), g_1(d_1, "m")(), g_1(d_1, "q"), "x" in d_1.__dict__)
+
+# 2
+def init_2(big):
+    from array import array
+    def conv(obj=0): return array("i", obj)
+    return conv
+print(init_2(True)([1, 300]))
+
+# 3
+def init_3(big):
+    if big:
+        from os import getpid
+        def conv(obj=0): return getpid() > obj
+    else:
+        def conv(obj=0): return obj
+    return conv
+print(init_3(True)(1), init_3(False)(5))
+
+# 4
+def init_4(big):
+    global conv_4
+    from os import getpid
+    def conv_4(obj=0):
+        return getpid() > obj
+init_4(True); print(conv_4(1))
+
+# 5
+def init_5():
+    from array import array as arr
+    def conv(obj): return arr("i", obj)
+    return conv
+print(init_5()([1, 300]))
+
+# 6
+def init_6():
+    def conv(obj):
+        from array import array as arr
+        return arr("i", obj)
+    return conv
+print(init_6()([1, 300]))
+
+# 7
+def init_7(big):
+    global conv_7
+    def conv_7(obj=0):
+        return obj
+init_7(True); print(conv_7(1))
+
+# 8
+def init_8(big):
+    global conv_8
+    def conv_8(obj):
+        return obj
+if 1:
+    init_8(True); print(conv_8(1))
+
+# 9
+def init_9():
+    def conv(obj):
+        from array import array as arr_pxxl1
+        return arr_pxxl1("i", obj)
+    return conv
+print(init_9()([1, 300]))
+
+# 10
+def init_10():
+    from array import array as arr
+    def conv(obj):
+        from array import array as arr2
+        return arr2("i", obj)
+    return conv
+print(init_10()([1, 300]))
+
+# 11
+def init_11():
+    from array import array as arr
+    def conv(obj):
+        return arr("i", obj)
+    return conv
+print(init_11()([1, 300]))
+
+# 12
+def init_12():
+    from os.path import join as arr
+    def conv(obj): return arr("i", obj)
+    return conv
+print(init_12()("z"))
+
+# 13
+def init_13():
+    from collections import deque as arr
+    def conv(obj): return arr(obj)
+    return conv
+print(init_13()("z"))
+
+# 14
+def one_14():
+    from array import array as arr
+    return arr("i", [1])
+def two_14(obj):
+    from array import array as arr2
+    return arr2("i", obj)
+print(one_14(), two_14([1, 300]))
+
+# 15
+def one_15():
+    from array import array as arr
+    def two(obj):
+        from array import array as arr
+        return arr("i", obj)
+    return arr("i", [1]), two([2])
+print(one_15())
+
+# 16
+def init_16():
+    from fractions import Fraction as arr
+    def conv(obj):
+        from fractions import Fraction as arr2
+        return arr2(obj)
+    return conv
+print(init_16()(3))
+
+# 17
+def init_17():
+    from array import array as arr
+    k = 1
+    def conv(obj):
+        return obj + k
+    return conv
+print(init_17()(3))
+def two_17(obj):
+    from array import array as arr2
+    return arr2("i", obj)
+print(two_17([3]))

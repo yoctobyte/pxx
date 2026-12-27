@@ -1,0 +1,172 @@
+# class statements as libraries write them
+# 1
+def init_1():
+    x = 1
+    def conv(obj):
+        from array import array as zed
+        return zed("i", obj)
+    return conv
+print(init_1()([3]))
+
+# 2
+def init_2():
+    from array import array as arr
+    def conv(obj):
+        from fractions import Fraction as zed
+        return zed(obj)
+    return conv
+print(init_2()(3))
+
+# 3
+def init_3():
+    from fractions import Fraction as arr
+    def conv(obj):
+        from array import array as zed
+        return zed("i", obj)
+    return conv
+print(init_3()([3]))
+
+# 4
+from typing_extensions import Protocol, runtime_checkable, Self, override, TypeAlias, Annotated, Buffer, Literal, TypedDict
+import typing_extensions as te
+@runtime_checkable
+class P_4(Protocol):
+    def f(self) -> int: ...
+class A_4:
+    def f(self) -> int: return 1
+    def me(self) -> Self: return self
+print(isinstance(A_4().me(), P_4), te.TYPE_CHECKING)
+
+# 5
+try:
+    import ctypes
+    from ctypes import LibraryLoader
+    windll = LibraryLoader(ctypes.WinDLL)
+    from ctypes import wintypes
+except (AttributeError, ImportError):
+    windll = None
+    f_5 = lambda *_: None
+else:
+    from ctypes import byref, Structure
+    class C_5(Structure): pass
+    def f_5(x): return windll.k(x)
+print(windll, f_5(1, 2))
+def g_5():
+    try:
+        from ctypes import windll
+    except ImportError: return "no"
+    return "yes"
+print(g_5())
+
+# 6
+try:
+    from typing_extensions import Doc
+except ImportError:
+    class Doc:
+        def __init__(self, t): self.t = t
+D_6 = Doc
+try:
+    from typing_extensions import Protocol
+except ImportError:
+    from typing import Protocol
+class P_6(Protocol):
+    def f(self): ...
+print(D_6("x").t if hasattr(D_6("x"), "t") else "x")
+
+# 7
+import re
+class Opt_7:
+    def __init__(self, short=None, long=None, argcount=0, value=False):
+        self.short, self.long, self.argcount = short, long, argcount
+        self.value = None if value is False and argcount else value
+    @property
+    def name(self): return self.long or self.short
+    def __repr__(self): return 'Option(%r, %r, %r, %r)' % (self.short, self.long, self.argcount, self.value)
+class D_7(dict):
+    def __repr__(self): return '{%s}' % ',\n '.join('%r: %r' % i for i in sorted(self.items()))
+o_7 = [Opt_7("-h", "--help"), Opt_7(None, "--speed", 1, "10")]
+print(o_7, D_7((a.name, a.value) for a in o_7))
+
+# 8
+import os
+from functools import cached_property
+os.environ["XDG_X"] = "/x"
+class Xdg_8:
+    @property
+    def cache(self) -> str:
+        p = os.environ.get("XDG_C", "").strip()
+        if p: return self._app(p)
+        return super().cache
+class Base_8:
+    def __init__(self, a=None, v=None): self.a, self.v = a, v
+    def _app(self, *base: str) -> str:
+        params = list(base[1:])
+        if self.a:
+            params.append(self.a)
+            if self.v: params.append(self.v)
+        return os.path.join(base[0], *params)
+class U_8(Base_8):
+    @property
+    def cache(self) -> str: return self._app(os.path.expanduser("~/.cache"))
+class Unix_8(Xdg_8, U_8): pass
+os.environ["HOME"] = "/h"
+print(Unix_8("a", "1").cache, U_8("b").cache)
+
+# 9
+try:
+    bytearray
+    _ba_9 = bytearray
+except NameError:
+    def _ba_9(obj=0): return ["fallback", obj]
+print(_ba_9(3))
+
+# 10
+try:
+    bytearray
+    _ba_10 = bytearray
+except NameError:
+    from array import array
+    def _ba_10(obj=0): return array("B", obj)
+def init_10(c=8):
+    global _ba_10
+    if c <= 8: _ba_10 = bytearray
+    else:
+        from array import array
+        def _ba_10(obj=0): return array("i", obj)
+    t = _ba_10([1] * 3)
+    t[1] = 9
+    return t
+print(_ba_10(3))
+print(init_10(), _ba_10(2))
+print(init_10(9), _ba_10([300]))
+
+# 11
+def init_11(c=8):
+    global _ba_11
+    if c <= 8: _ba_11 = bytearray
+    else:
+        def _ba_11(obj=0): return ["b", obj]
+    return _ba_11(2)
+_ba_11 = None
+print(init_11(), _ba_11(2))
+print(init_11(9), _ba_11([300]))
+
+# 12
+import sys
+if len(sys.argv) > 5:
+    f_12 = len
+else:
+    def f_12(x, *, k=2): return x * k
+print(f_12(4), f_12(4, k=3), f_12.__name__)
+def deco_12(g): return lambda *a: ("d", g(*a))
+for i_12 in range(2):
+    if i_12: h_12 = max
+    else:
+        @deco_12
+        def h_12(a, b): return a - b
+    print(h_12(3, 5))
+def out_12():
+    if 1:
+        def inner(n): return 1 if n < 1 else n * inner(n - 1)
+    return inner(4)
+print(out_12())

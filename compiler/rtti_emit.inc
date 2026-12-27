@@ -551,6 +551,9 @@ begin
   end;
   k := Pos('$', Result);
   if k > 1 then Result := Copy(Result, 1, k - 1);
+  { a def that got another name because its own is bound again (PyNcAltName) }
+  k := Pos('__pxxc', Result);
+  if k > 1 then Result := Copy(Result, 1, k - 1);
   { A DECORATED def is compiled under a hidden name (pylexer.inc's decorator
     rewrite, `__pxxdec<N>_<name>`), and the decorator receives THAT function --
     so `fn.__name__` in every logging/registry decorator answered

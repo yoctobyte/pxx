@@ -1273,3 +1273,36 @@ A second list of 38 small libraries was tried (`mklib.py`): inflection, termcolo
 pyee, autocommand, identify and shellingham run as they are. The first stops of the
 others are common shapes (`class A():`, `a, b = o = f()`, `object.__getattribute__`,
 `ABC.register`, exception classes with two built-in bases); next batch.
+
+## Batch 112 (2026-12-27, commit PENDING-COMMIT)
+
+The second list of 38 libraries (`mklib.py`, `/data/tmp/testtmp/nilpylibs`): annotated_types,
+inflection, cycler, termcolor, reedsolo, pyee, pathvalidate, autocommand, identify, jaconv,
+shellingham, colorama, intelhex, platformdirs and docopt answer as in CPython.
+
+Wrong answers found on the way, all of them without an error before:
+
+- A def above a class with two bases read the class's fields at offsets that were not
+  final yet (`print(y.k)` gave another field), and constructing the class there crashed.
+  Until its statement is read, such a class is constructed, called and read at run time
+  (`PyLayoutDeferred` and `PyClsBodyS`); an annotation with its name there is untyped.
+- `super().m()` in `class C(B, A)` with m in A only: `__init__` was not run, any other
+  method was refused (`PySubLaterSuper`).
+- `u() * abs(r())` ran `r` first when the call was put in line, and an element or filter
+  of a comprehension had no ordering at all (`PyOrdStaysValue`, `PyFlushHoistFor`).
+- `hash()` of a tuple, list, dict or bytes subclass passed over its own `__hash__`.
+- A property in a subclass over a field its base class stores was ignored: the field was
+  read, None (`PySubPropsOverFields`; both classes in one file).
+
+New shapes: a mixin of another module whose `super()` needs this file's order; a method as
+a value in its class body; `Generic[T]` with `__new__`; a mixin beside `namedtuple(..)`;
+`X.__new__.__defaults__ = ..`; `global_enum`; `import string` beside `class String`;
+an unknown name in a def of an imported module is a NameError when it runs.
+
+Still stopping: rfc3986 (field names of a namedtuple from another module's constant),
+tomlkit (`datetime.__new__(cls, ..)`), pathspec (`@override`: "the address of a routine with
+no body"), construct (`dir(super(C, self))`), cfgv (no answer within the driver's time limit; its
+compile takes 11 s), exceptiongroup, pyrsistent and mypy_extensions (metaclasses, owner),
+typing_inspection, svgwrite, et_xmlfile, tinyhtml5, bytecode, colorlog, email_validator
+(members or modules missing in the library), `super().make()` of a classmethod in a second base
+(refused by name), `pkg.sub.member` where the package binds a member of that name.

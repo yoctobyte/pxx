@@ -1,0 +1,61 @@
+# assignments with several targets
+# 1
+def f_1():
+    from array import array as q
+    return q("i", [1])
+print(f_1())
+
+# 2
+def m_2(x): return (x > 1, x, [x])
+o_2 = p_2, q_2, r_2 = m_2(5)
+print(o_2, p_2, q_2, r_2)
+
+# 3
+def m_3(x): return (x > 1, x, [x])
+p_3, q_3, r_3 = o_3 = m_3(5)
+print(o_3, p_3, q_3, r_3)
+
+# 4
+(s_4, t_4), u_4 = v_4 = (1, 2), 3
+print(s_4, t_4, u_4, v_4)
+def g_4():
+    a, b = c, d = 1, 2
+    return a, b, c, d
+print(g_4())
+
+# 5
+if 1 == 2:
+    def getu(): return 1
+else:
+    from os import getuid as getu
+print(getu() >= 0)
+
+# 6
+import sys
+if sys.platform == "win32":
+    def getuid(): return 1
+else:
+    from os import getuid
+class A_6:
+    def f(self): return getuid() == 0
+print(A_6().f())
+
+# 7
+import sys
+if sys.platform == "win32":
+    from os import getuid
+else:
+    def getuid(): return 1
+print(getuid())
+
+# 8
+from os import getuid
+print(getuid() >= 0)
+
+# 9
+import sys
+if sys.platform == "win32":
+    def foo(): return 1
+else:
+    from os import getpid as foo
+print(foo() > 0)

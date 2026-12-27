@@ -1,0 +1,160 @@
+# defaults of a namedtuple set later; __hash__ of a tuple, list, dict or bytes subclass; names bound by global only
+# 1
+import base64, zlib, array
+print(base64.b64encode(b"abc"), zlib.decompress(zlib.compress(b"hello")), base64.b64encode(array.array("B",[1,2])))
+
+# 2
+def wipe_2():
+    global a_2, b_2
+    a_2 = None
+    b_2 = None
+    global done_2
+    done_2 = False
+    try:
+        x = 1
+    except AttributeError:
+        pass
+def init_2():
+    global done_2
+    if not done_2:
+        print("first")
+        done_2 = True
+wipe_2(); init_2(); init_2()
+
+# 3
+import collections
+from collections import namedtuple
+A_3 = collections.namedtuple("A", ("x", "y", "z"))
+A_3.__new__.__defaults__ = (False,)
+B_3 = namedtuple("B", "p q r")
+B_3.__new__.__defaults__ = (None,) * len(B_3._fields)
+C_3 = namedtuple("C", ["p", "q"])
+C_3.__new__.__defaults__ = (1, 2)
+print(A_3(1, 2), B_3(), B_3(3), C_3(), C_3(5), A_3(1, 2, z=4))
+
+# 4
+from collections.abc import Set, Hashable
+class PSet_4(object):
+    """a set"""
+    __slots__ = ("_m",)
+    def __new__(cls, m):
+        self = super(PSet_4, cls).__new__(cls)
+        self._m = m
+        return self
+    def __contains__(self, e): return e in self._m
+    def __iter__(self): return iter(self._m)
+    def __len__(self): return len(self._m)
+    def __repr__(self): return "p" + str(set(self))
+    @classmethod
+    def _from_iterable(cls, it): return PSet_4(list(it))
+    __le__ = Set.__le__
+    __and__ = Set.__and__
+    __or__ = Set.__or__
+Set.register(PSet_4)
+Hashable.register(PSet_4)
+print(PSet_4([1]), 1 in PSet_4([1]), len(PSet_4([1, 2])))
+
+# 5
+class Mx_5:
+    __hash__ = tuple.__hash__
+class T_5(Mx_5, tuple):
+    def __eq__(self, o): return tuple(self) == tuple(o)
+    __hash__ = tuple.__hash__
+print(hash(T_5((1, 2))) == hash((1, 2)), T_5((1, 2)) == (1, 2))
+
+# 6
+def wipe_6():
+    global done_6
+    done_6 = False
+    try:
+        x = 1
+    except AttributeError:
+        pass
+def init_6():
+    global done_6
+    if not done_6:
+        done_6 = True
+wipe_6(); init_6(); print(done_6)
+
+# 7
+def wipe_7():
+    global done_7
+    done_7 = False
+def init_7():
+    global done_7
+    if not done_7:
+        print("first")
+        done_7 = True
+wipe_7(); init_7()
+
+# 8
+def wipe_8():
+    global done_8
+    done_8 = False
+def init_8():
+    global done_8
+    if not done_8:
+        print("first")
+        done_8 = True
+wipe_8(); init_8()
+if len("") > 0: done_8 = None
+
+# 9
+def get_9():
+    global cache_9
+    try:
+        return cache_9
+    except NameError:
+        cache_9 = [1]
+        return cache_9 + [2]
+print(get_9(), get_9())
+print(cache_9)
+
+# 10
+def get_10():
+    global cache_10
+    try:
+        return cache_10
+    except NameError:
+        cache_10 = [1]
+        return cache_10 + [2]
+print(get_10(), get_10())
+
+# 11
+class T_11(tuple):
+    def __eq__(self, o): return tuple(self) == tuple(o)
+    __hash__ = tuple.__hash__
+print(hash(T_11((1, 2)))==hash((1,2)))
+
+# 12
+class T_12(tuple):
+    def __eq__(self, o): return tuple(self) == tuple(o)
+    def __hash__(self): return 7
+class L_12(list):
+    def __hash__(self): return 8
+class D_12(dict):
+    def __hash__(self): return 9
+class B_12(bytes):
+    def __hash__(self): return 10
+class U_12(tuple): pass
+class V_12(tuple):
+    def __eq__(self, o): return True
+print({T_12((1, 2)): 1}[T_12((1, 2))])
+print(T_12((1, 2)).__hash__())
+x_12 = T_12((1, 2)); print(hash(x_12))
+print(hash(L_12([1])), hash(D_12()), hash(B_12(b"a")), hash(U_12((1, 2))) == hash((1, 2)))
+for f_12 in (lambda: hash(V_12((1,))), lambda: {V_12((1,)): 1}, lambda: hash([1])):
+    try: print(f_12())
+    except TypeError as e: print(e)
+class W_12(bytes): pass
+print({W_12(b"a"): 1}[b"a"], {b"a": 2}[W_12(b"a")], {U_12((1, 2)): 3}[(1, 2)])
+
+# 13
+class Mx_13:
+    def two(self): return list(self) * 2
+class My_13: k = 3
+class T_13(Mx_13, tuple): pass
+class L_13(My_13, Mx_13, list): pass
+class D_13(Mx_13, dict):
+    def f(self): return self["a"]
+t_13 = T_13((1, 2)); print(t_13, t_13.two(), len(t_13), L_13([1]).two(), L_13([1]).k, D_13(a=1).f(), D_13({"a": 3}).two())

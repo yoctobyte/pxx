@@ -1,0 +1,16 @@
+['1'] ['2']
+['1'] ['2']
+['1', '2'] {1: 2, 2: 4} 4 [1, 2]
+[(1, 2)]
+True 4 me me
+False
+True 4 me
+4 1 2
+4
+None 1
+module 'lb_winm' has no attribute 'info'
+True x
+True
+0123456789
+UR_10(a=None, b=2) u None.2 None True
+3

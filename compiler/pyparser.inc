@@ -1574,6 +1574,8 @@ begin
     begin
       p := ASTIVal[n];
       if (p < 0) or not PyOrdScalarTk(ASTTk[n]) or not PyOrdScalarTk(Ord(Procs[p].RetType)) then Exit;
+      { put in line, its statements stand in front }
+      if InlineBodyRoot[p] >= 0 then Exit;
       a := ASTLeft[n]; k := 0;
       while a >= 0 do
       begin
@@ -2626,6 +2628,28 @@ begin
     if not PyOpenReady[i] and (PyOpenUnit[i] = UClsUnitIdx[ci]) then Result := True;
 end;
 
+{ `import typing as nm`, also of typing_extensions and collections.abc }
+function PyAliasOfTyping(const nm: AnsiString): Boolean;
+var i: Integer;
+begin
+  Result := False;
+  for i := PyScanLo + 2 to MainProgramTokCount - 1 do
+    if (Tokens[i].Kind = tkIdent) and (GetTokenStr(i) = nm) and (GetTokenStr(i - 1) = 'as') and
+       (Tokens[i - 2].Kind = tkIdent) then
+      if (GetTokenStr(i - 2) = 'typing') or (GetTokenStr(i - 2) = 'typing_extensions') or
+         (GetTokenStr(i - 2) = 'abc') then begin Result := True; Exit; end;
+end;
+
+{ An annotation at token i, above the class ci of the same file that has two
+  bases: where its fields lie is settled at the class statement. }
+function PyAnnBeforeLayout(i, ci: Integer): Boolean;
+begin
+  Result := False;
+  if ci < 0 then Exit;
+  Result := PyLayoutDeferred[ci] and (i >= PyScanLo) and (i < PyDcBodyLo[ci]) and
+            (PyDcBodyLo[ci] < MainProgramTokCount);
+end;
+
 function PyIsAbcName(const nm: AnsiString): Boolean;
 { Sequence, Mapping, Number: a class of collections.abc or numbers. It says what
   a value can do; lists, dicts and ints are not of the class. }
@@ -2662,6 +2686,7 @@ begin
     end;
     PyAnnLastCi := FindUClass(GetTokenStr(i));
     if PyAnnLastCi >= 0 then Result := tyClass;
+    if PyAnnBeforeLayout(i, PyAnnLastCi) then begin Result := tyVariant; PyAnnLastCi := -1; end;
     Inc(i);
     Exit;
   end;
@@ -2682,9 +2707,32 @@ begin
     annotations and must agree, and an import table consulted mid-pre-pass is
     not something both can rely on. A tail this reader does not know still
     lands in the fallback below and degrades to Any, as a bare one does. }
+  depth := i;
   while (i + 2 < MainProgramTokCount) and (Tokens[i + 1].Kind = tkDot) and
         (Tokens[i + 2].Kind = tkIdent) do
     i := i + 2;
+  { `re.Pattern` beside a class Pattern of the module's own; `re2.Set`, a Set of
+    a module that is not typing }
+  if (i > depth) and
+     (((GetTokenStr(i) = 'Pattern') or (GetTokenStr(i) = 'Match')) and (GetTokenStr(depth) = 're') and
+      (FindUClassInUnit(GetTokenStr(i), CurrentUnitIdx) >= 0) or
+      (Pos(':' + GetTokenStr(i) + ':', ':Set:List:Dict:Tuple:Type:Sequence:Mapping:Any:Optional:Union:') > 0) and
+      (Pos(':' + GetTokenStr(depth) + ':', ':typing:typing_extensions:collections:abc:t:tp:te:_t:typ:ty:cabc:builtins:') = 0) and
+      PyImportsHere(GetTokenStr(depth)) and not PyAliasOfTyping(GetTokenStr(depth))) then
+    begin
+      Result := tyVariant;
+      Inc(i);
+      if (i < MainProgramTokCount) and (Tokens[i].Kind = tkLBrack) then
+      begin
+        depth := 0;
+        repeat
+          if Tokens[i].Kind = tkLBrack then Inc(depth)
+          else if Tokens[i].Kind = tkRBrack then Dec(depth);
+          Inc(i);
+        until (depth = 0) or (i >= MainProgramTokCount);
+      end;
+      Exit;
+    end;
   lo := LowerCase(GetTokenStr(i));
   if lo = 'int' then begin Result := tyInt64; Inc(i); Exit; end;   { 64-bit cell }
   if lo = 'float' then begin Result := tyDouble; Inc(i); Exit; end;
@@ -2990,7 +3038,8 @@ begin
       the predicate answers about the CLASS and the ci names the RECORD.
       bug-nilpy-text-class-name-binds-the-rtl-file-record. }
     PyAnnLastCi := FindUClassNonRecord(GetTokenStr(i));
-    if (PyOpenN > 1) and (PyAnnLastCi >= 0) and PyClsIsBareShell(PyAnnLastCi) then
+    if (PyOpenN > 1) and (PyAnnLastCi >= 0) and PyClsIsBareShell(PyAnnLastCi) or
+       PyAnnBeforeLayout(i, PyAnnLastCi) then
     begin
       Result := tyVariant;
       PyAnnLastCi := -1;
@@ -6855,6 +6904,9 @@ begin
     if Tokens[i].Kind = tkFunction then
     begin
       i := PyDefBlockEnd(i, bodyAt);
+      { the DEDENT of the def's own block is not this body's }
+      while (bodyAt < i) and (Tokens[bodyAt].Kind = tkNewline) do Inc(bodyAt);
+      if (bodyAt < i) and (Tokens[bodyAt].Kind = tkIndent) then Inc(i);
       Continue;
     end;
     if Tokens[i].Kind = tkIndent then Inc(depth)
@@ -9536,6 +9588,12 @@ begin
               PyInferLastCi := ProcRetRecId[ownPi] - REC_UCLASS_BASE;
             if (tk = tyUnknown) or ProcIsGenerator[ownPi] then tk := tyVariant;
           end
+          { `d.copy()`, `obj.length()`, `arr.any()`: a method is none of the
+            builtins below }
+          else if (i > startIdx) and (Tokens[i - 1].Kind = tkDot) and
+                  (Pos(':' + lo + ':', ':length:ord:pos:chr:copy:str:repr:int:float:bool:len:any:all:zip:enumerate:' +
+                                       'list:sorted:set:dict:sum:max:min:next:abs:') > 0) then
+            tk := tyVariant
           else if (lo = 'length') or (lo = 'ord') or (lo = 'pos') then tk := tyInteger
           else if lo = 'chr' then tk := tyAnsiString   { chr() is a 1-character str }
           else if lo = 'copy' then tk := tyString
@@ -12744,7 +12802,18 @@ begin
   if (si >= 0) and (SymUnitIdx[si] = CurrentUnitIdx) then Exit;
   ni := InternStr(LowerCase(nm));
   for i := 0 to PyImpNameCount - 1 do
-    if (PyImpName[i] = ni) and (PyImpNameUnit[i] = CurrentUnitIdx) then Exit;
+    if (PyImpName[i] = ni) and (PyImpNameUnit[i] = CurrentUnitIdx) then
+    begin
+      if nm <> 'set' then Exit;
+      { `from collections.abc import Set` is another name }
+      for pi := PyScanLo + 1 to MainProgramTokCount - 1 do
+        if PyNcIs(pi, 'set') and ((Tokens[pi - 1].Kind in [tkUses, tkComma, tkLParen, tkNewline]) or PyNcIs(pi - 1, 'as')) then
+        begin
+          si := PyNcLineOf(pi);
+          if PyNcIs(si, 'from') or (Tokens[si].Kind = tkUses) then Exit;
+        end;
+      Break;
+    end;
   Result := False;
 end;
 
@@ -13566,7 +13635,11 @@ begin
   noParens := PyCtorNoParens;
   PyCtorNoParens := False;   { one construction only — never inherited inwards }
   Next;
-  if (not noParens) and (PyNewNames <> ':') and (FindUMeth(ci, '_pxx_make') >= 0) then
+  { ...or, in a def, a class with two bases whose statement comes later: it has
+    no size and no __init__ yet }
+  if (not noParens) and
+     ((PyNewNames <> ':') and (FindUMeth(ci, '_pxx_make') >= 0) or
+      NilPyUserCode and (CurProc >= 0) and PyLayoutDeferred[ci] and (PyClsBodyS[ci] < 0)) then
   begin
     { it has a __new__ (PySubNew) }
     node := AllocNode(AN_CLASSREF);
@@ -15061,7 +15134,29 @@ begin
     if CurTok.Kind = tkLParen then Next
     else if (CurSelfClass < REC_UCLASS_BASE) or (UClsParent[CurSelfClass - REC_UCLASS_BASE] < 0) or
             (FindUMeth(UClsParent[CurSelfClass - REC_UCLASS_BASE], '__prop_get_' + sdName) < 0) then
-      Expect(tkLParen, '(');
+    begin
+      if CurSelfClass < REC_UCLASS_BASE then Expect(tkLParen, '(');
+      sdArg := UClsParent[CurSelfClass - REC_UCLASS_BASE];
+      if sdArg >= 0 then
+        { an attribute of the parent class }
+      begin
+        CurASTNode := AllocNode(AN_CLASSREF);
+        ASTIVal[CurASTNode] := sdArg;
+        ASTRight[CurASTNode] := 1;
+        ASTTk[CurASTNode] := Ord(tyVariant);
+        CurASTNode := PyMakeDynAttrGet(CurASTNode, sdName);
+      end
+      else
+      begin
+        sdArg := AllocNode(AN_STR_LIT);
+        ASTSOffset[sdArg] := StoredName(sdName);
+        ASTSLen[sdArg] := Length(sdName);
+        ASTTk[sdArg] := Ord(tyString);
+        CurASTNode := PyCallProc1('pysuper_missing', sdArg);
+      end;
+      LastExprTk := IntToTypeKind(ASTTk[CurASTNode]);
+      Exit;
+    end;
     { object's own }
     sdOwn := (CurSelfClass >= REC_UCLASS_BASE) and (PyProgSym('self') >= 0) and
              ((UClsParent[CurSelfClass - REC_UCLASS_BASE] < 0) or
@@ -19396,6 +19491,10 @@ begin
     would have written the WRONG elements, silently) — the setters now exist, so
     the refusal is the only thing that has to go. A pyvar_slice_step target is
     still refused below: there is no pyvar_setslice_step to dispatch to. }
+  { `b[1:2] = (7, 8)`: a source that is no bytes is asked for its ints }
+  if (ASTIVal[sliceNode] = FindProc('pybytes_slice_step')) or (ASTIVal[sliceNode] = FindProc('pybytes_slice')) then
+    if (IntToTypeKind(ASTTk[rhsNode]) <> tyVariant) and not PyRecIsCls(ResolveNodeRec(rhsNode), 'TPyBytes') then
+      rhsNode := PyForceVariant(rhsNode);
   if ((ASTIVal[sliceNode] = FindProc('pylist_slice_step')) or
       (ASTIVal[sliceNode] = FindProc('pybytes_slice_step'))) and
      (IntToTypeKind(ASTTk[rhsNode]) = tyVariant) then
@@ -22012,6 +22111,8 @@ begin
   for ci := 0 to UClsCount - 1 do
   begin
     if UClsIsRecord[ci] then Continue;
+    { two bases, and its statement not read yet: the offsets are not final }
+    if PyLayoutDeferred[ci] and (PyClsBodyS[ci] < 0) then Continue;
     fi := FindUField(ci, fname);
     if fi < 0 then Continue;
     { an exception's msg is asked at run time: SyntaxError has its own }
@@ -28543,7 +28644,9 @@ begin
     end;
     { a name bound more than once has the class of one of its bindings }
     { ...or `C.go = go` somewhere }
-    if isNilPy and (PyRebindsName(baseNode) or PyDynAttrEverAssigned(mname)) then
+    { ...or a class with two bases, laid out later than this line }
+    if isNilPy and (PyRebindsName(baseNode) or PyDynAttrEverAssigned(mname) or
+                    PyLayoutDeferred[ci] and (PyClsBodyS[ci] < 0)) then
     begin
       Result := PyMakeDynMethCall(baseNode, mname);
       Exit;
@@ -34479,9 +34582,9 @@ begin
   if CurSelfClass >= REC_UCLASS_BASE then
     ownCls := PyRawName(UClsNOff[CurSelfClass - REC_UCLASS_BASE],
                         UClsNLen[CurSelfClass - REC_UCLASS_BASE]);
-  if not CaseEqual(argRcv, 'self') and
+  if not CaseEqual(argRcv, 'self') and (argRcv <> 'cls') and
      not ((CurProc >= 0) and (CurProc = PyClsMethProc) and (PyClsMethLocal >= 0) and (Syms[PyClsMethLocal].Name = argRcv)) then
-    Error('Nil Python: super(' + argCls + ', ' + argRcv + ') — only `self` is supported ' +
+    Error('Nil Python: super(' + argCls + ', ' + argRcv + '): only `self` is supported ' +
           'as the second argument, or `cls` in a @classmethod');
   if (ownCls <> '') and (not CaseEqual(argCls, ownCls)) then
     Error('Nil Python: super(' + argCls + ', self) inside class ' + ownCls +
@@ -34572,7 +34675,7 @@ function PyMakeSuperCall(const name: AnsiString): Integer;
   `return "B" + super().who()` died with "undefined variable (super)" — the two
   spellings Python offers for reaching an overridden method, and one of them
   parsed (bug-nilpy-super-and-unbound-parent-method-calls). }
-var symIdx, ci, mmi, mpi, selfArg, node, k: Integer;
+var symIdx, ci, mmi, mpi, selfArg, node, k: Integer; inCls: Boolean;
 begin
   { A REAL inherited call — Pascal's `inherited M(args)`. `super().__init__(p)`
     is how a class that extends a library widget gets built (songformatter's
@@ -34581,6 +34684,10 @@ begin
     widget that had never been created. Direct call (not virtual): `super()`
     names the PARENT's body, which is what inherited means. }
   symIdx := PyProgSym('self');
+  inCls := symIdx < 0;
+  if inCls and (CurProc >= 0) then      { a classmethod: the class as it came in }
+    if Procs[CurProc].ParamCount > 0 then
+      if Syms[Procs[CurProc].Params[0].SymIdx].Name = '$clsptr' then symIdx := Procs[CurProc].Params[0].SymIdx;
   ci := -1;
   if CurSelfClass >= REC_UCLASS_BASE then ci := UClsParent[CurSelfClass - REC_UCLASS_BASE];
   { in a @classmethod: the base's, with the class this one was called for }
@@ -34594,7 +34701,7 @@ begin
   if (ci >= 0) and (symIdx >= 0) then
   begin
     mmi := FindUMeth(ci, '__prop_get_' + name);
-    if mmi >= 0 then
+    if (mmi >= 0) and not inCls then
     begin
       selfArg := AllocNode(AN_ARG);
       ASTLeft[selfArg] := PyMakeIdent(symIdx);
@@ -34636,6 +34743,8 @@ begin
         mmi := FindUMeth(ci, PyMethodName(name));
       end;
     end;
+    if inCls and (mmi >= 0) then
+      if not UMthIsStatic[mmi] then mmi := -1;
     if mmi >= 0 then
     begin
       { keyword-name-aware overload re-target — `super().__init__(x, flag=1)`
@@ -34649,6 +34758,8 @@ begin
       mpi := UMthProc_[mmi];
       selfArg := AllocNode(AN_ARG);
       ASTLeft[selfArg] := PyMakeIdent(symIdx);
+      { a classmethod gets the class the object is of }
+      if UMthIsStatic[mmi] and not inCls then ASTLeft[selfArg] := GenMakeRttiOfCall(ASTLeft[selfArg]);
       ASTRight[selfArg] := -1;
       node := AllocNode(AN_CALL);
       ASTIVal[node] := mpi;
@@ -42523,7 +42634,7 @@ begin
       if CurTok.Kind = tkIf then
       begin
         ifCondStart := PyParseCompFilter;
-        filtHoist := PyFlushHoist(-1);   { what it hoisted runs before it, every time }
+        filtHoist := PyFlushHoistFor(-1, ifCondStart, TokCount);   { what it hoisted runs before it, every time }
       end;
       { `PyParseFor()`, WITH the parentheses — a bare own-function name in this
         dialect reads the RESULT variable, it does not recurse. That is why the
@@ -47791,6 +47902,43 @@ begin
   Result := d < 0;
 end;
 
+{ `Base.register(Cls)` of abc: Cls is a Base for isinstance and issubclass, and
+  inherits nothing. That is what a row in UClsFlatOwner says. }
+function PyParseAbcRegister: Boolean;
+const ABCS = ':Sequence:MutableSequence:Mapping:MutableMapping:Set:MutableSet:Hashable:Iterable:Iterator:Container:Sized:' +
+             'Collection:Callable:Reversible:Generator:Number:Real:Integral:Complex:Rational:ByteString:Awaitable:Coroutine:';
+var i, base, c, k: Integer;
+begin
+  Result := False;
+  i := TokPos - 1;
+  if (CurTok.Kind <> tkIdent) or (i + 6 >= TokCount) then Exit;
+  while (Tokens[i + 1].Kind = tkDot) and (Tokens[i + 2].Kind = tkIdent) and (Tokens[i + 3].Kind = tkDot) do i := i + 2;
+  if (Tokens[i + 1].Kind <> tkDot) or not PyNcIs(i + 2, 'register') or (Tokens[i + 3].Kind <> tkLParen) or
+     (Tokens[i + 4].Kind <> tkIdent) or (Tokens[i + 5].Kind <> tkRParen) or
+     not (Tokens[i + 6].Kind in [tkNewline, tkSemicolon, tkEOF, tkDedent]) then Exit;
+  if FindSym(GetTokenStr(i)) >= 0 then Exit;
+  base := FindUClassNonRecord(GetTokenStr(i));
+  c := FindUClassNonRecord(GetTokenStr(i + 4));
+  if (base < 0) and not (Pos(':' + GetTokenStr(i) + ':', ABCS) > 0) or (c < 0) then Exit;
+  if base >= 0 then
+  begin
+    if FindUMeth(base, 'register') >= 0 then Exit;
+    k := 0;
+    while (k < UClsFlatN) and not ((UClsFlatOwner[k] = c) and (UClsFlatBase[k] = base)) do Inc(k);
+    if k = UClsFlatN then
+    begin
+      if UClsFlatN > High(UClsFlatOwner) then Error('Nil Python: too many flattened base classes in this program');
+      UClsFlatOwner[UClsFlatN] := c;
+      UClsFlatBase[UClsFlatN] := base;
+      Inc(UClsFlatN);
+    end;
+  end
+  else
+    WarnAt(CurTok.Line, 'Nil Python: ' + GetTokenStr(i) + '.register has no effect here: isinstance asks for the methods');
+  while TokPos - 1 < i + 6 do Next;
+  Result := True;
+end;
+
 function PyParseStatement: Integer;
 var chainN: Integer;   { targets in a chained assignment `a = b = v` }
     name: AnsiString; symIdx, lhsNode, node, ci, rhsNode, annIdx, delBase, delTwin: Integer; tk: TTypeKind;
@@ -47836,6 +47984,7 @@ begin
     Exit;
   end;
   if (CurTok.Kind = tkString) and (CurProc >= 0) then PyNoteDoc(TokPos - 1);
+  if PyParseAbcRegister then Exit;
   if PyUnpackTargetAhead then begin Result := PyParseUnpackAssign; Exit; end;
   Result := PyParseCallRecvStore;
   if Result >= 0 then Exit;
@@ -57635,6 +57784,24 @@ begin
   Result := True;
 end;
 
+{ Are the ancestors of mix that par's chain has not only names: exceptions of
+  Python's own without a member? `class E(OwnValueError, OSError)`: E is a
+  ValueError by OwnValueError's row in UClsFlatOwner. }
+function PyMixAncestryIsMarks(mix, par: Integer): Boolean;
+var g: Integer;
+begin
+  Result := False;
+  if (mix < 0) or (par < 0) or not PyClsHasAncestor(mix, FindUClass('Exception')) then Exit;
+  g := UClsParent[mix];
+  while g >= 0 do
+  begin
+    if not PyClsHasAncestor(par, g) then
+      if (PyClsBodyS[g] >= 0) or (UClsMCount[g] > 0) or (UClsFCount[g] > 0) then Exit;
+    g := UClsParent[g];
+  end;
+  Result := True;
+end;
+
 { `class E(OwnWarning, DeprecationWarning)`: is the built-in exception class c
   nothing but a name (no member of its own), and `first`, the base in front of it,
   one whose ancestors it does not have? Then E is a c by its row in
@@ -57642,8 +57809,14 @@ end;
 function PyBaseIsMark(c, first: Integer): Boolean;
 begin
   Result := False;
-  if (c < 0) or (first < 0) or (PyClsBodyS[c] >= 0) or (PyClsBodyS[first] < 0) or (UClsParent[c] < 0) then Exit;
+  if (c < 0) or (first < 0) or (PyClsBodyS[c] >= 0) or (UClsParent[c] < 0) then Exit;
   if (UClsMCount[c] > 0) or (UClsFCount[c] > 0) then Exit;
+  { `class E(KeyError, AttributeError)`: both are Python's own }
+  if PyClsBodyS[first] < 0 then
+  begin
+    Result := PyClsHasAncestor(c, FindUClass('Exception')) and PyClsHasAncestor(first, FindUClass('Exception'));
+    Exit;
+  end;
   Result := PyClsHasAncestor(c, FindUClass('Exception')) and PyClsHasAncestor(first, FindUClass('Exception')) and
             not PyMixAncestryOnChain(first, c);
 end;
@@ -65527,8 +65700,10 @@ end;
 function PyMroCopyOf(const nm: AnsiString): AnsiString;
 begin
   Result := '';
+  if Copy(nm, 1, 7) = '_pxxmx_' then Result := Copy(nm, 8, Length(nm));      { PyMixCopy's }
   if Copy(nm, 1, 7) <> '_pxxmi_' then Exit;
   Result := Copy(nm, 8, Pos('__of__', nm) - 8);
+  if Copy(Result, 1, 7) = '_pxxmx_' then Result := Copy(Result, 8, Length(Result));
 end;
 
 { class ci, if it is such a copy, counts as the class it was made of }
@@ -66298,7 +66473,8 @@ begin
     for mixK := 0 to PyMixN - 1 do
     begin
       sharedCi := -1;
-      if not PyMixAncestryOnChain(PyMixCi[mixK], UClsParent[ci]) then
+      if not PyMixAncestryOnChain(PyMixCi[mixK], UClsParent[ci]) and
+         not PyMixAncestryIsMarks(PyMixCi[mixK], UClsParent[ci]) then
       begin
         sharedCi := PySharedAncestor(UClsParent[ci], PyMixCi[mixK]);
         for k := 0 to mixK - 1 do
@@ -67613,6 +67789,10 @@ begin
   if u < 0 then Exit;
   if (FindUClassInUnit(nm, u) >= 0) or (FindProcInUnit(nm, u) >= 0) or
      (FindSymInUnit(nm, u) >= 0) or (FindStrConstIn(nm, u) >= 0) then Exit;
+  { `array`, which a Pascal unit spells array_ }
+  nm2 := PyMapReservedMember(nm);
+  if nm2 <> nm then
+    if (FindUClassInUnit(nm2, u) >= 0) or (FindProcInUnit(nm2, u) >= 0) or (FindSymInUnit(nm2, u) >= 0) then Exit;
   nm2 := nm;
   lo := ULower(nm2);
   for i := 0 to UClsAliasCount - 1 do
@@ -73140,7 +73320,10 @@ begin
               Exit;
             end;
 
-            if PyDynAttrEverAssigned(fieldName) then
+            { a class of this file whose methods are not known yet (two bases):
+              found when it runs }
+            if PyDynAttrEverAssigned(fieldName) or
+               NilPyUserCode and PyLayoutDeferred[ci] and (PyClsBodyS[ci] < 0) and (CurTok.Kind = tkLParen) then
             begin
               node := AllocNode(AN_CLASSREF);
               ASTIVal[node] := ci;
@@ -73401,7 +73584,7 @@ begin
           begin
             { `try: v = os.confstr("X")` / `except AttributeError:`: the program
               asks whether the module has it, and it has not }
-            if PyTryCatchesAttr(prevTok) then
+            if PyTryCatchesAttr(prevTok) or PyModuleSaysElsewhere(qualRecv, fieldName) then
             begin
               WarnAt(CurTok.Line, qualRecv + ' has no ' + fieldName + ' here: this code raises AttributeError');
               node := PyMakeImportMissingCall('.module ''' + qualRecv + ''' has no attribute ''' + fieldName + '''');
@@ -73423,7 +73606,32 @@ begin
                   'import that bound nothing gives exactly this');
           end
           else
+          begin
+            { a library's def that names what its module never binds: Python
+              finds out when the line runs }
+            if (CurProc >= 0) and (CurrentUnitIdx >= 0) and UnitIsPyModule(CurrentUnitIdx) and
+               PyNameBoundNowhere(prevTok) then
+            begin
+              WarnAt(CurTok.Line, 'nothing binds ' + fieldName + ': this code raises NameError');
+              node := AllocNode(AN_STR_LIT);
+              ASTSOffset[node] := StoredName(fieldName);
+              ASTSLen[node] := Length(fieldName);
+              ASTTk[node] := Ord(tyString);
+              node := PyCallProc1('pyname_missing', node);
+              while CurTok.Kind = tkLParen do
+              begin
+                TokPos := PySubClose(TokPos - 1) + 1;
+                Next;
+              end;
+              CurASTNode := node;
+              LastExprTk := tyVariant;
+              tk := tyVariant;
+              recName := REC_NONE;
+              Result := node;
+              Exit;
+            end;
             Error('undefined variable');
+          end;
         end;
       end;
     end;

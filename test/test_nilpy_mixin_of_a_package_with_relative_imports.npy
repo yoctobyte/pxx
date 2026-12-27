@@ -1,0 +1,19 @@
+# a mixin of a package whose super() is the class beside it: relative imports, f-strings
+from __future__ import annotations
+from lb_pdk.api import ABCDirs
+from lb_pdk.xdg import XM
+class _Def(ABCDirs):
+    @property
+    def cache(self) -> str:
+        """Doc."""
+        return "/c/" + self.n
+class Unix(XM, _Def):
+    """Doc."""
+    @property
+    def cache(self) -> str:
+        """Doc."""
+        return super().cache + "/u"
+u = Unix("q")
+print(u.cache, u.both)
+from lb_pdk import Unix as U2
+print(U2("z").both)

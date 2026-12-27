@@ -1,0 +1,33 @@
+# names bound to themselves, version checks
+# 1
+def wrap_1(m):
+    def w(self, *a): return self._new(m(self, *a))
+    return w
+class I_1(int):
+    def __new__(cls, v): return int.__new__(cls, v)
+    def _new(self, r): return ("I", r)
+    __abs__ = wrap_1(int.__abs__)
+    __add__ = wrap_1(int.__add__)
+    __neg__ = wrap_1(int.__neg__)
+    __eq__ = int.__eq__
+    __hash__ = int.__hash__
+print(abs(I_1(-3)), I_1(3) + 4, -I_1(5), I_1(3) == 3)
+f_1 = int.__add__
+print(f_1(2, 3), int.__abs__(-4), float.__mul__(2.0, 3.0), str.__add__("a", "b"), list(map(int.__neg__, [1, 2])))
+
+# 2
+class EB_2(bytes):
+    def __new__(cls, value):
+        assert isinstance(value, bytes)
+        return bytes.__new__(cls, value.lower())
+    def __init__(self, value): self.p = -1
+    def nxt(self):
+        self.p += 1
+        return self[self.p:self.p + 1]
+e_2 = EB_2(b"ABc")
+print(e_2, e_2.nxt(), e_2.nxt(), len(e_2), e_2.find(b"c"), e_2 == b"abc", e_2.startswith(b"ab"), isinstance(e_2, bytes))
+class S_2(str):
+    def __new__(cls, v, x): 
+        o = str.__new__(cls, v.upper()); o.x = x
+        return o
+print(S_2("ab", 2), S_2("q", 3).x)

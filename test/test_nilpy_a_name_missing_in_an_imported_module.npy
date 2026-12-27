@@ -1,0 +1,9 @@
+# a def of an imported module that reads an unknown name raises NameError when it runs
+# 1
+import lb_undm, sys
+print(lb_undm.f(0), lb_undm.g(0))
+for h_1 in (lb_undm.f, lb_undm.g):
+    try: h_1(1)
+    except NameError as e: print(e)
+try: lb_undm.A().m(sys.stdout)
+except NameError as e: print(e)

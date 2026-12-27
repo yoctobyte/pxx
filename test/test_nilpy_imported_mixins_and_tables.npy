@@ -1,0 +1,73 @@
+# mixins, tables and conditional names of other modules
+# 1
+import lb_tabm as r
+print(r.get(3), r.fc)
+z_1 = r.init(3)
+print(z_1, r.get(3), r.fc, r.tab)
+
+# 2
+import lb_ta1, lb_ta2, lb_ta3, lb_ta4
+for m_2 in (1,):
+    lb_ta1.init(3); print(lb_ta1.get(), lb_ta1.tab)
+    lb_ta2.init(3); print(lb_ta2.get(), lb_ta2.tab)
+    lb_ta3.init(3); print(lb_ta3.get(), lb_ta3.tab)
+    lb_ta4.init(3); print(lb_ta4.get(), lb_ta4.tab)
+
+# 3
+import lb_tb1, lb_tb2, lb_tb3, lb_tb4
+lb_tb1.init(3); print(lb_tb1.get(), lb_tb1.tab)
+lb_tb2.init(3); print(lb_tb2.get(), lb_tb2.tab)
+lb_tb3.init(3); print(lb_tb3.get(), lb_tb3.tab)
+lb_tb4.init(3); print(lb_tb4.get(), lb_tb4.tab)
+
+# 4
+from lb_mixu import X
+x_4 = X(); print(x_4.m()); print(x_4.c); print(X("on").c)
+
+# 5
+from lb_mixl import LogMixin
+class Base_5:
+    def __init__(self): self.x = 1
+    def save(self, n): return ("base", n, self.x)
+class M_5(LogMixin, Base_5): pass
+print(M_5().save(4))
+
+# 6
+from lb_mixl import LogMixin, Base0
+class M_6(LogMixin, Base0): pass
+print(M_6().save(4))
+
+# 7
+from lb_mixl import TimeMixin, Base0
+class B_7(Base0):
+    def save(self, n): return ("b", n)
+class M_7(TimeMixin, B_7): pass
+print(M_7().save(4), TimeMixin().save(1))
+
+# 8
+from lb_mixl import LogMixin, TimeMixin
+class B_8:
+    def save(self, n): return ("b", n)
+class M_8(LogMixin, TimeMixin):
+    def save(self, n): return ["m", super().save(n)]
+class N_8(LogMixin, B_8): pass
+print(M_8().save(4), N_8().save(5))
+
+# 9
+import lb_mixo
+from lb_mixo import JsonMixin, NameMixin, Err
+def fmt_9(x): return "mine"
+class Base_9:
+    def __init__(self, a, b=2): self.a, self.b = a, b
+    def dump(self): return {"a": self.a, "b": self.b}
+    @property
+    def size(self): return self.b
+class M_9(JsonMixin, NameMixin, Base_9):
+    pass
+class K_9(NameMixin, Base_9): pass
+m_9 = M_9(5, level=7)
+print(m_9.dump(), m_9.text(), m_9.size, m_9.level, m_9.kind, lb_mixo._cache, fmt_9(1))
+print(isinstance(m_9, JsonMixin), isinstance(m_9, NameMixin), isinstance(m_9, Base_9), isinstance(K_9(1), JsonMixin), issubclass(M_9, JsonMixin))
+print(M_9.make(1, 3).b, K_9(1).dump(), [c.__name__ for c in M_9.__mro__])
+try: m_9.fail()
+except Err as e: print("err", e)

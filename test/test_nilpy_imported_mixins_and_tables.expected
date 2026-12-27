@@ -1,0 +1,25 @@
+1 7
+[bytearray(b'\x01\x03\x07\x0f\x1f?\x00\x00\x00\x00\x00\x00\x00\x00'), 7] 15 7 bytearray(b'\x01\x03\x07\x0f\x1f?\x00\x00\x00\x00\x00\x00\x00\x00')
+bytearray(b'\x00\x00') bytearray(b'\x00\x00')
+bytearray(b'\x00\x00') bytearray(b'\x00\x00')
+2 bytearray(b'\x00\x00')
+2 bytearray(b'\x00\x00')
+bytearray(b'\x00\x00') bytearray(b'\x00\x00')
+bytearray(b'\x00\x00') bytearray(b'\x00\x00')
+2 2
+2 2
+mix+um
+u
+mix
+log 4
+('base', 4, 1)
+log 4
+('base0', 4)
+('time', 'b', 4) ('time', 'base0', 1)
+log 4
+log 5
+['m', ('time', 'base0', 4)] ('b', 5)
+OrderedDict({'a': 5, 'b': 2, 'json': 3, 'name': 1}) <{"a": 5, "b": 2, "json": 3, "name": 1}>a/b 3 7 json {'M_9': 7} mine
+True True True False True
+3 {'a': 1, 'b': 2, 'name': 1} ['M_9', 'JsonMixin', 'NameMixin', 'Base_9', 'object']
+err bad

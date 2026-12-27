@@ -1,0 +1,71 @@
+# compat modules, submodules named like their member, classes named like a module
+# 1
+from lb_cm2 import map, use
+print(use([1]), list(map(str, [2])))
+
+# 2
+from lb_cm3 import map, use
+print(use([1]), list(map(str, [2])))
+
+# 3
+from lb_compatm import map, zip, use, text_type
+import lb_compatm
+def go_3(x): return dict(zip(x, map(lambda c: c * 2, x)))
+print(use([1, 2]), go_3([1, 2]), text_type(4), list(lb_compatm.map(len, ["a", "bb"])))
+print(list(zip([1], [2])))
+
+# 4
+from lb_tgs import lb_tgs
+print(lb_tgs.check(3), lb_tgs.N, lb_tgs().me(), lb_tgs.mk().me())
+def f_4(): return lb_tgs.check(0)
+print(f_4())
+
+# 5
+from lb_tpk import tags
+print(tags.check(3), tags.N, tags().me())
+from lb_tpk import (other, tags as tt, third)
+print(tt.N, other, third)
+def f_5():
+    from lb_tpk import tags as q
+    return q.N
+print(f_5())
+
+# 6
+import lb_winm
+def f_6(): return lb_winm.info(3)
+print(lb_winm.windll, lb_winm.a(3))
+try: f_6()
+except AttributeError as e: print(e)
+if lb_winm.windll is not None: print(lb_winm.X)
+
+# 7
+from lb_stm import K, String
+print(K().ok("a b"), String.raw("x"))
+
+# 8
+import lb_re9, lb_re9u
+s_8 = lb_re9.Set()
+s_8.a.append("q")
+print(lb_re9u.U(s_8).go("q"))
+
+# 9
+import lb_stm2
+print(lb_stm2.K().ok())
+
+# 10
+from lb_urm import URIMixin as _x, InitMixin
+from lb_urm import URIMixin
+from collections import namedtuple
+class UR_10(URIMixin, namedtuple("UR", ["a", "b"])):
+    slots = ()
+    def __new__(cls, a, b, encoding="u"):
+        ref = super().__new__(cls, a or None, b)
+        ref.encoding = encoding
+        return ref
+    __hash__ = tuple.__hash__
+    def __eq__(self, o): return tuple(self) == tuple(o)
+u_10 = UR_10("", 2); print(u_10, u_10.encoding, u_10.full(), u_10.a, hash(u_10) == hash((None, 2)))
+
+# 11
+import lb_pspk
+print(lb_pspk.PathSp.of(2))

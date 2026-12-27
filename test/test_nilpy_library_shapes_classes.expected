@@ -1,0 +1,20 @@
+array('i', [3])
+3
+array('i', [3])
+True False
+None None
+no
+x
+[Option('-h', '--help', 0, False), Option(None, '--speed', 1, '10')] {'--help': False,
+ '--speed': '10'}
+/h/.cache/a/1 /h/.cache/b
+bytearray(b'\x00\x00\x00')
+bytearray(b'\x00\x00\x00')
+bytearray(b'\x01\t\x01') bytearray(b'\x00\x00')
+array('i', [1, 9, 1]) array('i', [300])
+bytearray(b'\x00\x00') bytearray(b'\x00\x00')
+['b', 2] ['b', [300]]
+8 12 f_12
+('d', -2)
+5
+24

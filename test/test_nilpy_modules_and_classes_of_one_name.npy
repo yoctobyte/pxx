@@ -1,0 +1,30 @@
+# `import string` beside a class String; float's special methods as values
+# 1
+import string
+class K_1:
+    def ok(self, k): return any(c not in string.ascii_letters + string.digits + "-" for c in k)
+class String_1(str):
+    @classmethod
+    def raw(cls, v): return cls(v)
+print(K_1().ok("a b"), K_1().ok("a-1"), String_1.raw("x"))
+
+# 2
+import math
+class F_2(float):
+    __trunc__ = float.__trunc__
+    __floor__ = float.__floor__
+    __ceil__ = float.__ceil__
+f_2 = float.__trunc__
+print(math.trunc(F_2(-2.5)), math.floor(F_2(-2.5)), math.ceil(F_2(-2.5)), math.ceil(F_2(2.1)), f_2(3.9))
+
+# 3
+class PSet_3(object):
+    def __iter__(self): return iter([1])
+    def __repr__(self): return "p" + str(set(self))
+    def f(self): return set(self)
+    def g(self): return tuple(self), list(self), sorted(self), str(list(self))
+print(PSet_3().g(), PSet_3().f(), PSet_3())
+
+# 4
+from collections.abc import Set
+print(set([1]), isinstance({1}, Set))

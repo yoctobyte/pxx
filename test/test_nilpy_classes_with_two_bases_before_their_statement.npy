@@ -1,0 +1,217 @@
+# defs above a class with two bases construct it, call it and read its fields; super() finds the second base
+# 1
+class Item_1:
+    def kind(self): return self.t
+def item_1(v): return String_1.mk(v)
+class String_1(str, Item_1):
+    @classmethod
+    def mk(cls, value): return cls(value)
+print(item_1("ab"))
+
+# 2
+class A_2: pass
+class Item_2:
+    def kind(self): return self.t
+def item_2(v): return Strng_2.mk(v)
+class Strng_2(A_2, Item_2):
+    @classmethod
+    def mk(cls, value): return ("mk", value)
+print(item_2("ab"))
+
+# 3
+def item_3(v): return Strng_3.mk(v)
+class Item_3:
+    def kind(self): return self.t
+class Strng_3(str, Item_3):
+    @classmethod
+    def mk(cls, value): return cls(value)
+print(item_3("ab"))
+
+# 4
+def item_4(v): return Strng_4.mk(v)
+def two_4(): return Strng_4().kind()
+class A_4: pass
+class Item_4:
+    def kind(self): return 5
+    @staticmethod
+    def st(a): return a
+class Strng_4(A_4, Item_4):
+    def own(self): return 1
+    @staticmethod
+    def mk(value): return ("mk", value)
+def three_4(): return Strng_4.st(3)
+print(item_4("ab"), two_4(), three_4())
+
+# 5
+import string
+class String_5(str):
+    def up(self): return "".join(c for c in self if c in string.ascii_letters)
+print(String_5("a1b").up(), string.digits)
+
+# 6
+class Item_6:
+    def __init__(self, t): self.t = t
+class String_6(str, Item_6):
+    def __new__(cls, t, value): return super().__new__(cls, value)
+    def __init__(self, t, value): self.k = t
+    @classmethod
+    def raw(cls, value): return cls(5, value)
+s_6 = String_6.raw("ab"); print(s_6, s_6.k, s_6 + "c")
+
+# 7
+class Item_7:
+    def __init__(self, t): self.t = t
+class Integer_7(Item_7, int):
+    def __new__(cls, v): return int.__new__(cls, v)
+    def __init__(self, v): super().__init__("int")
+print(Integer_7(4) + 1, Integer_7(4).t)
+
+# 8
+from enum import IntEnum, global_enum
+import enum
+@global_enum
+class Q_8(IntEnum):
+    BEFORE = 0
+    KEY = 1
+@enum.global_enum
+class R_8(enum.Enum):
+    X = "x"
+print(BEFORE, KEY + 1, Q_8.KEY, X.value, repr(KEY), repr(X), R_8.X is X)
+
+# 9
+class Item_9:
+    def __init__(self, t): self.t = t
+class Fl_9(Item_9, float):
+    def __new__(cls, v): return float.__new__(cls, v)
+    def __init__(self, v):
+        Item_9.__init__(self, "f")
+        self.v = v
+print(Fl_9(4) + 1, Fl_9(4).t, Fl_9(2).v)
+
+# 10
+def item_10(v): return Strng_10.mk(v)
+class A_10: pass
+class Item_10: pass
+class Strng_10(A_10, Item_10):
+    @staticmethod
+    def mk(value): return ("mk", value)
+print(item_10("ab"))
+
+# 11
+def item_11(v): return Strng_11()
+class A_11: pass
+class Item_11:
+   def kind(self): return 5
+class Strng_11(A_11, Item_11):
+    def __init__(self): self.b = 1
+x_11 = item_11(1)
+print(x_11.kind(), x_11.b)
+
+# 12
+def mk_12(n):
+    y = Y_12(n, k=2)
+    return y.a + y.g(1) + y.k, y
+def ann_12(y: "Y_12"): return y.g(5) + y.a
+class A_12:
+    def __init__(self, n): self.a = n
+class B_12:
+    def g(self, z): return self.a * 10 + z
+class Y_12(A_12, B_12):
+    def __init__(self, n, k=0):
+        super().__init__(n)
+        self.k = k
+class Z_12(Y_12): pass
+def later_12(): return Y_12(3).g(1)
+v_12, y = mk_12(4); w_12 = Y_12(6)
+print(v_12, y.a, w_12.a, ann_12(w_12), later_12(), isinstance(y, B_12), type(y).__name__)
+
+# 13
+def fw_13(C): 
+    y = C(4, k=2); print(y.k, y.a)
+class A_13:
+    def __init__(self, n): self.a = n
+class B_13:
+    def g(self, z): return self.a * 10 + z
+class Y_13(A_13, B_13):
+    def __init__(self, n, k=0):
+        super().__init__(n)
+        self.k = k
+fw_13(Y_13)
+y = Y_13(3, k=2); print(y.k, y.a)
+def q_13(y): print(y.k, y.a, vars(y))
+q_13(y)
+
+# 14
+class A_14:
+    def __init__(self, n): self.a = n
+class B_14:
+    def g(self): return self.a
+class Y_14(B_14, A_14):
+    def __init__(self, n, k):
+        super().__init__(n)
+        self.k = k
+def q_14(y): print(y.k, y.a)
+q_14(Y_14(4, 2))
+
+# 15
+def fw_15(C): 
+    y = C(4, 2); print(y.k, y.a)
+class A_15:
+    def __init__(self, n): self.a = n
+class B_15: pass
+class Y_15(A_15, B_15):
+    def __init__(self, n, k):
+        super().__init__(n)
+        self.k = k
+fw_15(Y_15)
+
+# 16
+def ann_16(y: "Y_16"):
+    print(y.k, y.a)
+    y.k = 5; y.k += 1; y.z = 8
+    print(y.k, y.a, y.z, y.p)
+def dyn_16(y):
+    y.k = 50; y.k += 1
+    print(y.k, y.a, y.p); y.p = 3; print(y.p)
+class A_16:
+    def __init__(self, n): self.a = n
+class B_16: pass
+class Y_16(A_16, B_16):
+    def __init__(self, n, k):
+        super().__init__(n)
+        self.k = k
+        self.z = 1
+    @property
+    def p(self): return self.a + self.k
+    @p.setter
+    def p(self, v): self.a = v
+class Z_16(Y_16):
+    def __init__(self, n):
+        super().__init__(n, 3)
+        self.zz = 1
+ann_16(Y_16(4, 2)); dyn_16(Y_16(4, 2)); dyn_16(Z_16(4)); ann_16(Z_16(4))
+def after_16(y: Y_16) -> Y_16:
+    print(y.k, y.p); return y
+print(after_16(Y_16(1, 2)).k)
+
+# 17
+class A_17:
+    def m(self, n): return n + 1
+class B_17:
+    def g(self): return 1
+class Y_17(B_17, A_17):
+    def m(self, n): return super().m(n) * 10
+print(Y_17().m(2))
+
+# 18
+class A_18:
+    def __init__(self, n): self.a = n
+class B_18:
+    def g(self): return self.a
+class Y_18(B_18, A_18):
+    def __init__(self, n):
+        super(Y_18, self).__init__(n)
+class Z_18(B_18, A_18): pass
+class W_18(Z_18):
+    def __init__(self, n): super().__init__(n + 1)
+print(Y_18(4).g(), Z_18(5).g(), W_18(5).g())

@@ -1,0 +1,34 @@
+# names, tables and conditional imports of real libraries
+# 1
+class A_1(): pass
+class B_1():
+    x = 1
+print(B_1.x, B_1().x)
+
+# 2
+D_2 = {}
+def go_2(n):
+    t = D_2.get(n, (lambda x, y: False))
+    u = D_2.get(n, lambda: 3)
+    return t(1, 2), u()
+print(go_2("b"))
+
+# 3
+class KE_3(KeyError, AttributeError): pass
+try: raise KE_3("k")
+except AttributeError as e: print(repr(e))
+
+# 4
+def app_4(f, *a): return list(f(*a))
+g_4 = zip
+print(app_4(zip, [1, 2], [3, 4]), list(g_4([1], [2])))
+ops_4 = [zip, 3]
+print(ops_4[0] is zip, g_4 is zip, zip == zip)
+
+# 5
+D_5 = {}
+print(D_5.pop("x", lambda a, b: a)(1, 2), D_5.setdefault("k", lambda a, b=2: a + b)(1))
+class A_5:
+    def reg(self, n, f): return f(n, 1)
+    def one(self, n, k=None): return k(n, 2)
+print(A_5().reg("a", lambda x, y: (x, y)), A_5().one(4, k=lambda x, y: x * y))

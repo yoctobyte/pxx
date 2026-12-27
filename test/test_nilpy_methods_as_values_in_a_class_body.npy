@@ -1,0 +1,149 @@
+# a method in a table of its class, Generic with __new__, a mixin beside a namedtuple
+# 1
+def dispatch_1(items): return dict(items)
+class P_1:
+    def a(self, t): return ("a", self.n, t)
+    def b(self, t): return ("b", self.n, t)
+    table = dispatch_1([("x", a), ("y", b)])
+    def __init__(self): self.n = 1
+    def go(self, k, t): return self.table[k](self, t)
+class Q_1:
+    def a(self, t): return ("qa", t)
+    table = {"x": a}
+print(P_1().go("x", 5), P_1().go("y", 6), Q_1.table["x"](Q_1(), 1))
+
+# 2
+from typing import Generic, TypeVar
+T_2 = TypeVar("T", covariant=True)
+class _B_2(object):
+    __slots__ = ("__weakref__",)
+    def __len__(self): return 3
+class PL_2(Generic[T_2], _B_2):
+    __slots__ = ("first", "rest")
+    def __new__(cls, first, rest):
+        instance = super(PL_2, cls).__new__(cls)
+        instance.first = first
+        instance.rest = rest
+        return instance
+p_2 = PL_2(1, 2); print(p_2.first, p_2.rest, len(p_2))
+
+# 3
+from collections import namedtuple
+class Mx_3:
+    def full(self): return ".".join(str(x) for x in self)
+class UR_3(Mx_3, namedtuple("UR", ["a", "b"])):
+    slots = ()
+    def __new__(cls, a, b, encoding="u"):
+        ref = super().__new__(cls, a or None, b)
+        ref.encoding = encoding
+        return ref
+    __hash__ = tuple.__hash__
+    def __eq__(self, o): return tuple(self) == tuple(o)
+u_3 = UR_3("", 2); print(u_3, u_3.encoding, u_3.full(), u_3.a, hash(u_3) == hash((None, 2)))
+
+# 4
+from typing import TYPE_CHECKING
+if TYPE_CHECKING:  # pragma
+    from typing import Protocol, TypeVar
+
+    _T_4 = TypeVar("_T", contravariant=True)
+
+    class SW_4(Protocol[_T_4]):
+        def write(self, __b: _T_4) -> object: ...
+
+        # No way
+def f_4(x: "SW[bytes]"): return 1
+print(f_4(2))
+
+# 5
+def item_5(v):
+    if isinstance(v, str): return String_5.from_raw(v)
+    return Integer_5(v)
+class Item_5:
+    def __init__(self, t): self.t = t
+    def kind(self): return self.t
+class Integer_5(Item_5, int):
+    def __new__(cls, v): return int.__new__(cls, v)
+    def __init__(self, v): super().__init__("int")
+class String_5(str, Item_5):
+    def __new__(cls, t, value): return super().__new__(cls, value)
+    def __init__(self, t, value): self.k = t
+    @classmethod
+    def from_raw(cls, value, type_=5): return cls(type_, value)
+s_5 = item_5("ab"); print(s_5, s_5.k, s_5 + "c", item_5(4) + 1)
+
+# 6
+class Q_6:
+    def a(self, t): return ("qa", t)
+    table = {"x": a}
+print(Q_6.table["x"](Q_6(), 1))
+
+# 7
+class S_7(str):
+    @classmethod
+    def mk(cls, v): return cls(v)
+    @staticmethod
+    def st(v): return v
+print(S_7.mk("a"), S_7.st(3))
+
+# 8
+def f_8(): return S_8.mk("a"), S_8.st(3)
+class S_8(str):
+    @classmethod
+    def mk(cls, v): return cls(v)
+    @staticmethod
+    def st(v): return v
+print(f_8())
+
+# 9
+from typing import Generic, TypeVar
+T_9 = TypeVar("T")
+class PL_9(Generic[T_9]):
+    def __new__(cls, first):
+        instance = super().__new__(cls)
+        instance.first = first
+        return instance
+print(PL_9(1).first)
+
+# 10
+class _B_10(object):
+    __slots__ = ("__weakref__",)
+    def __len__(self): return 3
+class PL_10(_B_10):
+    def __new__(cls, first):
+        instance = super(PL_10, cls).__new__(cls)
+        instance.first = first
+        return instance
+print(PL_10(1).first)
+
+# 11
+from typing import TYPE_CHECKING
+if TYPE_CHECKING:
+    from typing import Protocol, TypeVar
+    _T_11 = TypeVar("_T", contravariant=True)
+    class SW_11(Protocol[_T_11]):
+        def write(self, b): ...
+print(2)
+
+# 12
+class String_12(str):
+    def __new__(cls, t, value): return super().__new__(cls, value)
+    def __init__(self, t, value): self.k = t
+    @classmethod
+    def mk(cls, value): return cls(5, value)
+s_12 = String_12.mk("ab"); print(s_12, s_12.k)
+
+# 13
+from collections import namedtuple
+class Mx_13:
+    def full(self): return ".".join(str(x) for x in self)
+class UR_13(Mx_13, namedtuple("UR", ["a", "b"])): pass
+print(UR_13(1, 2).full(), UR_13(1, 2))
+
+# 14
+class Q_14:
+    def a(self, t): return ("qa", t)
+    b = a
+    l = [a]
+    d = dict(k=a)
+print(Q_14().b(1), Q_14.l[0](Q_14(), 2), Q_14.d["k"](Q_14(), 3))

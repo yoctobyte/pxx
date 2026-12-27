@@ -525,7 +525,9 @@ begin
     or under any other module name, and mimic_socket.accept crashed. The
     exact-case exception above stays as it is: it is about the IMPORTING
     scope, where the module really does win. }
-  if (CurrentUnitIdx >= 0) and (FindUClassInUnit(name, CurrentUnitIdx) >= 0) then Exit;
+  if (CurrentUnitIdx >= 0) and (FindUClassInUnit(name, CurrentUnitIdx) >= 0) then
+    { Python: `import string` beside `class String` are two names }
+    if PasSourceNow or not isNilPy or PyIsClassTypeExact(name) then Exit;
 
   { …and a VISIBLE CLASS beats a unit that this scope never named in its own
     `uses`. In fpc a unit's name is in scope only where that unit is used, so
@@ -555,6 +557,9 @@ begin
   while (ti + 1 < TokCount) and (Tokens[ti].Kind = tkDot) and
         (Tokens[ti + 1].Kind = tkIdent) do
   begin
+    { `pathspec.PathSpec.of(..)`: the class, not a module pathspec.pathspec }
+    if isNilPy then
+      if NameHasUpper(GetTokenStr(ti + 1)) and PyIsClassTypeExact(GetTokenStr(ti + 1)) then Break;
     AppendChar(cand, '.');
     AppendString(cand, GetTokenStr(ti + 1));
     if (ti + 3 < TokCount) and (Tokens[ti + 2].Kind = tkDot) and

@@ -1,0 +1,30 @@
+1
+[bytearray(b'\x01\x03\x05\x07\x00\x00\x00\x00'), bytearray(b'\x00\x00\x00\x00')] 5 bytearray(b'\x01\x03\x05\x07\x00\x00\x00\x00')
+bytearray(b'\x00\x07\x00\t\x00\x00\x00q')
+bytearray(b'\x00\x07\x08\t\x00\x00')
+bytearray(b'\x00\x07\x08\t\x00\x00')
+bytearray(b'\x00ab\x00\x00')
+bytearray(b'\x00\x00\x01\x02\x00\x00')
+bytearray(b'\x00\x01\x02\x00')
+ValueError byte must be in range(0, 256)
+TypeError 'str' object cannot be interpreted as an integer
+TypeError can assign only bytes, buffers, or iterables of ints in range(0, 256)
+TypeError can assign only bytes, buffers, or iterables of ints in range(0, 256)
+bytearray(b'\x00\x07\x08\t\x00\x00')
+bytearray(b'\x00\x01\x08\t\x00\x00')
+bytearray(b'\x01')
+bytearray(b'\x05\x06')
+bytearray(b'\x05\x06\x03')
+[97, 98, 3, 4]
+[97, 'x', 'y', 3, 4]
+[5, 'x', 6, 3, 7]
+[5, 9, 'x', 6, 3, 7]
+bytearray(b'\x01\x00\x02\x00\x03\x00')
+bytearray(b'\x08\x00\x02\t\x03\x00')
+attempt to assign bytes of size 1 to extended slice of size 3
+bytearray(b'\x08\x00\x02\t\x03\x00\x02\t\x03\x00')
+[2] 7 5
+bytearray(b'\x00\x00') 7 5
+bytearray(b'\x00\x00')
+bytearray(b'\x00\x00')
+bytearray(b'\x03\x03')

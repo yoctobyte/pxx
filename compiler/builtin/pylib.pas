@@ -431,7 +431,7 @@ type
     function isdisjoint(const a: Variant): Boolean; overload;
     { set.discard: like remove(), but does NOT raise when the value is absent. }
     procedure discard(const v: Variant);
-    property Items[i: Integer]: Variant read at write put; default;
+    property PxxItems[i: Integer]: Variant read at write put; default;
   end;
 
   { sys.version_info: the 5-tuple, with its fields by name }
@@ -622,7 +622,7 @@ type
       them, or nothing. Every change of the dict goes to them as well, and one
       that only this list holds is dropped then. }
     FViews: Variant;
-    property Items[const k: Variant]: Variant read fetch write store; default;
+    property PxxItems[const k: Variant]: Variant read fetch write store; default;
   end;
 
   { TPyBytes is Python's bytearray: a flat block of BYTES, not variant slots.
@@ -1128,7 +1128,7 @@ type
     function isspace: Boolean;
     function isupper: Boolean;
     function islower: Boolean;
-    property Items[i: Integer]: Integer read at write put; default;
+    property PxxItems[i: Integer]: Integer read at write put; default;
     { a memoryview's }
     function tobytes: TPyBytes;
     function tolist: TPyList;
@@ -1402,7 +1402,7 @@ type
     function at(i: Int64): Int64;
     function index(const v: Variant): Int64;
     function count(const v: Variant): Integer;
-    property Items[i: Int64]: Int64 read at; default;
+    property PxxItems[i: Int64]: Int64 read at; default;
   end;
 
 { `collections.deque` — a double-ended queue.
@@ -1474,7 +1474,7 @@ type
     procedure DqCompact(frontSlack: Integer);
     function at(i: Integer): Variant;
     procedure put(i: Integer; const v: Variant);
-    property Items[i: Integer]: Variant read at write put; default;
+    property PxxItems[i: Integer]: Variant read at write put; default;
     { The rest of CPython's deque. Each answers None where CPython's does.
       `maxlen` bounds the deque: an append past it drops from the OPPOSITE
       end, which is what makes `deque(maxlen=n)` the ring buffer MicroPython
@@ -2109,6 +2109,7 @@ procedure pybytes_setslice_v(b: TPyBytes; lo, hi: Integer; const src: Variant); 
   REFUSES a length mismatch rather than splicing. }
 procedure pylist_setslice_step(l: TPyList; lo, hi, step: Integer; src: TPyList);
 procedure pybytes_setslice_step(b: TPyBytes; lo, hi, step: Integer; src: TPyBytes);
+procedure pybytes_setslice_step_v(b: TPyBytes; lo, hi, step: Integer; const src: Variant);
 procedure pyvar_setslice_step(const dst: Variant; lo, hi, step: Integer; const src: Variant);
 { TARGET is a variant: `vm.memory[a:b] = src` where the receiver has no static
   class (a dynamically-typed parameter, a container element). Unboxes the target
@@ -4041,6 +4042,7 @@ function PyUserObjGetattrTry(o: TObject; const name: AnsiString;
                              var res: Variant): Boolean;
 function pyunbound_bind(m: Pointer; args: TPyList; rest: TPyList): Variant;
 function pybuiltinmeth_is(p: Pointer): Boolean;   { a TPyBuiltinMethod, safely on a pointer that may be a code address }
+function pyobj_getattribute(const v: Variant; const name: AnsiString): Variant;   { object.__getattribute__: no __getattr__ is asked }
 function pydynattr_has_any_v(const v: Variant; const name: AnsiString): Boolean;   { hasattr for a COMPUTED name: the dynamic store PLUS declared fields and methods, matching what pydynattr_get_v resolves }
 procedure pynt_store(const name: AnsiString);
 procedure pyfrozen_store(const name: AnsiString);
@@ -4386,6 +4388,9 @@ procedure PyThreadEnd;
   bound method first. False: not one this can call; nothing has happened. }
 function PyMethCallStaged(obj: Pointer; mi: PMethInfo; nPos: Integer; const a0, a1, a2, a3: Variant;
                           kwNames, kwVals: TPyList; var res: Variant): Boolean;
+
+{ the same for any number of positional arguments }
+function PyMethCallStagedL(obj: Pointer; mi: PMethInfo; args, kwNames, kwVals: TPyList; var res: Variant): Boolean;
 
 { The arguments of a call by the callee's signature, a value for each of its n
   parameters or CPython's TypeError. False: a callee that collects. }
@@ -15306,11 +15311,6 @@ begin
       of a def is a fresh pair block, so by payload `d[f]` never found f }
     h := (NativeUInt(cc) * NativeUInt($100000001b3)) xor NativeUInt(cr)
   else if (p^.VType = 7) and (p^.Payload <> 0) and
-          (TObject(Pointer(NativeInt(p^.Payload))) is TPyBytes) then
-    { bytes by CONTENT, as PyVarEq compares them }
-    h := PyStrBytesHash(PChar(TPyBytes(Pointer(NativeInt(p^.Payload))).FData),
-                        TPyBytes(Pointer(NativeInt(p^.Payload))).FLen) + 1
-  else if (p^.VType = 7) and (p^.Payload <> 0) and
           PyUserObjHashIn(TObject(Pointer(NativeInt(p^.Payload))), h) then
   begin
     { a USER class's own __hash__. Required for consistency the moment PyVarEq
@@ -15322,6 +15322,11 @@ begin
       pair this reads.
       bug-nilpy-container-membership-ignores-the-eq-dunder }
   end
+  else if (p^.VType = 7) and (p^.Payload <> 0) and
+          (TObject(Pointer(NativeInt(p^.Payload))) is TPyBytes) then
+    { bytes by CONTENT, as PyVarEq compares them }
+    h := PyStrBytesHash(PChar(TPyBytes(Pointer(NativeInt(p^.Payload))).FData),
+                        TPyBytes(Pointer(NativeInt(p^.Payload))).FLen) + 1
   else if (p^.VType = 7) and (p^.Payload <> 0) and
           (TObject(Pointer(NativeInt(p^.Payload))) is TPyList) then
   begin
@@ -18974,6 +18979,7 @@ type
     LogShift: Int64;              { see pymath_lognum }
     CallableBuiltin: Boolean;     { PyCallableName's last answer names a built-in }
     GenThrown: BaseException;     { see pygen_take_thrown }
+    NoGa: Pointer;                { pyobj_getattribute's object: its __getattr__ is not asked }
     GenSend, GenSent, GenRet: Variant;   { to the next generator step, in this one, from its return }
   end;
 var
@@ -18995,6 +19001,18 @@ begin
   end;
   Result := PPyThState(PyThP);
   {$endif}
+end;
+
+function pyobj_getattribute(const v: Variant; const name: AnsiString): Variant;
+var was: Pointer;
+begin
+  was := PyTh^.NoGa;
+  if pyvartag(v) = 7 then PyTh^.NoGa := pyvarobj(v);
+  try
+    Result := pydynattr_get_v(v, name);
+  finally
+    PyTh^.NoGa := was;
+  end;
 end;
 
 { the main thread, as it starts the first other one }
@@ -25316,6 +25334,16 @@ begin
   PXXObjRelease(Pointer(nb));
 end;
 
+procedure pybytes_setslice_step_v(b: TPyBytes; lo, hi, step: Integer; const src: Variant);
+var t: TPyBytes;
+begin
+  t := PyBytesOfInts(src);
+  try
+    pybytes_setslice_step(b, lo, hi, step, t);      { a wrong length raises }
+  finally
+    PXXObjRelease(Pointer(t));
+  end;
+end;
 
 procedure pyvar_setslice(const dst: Variant; lo, hi: Integer; const src: Variant);
 var d: TObject; l: TPyList;
@@ -33155,9 +33183,8 @@ begin
   Result := True;
 end;
 
-function PyMethCallStaged(obj: Pointer; mi: PMethInfo; nPos: Integer; const a0, a1, a2, a3: Variant;
-                          kwNames, kwVals: TPyList; var res: Variant): Boolean;
-var b: TPyBoundRec; i, si, ks: Integer; k: Int64; av: array[0..3] of Variant;
+function PyMethCallStagedL(obj: Pointer; mi: PMethInfo; args, kwNames, kwVals: TPyList; var res: Variant): Boolean;
+var b: TPyBoundRec; i, ks: Integer; k: Int64; av: array[0..7] of Variant;
 begin
   Result := False;
   if ((mi^.Flags and 2) = 0) or ((mi^.Flags and 4) <> 0) or (mi^.ParamKinds = nil) or (mi^.Code = nil) then Exit;
@@ -33174,9 +33201,26 @@ begin
   b.Code := mi^.Code;
   b.Recv := obj;
   b.IsFunc := mi^.RetKind <> 0;
-  av[0] := a0; av[1] := a1; av[2] := a2; av[3] := a3;
+  for i := 0 to 7 do
+    if i < args.count then av[i] := args.at(i) else av[i] := pynone;
   Result := True;
-  res := PyBoundCallStarSig(@b, nPos, av, nil, kwNames, kwVals);
+  res := PyBoundCallStarSig(@b, args.count, av, args, kwNames, kwVals);
+end;
+
+function PyMethCallStaged(obj: Pointer; mi: PMethInfo; nPos: Integer; const a0, a1, a2, a3: Variant;
+                          kwNames, kwVals: TPyList; var res: Variant): Boolean;
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  if nPos > 0 then l.append(a0);
+  if nPos > 1 then l.append(a1);
+  if nPos > 2 then l.append(a2);
+  if nPos > 3 then l.append(a3);
+  try
+    Result := PyMethCallStagedL(obj, mi, l, kwNames, kwVals, res);
+  finally
+    l.Free;
+  end;
 end;
 
 function PyBoundPairCallKwBody(pair: Pointer; nPos: Integer;
@@ -42574,6 +42618,7 @@ begin
   mi := PyFindDunder(cls, '__getattr__');
   if mi = nil then Exit;
   if mi^.Arity <> 2 then Exit;               { self + name }
+  if PyTh^.NoGa = Pointer(o) then Exit;      { object.__getattribute__(o, name) }
   if mi^.ParamKinds = nil then Exit;
   pk := PInt64(mi^.ParamKinds);
   pkind := pk[1];
@@ -43157,7 +43202,8 @@ var cls: PClassRTTI; mi: PMethInfo; fn: TPyHashFn; vfn: TPyHashVFn; hv, hv2: Var
 begin
   PyUserObjHash := False;
   if o = nil then Exit;
-  if (o is TPyList) or (o is TPyDict) or (o is TPyBytes) then Exit;
+  if (o is TPyList) or (o is TPyDict) or (o is TPyBytes) then
+    if not PyIsSubObj(o) then Exit;
   cls := GetInstanceRTTI(Pointer(o));
   if cls = nil then Exit;
   mi := PyFindDunder(cls, '__hash__');
@@ -43197,6 +43243,16 @@ var cls: PClassRTTI;
 begin
   PyUserObjUnhashable := False;
   if o = nil then Exit;
+  { a class over one of them, with a __hash__ or an __eq__ of its own }
+  if ((o is TPyList) or (o is TPyDict) or (o is TPyBytes)) and PyIsSubObj(o) then
+  begin
+    cls := GetInstanceRTTI(Pointer(o));
+    if cls <> nil then
+    begin
+      if PyFindDunder(cls, '__hash__') <> nil then Exit;
+      if PyFindDunder(cls, '__eq__') <> nil then begin PyUserObjUnhashable := True; Exit; end;
+    end;
+  end;
   { a TPyList is also the tuple and the frozenset, which hash by their
     elements; the kind tells them from a list and a set
     (bug-n-a-list-set-or-dict-is-accepted-as-a-dict-key-or-set-member) }

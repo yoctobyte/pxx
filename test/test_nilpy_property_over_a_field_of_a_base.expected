@@ -1,0 +1,6 @@
+['b/0', 'm/3', 'L/7', '<x>/0'] ['b', 'm', 'L', '<x>'] [0, 3, 7, 0]
+r <r> True L
+abcd 4 0 bcd ABCD
+['x', '--help', '-s'] {'x': None, '--help': False, '-s': False}
+x --help True
+--speed Option(None, '--speed', 1, None)

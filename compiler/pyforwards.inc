@@ -525,6 +525,8 @@ function PySubIsFor(i: Integer): Boolean; forward;
 function PyAnyIndexDunder: Boolean; forward;
 function PyFloatCoerce(n: Integer): Integer; forward;
 function PySubDefOf(i, lo: Integer): Integer; forward;   { pysub.inc: the def around a token }
+function PyNameBoundNowhere(k: Integer): Boolean; forward;
+function PyModuleSaysElsewhere(const qual, nm: AnsiString): Boolean; forward;
 function PySubDefOwn(m, me: Integer; const w: AnsiString): Boolean; forward;
 function PySubInClassBody(i, lo: Integer): Boolean; forward;
 function PyDequeType: Integer; forward;   { collections.deque as a value }
@@ -568,3 +570,6 @@ function PySubImportSpot(lo: Integer): Integer; forward;
 function PySubLineEnd(i: Integer): Integer; forward;
 function PyUMethOwner(ci, mmi: Integer): Integer; forward;
 function PySubSplitWord(const m, nm: AnsiString): Boolean; forward;
+procedure PySubSpellNames(p, lo: Integer); forward;
+function PySubClassAt(const nm: AnsiString; lo: Integer): Integer; forward;
+function PySubOwnDef(c: Integer; const nm: AnsiString; lo: Integer): Integer; forward;
