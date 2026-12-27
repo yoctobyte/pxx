@@ -1,0 +1,22 @@
+([3, 6], 'A', <C.B: 2>) (['x', 'xx'], 'A', <C.B: 2>)
+Can't instantiate abstract class A without an implementation for abstract method 'm'
+Can't instantiate abstract class H without an implementation for abstract method 'm'
+Can't instantiate abstract class A_3 without an implementation for abstract method 'm' ("Can't instantiate abstract class A_3 without an implementation for abstract method 'q'", 2, 1) plain
+Can't instantiate abstract class In without an implementation for abstract method 'z'
+3 4
+3 4 1
+6 9
+9
+KE('k') KE [KE('k')]
+E2('k') E2 [E2('k')]
+E1_6('k') E1_6 [E1_6('k')]
+z E2('z') <class '__main__.m3_6.<locals>.KE'>
+5 5
+True
+ran
+('I', 3) ('I', 7) ('I', -5) True
+9 m
+('mud', 9)
+True
+2
+([3, 6], [9], [3, 4])

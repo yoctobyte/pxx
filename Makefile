@@ -6375,6 +6375,14 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_counters_on_a_class_in_a_def.npy $(TESTTMP)/test_nilpy_b88_45_1_26
+	$(TESTTMP)/test_nilpy_b88_45_1_26 | diff -u test/test_nilpy_counters_on_a_class_in_a_def.expected -
+	./$(COMPILER) test/test_nilpy_an_int_for_a_float_runs_in_its_place.npy $(TESTTMP)/test_nilpy_b88_44_1_26
+	$(TESTTMP)/test_nilpy_b88_44_1_26 | diff -u test/test_nilpy_an_int_for_a_float_runs_in_its_place.expected -
+	./$(COMPILER) test/test_nilpy_local_classes_of_every_kind.npy $(TESTTMP)/test_nilpy_b88_43_1_26
+	$(TESTTMP)/test_nilpy_b88_43_1_26 | diff -u test/test_nilpy_local_classes_of_every_kind.expected -
+	./$(COMPILER) test/test_nilpy_dataclasses_in_a_def_that_read_its_variables.npy $(TESTTMP)/test_nilpy_b88_42_1_26
+	$(TESTTMP)/test_nilpy_b88_42_1_26 | diff -u test/test_nilpy_dataclasses_in_a_def_that_read_its_variables.expected -
 	./$(COMPILER) test/test_nilpy_a_local_class_over_a_local_base_that_captures_nothing.npy $(TESTTMP)/test_nilpy_b88_41_1_26
 	$(TESTTMP)/test_nilpy_b88_41_1_26 | diff -u test/test_nilpy_a_local_class_over_a_local_base_that_captures_nothing.expected -
 	./$(COMPILER) test/test_nilpy_a_chain_of_targets_as_the_first_statement.npy $(TESTTMP)/test_nilpy_b88_40_1_26

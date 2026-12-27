@@ -1,0 +1,42 @@
+# operands of ** and an int given to a float parameter, left to right
+# 1
+def a_1() -> float: print("a"); return 1.5
+def b_1() -> float: print("b"); return 2.0
+def c_1() -> int: print("c"); return 3
+def d_1() -> int: print("d"); return 2
+print(a_1() * b_1() ** 2.0)
+print(c_1() * d_1() ** 2, c_1() + d_1() ** c_1(), a_1() - b_1() ** c_1() * d_1())
+print(a_1() ** 2.0 * b_1(), a_1() ** b_1(), a_1() ** 2, c_1() ** 2.0 + a_1() ** 2.0, -a_1() ** 2.0)
+x_1 = a_1() ** 2.0 if d_1() == 2 else b_1() ** 2.0
+print(x_1, d_1() == 3 and a_1() ** 2.0)
+
+# 2
+def a_2() -> float: print("a"); return 1.5
+def c_2() -> int: print("c"); return 3
+def g_2(x: float, y: float) -> float: return x + y
+def h_2(x: float, y: float): return x + y
+def k_2(x: float, y: float) -> float:
+    if x > 100: return 1.0
+    for i_2 in range(1): x += i_2
+    return x + y
+print(a_2() ** c_2())
+print("-"); print(g_2(a_2(), c_2()))
+print("-"); print(h_2(a_2(), c_2()))
+print("-"); print(k_2(a_2(), c_2()))
+print("-"); print(a_2() + a_2() ** c_2())
+print("-"); print(a_2() * c_2() - c_2() / a_2())
+class P_2:
+    def __init__(self, x: float, y: float): self.x = x; self.y = y
+    def at(self, x: float, y: float) -> float: return self.x * x + self.y * y
+print("-"); p_2 = P_2(a_2(), c_2()); print(p_2.at(a_2(), c_2()), p_2.at(c_2(), a_2()))
+print("-"); print(g_2(c_2(), a_2()), max(a_2(), c_2()), a_2() < c_2())
+print("-"); print(c_2() / c_2(), c_2() // c_2() + a_2(), (c_2() + 1) * (a_2() - c_2()), c_2() - a_2() < c_2() * a_2())
+xs_2 = [1.5, 2.5]
+def i_2() -> int: print("i"); return 1
+print("-"); print(a_2() + xs_2[i_2()] * c_2()); xs_2[i_2()] = a_2() * c_2(); xs_2[i_2()] += c_2() * a_2(); print(xs_2)
+def w_2() -> float:
+    s: float = 0.0
+    n: int = 3
+    s = s + n * a_2() - c_2()
+    return s * n + a_2()
+print("-"); print(w_2())

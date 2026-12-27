@@ -1,0 +1,186 @@
+# classes in a def: abstract, over properties, one name in two defs, a def beside the class as a method
+# 1
+import enum
+def f_1(k):
+    class C(enum.Enum):
+        A = 1; B = 2
+        def m(self): return self.value * k
+    return [c.m() for c in C], C.A.name, C(2)
+print(f_1(3), f_1("x"))
+
+# 2
+from abc import ABC, abstractmethod
+def main_2():
+    class A(ABC):
+        @abstractmethod
+        def m(self): "doc"
+    class H(A):
+        def k(self): pass
+    try: A()
+    except TypeError as e: print(e)
+    try: H()
+    except TypeError as e: print(e)
+main_2()
+
+# 3
+from abc import ABC, abstractmethod
+class A_3:
+    def m(self): return "plain"
+    class In(ABC):
+        @abstractmethod
+        def z(self): ...
+def f_3():
+    class A_3(ABC):
+        @abstractmethod
+        def m(self): ...
+    try: A_3()
+    except TypeError as e: return str(e)
+def g_3():
+    class A_3(ABC):
+        @abstractmethod
+        def q(self): ...
+        def m(self): return 1
+    class B(A_3):
+        def q(self): return 2
+    try: A_3()
+    except TypeError as e: return str(e), B().q(), B().m()
+print(f_3(), g_3(), A_3().m())
+try: A_3.In()
+except TypeError as e: print(e)
+
+# 4
+def main_4():
+    class Lim:
+        MAX = 3
+        def s(self): return self.MAX
+    class Lim2(Lim): MAX = Lim.MAX + 1
+    print(Lim().s(), Lim2().s())
+main_4()
+
+# 5
+def main_5():
+    class Lim:
+        MAX = 3
+        def s(self): return self.MAX
+    class Lim2(Lim): MAX = Lim.MAX + 1
+    class Lim3(Lim2):
+        @property
+        def MAX(self): return super().MAX - 3
+    print(Lim().s(), Lim2().s(), Lim3().s())
+main_5()
+
+# 6
+import sys
+def main_6():
+    if sys.platform == "win32":
+        def foo(): return 1
+    else:
+        from os import getpid as foo
+    print(foo() > 0)
+def m2_6():
+    class W:
+        def __init__(self): self.k = 3
+        @property
+        def flow(self): return lambda x, y=2: x + y + self.k
+    w = W()
+    print(w.flow(1), w.flow(1, 5))
+    def z(o): return o.flow(4)
+    print(z(w))
+m2_6()
+class E1_6(KeyError): pass
+def m3_6():
+    class KE(KeyError, AttributeError): pass
+    class E2(ValueError): pass
+    for c in (KE, E2, E1_6):
+        try: raise c("k")
+        except Exception as e: print(repr(e), type(e).__name__, [e])
+    print(E2("z"), repr(E2("z")), KE)
+m3_6()
+def m4_6():
+    def chk(self): return self.n + 1
+    class C:
+        c = property(chk)
+        n = 4
+        d = chk
+    print(C().c, C().d())
+m4_6()
+main_6()
+
+# 7
+from abc import ABC, abstractmethod
+def main_7():
+    class B_3(ABC):
+        @abstractmethod
+        def run(self): ...
+    def impl_3(self): return "ran"
+    class C_3(B_3):
+        run = impl_3
+    print(C_3().run())
+
+main_7()
+
+# 8
+def main_8():
+    # names bound to themselves, version checks
+    # 1
+    def wrap_1(m):
+        def w(self, *a): return self._new(m(self, *a))
+        return w
+    class I_1(int):
+        def __new__(cls, v): return int.__new__(cls, v)
+        def _new(self, r): return ("I", r)
+        __abs__ = wrap_1(int.__abs__)
+        __add__ = wrap_1(int.__add__)
+        __neg__ = wrap_1(int.__neg__)
+        __eq__ = int.__eq__
+        __hash__ = int.__hash__
+    print(abs(I_1(-3)), I_1(3) + 4, -I_1(5), I_1(3) == 3)
+    f_1 = int.__add__
+main_8()
+
+# 9
+def main_9():
+    class W:
+        @property
+        def bed(self): return "mud"
+        @property
+        def flow(self): return lambda: 9
+    class C:
+        def flow(self): return "m"
+    def a(o): return o.flow()
+    def e(o): return o.bed, o.flow()
+    print(a(W()), a(C())); print(e(W()))
+main_9()
+
+# 10
+def m_10():
+    from os import getpid as g2
+    print(g2() > 0)
+
+def m5_10():
+    @property
+    def chk(self): return self.n + 1
+    class C:
+        c = chk
+        def __init__(self): self.n = 1
+    print(C().c)
+m_10()
+m5_10()
+
+# 11
+def outer_11(scale):
+    class Node:
+        def __init__(self, v, nxt=None): self.v = v; self.next = nxt
+        def __iter__(self):
+            n = self
+            while n: yield n.v * scale; n = n.next
+        def it(self):
+            n = self
+            while n:
+                yield n.v * scale
+                n = n.next
+        def z(self):
+            yield scale
+            yield self.v
+    return list(Node(1, Node(2))), list(Node(3).it()), list(Node(4).z())
+print(outer_11(3))

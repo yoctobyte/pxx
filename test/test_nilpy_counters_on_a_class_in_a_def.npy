@@ -1,0 +1,28 @@
+# a class in a def that counts in itself
+# class attributes counted up through a class in a def
+def main():
+    class A:
+        n = 0
+        names = []
+        def __init__(self): A.n += 1; A.names.append(A.n)
+        @classmethod
+        def more(cls, k): cls.n += k; return cls.n
+    A(); A()
+    print(A.n, A().more(10), A.n, A.names)
+def test_counter():
+    class C:
+        count = 0
+        last = None
+        def hit(self): C.count += 1; C.last = self.count
+    c = C(); c.hit(); c.hit()
+    print(C.count, C.last, C().last)
+class Case:
+    def test(self, k):
+        class S:
+            total = 0
+            def add(self, v): S.total += v * k
+        s = S(); s.add(2); s.add(3)
+        print(S.total)
+main()
+test_counter(); test_counter()
+Case().test(2); Case().test(5)

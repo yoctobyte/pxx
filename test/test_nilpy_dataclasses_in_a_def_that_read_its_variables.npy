@@ -1,0 +1,127 @@
+# dataclasses and enums in a def: captured variables, defaults, factories
+# 1
+from dataclasses import dataclass
+def f_1(k):
+    @dataclass
+    class C:
+        a: int
+        b: str = "b"
+        def go(self): return self.a + k
+    return C(1), C(2, "x").go(), C(1) == C(1)
+print(f_1(3), f_1(4)[1])
+
+# 2
+from dataclasses import dataclass, field
+import enum
+def main_2(k, scale=2):
+    @dataclass
+    class P:
+        a: int
+        b: list = field(default_factory=list)
+        def go(self): return self.a + k
+        def __add__(self, o): return P(self.a + o.a + scale)
+        @property
+        def s(self): return f"{self.a}{k}"
+    @dataclass(frozen=True)
+    class Q:
+        n: str = "q"
+        def full(self): return self.n * k
+    class Lv(enum.IntEnum):
+        LO = 1; HI = 5
+        def up(self): return self.value + k
+        @classmethod
+        def total(cls): return sum(cls) * scale
+    def mk(x: P) -> P: return P(x.a * 10)
+    ps = [P(i) for i in range(3)] + list(map(P, [7, 8]))
+    r = ps[1] + ps[2]
+    return [p.go() for p in ps], r, r.go(), r.s, isinstance(r, P), P(1) == P(1), mk(ps[1]).go(), Q().full(), Q("z") == Q("z"), Lv.HI.up(), Lv.total(), Lv(1).up()
+a = main_2(3); b = main_2(4, 5)
+for x in a: print(x)
+print(b)
+
+# 3
+from dataclasses import dataclass, field
+def main_3():
+    @dataclass
+    class C:
+        a: int = 1
+        seen: list = field(default_factory=lambda: [0])
+    @dataclass
+    class W(C):
+        a: int = 2
+    print(C().seen, C(2).seen, W().seen)
+main_3()
+
+# 4
+from dataclasses import dataclass, field
+def main_4():
+    @dataclass
+    class C:
+        a: int = 1
+        seen: list = field(default_factory=lambda: [0])
+    for c in (C, C): print(c().seen)
+main_4()
+
+# 5
+from dataclasses import dataclass, field
+def main_5():
+    @dataclass
+    class C:
+        a: int = 1
+        o: dict = field(default_factory=dict)
+        seen: list = field(default_factory=lambda: [0])
+        def __post_init__(self): self.o["n"] = self.a
+    print(C().seen, C(2).seen)
+main_5()
+
+# 6
+from dataclasses import dataclass, field
+import enum, functools
+class Reg_6:
+    def __init__(self): self.d = {}
+    def add(self, c): self.d[c.__name__] = c; return c
+def outer_6(scale, names=("a", "b")):
+    reg = Reg_6()
+    LIMIT = scale * 2
+    @reg.add
+    class A:
+        def f(self): return 1
+    class Node:
+        __slots__ = ("v", "next")
+        def __init__(self, v, nxt=None): self.v = v; self.next = nxt
+        def __iter__(self):
+            n = self
+            while n: yield n.v * scale; n = n.next
+        def __repr__(self): return f"Node({self.v}, {scale})"
+    @dataclass(order=True)
+    class Item:
+        prio: int
+        name: str = "n"
+        limit: int = LIMIT
+        tags: list = field(default_factory=lambda: list(names))
+        def score(self): return self.prio * scale + self.limit
+    @functools.total_ordering
+    class V:
+        def __init__(self, x): self.x = x
+        def __eq__(self, o): return self.x == o.x
+        def __lt__(self, o): return self.x < o.x
+    class Ctx:
+        def __enter__(self): return 7
+        def __exit__(self, *a): return False
+    with Ctx() as q, Ctx() as r_6: got = (q, r_6)
+    items = sorted([Item(3), Item(1, "z"), Item(2, tags=["k"])])
+    return list(Node(1, Node(2))), repr(Node(5)), items, [i.score() for i in items], V(1) <= V(2), max(V(3), V(9)).x, got, sorted(reg.d)
+for r_6 in outer_6(3): print(r_6)
+print(outer_6(4)[2][0].tags, outer_6(5)[3])
+class Host_6:
+    def make(self, k):
+        class Inner:
+            total = 0
+            def __init__(self, a): self.a = a
+            def go(self): return self.a + k + self.total
+            @staticmethod
+            def st(x): return x + 1
+            @classmethod
+            def build(cls, x): return cls(x)
+        return Inner(1).go(), Inner.st(4), Inner(2).total
+print(Host_6().make(5), Host_6().make(6))

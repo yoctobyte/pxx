@@ -1,0 +1,28 @@
+(f_1.<locals>.C(a=1, b='b'), 5, True) 6
+[3, 4, 5, 10, 11]
+main_2.<locals>.P(a=5, b=[])
+8
+53
+True
+True
+13
+qqq
+True
+8
+12
+4
+([4, 5, 6, 11, 12], main_2.<locals>.P(a=8, b=[]), 12, '84', True, True, 14, 'qqqq', True, 9, 30, 5)
+[0] [0] [0]
+[0]
+[0]
+[0] [0]
+[3, 6]
+Node(5, 3)
+[outer_6.<locals>.Item(prio=1, name='z', limit=6, tags=['a', 'b']), outer_6.<locals>.Item(prio=2, name='n', limit=6, tags=['k']), outer_6.<locals>.Item(prio=3, name='n', limit=6, tags=['a', 'b'])]
+[9, 12, 15]
+True
+9
+(7, 7)
+['A']
+['a', 'b'] [15, 20, 25]
+(6, 5, 0) (7, 5, 0)

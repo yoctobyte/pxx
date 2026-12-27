@@ -1812,7 +1812,7 @@ function PyNcBinds(a, b, xa, xb: Integer; const nm: AnsiString): Boolean;
 var k, j, e, br, use, ann: Integer; hdr: Boolean;
 begin
   { the word of `import a as b`, an identifier for the lexer }
-  if nm = 'as' then begin Result := False; Exit; end;
+  if (nm = 'as') or (nm = 'lambda') then begin Result := False; Exit; end;
   Result := True;
   k := a;
   while k < b do
@@ -1822,7 +1822,7 @@ begin
     e := k;
     hdr := False;
     while (e < b) and not ((e >= xa) and (e < xb)) and
-          not (Tokens[e].Kind in [tkNewline, tkIndent, tkDedent]) do
+          not (Tokens[e].Kind in [tkNewline, tkSemicolon, tkIndent, tkDedent]) do
     begin
       if Tokens[e].Kind = tkFunction then hdr := True;
       Inc(e);
@@ -1908,20 +1908,35 @@ begin
   Result := False;
 end;
 
+function PySubOuter(i, lo: Integer): Integer; forward;   { pysub.inc: the statement that owns the block }
+function PySubDefOwn(m, me: Integer; const w: AnsiString): Boolean; forward;
+var PyDcKwOnly: AnsiString = '';      { `:Cls.fld:` the keyword-only fields of dataclasses }
+var PyDcTextOrder: AnsiString = '';   { `:Cls=a,b,` the fields of a dataclass as written, where that is not the order they have }
+function PySubBody(i: Integer): Integer; forward;
+function PySubOwnFrom(m, k, me: Integer; const w: AnsiString): Boolean; forward;
+procedure PyNcWhy(const nm: AnsiString; r, k: Integer);
+begin
+  if PxxDbgEnabled('n.move') then
+    if (k >= 0) and (k < TokCount) then WriteLn('PXXDBG n.move ', nm, ' reason=', r, ' line=', Tokens[k].Line, ' tok=', PyLexTokText(k))
+    else WriteLn('PXXDBG n.move ', nm, ' reason=', r);
+end;
+
 { May the class statement at c (its block is [s, e)) leave the def whose
   statement is [da, db)? [oa, ob) is the outermost enclosing statement. }
 function PyNcLocalMayMove(c, s, e, da, db, oa: Integer; const nm: AnsiString): Boolean;
-var k, j, depth, mA, mB, ob: Integer; w: AnsiString; first: TTokenKind;
+var k, j, g, depth, mA, mB, ob: Integer; w: AnsiString; first: TTokenKind;
 begin
   Result := False;
-  if PyNcBinds(da, db, s, e, nm) then Exit;     { the name is rebound }
+  k := s;
+  first := tkNewline;
+  if PyNcBinds(da, db, s, e, nm) then begin PyNcWhy(nm, 1, k); Exit; end;     { the name is rebound }
   { a store to a class attribute through the class would outlive the call }
   for k := da to db - 1 do
     if (Tokens[k].Kind = tkDot) and (Tokens[k].IVal <> NC_RESET) and (PyNcIs(k - 1, nm) or PyNcIs(k - 1, 'cls') or
         PyNcIs(k - 1, '__class__')) and
        (Tokens[k + 1].Kind = tkIdent) and
        (Tokens[k + 2].Kind in [tkAssign, tkPlusEq, tkMinusEq, tkStarEq, tkSlashEq,
-        tkModEq, tkTrueDivEq, tkAmpEq, tkPipeEq, tkXorEq, tkShlEq, tkShrEq, tkPowEq]) then Exit;
+        tkModEq, tkTrueDivEq, tkAmpEq, tkPipeEq, tkXorEq, tkShlEq, tkShrEq, tkPowEq]) then begin PyNcWhy(nm, 2, k); Exit; end;
   ob := PyNcEnd(oa);
   if ob < e then ob := db;
   depth := 0;
@@ -1940,9 +1955,9 @@ begin
         begin
           mA := k;
           mB := PyNcEnd(k);
-          if mB < 0 then Exit;
+          if mB < 0 then begin PyNcWhy(nm, 3, k); Exit; end;
         end
-        else if (first = tkIdent) and PyNcIs(k, 'async') then Exit
+        else if (first = tkIdent) and PyNcIs(k, 'async') then begin PyNcWhy(nm, 4, k); Exit; end
         else if first = tkIdent then
         begin
           { `x = <literal>`, `x: T`, `x: T = <literal>`, `pass` }
@@ -1966,11 +1981,18 @@ begin
             if PyNcIs(j, 'auto') and (Tokens[j + 1].Kind = tkLParen) and (Tokens[j + 2].Kind = tkRParen) then Inc(j, 2)
             else if Tokens[j].Kind = tkLParen then
               while Tokens[j + 1].Kind in [tkComma, tkString, tkInteger, tkRParen] do Inc(j);
+            { `__radd__ = __add__` }
+            if (Tokens[j].Kind = tkIdent) and (Tokens[j + 1].Kind = tkNewline) and
+               PySubOwnFrom(c, PySubBody(c), e - 1, PyLexTokText(j)) then
+            begin
+              k := j + 1;
+              Continue;
+            end;
             if (Tokens[j].Kind <> tkRParen) and not (Tokens[j].Kind in [tkInteger, tkFloat, tkString, tkTrue, tkFalse, tkNil]) or
-               (Tokens[j + 1].Kind <> tkNewline) then Exit;
+               (Tokens[j + 1].Kind <> tkNewline) then begin PyNcWhy(nm, 5, k); Exit; end;
           end;
         end
-        else if not (first in [tkString, tkAt, tkNewline]) then Exit;
+        else if not (first in [tkString, tkAt, tkNewline]) then begin PyNcWhy(nm, 6, k); Exit; end;
       end;
       { a name read from an enclosing def }
       if (Tokens[c].IVal <> NC_CAPS) and
@@ -1982,18 +2004,72 @@ begin
          not ((k < mB) and (Tokens[k - 1].Kind = tkFunction)) then
       begin
         w := PyLexTokText(k);
-        if not ((k < mB) and not PyNcIs(mA + 1, w) and PyNcBinds(mA, mB, -1, -1, w)) then
+        if not ((k < mB) and not PyNcIs(mA + 1, w) and PyNcBinds(mA, mB, -1, -1, w)) and
+           { `@x.setter`: of the class body }
+           not ((k >= mB) and (first = tkAt) and PySubOwnFrom(c, PySubBody(c), e - 1, w)) then
           if PyNcBinds(oa, ob, s, e, w) then
           begin
-            { bound inside the outermost statement: by a def on the way in
-              (a capture), or only by the enclosing CLASS body (not visible) }
-            if PyNcBinds(da, db, s, e, w) or (Tokens[oa].Kind = tkFunction) then Exit;
+            { by a def on the way in: a capture. What an enclosing or another
+              class body binds is not visible here. }
+            g := PySubOuter(c, oa);
+            while g >= 0 do
+            begin
+              if Tokens[g].Kind = tkFunction then
+                if PySubDefOwn(g, PyNcEnd(g), w) then begin PyNcWhy(nm, 7, k); Exit; end;
+              g := PySubOuter(g, oa);
+            end;
           end;
       end;
     end;
     Inc(k);
   end;
   Result := True;
+end;
+
+const PY_LOCAL_ALT = '__pxxu';     { PySubLocalNames }
+
+function PyNcPlainLeaf(const leaf: AnsiString): AnsiString;
+var p: Integer;
+begin
+  Result := leaf;
+  p := Pos(PY_LOCAL_ALT, leaf);
+  if p > 1 then Result := Copy(leaf, 1, p - 1);
+end;
+
+{ In a table `:leaf.name:..` (or `:leaf=name,..`): the entries of the class leaf
+  whose statement is [s, e) }
+procedure PyNcTableAs(var tab: AnsiString; s, e: Integer; const leaf, full: AnsiString);
+var k, p, q: Integer; w: AnsiString; mine: Boolean;
+begin
+  p := 1;
+  while p + Length(leaf) + 1 < Length(tab) do
+  begin
+    if (tab[p] = ':') and ((tab[p + Length(leaf) + 1] = '.') or (tab[p + Length(leaf) + 1] = '=')) and
+       (Copy(tab, p + 1, Length(leaf)) = leaf) then
+    begin
+      w := '';
+      q := p + Length(leaf) + 2;
+      while (q <= Length(tab)) and (tab[q] <> ':') and (tab[q] <> ',') do
+      begin
+        AppendChar(w, tab[q]);
+        Inc(q);
+      end;
+      mine := False;
+      for k := s to e - 1 do
+        if (Tokens[k].Kind = tkIdent) and PyNcIs(k, w) then begin mine := True; Break; end;
+      if mine then tab := Copy(tab, 1, p) + full + Copy(tab, p + Length(leaf) + 1, Length(tab));
+    end;
+    Inc(p);
+  end;
+end;
+
+{ The class leaf is called full from here on, in the tables too }
+procedure PyNcTablesAs(s, e: Integer; const leaf, full: AnsiString);
+begin
+  if leaf = full then Exit;
+  PyNcTableAs(PyAbstractMeths, s, e, leaf, full);
+  PyNcTableAs(PyDcKwOnly, s, e, leaf, full);
+  PyNcTableAs(PyDcTextOrder, s, e, leaf, full);
 end;
 
 { Move [s, e) to before `at` (at <= s). }
@@ -2095,6 +2171,7 @@ begin
           Dec(j);
         end;
         full := q + '.' + leaf;
+        PyNcTablesAs(bStart, bEnd, leaf, full);
         PyNcSetName(best + 1, full);
         { bare uses in the rest of the enclosing body, outside its defs' bodies }
         eEnd := PyNcEnd(encl);
@@ -2159,7 +2236,8 @@ begin
       full := '';
       for j := 1 to Length(q) do
         if q[j] = '.' then full := full + '__pxxdot_' else AppendChar(full, q[j]);
-      full := full + leaf;
+      full := full + PyNcPlainLeaf(leaf);
+      PyNcTablesAs(bStart, bEnd, leaf, full);
       br := 0;
       for k := dTok to eEnd - 1 do
       begin
@@ -2175,6 +2253,9 @@ begin
       InsertTokens(bEnd, ins, 2);
       PyNcSetName(bEnd, 'pass');
       PyNcMove(at, bStart, bEnd);
+      { one that uses this class may follow now }
+      for k := lo to TokCount - 4 do
+        if (Tokens[k].Kind = tkClass) and (Tokens[k].IVal = NC_SKIP) then Tokens[k].IVal := 0;
     end;
   until False;
   { `Outer . Inner` -> one token, parents first: a parent was recorded after
@@ -2218,8 +2299,6 @@ end;
      statement; when several arms define it, each has its hidden name and
      `A = A__pxxc<n>` stays in the arm.
      bug-n-a-class-statement-under-a-module-level-if-or-try-is-refused }
-var PyDcKwOnly: AnsiString = '';      { `:Cls.fld:` the keyword-only fields of dataclasses }
-var PyDcTextOrder: AnsiString = '';   { `:Cls=a,b,` the fields of a dataclass as written, where that is not the order they have }
 const PY_CLS_ALT = '__pxxc';
       PY_IV_PRE = '_pxx_iv_';   { an InitVar of a dataclass, as a field (PySubDataFields) }
 
@@ -2992,7 +3071,6 @@ begin
     Result := 'pydc_' + nm;
 end;
 
-function PySubOuter(i, lo: Integer): Integer; forward;   { pysub.inc: the statement that owns the block }
 
 { `dataclasses.asdict` and an imported `asdict` become pylib's pydc_asdict, an
   imported `replace` the `dataclasses.replace` the parser compiles. }

@@ -10,6 +10,7 @@
   PXX_REQUIRE_FORWARD). Signatures MUST stay byte-identical to the bodies.
   See devdocs/progress/backlog/bug-fpc-seed-helper-ordering-after-lua-c-frontend.md }
 
+function ClassRttiName(ci: Integer): AnsiString; forward;
 function TypeSlotSize(tk: TTypeKind): Integer; forward;
 function TypeStorageSize(tk: TTypeKind; recId: Integer): Integer; forward;
 function NodeArrShape(node: Integer): Boolean; forward;

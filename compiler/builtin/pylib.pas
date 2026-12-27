@@ -7635,7 +7635,7 @@ begin
     bug-n-a-store-to-a-getter-only-property-masks-the-getter-from-then-on }
   if PyPropReadOnly(obj, name) then
     raise AttributeError.Create('property ''' + name + ''' of '''
-      + PyObjTypeName(obj) + ''' object has no setter');
+      + PyObjQualName(obj) + ''' object has no setter');
   { ...and a field the class DECLARES is written where every compiled read of it
     looks. `setattr(o, name, v)` with a computed name went to the side store
     alone: getattr answered v and `o.a` the old value. }
@@ -7716,7 +7716,7 @@ begin
       Exit;
     end;
     if (cls <> nil) and (PyFindMethByNameScan(cls, '__prop_get_' + name) <> nil) then
-      raise AttributeError.Create('property ''' + name + ''' of ''' + pytype_name_v(v) + ''' object has no deleter');
+      raise AttributeError.Create('property ''' + name + ''' of ''' + PyObjQualName(pyvarobj(v)) + ''' object has no deleter');
     if (cls <> nil) and (PyFindFieldCI(cls, name) <> nil) then
       raise TypeError.Create('Nil Python: delattr of ''' + name +
         ''' by a computed name is not supported, the class declares it; write `del o.' + name + '`');
@@ -10823,6 +10823,16 @@ end;
 
   A user NilPy class still falls through to ClassName, which is already its
   Python name (bug-nilpy-type-name-reports-the-internal-pascal-class). }
+{ ...and its __qualname__ }
+function PyObjQualName(obj: Pointer): AnsiString;
+var q: AnsiString;
+begin
+  Result := PyObjTypeName(obj);
+  if obj = nil then Exit;
+  q := TObject(obj).ClassName;
+  if PyQualTail(q) = Result then Result := q;
+end;
+
 function PyObjTypeName(obj: Pointer): AnsiString;
 var r: TPyVarRec;
 begin
@@ -43297,9 +43307,9 @@ begin
   if wantRepr then
   begin
     if ka.count = 1 then
-      outS := TObject(o).ClassName + '(' + pyvar_repr(ka.at(0)) + ')'
+      outS := PyQualTail(TObject(o).ClassName) + '(' + pyvar_repr(ka.at(0)) + ')'
     else
-      outS := TObject(o).ClassName + pylist_repr(ka);
+      outS := PyQualTail(TObject(o).ClassName) + pylist_repr(ka);
     Result := True;
   end
   else if o is KeyError then
@@ -43397,9 +43407,9 @@ begin
   if (mi = nil) and wantRepr and (o is ExceptionBase) then
   begin
     if ExceptionBase(o).Message = '' then
-      outS := TObject(o).ClassName + '()'
+      outS := PyQualTail(TObject(o).ClassName) + '()'
     else
-      outS := TObject(o).ClassName + '(' + pyrepr_of(ExceptionBase(o).Message) + ')';
+      outS := PyQualTail(TObject(o).ClassName) + '(' + pyrepr_of(ExceptionBase(o).Message) + ')';
     PyUserObjStr := True;
     Exit;
   end;

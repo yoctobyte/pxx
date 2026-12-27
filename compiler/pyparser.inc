@@ -1549,6 +1549,12 @@ begin
             TypeIsOrdinal(IntToTypeKind(tk));
 end;
 
+function PyOrdWidened(want, have: Integer): Boolean;
+{ An int for a float parameter: converted in front of the call. }
+begin
+  Result := (IntToTypeKind(want) = tyDouble) and (IntToTypeKind(have) <> tyDouble);
+end;
+
 function PyOrdStaysValue(n, depth: Integer): Boolean;
 { Is subtree n one IR value tree, with nothing computed in front of it? False
   when in doubt. }
@@ -1568,6 +1574,8 @@ begin
       Result := PyOrdScalarTk(ASTTk[n]) and
                 (ASTIVal[n] <> Ord(tkAnd)) and (ASTIVal[n] <> Ord(tkOr)) and
                 PyOrdScalarTk(ASTTk[ASTLeft[n]]) and PyOrdScalarTk(ASTTk[ASTRight[n]]) and
+                not PyOrdWidened(ASTTk[ASTLeft[n]], ASTTk[ASTRight[n]]) and
+                not PyOrdWidened(ASTTk[ASTRight[n]], ASTTk[ASTLeft[n]]) and
                 PyOrdStaysValue(ASTLeft[n], depth + 1) and
                 PyOrdStaysValue(ASTRight[n], depth + 1);
     AN_CALL:
@@ -1582,6 +1590,7 @@ begin
         if (k >= Procs[p].ParamCount) or Procs[p].Params[k].IsRef or
            not PyOrdScalarTk(Ord(Procs[p].Params[k].TypeKind)) or
            not PyOrdScalarTk(ASTTk[ASTLeft[a]]) or
+           PyOrdWidened(Ord(Procs[p].Params[k].TypeKind), ASTTk[ASTLeft[a]]) or
            not PyOrdStaysValue(ASTLeft[a], depth + 1) then Exit;
         a := ASTRight[a];
         Inc(k);
@@ -1685,7 +1694,8 @@ begin
       begin
         ops[0] := ASTLeft[n]; ops[1] := ASTRight[n];
         boxed[0] := not (PyOrdScalarTk(ASTTk[ops[0]]) and PyOrdScalarTk(ASTTk[ops[1]]));
-        boxed[1] := boxed[0];
+        boxed[1] := boxed[0] or PyOrdWidened(ASTTk[ops[0]], ASTTk[ops[1]]);
+        boxed[0] := boxed[0] or PyOrdWidened(ASTTk[ops[1]], ASTTk[ops[0]]);
         PyOrdSpillRun(ops, boxed, 2, depth);
         ASTLeft[n] := ops[0]; ASTRight[n] := ops[1];
       end;
@@ -1707,7 +1717,8 @@ begin
         if (p >= 0) and (cnt < Procs[p].ParamCount) then
           boxed[cnt] := Procs[p].Params[cnt].IsRef or
                         not PyOrdScalarTk(Ord(Procs[p].Params[cnt].TypeKind)) or
-                        not PyOrdScalarTk(ASTTk[ops[cnt]]);
+                        not PyOrdScalarTk(ASTTk[ops[cnt]]) or
+                        PyOrdWidened(Ord(Procs[p].Params[cnt].TypeKind), ASTTk[ops[cnt]]);
         Inc(cnt);
         a := ASTRight[a];
       end;
@@ -14588,7 +14599,10 @@ begin
   end;
   if n = 0 then Exit;
   if n = 1 then e := ' method ' else e := ' methods ';
-  Result := 'Can''t instantiate abstract class ' + TokSliceStr(UClsNOff[ci], UClsNLen[ci]) +
+  cls := ClassRttiName(ci);
+  for d := Length(cls) downto 1 do
+    if cls[d] = '.' then begin cls := Copy(cls, d + 1, Length(cls)); Break; end;
+  Result := 'Can''t instantiate abstract class ' + cls +
             ' without an implementation for abstract' + e + names;
 end;
 
@@ -43222,8 +43236,8 @@ begin
         the line. Cloning does not help — a clone is a second subtree, so it is
         a second call.
         bug-nilpy-the-float-power-operator-evaluates-its-exponent-twice }
+      ppBase := PyEvalOnce(ppBase);      { in the order Python runs them }
       ppExp := PyEvalOnce(ppExp);
-      ppBase := PyEvalOnce(ppBase);
       ppBaseVal := ppBase;
       ppDomArg2 := AllocNode(AN_ARG);
       ASTLeft[ppDomArg2] := CloneAST(ppExp); ASTRight[ppDomArg2] := -1;
