@@ -7816,6 +7816,18 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n97_4 | diff -u test/test_nilpy_class_attribute_containers_replaced.expected -
 	./$(COMPILER) test/test_nilpy_unbound_calls_of_collecting_methods.npy $(TESTTMP)/test_nilpy_n97_5
 	$(TESTTMP)/test_nilpy_n97_5 | diff -u test/test_nilpy_unbound_calls_of_collecting_methods.expected -
+	./$(COMPILER) test/test_nilpy_bits_of_floats.npy $(TESTTMP)/test_nilpy_n98_0
+	$(TESTTMP)/test_nilpy_n98_0 | diff -u test/test_nilpy_bits_of_floats.expected -
+	./$(COMPILER) test/test_nilpy_chains_through_a_class.npy $(TESTTMP)/test_nilpy_n98_1
+	$(TESTTMP)/test_nilpy_n98_1 | diff -u test/test_nilpy_chains_through_a_class.expected -
+	./$(COMPILER) test/test_nilpy_vars_lists_what_is_set.npy $(TESTTMP)/test_nilpy_n98_2
+	$(TESTTMP)/test_nilpy_n98_2 | diff -u test/test_nilpy_vars_lists_what_is_set.expected -
+	./$(COMPILER) test/test_nilpy_attributes_made_by_getattr.npy $(TESTTMP)/test_nilpy_n98_3
+	$(TESTTMP)/test_nilpy_n98_3 | diff -u test/test_nilpy_attributes_made_by_getattr.expected -
+	./$(COMPILER) test/test_nilpy_augmented_after_del.npy $(TESTTMP)/test_nilpy_n98_4
+	$(TESTTMP)/test_nilpy_n98_4 | diff -u test/test_nilpy_augmented_after_del.expected -
+	./$(COMPILER) test/test_nilpy_an_object_equal_to_itself.npy $(TESTTMP)/test_nilpy_n98_5
+	$(TESTTMP)/test_nilpy_n98_5 | diff -u test/test_nilpy_an_object_equal_to_itself.expected -
 	./$(COMPILER) test/test_nilpy_a_class_out_of_a_conditional_return.npy $(TESTTMP)/test_nilpy_n89_0
 	$(TESTTMP)/test_nilpy_n89_0 | diff -u test/test_nilpy_a_class_out_of_a_conditional_return.expected -
 	./$(COMPILER) --target=i386 test/test_nilpy_wsgiref_module.npy $(TESTTMP)/test_nilpy_n85_i386

@@ -13264,6 +13264,15 @@ begin
   Result := ASTSemId[node];
 end;
 
+{ A link of a comparison chain whose operands' own methods, or a TypeError,
+  answer: with an object, or a text against something else }
+function PyCmpAtRunTime(left, right: Integer): Boolean;
+const STRS = [tyString, tyAnsiString, tyShortString, tyFixedString];
+begin
+  Result := (IntToTypeKind(ASTTk[left]) in [tyClass, tyPointer]) or (IntToTypeKind(ASTTk[right]) in [tyClass, tyPointer]) or
+            ((IntToTypeKind(ASTTk[left]) in STRS) <> (IntToTypeKind(ASTTk[right]) in STRS));
+end;
+
 procedure ParseExpr;
 var op: TTokenKind; left, right, node, isci, isNode, isArg, isArg2: Integer; isIsTest: Boolean;
     chMid, chSym, chAssign, chSeq, chRight, chCmp, chAnd: Integer;   { Python comparison chaining }
@@ -13464,6 +13473,13 @@ begin
       { against nil, a pointer or another such value: compared as it stands }
       if not (IntToTypeKind(ASTTk[right]) in [tyPointer, tyRecord, tyUnknown]) then left := ProcValueCalled(left);
       if not (IntToTypeKind(ASTTk[left]) in [tyPointer, tyRecord, tyUnknown]) then right := ProcValueCalled(right);
+    end;
+    { `a == b != c` over objects: the run time asks their methods. The arms
+      below answer for the first pair alone, and leave }
+    if PyExprMode and (CurTok.Kind in [tkEq, tkNeq, tkLt, tkLe, tkGt, tkGe]) and PyCmpAtRunTime(left, right) then
+    begin
+      left := PyForceVariant(left);
+      right := PyForceVariant(right);
     end;
     { a fresh object compared is released: see PyBindOwnedOperandInline }
     if PyExprMode and NilPyUserCode then
@@ -13951,6 +13967,11 @@ begin
       op := CurTok.Kind; Next;
       PyParseCmpRight;
       chRight := CurASTNode;
+      if PyCmpAtRunTime(chMid, chRight) then
+      begin
+        chMid := PyForceVariant(chMid);
+        chRight := PyForceVariant(chRight);
+      end;
       chCmp := AllocNode(AN_BINOP);
       ASTIVal[chCmp] := Ord(op);
       ASTLeft[chCmp] := chMid;

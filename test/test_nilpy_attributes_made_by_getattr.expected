@@ -1,0 +1,24 @@
+u:au:a2 1 u u
+w True 2
+T
+1 2
+2 2
+AE no big here
+AE no big here
+AE no count here
+False True True 5 2 T 7
+11 12 s:bs:b2 False [1] [1] ['cache', 'conn', 'count', 'url']
+conn True Conn
+temp True str
+big False NoneType
+True False -
+4 [4] Z W
+3 4
+1
+Z
+a True 0; big False 5; none False 5; zz False 5; AE 'Later' object has no attribute 'big'
+False
+a True 0; big True 0; none True None; zz False 5; 0
+True
+False 5
+False 5

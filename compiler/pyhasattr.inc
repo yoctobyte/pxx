@@ -11,6 +11,9 @@
   do not ask pay nothing.
   decide-nilpy-hasattr-per-instance-semantics
 
+  A program that reads an object as a dict itself, by vars() or __dict__, asks
+  for every name it stores, as does `hasattr(o, name)`.
+
   `del o.n` clears the flag and drops the value. Of a name that is deleted
   somewhere every read is checked, not only those in a try.
 
@@ -20,7 +23,9 @@
   with a computed name keeps the mark at run time (PyDeclaredAttrSet), as
   pylib does for __dict__. In a program with a __setattr__ or __getattr__ only
   the names that every store spells `self.n`, in classes that have nothing to do
-  with those. }
+  with a __setattr__. Of a class with a __getattr__ every such name is marked and
+  its reads are checked: without the mark the method makes the value,
+  `if name == "db": self.db = connect(); return self.db`. }
 
 const
   PYHA_FLAG = '_pxx_has_';
@@ -131,6 +136,28 @@ begin
   Result := True;
 end;
 
+{ Token i starts `hasattr(x, n` or `getattr(x, n`, the name computed }
+function PyHaAskAny(i: Integer): Boolean;
+var k, d: Integer;
+begin
+  Result := False;
+  if not PyNcIs(i, 'getattr') and not PyNcIs(i, 'hasattr') then Exit;
+  if (Tokens[i + 1].Kind <> tkLParen) or (Tokens[i - 1].Kind in [tkDot, tkFunction]) then Exit;
+  d := 0;
+  k := i + 2;
+  while (d >= 0) and not (Tokens[k].Kind in [tkNewline, tkEOF]) do
+  begin
+    if (d = 0) and (Tokens[k].Kind = tkComma) then
+    begin
+      Result := Tokens[k + 1].Kind <> tkString;
+      Exit;
+    end;
+    if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+    else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d);
+    Inc(k);
+  end;
+end;
+
 { The token of the bracket that closes the one open at i }
 function PyHaClose(i: Integer): Integer;
 var br: Integer;
@@ -153,6 +180,13 @@ begin
   Result := -1;
   depth := 0;
   d := 0;
+  k := j;
+  while (k > PyOwnLo[c]) and not (Tokens[k - 1].Kind in [tkNewline, tkIndent, tkDedent, tkEOF]) do Dec(k);
+  if (k < j) and (Tokens[k].Kind = tkFunction) then
+  begin
+    Result := k;                         { `def f(self): self.n = 0` }
+    Exit;
+  end;
   for k := j downto PyOwnLo[c] do
     if Tokens[k].Kind = tkDedent then Inc(d)
     else if Tokens[k].Kind = tkIndent then
@@ -177,11 +211,23 @@ begin
       if (Result < 0) or (PyOwnLo[c] > PyOwnLo[Result]) then Result := c;
 end;
 
+{ Is the token at j on the line of its suite's header, `if x: del o.n`? The
+  statements put beside it stay on that line; the lexer ends a line at `;`. }
+function PyHaInline(j: Integer): Boolean;
+var k: Integer;
+begin
+  k := j;
+  while (k > 0) and not (Tokens[k - 1].Kind in [tkNewline, tkIndent, tkDedent, tkEOF]) do Dec(k);
+  Result := (k < j) and ((Tokens[k].Kind in [tkIf, tkElse, tkWhile, tkFor, tkTry, tkExcept, tkFinally, tkFunction, tkClass]) or
+            PyNcIs(k, 'if') or PyNcIs(k, 'elif') or PyNcIs(k, 'while') or PyNcIs(k, 'for') or PyNcIs(k, 'try') or
+            PyNcIs(k, 'except') or PyNcIs(k, 'finally') or PyNcIs(k, 'with') or PyNcIs(k, 'async'));
+end;
+
 { Is the receiver of the attribute at j the first parameter of the method
   around it? Then c is the class, and always says that the store stands
   directly in the body of __init__. }
 function PyHaIsSelf(j: Integer; out c: Integer; out always: Boolean): Boolean;
-var d, depth: Integer;
+var d, depth, k: Integer;
 begin
   Result := False;
   always := False;
@@ -191,6 +237,19 @@ begin
   if (d < 0) or (Tokens[d + 2].Kind <> tkLParen) or (Tokens[d + 3].Kind <> tkIdent) then Exit;
   Result := PyOwnSame(d + 3, j - 2);
   always := Result and (depth = 0) and PyNcIs(d + 1, '__init__');
+  { `if x: self.n = 0` }
+  if always and PyHaInline(j) then
+  begin
+    while not (Tokens[j - 1].Kind in [tkNewline, tkIndent, tkDedent, tkEOF]) do Dec(j);
+    always := j = d;
+  end;
+  { `if x: return` in front of it }
+  k := d;
+  while always and (k < j) do
+  begin
+    if Tokens[k].Kind = tkExit then always := False;
+    Inc(k);
+  end;
 end;
 
 { Do c or its bases always set the name at k? }
@@ -255,18 +314,6 @@ begin
   while (Result > 0) and
         not (Tokens[Result - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon, tkEOF]) do
     Dec(Result);
-end;
-
-{ Is the token at j on the line of its suite's header, `if x: del o.n`? The
-  statements put beside it stay on that line; the lexer ends a line at `;`. }
-function PyHaInline(j: Integer): Boolean;
-var k: Integer;
-begin
-  k := j;
-  while (k > 0) and not (Tokens[k - 1].Kind in [tkNewline, tkIndent, tkDedent, tkEOF]) do Dec(k);
-  Result := (k < j) and ((Tokens[k].Kind in [tkIf, tkElse, tkWhile, tkFor, tkTry, tkExcept, tkFinally, tkFunction, tkClass]) or
-            PyNcIs(k, 'if') or PyNcIs(k, 'elif') or PyNcIs(k, 'while') or PyNcIs(k, 'for') or PyNcIs(k, 'try') or
-            PyNcIs(k, 'except') or PyNcIs(k, 'finally') or PyNcIs(k, 'with') or PyNcIs(k, 'async'));
 end;
 
 { Can a check of the read at j stand in front of its statement, which starts at
@@ -361,7 +408,10 @@ var
   hooks: array of Integer;              { the classes with a __getattr__ and such: tokens, then classes; -1 any }
   nHooks: Integer;
   asDict: Boolean;                      { some object is read as a dict: __dict__, vars() }
-  dels: array of Boolean;               { names[] is deleted somewhere }
+  ownDict: Boolean;                     { ...outside the library }
+  dels: array of Boolean;               { names[] is deleted somewhere, or lazy }
+  lazy: array of Boolean;               { a __getattr__ may make it }
+  hookGet: array of Boolean;            { hooks[] is a `def __getattr__` }
   nNames, nReads, i, j, k, q, e, idx, lo, hi, at, mainEnd, c, first, last: Integer;
   recv, nm: AnsiString; isGet, always: Boolean; b, v: TPyTokBuf;
 
@@ -388,7 +438,10 @@ var
   function Apart(k: Integer): Boolean;
   var x, i, lo, hi, c, h: Integer; always: Boolean;
   begin
-    Result := False;
+    { a __getattr__ is not in the way of a mark }
+    Result := True;
+    for h := 0 to nHooks - 1 do Result := Result and hookGet[h];
+    if Result then Exit;
     x := 0;
     while PyPyRangeAt(x, lo, hi) do
     begin
@@ -399,7 +452,8 @@ var
           if not PyAttrStoredAt(i) and not (PyHaDel(PyHaStart(i), h) and (h = i)) then Continue;
           if not PyHaIsSelf(i, c, always) then Exit;
           for h := 0 to nHooks - 1 do
-            if (hooks[h] = -1) or (hooks[h] = c) or PyOwnIsBelow(c, hooks[h], 0) or
+            if hookGet[h] then
+            else if (hooks[h] = -1) or (hooks[h] = c) or PyOwnIsBelow(c, hooks[h], 0) or
                PyOwnIsBelow(hooks[h], c, 0) then Exit;
         end;
       Inc(x);
@@ -421,6 +475,14 @@ var
     Result := False;
     for q := 0 to nNames - 1 do
       if PyOwnSame(names[q], k) then begin Result := dels[q]; Exit; end;
+  end;
+
+  function IsLazy(k: Integer): Boolean;
+  var q: Integer;
+  begin
+    Result := False;
+    for q := 0 to nNames - 1 do
+      if PyOwnSame(names[q], k) then begin Result := lazy[q]; Exit; end;
   end;
 
   { `hasattr(f(x), "n")`: the receiver is to be evaluated once, so pylib looks }
@@ -491,10 +553,33 @@ var
     begin
       SetLength(names, nNames * 2 + 16);
       SetLength(dels, nNames * 2 + 16);
+      SetLength(lazy, nNames * 2 + 16);
     end;
     names[nNames] := s;
     dels[nNames] := deleted;
+    lazy[nNames] := False;
     Inc(nNames);
+  end;
+
+  { the store at j: does a __getattr__ of its class, or of one below, answer
+    where it has not happened? }
+  procedure AskLazy(j: Integer);
+  var c, h, q: Integer; always: Boolean;
+  begin
+    if not PyHaIsSelf(j, c, always) or always then Exit;
+    for h := 0 to nHooks - 1 do
+      if hookGet[h] and (hooks[h] >= 0) then
+        if (hooks[h] = c) or PyOwnIsBelow(c, hooks[h], 0) or PyOwnIsBelow(hooks[h], c, 0) then
+        begin
+          Ask(j, False);
+          for q := 0 to nNames - 1 do
+            if PyOwnSame(names[q], j) then
+            begin
+              dels[q] := True;
+              lazy[q] := True;
+            end;
+          Exit;
+        end;
   end;
 
   { the reads `o.n` in the try suite at t }
@@ -541,12 +626,36 @@ var
     else ask := '", getattr(' + recv + ', "' + PYHA_FLAG + PyLexTokText(j) + '", True)';
     ask := '(' + recv + ', "' + PyLexTokText(j) + ask;
     k := PyHaStart(j);
-    if PyHaPlain(k, j) then PyHaEdit(k, 1, 'pyattr_check' + ask + ')', 0, -1)
+    if IsLazy(j) then
+    begin
+      PyHaEdit(q, 6, 'pyattr_lazy(' + recv + ', "' + PyLexTokText(j) + '", x)', 0, -1);
+      PyHaEdit(j + 1, 3, '(x)', 0, -1);
+    end
+    else if PyHaPlain(k, j) then PyHaEdit(k, 1, 'pyattr_check' + ask + ')', 0, -1)
     else
     begin
       PyHaEdit(q, 6, 'pyattr_checked' + ask + ', x)', 0, -1);
       PyHaEdit(j + 1, 3, '(x)', 0, -1);
     end;
+  end;
+
+  { `o.n += v` at i reads it first }
+  procedure CheckAug(i: Integer);
+  var recv, nm: AnsiString; q: Integer;
+  begin
+    if not (Tokens[i + 1].Kind in [tkPlusEq, tkMinusEq, tkStarEq, tkSlashEq, tkModEq, tkTrueDivEq, tkAmpEq,
+                                   tkPipeEq, tkXorEq, tkShlEq, tkShrEq, tkAtEq, tkPowEq]) then Exit;
+    recv := PyHaRecv(i);
+    if recv = '' then Exit;
+    q := i - 2;
+    while Tokens[q - 1].Kind = tkDot do q := q - 2;
+    if PyHaImported(q) or (PyOwnClassAt(q, PyOwnModOf(q)) >= 0) then Exit;
+    nm := PyLexTokText(i);
+    if IsLazy(i) then
+      PyHaEdit(q, 1, recv + '.' + nm + ' = pyattr_lazy(' + recv + ', "' + nm + '", ' + recv + '.' + nm + '); ' +
+               recv + '.' + PYHA_FLAG + nm + ' = True', 0, -1)
+    else
+      PyHaEdit(q, 1, 'pyattr_check(' + recv + ', "' + nm + '", pyhas_flag(' + recv + ', "' + PYHA_FLAG + nm + '"))', 0, -1);
   end;
 
 begin
@@ -557,6 +666,7 @@ begin
   nReads := 0;
   nHooks := 0;
   asDict := False;
+  ownDict := False;
   PyHaN := 0;
   { does anything ask? }
   idx := 0;
@@ -567,21 +677,46 @@ begin
       if (Tokens[i].Kind = tkIdent) and (Tokens[i].SLen = 7) then
       begin
         if PyHaAsk(i, at, recv, isGet) then Inc(q)
+        else if not ownDict then
+        begin
+          if PyHaAskAny(i) and (Pos('/mimic_', PasSrcOfTok(i)) = 0) then
+          begin
+            ownDict := True;
+            Inc(q);
+          end;
+        end;
       end
       else if PyNcIs(i, '__setattr__') or PyNcIs(i, '__getattr__') then
       begin
         SetLength(hooks, nHooks + 1);
+        SetLength(hookGet, nHooks + 1);
+        hookGet[nHooks] := False;
         hooks[nHooks] := i;
+        if (Tokens[i - 1].Kind = tkFunction) and PyNcIs(i, '__getattr__') then
+        begin
+          hookGet[nHooks] := True;
+          Inc(q);
+        end;
         Inc(nHooks);
       end
       else if PyNcIs(i, 'parse_args') or PyNcIs(i, 'parse_known_args') or PyNcIs(i, 'Namespace') then
       begin
         { an object of argparse has hooks, and is of no class here }
         SetLength(hooks, nHooks + 1);
+        SetLength(hookGet, nHooks + 1);
+        hookGet[nHooks] := False;
         hooks[nHooks] := -2;
         Inc(nHooks);
       end
-      else if PyNcIs(i, '__dict__') or (PyNcIs(i, 'vars') and (Tokens[i + 1].Kind = tkLParen)) then asDict := True
+      else if PyNcIs(i, '__dict__') or (PyNcIs(i, 'vars') and (Tokens[i + 1].Kind = tkLParen)) then
+      begin
+        asDict := True;
+        if not ownDict and (Pos('/mimic_', PasSrcOfTok(i)) = 0) then
+        begin
+          ownDict := True;
+          Inc(q);
+        end;
+      end
       else if PyHaDel(i, at) or
               ((PyNcIs(i, 'try') or (Tokens[i].Kind = tkTry)) and (Tokens[i + 1].Kind = tkColon)) then Inc(q);
     Inc(idx);
@@ -613,6 +748,14 @@ begin
     Inc(idx);
   end;
   for i := 0 to nReads - 1 do Ask(reads[i], False);
+  if nHooks > 0 then
+    for i := 0 to PyAttrStoreCount - 1 do AskLazy(PyAttrStoreTok[i]);
+  if ownDict then
+    for i := 0 to PyAttrStoreCount - 1 do
+    begin
+      j := PyAttrStoreTok[i];
+      if (StoreOf(j) = j) and (Pos('/mimic_', PasSrcOfTok(j)) = 0) then Ask(j, False);
+    end;
   if nNames = 0 then Exit;
   if PyAttrStoreSetattr then
   begin
@@ -629,6 +772,7 @@ begin
                 begin
                   names[q] := names[nNames - 1];
                   dels[q] := dels[nNames - 1];
+                  lazy[q] := lazy[nNames - 1];
                   Dec(nNames);
                 end;
       Inc(idx);
@@ -653,7 +797,8 @@ begin
         end;
       end
       else if (Tokens[i].Kind = tkIdent) and (Tokens[i - 1].Kind = tkDot) then
-        if Deleted(i) and not PyAttrStoredAt(i) then
+        if Deleted(i) and PyAttrStoredAt(i) then CheckAug(i)
+        else if Deleted(i) then
         begin
           q := i;
           while Tokens[q - 1].Kind = tkDot do q := q - 2;
@@ -672,6 +817,11 @@ begin
           if nHooks > 0 then nm := 'pyhas_flag(' + recv + ', "' + PYHA_FLAG + GetTokenStr(at) + '")'
           else nm := 'getattr(' + recv + ', "' + PYHA_FLAG + GetTokenStr(at) + '", True)';
           e := PyHaClose(i + 2);
+          if IsLazy(at) then
+          begin
+            if isGet then PyNcSetName(i, 'pyget_lazy') else PyNcSetName(i, 'pyhas_lazy');
+            Continue;
+          end;
           PyHaEdit(i, 2, '(x)', 0, -1);
           if isGet then PyHaEdit(e + 1, 3, '(x if ' + nm + ' else (__v__))', at + 2, e - 1)
           else PyHaEdit(e + 1, 3, '(x and ' + nm + ')', 0, -1);
@@ -735,6 +885,13 @@ begin
         for q := PyHaCopyLo[i] to PyHaCopyHi[i] do PyTbTok(v, Tokens[q])
       else PyTbTok(v, b.T[j]);
     PyTbInsert(PyHaAt[i], v);
+  end;
+  { a read whose name is known at run time only looks for the mark as well }
+  if isNilPy then
+  begin
+    at := PySubImportSpot(0);
+    PyLexSnippet('pyattr_marks()' + #10, Tokens[at].Line, b);
+    PySubInsertTop(at, 0, b);
   end;
   Inc(MainProgramTokCount, PyLexedRangeEnd(0) - mainEnd);
   if PxxDbgEnabled('n.hasattr') then

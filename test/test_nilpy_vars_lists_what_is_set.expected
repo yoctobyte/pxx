@@ -1,0 +1,12 @@
+{'a': 1}
+{'a': 1, 'new': 1, 'loop': 0}
+[('a', 1), ('big', 2), ('loop', 0), ('more', [2]), ('new', 2)]
+['a', 'big', 'later', 'loop', 'more', 'new']
+{'a': 1, 'early': 2}
+{'a': 1}
+['a', 'b', 'c', 'loop', 'new']
+['a', 'b', 'c', 'extra', 'loop', 'n', 'new']
+['a', 'b', 'big', 'c', 'extra', 'later', 'loop', 'more', 'n', 'new'] True False 1
+a=1 | a=1
+{} zzzz
+{'zz': 1} 1

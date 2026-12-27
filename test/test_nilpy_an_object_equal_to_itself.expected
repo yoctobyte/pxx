@@ -1,0 +1,10 @@
+eq
+eq
+eq
+eq
+eq
+eq
+(False, True) (True, True) (True, False) (False, True) (False, True)
+eq
+False True True True 0 True False
+(False, True) True

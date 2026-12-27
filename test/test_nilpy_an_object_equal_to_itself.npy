@@ -1,0 +1,10 @@
+class V:
+    def __eq__(self, o): print("eq"); return False
+class N:
+    def __ne__(self, o): return True
+class P: pass
+def f(a, b): return a == b, a != b
+v = V(); n = N(); p = P()
+print(f(v, v), f(n, n), f(p, p), f(p, v), f(v, p))
+print(v == v, n != n, [v] == [v], v in [v], [v].index(v), {1: v} == {1: v}, (v,) != (v,))
+x = float("nan"); print(f(x, x), [x] == [x])

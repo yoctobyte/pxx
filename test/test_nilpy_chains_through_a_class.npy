@@ -1,0 +1,30 @@
+class V:
+    def __init__(self, n): self.n = n
+    def _v(self, o): return o.n if isinstance(o, V) else o
+    def __eq__(self, o): print("eq", self.n, self._v(o)); return self.n == self._v(o)
+    def __lt__(self, o): print("lt", self.n, self._v(o)); return self.n < self._v(o)
+    def __le__(self, o): return self.n <= self._v(o)
+    def __gt__(self, o): return self.n > self._v(o)
+    def __ge__(self, o): return self.n >= self._v(o)
+    def __contains__(self, o): return o == 1
+    def me(self, x, y):
+        a = (self == x != y)
+        b = self < x < y
+        c = 1 < self < 9
+        return a, b, c, self <= x <= y, (self == x) != y
+def mk(n): print("mk", n); return V(n)
+a = V(1); b = V(2); c = V(3)
+print(a < b < c, a == 1 != 2, a == b != c, 1 <= a <= 1, 0 < a < b)
+print(a.me(b, c), a.me(1, 2))
+print(mk(1) < mk(2) < mk(3))
+print(mk(3) < mk(2) < mk(1))
+print(a == b == c, a == a == a, a != b != c, 1 in a == True, a is a == 1)
+if a < b < 5 and not a == b == 3: print("ok")
+def f(p, q, r): return p < q < r, p == q == r, p == q != r
+print(f(a, b, c), f(1, a, 2), f(a, 1, 2))
+print([x for x in (a, b) if a <= x < c][0].n)
+class W:
+    def __eq__(self, o): return [1]
+    def __lt__(self, o): return ""
+w = W()
+print(w == 1 == [1], w == 1 < 2, (w == 1 != 3))

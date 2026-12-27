@@ -1,0 +1,29 @@
+class A:
+    def __init__(self, k=False):
+        self.a = 1
+        if k: self.early = 2
+    def go(self, x):
+        self.new = x
+        if x > 1: self.big = x; self.more = [x]
+        for self.loop in range(1): pass
+    def sa(self, v): setattr(self, "later", v)
+class B(A):
+    n: int
+    def go(self, x): self.b, self.c = x, x; super().go(x)
+class S:
+    __slots__ = ("p", "q")
+    def __init__(self): self.p = 1
+o = A(); print(vars(o)); o.go(1); print(vars(o)); o.go(2); print(sorted(vars(o).items())); o.sa(None); print(sorted(o.__dict__))
+print(vars(A(True)))
+b = B(); print(b.__dict__); b.go(1); print(sorted(vars(b)))
+b.extra = 5; b.n = 3; print(sorted(vars(b)))
+for k, v in list(vars(b).items()): setattr(o, k, v)
+print(sorted(vars(o)), "new" in vars(o), "nope" in o.__dict__, len(vars(B())))
+def show(x): return ", ".join(f"{k}={v!r}" for k, v in x.__dict__.items())
+print(show(A()), "|", show(B()))
+class C:
+    def __getattr__(self, n):
+        if n.startswith("_"): raise AttributeError(n)
+        return n * 2
+    def set(self): self.zz = 1
+c = C(); print(vars(c), c.zz); c.set(); print(vars(c), c.zz)

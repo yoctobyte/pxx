@@ -4013,6 +4013,10 @@ function pyget_try(const v: Variant; const name: AnsiString; const d: Variant): 
 function pysuper_missing(const name: AnsiString): Variant;   { super().name() over object }
 function pyhas_marked(const v: Variant; const name: AnsiString): Boolean;   { hasattr(v, name) of a name pyhasattr.inc marks }
 function pyget_marked(const v: Variant; const name: AnsiString; const d: Variant): Variant;
+function pyattr_lazy(const o: Variant; const name: AnsiString; const v: Variant): Variant;   { the read v of o.name, which a __getattr__ may have to make }
+procedure pyattr_marks;             { the program has such marks }
+function pyhas_lazy(const v: Variant; const name: AnsiString): Boolean;
+function pyget_lazy(const v: Variant; const name: AnsiString; const d: Variant): Variant;
 function pyhas_flag(const v: Variant; const name: AnsiString): Boolean;   { the mark pyhasattr.inc keeps; True without one, and no __getattr__ is asked }
 function pyhas_all(const v: Variant; const names: AnsiString): Boolean;   { isinstance(v, P) of a protocol: names, a space behind each }
 function pydynattr_has_v(const v: Variant; const name: AnsiString): Boolean;
@@ -8861,6 +8865,13 @@ begin
   if fi <> nil then PyStoreByKind(Pointer(NativeInt(obj) + NativeInt(fi^.Offset)), fi^.TypeKind, True);
 end;
 
+var PyAttrMarks: Boolean = False;
+
+procedure pyattr_marks;
+begin
+  PyAttrMarks := True;
+end;
+
 function PyDeclaredAttrGet(obj: Pointer; const name: AnsiString;
                            var found: Boolean): Variant;
 { A field DECLARED by the class, read out of the instance through its RTTI and
@@ -8907,6 +8918,13 @@ begin
   a := Pointer(NativeInt(obj) + NativeInt(fi^.Offset));
   k := fi^.TypeKind;
   Result := PyBoxByKind(a, k, found);
+  { a field no store has reached yet holds zero; the mark tells }
+  if PyAttrMarks and found and (PPyVarRec(@Result)^.Payload = 0) and (Copy(name, 1, 5) <> '_pxx_') then
+  begin
+    fi := PyFindFieldCI(cls, '_pxx_has_' + name);
+    if fi <> nil then
+      if PByte(NativeInt(obj) + NativeInt(fi^.Offset))^ = 0 then found := False;
+  end;
 end;
 
 var
@@ -10519,6 +10537,49 @@ function pyget_marked(const v: Variant; const name: AnsiString; const d: Variant
 begin
   if pyhas_marked(v, name) then Result := pydynattr_get_v(v, name)
   else Result := d;
+end;
+
+function pyattr_lazy(const o: Variant; const name: AnsiString; const v: Variant): Variant;
+begin
+  if pyvartag(o) = 7 then
+    if not pyhas_flag(o, '_pxx_has_' + name) then
+    begin
+      if not PyUserObjGetattr(TObject(pyvarobj(o)), name, Result) then
+        raise AttributeError.Create('''' + PyObjTypeName(pyvarobj(o)) + ''' object has no attribute ''' + name + '''');
+      Exit;
+    end;
+  Result := v;
+end;
+
+function pyget_lazy(const v: Variant; const name: AnsiString; const d: Variant): Variant;
+begin
+  if (pyvartag(v) <> 7) or pyhas_flag(v, '_pxx_has_' + name) then
+  begin
+    if pydynattr_has_any_v(v, name) then Result := pydynattr_get_v(v, name)
+    else Result := d;
+    Exit;
+  end;
+  try
+    if not PyUserObjGetattrTry(TObject(pyvarobj(v)), name, Result) then Result := d;
+  except
+    on E: AttributeError do Result := d;
+  end;
+end;
+
+function pyhas_lazy(const v: Variant; const name: AnsiString): Boolean;
+var r: Variant;
+begin
+  if (pyvartag(v) <> 7) or pyhas_flag(v, '_pxx_has_' + name) then
+  begin
+    Result := pydynattr_has_any_v(v, name);
+    Exit;
+  end;
+  Result := False;
+  try
+    Result := PyUserObjGetattrTry(TObject(pyvarobj(v)), name, r);
+  except
+    on E: AttributeError do Result := False;
+  end;
 end;
 
 function pyhas_all(const v: Variant; const names: AnsiString): Boolean;
@@ -14120,7 +14181,7 @@ begin
 end;
 
 function pyvar_eqv(a, b: Pointer; neq: Int64): Int64;
-var eq: Boolean;
+var eq: Boolean; o: TObject;
 begin
   { A CALLABLE pair is ours too. Declining it left the compiler's own bitwise
     variant compare to decide, which reads a pair-block ADDRESS against a code
@@ -14134,7 +14195,13 @@ begin
     Result := 0;                      { not ours — the caller's own compare stands }
     Exit;
   end;
-  eq := PyVarEq(PPyVarRec(a), PPyVarRec(b));
+  { one object on both sides: in a list or a dict that is enough, here its
+    __eq__ is asked all the same }
+  o := nil;
+  if (PPyVarRec(a)^.VType = 7) and (PPyVarRec(b)^.VType = 7) and (PPyVarRec(a)^.Payload = PPyVarRec(b)^.Payload) then
+    o := PyVarUserObj(PPyVarRec(a));
+  if (o = nil) or not PyUserObjEq(o, o, PVariant(b)^, eq) then
+    eq := PyVarEq(PPyVarRec(a), PPyVarRec(b));
   if neq <> 0 then eq := not eq;
   if eq then Result := 2 else Result := 1;
 end;

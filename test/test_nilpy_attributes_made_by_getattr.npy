@@ -1,0 +1,66 @@
+class Conn:
+    def __init__(self, n): self.n = n
+    def ex(self, q): return f"{self.n}:{q}"
+class Lazy:
+    made = 0
+    def __init__(self, url): self.url = url
+    def __getattr__(self, name):
+        if name == "conn":
+            Lazy.made += 1
+            self.conn = Conn(self.url)
+            return self.conn
+        if name == "temp": return "T"
+        raise AttributeError(f"no {name} here")
+    def go(self, q): return self.conn.ex(q) + self.conn.ex(q + "2")
+    def set(self, v):
+        self.temp = v
+        if v > 1: self.big = v
+    def total(self):
+        self.count += 1
+        return self.count
+class Sub(Lazy):
+    def __init__(self, url):
+        super().__init__(url)
+        self.count = 10
+    def use(self): self.cache = [1]; return self.cache
+def show(x): return x.conn.n
+l = Lazy("u")
+print(l.go("a"), Lazy.made, l.conn.n, show(l))
+m = Lazy("w"); print(show(m), m.conn is m.conn, Lazy.made)
+print(m.temp); m.set(1); print(m.temp, m.temp + 1); m.set(2); print(m.temp, m.big)
+try: print(l.big)
+except AttributeError as e: print("AE", e)
+try: l.big += 1
+except AttributeError as e: print("AE", e)
+try: l.total()
+except AttributeError as e: print("AE", e)
+print(hasattr(l, "big"), hasattr(m, "big"), hasattr(l, "temp"), getattr(l, "big", 5), getattr(m, "big", 5), getattr(l, "temp", 6), getattr(l, "nope", 7))
+s = Sub("s"); print(s.total(), s.total(), s.go("b"), hasattr(s, "cache"), s.use(), s.cache, sorted(vars(s)))
+for n in ("conn", "temp", "big"):
+    print(n, hasattr(Lazy("q"), n), getattr(Lazy("q"), n, None).__class__.__name__)
+class Mod:
+    def __init__(self, early=False):
+        self.a = 1
+        if early: return
+        self.b = 2
+print(hasattr(Mod(), "b"), hasattr(Mod(True), "b"), getattr(Mod(True), "b", "-"))
+class One:
+    def __init__(self, k): self.x = k; self.y = [k]
+    def more(self): self.z = 3
+    def __getattr__(self, n): return n.upper()
+o = One(4); print(o.x, o.y, o.z, o.w); o.more(); print(o.z, o.x); o.w = 1; print(o.w)
+del o.z; print(o.z)
+class Later:
+    def __init__(self): self.a = 0
+    def go(self): self.big = 0; self.none = None
+p = Later()
+for t in range(2):
+    for n in ("a", "big", "none", "zz"): print(n, hasattr(p, n), getattr(p, n, 5), end="; ")
+    try: print(getattr(p, "b" + "ig"))
+    except AttributeError as e: print("AE", e)
+    print(hasattr(p, "big"))
+    p.go()
+class A:
+    def go(self): self.big = 1
+o = A()
+for n in ("big", "zz"): print(hasattr(o, n), getattr(o, n, 5))

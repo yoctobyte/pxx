@@ -4620,7 +4620,9 @@ begin
   else if op = tkShl then dn := '__lshift__'
   else dn := '__rshift__';
   PyNotImplOperands(dn, '__r' + Copy(dn, 3, Length(dn)), left, right);
-  if PyBinAtRunTime(dn, left, right) then
+  { a float has none of these: `3.5 & n` computed on it as a float }
+  if PyBinAtRunTime(dn, left, right) or
+     (IntToTypeKind(ASTTk[left]) in [tySingle, tyDouble]) or (IntToTypeKind(ASTTk[right]) in [tySingle, tyDouble]) then
   begin
     left := PyForceVariant(left);
     right := PyForceVariant(right);
