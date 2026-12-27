@@ -613,6 +613,30 @@ begin
   end;
 end;
 
+{ The attribute NAME w (or __w__), not w inside an identifier: `_` is a
+  word character here. Linux's guard(preempt) is
+  cleanup(class_preempt_destructor), and CAttrHasWord read "destructor" in
+  it: mm/slub.o got a .fini_array calling __kmalloc_node_noprof. }
+function CAttrHasName(const s, w: AnsiString): Boolean;
+var i, j, k: Integer; u: AnsiString;
+begin
+  Result := False;
+  for k := 0 to 1 do
+  begin
+    if k = 0 then u := w else u := '__' + w + '__';
+    i := 1;
+    while i + Length(u) - 1 <= Length(s) do
+    begin
+      j := 0;
+      while (j < Length(u)) and (s[i + j] = u[j + 1]) do Inc(j);
+      if (j = Length(u)) and ((i = 1) or not (s[i-1] in ['a'..'z','0'..'9','_'])) and
+         ((i + j > Length(s)) or not (s[i + j] in ['a'..'z','0'..'9','_'])) then
+      begin Result := True; Exit; end;
+      Inc(i);
+    end;
+  end;
+end;
+
 { regparm(N) in an attribute's text: N, 0..3 (0 if unreadable) }
 function CAttrRegparmOf(const s: AnsiString): Integer;
 var i, j: Integer;
@@ -993,8 +1017,8 @@ begin
             CAttrConv386 := CAttrConv386 or 8 or CAttrRegparmOf(attrText);
           if CAttrHasWord(attrText, 'cdecl') then CAttrConv386 := CAttrConv386 or 16;
           if CAttrHasWord(attrText, 'stdcall') then CAttrConv386 := CAttrConv386 or 32;
-          if CAttrHasWord(attrText, 'constructor') then CAttrCtor := CAttrCtor or 1;
-          if CAttrHasWord(attrText, 'destructor') then CAttrCtor := CAttrCtor or 2;
+          if CAttrHasName(attrText, 'constructor') then CAttrCtor := CAttrCtor or 1;
+          if CAttrHasName(attrText, 'destructor') then CAttrCtor := CAttrCtor or 2;
           { the name from the original text, as cleanup's: attrText is
             lowercased, and systemd's SYSTEMD_BUS_ERROR_MAP became a section
             __start_SYSTEMD_BUS_ERROR_MAP could not find }

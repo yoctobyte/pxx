@@ -21838,6 +21838,9 @@ test-core: $(COMPILER)
 	@./$(COMPILER) --target=i386 --emit-obj test/c_object_extern_variable_i386_and_large.c $(TESTTMP)/c_oevi.o > /dev/null && \
 	  ./$(COMPILER) -mcmodel=large --emit-obj test/c_object_extern_variable_i386_and_large.c $(TESTTMP)/c_oevl.o > /dev/null && \
 	  tools/expect_same.sh c_object_extern_variable_i386_and_large "$$(readelf -rW $(TESTTMP)/c_oevi.o | grep -c ' x$$') $$(readelf -rW $(TESTTMP)/c_oevl.o | grep -c ' x + 0$$')" "1 1"
+	@./$(COMPILER) test/c_cleanup_named_destructor_is_not_a_destructor.c $(TESTTMP)/c_cndd > /dev/null && \
+	  ./$(COMPILER) --emit-obj -ffreestanding test/c_cleanup_named_destructor_is_not_a_destructor.c $(TESTTMP)/c_cndd.o > /dev/null && \
+	  tools/expect_same.sh c_cleanup_named_destructor_is_not_a_destructor "$$($(TESTTMP)/c_cndd) $$(readelf -rW $(TESTTMP)/c_cndd.o | sed -n "/rela.text.__pxx_fini_thunk'/,/^$$/p" | grep R_X86 | awk '{print $$5}' | tr '\n' ' ')" "alloc 7 body cleanup 1 at-exit bye "
 	@./$(COMPILER) test/c_asm_emms.c $(TESTTMP)/c_aemms > /dev/null && \
 	  tools/expect_same.sh c_asm_emms "$$($(TESTTMP)/c_aemms)" "42"
 	@./$(COMPILER) -O2 test/c_asm_immediate_specialised.c $(TESTTMP)/c_ais > /dev/null && \

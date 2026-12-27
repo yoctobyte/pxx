@@ -36386,7 +36386,7 @@ var tk: TTypeKind; nm, tagName: AnsiString;
     ftRi: Integer;
     tdCi, tdDi: Integer;   { a typedef of an array of function pointers: its dims }
     ftRetElemTk, ftRetElemRec, ftRetRec: Integer;   { the result's record shape, before the params' parses overwrite it }
-    tdFirstTok, ftNameTok, ftLParTok, ftRParTok: Integer;
+    tdFirstTok, ftNameTok, ftLParTok, ftRParTok, ftDepth: Integer;
     isEnumFn, tdEnumUnsigned, enumColon: Boolean;
     tdEnumTag: AnsiString; tdEnumTk: TTypeKind;   { C23 `typedef enum E : T` }
     k: Integer;
@@ -36700,6 +36700,22 @@ begin
           Inc(ftNParams);
         end;
         if CurTok.Kind = tkIdent then Next;   { optional parameter name }
+      end
+      else if CurTok.Kind = tkLParen then
+      begin
+        { a parenthesised parameter name, `size_t (size)` (Linux's
+          DECL_BUCKET_PARAMS): skipped whole. Stepping into it stopped the
+          list at its `)`, and CExpandFnTypedefDecl's copy of the
+          parameters (EXPORT_SYMBOL's `extern typeof(f) f;`) left a `(`
+          open: the next declaration's attribute scan ran on into later
+          functions and took a cleanup(class_preempt_destructor) for
+          __attribute__((destructor)) }
+        ftDepth := 0;
+        repeat
+          if CurTok.Kind = tkLParen then Inc(ftDepth)
+          else if CurTok.Kind = tkRParen then Dec(ftDepth);
+          Next;
+        until (ftDepth = 0) or (CurTok.Kind = tkEOF);
       end
       else
         Next;                          { `...` varargs marker }

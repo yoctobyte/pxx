@@ -8803,11 +8803,13 @@ begin
     each other ("unannotated intra-function call", no function symbol
     covers them). When nothing outside the head refers to it -- no
     relocation of another section names its symbol, no routine body lies
-    in it, no init/fini array -- it is .discard.pxx.head, allocated but
+    in it, no init/fini thunk either -- it is .discard.pxx.head, allocated but
     not code, which a kernel link discards. }
-  headDead := FunctionSections and (ObjCutCount > 1) and (not hasInitArr) and
-              (not hasFiniArr) and (InitThunkOff < 0) and (FiniThunkOff < 0) and
-              (ObjCutEnd(0) > 0);
+  { an init/fini thunk is usually a section of its own (mm/slub.o's
+    __pxx_fini_thunk); only one in the head keeps it }
+  headDead := FunctionSections and (ObjCutCount > 1) and (ObjCutEnd(0) > 0) and
+              ((InitThunkOff < 0) or (ObjCutOf(InitThunkOff) <> 0)) and
+              ((FiniThunkOff < 0) or (ObjCutOf(FiniThunkOff) <> 0));
   if headDead then
     for i := ObjCutRelN[0] to ObjRelCount - 1 do
       if ObjRelSym[i] = ObjCutSym[0] then headDead := False;
