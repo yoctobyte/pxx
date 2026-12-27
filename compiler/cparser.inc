@@ -1591,7 +1591,7 @@ end;
 function CAsmExprIsPure(node: Integer): Boolean; forward;
 
 function CMakeBinop(cTok, l, r: Integer): Integer;
-var node, ivalOp, bfPrec: Integer; bfSigned: Boolean; cv, cv2: Int64;
+var node, ivalOp, bfPrec: Integer; bfSigned, ivalOk: Boolean; cv, cv2, cvR: Int64;
 begin
   if cTok <> Ord(tkComma) then
   begin
@@ -1768,6 +1768,55 @@ begin
   ASTLeft[node] := l;
   ASTRight[node] := r;
   ASTTk[node] := CBinResultTk(cTok, l, r);
+  { Two integer literals are a literal, of the operator's type and wrapped
+    to its width: what gcc folds at every level, and what makes a test of
+    them a constant the `?:`, `!`, `&&`/`||` and __builtin_constant_p folds
+    can see. Linux's REQUIRED_MASK_BIT_SET(bit) is `((bit) >> 5 == 0 ?
+    0x0700a169U : ...) & (1U << ((bit) & 31))`, so static_cpu_has of a
+    required feature was a runtime test. Only 4- and 8-byte integer results,
+    only non-negative operands where signedness changes the answer (/, %,
+    >>, and any unsigned 8-byte one), only shift counts below the width,
+    never a division by zero. }
+  if CConstIntLit(l, cv) and CConstIntLit(r, cv2) then
+  begin
+    bfPrec := 0;
+    if TypeIsOrdinal(IntToTypeKind(ASTTk[node])) and not TypeIsFloat(IntToTypeKind(ASTTk[node])) and
+       (IntToTypeKind(ASTTk[node]) <> tyPointer) and (IntToTypeKind(ASTTk[node]) <> tyBoolean) and
+       (IntToTypeKind(ASTTk[node]) <> tyBool8) then
+      bfPrec := TypeSlotSize(IntToTypeKind(ASTTk[node]));
+    bfSigned := TypeSigned(IntToTypeKind(ASTTk[node]));
+    if ((bfPrec = 4) or (bfPrec = 8)) and
+       ((bfSigned or (bfPrec = 4)) or ((cv >= 0) and (cv2 >= 0))) then
+    begin
+      ivalOk := True;
+      if ivalOp = Ord(tkPlus) then cvR := cv + cv2
+      else if ivalOp = Ord(tkMinus) then cvR := cv - cv2
+      else if ivalOp = Ord(tkStar) then cvR := cv * cv2
+      else if (ivalOp = Ord(tkDiv)) and (cv2 > 0) and (cv >= 0) then cvR := cv div cv2
+      else if (ivalOp = Ord(tkMod)) and (cv2 > 0) and (cv >= 0) then cvR := cv mod cv2
+      else if (ivalOp = Ord(tkShl)) and (cv2 >= 0) and (cv2 < bfPrec * 8) then cvR := cv shl cv2
+      else if ((ivalOp = Ord(tkShr)) or (ivalOp = Ord(tkShrLogical))) and (cv >= 0) and
+              (cv2 >= 0) and (cv2 < bfPrec * 8) then cvR := cv shr cv2
+      else if ivalOp = Ord(tkAnd) then cvR := cv and cv2
+      else if ivalOp = Ord(tkOr) then cvR := cv or cv2
+      else if ivalOp = Ord(tkXor) then cvR := cv xor cv2
+      else ivalOk := False;
+      if ivalOk then
+      begin
+        if bfPrec = 4 then
+        begin
+          cvR := cvR and $FFFFFFFF;
+          if bfSigned and (cvR >= $80000000) then cvR := cvR - $100000000;
+        end;
+        bfPrec := ASTTk[node];
+        node := AllocNode(AN_INT_LIT);
+        ASTIVal[node] := cvR;
+        ASTTk[node] := bfPrec;
+        Result := node;
+        Exit;
+      end;
+    end;
+  end;
   { `x & 0` with x free of side effects is 0, of the operator's type. Linux
     configures a feature out by making its flag 0: `#define S_DAX 0`, so
     IS_DAX(inode) is `inode->i_flags & 0`, and fs/remap_range.c's
@@ -3616,6 +3665,7 @@ var chooseCond: Int64; chooseA, chooseB: Integer;
     vaN8, vaC0, vaC1, vaMask, vaTmp, vaSavedRec, vaSeq: Integer;
     vaA64Cnt, vaSzArg: Integer;
     fraSym, fraSym2, fraIdn, fraArg: Integer;   { __builtin_frame_address }
+    fraV: Int64;   { __builtin_constant_p: the literal its argument folded to }
     sAl: Integer;   { CExeAliasTarget's shadow check }
     vaRvBytes, vaRvAlign: Integer;  { RV32 variadic tail slot, per ABIRV32VaArgDesc }
     vaRvByVal: Boolean;
@@ -4460,10 +4510,22 @@ begin
           of the line, a hard error rather than a wrong value, which is the same
           trade 00ab464bf took. `__builtin_choose_expr' is absent for the same
           reason and anything nesting the two fails on the outer one first. }
+        { 1 now for an argument the parser already folded to an integer
+          literal, which is that residual's first half and as sound as 0: the
+          arm chosen is the constant one, and the argument IS a constant.
+          Linux needs it: cpu_has(c, bit) is `__builtin_constant_p(bit) &&
+          REQUIRED_MASK_BIT_SET(bit) ? 1 : test_cpu_cap(c, bit)`, and
+          static_cpu_has asks __builtin_constant_p of THAT; with 0 the
+          required-feature test is a runtime one, and
+          arch/x86/kernel/fpu/signal.c's `if (!static_cpu_has(X86_FEATURE_FPU))
+          fpregs_soft_get(...)` keeps a call to a function x86-64 does not
+          build (boot attempt 17). Anything else still answers 0. Off under
+          -OO, as CConstIntLit is. }
         if name = '__builtin_constant_p' then
         begin
           Result := AllocNode(AN_INT_LIT);
           ASTIVal[Result] := 0;
+          if (argHead >= 0) and CConstIntLit(ASTLeft[argHead], fraV) then ASTIVal[Result] := 1;
           ASTTk[Result] := Ord(tyInteger);
           Exit;
         end;
@@ -9825,6 +9887,7 @@ end;
 function ParseCExpr: Integer;
 var left, rhs, node, cTok, baseOp, thenE, elseE, pair: Integer;
     elvisSym, elvisAsn, elvisRd: Integer;
+    ternArm, ternLit: Integer; ternV: Int64;   { a constant condition picks its arm }
     elvisTk: TTypeKind;
 begin
   left := ParseCBinExpr(1);
@@ -9890,6 +9953,30 @@ begin
         ASTSOffset[node] := CNodePtrElemRec(thenE)
       else
         ASTSOffset[node] := CNodePtrElemRec(elseE);
+    end;
+    { A constant condition picks its arm, and the other is never evaluated
+      (6.5.15p4), so it goes, as gcc drops it at -O0. Linux's cpu_has(c, bit)
+      is `__builtin_constant_p(bit) && REQUIRED_MASK_BIT_SET(bit) ? 1 :
+      test_cpu_cap(c, bit)`, and static_cpu_has asks __builtin_constant_p of
+      THAT, so the fold is what makes !static_cpu_has(X86_FEATURE_FPU) a
+      constant false on x86-64: arch/x86/kernel/fpu/signal.c's call to
+      fpregs_soft_get, which is not built, sits under it. Only an ordinal
+      result: an arm already of the result's type, or an integer literal
+      given it. }
+    if CConstIntLit(ASTLeft[node], ternV) and TypeIsOrdinal(IntToTypeKind(ASTTk[node])) and
+       (IntToTypeKind(ASTTk[node]) <> tyPointer) then
+    begin
+      if ternV <> 0 then ternArm := ASTLeft[pair] else ternArm := ASTRight[pair];
+      if CConstIntLit(ternArm, ternV) then
+      begin
+        ternLit := AllocNode(AN_INT_LIT);
+        ASTIVal[ternLit] := ternV;
+        ASTTk[ternLit] := ASTTk[node];
+        node := ternLit;
+      end
+      else if (ternArm >= 0) and (ASTTk[ternArm] = ASTTk[node]) and
+              not CNodeDecaysToPointer(ternArm) then
+        node := ternArm;
     end;
     left := node;
   end;

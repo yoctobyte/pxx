@@ -1029,6 +1029,7 @@ AN_CLASS_CAST Left CurASTNode
 AN_CLASS_CAST Left GenMakeSelfIdent
 AN_CLASS_CAST Left node
 AN_CLASS_CAST Left unboxCall
+AN_COMMA Left ASTLeft[argNode]
 AN_COMMA Left ASTLeft[val]
 AN_COMMA Left CComplexValue(rec, seq, CFloatZero, -1)
 AN_COMMA Left CKeepDiscardedMemRead(Result)
