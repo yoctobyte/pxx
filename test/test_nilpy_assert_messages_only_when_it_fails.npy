@@ -1,0 +1,34 @@
+errs = []
+def boom(): print("evaluated"); return "m"
+assert not errs, errs[0]
+assert True, boom()
+assert 1, f"{errs[0]}"
+def f(x):
+    assert x is None, x.name
+    assert isinstance(errs, list), (x, boom())
+    return 1
+print(f(None))
+def t(g):
+    try: g()
+    except AssertionError as e: print(repr(e), e.args)
+def a1(): assert 0, ("msg", 1)
+def a2(): assert [], 5
+def a3():
+    x = 3
+    if x: assert x == 4, x
+def a4(): x = 1; assert x == 2, [x]; print("no")
+def a5(): assert None
+def a6(): assert 0, None
+def a7(): assert 0, ValueError("q")
+def a8(): assert 1 > 2, "s"
+for g in (a1, a2, a3, a4, a5, a6, a7, a8): t(g)
+class U:
+    def __setattr__(self, n, v): object.__setattr__(self, n, v * 2 if n == "dbl" else v)
+class W:
+    def __setattr__(self, n, v): super().__setattr__(n, v if n != "a" else (v, v))
+class X:
+    def __init__(self): object.__setattr__(self, "q", 1 if self else 2)
+    def __setattr__(self, n, v): object.__setattr__(self, n, v or "none")
+u = U(); u.dbl = 4; u.x = 1; print(u.dbl, u.x)
+w = W(); w.a = 1; w.b = 2; print(w.a, w.b)
+x = X(); x.z = 0; print(x.q, x.z)

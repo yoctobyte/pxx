@@ -1,0 +1,13 @@
+computing
+<Savings #100 ann 129.45> 100                <Savings #100 ann 129.45> ann/2.5% ann/2.5%
+ERR need 200, have 125 (Decimal('200'), Decimal('125')) InsufficientFunds(Decimal('200'), Decimal('125'))
+<Credit #101 bob -50.00> True True ann [<Credit #101 bob -50.00>, <Savings #100 ann 129.45>] 1
+[('DEBUG', 'deposit', <Savings #100 ann 129.45>), ('INFO', 'withdraw', <Savings #100 ann 129.45>), ('INFO', 'withdraw', 'need 200, have 125'), ('INFO', 'withdraw', <Credit #101 bob -50.00>)]
+1 3 deposit
+Can't instantiate abstract class Account without an implementation for abstract method 'limit'
+79.5
+{'dep': [Event(kind='dep', amount=Decimal('50'), when='now')], 'wd': [Event(kind='wd', amount=Decimal('-20.55'), when='now'), Event(kind='wd', amount=Decimal('-100'), when='now')]}
+{"dep": ["50"], "wd": ["-20.55", "-100"]}
+[int:1,obj:a,[obj:2.5,acc:ann],int:True]
+1 3 {'a': 1, 'b': 3, 'c': 4} 2
+['2024-02-28', '2024-02-29', '2024-03-01'] 2 Wed 28 Feb 2024 9

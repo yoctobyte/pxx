@@ -1,0 +1,52 @@
+# cli todo app: argparse, json files, pathlib, logging, configparser, csv, tempfile
+import argparse, json, pathlib, logging, configparser, csv, tempfile, os, sys, io, shutil, datetime, contextlib, hashlib, base64, uuid, glob, fnmatch, time, zlib, struct, subprocess, platform, getpass, urllib.parse as up, html, string, secrets
+root = pathlib.Path(tempfile.mkdtemp()); db = root / "sub" / "todo.json"
+class Store:
+    def __init__(self, path): self.path = path; self.items = json.loads(path.read_text()) if path.exists() else []
+    def save(self): self.path.parent.mkdir(parents=True, exist_ok=True); self.path.write_text(json.dumps(self.items, indent=2))
+    def add(self, text, prio, tags): self.items.append(dict(id=max((i["id"] for i in self.items), default=0) + 1, text=text, prio=prio, tags=sorted(tags), done=False)); return self.items[-1]
+def build():
+    p = argparse.ArgumentParser(prog="todo", description="A todo list")
+    p.add_argument("-v", "--verbose", action="count", default=0)
+    s = p.add_subparsers(dest="cmd", required=True)
+    a = s.add_parser("add", help="add one"); a.add_argument("text", nargs="+"); a.add_argument("-p", "--prio", type=int, choices=range(1, 4), default=2); a.add_argument("-t", "--tag", action="append", default=[], dest="tags")
+    a.set_defaults(fn=lambda st, ns: st.add(" ".join(ns.text), ns.prio, ns.tags))
+    l = s.add_parser("list"); l.add_argument("--done", action=argparse.BooleanOptionalAction); l.add_argument("--fmt", choices=("plain", "csv"), default="plain"); l.set_defaults(fn=ls)
+    d = s.add_parser("done"); d.add_argument("ids", type=int, nargs="*"); d.set_defaults(fn=done)
+    return p
+def ls(st, ns):
+    it = [i for i in st.items if ns.done is None or i["done"] == ns.done]
+    if ns.fmt == "csv":
+        w = csv.DictWriter(sys.stdout, ["id", "text", "prio"], extrasaction="ignore", lineterminator="\n"); w.writeheader(); w.writerows(it)
+    else:
+        for i in sorted(it, key=lambda i: (-i["prio"], i["id"])): print(f"{i['id']:>2} [{'x' if i['done'] else ' '}] {i['text']:<12} {'!' * i['prio']:3} {','.join(i['tags'])}")
+    return len(it)
+def done(st, ns):
+    n = 0
+    for i in st.items:
+        if i["id"] in ns.ids and not i["done"]: i["done"] = True; n += 1
+    return n
+def main(argv):
+    ns = build().parse_args(argv); st = Store(db); r = ns.fn(st, ns); st.save(); return r, ns.verbose
+print(main(["add", "buy", "milk", "-t", "shop", "-t", "a"])); print(main(["-vv", "add", "x,y", "--prio=3"])); print(main(["done", "1", "7"])); print(main(["list"])); print(main(["list", "--no-done", "--fmt", "csv"]))
+err = io.StringIO()
+with contextlib.redirect_stderr(err):
+    for bad in (["add"], ["nope"], ["add", "x", "-p", "9"], []):
+        try: main(bad)
+        except SystemExit as e: print("exit", e.code)
+print(err.getvalue().strip().splitlines()[-1]); print(db.stat().st_size > 10, db.relative_to(root).as_posix(), db.with_suffix(".bak").name, [p.name for p in root.rglob("*")])
+cp = configparser.ConfigParser(); cp.read_string("[a]\nx = 1\ny = %(x)s2\n[b]\nflag = yes\n"); print(cp.sections(), cp["a"]["y"], cp.getint("a", "x"), cp.getboolean("b", "flag"), cp.get("b", "zz", fallback="fb"), dict(cp["a"]))
+buf = io.StringIO(); h = logging.StreamHandler(buf); h.setFormatter(logging.Formatter("%(levelname)-7s|%(name)s|%(message)s")); lg = logging.getLogger("app.db"); lg.addHandler(h); lg.setLevel(logging.INFO); lg.propagate = False
+lg.debug("no"); lg.info("n=%d %s", 3, [1]); lg.warning("w")
+try: 1 / 0
+except ZeroDivisionError: lg.exception("bad")
+print(buf.getvalue().splitlines()[:3], buf.getvalue().splitlines()[-1])
+print(hashlib.sha256(b"abc").hexdigest()[:16], hashlib.md5("é".encode()).hexdigest(), base64.b64encode(b"hi there!").decode(), base64.urlsafe_b64decode("_-8="), zlib.crc32(b"abc"), zlib.decompress(zlib.compress(b"q" * 50)) == b"q" * 50, struct.pack(">HhI", 1, -2, 3), struct.unpack("<if", struct.pack("<if", 7, 0.5)))
+print(uuid.UUID(int=5), uuid.uuid5(uuid.NAMESPACE_DNS, "a.b"), up.quote("a b/ü?"), up.urlencode({"q": "x y", "n": [1, 2]}, doseq=True), up.urlparse("http://u:p@h.x:80/p/a?q=1#f").port, up.parse_qs("a=1&a=2&b="), up.urljoin("http://a/b/c", "../d"), html.escape('<a href="x">&'), html.unescape("&lt;&eacute;&#65;"))
+(root / "a.txt").write_text("l1\nl2\n\nl4"); (root / "b.txt").write_bytes(b"\x00\xff")
+with open(root / "a.txt") as f: print([l.rstrip("\n") for l in f], f.closed, f.name.endswith("a.txt"))
+with open(root / "a.txt", "r+") as f: f.seek(3); print(f.read(2), f.tell()); f.seek(0, 2); f.write("END")
+print((root / "a.txt").read_text().split("\n")[-1], sorted(os.path.basename(p) for p in glob.glob(str(root / "*.txt"))), fnmatch.filter(["a.py", "b.c"], "*.py"), os.path.splitext("x/y.tar.gz"), os.path.normpath("a/./b/../c"), (root / "b.txt").read_bytes())
+r = subprocess.run(["sh", "-c", "echo out; echo err >&2; exit 3"], capture_output=True, text=True); print(r.returncode, r.stdout, r.stderr, end="")
+print(datetime.datetime(2024, 1, 31, 13, 5).strftime("%Y-%m-%d %H:%M %p %j"), datetime.datetime.strptime("03/02/21", "%d/%m/%y").isoformat(), datetime.timedelta(days=1, seconds=3661), datetime.datetime(2024, 1, 1, tzinfo=datetime.timezone.utc).isoformat(), datetime.datetime.fromisoformat("2024-05-06T07:08:09").weekday())
+shutil.rmtree(root); print(root.exists(), len(secrets.token_hex(4)))

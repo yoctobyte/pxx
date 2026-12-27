@@ -1,0 +1,12 @@
+1
+AssertionError(('msg', 1)) (('msg', 1),)
+AssertionError(5) (5,)
+AssertionError(3) (3,)
+AssertionError([1]) ([1],)
+AssertionError() ()
+AssertionError(None) (None,)
+AssertionError(ValueError('q')) (ValueError('q'),)
+AssertionError('s') ('s',)
+8 1
+(1, 1) 2
+1 none

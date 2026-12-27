@@ -1,0 +1,26 @@
+({'id': 1, 'text': 'buy milk', 'prio': 2, 'tags': ['a', 'shop'], 'done': False}, 0)
+({'id': 2, 'text': 'x,y', 'prio': 3, 'tags': [], 'done': False}, 2)
+(1, 0)
+ 2 [ ] x,y          !!! 
+ 1 [x] buy milk     !!  a,shop
+(2, 0)
+id,text,prio
+2,"x,y",3
+(1, 0)
+exit 2
+exit 2
+exit 2
+exit 2
+todo: error: the following arguments are required: cmd
+True sub/todo.json todo.bak ['sub', 'todo.json']
+['a', 'b'] 12 1 True fb {'x': '1', 'y': '12'}
+['INFO   |app.db|n=3 [1]', 'WARNING|app.db|w', 'ERROR  |app.db|bad'] ZeroDivisionError: division by zero
+ba7816bf8f01cfea 66ddcd97cfdeabb2f6fb8a999b4bc76f aGkgdGhlcmUh b'\xff\xef' 891568578 True b'\x00\x01\xff\xfe\x00\x00\x00\x03' (7, 0.5)
+00000000-0000-0000-0000-000000000005 0e7af403-ee0d-594b-ab31-08b1c687f2fa a%20b/%C3%BC%3F q=x+y&n=1&n=2 80 {'a': ['1', '2']} http://a/d &lt;a href=&quot;x&quot;&gt;&amp; <éA
+['l1', 'l2', '', 'l4'] False True
+l2 5
+l4END ['a.txt', 'b.txt'] ['a.py'] ('x/y.tar', '.gz') a/c b'\x00\xff'
+3 out
+ err
+2024-01-31 13:05 PM 031 2021-02-03T00:00:00 1 day, 1:01:01 2024-01-01T00:00:00+00:00 0
+False 8

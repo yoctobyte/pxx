@@ -47280,6 +47280,33 @@ begin
     Next;
     PyParseBoolExpr;
     asrtCond := PyMakeTruthy(CurASTNode);
+    if (CurTok.Kind = tkComma) and
+       not ((Tokens[TokPos].Kind = tkString) and
+            (Tokens[TokPos + 1].Kind in [tkNewline, tkSemicolon, tkDedent, tkEOF])) then
+    begin
+      { the message is asked for only when the assertion fails, and can be any
+        value: `assert not errs, errs[0]` }
+      Next;
+      asrtA0 := PyHoistTail;
+      PyParseBoolExpr;
+      asrtMsg := PyFoldHoistSince(asrtA0, PyBoxCallableValue(CurASTNode));
+      asrtA1 := AllocNode(AN_ARG);
+      ASTLeft[asrtA1] := PyForceVariant(asrtMsg);
+      ASTRight[asrtA1] := -1;
+      asrtProc := AllocNode(AN_CALL);
+      ASTIVal[asrtProc] := FindProc('pyassert_v');
+      if ASTIVal[asrtProc] < 0 then Error('Nil Python: pylib (pyassert_v) not loaded');
+      ASTLeft[asrtProc] := asrtA1;
+      ASTTk[asrtProc] := Ord(tyUnknown);
+      Result := AllocNode(AN_IF);
+      ASTLeft[Result] := AllocNode(AN_NOT);
+      ASTLeft[ASTLeft[Result]] := asrtCond;
+      ASTTk[ASTLeft[Result]] := Ord(tyBoolean);
+      ASTRight[Result] := AllocNode(AN_PAIR);
+      ASTLeft[ASTRight[Result]] := asrtProc;
+      ASTRight[ASTRight[Result]] := -1;
+      Exit;
+    end;
     if CurTok.Kind = tkComma then
     begin
       Next;
@@ -77902,13 +77929,13 @@ begin
       begin
         { `lambda: setattr(o, "n", v)`: as a value, None }
         Next; Expect(tkLParen, '(');
-        ParseExpr;
+        ParseArgExpr;
         atRecv := CurASTNode;
         Expect(tkComma, ',');
-        ParseExpr;
+        ParseArgExpr;
         atFld := CurASTNode;
         Expect(tkComma, ',');
-        ParseExpr;
+        ParseArgExpr;
         atDflt := CurASTNode;
         Expect(tkRParen, ')');
         CurASTNode := PyMakeSetattrValue(atRecv, atFld, atDflt);
@@ -77926,7 +77953,7 @@ begin
           whose `o.name = v` form already writes through the same store.
           bug-nilpy-setattr-is-absent }
         Next; Expect(tkLParen, '(');
-        ParseExpr;
+        ParseArgExpr;
         atRecv := CurASTNode;
         { A COMPUTED name — `setattr(o, "f_" + k, v)`, which is the shape that
           makes setattr worth having at all. Same literal-vs-expression test
@@ -77938,10 +77965,10 @@ begin
              (not (Tokens[TokPos + 1].Kind in [tkComma, tkRParen])))) then
         begin
           Expect(tkComma, ',');
-          ParseExpr;
+          ParseArgExpr;
           atFld := CurASTNode;             { the name EXPRESSION }
           Expect(tkComma, ',');
-          ParseExpr;
+          ParseArgExpr;
           atDflt := CurASTNode;            { the value }
           Expect(tkRParen, ')');
           CurASTNode := PyMakeDynAttrSetByExpr(atRecv, atFld, atDflt);
@@ -77950,7 +77977,7 @@ begin
         end;
         atName := PyParseAttrName;         { consumes the ',' and the literal }
         Expect(tkComma, ',');
-        ParseExpr;
+        ParseArgExpr;
         atDflt := CurASTNode;              { the value }
         Expect(tkRParen, ')');
         { a VARIANT is not an instance, even where the class it holds just now is

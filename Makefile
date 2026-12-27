@@ -7958,6 +7958,16 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n102_6 | diff -u test/test_nilpy_everyday_state_machines.expected -
 	./$(COMPILER) test/test_nilpy_calls_through_values_with_many_parameters.npy $(TESTTMP)/test_nilpy_n103_0
 	$(TESTTMP)/test_nilpy_n103_0 | diff -u test/test_nilpy_calls_through_values_with_many_parameters.expected -
+	./$(COMPILER) test/test_nilpy_attributes_of_decorated_methods.npy $(TESTTMP)/test_nilpy_n104_0
+	$(TESTTMP)/test_nilpy_n104_0 | diff -u test/test_nilpy_attributes_of_decorated_methods.expected -
+	./$(COMPILER) test/test_nilpy_assert_messages_only_when_it_fails.npy $(TESTTMP)/test_nilpy_n104_1
+	$(TESTTMP)/test_nilpy_n104_1 | diff -u test/test_nilpy_assert_messages_only_when_it_fails.expected -
+	./$(COMPILER) test/test_nilpy_everyday_accounts.npy $(TESTTMP)/test_nilpy_n104_2
+	$(TESTTMP)/test_nilpy_n104_2 | diff -u test/test_nilpy_everyday_accounts.expected -
+	./$(COMPILER) test/test_nilpy_everyday_todo_app.npy $(TESTTMP)/test_nilpy_n104_3
+	$(TESTTMP)/test_nilpy_n104_3 | diff -u test/test_nilpy_everyday_todo_app.expected -
+	./$(COMPILER) test/test_nilpy_everyday_interpreter.npy $(TESTTMP)/test_nilpy_n104_4
+	$(TESTTMP)/test_nilpy_n104_4 | diff -u test/test_nilpy_everyday_interpreter.expected -
 	./$(COMPILER) test/test_nilpy_a_class_out_of_a_conditional_return.npy $(TESTTMP)/test_nilpy_n89_0
 	$(TESTTMP)/test_nilpy_n89_0 | diff -u test/test_nilpy_a_class_out_of_a_conditional_return.expected -
 	./$(COMPILER) --target=i386 test/test_nilpy_wsgiref_module.npy $(TESTTMP)/test_nilpy_n85_i386

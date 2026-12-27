@@ -1,0 +1,133 @@
+# little interpreter: lexer, pratt parser, env, closures, errors; plus a VM
+import re, operator as op, sys
+from typing import Callable, Union, Any
+TOK = re.compile(r"\s*(?:(?P<num>\d+(?:\.\d+)?)|(?P<str>\"[^\"]*\")|(?P<id>[A-Za-z_]\w*)|(?P<op>==|!=|<=|>=|=>|[-+*/%()<>={},;!]))")
+class LangError(Exception):
+    def __init__(self, msg, pos=None): super().__init__(msg); self.pos = pos
+def lex(src):
+    pos, out = 0, []; src = src.rstrip()
+    while pos < len(src):
+        m = TOK.match(src, pos)
+        if not m: raise LangError(f"bad char {src[pos]!r}", pos)
+        out.append((m.lastgroup, m.group(m.lastgroup), m.start(m.lastgroup))); pos = m.end()
+    out.append(("eof", "", pos)); return out
+BP = {"==": 1, "!=": 1, "<": 2, ">": 2, "<=": 2, ">=": 2, "+": 3, "-": 3, "*": 4, "/": 4, "%": 4}
+class Parser:
+    def __init__(self, src): self.t = lex(src); self.i = 0
+    def peek(self): return self.t[self.i]
+    def next(self): self.i += 1; return self.t[self.i - 1]
+    def expect(self, v):
+        k = self.next()
+        if k[1] != v: raise LangError(f"expected {v!r} got {k[1]!r}", k[2])
+    def program(self):
+        out = []
+        while self.peek()[0] != "eof": out.append(self.stmt())
+        return ("block", out)
+    def block(self):
+        self.expect("{"); out = []
+        while self.peek()[1] != "}": out.append(self.stmt())
+        self.next(); return "block", out
+    def stmt(self):
+        k, v, p = self.peek()
+        if v == "let": self.next(); n = self.next()[1]; self.expect("="); e = self.expr(); self.expect(";"); return "let", n, e
+        if v == "while": self.next(); c = self.expr(); return "while", c, self.block()
+        if v == "if":
+            self.next(); c = self.expr(); a = self.block(); b = None
+            if self.peek()[1] == "else": self.next(); b = self.block()
+            return "if", c, a, b
+        if v == "return": self.next(); e = self.expr(); self.expect(";"); return "ret", e
+        e = self.expr()
+        if self.peek()[1] == "=":
+            self.next(); r = self.expr(); self.expect(";")
+            if e[0] != "var": raise LangError("bad target", p)
+            return "set", e[1], r
+        self.expect(";"); return "expr", e
+    def expr(self, rbp=0):
+        left = self.prefix()
+        while True:
+            _, v, p = self.peek()
+            if v == "(":
+                self.next(); args = []
+                while self.peek()[1] != ")":
+                    args.append(self.expr())
+                    if self.peek()[1] == ",": self.next()
+                self.next(); left = ("call", left, args); continue
+            bp = BP.get(v, 0)
+            if bp <= rbp: return left
+            self.next(); left = ("bin", v, left, self.expr(bp))
+    def prefix(self):
+        k, v, p = self.next()
+        if k == "num": return "lit", float(v) if "." in v else int(v)
+        if k == "str": return "lit", v[1:-1]
+        if v == "fn":
+            self.expect("("); ps = []
+            while self.peek()[1] != ")":
+                ps.append(self.next()[1])
+                if self.peek()[1] == ",": self.next()
+            self.next(); return "fn", ps, self.block()
+        if k == "id": return "var", v
+        if v == "(": e = self.expr(); self.expect(")"); return e
+        if v in "-!": return "un", v, self.expr(9)
+        raise LangError(f"unexpected {v!r}", p)
+class Env(dict):
+    def __init__(self, up=None, **k): super().__init__(**k); self.up = up
+    def find(self, n):
+        e = self
+        while e is not None:
+            if n in e: return e
+            e = e.up
+        raise LangError(f"undefined {n}")
+class Ret(Exception):
+    def __init__(self, v): self.v = v
+class Fn:
+    def __init__(self, ps, body, env): self.ps, self.body, self.env = ps, body, env
+    def __call__(self, *a):
+        if len(a) != len(self.ps): raise LangError(f"arity {len(self.ps)} != {len(a)}")
+        try: run(self.body, Env(self.env, **dict(zip(self.ps, a))))
+        except Ret as r: return r.v
+OPS: dict[str, Callable] = {"+": op.add, "-": op.sub, "*": op.mul, "/": op.truediv, "%": op.mod, "==": op.eq, "!=": op.ne, "<": op.lt, ">": op.gt, "<=": op.le, ">=": op.ge}
+def ev(n, env):
+    match n:
+        case ("lit", v): return v
+        case ("var", name): return env.find(name)[name]
+        case ("bin", o, a, b):
+            try: return OPS[o](ev(a, env), ev(b, env))
+            except TypeError as e: raise LangError(f"type: {e}") from None
+        case ("un", "-", a): return -ev(a, env)
+        case ("un", "!", a): return not ev(a, env)
+        case ("fn", ps, body): return Fn(ps, body, env)
+        case ("call", f, args): return ev(f, env)(*[ev(a, env) for a in args])
+    raise LangError("bad node " + n[0])
+def run(n, env):
+    kind, *r = n
+    if kind == "block":
+        for s in r[0]: run(s, env)
+    elif kind == "let": env[r[0]] = ev(r[1], env)
+    elif kind == "set": env.find(r[0])[r[0]] = ev(r[1], env)
+    elif kind == "while":
+        while ev(r[0], env): run(r[1], env)
+    elif kind == "if":
+        if ev(r[0], env): run(r[1], env)
+        elif r[1 + 1]: run(r[2], env)
+    elif kind == "ret": raise Ret(ev(r[0], env))
+    else: ev(r[0], env)
+def go(src):
+    out = []; g = Env(None, print=lambda *a: out.append(" ".join(map(str, a))), len=len, str=str)
+    try: run(Parser(src).program(), g)
+    except LangError as e: out.append(f"error: {e} @{e.pos}")
+    return out
+print(go('let fact = fn(n) { if n < 2 { return 1; } else { return n * fact(n - 1); } }; print(fact(25), 7 / 2, 2 + 3 * 4 - 1);'))
+print(go('let mk = fn() { let c = 0; return fn(d) { c = c + d; return c; }; }; let a = mk(); let b = mk(); a(1); a(5); print(a(1), b(10)); print("s" + "t", len("abc"), -3 % 5, !(1 == 1));'))
+print(go('let i = 0; let s = 0; while i < 1000 { s = s + i * i; i = i + 1; } print(s);'), go("print(1 + \"a\");"), go("x;"), go("let y = ;"), go("$"), go("let f = fn(a) { return a; }; f(1, 2);"), go("1 = 2;"))
+def vm(code, stack=None):
+    st, pc, n = stack or [], 0, 0
+    while pc < len(code):
+        o, *a = code[pc]; pc += 1; n += 1
+        if o == "push": st += a
+        elif o == "dup": st.append(st[-1])
+        elif o == "jnz": pc = a[0] if st[-1] else pc
+        elif o == "swap": st[-1], st[-2] = st[-2], st[-1]
+        elif o == "rot": st.append(st.pop(-3))
+        else: b = st.pop(); st[-1] = OPS[o](st[-1], b)
+    return st, n
+print(vm([("push", 1, 10), ("dup",), ("rot",), ("*",), ("swap",), ("push", 1), ("-",), ("jnz", 1)]))

@@ -3490,6 +3490,7 @@ function pystr_charlist(const s: AnsiString): TPyList;
   Halt) so `try/except AssertionError` runs, like every other NilPy error
   (bug-nilpy-assert-statement-not-supported). }
 procedure pyassert(ok: Boolean; const msg: AnsiString);
+procedure pyassert_v(const msg: Variant);   { a failed `assert x, msg` }
 { Python's TWO-argument round(x, ndigits) — a float rounded to that many
   decimals, unlike the one-argument form which yields an int. Half-to-EVEN on
   the double's EXACT decimal value, which is CPython's rule; the body sits far
@@ -10117,8 +10118,8 @@ end;
 
 procedure pymeth_attrs(const cls: Variant; const name: AnsiString; const f: Variant);
 { Method `name` of cls stands for the function value f, a decorator's result: it
-  gets f's attributes. }
-var mi: PMethInfo; d: TPyDict; ks: TPyList; i: Integer; nm: AnsiString;
+  has f's attributes, the very same: the wrapper counts its calls in one. }
+var mi: PMethInfo; d, mine: TPyDict; ks: TPyList; i: Integer; nm: AnsiString;
 begin
   if (pyvartag(cls) = 11) and (pyvartag(f) = 7) and (PyFnKey(f) = nil) then
   begin
@@ -10131,18 +10132,23 @@ begin
     Exit;
   end;
   if (pyvartag(cls) <> 11) or (PyFnKey(f) = nil) then Exit;
-  d := PyDynAttrs(PyFnKey(f));
-  if d = nil then Exit;
   mi := PyFindMethByName(PClassRTTI(pyvarobj(cls)), name);
   if mi = nil then Exit;
+  d := PyDynAttrsNew(PyFnKey(f));
   ks := d.keylist;
   for i := 0 to ks.count - 1 do
   begin
     nm := pystr_of(ks.at(i));
     PyDynAttrNameSeen[PyDynAttrNameSlot(nm)] := 1;
-    PyDynAttrsNew(mi^.Code).store(nm, d.fetch(nm));
   end;
   PXXObjRelease(Pointer(ks));
+  mine := PyDynAttrsNew(mi^.Code);
+  if mine = d then Exit;
+  PyDynEnter;
+  PXXObjRetain(Pointer(d));
+  PyDynValue(PyDynSlot(mi^.Code))^ := Pointer(d);
+  PyDynLeave;
+  PXXObjRelease(Pointer(mine));
 end;
 
 function pyfn_wraps(const w: Variant; const f: Variant): Variant;
@@ -17510,12 +17516,28 @@ begin
   end;
 end;
 
+procedure pyassert_v(const msg: Variant);
+var e: AssertionError; a: TPyList;
+begin
+  e := AssertionError.Create(msg);
+  if pyvartag(msg) = 0 then
+  begin
+    e.msg := 'None';
+    a := TPyList.Create;
+    a.FKind := PYSEQ_TUPLE;
+    a.append(pynone);
+    e.argsv := a;
+  end;
+  raise e;
+end;
+
 procedure pyassert(ok: Boolean; const msg: AnsiString);
 begin
   if ok then Exit;
   { CPython's bare `assert x` raises AssertionError with NO message, and
     `assert x, m` raises it with m — str(e) is '' in the first case, so an empty
     message must not become a placeholder string. }
+  if msg = '' then raise AssertionError.Create(pynone);
   raise AssertionError.Create(msg);
 end;
 

@@ -1,0 +1,4 @@
+['15511210043330985984000000 3.5 13']
+['7 10', 'st 3 2 False']
+['332833500'] ["error: type: unsupported operand type(s) for +: 'int' and 'str' @None"] ['error: undefined x @None'] ["error: unexpected ';' @8"] ["error: bad char '$' @0"] ['error: arity 1 != 2 @None'] ['error: bad target @0']
+([3628800, 0], 71)

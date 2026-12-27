@@ -1,0 +1,98 @@
+# bank, events, undo, report
+from __future__ import annotations
+import sys, re, json, time, random, datetime as dt
+from collections import defaultdict, OrderedDict, namedtuple, ChainMap
+from functools import reduce, wraps, cached_property, singledispatch, total_ordering
+from decimal import Decimal, ROUND_HALF_UP
+from abc import ABC, abstractmethod
+class InsufficientFunds(Exception):
+    def __init__(self, need, have):
+        self.need, self.have = need, have
+        super().__init__(need, have)
+    def __str__(self): return f"need {self.need}, have {self.have}"
+Event = namedtuple("Event", "kind amount when", defaults=(None,))
+def logged(level="INFO", *, out=None):
+    def deco(fn):
+        calls = 0
+        @wraps(fn)
+        def inner(*a, **k):
+            nonlocal calls
+            calls += 1
+            inner.calls = calls
+            try:
+                r = fn(*a, **k)
+            except InsufficientFunds as e:
+                (out if out is not None else LOG).append((level, fn.__name__, str(e)))
+                raise
+            else:
+                (out if out is not None else LOG).append((level, fn.__name__, r))
+                return r
+        inner.calls = 0
+        return inner
+    return deco
+LOG = []
+@total_ordering
+class Account(ABC):
+    _next = 100
+    rate = Decimal("0")
+    def __init__(self, owner, balance=0):
+        self.id = Account._next; Account._next += 1
+        self.owner, self._bal = owner, Decimal(balance)
+        self.events: list[Event] = []
+    @property
+    def balance(self): return self._bal
+    @balance.setter
+    def balance(self, v):
+        if v < 0: raise InsufficientFunds(-v, 0)
+        self._bal = v
+    @logged("DEBUG")
+    def deposit(self, amt):
+        self.balance += Decimal(amt)
+        self.events.append(Event("dep", Decimal(amt)))
+        return self
+    @logged()
+    def withdraw(self, amt):
+        amt = Decimal(amt)
+        if amt > self.limit(): raise InsufficientFunds(amt, self.limit())
+        self._bal -= amt
+        self.events.append(Event(kind="wd", amount=-amt))
+        return self
+    @abstractmethod
+    def limit(self): ...
+    def __eq__(self, o): return isinstance(o, Account) and self._bal == o._bal
+    def __lt__(self, o): return self._bal < o._bal
+    def __hash__(self): return hash(self.id)
+    def __repr__(self): return f"<{type(self).__name__} #{self.id} {self.owner} {self._bal:.2f}>"
+    def __format__(self, spec): return format(repr(self), spec) if spec else str(self.id)
+class Savings(Account):
+    rate = Decimal("0.025")
+    def limit(self): return self._bal
+    @cached_property
+    def label(self): print("computing"); return f"{self.owner}/{self.rate:%}"
+class Credit(Account):
+    def __init__(self, *a, line=500, **k): super().__init__(*a, **k); self.line = line
+    def limit(self): return self._bal + self.line
+a, b = Savings("ann", 100), Credit("bob", balance=50, line=75)
+a.deposit(50).withdraw("20.55"); print(a, f"{a}", f"{a:>40}", a.label, a.label)
+try: b.withdraw(200)
+except InsufficientFunds as e: print("ERR", e, e.args, repr(e))
+b.withdraw(100); print(b, b < a, a >= b, max(a, b).owner, sorted([a, b]), {a: 1}[a])
+print(LOG); print(Account.deposit.calls, Account.withdraw.calls, Account.deposit.__name__)
+try: Account("x")
+except TypeError as e: print(e)
+print(sum((x.balance for x in (a, b)), Decimal(0)).quantize(Decimal("0.1"), ROUND_HALF_UP))
+by = defaultdict(list)
+for acc in (a, b):
+    for ev in acc.events: by[ev.kind].append(ev._replace(when="now"))
+print(dict(by)); print(json.dumps({k: [str(x.amount) for x in v] for k, v in by.items()}))
+@singledispatch
+def show(x): return f"obj:{x}"
+@show.register
+def _(x: int): return f"int:{x}"
+@show.register(list)
+def _(x): return "[" + ",".join(map(show, x)) + "]"
+@show.register(Account)
+def _(x): return "acc:" + x.owner
+print(show([1, "a", [2.5, a], True]))
+cm = ChainMap({"a": 1}, {"a": 2, "b": 3}); print(cm["a"], cm["b"], dict(cm.new_child({"c": 4})), len(cm))
+d0 = dt.date(2024, 2, 28); print([str(d0 + dt.timedelta(days=i)) for i in range(3)], (dt.date(2024, 3, 1) - d0).days, d0.strftime("%a %d %b %Y"), d0.isocalendar()[1])

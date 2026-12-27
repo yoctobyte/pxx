@@ -1,0 +1,44 @@
+from functools import wraps
+def d1(fn):
+    def inner(*a):
+        inner.calls += 1
+        return fn(*a)
+    inner.calls = 0
+    return inner
+def d2(fn):
+    @wraps(fn)
+    def inner(*a):
+        inner.calls += 1
+        return fn(*a)
+    inner.calls = 0
+    return inner
+def d3(level):
+    def deco(fn):
+        n = 0
+        def inner(*a):
+            nonlocal n
+            n += 1
+            inner.calls = n
+            return fn(*a)
+        inner.calls = 0
+        return inner
+    return deco
+@d1
+def f(x): return x
+@d2
+def g(x): return x
+@d3("a")
+def h(x): return x
+class C:
+    @d1
+    def f(self, x): return x
+    @d2
+    def g(self, x): return x
+    @d3("b")
+    def h(self, x): return x
+f(1); f(2); g(1); g(2); h(1); h(3)
+print(f.calls, g.calls, h.calls)
+c = C()
+c.f(1); c.f(2); c.g(1); c.h(1); c.h(1); c.h(2)
+print(C.f.calls, C.g.calls, C.h.calls)
+print(c.f.calls, c.g.calls, c.h.calls)
