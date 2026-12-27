@@ -2070,8 +2070,11 @@ begin
         unexpanded, llvm PointerSumTypeHelper's Min<MemberTs::Tag...> took
         the primary template, which asked for Min<> again and again
         until the compiler's stack ran out) }
+      { (and `sz_v<Vs>...`, a variable template-id: variant's
+        _Multi_array<..., variant_size_v<remove_reference_t<_Variants>>...>
+        took the primary, which has no _M_access) }
       if (CtNKind[e] = cnkPackExpand) and (CtNA[e] >= 0) and
-         ((CtNKind[CtNA[e]] <> cnkName) or (CtNQual[CtNA[e]] <> -1)) then begin
+         ((CtNKind[CtNA[e]] <> cnkName) or (CtNQual[CtNA[e]] <> -1) or (CtNTArgs[CtNA[e]] >= 0)) then begin
         cnt := CxiNodePackLen(CtNA[e]);
         if cnt >= 0 then begin
           saved := CxtPackIdx;
@@ -4496,6 +4499,39 @@ end;
   <_Sp_alloc_shared_tag<_Tp>>, is chained on the pattern's only). Not yet:
   a specialization naming the enclosing class's parameters (in<T *, L> of
   O<L>) never matches; it is not taken wrongly either }
+{ list l with its value arguments folded where they fold, packs kept as
+  packs: a copy if anything changed. An instance made from a variable
+  template's value (M<sz_v<short>>, variant's _Multi_array<...,
+  variant_size_v<remove_reference_t<_Variants>>...>) kept the expression,
+  so its partial specialization was not chosen and the arguments were
+  reported "not known where needed" }
+function CxtUnfoldedArg(a: Integer): Integer; forward;
+function CxtFoldValueArgs(l: Integer): Integer;
+var i, a, f, sub: Integer;
+begin
+  Result := l;
+  if l < 0 then Exit;
+  for i := 0 to CtListLen(l) - 1 do begin
+    a := CtListAt(l, i);
+    f := a;
+    if a < 0 then Continue;
+    if CtAKind[a] = 2 then begin
+      if CxtUnfoldedArg(a) >= 0 then f := CxtFoldArg(a);
+    end
+    else if (CtAKind[a] = 4) and (CtAType[a] >= 0) then begin
+      sub := CxtFoldValueArgs(CtAType[a]);
+      if sub <> CtAType[a] then f := CtArg(4, sub, CtANode[a], CtADecl[a], CtAVal[a]);
+    end;
+    if f <> a then begin
+      if Result = l then begin
+        Result := CtList(CtListLen(l));
+        for sub := 0 to CtListLen(l) - 1 do CtListSet(Result, sub, CtListAt(l, sub));
+      end;
+      CtListSet(Result, i, f);
+    end;
+  end;
+end;
+
 function CxtChooseSpec(tmpl, targs: Integer; var sargs: Integer): Integer; forward;
 function CxtSpecSource(tmpl: Integer): Integer;
 var s, o, t, pc, m: Integer;
@@ -5249,6 +5285,7 @@ begin
   Inc(CxtCompletingN);
   targs := CxtCompleteArgs(tmpl, targs);
   Dec(CxtCompletingN);
+  targs := CxtFoldValueArgs(targs);
   CxtRetypeAutoFnArgs(targs);
   { by structure: S<TT<false, true>> written and S<UT<false>> (an alias
     for it) are one instance }
