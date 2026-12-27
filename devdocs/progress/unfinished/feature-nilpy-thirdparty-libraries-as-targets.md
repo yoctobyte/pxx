@@ -1192,3 +1192,16 @@ Found on the way, older than the library work:
 - `m = staticmethod(f)` read through an object of unknown class bound the object.
 - a method of a subclass did not hide a class attribute of the base (`self.x` gave
   the base's value), nor did a static method read as a value.
+
+## Batch 108 (2026-12-27)
+
+tqdm, not there yet. Done for it: a class in a branch of a def whose name another
+branch assigns, two such classes with an attribute of one name (`__doc__` counts,
+every class has it once the file reads one), static methods of a class in a def that
+read the def's names, a field whose type cannot be told is dynamic. Left:
+`with tqdm.external_write_mode(file=fp)` in cli.py ("expected ':' before '='", only
+in the package), `class TqdmHBox(HBox)` in notebook.py with HBox a name that an
+`except ImportError` binds, gui.py's matplotlib.
+
+pygments, inflect and yaml need metaclasses (`class M(type)`), which is the owner's
+to decide.

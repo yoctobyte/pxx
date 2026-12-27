@@ -1995,6 +1995,9 @@ begin
     if (Tokens[k].Kind = tkIdent) and (Tokens[k - 1].Kind <> tkDot) and not PyNcIs(k, nm) and
        not ((nBelow > 0) and (k = c + 3)) and
        not (Tokens[k - 1].Kind in [tkFunction, tkClass]) and
+       { an attribute that the class body makes }
+       not ((m < 0) and (Tokens[k + 1].Kind in [tkAssign, tkColon]) and
+            (Tokens[k - 1].Kind in [tkNewline, tkIndent, tkDedent])) and
        not ((br > 0) and (Tokens[k + 1].Kind = tkAssign)) then
     begin
       w := PyLexTokText(k);
@@ -2402,6 +2405,73 @@ begin
   end;
 end;
 
+{ `class out: @staticmethod def write(x): fp.write(x)` in a def, a class of
+  static methods that read names of the def and that nobody calls: a namespace.
+  An object of it can hold those names (PySubCaptureClass), so it is one. }
+procedure PySubLocalStatics(lo: Integer);
+var i, d, e, k, x, q: Integer; nm, alt: AnsiString; b: TPyTokBuf; ok, reads: Boolean;
+begin
+  for i := TokCount - 6 downto lo + 1 do
+  begin
+    if (Tokens[i].Kind <> tkClass) or (Tokens[i + 1].Kind <> tkIdent) or (Tokens[i + 2].Kind <> tkColon) or
+       (Tokens[i + 3].Kind <> tkNewline) or (Tokens[i + 4].Kind <> tkIndent) then Continue;
+    if not PyNcLineStart(i, lo) then Continue;
+    d := PySubDefOf(i, lo);
+    if (d < 0) or PySubInClassBody(i, lo) or (PySubDecorated(i, lo) <> i) then Continue;
+    e := PyNcEnd(i);
+    if e < 0 then Continue;
+    { its body: static methods and nothing else }
+    ok := False;
+    k := i + 5;
+    if PyNcIs(k, '__doc__') and (Tokens[k + 1].Kind = tkAssign) then k := PySubLineEnd(k) + 1;    { PySubClassDocs' }
+    if (Tokens[k].Kind = tkString) and (Tokens[k + 1].Kind = tkNewline) then k := k + 2;
+    while (k < e) and (Tokens[k].Kind = tkAt) do
+    begin
+      ok := PyNcIs(k + 1, 'staticmethod') and (Tokens[k + 2].Kind = tkNewline) and
+            (Tokens[k + 3].Kind = tkFunction) and (Tokens[k + 5].Kind = tkLParen);
+      if not ok then Break;
+      k := PyNcEnd(k + 3);
+      if k < 0 then begin ok := False; Break; end;
+    end;
+    if not ok or (Tokens[k].Kind <> tkDedent) then Continue;
+    nm := PyLexTokText(i + 1);
+    { never called, subclassed or asked about }
+    for x := d to PyNcEnd(d) - 1 do
+      if PyNcIs(x, nm) and (Tokens[x - 1].Kind <> tkDot) and (x <> i + 1) then
+        if (Tokens[x + 1].Kind = tkLParen) or ((Tokens[x + 1].Kind = tkDot) and (Copy(PyLexTokText(x + 2), 1, 2) = '__')) then ok := False;
+    if not ok then Continue;
+    reads := False;
+    x := i + 5;
+    while (x < k) and not reads do
+    begin
+      if (Tokens[x].Kind = tkIdent) and not (Tokens[x - 1].Kind in [tkDot, tkFunction]) and not PyNcIs(x, 'staticmethod') and
+         not PySubBoundAt(x, PySubDefOf(x, lo), PyNcEnd(PySubDefOf(x, lo)), PyLexTokText(x)) then
+        reads := PyNcBinds(d, PyNcEnd(d), i, e, PyLexTokText(x));
+      Inc(x);
+    end;
+    if not reads then Continue;
+    alt := PyNcAltName(nm);
+    PyTbInit(b);
+    PyTbAdd(b, tkIdent, nm, Tokens[i].Line);
+    PyTbAdd(b, tkAssign, '', Tokens[i].Line);
+    PyTbAdd(b, tkIdent, alt, Tokens[i].Line);
+    PyTbAdd(b, tkLParen, '', Tokens[i].Line);
+    PyTbAdd(b, tkRParen, '', Tokens[i].Line);
+    PyTbAdd(b, tkNewline, '', Tokens[i].Line);
+    PyTbInsert(e, b);
+    for q := e - 1 downto i + 5 do
+      if (Tokens[q].Kind = tkAt) and PyNcIs(q + 1, 'staticmethod') and (PySubOuter(q, lo) = i) then
+      begin
+        PyTbInit(b);
+        PyTbAdd(b, tkIdent, '_pxxself', Tokens[q].Line);
+        if Tokens[q + 6].Kind <> tkRParen then PyTbAdd(b, tkComma, '', Tokens[q].Line);
+        PyTbInsert(q + 6, b);
+        RemoveTokens(q, 3);
+      end;
+    PyNcSetName(i + 1, alt);
+  end;
+end;
+
 { `if n: class Q: ..` `else: class Q: ..` in a def, `class E(Exception)` in two
   of its blocks: each class gets a name of its own, and Q is a variable. }
 procedure PySubLocalAlts(lo: Integer);
@@ -2425,10 +2495,13 @@ begin
         if (PySubDefOf(k - 1, lo) <> d) or PySubInClassBody(k - 1, lo) or (PyNcEnd(k - 1) < 0) then ok := False;
         { its own body, or a class below another, names it }
         if k - 1 > i then
-          if PyNcBinds(k - 1, PyNcEnd(k - 1), -1, -1, nm) then ok := False;
+          if PyNcBinds(k + 1, PyNcEnd(k - 1), -1, -1, nm) then ok := False;
         Inc(n);
       end;
-    if not ok or (n < 2) then Continue;
+    if not ok or (Pos(PY_CLS_ALT, nm) > 0) then Continue;
+    { one class, and nm is assigned beside it }
+    if n < 2 then
+      if not PyNcBinds(PySubBody(d), z, i, PyNcEnd(i), nm) then Continue;
     k := z;
     while k > d do
     begin
@@ -2442,6 +2515,16 @@ begin
           of, nm can be no other }
         j := n;
         w := 0;
+        { ...unless its block assigns nm again }
+        while (j < z) and ((Tokens[j].Kind <> tkDedent) or (w > 0)) do
+        begin
+          if Tokens[j].Kind = tkIndent then Inc(w) else if Tokens[j].Kind = tkDedent then Dec(w);
+          Inc(j);
+        end;
+        more := PyNcBinds(n, j, -1, -1, nm);
+        w := 0;
+        if not more then j := n;
+        if not more then
         repeat
           while (j < z) and ((Tokens[j].Kind <> tkDedent) or (w > 0)) and
                 not ((Tokens[j].Kind = tkClass) and (Copy(PyLexTokText(j + 1), 1, Length(nm) + 6) = nm + PY_CLS_ALT)) do
@@ -18340,6 +18423,7 @@ begin
   PySubNamedTuples(lo);
   PySubLateTuples(lo);
   PySubDisplayKeys(lo);
+  PySubLocalStatics(lo);
   PySubLocalAlts(lo);
   PySubLocalVals(lo);
   PySubCaptures(lo);

@@ -1888,6 +1888,9 @@ begin
       if (Tokens[c].IVal <> NC_CAPS) and
          (Tokens[k].Kind = tkIdent) and (k <> c + 1) and not PyNcIs(k, nm) and
          (Tokens[k - 1].Kind <> tkDot) and
+         { an attribute that the class body makes }
+         not ((k >= mB) and (Tokens[k + 1].Kind in [tkAssign, tkColon]) and
+              (Tokens[k - 1].Kind in [tkNewline, tkIndent, tkDedent])) and
          not ((k < mB) and (Tokens[k - 1].Kind = tkFunction)) then
       begin
         w := PyLexTokText(k);

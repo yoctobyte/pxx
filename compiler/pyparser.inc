@@ -59385,10 +59385,8 @@ begin
     else if (Tokens[rhsAt].Kind = tkLParen) and (Tokens[rhsAt + 1].Kind = tkRParen) then
       tk := tyVariant   { `self.default = ()` }
     else
-      ErrorAt(Tokens[j].Line,
-              'Nil Python: cannot infer the type of field self.'
-              + GetTokenStr(j + 2) + ' - annotate it (self.'
-              + GetTokenStr(j + 2) + ': int = ...)');
+      { a name that does not exist is reported where the statement is compiled }
+      tk := tyVariant;
   end;
   if (fldAnn <= 0) and (PyIsMachineIntTk(tk) or TypeIsPromoInt(tk)) and (fldRhsEnd > j + 5) and
      PyFldRhsUnsure(methodStart, j + 4, fldRhsEnd) then

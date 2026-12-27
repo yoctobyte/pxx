@@ -801,6 +801,7 @@ AN_BINOP Right chCmp
 AN_BINOP Right chRight
 AN_BINOP Right chain
 AN_BINOP Right clsGuardCall
+AN_BINOP Right clsOrNode
 AN_BINOP Right cmp
 AN_BINOP Right cntNode
 AN_BINOP Right diff
@@ -1330,6 +1331,7 @@ AN_NEG Left i
 AN_NEG Left left
 AN_NEG Left operand
 AN_NOT Left GParsePrimary()
+AN_NOT Left PyClsRefIsaNode(vtTmpSym, clsCarCi[clsCarK])
 AN_NOT Left PyMakeIdent(flagSym)
 AN_NOT Left RParseUnary()
 AN_NOT Left ZParseUnary()

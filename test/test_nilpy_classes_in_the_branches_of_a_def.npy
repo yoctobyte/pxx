@@ -1,0 +1,151 @@
+# a class in a def beside another binding of its name; static methods that read the def's names; a field of a type nobody can tell
+import sys, io
+def f(null, tee, fp):
+    if null:
+        class stdout:
+            @staticmethod
+            def write(_): pass
+    else:
+        stdout = sys.stdout
+        stdout = getattr(stdout, 'nobuf', stdout)
+    if tee:
+        stdout_write = stdout.write
+        fp_write = getattr(fp, 'buffer', fp).write
+        class stdout:
+            @staticmethod
+            def write(x):
+                fp_write(x + "\n")
+                stdout_write(x)
+    stdout.write("hello\n")
+f(True, False, None); f(False, False, None); f(False, True, io.StringIO())
+b = io.StringIO(); f(True, True, b); print(repr(b.getvalue()))
+
+import sys, io
+def f(null, tee, fp=sys.stderr):
+    try:
+        n = int("1")
+    except Exception:
+        stdin, stdout_write = sys.stdin, sys.stdout.write
+        raise
+    else:
+        if null:
+            class stdout:
+                @staticmethod
+                def write(_):
+                    pass
+        else:
+            stdout = sys.stdout
+            stdout = getattr(stdout, 'nobuf', stdout)
+        if tee:
+            stdout_write = stdout.write
+            fp_write = getattr(fp, 'buffer', fp).write
+
+            class stdout:  # pylint
+                @staticmethod
+                def write(x):
+                    fp_write(x + "\n")
+                    stdout_write(x)
+        stdout.write("hello\n")
+f(True, False, None); f(False, False, None); f(False, True, io.StringIO())
+
+def f(n):
+    if n:
+        class o:
+            @staticmethod
+            def write(_): print("w", _)
+    else:
+        o = None
+    write = o.write if o else print
+    write(1)
+f(1); f(0)
+def g(n):
+    class o:
+        @staticmethod
+        def write(_): print("w", _)
+    write = o.write
+    write(1)
+g(1)
+
+import sys
+class tq:
+    "doc"
+def f(null, ts):
+    d = (tq.__doc__ if sys.version_info < (3, 13) else tq.__doc__) + "z"
+    if null:
+        class out:
+            @staticmethod
+            def write(_): print("w", _)
+    else:
+        out = None
+    if ts:
+        w = out.write
+        class out:
+            @staticmethod
+            def write(x): w(d + x)
+    out.write("1")
+f(1, ["ab", "c"])
+
+class tq: pass
+def f(w):
+    if w:
+        class out:
+            def write(self, x): w(x)
+        out = out()
+        out.write("1")
+f(print); print(tq.__doc__)
+
+class tq: pass
+def f(null, ts):
+    if null:
+        class out:
+            @staticmethod
+            def write(_): print("w", _)
+    if ts:
+        class out:
+            @staticmethod
+            def write(x): print(ts, x)
+    out.write("1")
+f(1, ["ab", "c"]); print(tq.__doc__)
+
+def f(null, ts):
+    if null:
+        class out:
+            k = None
+            def write(self, _): print("w", _)
+    if ts:
+        class out:
+            k = None
+            def write(self, x): print(x)
+    out().write("1")
+f(1, ["ab", "c"])
+
+class A:
+    def __init__(self, p):
+        f, ax = p
+        self.ax = ax
+        self.d = lambda *_, **__: None
+        self.q = [i for i in (1,2)][0]
+a = A((1, "z"))
+print(a.ax, a.d(1, k=2), a.q)
+
+from contextlib import contextmanager
+import io
+class tq:
+    @classmethod
+    @contextmanager
+    def ext(cls, file=None, nolock=False):
+        print("in"); yield; print("out")
+def f(fp, tee):
+    if tee:
+        w = fp.write
+        class out:
+            @staticmethod
+            def write(x):
+                with tq.ext(file=fp):
+                    w(x)
+                print(x)
+    else:
+        out = fp
+    out.write("1")
+b = io.StringIO(); f(b, True); f(b, False); print(b.getvalue())
+
