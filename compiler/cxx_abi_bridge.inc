@@ -1840,11 +1840,22 @@ begin
   CxaCMinAlign[c] := CxbAlignReq(d);
   if c >= Length(CxbClsOfCxa) then SetLength(CxbClsOfCxa, c * 2 + 64);
   CxbClsOfCxa[c] := d;
+  { an instance whose base was made while a class its arguments need was
+    still being cloned: that base is no class, or cannot be laid out, and
+    the bases substituted again now, once, mend it (llvm Attributor's
+    SmallVectorTemplateCommon<pair<ValueAndContext, ValueScope>>, made
+    while that pair was cloned, kept SmallVectorBase<SmallVectorSizeType<
+    T>>) }
   for i := 0 to CtListLen(CtDBases[d]) - 1 do begin
     b := CtListAt(CtDBases[d], i);
     bc := CxbClassOf(CtBType[b]);
+    if bc >= 0 then rc := CxbClass(bc) else rc := -2;
+    if (rc < 0) and (i = 0) and CxtBasesUnresolved(d) and CxtRedoBases(d) then begin
+      b := CtListAt(CtDBases[d], i);
+      bc := CxbClassOf(CtBType[b]);
+      if bc >= 0 then begin CxbMemoPut(CxbClsMemo, bc, -1); rc := CxbClass(bc); end;
+    end;
     if bc < 0 then begin CxbErr := 'a base is not a class'; Result := -2; Exit; end;
-    rc := CxbClass(bc);
     if rc < 0 then begin CxbErr := 'a base cannot be laid out'; Result := -2; Exit; end;
     CxaClsBase(c, rc, CtBVirtual[b]);
   end;

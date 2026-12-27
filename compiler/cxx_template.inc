@@ -5078,6 +5078,78 @@ var
   CxtCompletingT, CxtCompletingA: array[0..63] of Integer;   { template-ids whose arguments are being completed }
   CxtCompletingN: Integer = 0;
 
+{ a type argument of an instance's base that is not a type yet: still
+  dependent, or a template-id, dependent name, decltype or trait that did
+  not resolve when the class was made }
+function CxtArgUnresolved(t: Integer): Boolean;
+var u: Integer;
+begin
+  Result := False;
+  if t < 0 then Exit;
+  u := CtUnqual(t);
+  { dependent too: an instance's base never names a parameter, and one
+    that still does (SmallVectorSizeType<T> left as written) was not
+    substituted at all }
+  Result := CxtDependent(u) or (CtTKind[u] in [ctkSpecial, ctkDependent, ctkDecltype, ctkTrait]);
+end;
+
+{ does an instance's base name a class whose type arguments did not resolve
+  when the instance was made? SmallVector<Val> made while Val was not
+  complete (llvm Evaluator.h: a PointerUnion over a later class) had
+  SmallVectorTemplateCommon<Val>'s base SmallVectorBase<
+  SmallVectorSizeType<Val>> with the conditional on sizeof (Val) still
+  unresolved, and *this matched no SmallVectorBase<unsigned> member
+  (mallocForGrow: no viable function) }
+function CxtBasesUnresolved(c: Integer): Boolean;
+var i, k, b, j, a: Integer;
+begin
+  Result := False;
+  if (c < 0) or (CtDBases[c] < 0) then Exit;
+  for i := 0 to CtListLen(CtDBases[c]) - 1 do begin
+    b := CtListAt(CtDBases[c], i);
+    k := CxtClassOf(CtBType[b]);
+    if (k < 0) or (CtDTArgs[k] < 0) then Continue;
+    for j := 0 to CtListLen(CtDTArgs[k]) - 1 do begin
+      a := CtListAt(CtDTArgs[k], j);
+      if (a >= 0) and (CtAKind[a] = 1) and CxtArgUnresolved(CtAType[a]) then begin Result := True; Exit; end;
+    end;
+  end;
+end;
+
+{ the bases of instance c of a primary class template at namespace scope
+  substituted again under its arguments, now that the classes they need
+  are complete. False when c is not such an instance }
+function CxtRedoBases(c: Integer): Boolean;
+var pat, tmpl, l, i, b, bt, nb: Integer; nl: Integer;
+begin
+  Result := False;
+  pat := CtDPattern[c];
+  if (pat < 0) or (CtDTArgs[c] < 0) then Exit;
+  { the instance's pattern is the template or its class }
+  if CtDKind[pat] = cdkTemplate then begin tmpl := pat; pat := CtDPattern[tmpl]; end
+  else if (CtDScope[pat] >= 0) and (CtSKind[CtDScope[pat]] = cskTemplate) then tmpl := CtSOwner[CtDScope[pat]]
+  else Exit;
+  if (tmpl < 0) or (pat < 0) or (CtDBases[pat] < 0) then Exit;
+  { an enclosing template's arguments are not at hand here }
+  if (CtDScope[tmpl] >= 0) and (CtSKind[CtDScope[tmpl]] in [cskTemplate, cskClass]) then Exit;
+  l := CtDBases[pat];
+  nb := CtListLen(l);
+  for i := 0 to nb - 1 do
+    if (CtBType[CtListAt(l, i)] >= 0) and (CtTKind[CtBType[CtListAt(l, i)]] = ctkPack) then Exit;
+  CxtPushCtx(CxtParams(tmpl), CtDTArgs[c]);
+  nl := CtList(nb);
+  for i := 0 to nb - 1 do begin
+    b := CtListAt(l, i);
+    if CtDInner[pat] >= 0 then CxiBaseScope := CtDInner[pat] else CxiBaseScope := CtDScope[tmpl];
+    bt := CxtSubstType(CtBType[b]);
+    CxiBaseScope := -1;
+    CtListSet(nl, i, CtBase(bt, CtBAccess[b], CtBVirtual[b]));
+  end;
+  CxtPopCtx;
+  CtDBases[c] := nl;
+  Result := True;
+end;
+
 function CxtInstantiateClass0(tmpl, targs: Integer; sigCtx: Boolean): Integer;
 var key: AnsiString; i, j, nb, bt, pat, c, m, nm, l, nl, b, spec, sargs, pushed, base, encP, encA, nest, e: Integer; params: Integer; bases: array of Integer;
     failed: Boolean;
