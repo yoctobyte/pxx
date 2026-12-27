@@ -12779,6 +12779,111 @@ begin
   until not left;
 end;
 
+{ The bases `class nm(..)` names at the top of the source text t, `:A:B:`; what
+  is no class of the order (Generic, ABC, object) is left out. False: no such class. }
+function PySubBasesIn(const t, nm: AnsiString; var bases: AnsiString): Boolean;
+var p, q, d: Integer; w: AnsiString; key: Boolean;
+begin
+  Result := False;
+  bases := ':';
+  p := 1;
+  while p <= Length(t) do
+  begin
+    if (t[p] = 'c') and (Copy(t, p, 6 + Length(nm)) = 'class ' + nm) then
+    begin
+      q := p + 6 + Length(nm);
+      if (q <= Length(t)) and (t[q] in ['(', ':', '[']) then
+      begin
+        Result := True;
+        if t[q] = '[' then
+          while (q < Length(t)) and not (t[q] in ['(', ':', #10]) do Inc(q);
+        if t[q] <> '(' then Exit;
+        d := 0;
+        w := '';
+        key := False;
+        while q <= Length(t) do
+        begin
+          if (d = 1) and (t[q] in ['a'..'z', 'A'..'Z', '0'..'9', '_']) then w := w + t[q]
+          else if (d = 1) and (t[q] = '.') then w := ''
+          else if (d = 1) and (t[q] = '=') then key := True;
+          if (d = 1) and (t[q] in [',', ')']) then
+          begin
+            if (w <> '') and not key and (w <> 'ABC') and (w <> 'Generic') and (w <> 'Protocol') and (w <> 'object') then
+              bases := bases + w + ':';
+            w := '';
+            key := False;
+          end;
+          if t[q] in ['(', '['] then Inc(d)
+          else if t[q] in [')', ']'] then
+          begin
+            Dec(d);
+            if d = 0 then Exit;
+          end;
+          Inc(q);
+        end;
+        Exit;
+      end;
+    end;
+    while (p <= Length(t)) and (t[p] <> #10) do Inc(p);
+    Inc(p);
+  end;
+end;
+
+var
+  PyExtN: Integer = 0;               { the classes PySubExtOrder came past, with their orders }
+  PyExtNm, PyExtMro: array[0..63] of AnsiString;
+
+{ The order of the class nm of the module `path`, `:nm:A:B:`. A base that no
+  source tells of ends it. '' when there is no order. }
+function PySubExtOrder(const nm, path: AnsiString; level, depth: Integer): AnsiString;
+var t, bases, rest, h, sub, all, dir: AnsiString; seq: array[0..12] of AnsiString; n, k: Integer;
+begin
+  Result := ':' + nm + ':';
+  if (depth > 12) or not PySubFindModule(path, level) or PyMvPas then Exit;
+  t := PyMvText;
+  dir := path;
+  while (dir <> '') and (dir[Length(dir)] <> '/') do Delete(dir, Length(dir), 1);
+  if not PySubBasesIn(t, nm, bases) then
+  begin
+    sub := PySubBroughtBy(t, nm, all);
+    if sub = '' then Exit;
+    for k := 1 to Length(sub) do if sub[k] = '.' then sub[k] := '/';
+    { a package hands it on, or a module beside it }
+    if PySubFindModule(path + '/' + sub, level) then Result := PySubExtOrder(nm, path + '/' + sub, level, depth + 1)
+    else Result := PySubExtOrder(nm, dir + sub, level, depth + 1);
+    Exit;
+  end;
+  n := 0;
+  rest := bases;
+  while (Length(rest) > 1) and (n < 12) do
+  begin
+    h := PyMroHead(rest);
+    rest := PyMroTail(rest);
+    sub := '';
+    if not PySubBasesIn(t, h, all) then
+    begin
+      sub := PySubBroughtBy(t, h, all);
+      for k := 1 to Length(sub) do if sub[k] = '.' then sub[k] := '/';
+      if sub = '' then seq[n] := ':' + h + ':'
+      else if (path <> '') and PySubFindModule(path + '/' + sub, level) then seq[n] := PySubExtOrder(h, path + '/' + sub, level, depth + 1)
+      else seq[n] := PySubExtOrder(h, dir + sub, level, depth + 1);
+    end
+    else seq[n] := PySubExtOrder(h, path, level, depth + 1);
+    if seq[n] = '' then begin Result := ''; Exit; end;
+    Inc(n);
+  end;
+  seq[n] := bases;
+  rest := PyMroMerge(seq, n + 1);
+  if rest = '' then begin Result := ''; Exit; end;
+  Result := ':' + nm + rest;
+  if PyExtN <= High(PyExtNm) then
+  begin
+    PyExtNm[PyExtN] := nm;
+    PyExtMro[PyExtN] := Result;
+    Inc(PyExtN);
+  end;
+end;
+
 procedure PySubMro(lo: Integer);
 const MAXB = 12;
 var
@@ -12798,6 +12903,45 @@ var
     Result := -1;
     for q := n - 1 downto 0 do
       if nm[q] = w then begin Result := q; Exit; end;
+  end;
+
+  { A base that a from-import brings: the order it has where it is written }
+  procedure Imported(const w: AnsiString);
+  var k, z, level: Integer; path: AnsiString;
+  begin
+    level := -1;
+    for k := lo + 1 to i - 1 do
+      if (level < 0) and PyNcIs(k, w) and (Tokens[k - 1].Kind in [tkUses, tkComma, tkLParen, tkNewline]) and
+         not PyNcIs(k + 1, 'as') then
+      begin
+        z := PyNcLineOf(k);
+        if not PyNcIs(z, 'from') then Continue;
+        Inc(z);
+        path := '';
+        level := 0;
+        while Tokens[z].Kind = tkDot do begin Inc(z); Inc(level); end;
+        while (Tokens[z].Kind in [tkIdent, tkDot]) and (z < k) do
+        begin
+          if Tokens[z].Kind = tkDot then path := path + '/' else path := path + PyLexTokText(z);
+          Inc(z);
+        end;
+      end;
+    if level < 0 then Exit;
+    PyExtN := 0;
+    PySubExtOrder(w, path, level, 0);
+    for k := 0 to PyExtN - 1 do
+      if Known(PyExtNm[k]) < 0 then
+      begin
+        SetLength(nm, n + 1); SetLength(mro, n + 1); SetLength(ext, n + 1);
+        SetLength(tok, n + 1); SetLength(bad, n + 1); SetLength(sup, n + 1);
+        nm[n] := PyExtNm[k];
+        mro[n] := PyExtMro[k];
+        ext[n] := '';
+        tok[n] := -1;       { in another module: it cannot be copied }
+        bad[n] := False;
+        sup[n] := True;
+        Inc(n);
+      end;
   end;
 
   { the class at `at`, over cur, under the name `as_` }
@@ -12840,6 +12984,12 @@ begin
        (PySubOuter(i, lo) < 0) and (PyNcEnd(i) > 0) then
     begin
       w := PyLexTokText(i + 1);
+      { a base of another module }
+      if Tokens[i + 2].Kind = tkLParen then
+        for k := i + 3 to PySubClose(i + 2) - 1 do
+          if (Tokens[k].Kind = tkIdent) and (Tokens[k - 1].Kind in [tkLParen, tkComma]) and
+             (Tokens[k + 1].Kind in [tkComma, tkRParen, tkLBrack]) then
+            if Known(PyLexTokText(k)) < 0 then Imported(PyLexTokText(k));
       SetLength(nm, n + 1); SetLength(mro, n + 1); SetLength(ext, n + 1);
       SetLength(tok, n + 1); SetLength(bad, n + 1); SetLength(sup, n + 1);
       fail := False;   { a name bound again: the last one so far counts (Known) }
@@ -12938,7 +13088,7 @@ begin
           begin
             native := False;
             if sup[d] then need := True;
-            if bad[d] then fail := True;
+            if bad[d] or (tok[d] < 0) then fail := True;
           end;
           rest := PyMroTail(rest);
         end;

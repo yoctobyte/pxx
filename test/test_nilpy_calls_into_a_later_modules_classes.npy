@@ -1,0 +1,23 @@
+# a method called on a class or an object of a module compiled later; super() along the order of another module's bases
+from later.callers import go, g2, g3, g4, g5, g6, Q, Q2
+from later.classes import C, D
+for f, rs in ((go, (C, C(), Q())), (g2, (C, C(), D(), Q())), (g3, (C, C(), Q2())), (g4, (C(), Q())), (g5, (C(), D, D(), Q2, Q2())), (g6, (C(), D, D(), Q2, Q2()))):
+    for r in rs:
+        try: print(f.__name__, f(r))
+        except (AttributeError, TypeError) as e: print(f.__name__, type(e).__name__, e)
+try: g3(D)
+except AttributeError as e: print(e)
+from later.callers import Ser, Timed
+class Compact:
+    @staticmethod
+    def dumps(o): return repr(o).replace(" ", "")
+# super() along the order of bases of another module
+class Mix(Ser):
+    default = Compact
+    def dumps(self, o): return "mix" + super().dumps(o)
+    def load(self, x): return "mix " + super().load(x)
+class A(Mix, Ser): pass
+class B(Mix, Timed): pass
+print(A().dumps([1, 2]), B().dumps([1, 2]), A().load("x"), B().load("x"), isinstance(B(), Timed), isinstance(B(), Mix))
+print([c.__name__ for c in B.__mro__])
+

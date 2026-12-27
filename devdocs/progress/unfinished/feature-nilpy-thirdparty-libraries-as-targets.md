@@ -1178,3 +1178,17 @@ Next blockers: itsdangerous (super() in a flattened base), pyparsing (class body
 over a decorated def), pygments and mutagen (three-argument type()), attrs
 (`_GenericAlias`), tqdm (class in a def under a condition), inflect (typeguard);
 netaddr, yaml, blinker, jinja2 wait for the owner (globals(), class X(type), async).
+
+## Batch 107 (2026-12-27)
+
+Also the same output as CPython: itsdangerous. super() along the order of bases of
+another module (PySubMro reads the class headers of the modules that a from-import
+names; a class of another module can be the end of the order, not copied into it).
+
+Found on the way, older than the library work:
+- a method call in an imported module on an object or class of a module compiled
+  later: with a keyword it ran an unrelated class's body (SIGSEGV), on a class held
+  as a value it was an AttributeError. Such calls have the run-time arm now.
+- `m = staticmethod(f)` read through an object of unknown class bound the object.
+- a method of a subclass did not hide a class attribute of the base (`self.x` gave
+  the base's value), nor did a static method read as a value.

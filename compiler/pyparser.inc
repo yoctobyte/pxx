@@ -11199,7 +11199,8 @@ procedure PyClsAttrRedeclScan;
   lands on a different set of attributes than the lowering does, which is the
   double-reader bug that already cost this family a segfault
   (bug-nilpy-non-literal-class-attribute-corrupts-the-class-layout). }
-var i, j, d, bs, be, ci, bodyDepth, idx, lo, hi: Integer;
+var i, j, d, bs, be, ci, bodyDepth, idx, lo, hi, dfN, atN, q: Integer;
+    dfCls, dfTok: array of Integer; names: AnsiString; twice: Boolean;
 begin
   if PyRdScanned and (PyRdGen = TokSpliceGen) and (PyRdToks = TokCount) then Exit;
   PyRdScanned := True;
@@ -11208,6 +11209,7 @@ begin
   PyRdCount := 0;
   PyRdAtCount := 0;
   PyRdOverflow := False;
+  dfN := 0;
   idx := 0;
   while PyPyRangeAt(idx, lo, hi) do
   begin
@@ -11262,6 +11264,24 @@ begin
             PyRdAtCls[PyRdAtCount] := ci;
             PyRdAtTok[PyRdAtCount] := j;
             Inc(PyRdAtCount);
+          end
+          else if (bodyDepth = 0) and (Tokens[j].Kind = tkFunction) and (Tokens[j + 1].Kind = tkIdent) and (j > bs) then
+          begin
+            { not a property's or another decorator's }
+            q := j - 1;
+            if Tokens[q].Kind = tkNewline then
+            begin
+              Dec(q);
+              while (q > bs) and not (Tokens[q].Kind in [tkNewline, tkDedent, tkIndent]) do Dec(q);
+              if q > bs then Inc(q);
+            end;
+            if (Tokens[q].Kind <> tkAt) or PyNcIs(q + 1, 'staticmethod') or PyNcIs(q + 1, 'classmethod') then
+            begin
+              if dfN > High(dfCls) then begin SetLength(dfCls, dfN * 2 + 64); SetLength(dfTok, dfN * 2 + 64); end;
+              dfCls[dfN] := ci;
+              dfTok[dfN] := j + 1;
+              Inc(dfN);
+            end;
           end;
           Inc(j);
         end;
@@ -11275,6 +11295,23 @@ begin
     Inc(i);
   end;
   end;
+  { a def of a name that is an attribute in another class declares it again }
+  if (dfN = 0) or (PyRdAtCount = 0) then Exit;
+  names := ':';
+  for i := 0 to PyRdAtCount - 1 do names := names + GetTokenStr(PyRdAtTok[i]) + ':';
+  atN := PyRdAtCount;
+  for i := 0 to dfN - 1 do
+    if Pos(':' + GetTokenStr(dfTok[i]) + ':', names) > 0 then
+    begin
+      twice := False;
+      for j := 0 to atN - 1 do
+        if (PyRdAtCls[j] = dfCls[i]) and (GetTokenStr(PyRdAtTok[j]) = GetTokenStr(dfTok[i])) then twice := True;
+      if twice then Continue;
+      if PyRdAtCount >= MAX_PYRD_AT then begin PyRdOverflow := True; Exit; end;
+      PyRdAtCls[PyRdAtCount] := dfCls[i];
+      PyRdAtTok[PyRdAtCount] := dfTok[i];
+      Inc(PyRdAtCount);
+    end;
 end;
 
 function PyClsAttrNamedTwice(const attrName: AnsiString): Boolean;
@@ -22638,7 +22675,7 @@ function PyMethMayBeOverridden(ci, mmi, nameTok: Integer; const nm: AnsiString):
 var d, k, depth: Integer;
 begin
   Result := False;
-  if (ci < 0) or (mmi < 0) or UMthIsStatic[mmi] or (UMthVirSlot[mmi] < 0) then Exit;
+  if (ci < 0) or (mmi < 0) or (not UMthIsStatic[mmi] and (UMthVirSlot[mmi] < 0)) then Exit;
   if PyRecIsPylibOwnClass(REC_UCLASS_BASE + ci) then Exit;
   k := nameTok - 2;
   if (k > 1) and (Tokens[k].Kind = tkRParen) then
@@ -28750,7 +28787,7 @@ var ci, mmi, mpi, i, k, unboxArg, unboxCall, castNode: Integer;
     wrPosN, wrKwN, wk, wrArgExpr: Integer;
     wrPosExpr, wrKwExpr: array[0..15] of Integer;
     wrKwName: array[0..15] of AnsiString;
-    wrOk, wrHit, kwLoose, manyCi: Boolean;
+    wrOk, wrHit, kwLoose, manyCi, openWorld: Boolean;
     kwSpecText: AnsiString;
     smTmpSym, smAsgn, smGuardArg, smGuardCall, smNotNode, smNameArg,
     smArg1, smArg2, smRaiseCall, smIfNode, smPairNode: Integer;
@@ -29751,6 +29788,27 @@ begin
     end;
   end;
 
+  { An imported module is compiled before the classes of a later one: the pick
+    is no more than a guess there. One that collects (`**kw`) has its arguments
+    packed for its own signature, so such a call is left to the receiver. }
+  openWorld := (CurrentUnitIdx >= 0) and NilPyUserCode and (hitPi >= 0) and (hitCi >= 0) and
+               (CurTok.Kind = tkLParen) and (not dictKwHit) and (not clsOwnRecv) and
+               not PyCallHasStarArgAt(TokPos - 1);
+  if openWorld then
+  begin
+    smArgN := PyCallArgCountAt(TokPos - 1);
+    if (smArgN < 0) or (smArgN > 4) then openWorld := False;
+  end;
+  if openWorld and ((ProcPyStarIdx[hitPi] >= 0) or (ProcPyKwIdx[hitPi] >= 0)) then
+  begin
+    if UClsCaseSensFields[hitCi] and not PyStrMethodInfo(mname, smPName, smTk, smArgs) then
+    begin
+      Result := PyMakeDynMethCall(baseNode, mname);
+      Exit;
+    end;
+    openWorld := False;
+  end;
+
   { a cached method is asked for these: the bound method is no object }
   if (mname = 'cache_clear') or (mname = 'cache_info') or (mname = 'cache_parameters') then
   begin
@@ -29802,6 +29860,7 @@ begin
     for k := 0 to UClsCount - 1 do
       if not UClsIsRecord[k] and UClsCaseSensFields[k] then
         if FindUMeth(k, '__getattr__') >= 0 then clsAnyInst := True;
+  if openWorld then clsAnyInst := True;      { or a later class has it as a method }
   clsOnly := clsRefOk and (not clsAnyInst);
   clsArm := clsRefOk and clsAnyInst;
   clsCarN := 0;
@@ -29878,6 +29937,23 @@ begin
         clsGuardCall := clsOrNode;
       end;
     end;
+    clsOrNode := AllocNode(AN_BINOP);
+    ASTIVal[clsOrNode] := Ord(tkOr);
+    ASTLeft[clsOrNode] := vtGuardCall;
+    ASTRight[clsOrNode] := clsGuardCall;
+    ASTTk[clsOrNode] := Ord(tyBoolean);
+    vtGuardCall := clsOrNode;
+  end;
+  { a class that is compiled later: the run-time arm takes it, or the raise
+    after the arms }
+  if openWorld then
+  begin
+    k := FindProc('pyvar_is_classreftag');
+    if k < 0 then Error('Nil Python: pylib (pyvar_is_classreftag) not loaded');
+    clsGuardArg := AllocNode(AN_ARG); ASTLeft[clsGuardArg] := PyMakeIdent(vtTmpSym);
+    clsGuardCall := AllocNode(AN_CALL);
+    ASTIVal[clsGuardCall] := k; ASTTk[clsGuardCall] := Ord(tyBoolean);
+    ASTLeft[clsGuardCall] := clsGuardArg;
     clsOrNode := AllocNode(AN_BINOP);
     ASTIVal[clsOrNode] := Ord(tkOr);
     ASTLeft[clsOrNode] := vtGuardCall;
@@ -30441,7 +30517,7 @@ begin
   if (hitCi >= 0) and (hitMmi >= 0) and (not clsOnly) and anyKw and wrOk and (wrKwN > 0) and
      (wrPosN + wrKwN <= 4) and (FindProc('pydyn_methkw' + PyIntLiteralText(wrPosN + wrKwN)) >= 0) then
   begin
-    kwLoose := PyAnyMethRefusesArity(mname, i);
+    kwLoose := openWorld or PyAnyMethRefusesArity(mname, i);
     for di := 0 to nDual - 1 do
       if dualMmis[di] >= 0 then
         for wk := 0 to wrKwN - 1 do
@@ -31088,7 +31164,7 @@ begin
     completed from defaults) that receiver would reach the hard instance cast.
     Put the raise back for exactly that case, so the widening can never turn a
     clean AttributeError into a wild dereference. }
-  if clsArm and (not clsArmBuilt) then
+  if (clsArm and (not clsArmBuilt) and not (openWorld and dynFbBuilt)) or (openWorld and not dynFbBuilt) then
   begin
     k := FindProc('pyvar_is_classreftag');
     if k < 0 then Error('Nil Python: pylib (pyvar_is_classreftag) not loaded');
@@ -31096,6 +31172,20 @@ begin
     clsGuardCall := AllocNode(AN_CALL);
     ASTIVal[clsGuardCall] := k; ASTTk[clsGuardCall] := Ord(tyBoolean);
     ASTLeft[clsGuardCall] := clsGuardArg;
+    { with the arms built only a class that has none is left }
+    if clsArmBuilt then
+      for clsCarK := 0 to clsCarN - 1 do
+      begin
+        clsOrNode := AllocNode(AN_NOT);
+        ASTLeft[clsOrNode] := PyClsRefIsaNode(vtTmpSym, clsCarCi[clsCarK]);
+        ASTTk[clsOrNode] := Ord(tyBoolean);
+        clsPairFix := AllocNode(AN_BINOP);
+        ASTIVal[clsPairFix] := Ord(tkAnd);
+        ASTLeft[clsPairFix] := clsGuardCall;
+        ASTRight[clsPairFix] := clsOrNode;
+        ASTTk[clsPairFix] := Ord(tyBoolean);
+        clsGuardCall := clsPairFix;
+      end;
 
     k := FindProc('pydynattr_no_method');
     if k < 0 then Error('Nil Python: pylib (pydynattr_no_method) not loaded');
@@ -77049,8 +77139,9 @@ begin
                 + 'in the class and decorate it with @classmethod, which is '
                 + 'supported. (staticmethod(f) IS supported.)');
         argSeq := 0;
-        if (TokPos >= 3) and (Tokens[TokPos - 2].Kind = tkAssign) and (Tokens[TokPos - 3].Kind = tkIdent) and
-           PyAttrHoldsFn(GetTokenStr(TokPos - 3)) then argSeq := 1;
+        { marked: a read through an object whose class is not known here binds
+          any other function }
+        if (TokPos >= 3) and (Tokens[TokPos - 2].Kind = tkAssign) then argSeq := 1;
         Next; Expect(tkLParen, '(');
         { The argument reaches PyMakeFuncValue through the ordinary argument
           position, so a bare def NAME becomes a function VALUE here exactly as

@@ -9003,7 +9003,7 @@ function PyClsAttrSlotScan(cls: Pointer; const name: AnsiString;
 { The bound slot for `name` on `cls` or any ancestor — the same parent walk
   PyFindFieldCI does for fields, so an inherited class attribute is reachable
   through a reference to the SUBCLASS. }
-var curr: PClassRTTI; k: AnsiString; av, kv: Variant; ai: Int64;
+var curr: PClassRTTI; k: AnsiString; av, kv: Variant; ai: Int64; i: Integer; meths: PMethInfo;
 begin
   Result := nil;
   kind := 0;
@@ -9024,6 +9024,10 @@ begin
       Result := Pointer(NativeInt(ai));
       Exit;
     end;
+    { a method of this class hides the attribute of a base }
+    meths := curr^.MethsPtr;
+    for i := 0 to Integer(curr^.MethCount) - 1 do
+      if meths[i].NamePtr^ = name then Exit;
     curr := PClassRTTI(curr^.ParentRTTI);
   end;
 end;
@@ -9214,6 +9218,11 @@ begin
   a := PyClsAttrSlotOf(Pointer(GetInstanceRTTI(obj)), name, k);
   if a = nil then
   begin
+    if PyFindMethByName(PClassRTTI(GetInstanceRTTI(obj)), name) <> nil then
+    begin
+      Result := pydynattr_get(obj, name);     { a class below has it as a method }
+      Exit;
+    end;
     { __getattr__ answers here too — a class-attribute read is an attribute
       read. bug-nilpy-getattr-dunder-not-supported }
     if PyUserObjGetattr(TObject(obj), name, Result) then Exit;

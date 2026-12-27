@@ -6373,6 +6373,10 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_a_method_over_a_class_attribute.npy $(TESTTMP)/test_nilpy_b85_2_1_26
+	$(TESTTMP)/test_nilpy_b85_2_1_26 | diff -u test/test_nilpy_a_method_over_a_class_attribute.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_calls_into_a_later_modules_classes.npy $(TESTTMP)/test_nilpy_b85_1_1_26
+	$(TESTTMP)/test_nilpy_b85_1_1_26 | diff -u test/test_nilpy_calls_into_a_later_modules_classes.expected -
 	./$(COMPILER) test/test_nilpy_annotations_and_casts_of_a_library.npy $(TESTTMP)/test_nilpy_b84_99_1_26
 	$(TESTTMP)/test_nilpy_b84_99_1_26 | diff -u test/test_nilpy_annotations_and_casts_of_a_library.expected -
 	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_modules_that_import_each_other.npy $(TESTTMP)/test_nilpy_b84_98_1_26

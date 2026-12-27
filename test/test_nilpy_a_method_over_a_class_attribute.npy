@@ -1,0 +1,68 @@
+# staticmethod(f) as a class attribute read by every route; a method of a subclass over an attribute of the base
+import typing as t
+def lz(s=b""): return ("lz", s)
+class H:
+    dm: t.Any = staticmethod(lz)
+    def __init__(self, d: t.Any = None):
+        if d is None: d = self.dm
+        self.d: t.Any = d
+    def go(self): return self.d(b"x"), self.dm(b"y"), self.d()
+class K(H):
+    dm = staticmethod(lambda q: ("k", q))
+class A:
+    default: t.Any = staticmethod(lz)
+    def __init__(self, dm: t.Any = None):
+        if dm is None: dm = self.default
+        self.dm: t.Any = dm
+        self.alg = H(self.dm)
+print(H().go()); print(H.dm(b"1")); print(K().dm(3)); print(A().alg.go(), A(lz).alg.go())
+
+def lz(s=b""): return ("lz", s)
+class H:
+    dm = staticmethod(lz)
+    n = None
+    @staticmethod
+    def sd(s): return "H.sd", s
+    def me(self, s): return "H.me", s
+    @classmethod
+    def cm(cls, s): return "H.cm", cls.__name__, s
+    def rd(self): return getattr(self, "dm")(1), getattr(self, "sd")(2), getattr(self, "n") is None, getattr(self, "cm")(3)
+    def pl(self):
+        a = self.me
+        b = self.cm
+        return a(1), b(2)
+class K(H):
+    @staticmethod
+    def dm(s): return "K", s
+    @staticmethod
+    def sd(s): return "K.sd", s
+    def me(self, s): return "K.me", s
+    @classmethod
+    def cm(cls, s): return "K.cm", cls.__name__, s
+    def n(self): return "K.n"
+class M(H):
+    def dm(self, s): return "M", s
+def dy(o): 
+    a = o.dm; b = o.sd; c = o.n
+    return a(1), b(2), c is None
+for o in (H(), K(), M()): print(o.rd(), o.pl(), dy(o))
+
+def lz(s=b""): return ("lz", s)
+class H:
+    dm = staticmethod(lz)
+    def __init__(self, d = None):
+        if d is None: d = self.dm
+        self.d = d
+    def go(self): return self.d(b"x")
+    def g2(self): return self.dm(b"x")
+def mk(c, *a, **kw): return c(*a, **kw)
+def m0(c): return c()
+def t(f):
+    try: print(f())
+    except Exception as e: print(type(e), e)
+t(lambda: m0(H).go())
+t(lambda: mk(H).go())
+t(lambda: mk(H).g2())
+t(lambda: m0(H).dm(1))
+t(lambda: m0(H).d(1))
+
