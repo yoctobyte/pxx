@@ -2582,6 +2582,16 @@ begin
     while i < Length(CpDecltypeScope) do begin CpDecltypeScope[i] := -1; Inc(i); end;
   end;
   CpDecltypeScope[e] := CpScope;
+  if (CpScope >= 0) and (CtSKind[CpScope] = cskNamespace) then
+  begin
+    if e >= Length(CtDecltypeConcrete) then
+    begin
+      i := Length(CtDecltypeConcrete);
+      SetLength(CtDecltypeConcrete, e * 2 + 256);
+      while i < Length(CtDecltypeConcrete) do begin CtDecltypeConcrete[i] := False; Inc(i); end;
+    end;
+    CtDecltypeConcrete[e] := True;
+  end;
   Result := CtTyDecltype(e);
 end;
 

@@ -650,6 +650,16 @@ begin
   Result := CtTIntern(ctkTrait, 0, 0, -1, -1, args, 0, 0, -1, 0, name);
 end;
 
+{ the decltype operands written at namespace scope, by node: nothing
+  there can depend on a template parameter (`using AppendFnType =
+  decltype (&appendToGlobalCtors);` in llvm ModuleUtilsTest) }
+var CtDecltypeConcrete: array of Boolean;
+
+function CtDecltypeIsConcrete(node: Integer): Boolean;
+begin
+  Result := (node >= 0) and (node < Length(CtDecltypeConcrete)) and CtDecltypeConcrete[node];
+end;
+
 function CtTyDecltype(node: Integer): Integer;
 begin
   Result := CtTIntern(ctkDecltype, 0, 0, -1, -1, -1, 0, 0, -1, node, '');
@@ -769,7 +779,11 @@ begin
   Result := False;
   if t < 0 then Exit;
   case CtTKind[t] of
-    ctkTParam, ctkDependent, ctkPack, ctkDecltype: Result := True;
+    ctkTParam, ctkDependent, ctkPack: Result := True;
+    { one a namespace-scope declaration wrote is not: its base class
+      template-id `WithParam<std::tuple<..., decltype (&f)>>` was, and the
+      class's members unknown (Suite::ParamType "expected `;`") }
+    ctkDecltype: Result := not CtDecltypeIsConcrete(CtTN[t]);
     ctkTrait:
     begin
       if CtTN[t] <= -2 then Result := True;
