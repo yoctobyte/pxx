@@ -2608,6 +2608,7 @@ end;
   this call and there is no later pass that could fix one up. }
 procedure AttEncodeTemplate(const tpl: AnsiString; isExt: Boolean;
                             var startOff, len: Integer);
+var nlI, nlKeep: Integer;   { the named labels kept, see below }
 begin
   if isExt then AttSrc := AttPickDialect(tpl) else AttSrc := tpl;
   AttPos := 1;
@@ -2618,7 +2619,22 @@ begin
   AttBeginBlock(startOff);
   AttInstrOrd := 0;
   AttLblCount := 0;
-  AttNamedLblCount := 0;
+  { The named labels of an EARLIER template whose bytes are not blitted yet
+    stay: they are made aliases when their bytes are (the loop after the
+    blit), and a template encoded in between (alternative.c's BUG_ON after
+    `int3_selftest_ip:`, encoded before the label's bytes went out) reset the
+    table, so the label never became a symbol and vmlinux had an undefined
+    int3_selftest_ip (boot attempt 18). Consumed entries (name '') and any
+    at or past this template's start (bytes rolled back and reused) go. }
+  nlKeep := 0;
+  for nlI := 0 to AttNamedLblCount - 1 do
+    if (AttNamedLblName[nlI] <> '') and (AttNamedLblPos[nlI] < startOff) then
+    begin
+      AttNamedLblName[nlKeep] := AttNamedLblName[nlI];
+      AttNamedLblPos[nlKeep] := AttNamedLblPos[nlI];
+      Inc(nlKeep);
+    end;
+  AttNamedLblCount := nlKeep;
   AttFixCount := 0;
   AsmRipFixPos := -1;
   AttCode32 := False;

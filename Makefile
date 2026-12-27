@@ -21966,6 +21966,9 @@ test-core: $(COMPILER)
 	  tools/expect_same.sh c_local_always_one_constant_reads_as_it "$$($(TESTTMP)/c_laoc 2>&1)" "3 5 1 1 2 9"
 	@./$(COMPILER) test/c_literal_arithmetic_folds_to_its_type.c $(TESTTMP)/c_lafo > /dev/null && \
 	  tools/expect_same.sh c_literal_arithmetic_folds_to_its_type "$$($(TESTTMP)/c_lafo 2>&1)" "4 4294967295 0 2147483647 1099511627776 fffffffffffffff -1 1 3 2 -3 14 1 1"
+	@./$(COMPILER) --emit-obj test/c_asm_label_after_another_asm_and_empty_call.c $(TESTTMP)/c_alae.o > /dev/null && \
+	  gcc -no-pie -o $(TESTTMP)/c_alae $(TESTTMP)/c_alae.o && \
+	  tools/expect_same.sh c_asm_label_after_another_asm_and_empty_call "$$($(TESTTMP)/c_alae 2>&1)" "1 1 1"
 	@./$(COMPILER) test/c_asm_emms.c $(TESTTMP)/c_aemms > /dev/null && \
 	  tools/expect_same.sh c_asm_emms "$$($(TESTTMP)/c_aemms)" "42"
 	@./$(COMPILER) -O2 test/c_asm_immediate_specialised.c $(TESTTMP)/c_ais > /dev/null && \

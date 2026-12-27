@@ -5077,6 +5077,8 @@ begin
               node := AllocNode(AN_INT_LIT);
               ASTIVal[node] := ProcConstRetVal[procIdx];
               ASTTk[node] := Ord(Procs[procIdx].RetType);
+              { a void one (an empty body): an int 0 nobody reads }
+              if not TypeIsOrdinal(Procs[procIdx].RetType) then ASTTk[node] := Ord(tyInteger);
               { wrap from the last impure argument back to the first }
               while vaK > 0 do
               begin
@@ -29762,6 +29764,28 @@ end;
   found, under an asm, an operand of & or ++/--, or the target of a compound
   assignment keeps the variable as it is. Then the comparisons, `!` and
   `&&` that became constant fold in place, for the IR's constant branch. }
+{ A statement that does nothing: none, an empty block or sequence of such,
+  or an `if` whose condition is the literal 0 and that has no else (or one
+  that does nothing). alternative.c's !CONFIG_FINEIBT __apply_fineibt is
+  `if (0 && builtin) pr_info(...);`: a body of that is empty to the
+  constant-call fold (ProcConstRetSet), as gcc finds it. A label in the dead
+  arm is no matter: such a body holds no goto to it. }
+function CStmtHasNoEffect(n, depth: Integer): Boolean;
+var v: Int64;
+begin
+  Result := True;
+  if n < 0 then Exit;
+  Result := False;
+  if depth > 64 then Exit;
+  case ASTKind[n] of
+    AN_BLOCK: Result := CStmtHasNoEffect(ASTLeft[n], depth + 1);
+    AN_SEQ: Result := CStmtHasNoEffect(ASTLeft[n], depth + 1) and CStmtHasNoEffect(ASTRight[n], depth + 1);
+    AN_IF:
+      Result := CConstIntLit(ASTLeft[n], v) and (v = 0) and (ASTRight[n] >= 0) and
+                CStmtHasNoEffect(ASTRight[ASTRight[n]], depth + 1);
+  end;
+end;
+
 procedure CFoldConstLocals(firstNode: Integer);
 var i, n, k, sym, par, nn: Integer;
     parentOf: array of Integer;
@@ -29974,6 +29998,7 @@ procedure ParseCSubroutine;
 var
   retType, ptype: TTypeKind;
   cretV: Int64;   { the constant a body only returns, see ProcConstRetSet }
+  cretEmpty: Boolean;   { the body has no statement at all }
   sspFirstNode, sspGuard, savedPeak: Integer; sspArgIntact: Boolean;   { -fstack-protector-strong, see the body }
   name, extLib, hdrLib: AnsiString;
   isFunc: Boolean;
@@ -32036,12 +32061,25 @@ begin
     `if (!arch_vmap_p4d_supported(prot)) return 0;` loses the code after it
     as gcc's inliner loses it. That code calls p4d_free_pud_page, which the
     x86 tinyconfig never defines: vmlinux failed to link (boot attempt 15). }
-  if (procIdx >= 0) and (procIdx < Length(ProcCStaticLink)) and ProcCStaticLink[procIdx] and
+  { An EMPTY body (`void apply_retpolines(s32 *start, s32 *end) { }`, what
+    alternative.c is without CONFIG_MITIGATION_RETPOLINE) records as 0 too: a
+    call to it is then no call, its arguments evaluated only for their side
+    effects, as gcc deletes a call to a function it finds has none. The call
+    named __retpoline_sites, which vmlinux.lds defines only with that option
+    (boot attempt 18). gcc does it for a global function as well, noinline or
+    not: one that is not weak, outside -fPIC (where another object may
+    interpose it), qualifies here for the empty body. }
+  cretEmpty := (node >= 0) and (ASTKind[node] = AN_BLOCK) and CStmtHasNoEffect(node, 0) and
+               not SourceOneToOne;
+  if cretEmpty then cretV := 0;
+  if (procIdx >= 0) and (procIdx < Length(ProcCStaticLink)) and
+     (ProcCStaticLink[procIdx] or (cretEmpty and not CPicMode)) and
      not ((procIdx < Length(ProcWeakExternal)) and ProcWeakExternal[procIdx]) and
+     (cretEmpty or (
      (node >= 0) and (ASTKind[node] = AN_BLOCK) and (ASTLeft[node] >= 0) and
      (ASTKind[ASTLeft[node]] = AN_SEQ) and (ASTRight[ASTLeft[node]] < 0) and
      (ASTLeft[ASTLeft[node]] >= 0) and (ASTKind[ASTLeft[ASTLeft[node]]] = AN_EXIT) and
-     CConstIntLit(ASTLeft[ASTLeft[ASTLeft[node]]], cretV) and
+     CConstIntLit(ASTLeft[ASTLeft[ASTLeft[node]]], cretV))) and
      not TypeIsFloat(Procs[procIdx].RetType) and (Procs[procIdx].RetType <> tyPointer) and
      (Procs[procIdx].RetType <> tyRecord) then
   begin
