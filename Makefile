@@ -23805,6 +23805,16 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_crt_with_output_in_a_file26 | diff test/test_crt_with_output_in_a_file.expected -
 	./$(COMPILER) test/test_currency_keeps_four_decimals.pas $(TESTTMP)/test_currency_keeps_four_decimals26 > /dev/null
 	$(TESTTMP)/test_currency_keeps_four_decimals26 | diff test/test_currency_keeps_four_decimals.expected -
+	./$(COMPILER) test/test_text_device_and_streamio.pas $(TESTTMP)/test_text_device_and_streamio26 > /dev/null
+	$(TESTTMP)/test_text_device_and_streamio26 | diff test/test_text_device_and_streamio.expected -
+	./$(COMPILER) test/test_redirected_input_and_output.pas $(TESTTMP)/test_redirected_input_and_output26 > /dev/null
+	$(TESTTMP)/test_redirected_input_and_output26 | diff test/test_redirected_input_and_output.expected -
+	./$(COMPILER) test/test_output_and_input_over_a_stream.pas $(TESTTMP)/test_output_and_input_over_a_stream26 > /dev/null
+	$(TESTTMP)/test_output_and_input_over_a_stream26 | diff test/test_output_and_input_over_a_stream.expected -
+	./$(COMPILER) test/test_eoln_and_seekeof_without_a_file.pas $(TESTTMP)/test_eoln_and_seekeof_without_a_file26 > /dev/null
+	$(TESTTMP)/test_eoln_and_seekeof_without_a_file26 | diff test/test_eoln_and_seekeof_without_a_file.expected -
+	./$(COMPILER) test/test_text_output_is_buffered.pas $(TESTTMP)/test_text_output_is_buffered26 > /dev/null
+	$(TESTTMP)/test_text_output_is_buffered26 | diff test/test_text_output_is_buffered.expected -
 	./$(COMPILER) test/test_currency_expressions_keep_their_digits.pas $(TESTTMP)/test_currency_expressions_keep_their_digits26 > /dev/null
 	$(TESTTMP)/test_currency_expressions_keep_their_digits26 | diff test/test_currency_expressions_keep_their_digits.expected -
 	./$(COMPILER) test/test_currency_constants_without_a_unit.pas $(TESTTMP)/test_currency_constants_without_a_unit26 > /dev/null

@@ -8880,6 +8880,8 @@ var
   ExtVarSym: array of Integer;
   ExtVarProc: array of Integer;   { -1 until first used }
   ExtVarCount: Integer;
+  StdRedirect : Boolean;   { the source opens Input or Output as something else: a bare Read or Write goes through the variable }
+  StdBareRest : Integer;   { ParseTextWriteRest/ReadRest called for a statement that names no file: 1 = at its first argument, 2 = it has no parentheses }
   PasLexFileStart: Integer; { first token of the Pascal file being lexed: what a
                          conditional may see, beside the units the file names }
   PyExprMode : Boolean;  { True only while parsing Nil Python expressions: gives `and`/`or`/`not`

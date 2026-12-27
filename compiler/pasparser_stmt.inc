@@ -5470,6 +5470,32 @@ begin
   end;
 end;
 
+function TextRestMore: Boolean;
+{ another argument of a Read or Write follows }
+begin
+  if StdBareRest = 1 then Result := CurTok.Kind <> tkRParen
+  else Result := (StdBareRest = 0) and Eat(tkComma);
+  if StdBareRest = 1 then StdBareRest := 0;
+end;
+
+procedure TextRestEnd;
+begin
+  if StdBareRest = 2 then StdBareRest := 0 else Expect(tkRParen, ')');
+end;
+
+function StdRedirSym(const lo: AnsiString): Integer;
+{ Input or Output of textfile, when the source opens it as something else and a
+  Read or Write names no file; -1 to go by the console. }
+var i: Integer;
+begin
+  Result := -1;
+  if (not StdRedirect) or (not PasSourceNow) then Exit;
+  if FindProc('TextWriteLn') < 0 then Exit;
+  for i := 0 to SymCount - 1 do
+    if (Syms[i].Kind = skGlobal) and (SymUnitIdx[i] >= 0) and CaseEqual(Syms[i].Name, lo) then
+      if CaseEqual(Strs[SymUnitIdx[i]].Text, 'textfile') then begin Result := i; Exit; end;
+end;
+
 { Rewrite `write[ln](f, v0, v1, ...)` over a Text handle into a sequence of
   TextWrite calls; for writeln the final value goes through TextWriteLn so the
   newline lands once after the last value.
@@ -5481,6 +5507,7 @@ end;
   to stdout and left the file empty, exit 0. See IOHandleDesigAt.
   bug-p-a-text-file-reached-through-a-field-is-not-recognised-as-a-file-handle }
 function ParseTextWriteRest(isLn: Boolean; fileNode: Integer): Integer;
+{ StdBareRest = 1: no file and so no comma before the first argument }
 var
   procWrite, procWriteLn, callNode, sNode, exprNode: Integer;
   width, decw, headSeq, tailSeq, lastCall, emptyStr, newSeq: Integer;
@@ -5490,7 +5517,7 @@ begin
   if (procWrite < 0) or (procWriteLn < 0) then
     Error('write(Text): textfile RTL not loaded');
   headSeq := -1; tailSeq := -1; lastCall := -1;
-  while Eat(tkComma) do
+  while TextRestMore do
   begin
     ParseExpr; exprNode := SemBoolAsBoolean(CurASTNode);   { a sized boolean renders as TRUE/FALSE }
     exprNode := VariantToTk(exprNode, tyAnsiString);
@@ -5514,7 +5541,7 @@ begin
     tailSeq := newSeq;
     lastCall := callNode;
   end;
-  Expect(tkRParen, ')');
+  TextRestEnd;
   if isLn then
   begin
     if lastCall >= 0 then
@@ -5562,7 +5589,7 @@ begin
   procStrTo := FindProc('TextReadStrTo');
   if procStrTo < 0 then Error('read(Text): TextReadStrTo not in the textfile RTL');
   headSeq := -1; tailSeq := -1;
-  while Eat(tkComma) do
+  while TextRestMore do
   begin
     ParseExpr; destNode := CurASTNode;
     trTk := IntToTypeKind(ASTTk[destNode]);
@@ -5706,7 +5733,7 @@ begin
       tailSeq := newSeq;
     end;
   end;
-  Expect(tkRParen, ')');
+  TextRestEnd;
   { `readln` means "and then through the end of the line", and now that EVERY
     arm leaves the cursor where FPC leaves it, that is one unconditional skip —
     no per-arm special case, `readln(f)` with no destinations is just the skip
@@ -5904,6 +5931,16 @@ begin
   if not isLn then ASTKind[node] := AN_READ;
   ASTLeft[node] := -1;
   raHead := -1; raTail := -1;
+  if CurTok.Kind <> tkLParen then
+  begin
+    fileSym := StdRedirSym('input');
+    if fileSym >= 0 then
+    begin
+      StdBareRest := 2;
+      Result := ParseTextReadRest(isLn, GenMakeIdent(fileSym, tyRecord));
+      Exit;
+    end;
+  end;
   if CurTok.Kind = tkLParen then
   begin
     Next;
@@ -5933,6 +5970,13 @@ begin
     begin
       if isLn then Error('readln is not defined for a typed or untyped file (use read)');
       Result := ParseFileIORest(False, fileSym);
+      Exit;
+    end;
+    fileSym := StdRedirSym('input');
+    if fileSym >= 0 then
+    begin
+      StdBareRest := 1;
+      Result := ParseTextReadRest(isLn, GenMakeIdent(fileSym, tyRecord));
       Exit;
     end;
     lastArg := -1;
@@ -6084,6 +6128,16 @@ begin
       + '--platform=posix.');
   end;
 
+  if CurTok.Kind <> tkLParen then
+  begin
+    vidx := StdRedirSym('output');
+    if vidx >= 0 then
+    begin
+      StdBareRest := 2;
+      Result := ParseTextWriteRest(isLn, GenMakeIdent(vidx, tyRecord));
+      Exit;
+    end;
+  end;
   if CurTok.Kind = tkLParen then
   begin
     Next;
@@ -6131,6 +6185,16 @@ begin
           Result := node;
           Exit;
         end;
+      end;
+    end;
+    if ASTIVal[node] = 0 then
+    begin
+      vidx := StdRedirSym('output');
+      if vidx >= 0 then
+      begin
+        StdBareRest := 1;
+        Result := ParseTextWriteRest(isLn, GenMakeIdent(vidx, tyRecord));
+        Exit;
       end;
     end;
     repeat

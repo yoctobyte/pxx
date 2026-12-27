@@ -6538,6 +6538,26 @@ begin
         `Eof(f)` form (a `(` followed by an argument) falls through to the real
         routine. `idx < 0` keeps a user variable named Eof winning as a var.
         Lowers to the special-builtin call id 210 (EmitEof). }
+      { Eoln, SeekEof and SeekEoln that name no file ask Input; so does Eof when
+        the source opens Input as something else
+        bug-p-a-redirected-input-or-output-is-not-used-without-its-name }
+      if PasSourceNow and (idx < 0) and
+         ((StdRedirect and CaseEqual(name, 'Eof')) or CaseEqual(name, 'Eoln') or
+          CaseEqual(name, 'SeekEof') or CaseEqual(name, 'SeekEoln')) and
+         (FindProc('__pxx' + name + 'Input') >= 0) and
+         not OwnRoutineHidesIntrinsic(name, qUnit) and not SelfMemberTakesName(name, qUnit) and
+         ((Tokens[TokPos].Kind <> tkLParen) or (Tokens[TokPos + 1].Kind = tkRParen)) then
+      begin
+        node := AllocNode(AN_CALL);
+        ASTIVal[node] := FindProc('__pxx' + name + 'Input');
+        ASTTk[node] := Ord(tyBoolean);
+        ASTLeft[node] := -1;
+        Next;
+        if CurTok.Kind = tkLParen then begin Next; Next; end;
+        CurASTNode := node;
+        LastExprTk := tyBoolean;
+        Exit;
+      end;
       if CaseEqual(name, 'Eof') and (idx < 0) and not OwnRoutineHidesIntrinsic(name, qUnit) and
          not SelfMemberTakesName(name, qUnit) and
          (Tokens[TokPos].Kind <> tkLParen) then

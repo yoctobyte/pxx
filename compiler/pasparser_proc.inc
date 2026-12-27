@@ -6486,11 +6486,29 @@ begin
   Result := 0;
   if Tokens[i].Kind <> tkIdent then Exit;
   if (i > 0) and (Tokens[i - 1].Kind = tkDot) then Exit;
+  if (not StdRedirect) and (Tokens[i].SLen in [5, 6]) and (i > 1) and
+     (TokenCaseEqual(i, 'input') or TokenCaseEqual(i, 'output')) and
+     ((Tokens[i + 1].Kind = tkAssign) or
+      ((Tokens[i - 1].Kind = tkLParen) and (Tokens[i - 2].Kind = tkIdent) and
+       (TokenCaseEqual(i - 2, 'reset') or TokenCaseEqual(i - 2, 'rewrite') or TokenCaseEqual(i - 2, 'append') or
+        TokenCaseEqual(i - 2, 'textrec') or TokenCaseEqual(i - 2, 'ttextrec')))) then
+  begin
+    if not PasCondNameDeclaredIn(GetTokenStr(i), 0, lo, TokCount) then
+    begin
+      StdRedirect := True;
+      Result := 2;
+      Exit;
+    end;
+  end;
   hit := ((Tokens[i].SLen = 7) and (TokenCaseEqual(i, 'textrec') or TokenCaseEqual(i, 'filerec'))) or
          ((Tokens[i].SLen = 8) and (TokenCaseEqual(i, 'filemode') or TokenCaseEqual(i, 'ttextrec') or
                                     TokenCaseEqual(i, 'inoutres') or
                                     TokenCaseEqual(i, 'tfilerec'))) or
-         ((Tokens[i].SLen = 9) and TokenCaseEqual(i, 'erroutput'));
+         ((Tokens[i].SLen = 9) and TokenCaseEqual(i, 'erroutput')) or
+         ((((Tokens[i].SLen = 4) and TokenCaseEqual(i, 'eoln')) or
+           ((Tokens[i].SLen = 7) and TokenCaseEqual(i, 'seekeof')) or
+           ((Tokens[i].SLen = 8) and TokenCaseEqual(i, 'seekeoln'))) and
+          ((Tokens[i + 1].Kind <> tkLParen) or (Tokens[i + 2].Kind = tkRParen)));
   if hit then
   begin
     if not PasCondNameDeclaredIn(GetTokenStr(i), 0, lo, TokCount) then Result := 2;

@@ -34,15 +34,16 @@ const
   TF_BUFSIZE = 32;
 {$else}
   TF_BUFSIZE = 4096;
+  {$define TF_DEVICES}
 {$endif}
-  TF_CLOSED = $D7B0; TF_INPUT = $D7B1; TF_OUTPUT = $D7B2; TF_INOUT = $D7B3;
+  TF_CLOSED = $D7B0; TF_INPUT = $D7B1; TF_OUTPUT = $D7B2; TF_INOUT = $D7B3; TF_APPEND = $D7B4;
 
 type
   Text = record
     Handle: Integer;
     Name: AnsiString;
     HitEof: Boolean;
-    { Read-ahead buffer. BufPos is the next byte to hand out, BufLen the number
+    { Read-ahead buffer. BufPos is the next byte to hand out, BufEnd the number
       of valid bytes behind it.
 
       There is deliberately NO separate one-byte peek slot any more: pushback is
@@ -53,9 +54,9 @@ type
 
       Buffered is False for handles we must not read ahead on — see TFOpened.
 
-      BufPtr POINTS AT DefBuf UNLESS SetTextBuf REDIRECTED IT. The indirection
+      BufPtr POINTS AT Buffer UNLESS SetTextBuf REDIRECTED IT. The indirection
       is the whole reason SetTextBuf can exist: FPC's is four assignments over a
-      pointer, and an inline array has nothing to assign. DefBuf stays inline so
+      pointer, and an inline array has nothing to assign. Buffer stays inline so
       the common case still allocates nothing and `var f: Text` remains a
       self-contained local — the record is a page plus change either way.
 
@@ -66,7 +67,7 @@ type
       would turn a diagnosable "file not open" into a segfault. }
     Buffered: Boolean;
     BufPos: Integer;
-    BufLen: Integer;
+    BufEnd: Integer;
     BufSize: Integer;
     BufPtr: PByte;
     { Set only by SetTextBuf, and it is what lets an explicit call override
@@ -77,7 +78,15 @@ type
     BufForced: Boolean;
     { fmClosed and so on, for TextRec(f).Mode; feature-p-textrec-and-filerec }
     Mode: Integer;
-    DefBuf: array[0..TF_BUFSIZE - 1] of Byte;
+{$ifdef TF_DEVICES}
+    { A text device: functions of the program that open, fill or empty the
+      buffer, flush and close, as FPC's text device drivers. nil for a file.
+      feature-p-text-device-drivers }
+    OpenFunc, InOutFunc, FlushFunc, CloseFunc: Pointer;
+    UserData: array[1..32] of Byte;
+    LineEnd: string[3];          { '' is a line feed }
+{$endif}
+    Buffer: array[0..TF_BUFSIZE - 1] of Byte;
   end;
 
   { THE UNTYPED HALF OF THE FILE SURFACE — what `file of T` and a bare `file`
@@ -117,6 +126,11 @@ procedure Append(var f: Text);
 procedure Close(var f: Text);
 procedure CloseFile(var f: Text);
 procedure Erase(var f: Text);
+{ Eof, Eoln, SeekEof and SeekEoln that name no file }
+function __pxxEofInput: Boolean;
+function __pxxEolnInput: Boolean;
+function __pxxSeekEofInput: Boolean;
+function __pxxSeekEolnInput: Boolean;
 function Eof(var f: Text): Boolean;
 
 { True when the next character is a line terminator, or at end of file — FPC's
@@ -428,6 +442,7 @@ const
   { FPC's codes for the two states that are not errnos at all. Measured:
     renaming an OPEN handle answers 102 on fpc 3.2.2. }
   TF_ERR_NOT_ASSIGNED = 102;
+  TF_ERR_WRITE = 101;
   TF_ERR_NOT_OPEN     = 103;
 
 { A POSITIVE errno -> the code FPC's IOResult reports. MEASURED against fpc
@@ -458,6 +473,7 @@ begin
   case e of
     2, 36: Result := 2;
     13, 20, 21: Result := 5;
+    28: Result := 101;      { the disk is full }
   else
     Result := e;
   end;
@@ -490,7 +506,7 @@ end;
 procedure TFResetBuf(var f: Text);
 begin
   f.BufPos := 0;
-  f.BufLen := 0;
+  f.BufEnd := 0;
 end;
 
 { Point an un-Assign'd (or zero-initialised) Text at its own inline buffer.
@@ -501,10 +517,59 @@ procedure TFEnsureBuf(var f: Text);
 begin
   if f.BufPtr = nil then
   begin
-    f.BufPtr := @f.DefBuf[0];
+    f.BufPtr := @f.Buffer[0];
     f.BufSize := TF_BUFSIZE;
   end;
 end;
+
+{$ifdef TF_DEVICES}
+type
+  TTextIOFunc = procedure(var f: Text);
+
+procedure TFCallDevice(var f: Text; p: Pointer);
+var fn: TTextIOFunc;
+begin
+  if p = nil then Exit;
+  fn := TTextIOFunc(p);
+  fn(f);
+end;
+
+function TFOpenDevice(var f: Text; aMode: Integer): Boolean;
+{ True: f is a device, opened now }
+begin
+  Result := f.OpenFunc <> nil;
+  if not Result then Exit;
+  f.Mode := aMode;
+  f.HitEof := False;
+  f.Buffered := True;
+  f.BufPos := 0;
+  f.BufEnd := 0;
+  TFEnsureBuf(f);
+  InOutRes := TF_OK;
+  TFCallDevice(f, f.OpenFunc);
+  if InOutRes <> TF_OK then f.Mode := TF_CLOSED;
+end;
+
+procedure TFPutDevice(var f: Text; const s: AnsiString);
+{ s through the buffer of a device; InOutFunc empties a full one }
+var i: Integer;
+begin
+  if (f.Mode <> TF_OUTPUT) and (f.Mode <> TF_INOUT) then
+  begin
+    SetIO(TF_ERR_NOT_OPEN);
+    Exit;
+  end;
+  TFEnsureBuf(f);
+  InOutRes := TF_OK;
+  for i := 1 to Length(s) do
+  begin
+    if f.BufPos >= f.BufSize then TFCallDevice(f, f.InOutFunc);
+    if InOutRes <> TF_OK then Exit;
+    f.BufPtr[f.BufPos] := Byte(s[i]);
+    Inc(f.BufPos);
+  end;
+end;
+{$endif}
 
 { Decide whether this handle may be read ahead on, and start it empty. Only a
   SEEKABLE handle qualifies, for two reasons that happen to coincide: a pipe or
@@ -520,6 +585,53 @@ begin
                 (f.BufForced or (PalSeek(f.Handle, 0, PAL_SEEK_CUR) >= 0));
 end;
 
+{$ifdef TF_DEVICES}
+procedure TFDrain(var f: Text);
+{ what a Rewrite or Append file still holds, to its handle }
+var n, done: Int64;
+begin
+  if (f.Mode <> TF_OUTPUT) or (f.InOutFunc <> nil) then Exit;
+  done := 0;
+  while done < f.BufPos do
+  begin
+    n := PalWrite(f.Handle, @f.BufPtr[done], f.BufPos - done);
+    if n <= 0 then
+    begin
+      f.BufPos := 0;
+      if n < 0 then SetIO(Integer(n)) else SetIO(TF_ERR_WRITE);
+      Exit;
+    end;
+    done := done + n;
+  end;
+  f.BufPos := 0;
+end;
+
+function TFHeld(var f: Text; const s: AnsiString; nl: Boolean): Boolean;
+{ s, and a line feed, into the buffer of a file; False when it writes at once }
+var i, k: Integer; p: PByte;
+begin
+  k := Length(s);
+  Result := f.Buffered and (f.Mode = TF_OUTPUT) and (f.BufPtr <> nil) and (k < f.BufSize);
+  if not Result then
+  begin
+    if f.Buffered and (f.Mode = TF_OUTPUT) and (f.BufPos > 0) then TFDrain(f);
+    Exit;
+  end;
+  SetIO(TF_OK);
+  if f.BufPos + k + 1 > f.BufSize then TFDrain(f);
+  p := f.BufPtr;
+  for i := 1 to k do p[f.BufPos + i - 1] := Byte(s[i]);
+  f.BufPos := f.BufPos + k;
+  if nl then
+  begin
+    p[f.BufPos] := 10;
+    Inc(f.BufPos);
+    { an unhandled exception ends the program without a finalization }
+    if @f = @Output then TFDrain(f);
+  end;
+end;
+{$endif}
+
 { Make at least one byte available at f.BufPtr[f.BufPos]. False at end of file or
   on an I/O error, with the code in InOutRes.
 
@@ -529,7 +641,7 @@ end;
 function TFFillEx(var f: Text; quiet: Boolean): Boolean;
 var n: Int64; want: Integer;
 begin
-  if f.BufPos < f.BufLen then
+  if f.BufPos < f.BufEnd then
   begin
     Result := True;
     Exit;
@@ -540,6 +652,23 @@ begin
     Result := False;
     Exit;
   end;
+{$ifdef TF_DEVICES}
+  if (f.Mode = TF_OUTPUT) and (f.BufPos > 0) then TFDrain(f);
+  if f.InOutFunc <> nil then
+  begin
+    TFResetBuf(f);
+    TFEnsureBuf(f);
+    if f.Mode <> TF_INPUT then SetIO(TF_ERR_NOT_OPEN)
+    else
+    begin
+      if not quiet then InOutRes := TF_OK;
+      TFCallDevice(f, f.InOutFunc);
+    end;
+    Result := f.BufPos < f.BufEnd;
+    f.HitEof := not Result;
+    Exit;
+  end;
+{$endif}
   if f.Handle < 0 then
   begin
     SetIO(TF_ERR_NOT_OPEN);
@@ -573,7 +702,7 @@ begin
     n := PalRead(f.Handle, f.BufPtr, want);
   if n > 0 then
   begin
-    f.BufLen := Integer(n);
+    f.BufEnd := Integer(n);
     if not quiet then SetIO(TF_OK);
     Result := True;
   end
@@ -589,7 +718,7 @@ end;
   consumed, or -1. Installed as PXXStdinTakeHook below. }
 function TFStdinTake: Int64;
 begin
-  if (Input.Handle = 0) and (Input.BufPos < Input.BufLen) then
+  if (Input.Handle = 0) and (Input.BufPos < Input.BufEnd) then
   begin
     Result := Input.BufPtr[Input.BufPos];
     Inc(Input.BufPos);
@@ -617,10 +746,10 @@ begin
   f.Buffered := True;
   f.BufForced := False;
   f.BufPos := 0;
-  f.BufLen := Length(f.Name);
-  f.BufSize := f.BufLen;
-  if f.BufLen > 0 then f.BufPtr := PByte(@f.Name[1])
-  else f.BufPtr := @f.DefBuf[0];
+  f.BufEnd := Length(f.Name);
+  f.BufSize := f.BufEnd;
+  if f.BufEnd > 0 then f.BufPtr := PByte(@f.Name[1])
+  else f.BufPtr := @f.Buffer[0];
 end;
 
 { One byte from the cursor, False at end of file (or on an I/O error, with the
@@ -656,7 +785,7 @@ begin
     TFEnsureBuf(f);
     f.BufPtr[0] := c;
     f.BufPos := 0;
-    f.BufLen := 1;
+    f.BufEnd := 1;
   end;
 end;
 
@@ -682,9 +811,16 @@ begin
     looks: a caller that gets it backwards under FPC silently reads with the
     default buffer, and if we kept the pointer here that same program would
     behave DIFFERENTLY on pxx while looking correct on both. }
-  f.BufPtr := @f.DefBuf[0];
+  f.BufPtr := @f.Buffer[0];
   f.BufSize := TF_BUFSIZE;
   f.BufForced := False;
+{$ifdef TF_DEVICES}
+  f.OpenFunc := nil;
+  f.InOutFunc := nil;
+  f.FlushFunc := nil;
+  f.CloseFunc := nil;
+  f.LineEnd := '';
+{$endif}
   TFResetBuf(f);
   SetIO(TF_OK);
 end;
@@ -696,6 +832,9 @@ end;
 
 procedure Reset(var f: Text);
 begin
+{$ifdef TF_DEVICES}
+  if TFOpenDevice(f, TF_INPUT) then Exit;
+{$endif}
   f.Handle := PalOpen(PChar(f.Name), PAL_OPEN_READ, 0);
   f.HitEof := False;
   TFOpened(f);
@@ -704,6 +843,9 @@ end;
 
 procedure Rewrite(var f: Text);
 begin
+{$ifdef TF_DEVICES}
+  if TFOpenDevice(f, TF_OUTPUT) then Exit;
+{$endif}
   f.Handle := PalOpen(PChar(f.Name),
     PAL_OPEN_WRITE or PAL_OPEN_CREATE or PAL_OPEN_TRUNC, 438);
   f.HitEof := False;
@@ -713,6 +855,9 @@ end;
 
 procedure Append(var f: Text);
 begin
+{$ifdef TF_DEVICES}
+  if TFOpenDevice(f, TF_APPEND) then Exit;
+{$endif}
   f.Handle := PalOpen(PChar(f.Name),
     PAL_OPEN_WRITE or PAL_OPEN_CREATE or PAL_OPEN_APPEND, 438);
   f.HitEof := False;
@@ -723,21 +868,37 @@ end;
 procedure Close(var f: Text);
 var rc, unread: Integer;
 begin
+{$ifdef TF_DEVICES}
+  if (f.InOutFunc <> nil) or (f.CloseFunc <> nil) then
+  begin
+    InOutRes := TF_OK;
+    if f.Mode = TF_CLOSED then begin SetIO(TF_ERR_NOT_OPEN); Exit; end;
+    if (f.Mode = TF_OUTPUT) and (f.BufPos > 0) then TFCallDevice(f, f.InOutFunc);
+    f.Mode := TF_CLOSED;
+    TFCallDevice(f, f.CloseFunc);
+    TFResetBuf(f);
+    Exit;
+  end;
+{$endif}
   if f.Handle >= 0 then
   begin
+    InOutRes := TF_OK;
+{$ifdef TF_DEVICES}
+    if f.Buffered and (f.Mode = TF_OUTPUT) then TFDrain(f);
+{$endif}
     { THE trap of buffering, and the reason Buffered is gated on seekability:
       read-ahead leaves the descriptor past what the caller actually consumed.
       Anything that inherits or shares this fd — a child process, a dup — would
       then start from a position nobody asked for. Rewind by whatever is still
       sitting in the buffer before the handle goes away. }
-    unread := f.BufLen - f.BufPos;
+    unread := f.BufEnd - f.BufPos;
     if f.Buffered and (unread > 0) then
       PalSeek(f.Handle, -Int64(unread), PAL_SEEK_CUR);
     rc := PalClose(f.Handle);
-    if rc < 0 then SetIO(rc) else SetIO(TF_OK);
+    if rc < 0 then SetIO(rc);      { or what writing the rest gave }
   end
   else
-    SetIO(TF_OK);
+    SetIO(TF_ERR_NOT_OPEN);
   f.Handle := -1;
   f.Mode := TF_CLOSED;
   f.Buffered := False;
@@ -760,6 +921,26 @@ begin
   end;
   rc := PalDelete(PChar(f.Name));
   if rc < 0 then SetIO(rc) else SetIO(TF_OK);
+end;
+
+function __pxxEofInput: Boolean;
+begin
+  Result := Eof(Input);
+end;
+
+function __pxxEolnInput: Boolean;
+begin
+  Result := Eoln(Input);
+end;
+
+function __pxxSeekEofInput: Boolean;
+begin
+  Result := SeekEof(Input);
+end;
+
+function __pxxSeekEolnInput: Boolean;
+begin
+  Result := SeekEoln(Input);
 end;
 
 function Eof(var f: Text): Boolean;
@@ -951,11 +1132,22 @@ end;
 procedure TextWrite(var f: Text; const s: AnsiString);
 var n: Int64;
 begin
+{$ifdef TF_DEVICES}
+  if f.InOutFunc <> nil then
+  begin
+    TFPutDevice(f, s);
+    if InOutRes = TF_OK then TFCallDevice(f, f.FlushFunc);
+    Exit;
+  end;
+{$endif}
   if f.Handle < 0 then
   begin
     SetIO(TF_ERR_NOT_OPEN);
     Exit;
   end;
+{$ifdef TF_DEVICES}
+  if TFHeld(f, s, False) then Exit;
+{$endif}
   n := PalWrite(f.Handle, PChar(s), Length(s));
   if n < 0 then SetIO(Integer(n)) else SetIO(TF_OK);
 end;
@@ -963,6 +1155,16 @@ end;
 procedure TextWriteLn(var f: Text; const s: AnsiString);
 var nl: array[0..0] of Byte; n: Int64;
 begin
+{$ifdef TF_DEVICES}
+  if (f.InOutFunc <> nil) or (f.LineEnd <> '') then
+  begin
+    if f.LineEnd <> '' then TextWrite(f, s + f.LineEnd) else TextWrite(f, s + #10);
+    Exit;
+  end;
+{$endif}
+{$ifdef TF_DEVICES}
+  if (f.Handle >= 0) and TFHeld(f, s, True) then Exit;
+{$endif}
   TextWrite(f, s);
   if InOutRes <> TF_OK then Exit;
   nl[0] := 10;
@@ -1074,7 +1276,16 @@ end;
 
 procedure Flush(var f: Text);
 begin
-  { Writes are unbuffered (PAL writes hit the fd directly); nothing to drain. }
+{$ifdef TF_DEVICES}
+  if f.Buffered and (f.Mode = TF_OUTPUT) then TFDrain(f);
+{$endif}
+{$ifdef TF_DEVICES}
+  if f.FlushFunc <> nil then
+  begin
+    InOutRes := TF_OK;
+    TFCallDevice(f, f.FlushFunc);
+  end;
+{$endif}
 end;
 
 procedure SetTextBuf(var f: Text; var Buf; Size: Integer);
@@ -1082,10 +1293,13 @@ begin
   { FPC's four assignments, plus the two fields FPC does not have because its
     Text is always buffered. NO COPY AND NO SEEK: pending bytes are dropped, by
     design and measured against FPC (see the interface comment). }
+{$ifdef TF_DEVICES}
+  if f.Buffered and (f.Mode = TF_OUTPUT) then TFDrain(f);
+{$endif}
   f.BufPtr := PByte(@Buf);
   f.BufSize := Size;
   f.BufPos := 0;
-  f.BufLen := 0;
+  f.BufEnd := 0;
   f.BufForced := True;
   { An OPEN file gets the decision applied now; a not-yet-opened one gets it at
     Reset, through TFOpened. Without this line, SetTextBuf between Reset and the
@@ -1107,7 +1321,6 @@ end;
   not a short read), and 101 is "disk write error". }
 const
   TF_ERR_READ  = 100;
-  TF_ERR_WRITE = 101;
 
 { RecSize is a divisor in three routines below and a multiplier in four. A zero
   would be a hardware trap in the first group and a silent zero-length I/O in
@@ -1456,4 +1669,10 @@ initialization
   StdErr.Buffered := False;
   TFEnsureBuf(StdErr);
   TFResetBuf(StdErr);
+
+{$ifdef TF_DEVICES}
+finalization
+  { a redirected Output nobody closed }
+  if Output.Buffered then Flush(Output);
+{$endif}
 end.
