@@ -434,6 +434,30 @@ begin
   Result := (kx < 0) and (ky < 0);
 end;
 
+{ template tm's argument lists: short (the shorter, as written) and
+  long, the same once the short one takes the parameters' defaults that
+  name no parameter }
+function CpSameWithDefaults(tm, short, long: Integer): Boolean;
+var i, ps, p, a, d: Integer;
+begin
+  Result := False;
+  if (tm < 0) or (CtDKind[tm] <> cdkTemplate) then Exit;
+  ps := CtDTParams[tm];
+  if (ps < 0) or (CtListLen(short) >= CtListLen(long)) or (CtListLen(long) > CtListLen(ps)) then Exit;
+  for i := 0 to CtListLen(short) - 1 do
+    if not CpSameRedeclArg(CtListAt(short, i), CtListAt(long, i)) then Exit;
+  for i := CtListLen(short) to CtListLen(long) - 1 do begin
+    p := CtListAt(ps, i);
+    a := CtListAt(long, i);
+    if (p < 0) or (CtDKind[p] <> cdkTTypeParm) or ((CtDFlags[p] and cdfPack) <> 0) then Exit;
+    if (a < 0) or (CtAKind[a] <> 1) then Exit;
+    if CtDType[p] >= 0 then d := CtDType[p] else d := CtDBody[p];
+    if (d < 0) or CtIsDependent(d) then Exit;
+    if not CpSameRedeclType(CtAType[a], d) then Exit;
+  end;
+  Result := True;
+end;
+
 function CpSameRedeclType0(a, b: Integer): Boolean;
 var i, la, lb: Integer;
 begin
@@ -480,7 +504,16 @@ begin
           deque iterator's _Deque_iterator<T, R2, P2> of a friend template }
         if la < 0 then begin Result := CpIsOwnArgs(CtTDecl[a], lb); Exit; end;
         if lb < 0 then begin Result := CpIsOwnArgs(CtTDecl[b], la); Exit; end;
-        if CtListLen(la) <> CtListLen(lb) then Exit;
+        if CtListLen(la) <> CtListLen(lb) then begin
+          { `T<>` against `T<D>`, D the parameter's default as written:
+            llvm Interpreter.h's typedef of generic_gep_type_iterator<
+            User::const_op_iterator> (the template only declared) and
+            GetElementPtrTypeIterator.h's generic_gep_type_iterator<>.
+            Unmatched, executeGEPOperation's definition was a second
+            overload and the call was ambiguous }
+          Result := CpSameWithDefaults(CtTDecl[a], la, lb) or CpSameWithDefaults(CtTDecl[a], lb, la);
+          Exit;
+        end;
         for i := 0 to CtListLen(la) - 1 do
           if not CpSameRedeclArg(CtListAt(la, i), CtListAt(lb, i)) then Exit;
         Result := True;
