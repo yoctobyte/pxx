@@ -6869,7 +6869,12 @@ function CxsElide(n, prev, k, et: Integer): Integer;
 var il, last, cnt, want, kt: Integer;
 begin
   Result := k;
-  if CtNKind[k] = cnkInitList then Exit;
+  { a braced list is braces of its own; `T {...}` of an aggregate T (an
+    init list sema typed T) is a value, as an element of an array member:
+    clang Builtins.h's MakeInfos<N> ({Builtin::Info{...}, ...}) into a
+    std::array<Info, N>, `A a = {I{1, 2}, I{3, 4}}` with I e[2]:
+    "no conversion from I" to I[2] }
+  if (CtNKind[k] = cnkInitList) and not ((CtNType[k] >= 0) and CxsIsClassT(CtUnqual(CtNType[k]))) then Exit;
   et := CtUnqual(et);
   kt := CtUnqual(CtNType[k]);
   if CtTKind[et] = ctkArray then
@@ -6889,6 +6894,8 @@ begin
           CxsHasUserCtor(CxsClassOf(et)) or (CxsIsClassT(kt) and CxsDerivesFrom(CtTDecl[kt], CxsClassOf(et), 0)) then
     Exit;
   want := CxsAggLeaves(et, 0);
+  { elements of the array's own class type: one each }
+  if (CtTKind[et] = ctkArray) and (kt >= 0) and (kt = CtUnqual(CtTSub[et])) then want := CtTN[et];
   il := CtNode(cnkInitList, CtNTok[k]);
   CtNKid[il] := k;
   last := k;
