@@ -6289,7 +6289,22 @@ begin
       `static map<unsigned, function_info *> ident_to_fn`). A local does
       this through CxgNeedsCtor too. }
     AppendString(CxgGlobals, st + CxgDeclarator(t, nm) + ';' + #10);
-    CxgAddInit(CtDTok[d], '  ' + CxgDefaultInit(cls, '&' + nm) + ';' + #10);
+    { a user constructor's default arguments make temporaries
+      (`ExitOnError ExitOnErr;`, whose ExitOnError (std::string Banner = "")
+      builds a std::string and its allocator): declared in this init's
+      block, as a dynamic initializer's are. Left on the list, the init
+      function named a t0 it did not have (llvm lli ChildTarget, llvm-dis,
+      llvm-link and every other tool with a global ExitOnErr) }
+    saveBody := CxgBody;
+    saveTemps := CxgTemps;
+    CxgBody := '';
+    CxgTemps := '';
+    CxgIndent := '  ';
+    ini := CxgDefaultInit(cls, '&' + nm);
+    CxgLine(ini + ';');
+    CxgAddInit(CtDTok[d], '  {' + #10 + CxgTemps + CxgBody + '  }' + #10);
+    CxgBody := saveBody;
+    CxgTemps := saveTemps;
   end
   else if (i < 0) and (CtTKind[CtUnqual(t)] = ctkArray) and (CxgArrElemCls(t, cnt) >= 0) and
           CxgNeedsCtor(CxgArrElemCls(t, cnt), 0) then
