@@ -242,9 +242,26 @@ begin
   AsmOpSize[slot] := 0;
 end;
 
+function AsmBracketedName: Boolean;
+{ CurTok is the `[` of `[name]`, name no register: the variable itself, as in fpc
+  bug-p-a-variable-in-brackets-is-refused-in-asm }
+var num, size: Integer;
+begin
+  AsmBracketedName := PasSourceNow and (TokPos + 1 < TokCount) and
+    (Tokens[TokPos].Kind = tkIdent) and (Tokens[TokPos + 1].Kind = tkRBrack) and
+    not AsmRegNum(GetTokenStr(TokPos), num, size);
+end;
+
 procedure AsmParseOperand(slot: Integer);
 var num, size, idx, sizeKw: Integer;
 begin
+  if (CurTok.Kind = tkLBrack) and AsmBracketedName then
+  begin
+    Next;
+    AsmParseOperand(slot);
+    Next;   { the ] }
+    Exit;
+  end;
   AsmOpKind[slot] := AOP_NONE;
   AsmOpReg[slot] := 0; AsmOpSize[slot] := 0; AsmOpVal[slot] := 0;
   AsmOpIndex[slot] := -1; AsmOpScale[slot] := 1;
@@ -270,9 +287,14 @@ begin
   begin
     Next;
     if (CurTok.Kind = tkIdent) and CaseEqual(CurTok.SVal, 'ptr') then Next;   { 'ptr' is optional }
-    if CurTok.Kind <> tkLBrack then
-      Error('asm: expected [ after the size keyword');
-    AsmParseMemROperand(slot);
+    if PasSourceNow and ((CurTok.Kind = tkIdent) or ((CurTok.Kind = tkLBrack) and AsmBracketedName)) then
+      AsmParseOperand(slot)
+    else
+    begin
+      if CurTok.Kind <> tkLBrack then
+        Error('asm: expected [ after the size keyword');
+      AsmParseMemROperand(slot);
+    end;
     AsmOpSize[slot] := sizeKw;
     Exit;
   end;
@@ -1508,6 +1530,15 @@ begin
   end;
   { movnti r32/r64 -> m: 0F C3 /r, the non-temporal store (Linux's
     __copy_user_nocache) }
+  if (CaseEqual(mn,'movntdq') or CaseEqual(mn,'movntps') or CaseEqual(mn,'movntpd')) and (nops = 2) then
+  begin
+    if (AsmOpKind[0] = AOP_REG) or (AsmOpKind[1] <> AOP_REG) or (AsmOpSize[1] <> 16) then
+      Error('asm: ' + mn + ' needs mem, xmm');
+    if CaseEqual(mn,'movntdq') then AsmSseEmit($66, $E7, AsmOpReg[1], 0, 4)
+    else if CaseEqual(mn,'movntpd') then AsmSseEmit($66, $2B, AsmOpReg[1], 0, 4)
+    else AsmSseEmit(0, $2B, AsmOpReg[1], 0, 4);
+    Exit;
+  end;
   if CaseEqual(mn,'movnti') and (nops = 2) then
   begin
     if (AsmOpKind[1] <> AOP_REG) or (AsmOpSize[1] < 4) or (AsmOpKind[0] = AOP_REG) then
@@ -1640,6 +1671,13 @@ begin
 
   { ---- 0-operand ---- }
   if CaseEqual(mn,'nop')     then begin AsmB($90); Exit; end;
+  { counted from the start of the block, which has no alignment of its own }
+  if CaseEqual(mn,'align') and PasSourceNow and (nops = 1) and (AsmOpKind[0] = AOP_IMM) then
+  begin
+    if (AsmOpVal[0] > 1) and (AsmOpVal[0] <= 64) then
+      while AsmBytesCount mod AsmOpVal[0] <> 0 do AsmB($90);
+    Exit;
+  end;
   { pause = F3 90, a REP-prefixed nop. Named separately from `nop` because
     the prefix is the entire instruction: it is what tells the core this is
     a spin-wait, and dropping it leaves a correct-looking nop that burns a
@@ -2696,7 +2734,8 @@ var nops: Integer;
 begin
   nops := 0;
   { Operands continue while still on the mnemonic's source line. }
-  while (CurTok.Kind <> tkEnd) and (CurTok.Line = mnLine) and (CurTok.Kind <> tkEOF) do
+  while (CurTok.Kind <> tkEnd) and (CurTok.Line = mnLine) and (CurTok.Kind <> tkEOF) and
+        not (PasSourceNow and (nops = 0) and (CurTok.Kind = tkSemicolon)) do   { `sfence;` }
   begin
     if nops >= 4 then Error('asm: more than 4 operands not supported: ' + mn);
     AsmParseOperand(nops);
@@ -3329,7 +3368,7 @@ var
   dir, branchTarget: AnsiString;
   v, rel: Int64;
   dirLine, dummyNum, dummySize, baseOff, k, tgt, li: Integer;
-  found: Boolean;
+  found, numLbl: Boolean;
   instr: TAsmInstr;
   buf: TAsmByteBuf;
   patches: TAsmPatchList;
@@ -3379,16 +3418,21 @@ begin
   startOff := AsmBytesCount;
   lblCount := 0;
   fixCount := 0;
+  numLbl := False;
 
   while (CurTok.Kind <> tkEnd) and (CurTok.Kind <> tkEOF) do
   begin
-    if not AsmTokIsWordLike(CurTok.Kind) then
+    if not AsmTokIsWordLike(CurTok.Kind) and
+       not (numLbl and (CurTok.Kind = tkInteger) and (Tokens[TokPos].Kind = tkColon)) then
     begin
+      numLbl := PasSourceNow and (CurTok.Kind = tkAt);   { `@1:` }
       Next;  { skip stray punctuation defensively }
       Continue;
     end;
 
-    dir := CurTok.SVal;
+    if CurTok.Kind = tkInteger then dir := '@' + AIntToStr(CurTok.IVal)
+    else dir := CurTok.SVal;
+    numLbl := False;
     dirLine := CurTok.Line;
     Next;   { tentatively consume the identifier to check for a trailing ':' }
 
@@ -3416,10 +3460,15 @@ begin
     end
     else if AsmIsBranchMnem(dir) then
     begin
-      if CurTok.Kind <> tkIdent then Error('asm: "' + dir + '" needs a label target');
-      if AsmRegNum(CurTok.SVal, dummyNum, dummySize) then
+      { `jnz @l`: the @ of a local label, skipped where it is declared too
+        bug-p-a-jump-to-a-local-label-of-asm-is-refused }
+      numLbl := False;
+      if PasSourceNow then
+        while CurTok.Kind = tkAt do begin Next; numLbl := CurTok.Kind = tkInteger; end;
+      if (CurTok.Kind <> tkIdent) and not numLbl then Error('asm: "' + dir + '" needs a label target');
+      if not numLbl and AsmRegNum(CurTok.SVal, dummyNum, dummySize) then
         Error('asm: "' + dir + '" target must be a label, not a register');
-      branchTarget := CurTok.SVal;
+      if numLbl then branchTarget := '@' + AIntToStr(CurTok.IVal) else branchTarget := CurTok.SVal;
       Next;
       instr.Mnemonic := dir;
       instr.OperandCount := 1;

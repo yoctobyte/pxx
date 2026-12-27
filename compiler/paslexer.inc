@@ -1438,6 +1438,13 @@ begin
   name := 'FPC'; PasDefine(name);
   name := 'UNIX'; PasDefine(name);
   name := 'ENDIAN_LITTLE'; PasDefine(name);
+  name := 'FPC_LITTLE_ENDIAN'; PasDefine(name);
+  name := 'FPC_HAS_CONSTREF'; PasDefine(name);
+  name := 'FPC_HAS_OPERATOR_ENUMERATOR'; PasDefine(name);
+  name := 'FPC_HAS_UNICODESTRING'; PasDefine(name);
+  name := 'FPC_HAS_TYPE_SINGLE'; PasDefine(name);
+  name := 'FPC_HAS_TYPE_DOUBLE'; PasDefine(name);
+  name := 'HASUNIX'; PasDefine(name);
   name := 'VER3'; PasDefine(name);
   name := 'VER3_2'; PasDefine(name);
   name := 'VER3_2_2'; PasDefine(name);

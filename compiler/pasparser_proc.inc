@@ -2644,6 +2644,9 @@ begin
              AIntToStr(nparams));
     end;
   end;
+  { Delphi writes `asm` for the body without the word
+    bug-p-an-asm-body-needs-the-word-assembler }
+  if PasSourceNow and (CurTok.Kind = tkAsm) then isAsmFunc := True;
   if isGenerator and not isFunc then
     Error('generator must be a function (its result type is the yielded element type)');
   if isGenerator and isAsmFunc then
@@ -4435,6 +4438,7 @@ begin
     ir_codegen.inc; xtensa is the one target still without it. }
   { {$IMPLICITEXCEPTIONS OFF} at the body's first token: no implicit frame,
     early or late -- see ImplicitExcOffVal. }
+  if PasSourceNow and (CurTok.Kind = tkAsm) then isAsmFunc := True;   { behind a var section }
   noImplicitFrame := (TokPos > 0) and (TokPos <= TokCount) and
                      ((TokNChecks[TokPos - 1] and TOKN_IMPLEXC_OFF) <> 0);
   needsProcCleanupFrame := TargetHasProcCleanupFrame and ExceptionUsed and

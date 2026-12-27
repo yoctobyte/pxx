@@ -123,9 +123,9 @@ type
   TRoundToRange = -37..37;
 
 function RoundTo(const AValue: Double; const Digits: TRoundToRange): Double;
-function SimpleRoundTo(const AValue: Double; const Digits: TRoundToRange): Double;
+function SimpleRoundTo(const AValue: Double; const Digits: TRoundToRange = -2): Double;
 function RoundTo(const AValue: Single; const Digits: TRoundToRange): Single;
-function SimpleRoundTo(const AValue: Single; const Digits: TRoundToRange): Single;
+function SimpleRoundTo(const AValue: Single; const Digits: TRoundToRange = -2): Single;
 
 { ---- Python `math` module surface ----
   NilPy's `import math` resolves ordinary names straight against THIS unit,

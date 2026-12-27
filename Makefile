@@ -23726,6 +23726,18 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_an_external_routine_in_another_case26 | diff test/test_an_external_routine_in_another_case.expected -
 	./$(COMPILER) test/test_pointer_constants_from_casts.pas $(TESTTMP)/test_pointer_constants_from_casts26 > /dev/null
 	$(TESTTMP)/test_pointer_constants_from_casts26 | diff test/test_pointer_constants_from_casts.expected -
+	./$(COMPILER) test/test_elements_of_an_untyped_string_constant.pas $(TESTTMP)/test_elements_of_an_untyped_string_constant26 > /dev/null
+	$(TESTTMP)/test_elements_of_an_untyped_string_constant26 | diff test/test_elements_of_an_untyped_string_constant.expected -
+	./$(COMPILER) test/test_asm_variable_in_brackets.pas $(TESTTMP)/test_asm_variable_in_brackets26 > /dev/null
+	$(TESTTMP)/test_asm_variable_in_brackets26 | diff test/test_asm_variable_in_brackets.expected -
+	./$(COMPILER) test/test_asm_sizes_before_a_name.pas $(TESTTMP)/test_asm_sizes_before_a_name26 > /dev/null
+	$(TESTTMP)/test_asm_sizes_before_a_name26 | diff test/test_asm_sizes_before_a_name.expected -
+	./$(COMPILER) test/test_asm_non_temporal_stores.pas $(TESTTMP)/test_asm_non_temporal_stores26 > /dev/null
+	$(TESTTMP)/test_asm_non_temporal_stores26 | diff test/test_asm_non_temporal_stores.expected -
+	./$(COMPILER) test/test_asm_numeric_local_labels.pas $(TESTTMP)/test_asm_numeric_local_labels26 > /dev/null
+	$(TESTTMP)/test_asm_numeric_local_labels26 | diff test/test_asm_numeric_local_labels.expected -
+	./$(COMPILER) test/test_asm_body_without_the_word_assembler.pas $(TESTTMP)/test_asm_body_without_the_word_assembler26 > /dev/null
+	$(TESTTMP)/test_asm_body_without_the_word_assembler26 | diff test/test_asm_body_without_the_word_assembler.expected -
 	./$(COMPILER) test/test_a_generic_beside_a_constant_named_default.pas $(TESTTMP)/test_a_generic_beside_a_constant_named_default26 > /dev/null
 	$(TESTTMP)/test_a_generic_beside_a_constant_named_default26 | diff test/test_a_generic_beside_a_constant_named_default.expected -
 	./$(COMPILER) test/test_a_generic_beside_an_enumeration_named_like_functions.pas $(TESTTMP)/test_a_generic_beside_an_enumeration_named_like_functions26 > /dev/null

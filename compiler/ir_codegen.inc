@@ -2142,7 +2142,11 @@ begin
   { DERIVED, never a second spelling. }
   { --threadsafe brings palsync, whose PalSelf is a threadvar: the smallest rung
     bug-a-a-threadsafe-program-without-uses-is-refused }
-  if (not explicit) and (TlsUserBytes = 0) and PasDefineExists('PXX_THREADSAFE') then TlsUserBytes := 1024;
+  { ...but not in an object: nothing sets up gs there, and a new thread would
+    read its creator's block through it.
+    regression-c-a-threadsafe-object-crashes-in-pthread-create }
+  if (not explicit) and (TlsUserBytes = 0) and (not EmitObjMode) and
+     PasDefineExists('PXX_THREADSAFE') then TlsUserBytes := 1024;
   TlsBlockSize := TLS_USER_FIRST_OFF + TlsUserBytes;
 end;
 

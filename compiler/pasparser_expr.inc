@@ -1587,7 +1587,11 @@ begin
       Next;
       { `@(x.L[2]^[0])`, `@x.GetL(2)^[0]`: a place behind a call's result
         bug-p-the-address-of-an-element-behind-a-call-is-the-routines }
-      if PasSourceNow and ((CurTok.Kind = tkLParen) or AtOperandIsBehindCall) then
+      if PasSourceNow and ((CurTok.Kind = tkLParen) or AtOperandIsBehindCall or
+         { `@Str[2]`, Str an untyped string constant
+           bug-p-the-elements-of-an-untyped-string-constant }
+         ((CurTok.Kind = tkIdent) and (TokPos < TokCount) and (Tokens[TokPos].Kind = tkLBrack) and
+          (FindSym(CurTok.SVal) < 0) and (FindStrConst(CurTok.SVal) >= 0))) then
       begin
         ParseFactor;
         if not (ASTKind[CurASTNode] in [AN_IDENT, AN_FIELD, AN_INDEX, AN_DEREF]) then
@@ -2053,6 +2057,15 @@ begin
           ASTRight[indexNode] := CurASTNode;
           Expect(tkRBrack, ']');
           ASTTk[indexNode] := Ord(tyChar);
+          { it is a short string: element 0 is the length }
+          if PasSourceNow and (ASTKind[node] = AN_STR_LIT) and (ASTSLen[node] <= 255) and
+             (ASTKind[ASTRight[indexNode]] = AN_INT_LIT) and (ASTIVal[ASTRight[indexNode]] = 0) then
+          begin
+            ASTKind[indexNode] := AN_INT_LIT;
+            ASTIVal[indexNode] := ASTSLen[node];
+            ASTLeft[indexNode] := -1;
+            ASTRight[indexNode] := -1;
+          end;
           node := indexNode; CurASTNode := node;
           LastExprTk := tyChar;
         end;
@@ -7631,6 +7644,13 @@ begin
             question that has a right answer.
             bug-p-ten-constructs-fpc-rejects-are-accepted-and-silently-wrong,
             regression-test-core-test-length-dynarray-call }
+          if PasSourceNow and (ASTKind[valNode] = AN_IDENT) and (ASTTk[valNode] = Ord(tyWideChar)) and
+             not IsNodeArray(valNode) then
+          begin   { one character long, as a Char is }
+            valNode := AllocNode(AN_STR_LIT);
+            ASTSOffset[valNode] := TokCharsAppend('x'); ASTSLen[valNode] := 1;
+            ASTTk[valNode] := Ord(tyString);
+          end;
           lenSi := -1;
           if (ASTKind[valNode] = AN_IDENT) then lenSi := ASTIVal[valNode];
           { …and NOT for a name that did not resolve. The Integer that check
@@ -10169,6 +10189,15 @@ begin
           ASTRight[indexNode] := CurASTNode;
           Expect(tkRBrack, ']');
           ASTTk[indexNode] := Ord(tyChar);
+          { it is a short string: element 0 is the length }
+          if PasSourceNow and (ASTKind[node] = AN_STR_LIT) and (ASTSLen[node] <= 255) and
+             (ASTKind[ASTRight[indexNode]] = AN_INT_LIT) and (ASTIVal[ASTRight[indexNode]] = 0) then
+          begin
+            ASTKind[indexNode] := AN_INT_LIT;
+            ASTIVal[indexNode] := ASTSLen[node];
+            ASTLeft[indexNode] := -1;
+            ASTRight[indexNode] := -1;
+          end;
           node := indexNode; CurASTNode := node;
           LastExprTk := tyChar;
         end;

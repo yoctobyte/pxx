@@ -1256,6 +1256,7 @@ AN_IF Right pairNode
 AN_IF Right unpElem
 AN_INCDEC Left CurASTNode
 AN_INCDEC Left lv
+AN_INDEX Left -1
 AN_INDEX Left ASTLeft[contNode]
 AN_INDEX Left ASTLeft[node]
 AN_INDEX Left CVecMember(e, rec, 0)
@@ -1275,6 +1276,7 @@ AN_INDEX Left node
 AN_INDEX Left rowNode
 AN_INDEX Left tmpN
 AN_INDEX Left vrIdent
+AN_INDEX Right -1
 AN_INDEX Right AllocNode(AN_IDENT)
 AN_INDEX Right BuildFlatNDIndex(nIdx)
 AN_INDEX Right CurASTNode
@@ -1299,6 +1301,7 @@ AN_INDEX Right vrIdxLit
 AN_INTF_CALL Left firstArg
 AN_INTF_CALL Right node
 AN_INTF_CALL Right recvNode
+AN_INT_LIT Left -1
 AN_INT_LIT Right -1
 AN_IS_TEST Left CloneAST(recv)
 AN_IS_TEST Left baseNode
