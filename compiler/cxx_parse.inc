@@ -1873,6 +1873,12 @@ begin
       d := CpLookupFrom(ws, name);
       if (d >= 0) and (CtDScope[d] >= 0) and CpScopeEncloses(CtDScope[d], ws) then ws := CtDScope[d];
     end;
+    { a class's injected name, qualified by the class
+      (`TimelineView::DisplayChar::DisplayChar::Executed`, llvm-mca
+      TimelineView.cpp): the class itself }
+    if (d < 0) and (Result >= 0) and (CtSKind[Result] = cskClass) and (CtSOwner[Result] >= 0) and
+       (CtDName[CtSOwner[Result]] = name) and (CtDKind[CtSOwner[Result]] <> cdkTemplate) then
+      d := CtSOwner[Result];
     if CpPeek(1) = '<' then
     begin
       if not CpDeclIsTemplate(d) then Exit;   { a less-than, not a template-id }
