@@ -3488,7 +3488,13 @@ begin
         else if (k = 1) and (CpIs(',') or CpIs('.') or CpIs('->') or CpIs('==') or CpIs('!=') or
                 CpIs('<=') or CpIs('>=') or CpIs('+') or CpIs('-') or CpIs('/') or CpIs('%') or
                 CpIs('?') or CpIs('||') or CpIs('&&') or CpIs('|') or CpIs('^') or CpIs('<<') or
-                CpIs('>>') or (CpKind = CXK_NUM) or (CpKind = CXK_STR)) then
+                CpIs('>>') or (CpKind = CXK_NUM) or (CpKind = CXK_STR) or
+                { an expression keyword: clang DeclBase.cpp's `RecordDecl::
+                  field_iterator FI (DeclContext::decl_iterator (const_cast<
+                  FieldDecl *> (FD)))` }
+                CpIs('const_cast') or CpIs('static_cast') or CpIs('reinterpret_cast') or
+                CpIs('dynamic_cast') or CpIs('sizeof') or CpIs('typeid') or CpIs('new') or
+                CpIs('alignof')) then
         begin
           Result := False;
           Break;
