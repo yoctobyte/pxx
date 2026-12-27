@@ -301,3 +301,32 @@ Known limits of CAsmEncodeSectioned: a replacement that names a symbol
 addresses (__bug_table's `%c0` of __FILE__) are refused; an entry whose
 asm is never emitted (the statement dropped as unreachable) keeps a zero
 PC32 slot -- the kernel would read it as pointing at the table itself.
+  The last point is fixed: an unemitted asm's section data goes to
+  .discard.pxx.deadasm (b997bc2c6a).
+
+## Goal 2: boot, pxx objects mixed in (2026-12-27)
+
+The boot config is t64b: tinyconfig + 64BIT, PRINTK, EARLY_PRINTK, TTY,
+SERIAL_8250(_CONSOLE), BLK_DEV_INITRD, RD_GZIP, BINFMT_ELF,
+BINFMT_SCRIPT, PROC_FS, SYSFS, DEVTMPFS (tinyconfig itself has no
+console and no ELF loader). The gcc build boots in QEMU to "PXX-INIT:
+hello from init". The job (untracked tools/nodisx/linux/.boot-pxx-job.sh,
+on seven) does a census --keep of t64b, swaps the pxx objects into a
+copy of the tree (gcc is kept for arch/x86/boot, vdso, realmode, scripts,
+arch/x86/tools, usr), links bzImage and boots it. SKIP=file keeps gcc's
+object for that file, to bisect a miscompile.
+
+Each attempt stopped at the vmlinux.o link (objtool), in this order:
+1. `rsp` defined in every object: a global register variable
+   (current_stack_pointer) had storage. Fixed 13d223b065.
+2. asm goto with outputs, rdpkru/wrpkru/endbr64 (16 census-b files).
+   Fixed 7d31c99d65.
+3. ".altinstructions size not a multiple of 14": asm sections were
+   aligned like C globals. Fixed 471b5f0110 (alignment as asked, 1 by
+   default).
+4. "can't find orig reloc": an asm in an arm the optimiser folded
+   (__access_ok) kept its entries. Fixed b997bc2c6a.
+5. "special: can't find new instruction": every asm section was WA, so
+   .altinstr_replacement was not code. Fixed bcb984364a (flags as asked).
+6. "can't decode instruction at .data.__pxx_asmsec_N": a dead routine's
+   asm sections, now AX. Fixed 791829b620.
