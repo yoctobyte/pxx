@@ -7472,7 +7472,7 @@ begin
           if (nm = 'lambda') or (nm = 'yield') or (nm = 'await') or
              (nm = 'if') or (nm = 'else') then Exit;
           if PyIsPhantom(nm) then Exit;
-          if not ((PyProgSym(nm) >= 0) or (FindUClass(nm) >= 0) or
+          if not ((PyProgSym(nm) >= 0) or PyIsClassTypeExact(nm) or
                   (FindProcInUnit(nm, CurrentUnitIdx) >= 0) or
                   (nm = 'len') or (nm = 'str') or (nm = 'int') or (nm = 'float') or
                   (nm = 'abs') or (nm = 'min') or (nm = 'max') or (nm = 'sorted') or
@@ -22980,6 +22980,12 @@ begin
         end;
         Inc(j);
       end;
+    end
+    { `from m import R as Base`: a base under that name }
+    else if (Tokens[i].Kind = tkIdent) and PyNcIs(i + 1, 'as') and (GetTokenStr(i) = nm) then
+    begin
+      Result := True;
+      Exit;
     end;
 end;
 
@@ -28370,30 +28376,6 @@ begin
   end;
 end;
 
-{ Is the static or class method mmi defined again in a class below its own? }
-function PyStaticOverridden(mmi: Integer): Boolean;
-var c, d, own, j: Integer; nm: AnsiString;
-begin
-  Result := False;
-  if (mmi < 0) or not UMthIsStatic[mmi] then Exit;
-  own := -1;
-  for c := 0 to UClsCount - 1 do
-    if (mmi >= UClsMBase[c]) and (mmi < UClsMBase[c] + UClsMCount[c]) then own := c;
-  if own < 0 then Exit;
-  if not UClsCaseSensFields[own] then Exit;
-  nm := PyRawName(UMthNOff[mmi], UMthNLen[mmi]);
-  for c := 0 to UClsCount - 1 do
-  begin
-    if (c = own) or UClsIsRecord[c] then Continue;
-    d := UClsParent[c];
-    while (d >= 0) and (d <> own) do d := UClsParent[d];
-    if d <> own then Continue;
-    for j := UClsMBase[c] to UClsMBase[c] + UClsMCount[c] - 1 do
-      if UMthIsStatic[j] then
-        if PyRawName(UMthNOff[j], UMthNLen[j]) = nm then begin Result := True; Exit; end;
-  end;
-end;
-
 function PyFamilyDefaultsDiffer(mmi, own: Integer): Boolean;
 { `o.go()` with nobody knowing o's class: does an override below class own have
   another default than method mmi? The default is the running function's. }
@@ -28474,9 +28456,27 @@ begin
   end;
 end;
 
+function PyRdImportedAs(j: Integer): AnsiString;
+{ The class the name at token j is imported from: `from m import R as Base` }
+var n, lo, hi, k: Integer; nm: AnsiString;
+begin
+  Result := '';
+  nm := GetTokenStr(j);
+  n := 0;
+  while PyPyRangeAt(n, lo, hi) do
+  begin
+    if (j >= lo) and (j <= hi) then
+      for k := lo + 1 to hi - 1 do
+        if PyNcIs(k, 'as') and (Tokens[k + 1].Kind = tkIdent) and (Tokens[k + 1].SLen = Length(nm)) and
+           (Tokens[k - 1].Kind = tkIdent) then
+          if GetTokenStr(k + 1) = nm then begin Result := GetTokenStr(k - 1); Exit; end;
+    Inc(n);
+  end;
+end;
+
 function PyRdBelow(idx, depth: Integer; const cls: AnsiString): Boolean;
 { Is cls among the bases of the table's class idx, or theirs? }
-var j, k: Integer;
+var j, k: Integer; nm, other: AnsiString;
 begin
   Result := False;
   j := PyRdClsTok[idx] + 1;
@@ -28486,10 +28486,14 @@ begin
   begin
     if (Tokens[j].Kind = tkIdent) and (Tokens[j + 1].Kind in [tkComma, tkRParen]) then
     begin
-      if GetTokenStr(j) = cls then begin Result := True; Exit; end;
+      nm := GetTokenStr(j);
+      if nm = cls then begin Result := True; Exit; end;
+      other := PyRdImportedAs(j);
+      if other <> '' then nm := other;
+      if nm = cls then begin Result := True; Exit; end;
       for k := 0 to PyRdCount - 1 do
-        if (k <> idx) and (Tokens[PyRdClsTok[k]].SLen = Tokens[j].SLen) and
-           (GetTokenStr(PyRdClsTok[k]) = GetTokenStr(j)) then
+        if (k <> idx) and (Tokens[PyRdClsTok[k]].SLen = Length(nm)) and
+           (GetTokenStr(PyRdClsTok[k]) = nm) then
         begin
           if PyRdBelow(k, depth + 1, cls) then begin Result := True; Exit; end;
           Break;
@@ -28497,6 +28501,64 @@ begin
     end;
     Inc(j);
   end;
+end;
+
+var
+  PyLateStat: array of Byte;     { by method: 0 not asked, 1 no, 2 yes }
+  PyLateStatRanges: Integer;
+
+{ Does a class below own, in a module compiled later, define the static or class
+  method mmi again? So far that module is only tokens. }
+function PyStaticOverriddenLater(mmi, own: Integer): Boolean;
+var c, n, lo, hi: Integer; nm, cls: AnsiString;
+begin
+  Result := False;
+  if (mmi < 0) or not UMthIsStatic[mmi] or not UClsCaseSensFields[own] then Exit;
+  n := 0;
+  while PyPyRangeAt(n, lo, hi) do Inc(n);
+  if (n <> PyLateStatRanges) or (mmi > High(PyLateStat)) then
+  begin
+    PyLateStatRanges := n;
+    SetLength(PyLateStat, 0);
+    SetLength(PyLateStat, UMthCount + 1024);
+    for c := 0 to High(PyLateStat) do PyLateStat[c] := 0;
+  end;
+  if PyLateStat[mmi] = 0 then
+  begin
+    PyLateStat[mmi] := 1;
+    PyClsAttrRedeclScan;
+    nm := PyRawName(UMthNOff[mmi], UMthNLen[mmi]);
+    cls := PyRawName(UClsNOff[own], UClsNLen[own]);
+    for c := 0 to PyRdCount - 1 do
+      if (PyLateStat[mmi] = 1) and (PyRdDefAt(c, nm) >= 0) then
+        if PyRdBelow(c, 0, cls) then PyLateStat[mmi] := 2;
+  end;
+  Result := PyLateStat[mmi] = 2;
+end;
+
+{ Is the static or class method mmi defined again in a class below its own? }
+function PyStaticOverridden(mmi: Integer): Boolean;
+var c, d, own, j: Integer; nm: AnsiString;
+begin
+  Result := False;
+  if (mmi < 0) or not UMthIsStatic[mmi] then Exit;
+  own := -1;
+  for c := 0 to UClsCount - 1 do
+    if (mmi >= UClsMBase[c]) and (mmi < UClsMBase[c] + UClsMCount[c]) then own := c;
+  if own < 0 then Exit;
+  if not UClsCaseSensFields[own] then Exit;
+  nm := PyRawName(UMthNOff[mmi], UMthNLen[mmi]);
+  for c := 0 to UClsCount - 1 do
+  begin
+    if (c = own) or UClsIsRecord[c] then Continue;
+    d := UClsParent[c];
+    while (d >= 0) and (d <> own) do d := UClsParent[d];
+    if d <> own then Continue;
+    for j := UClsMBase[c] to UClsMBase[c] + UClsMCount[c] - 1 do
+      if UMthIsStatic[j] then
+        if PyRawName(UMthNOff[j], UMthNLen[j]) = nm then begin Result := True; Exit; end;
+  end;
+  Result := PyStaticOverriddenLater(mmi, own);
 end;
 
 var
@@ -29687,7 +29749,7 @@ begin
         if UMthHidesInherited[k] and
            UMemberNameMatch(UMthNOff[k], UMthNLen[k], i, mname, ULower(mname)) then mmi := k;
       if PyOverridesVary(mmi, TokPos - 1) or PyFamilyDefaultsDiffer(mmi, i) or
-         PyStaticFamilyVaries(mmi, i) then
+         PyStaticFamilyVaries(mmi, i) or PyStaticOverriddenLater(mmi, i) then
       begin
         Result := PyMakeDynMethCall(PyForceVariant(baseNode), mname);
         Exit;
@@ -50979,7 +51041,7 @@ begin
         PyBlkRhsEndsAt: the latter asks whether ONE token ends the statement,
         which `K()` never does, so it silently declined every instance.
         Stops at the FIRST construction site, as the hand-written scan did. }
-      if PyBlkRhsEndsAfterCall(k + 3) then
+      if PyBlkRhsEndsAfterCall(k + 3) and PyIsClassTypeExact(GetTokenStr(k + 2)) then
         Result := FindUClassNonRecord(GetTokenStr(k + 2));
       Exit;
     end;
@@ -51525,7 +51587,7 @@ begin
            (Tokens[blkJ].Kind = tkIdent) and
            (blkJ + 1 < MainProgramTokCount) and
            (Tokens[blkJ + 1].Kind = tkLParen) and
-           (FindUClass(GetTokenStr(blkJ)) >= 0) and
+           (FindUClass(GetTokenStr(blkJ)) >= 0) and PyIsClassTypeExact(GetTokenStr(blkJ)) and
            PyBlkRhsEndsAfterCall(blkJ + 1) then
         begin
           blkTk := tyClass;

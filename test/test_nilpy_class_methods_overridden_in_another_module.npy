@@ -1,0 +1,22 @@
+# A class or static method overridden in a module compiled later; a variable c beside a class C
+import py_statics_below
+from py_statics_below import R as Q, Mid
+from py_statics_between import Low
+class A(py_statics_below.R):
+    @classmethod
+    def make(cls, p): return ("A", p, cls.__name__)
+class B(Q):
+    @staticmethod
+    def stat(x): return ["B", x]
+class C(Mid):
+    @classmethod
+    def make(cls, p, q=5): return ("C", p, q)
+class D(Low):
+    @staticmethod
+    def stat(x, y=2): return x, y
+for c in (Q, Mid, Low, A, B, C, D):
+    o = c("*"); print(c.__name__, o.v, o.w, o.s, c.build(3), o.again())
+def mk(p): return [p]
+for c in (mk, len, C):
+    o = c("ab")
+    print(o if c is not C else o.v)
