@@ -3327,6 +3327,10 @@ begin
   s := CtNStr[n];
   { std::addressof: the place, or one made for a constexpr variable or a
     temporary (std::get_if (&v), optional's operator->) }
+  if (s = '__builtin_launder') and (CtNKid[n] >= 0) then begin
+    Result := CxeEval(CtNKid[n], v);
+    Exit;
+  end;
   if (s = '__builtin_addressof') and (CtNKid[n] >= 0) and (CtNNext[CtNKid[n]] < 0) then begin
     if CxeAddrPlace(CtNKid[n], i, bits) or ((i = -1) and CxeGivePlace(CtNKid[n], False, i)) then begin v := CxeMakePtr(i, bits); Result := True; end
     else Result := CxeFail('the address of an object that has no place');

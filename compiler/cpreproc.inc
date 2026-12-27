@@ -1725,7 +1725,7 @@ const
     compiler says.
     Searched as ' name ', so every entry has a space on each side. }
   CP_HAS_BUILTIN_CXX =
-    ' __add_lvalue_reference __add_pointer __add_rvalue_reference ' +
+    ' __add_lvalue_reference __add_pointer __add_rvalue_reference __builtin_launder ' +
     ' __decay __has_virtual_destructor __is_abstract __is_aggregate ' +
     ' __is_array __is_assignable __is_base_of __is_bounded_array ' +
     ' __is_class __is_const __is_constructible __is_convertible ' +

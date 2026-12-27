@@ -7919,6 +7919,9 @@ begin
             CtNType[n] := CtTBuiltin[ctbBool]
           else if (CtNStr[n] = '__builtin_addressof') and (CtNKid[n] >= 0) then
             CtNType[n] := CtTyPtr(CtNType[CtNKid[n]])
+          { std::launder: the pointer itself (no optimizer to fence) }
+          else if (CtNStr[n] = '__builtin_launder') and (CtNKid[n] >= 0) then
+            CtNType[n] := CtUnqual(CtNonRef(CtNType[CtNKid[n]]))
           else if (Copy(CtNStr[n], 1, 9) = '__atomic_') or (Copy(CtNStr[n], 1, 7) = '__sync_') then
             CtNType[n] := CxsAtomicType(CtNStr[n], CtNKid[n])
           { gcc's complex math (`__builtin_cproj (__z.__rep ())`, libstdc++'s

@@ -3201,6 +3201,8 @@ begin
         C has no overloads, so that is the plain address) }
       if (CtNStr[n] = '__builtin_addressof') and (CtNKid[n] >= 0) then
         Result := '(' + CxgAddr(CtNKid[n]) + ')'
+      else if (CtNStr[n] = '__builtin_launder') and (CtNKid[n] >= 0) then
+        Result := '(' + CxgExpr(CtNKid[n]) + ')'
       { code that runs is never constant evaluation (the constant evaluator
         answers 1 itself): libstdc++'s bitset<N>::_M_do_set and friends ask
         unguarded, and the C stage knew no such function (11 llvm Analysis
