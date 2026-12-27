@@ -1,0 +1,4 @@
+(0, 4, 3, -1, True, 1, [1], 2, 1)
+(1, 4, 4, 5, [1, 0], True, True, 'True!', True, False)
+(0, 1, 's', 4, [0, 0], False, False, 'False!', False, True)
+yes 2

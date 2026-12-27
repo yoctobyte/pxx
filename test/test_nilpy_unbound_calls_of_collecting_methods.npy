@@ -1,0 +1,26 @@
+class A:
+    def __init__(self, a, *r, **k): self.a = a; self.r = r; self.k = k
+    def m(self, x=1, **k): return x, k
+    def s(self, x=1, *r): return x, r
+    def b(self, x, *r, y=5, **k): return x, r, y, k
+    def g(self, *r):
+        for q in r: yield q
+class B(A):
+    def __init__(self, *a): A.__init__(self, 7, *a, z=1); self.c = 1
+    def __getattr__(self, n): return n
+class C(A):
+    def __init__(self): A.__init__(self, 8, 9, 10, u=2)
+    def m(self, x=2, **k): return A.m(self, x + 1, w=3, **k)
+    def s(self, *r): return A.s(self), A.s(self, 1), A.s(self, 1, 2, 3), A.s(self, *r)
+    def b(self): return A.b(self, 1), A.b(self, 1, 2, y=3, q=4), A.b(self, y=1, x=2)
+o = B(1, 2); c = C()
+print(o.a, o.r, o.k, c.a, c.r, c.k)
+print(B.m(o, 1), B.m(o), A.m(o, 3, z=1), A.m(o, x=4), B.m(o, **{"x": 2}), A.m(o, z=1))
+print(o.s(1), o.s(1, 2), B.s(o, 1), B.s(o, 1, 2), B.s(o), o.zz)
+print(c.m(), c.m(5, v=1), c.s(4, 5), c.b(), list(A.g(c, 1, 2)), list(A.g(c)))
+def t():
+    q = []
+    try: q.append(A.b(o, 1, **{"x": 2}))
+    except TypeError as e: q.append(str(e))
+    return q
+print(t())

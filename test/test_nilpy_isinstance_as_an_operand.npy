@@ -1,0 +1,5 @@
+def f(x): return x * isinstance(True, str), 3 + isinstance(x, int), (isinstance(x, int) // 1) + 2, -isinstance(x, int), not isinstance(x, str), 2 - callable(f), [1] * isinstance(x, int), 1 + issubclass(int, object), 1 + hasattr(x, "a")
+print(f(4))
+def g(x): return isinstance(x, int) // 1, isinstance(x, int) * 3 + 1, (isinstance(x, (int, str)) and x), isinstance(x, int) | 4, [isinstance(y, int) ** 2 for y in (x, "a")], isinstance(x, int) == True, isinstance(x, int) in (True,), str(isinstance(x, int)) + "!", isinstance(x, int) if x else 0, not isinstance(x, int) * 1
+print(g(4)); print(g("s"))
+if isinstance(4, int) and not isinstance("s", (int, float)): print("yes", issubclass(bool, int) + 1)

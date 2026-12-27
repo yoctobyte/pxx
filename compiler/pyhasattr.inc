@@ -257,6 +257,18 @@ begin
     Dec(Result);
 end;
 
+{ Is the token at j on the line of its suite's header, `if x: del o.n`? The
+  statements put beside it stay on that line; the lexer ends a line at `;`. }
+function PyHaInline(j: Integer): Boolean;
+var k: Integer;
+begin
+  k := j;
+  while (k > 0) and not (Tokens[k - 1].Kind in [tkNewline, tkIndent, tkDedent, tkEOF]) do Dec(k);
+  Result := (k < j) and ((Tokens[k].Kind in [tkIf, tkElse, tkWhile, tkFor, tkTry, tkExcept, tkFinally, tkFunction, tkClass]) or
+            PyNcIs(k, 'if') or PyNcIs(k, 'elif') or PyNcIs(k, 'while') or PyNcIs(k, 'for') or PyNcIs(k, 'try') or
+            PyNcIs(k, 'except') or PyNcIs(k, 'finally') or PyNcIs(k, 'with') or PyNcIs(k, 'async'));
+end;
+
 { Can a check of the read at j stand in front of its statement, which starts at
   s? Not when the read may not happen. }
 function PyHaPlain(s, j: Integer): Boolean;
@@ -713,6 +725,9 @@ begin
       3: first := 2;
     end;
     PyTbInit(v);
+    if PyHaInline(PyHaAt[i]) then
+      for j := first to last do
+        if b.T[j].Kind = tkNewline then b.T[j].Kind := tkSemicolon;
     for j := first to last do
       if (PyHaCopyHi[i] >= PyHaCopyLo[i]) and (b.T[j].Kind = tkIdent) and
               (b.T[j].SLen = 5) and (TokChars[b.T[j].SOffset + 2] = 'v') and

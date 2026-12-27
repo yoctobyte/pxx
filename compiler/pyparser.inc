@@ -4442,18 +4442,6 @@ end;
 procedure PyParseBitOperand;
 var node, castDepth, litNode, cmpNode, cmpRoot: Integer;
 begin
-  if PyIsIdent('isinstance') and (TokPos < TokCount) and
-     (Tokens[TokPos].Kind = tkLParen) then
-  begin
-    PyParseIsinstance;
-    Exit;
-  end;
-  if PyIsIdent('issubclass') and (TokPos < TokCount) and
-     (Tokens[TokPos].Kind = tkLParen) then
-  begin
-    PyParseIssubclass;
-    Exit;
-  end;
   { `NodeId = NewType("NodeId", str)` — typing's run-time alias constructor, and
     the second of the typing names that are CALLED rather than read out of an
     annotation (TypeVar is the other; it is a pylib routine because its result
@@ -10801,8 +10789,10 @@ end;
 
 function PyClsAttrOtherKind(const attrName: AnsiString; open: TTokenKind): Boolean;
 { Does some store to `.attrName` put in what is no container of the kind the
-  bracket `open` writes: a number, a str, a display with another bracket? }
-var j, k, e: Integer; tk: TTypeKind;
+  bracket `open` writes: a number, a str, a display with another bracket? A
+  store through a class (`C.n =`, `cls.n =`, `type(self).n =`) of what cannot be
+  told goes to this very slot and counts as well. }
+var j, k, e, c: Integer; tk: TTypeKind; ofCls: Boolean;
 begin
   Result := False;
   PyIndexAttrStores;
@@ -10820,7 +10810,22 @@ begin
         e := j + 2;
         while not (Tokens[e].Kind in [tkNewline, tkSemicolon, tkEOF]) do Inc(e);
         tk := PyInferExprType(j + 2, e);
-        if PyNumeric(tk) or TypeIsPromoInt(tk) or (tk in [tyString, tyAnsiString, tyBoolean]) then Result := True;
+        if PyNumeric(tk) or TypeIsPromoInt(tk) or (tk in [tyString, tyAnsiString, tyBoolean]) then Result := True
+        else
+        begin
+          ofCls := PyStoreOnTypeOf(j);
+          if not ofCls and (j >= 2) and (Tokens[j - 2].Kind = tkIdent) and (Tokens[j - 3].Kind <> tkDot) then
+          begin
+            ofCls := GetTokenStr(j - 2) = 'cls';
+            c := FindUClassNonRecord(GetTokenStr(j - 2));
+            if c >= 0 then
+              if PyRawName(UClsNOff[c], UClsNLen[c]) = GetTokenStr(j - 2) then ofCls := True;
+          end;
+          if ofCls then
+            if tk <> tyClass then Result := True
+            else if open = tkBegin then Result := Result or (PyInferLastCi <> FindUClass('TPyDict'))
+            else Result := Result or (PyInferLastCi <> FindUClass('TPyList'));
+        end;
       end;
   end;
 end;
@@ -11575,7 +11580,7 @@ begin
                 (IntToTypeKind(ASTTk[valNode]) <> tyVariant) and
                 (IntToTypeKind(ASTTk[valNode]) <> tyPointer);
   { ...and a container that a store elsewhere replaces with something else }
-  if (gsym >= 0) and (Syms[gsym].TypeKind = tyVariant) and (Tokens[eqAt + 1].Kind in [tkLBrack, tkBegin]) and
+  if (gsym >= 0) and (Syms[gsym].TypeKind = tyVariant) and (Tokens[eqAt + 1].Kind in [tkLBrack, tkBegin, tkLParen, tkIdent]) and
      (IntToTypeKind(ASTTk[valNode]) = tyClass) and PyClsAttrOtherKind(nm, Tokens[eqAt + 1].Kind) then
     scalarKeep := True;
   { ...and an object below the __init__: that one was compiled to copy a variant
@@ -14649,6 +14654,10 @@ begin
     LastExprTk := IntToTypeKind(ASTTk[CurASTNode]);
     Exit;
   end;
+  { `x * isinstance(y, int)`: as an operand of * // ** too }
+  if PyExprMode and (TokPos < TokCount) and (Tokens[TokPos].Kind = tkLParen) then
+    if PyIsIdent('isinstance') then begin PyParseIsinstance; LastExprTk := IntToTypeKind(ASTTk[CurASTNode]); Result := True; Exit; end
+    else if PyIsIdent('issubclass') then begin PyParseIssubclass; LastExprTk := IntToTypeKind(ASTTk[CurASTNode]); Result := True; Exit; end;
   if PyExprMode and PyIsIdent('lambda') then
   begin
     PyParseLambdaStub;
@@ -56379,6 +56388,20 @@ begin
   k := methodStart;
   while k < stopIdx do
   begin
+    { a walrus, and so what a `case` captures: `[nm := ...]` }
+    if (Tokens[k].Kind = tkIdent) and (k + 2 < stopIdx) and (Tokens[k + 1].Kind = tkColon) and
+       (Tokens[k + 2].Kind = tkAssign) then
+      if GetTokenStr(k) = nm then begin Result := True; Exit; end;
+    { `*nm, x = ...`, `(a, nm), b = ...` }
+    if (Tokens[k].Kind in [tkStar, tkLParen, tkLBrack]) and (k > methodStart) then
+      if Tokens[k - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon] then
+      begin
+        e := k;
+        while (e < stopIdx) and (Tokens[e].Kind in [tkIdent, tkComma, tkStar, tkLParen, tkRParen, tkLBrack, tkRBrack, tkDot]) do Inc(e);
+        if (e < stopIdx) and (Tokens[e].Kind = tkAssign) then
+          for m := k to e - 1 do
+            if (Tokens[m].Kind = tkIdent) and (Tokens[m - 1].Kind <> tkDot) and (GetTokenStr(m) = nm) then begin Result := True; Exit; end;
+      end;
     if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
     else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d)
     else if (d = 0) and (Tokens[k].Kind = tkIdent) then
@@ -56403,7 +56426,7 @@ begin
         b := k;
         if GetTokenStr(k) = 'for' then b := k + 1;
         e := b;
-        while (e < stopIdx) and (Tokens[e].Kind in [tkIdent, tkComma]) do Inc(e);
+        while (e < stopIdx) and (Tokens[e].Kind in [tkIdent, tkComma, tkStar, tkLParen, tkRParen, tkLBrack, tkRBrack, tkDot]) do Inc(e);
         if (e < stopIdx) and
            (((b = k) and (Tokens[e].Kind = tkAssign)) or
             ((b > k) and (Tokens[e].Kind = tkIn))) then
@@ -71010,10 +71033,14 @@ begin
           if (not UMthIsStatic[mmi]) and (CurTok.Kind = tkLParen) then
           begin
             pyStarred := UClsCaseSensFields[ci] and PyCallHasStarArgAt(TokPos - 1);
-            if pyStarred and (Tokens[TokPos].Kind <> tkStar) then
+            { ...and one that collects, `def m(self, x, *r, **k)`: the surplus
+              arguments are packed as for `o.m(..)` }
+            if (pyStarred or (UClsCaseSensFields[ci] and (Tokens[TokPos].Kind <> tkRParen) and
+                ((ProcPyStarIdx[UMthProc_[mmi]] >= 0) or (ProcPyKwIdx[UMthProc_[mmi]] >= 0)))) and
+               (Tokens[TokPos].Kind <> tkStar) then
             begin
               { the overload that collects, as super() picks it }
-              mmi := PyPromoteOverloadByStar(ci, mmi, PyMethodName(fieldName));
+              if pyStarred then mmi := PyPromoteOverloadByStar(ci, mmi, PyMethodName(fieldName));
               mpi := UMthProc_[PyGenTwinMeth(mmi)];
               Next;
               PyParseBoolExpr;

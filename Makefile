@@ -7804,6 +7804,18 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n96_7 | diff -u test/test_nilpy_fields_rebound_during_the_call.expected -
 	./$(COMPILER) test/test_nilpy_star_calls_of_nested_defs.npy $(TESTTMP)/test_nilpy_n96_8
 	$(TESTTMP)/test_nilpy_n96_8 | diff -u test/test_nilpy_star_calls_of_nested_defs.expected -
+	./$(COMPILER) test/test_nilpy_isinstance_as_an_operand.npy $(TESTTMP)/test_nilpy_n97_0
+	$(TESTTMP)/test_nilpy_n97_0 | diff -u test/test_nilpy_isinstance_as_an_operand.expected -
+	./$(COMPILER) test/test_nilpy_marks_in_one_line_suites.npy $(TESTTMP)/test_nilpy_n97_1
+	$(TESTTMP)/test_nilpy_n97_1 | diff -u test/test_nilpy_marks_in_one_line_suites.expected -
+	./$(COMPILER) test/test_nilpy_fields_from_captures_and_starred_targets.npy $(TESTTMP)/test_nilpy_n97_2
+	$(TESTTMP)/test_nilpy_n97_2 | diff -u test/test_nilpy_fields_from_captures_and_starred_targets.expected -
+	./$(COMPILER) test/test_nilpy_class_attributes_stored_through_type.npy $(TESTTMP)/test_nilpy_n97_3
+	$(TESTTMP)/test_nilpy_n97_3 | diff -u test/test_nilpy_class_attributes_stored_through_type.expected -
+	./$(COMPILER) test/test_nilpy_class_attribute_containers_replaced.npy $(TESTTMP)/test_nilpy_n97_4
+	$(TESTTMP)/test_nilpy_n97_4 | diff -u test/test_nilpy_class_attribute_containers_replaced.expected -
+	./$(COMPILER) test/test_nilpy_unbound_calls_of_collecting_methods.npy $(TESTTMP)/test_nilpy_n97_5
+	$(TESTTMP)/test_nilpy_n97_5 | diff -u test/test_nilpy_unbound_calls_of_collecting_methods.expected -
 	./$(COMPILER) test/test_nilpy_a_class_out_of_a_conditional_return.npy $(TESTTMP)/test_nilpy_n89_0
 	$(TESTTMP)/test_nilpy_n89_0 | diff -u test/test_nilpy_a_class_out_of_a_conditional_return.expected -
 	./$(COMPILER) --target=i386 test/test_nilpy_wsgiref_module.npy $(TESTTMP)/test_nilpy_n85_i386

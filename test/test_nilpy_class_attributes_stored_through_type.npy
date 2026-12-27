@@ -1,0 +1,25 @@
+class A:
+    K = (1, 2)
+    def __init__(self): self.a = 5
+    def m(self): type(self).K = self.a
+    @classmethod
+    def c(cls, v): cls.K = v
+class B(A):
+    pass
+class C(B):
+    K = 1
+class D(C): pass
+class E(D): K = "e"; J = 2
+def all(): print(A.K, B.K, C.K, D.K, E.K, A().K, C().K, D().K)
+c = C(); c.m(); all()
+b = B(); b.a = 7; b.m(); all()
+D().c("d"); all(); A.c(0); all(); C.c([1]); all(); E.c(9); all(); D.K = 3; all(); B.K = 4; all()
+class P:
+    n = 0
+    def __init__(self): type(self).n += 1; self.__class__.last = self
+    last = None
+class Q(P): pass
+class R(Q): n = 10
+class T(R): pass
+for k in (P, Q, R, T, T, R, Q, P): k()
+print(P.n, Q.n, R.n, T.n, type(P.last).__name__, type(T.last).__name__, type(R.last).__name__)

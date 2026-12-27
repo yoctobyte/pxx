@@ -1,0 +1,33 @@
+class A:
+    def __init__(self): self.b = 1
+    def m(self, x):
+        if x == 5: self.b = 1; x = 3
+        else: x = 4
+        return x, hasattr(self, "b")
+    def n(self): del self.b
+    def o(self, x):
+        if x: self.b = 7
+        return hasattr(self, "b")
+    def p(self, x):
+        for q in range(x): self.b = q
+        while x > 4: self.b = 5; x -= 1
+        try: del self.b
+        except AttributeError: x = "none"
+        finally: self.c = 1
+        with open("/dev/null") as f: self.d = 1
+        return x, hasattr(self, "b")
+    def q(self, x):
+        match x:
+            case int(): del self.b
+            case str(): self.b = 1
+            case _: pass
+        return hasattr(self, "b")
+a = A(); a.n(); print(a.o(0)); print(a.o(1)); print(a.m(5), a.m(6)); a.n(); print(a.m(6)); print(a.p(0), a.p(2), a.p(5))
+a.b = 1; print(a.q(1)); print(a.q("s"), a.q(2.5), a.q(3)); a.b = 1
+def f(o, k):
+    if k: del o.b
+    elif k == 0: o.b = 3
+    return hasattr(o, "b")
+print(f(a, 0), f(a, 1))
+if a: a.b = 2; print(a.b)
+else: print("no")

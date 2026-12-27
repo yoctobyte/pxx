@@ -164,11 +164,17 @@ end;
 { Is the attribute name at j stored by a simple statement, so that another can
   follow it on its line? Then e is the token that ends it. }
 function PyOwnStatement(j: Integer; out e: Integer): Boolean;
-var k, br: Integer;
+var k, q, br: Integer;
 begin
   Result := False;
   k := j;
   while (k > 0) and not (Tokens[k - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon, tkEOF]) do Dec(k);
+  { `for q in r: self.b = q`: what follows the header is a statement }
+  br := 0;
+  for q := k + 1 to j - 1 do
+    if Tokens[q].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(br)
+    else if Tokens[q].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(br)
+    else if (Tokens[q].Kind = tkColon) and (br = 0) then begin k := q + 1; br := -999; end;
   if PyNcIs(k, 'for') or PyNcIs(k, 'with') or
      PyNcIs(k, 'async') then Exit;
   br := 0;
@@ -310,7 +316,7 @@ procedure PyOwnAttr(c, k, ab, at, viaLo, viaHi: Integer);
 var
   edAt: array of Integer; edText: array of AnsiString; n: Integer;
   nm, cls, via, own, decl, mark: AnsiString;
-  i, j, e, r, m, eq: Integer; follow, above, oneLine, byCls: Boolean; b, val: TPyTokBuf;
+  i, j, e, r, m, eq: Integer; follow, above, oneLine, byCls, isFlag: Boolean; b, val: TPyTokBuf;
 
   procedure Edit(where: Integer; const t: AnsiString);
   var q: Integer;
@@ -357,6 +363,10 @@ begin
   n := 0;
   follow := False;
   above := False;
+  { a flag of ours: c binds the attribute itself, so it is its own, and a flag
+    needs none in turn }
+  isFlag := Copy(nm, 1, 9) = '_pxx_own_';
+  if not isFlag then
   for i := 0 to PyAttrStoreCount - 1 do
   begin
     j := PyAttrStoreTok[i];
@@ -398,7 +408,8 @@ begin
     the base holds by then }
   eq := PyClsAttrEqIdx(at, PyOwnHi[ab]);
   PyTbInit(val);
-  if (not above) and (eq > 0) and
+  if isFlag then decl := nm + ' = True'#10
+  else if (not above) and (eq > 0) and
      (Tokens[eq + 1].Kind in [tkInteger, tkFloat, tkString, tkTrue, tkFalse, tkNil]) and
      (Tokens[eq + 2].Kind in [tkNewline, tkSemicolon]) then
   begin

@@ -1,0 +1,9 @@
+False
+True
+(3, True) (4, True)
+(4, False)
+('none', False) (2, False) (4, False)
+False
+True True False
+True False
+2

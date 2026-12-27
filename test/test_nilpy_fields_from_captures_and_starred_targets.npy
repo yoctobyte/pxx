@@ -1,0 +1,39 @@
+class A:
+    def __init__(self, x="i"):
+        self.a = x
+    def m(self, x=2):
+        match x:
+            case [p0, *_]: x = p0
+        def h(y):
+            nonlocal x; x = y
+        h(3)
+        return x
+class B(A):
+    def __init__(self, x=2):
+        super().__init__(x=x)
+        match x:
+            case int(): x = 1
+            case [p0, *_]: self.a = p0
+print(B([7]).a, B(1).a, B().m([4]))
+class A2:
+    def __init__(self, x="i"):
+        match x:
+            case [p0, *_]: self.a = p0
+            case _: self.a = 1
+class B2:
+    def __init__(self, x="i"): self.b = x
+class C2(B2):
+    def __init__(self, x="i"):
+        match x:
+            case {"k": v}: self.b = v
+            case (p, q): self.b = q
+            case [p0, *r]: self.b = r
+print(A2([7]).a, A2().a, C2([1,2,3]).b, C2((1, 2)).b, C2({"k": 4}).b)
+class A3:
+    def __init__(self, x="i"):
+        for y, z in x: self.a = z
+        [self.b, *w] = x
+        self.c = w
+        with open("/dev/null") as f: self.d = f
+        for self.e in x: pass
+print(A3([(1, 2)]).a, A3([(1, 2)]).b, A3([(1, 2)]).c)

@@ -1,0 +1,29 @@
+class B: K = (1, 2)
+B.K = 5
+print(B.K)
+class C: K = [1]
+C.K = "s"
+print(C.K)
+class D: K = C.K
+D.K = 4
+print(D.K, C.K)
+class E:
+    K = {}
+    def m(self): self.__class__.K = None
+E.K["a"] = 1; print(E.K); E().m(); print(E.K)
+class F:
+    L = [1, 2]; T = (3,); M = {"k": [0]}
+    @classmethod
+    def put(cls, l, t, m): cls.L = l; cls.T = t; cls.M = m
+    def get(self): return self.L, self.T, self.M, len(self.T)
+    def add(self, x): self.L.append(x); self.M["x"] = x; return self
+print(F().get()); F().add(9); print(F.L, F.M)
+F.put([7], (8, 9), {"z": 1}); print(F().get(), F.L[0]); F().add("q"); print(F().get())
+F.put("str", [5], (6,)); print(F().get(), F.L.upper())
+class G(F): pass
+G.L = 3; print(F.L, G.L, G().L)
+class H:
+    reg = []
+    def __init__(self): H.reg.append(type(self).__name__); H.reg = H.reg[-2:]
+class I(H): pass
+H(); I(); I(); print(H.reg, I.reg)
