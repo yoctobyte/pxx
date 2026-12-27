@@ -956,6 +956,24 @@ begin
         if not builtin then
           if (Tokens[p + 1].Kind = tkRParen) or (Copy(base, 1, 4) = '_nt_') then Break else p := p + 2;
       end;
+      if (j >= 0) and not builtin then
+      begin
+        { `list.__init__(self, xs)` in a class over a class over list }
+        k := PyNcEnd(i) - 1;
+        while k > j do
+        begin
+          if (Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind = tkDot) and (Tokens[k - 1].Kind <> tkDot) and
+             PyNcIs(k + 2, '__init__') then
+          begin
+            text := PyLexTokText(k);
+            if (text = 'list') or (text = 'dict') or (text = 'set') then
+              if PySubIsInit(k, text, '__init__', p, first) then
+                PySubPutInit(k, p, first, text, True, Tokens[k].Line);
+          end;
+          Dec(k);
+        end;
+        p := i + 3;
+      end;
       if (j >= 0) and builtin then
       begin
         line := Tokens[i].Line;
@@ -7140,15 +7158,18 @@ begin
 end;
 
 { Where a from-import above token i has the name w from }
-function PySubFromOf(const w: AnsiString; i, lo: Integer; var path: AnsiString; var level: Integer): Boolean;
+function PySubFromOf(var w: AnsiString; i, lo: Integer; var path: AnsiString; var level: Integer): Boolean;
+{ ...and its name there, for `import R as w` }
 var k, z: Integer;
 begin
   Result := False;
   for k := lo + 1 to i - 1 do
-    if PyNcIs(k, w) and (Tokens[k - 1].Kind in [tkUses, tkComma, tkLParen, tkNewline]) and not PyNcIs(k + 1, 'as') then
+    if PyNcIs(k, w) and (Tokens[k - 1].Kind in [tkUses, tkComma, tkLParen, tkNewline]) and not PyNcIs(k + 1, 'as') or
+       PyNcIs(k, w) and PyNcIs(k - 1, 'as') and (Tokens[k - 2].Kind = tkIdent) then
     begin
       z := PyNcLineOf(k);
       if not PyNcIs(z, 'from') then Continue;
+      if PyNcIs(k - 1, 'as') then w := PyLexTokText(k - 2);
       Inc(z);
       path := '';
       level := 0;
@@ -7165,7 +7186,7 @@ end;
 
 { Is the imported class w one over str, int or float? The main file is lexed
   before its modules: their text says it. }
-function PySubExtValue(const w: AnsiString; i, lo: Integer): Boolean;
+function PySubExtValue(w: AnsiString; i, lo: Integer): Boolean;
 var path, t, todo, bases, h: AnsiString; level, p, n: Integer;
 begin
   Result := False;
@@ -7445,7 +7466,7 @@ begin
     begin
       w := ':' + PyLexTokText(i) + ':';
       if PySubDateClass(i, lo) then PyNcSetName(i + 2, '_pxx_new')
-      else if Pos(w, PyNewNames) > 0 then PyNcSetName(i + 2, '_pxx_new')
+      else if (Pos(w, PyNewNames) > 0) or (Pos(w, ':_pxxstr:_pxxint:_pxxfloat:') > 0) then PyNcSetName(i + 2, '_pxx_new')
       else if Pos(w, PyPlainNames) > 0 then Raw(i, i + 3);
     end;
 end;
@@ -16888,7 +16909,7 @@ var
   want: AnsiString;
   tok: array of Integer;
   bad, sup: array of Boolean;
-  n, i, k, c, d, e, s, bn, line, at, abcs: Integer;
+  n, i, k, c, d, e, s, bn, line, at, abcs, bq: Integer;
   bnm: array[0..MAXB - 1] of AnsiString;
   seq: array[0..MAXB] of AnsiString;
   w, order, rest, cur, h, num: AnsiString;
@@ -17140,6 +17161,46 @@ begin
             if c > 1 then need := True;
           end;
           rest := PyMroTail(rest);
+        end;
+        { `class X(M, B)`, M with no base and B with one: B is the parent then
+          (PyParseClass), and M is what super() means where M has the method }
+        { `class S(str, Item)`: str has no __init__ of its own }
+        bq := 0;
+        if (Known(bnm[0]) < 0) and ((bnm[0] = 'str') or (bnm[0] = 'int') or (bnm[0] = 'float')) then bq := 1;
+        h := bnm[bq];
+        if not need and (not native or (bq = 1)) and (Known(h) >= 0) then
+        begin
+          d := Known(h);
+          if (tok[d] >= 0) and (mro[d] = ':' + h + ':') and not PySubInClassBody(i, lo) then
+          begin
+            k := e - 5;
+            while k > i + 4 do
+            begin
+              if PyNcIs(k, 'super') and (Tokens[k + 1].Kind = tkLParen) and (Tokens[k + 2].Kind = tkRParen) and
+                 (Tokens[k + 3].Kind = tkDot) and (Tokens[k + 4].Kind = tkIdent) and (Tokens[k + 5].Kind = tkLParen) then
+              begin
+                at := PySubDefAround(k, lo);
+                c := PySubOwnDef(tok[d], PyLexTokText(k + 4), lo);
+                if (c >= 0) and (at > i) and not PyNcIs(k + 4, '__new__') and ((bq = 0) or PyNcIs(k + 4, '__init__')) then
+                  if (PySubOuter(at, lo) = i) and (Tokens[c - 1].Kind in [tkNewline, tkIndent, tkDedent]) and
+                     (PySubDecorated(c, lo) = c) and (PySubDecorated(at, lo) = at) and PyNcIs(c + 3, 'self') and
+                     PyNcIs(at + 3, 'self') then
+                  begin
+                    line := Tokens[k].Line;
+                    PyTbInit(b);
+                    PyTbAdd(b, tkIdent, h, line);
+                    PyTbTok(b, Tokens[k + 3]);
+                    PyTbTok(b, Tokens[k + 4]);
+                    PyTbTok(b, Tokens[k + 5]);
+                    PyTbAdd(b, tkIdent, 'self', line);
+                    if Tokens[k + 6].Kind <> tkRParen then PyTbAdd(b, tkComma, '', line);
+                    RemoveTokens(k, 6);
+                    PyTbInsert(k, b);
+                  end;
+              end;
+              Dec(k);
+            end;
+          end;
         end;
         if PyMroPlan then
         begin

@@ -1,0 +1,154 @@
+# class X(M, B): B has a base and M none; super() is M's where M has the method; over list, dict, str, int
+from py_value_base_other import _CustomInt, CI as CIx
+# 1
+class CI_1(int):
+    def two(self): return self * 2
+class Item_1:
+    def __init__(self, t):
+        self.t = t; print("item init", self.t)
+class Integer_1(Item_1, CI_1):
+    def __new__(cls, value, t):
+        o = int.__new__(cls, value); print(type(o).__name__); return o
+    def __init__(self, value, t):
+        print("init")
+        super().__init__(t); print(self.t)
+i_1 = Integer_1(5, "tv"); print(i_1.t)
+
+# 2
+class B_2: 
+    def __init__(self): self.v = 1
+class CI_2(B_2):
+    def __eq__(self, o): return True
+class Item_2:
+    def __init__(self, t):
+        self.t = t; print("item init", self.t)
+class Integer_2(Item_2, CI_2):
+    def __init__(self, t):
+        super().__init__(t); print(self.t)
+i_2 = Integer_2(5); print(i_2.t)
+
+# 3
+class B_3:
+    def __init__(self): self.v = 1
+class CI_3(B_3):
+    def foo(self): return 2
+class Item_3:
+    def __init__(self, t): self.t = t
+class Integer_3(Item_3, CI_3):
+    def __init__(self, t):
+        super().__init__(t)
+i_3 = Integer_3(5); print(i_3.t, i_3.foo())
+
+# 4
+class B_4:
+    def __init__(self): self.v = 1
+class CI_4(B_4):
+    def foo(self): return 2
+class Item_4:
+    def __init__(self, t): self.t = t
+class Integer_4(CI_4, Item_4):
+    def __init__(self, t):
+        Item_4.__init__(self, t)
+i_4 = Integer_4(5); print(i_4.t, i_4.foo())
+
+# 5
+class B_5:
+    def __init__(self): self.v = 1
+    def name(self): return "B"
+    def other(self): return "Bo"
+class CI_5(B_5):
+    def name(self): return "CI" + super().name()
+class M_5:
+    def __init__(self, t=3): self.t = t
+    def name(self): return "M"
+class X_5(M_5, CI_5):
+    def __init__(self):
+        super().__init__()
+        self.w = [super(X_5, self).name() for _ in range(1)]
+    def name(self): return "X" + super().name()
+    def other(self): return "Xo" + super().other()
+x_5 = X_5(); print(x_5.t, x_5.name(), x_5.other(), x_5.w)
+class Y_5(X_5):
+    def name(self): return "Y" + super().name()
+print(Y_5().name(), Y_5().other())
+
+# 6
+class Item_6:
+    def __init__(self, t): self.t = t
+    def up(self): return "item-up"
+class String_6(str, Item_6):
+    def __new__(cls, v, t): return super().__new__(cls, v)
+    def __init__(self, v, t):
+        super().__init__(t)
+        self.o = v
+    def upper(self): return super().upper() + "!"
+s_6 = String_6("ab", 7); print(s_6, s_6.t, s_6.o, s_6.upper(), s_6.up(), s_6 + "x", len(s_6))
+class N_6(int, Item_6):
+    def __new__(cls, v, t): return int.__new__(cls, v)
+    def __init__(self, v, t): super().__init__(t)
+n_6 = N_6(4, "z"); print(n_6, n_6.t, n_6 * 2)
+
+# 7
+class L_7(list):
+    def __add__(self, o): return 0
+class Item_7:
+    def __init__(self, t): self.t = t
+class A_7(Item_7, L_7):
+    def __init__(self, v, t):
+        super().__init__(t)
+        list.__init__(self, [x for x in v if x])
+        self.g = self.grp(v)
+    def grp(self, v): return [x for x in v]
+a_7 = A_7([1, 2, 3], 5); print(list(a_7), a_7.t, a_7.g, len(a_7), a_7[0])
+
+# 8
+class L_8(list): pass
+class Item_8:
+    def __init__(self, t): self.t = t
+class A_8(Item_8, L_8):
+    def __init__(self, v, t):
+        super().__init__(t)
+        list.__init__(self, v)
+a_8 = A_8([1, 2, 3], 5); print(a_8.t); print(len(a_8)); print(a_8[0])
+
+# 9
+class Item_9:
+    def __init__(self, t): self.t = t
+class A_9(Item_9, list):
+    def __init__(self, v, t):
+        super().__init__(t)
+        list.__init__(self, v)
+a_9 = A_9([1, 2, 3], 5); print(a_9.t); print(len(a_9)); print(a_9[0], list(a_9))
+
+# 10
+class L_10(list):
+    def __iadd__(self, o): self.extend(o); return self
+class A_10(L_10):
+    def __init__(self, v):
+        list.__init__(self, v); self.n = len(self)
+class D_10(dict): pass
+class E_10(D_10):
+    def __init__(self, **k):
+        dict.__init__(self, **k); self.u = 1
+a_10 = A_10((4, 5)); a_10 += [6]; print(a_10, a_10.n); e_10 = E_10(q=2); print(e_10, e_10.u)
+
+class Itm:
+    def __init__(self, t): self.t = t
+class Intg(Itm, _CustomInt):
+    def __new__(cls, value, t, raw): return int.__new__(cls, value)
+    def __init__(self, value, t, raw):
+        super().__init__(t); self._raw = raw
+i = Intg(5, "tv", "r"); print(i.t, i._raw, isinstance(i, int))
+
+class Itn:
+    def __init__(self, t): self.t = t
+class Intq(Itn, CIx):
+    def __new__(cls, value, t): return int.__new__(cls, value)
+    def __init__(self, value, t):
+        super().__init__(t)
+i = Intq(5, "tv"); print(i, i.t, isinstance(i, CIx), isinstance(i, Itn), i.two(), i + 1)
+class Jq(CIx, Itn):
+    def __new__(cls, value, t): return super().__new__(cls, value)
+    def __init__(self, value, t):
+        Itn.__init__(self, t)
+i = Jq(5, "tv"); print(i, i.t, i.two())
