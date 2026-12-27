@@ -4569,6 +4569,17 @@ begin
         CxiBaseScope := ps;
         if not CxtSubstFailed and (r >= 0) and not CxtDependent(r) then t := CtNonRef(r);
       end;
+      { a narrow string literal the parser folds before sema typed it, in a
+        template argument (clang ItaniumMangle.cpp's SmallString<sizeof
+        ("_GUID_12345678_1234_1234_1234_1234567890ab")>): its bytes and the 0 }
+      r := CtNA[n];
+      while (r >= 0) and (CtNKind[r] = cnkComma) and (CtNA[r] < 0) and (CtNB[r] >= 0) do r := CtNB[r];   { (e) }
+      if (r >= 0) and (CtNKind[r] = cnkStrLit) and (CtNIVal[r] <= 1) and
+         ((t < 0) or (CtTKind[CtUnqual(t)] <> ctkArray) or (CtTN[CtUnqual(t)] < 0)) then begin
+        if CtNKind[n] = cnkSizeof then v := Length(CtNStr[r]) + 1 else v := 1;
+        Result := True;
+        Exit;
+      end;
       t := CxtSubstType(t);   { sizeof(_Tp) in a pattern's initializer }
       if not CxeSizeAlign(t, sz, al) then begin Result := CxeFail('the size of an incomplete or unsized type'); Exit; end;
       if CtNKind[n] = cnkSizeof then v := sz else v := al;
