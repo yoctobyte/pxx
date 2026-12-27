@@ -21759,6 +21759,8 @@ test-core: $(COMPILER)
 	  tools/expect_same.sh c_asm_section_alignment_is_the_asks "$$(readelf -SW $(TESTTMP)/c_asal_r.o | awk '$$2==".altinstr_t"||$$2==".alt_al8"{print $$2, $$6, $$NF}' | tr '\n' ' ')" ".altinstr_t 00002a 1 .alt_al8 000008 8 "
 	@./$(COMPILER) -O2 --emit-obj -ffreestanding test/c_asm_section_of_folded_code_is_discarded.c $(TESTTMP)/c_asfd.o > /dev/null && \
 	  tools/expect_same.sh c_asm_section_of_folded_code_is_discarded "$$(readelf -SW $(TESTTMP)/c_asfd.o | grep -c ' \.alt_t ') $$(readelf -rW $(TESTTMP)/c_asfd.o | sed -n "/rela.alt_t' at/,/^$$/p" | grep -c R_X86) $$(readelf -x .alt_t $(TESTTMP)/c_asfd.o | awk '/0x00000000/{print $$3}')" "1 1 02000000"
+	@./$(COMPILER) --emit-obj -ffreestanding test/c_asm_section_flags_are_the_asks.c $(TESTTMP)/c_asfl.o > /dev/null && \
+	  tools/expect_same.sh c_asm_section_flags_are_the_asks "$$(readelf -SW $(TESTTMP)/c_asfl.o | awk '$$2==".altinstructions"||$$2==".altinstr_replacement"||$$2==".asm_rw"{print $$2, $$(NF-3)}' | tr '\n' ' ')" ".altinstructions A .altinstr_replacement AX .asm_rw WA "
 	@./$(COMPILER) test/c_asm_emms.c $(TESTTMP)/c_aemms > /dev/null && \
 	  tools/expect_same.sh c_asm_emms "$$($(TESTTMP)/c_aemms)" "42"
 	@./$(COMPILER) -O2 test/c_asm_immediate_specialised.c $(TESTTMP)/c_ais > /dev/null && \

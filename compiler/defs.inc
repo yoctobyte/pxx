@@ -8577,6 +8577,11 @@ var
     its asm asked for (.balign, 1 by default as gas's), by Syms index; 0 =
     not one. The object writer gives the section exactly that. }
   CAsmSecSymAlign : array of Integer;
+  { ...and its ELF section flags from the asm's flag string ("ax" is
+    ALLOC+EXECINSTR = 6), by the same index; 0 = .data's default (WA).
+    objtool decodes only executable sections: Linux's .altinstr_replacement
+    as WA was "special: can't find new instruction" on vmlinux.o }
+  CAsmSecSymFlags : array of Integer;
   { __attribute__((alias("target"))) on a declaration, as the LEXER finds it
     (name = the declarator just before the attribute). ParseCProgram files
     them as file-scope asm aliases after it resets those, since lexing runs

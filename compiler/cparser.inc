@@ -15718,6 +15718,16 @@ begin
         ".altinstructions size not a multiple of 14") }
       if Length(CAsmSecSymAlign) <= secSym[j] then SetLength(CAsmSecSymAlign, secSym[j] * 2 + 64);
       CAsmSecSymAlign[secSym[j]] := secAlign[j];
+      if Length(CAsmSecSymFlags) <= secSym[j] then SetLength(CAsmSecSymFlags, secSym[j] * 2 + 64);
+      CAsmSecSymFlags[secSym[j]] := 0;
+      if secFlags[j] <> '' then
+      begin
+        k := 0;
+        if Pos('a', secFlags[j]) > 0 then k := k or 2;
+        if Pos('w', secFlags[j]) > 0 then k := k or 1;
+        if Pos('x', secFlags[j]) > 0 then k := k or 4;
+        if (k and 2) <> 0 then CAsmSecSymFlags[secSym[j]] := k;
+      end;
       if not CPlaceGlobalInData(secSym[j], secAlign[j]) then
         Error('C: inline asm: the data for section ' + secName[j] + ' could not be placed in .data');
       p := Syms[secSym[j]].Offset - DATA_SYM_BIAS;

@@ -6920,6 +6920,29 @@ begin
   else ObjDHeadEnd := ObjDSecEnd(sec);
 end;
 
+{ An inline asm section's cut (__pxx_asmsec_N): N, its data symbol; -1 if
+  the cut is not one. Digits by hand, as the name is ours. }
+function ObjDCutAsmSecSym(c: Integer): Integer;
+var a: Integer;
+begin
+  Result := -1;
+  if (Length(ODCName[c]) < 14) or (Copy(ODCName[c], 1, 13) <> '__pxx_asmsec_') then Exit;
+  Result := 0;
+  for a := 14 to Length(ODCName[c]) do
+    if (ODCName[c][a] >= '0') and (ODCName[c][a] <= '9') and (Result >= 0) then
+      Result := Result * 10 + Ord(ODCName[c][a]) - Ord('0')
+    else Result := -1;
+end;
+
+{ ...and the ELF flags its asm gave it; 0 = none given (WA, as .data) }
+function ObjDCutAsmSecFlags(c: Integer): Integer;
+var n: Integer;
+begin
+  Result := 0;
+  n := ObjDCutAsmSecSym(c);
+  if (n >= 0) and (n < Length(CAsmSecSymFlags)) then Result := CAsmSecSymFlags[n];
+end;
+
 { The alignment the cut's start had inside its section, up to the section's
   own: a linker that places it on that boundary keeps every offset inside it
   aligned as it was. }
@@ -6940,16 +6963,9 @@ begin
     { an inline asm section: what its asm asked for, as gas's. Linux's
       .altinstructions entries are 14 bytes, walked back to back across
       objects; 28 bytes took 4 and the linker padded the 14 before it }
-    if Copy(ODCName[c], 1, 13) = '__pxx_asmsec_' then
-    begin
-      sz := 0;
-      for a := 14 to Length(ODCName[c]) do
-        if (ODCName[c][a] >= '0') and (ODCName[c][a] <= '9') and (sz >= 0) then
-          sz := sz * 10 + Ord(ODCName[c][a]) - Ord('0')
-        else sz := -1;
-      if (Length(ODCName[c]) >= 14) and (sz >= 0) and (sz < Length(CAsmSecSymAlign)) and (CAsmSecSymAlign[sz] > 0) then
-        nat := CAsmSecSymAlign[sz];
-    end;
+    sz := ObjDCutAsmSecSym(c);
+    if (sz >= 0) and (sz < Length(CAsmSecSymAlign)) and (CAsmSecSymAlign[sz] > 0) then
+      nat := CAsmSecSymAlign[sz];
     if nat < cap then cap := nat;
   end;
   a := 1;
@@ -9069,6 +9085,8 @@ begin
         writeShdrA64(f, ODCNm[c] + 5, 1, $403, dataOff + ODCOff[c], ObjDCutEnd(c) - ODCOff[c])
       else if ODCRo[c] then
         writeShdrA64(f, ODCNm[c] + 5, 1, 2, dataOff + ODCOff[c], ObjDCutEnd(c) - ODCOff[c])
+      else if ObjDCutAsmSecFlags(c) > 0 then
+        writeShdrA64(f, ODCNm[c] + 5, 1, ObjDCutAsmSecFlags(c), dataOff + ODCOff[c], ObjDCutEnd(c) - ODCOff[c])
       else
       writeShdrA64(f, ODCNm[c] + 5, 1, 3, dataOff + ODCOff[c], ObjDCutEnd(c) - ODCOff[c]);
       writeShdrB64(f, 0, 0, ObjDCutAlign(c), 0);
