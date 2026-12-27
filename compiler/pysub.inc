@@ -7213,8 +7213,29 @@ begin
   if PyPlainNames = '' then begin PyPlainNames := ':object:tzinfo:_pxxstr:_pxxint:_pxxfloat:_pxxvalue:'; PyNewNames := ':'; end;
 end;
 
+var
+  PyDateNames: AnsiString;   { `:Day:Stamp:`, the classes over datetime's without a __new__ }
+
+{ Is the name at k one of datetime's classes? They have a _pxx_new for the
+  `date.__new__(cls, ..)` of a class over them, and no _pxx_make. }
+function PySubDateClass(k, lo: Integer): Boolean;
+var w: AnsiString; i: Integer;
+begin
+  w := PyLexTokText(k);
+  if Tokens[k - 1].Kind <> tkDot then
+    if (PyDateNames <> '') and (Pos(':' + w + ':', PyDateNames) > 0) then begin Result := True; Exit; end;
+  Result := False;
+  if Pos(':' + w + ':', ':date:time:datetime:timedelta:') = 0 then Exit;
+  if Tokens[k - 1].Kind <> tkDot then begin Result := PySubImports(lo, 'datetime', w); Exit; end;
+  if Tokens[k - 3].Kind = tkDot then Exit;
+  for i := lo to TokCount - 4 do
+    if (Tokens[i].Kind = tkUses) and PyNcIs(i + 1, 'datetime') then
+      if PyNcIs(i + 2, 'as') and (PyLexTokText(i + 3) = PyLexTokText(k - 2)) or
+         not PyNcIs(i + 2, 'as') and PyNcIs(k - 2, 'datetime') then Result := True;
+end;
+
 procedure PySubNew(lo: Integer);
-var i, j, k, e, d, z, own, line: Integer; plain, hasNew: Boolean; nm, base, w: AnsiString; b: TPyTokBuf;
+var i, j, k, e, d, z, own, line: Integer; plain, hasNew, dated, other, init: Boolean; nm, base, w: AnsiString; b: TPyTokBuf;
 
   procedure Raw(at, open: Integer);
   { tokens at..open are the callee: keep the first argument only }
@@ -7240,6 +7261,8 @@ begin
       nm := PyLexTokText(i + 1);
       plain := True;
       hasNew := False;
+      dated := False;
+      other := False;
       base := '';
       if Tokens[i + 2].Kind = tkLParen then
       begin
@@ -7250,8 +7273,20 @@ begin
           if (Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind = tkAssign) then k := k + 2
           else if (PyNcIs(k, 'Generic') or PyNcIs(k, 'Protocol')) and (Tokens[k + 1].Kind = tkLBrack) then k := PySubClose(k + 1)
           else if PyNcIs(k, 'abc') and (Tokens[k + 1].Kind = tkDot) and PyNcIs(k + 2, 'ABC') then k := k + 2
+          else if (Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind = tkDot) and PySubDateClass(k + 2, lo) then
+          begin
+            if base = '' then base := PyLexTokText(k) + '.' + PyLexTokText(k + 2);
+            dated := True;
+            k := k + 2;
+          end
+          else if (Tokens[k].Kind = tkIdent) and (Tokens[k - 1].Kind <> tkDot) and PySubDateClass(k, lo) then
+          begin
+            if base = '' then base := PyLexTokText(k);
+            dated := True;
+          end
           else if Tokens[k].Kind = tkIdent then
           begin
+            other := True;
             w := ':' + PyLexTokText(k) + ':';
             if (Tokens[k - 1].Kind = tkDot) or (Pos(w, PyPlainNames) = 0) and (w <> ':ABC:') then plain := False;
             if ((w = ':_pxxstr:') or (w = ':_pxxint:') or (w = ':_pxxfloat:')) and (Pos(w, PyNewNames) = 0) then
@@ -7268,11 +7303,15 @@ begin
       begin
         PyPlainNames := PyPlainNames + nm + ':';
         own := -1;
+        init := False;
         d := 1;
         for k := j to e - 1 do
           if Tokens[k].Kind = tkIndent then Inc(d)
           else if Tokens[k].Kind = tkDedent then Dec(d)
-          else if (d = 1) and (Tokens[k].Kind = tkFunction) and PyNcIs(k + 1, '__new__') then own := k;
+          else if (d = 1) and (Tokens[k].Kind = tkFunction) then
+            if PyNcIs(k + 1, '__new__') then own := k else if PyNcIs(k + 1, '__init__') then init := True;
+        if dated and not hasNew and (own < 0) then
+          PyDateNames := PyDateNames + ':' + nm + ':';
         if hasNew or (own >= 0) then PyNewNames := PyNewNames + nm + ':';
         if own >= 0 then
         begin
@@ -7290,6 +7329,12 @@ begin
           while b.T[b.N - 1].Kind <> tkDedent do Dec(b.N);
           Dec(b.N);
           PyTbInsert(e - 1, b);
+          if dated and not other and not init then
+          begin
+            { what the base would do once more is done }
+            PySubSnippet('def __init__(self, *a, **k):' + #10 + '    pass' + #10, line, b);
+            PyTbInsert(e - 1, b);
+          end;
           PyNcSetName(own + 1, '_pxx_new');
           if PySubDecorated(own, lo) = own then
           begin
@@ -7310,7 +7355,15 @@ begin
                 else
                 begin
                   RemoveTokens(k + 1, z - k);
-                  PyNcSetName(k, base);
+                  if Pos('.', base) > 0 then
+                  begin
+                    PySubSnippet(base + #10, Tokens[k].Line, b);
+                    b.N := 3;
+                    RemoveTokens(k, 1);
+                    PyTbInsert(k, b);
+                    Inc(k, 2);
+                  end
+                  else PyNcSetName(k, base);
                 end;
             end;
             Inc(k);
@@ -7322,10 +7375,11 @@ begin
   end;
   for i := TokCount - 5 downto lo do
     if (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkDot) and PyNcIs(i + 2, '__new__') and
-       (Tokens[i + 3].Kind = tkLParen) and (Tokens[i - 1].Kind <> tkDot) then
+       (Tokens[i + 3].Kind = tkLParen) and ((Tokens[i - 1].Kind <> tkDot) or PySubDateClass(i, lo)) then
     begin
       w := ':' + PyLexTokText(i) + ':';
-      if Pos(w, PyNewNames) > 0 then PyNcSetName(i + 2, '_pxx_new')
+      if PySubDateClass(i, lo) then PyNcSetName(i + 2, '_pxx_new')
+      else if Pos(w, PyNewNames) > 0 then PyNcSetName(i + 2, '_pxx_new')
       else if Pos(w, PyPlainNames) > 0 then Raw(i, i + 3);
     end;
 end;
@@ -16971,6 +17025,32 @@ begin
           end;
           rest := PyMroTail(rest);
         end;
+        { the class's own `super().m()` in its m, which the first base has not }
+        if not native and (Known(bnm[0]) >= 0) then
+          for k := i + 3 to e - 7 do
+            if not need and PyNcIs(k, 'super') and (Tokens[k + 1].Kind = tkLParen) then
+            begin
+              c := PySubClose(k + 1);
+              if (Tokens[c + 1].Kind <> tkDot) or (Tokens[c + 2].Kind <> tkIdent) then Continue;
+              w := PyLexTokText(c + 2);
+              if (w = '__init__') or (PySubOwnDef(i, w, lo) < 0) then Continue;
+              rest := order;
+              while Length(rest) > 1 do
+              begin
+                h := PyMroHead(rest);
+                d := Known(h);
+                if Pos(':' + h + ':', mro[Known(bnm[0])]) = 0 then
+                begin
+                  need := True;
+                  Break;
+                end;
+                if d < 0 then Break;
+                if tok[d] < 0 then Break;
+                if PySubOwnDef(tok[d], w, lo) >= 0 then Break;
+                rest := PyMroTail(rest);
+              end;
+            end;
+        w := nm[n - 1];
         { a class two of the bases have }
         rest := order;
         while (Length(rest) > 1) and not need do

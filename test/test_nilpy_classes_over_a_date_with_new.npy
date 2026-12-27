@@ -1,0 +1,53 @@
+# Classes over date, time, datetime and timedelta with a __new__ of their own, a second base, super() to it
+# 1
+from datetime import date, time, datetime, timedelta
+class Item_1:
+    def __init__(self, trivia): self.trivia = trivia
+    def show(self): return "item " + str(self.trivia)
+class Date_1(Item_1, date):
+    def __new__(cls, year, month, day, *_): return date.__new__(cls, year, month, day)
+    def __init__(self, year, month, day, trivia=None, raw=""):
+        super().__init__(trivia or "T")
+        self._raw = raw
+    def __add__(self, other):
+        r = super().__add__(other)
+        return Date_1(r.year, r.month, r.day, self.trivia, "x")
+d_1 = Date_1(2024, 2, 28, "tv", "raw")
+print(d_1.year, d_1.month, d_1.day, d_1.show(), d_1._raw, d_1.isoformat())
+print(isinstance(d_1, date), isinstance(d_1, Item_1), type(d_1).__name__)
+e_1 = d_1 + timedelta(days=2)
+print(e_1.isoformat(), e_1.show(), d_1 < e_1, d_1 == date(2024, 2, 28))
+
+# 2
+from datetime import date, datetime, timedelta
+class D_2(date):
+    def __new__(cls, y, m, d, tag=None):
+        o = date.__new__(cls, y, m, d); o.tag = tag; return o
+x_2 = D_2(2020, 1, 2, "t"); print(x_2.tag, x_2, x_2.year, type(x_2).__name__, x_2 == date(2020, 1, 2))
+class E_2(datetime):
+    def __new__(cls, *a, **k): return super().__new__(cls, *a, **k)
+    def nice(self): return self.strftime("%d/%m")
+y = E_2(2020, 3, 4, 5, 6); print(y.nice(), y, y.hour)
+class F_2(datetime):
+    def nice(self): return self.strftime("%d/%m")
+z_2 = F_2(2020, 3, 4); print(z_2.nice(), z_2.date())
+
+# 3
+import datetime
+import datetime as dt
+class D_3(datetime.date):
+    def __new__(cls, y, m, d, tag=None):
+        o = super().__new__(cls, y, m, d); o.tag = tag; return o
+class T_3(dt.time):
+    def __new__(cls, h, *_): return dt.time.__new__(cls, h, 30)
+    def __init__(self, h, note): self.note = note
+class DD_3(D_3):
+    pass
+print(D_3(2020, 1, 2, "x").tag, D_3(2020, 1, 2), T_3(4, "n"), T_3(5, "n").note, DD_3(2021, 1, 1, "y").tag)
+class N_3(datetime.datetime): pass
+class M_3(N_3):
+    def __new__(cls, y): return super().__new__(cls, y, 1, 1, 12)
+m = M_3(2000); print(m, type(m).__name__, m.hour, isinstance(m, N_3))
+class S_3(datetime.timedelta):
+    def __new__(cls, n): return datetime.timedelta.__new__(cls, seconds=n)
+print(S_3(90), S_3(90).seconds)

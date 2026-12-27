@@ -2071,6 +2071,18 @@ end;
 
   bug-nilpy-identifiers-are-case-insensitive is the umbrella; this is the class
   half of it. }
+{ Does a construction of class ci run its __new__ (PySubNew)? It answers a
+  Variant then: whatever __new__ returned. }
+function PyCtorGoesByNew(ci: Integer): Boolean;
+begin
+  Result := False;
+  if (ci < 0) or (PyNewNames = '') or (PyNewNames = ':') then Exit;
+  Result := FindUMeth(ci, '_pxx_make') >= 0;
+  { with two bases it gets that one with its layout }
+  if not Result and UClsCaseSensFields[ci] then
+    Result := Pos(':' + PyRawName(UClsNOff[ci], UClsNLen[ci]) + ':', PyNewNames) > 0;
+end;
+
 function PyIsClassTypeExact(const nm: AnsiString): Boolean;
 { Is `nm` a class name spelled EXACTLY as Python would spell it? A Python name
   is case-sensitive and Pascal's class lookup is not, so this guards the flat
@@ -9241,6 +9253,12 @@ begin
       The builtin table further down gives them their real result types. }
     ctorCi := FindUClass(GetTokenStr(startIdx));
     ctorEnd := PyEndOfGroup(startIdx + 1, endIdx);
+    if PyCtorGoesByNew(ctorCi) and not ((ctorEnd < endIdx) and (Tokens[ctorEnd].Kind = tkDot)) then
+    begin
+      Result := tyVariant;
+      PyInferLastCi := -1;
+      Exit;
+    end;
     { A SELECTOR after the construction: the expression is what the selector
       yields, not the class that was built. This used to Exit with tyClass and
       ignore everything past the ctor's ')' — see PyCtorSelectorType. }
@@ -13695,7 +13713,7 @@ begin
   { ...or, in a def, a class with two bases whose statement comes later: it has
     no size and no __init__ yet }
   if (not noParens) and
-     ((PyNewNames <> ':') and (FindUMeth(ci, '_pxx_make') >= 0) or
+     (PyCtorGoesByNew(ci) or
       NilPyUserCode and (CurProc >= 0) and PyLayoutDeferred[ci] and (PyClsBodyS[ci] < 0)) then
   begin
     { it has a __new__ (PySubNew) }
@@ -62773,6 +62791,8 @@ begin
           does not fit in the class's slot: the next field lay in its half }
         if (j >= 0) and (PyRawName(UClsNOff[j], UClsNLen[j]) <> GetTokenStr(caVal)) and
            (FindSym(GetTokenStr(caVal)) >= 0) then j := -1;
+        { ...as is what a class with a __new__ makes, and `Cls(1).n` is no Cls }
+        if (j >= 0) and (PyCtorGoesByNew(j) or not PyBlkRhsEndsAfterCall(caVal + 1)) then j := -1;
         if j >= 0 then begin tk := tyClass; k := REC_UCLASS_BASE + j; end;
       end;
       { `fields = Base.fields`, as PyOwnAttr writes it: the base's slot, which

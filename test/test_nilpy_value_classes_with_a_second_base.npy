@@ -1,0 +1,241 @@
+# Classes over int and str with a second base; one of them in a class attribute; copy() of an iterator
+from __future__ import annotations
+# 1
+class Item_1:
+    def __init__(self, t): self.t = t
+    def show(self): return 'item', self.t
+class I_1(int, Item_1):
+    def __new__(cls, v, t): return int.__new__(cls, v)
+    def __init__(self, v, t):
+        Item_1.__init__(self, t); self.r = 1
+q_1 = I_1(5, 'tv')
+print(q_1, q_1.t, q_1.r, q_1 == 5, q_1 * 2)
+print(q_1.show(), isinstance(q_1, Item_1), isinstance(q_1, int))
+
+# 2
+class Item_2:
+    def __init__(self, t): self.t = t
+    def show(self): return 'item', self.t
+class I_2(Item_2, int):
+    def __new__(cls, v, t): return int.__new__(cls, v)
+    def __init__(self, v, t):
+        super().__init__(t); self.r = 1
+q_2 = I_2(5, 'tv')
+print(q_2, q_2.t, q_2.r, q_2 == 5, q_2 * 2)
+print(q_2.show(), isinstance(q_2, Item_2), isinstance(q_2, int))
+
+# 3
+class Item_3:
+    def __init__(self, t): self.t = t
+    def show(self): return 'item', self.t
+class I_3(Item_3, int):
+    def __new__(cls, v, t): return int.__new__(cls, v)
+    def __init__(self, v, t):
+        super().__init__(t); self.r = 1
+    def __add__(self, o): return I_3(int(self) + o, self.t)
+    def __neg__(self): return I_3(int.__neg__(self), 'n')
+    def __sub__(self, o): return I_3(super().__sub__(o), 's')
+q_3 = I_3(5, 'tv')
+print((q_3 + 1).t, q_3 + 1, (-q_3).t, -q_3, (q_3 - 2).t, q_3 - 2)
+
+# 4
+class Item_4:
+    def __init__(self, t): self.t = t
+    def show(self): return 'item', self.t
+class I_4(str, Item_4):
+    def __new__(cls, v, t): return super().__new__(cls, v)
+    def __init__(self, v, t):
+        Item_4.__init__(self, t)
+q_4 = I_4('ab', 'tv')
+print(q_4, q_4.t, q_4.show(), q_4.upper())
+
+# 5
+class Item_5:
+    def show(self): return 'item'
+class I_5(int, Item_5):
+    def __new__(cls, v, t): return int.__new__(cls, v)
+q_5 = I_5(5, 'tv')
+print(q_5, q_5.show())
+
+# 6
+class Item_6:
+    def show(self): return 'item'
+class I_6(Item_6, int):
+    def two(self): return self * 2
+q_6 = I_6(5)
+print(q_6, q_6.show(), q_6.two())
+
+# 7
+class V_7(str): pass
+class S_7:
+    EOF = V_7("z")
+    L = [1, 2]
+s_7 = S_7()
+print(s_7.EOF, S_7.EOF, s_7.L)
+class P_7:
+    def __init__(self): self._src = S_7()
+    def c(self): return self._src.EOF
+    def d(self): return self._src.L
+    def e(self): x = self._src; return x.EOF
+print(P_7().e()); print(P_7().d()); print(P_7()._src.EOF); print(P_7().c())
+
+# 8
+class N_8:
+    def __init__(self, n): self.n = n
+    def __add__(self, o): return self.n + o
+class A_8:
+    a = N_8(4).n
+    b = N_8(4) + 1
+    c = N_8(5)
+    def r(self): return self.a, self.b, self.c.n
+print(A_8.a, A_8.b, A_8.c.n, A_8().r())
+class B_8:
+    def __init__(self): self.q = A_8()
+    def z(self): return self.q.a, self.q.b, self.q.c.n
+print(B_8().z())
+
+# 9
+from copy import copy
+class TOMLChar_9(str):
+    def __init__(self, c):
+        super().__init__()
+        if len(self) > 1: raise ValueError("A TOML character must be of length 1")
+class _State_9:
+    def __init__(
+        self,
+        source: Source_9,
+        save_marker: bool | None = False,
+        restore: bool | None = False,
+    ) -> None:
+        self._source = source
+        self._save_marker = save_marker
+        self.restore = restore
+
+    def __enter__(self) -> _State_9:
+        # Entering this context manager - save the state
+        self._chars = copy(self._source._chars)
+        self._idx = self._source._idx
+        self._current = self._source._current
+        self._marker = self._source._marker
+
+        return self
+
+    def __exit__(self, exception_type, exception_val, trace):
+        # Exiting this context manager - restore the prior state
+        if self.restore or exception_type:
+            self._source._chars = self._chars
+            self._source._idx = self._idx
+            self._source._current = self._current
+            if self._save_marker:
+                self._source._marker = self._marker
+
+
+class _StateHandler_9:
+    """
+    State preserver for the Parser.
+    """
+
+    def __init__(self, source: Source_9) -> None:
+        self._source = source
+        self._states = []
+
+    def __call__(self, *args, **kwargs):
+        return _State_9(self._source, *args, **kwargs)
+
+    def __enter__(self) -> _State_9:
+        state = self()
+        self._states.append(state)
+        return state.__enter__()
+
+    def __exit__(self, exception_type, exception_val, trace):
+        state = self._states.pop()
+        return state.__exit__(exception_type, exception_val, trace)
+
+
+class Source_9(str):
+    EOF = TOMLChar_9("\0")
+
+    def __init__(self, _: str) -> None:
+        super().__init__()
+
+        # Collection of TOMLChars
+        self._chars = iter([(i, TOMLChar_9(c)) for i, c in enumerate(self)])
+
+        self._idx = 0
+        self._marker = 0
+        self._current = TOMLChar_9("")
+
+        self._state = _StateHandler_9(self)
+
+        self.inc()
+
+    def reset(self):
+        # initialize both idx and current
+        self.inc()
+
+        # reset marker
+        self.mark()
+
+    @property
+    def state(self) -> _StateHandler_9:
+        return self._state
+
+    @property
+    def idx(self) -> int:
+        return self._idx
+
+    @property
+    def current(self) -> TOMLChar_9:
+        return self._current
+
+    @property
+    def marker(self) -> int:
+        return self._marker
+
+    def inc(self, exception = None) -> bool:
+        """
+        Increments the parser if the end of the input has not been reached.
+        Returns whether or not it was able to advance.
+        """
+        try:
+            self._idx, self._current = next(self._chars)
+
+            return True
+        except StopIteration:
+            self._idx = len(self)
+            self._current = self.EOF
+            if exception:
+                raise self.parse_error(exception) from None
+
+            return False
+
+
+class Parser_9:
+    def __init__(self, s): self._src = Source_9(s)
+    @property
+    def _state(self): return self._src.state
+    @property
+    def _current(self): return self._src.current
+    def inc(self, exception=None): return self._src.inc(exception=exception)
+    def _peek(self, n):
+        with self._state(restore=True):
+            buf = ""
+            for _ in range(n):
+                if self._current not in " \t\n" + self._src.EOF:
+                    buf += self._current
+                    self.inc()
+                    continue
+                break
+            return buf
+p_9 = Parser_9("abc def")
+print(p_9._peek(3), p_9._peek(5)); p_9.inc(); print(p_9._peek(3), p_9._current)
+
+# 10
+from copy import copy
+def chars_10(s):
+    it = iter([(i, c) for i, c in enumerate(s)]); next(it)
+    k = copy(it); print(next(it), next(it)); print(next(k), list(k), list(it))
+chars_10("abcd")
+a_10 = iter("xyz"); next(a_10); b_10 = copy(a_10); print(list(a_10), list(b_10), list(b_10))
+a_10 = reversed([1, 2, 3]); next(a_10); b_10 = copy(a_10); print(list(a_10), list(b_10))
+a_10 = iter(range(5)); next(a_10); b_10 = copy(a_10); print(list(a_10), list(b_10))

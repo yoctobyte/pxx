@@ -19166,12 +19166,35 @@ begin
   Result := v;
 end;
 
+{ iter(list), iter(str), reversed(..), iter(range(..)): a source and a position }
+function PyIterIsLeaf(it: TPyIter): Boolean;
+begin
+  Result := (it.FKind in [PYITER_K_LIST, PYITER_K_STR, PYITER_K_REV, PYITER_K_REVSTR, PYITER_K_RANGE]) and
+            not it.FIsGen;
+end;
+
+function PyIterClone(it: TPyIter): TPyIter;
+begin
+  Result := TPyIter.Create;
+  Result.FKind := it.FKind;
+  Result.FSrc := it.FSrc;
+  if it.FSrc <> nil then PXXObjRetain(Pointer(it.FSrc));
+  Result.FStr := it.FStr;
+  Result.FPos := it.FPos;
+  Result.FStart := it.FStart;
+  Result.FStep := it.FStep;
+  Result.FEnd := it.FEnd;
+  Result.FHas := it.FHas;
+  if it.FHas then Result.FBox.put(0, it.FBox.at(0));
+end;
+
 function pyobj_copyable(const v: Variant): Boolean;
 var o: TObject;
 begin
   Result := False;
   if pyvartag(v) <> 7 then Exit;
   o := TObject(pyvarobj(v));
+  if o is TPyIter then begin Result := PyIterIsLeaf(TPyIter(o)); Exit; end;
   if (o = nil) or (GetInstanceRTTI(Pointer(o)) = nil) then Exit;
   Result := PyFinKind(o) = 0;
 end;
@@ -19187,6 +19210,7 @@ function pyobj_clone(const v: Variant): Variant;
 var names: TPyList; i: Integer; o: Pointer;
 begin
   o := pyvarobj(v);
+  if TObject(o) is TPyIter then begin Result := PyIterClone(TPyIter(o)); Exit; end;
   if TObject(o) is TPyDeque then
   begin
     if TPyDeque(o).FMaxLen < 0 then Result := deque(v)

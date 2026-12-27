@@ -6375,6 +6375,10 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_classes_over_a_date_with_new.npy $(TESTTMP)/test_nilpy_b88_50_1_26
+	$(TESTTMP)/test_nilpy_b88_50_1_26 | diff -u test/test_nilpy_classes_over_a_date_with_new.expected -
+	./$(COMPILER) test/test_nilpy_value_classes_with_a_second_base.npy $(TESTTMP)/test_nilpy_b88_49_1_26
+	$(TESTTMP)/test_nilpy_b88_49_1_26 | diff -u test/test_nilpy_value_classes_with_a_second_base.expected -
 	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_class_methods_overridden_in_another_module.npy $(TESTTMP)/test_nilpy_b88_48_1_26
 	$(TESTTMP)/test_nilpy_b88_48_1_26 | diff -u test/test_nilpy_class_methods_overridden_in_another_module.expected -
 	./$(COMPILER) test/test_nilpy_local_classes_that_use_one_another.npy $(TESTTMP)/test_nilpy_b88_47_1_26

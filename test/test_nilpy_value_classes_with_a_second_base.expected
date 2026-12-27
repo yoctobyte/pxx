@@ -1,0 +1,22 @@
+5 tv 1 True 10
+('item', 'tv') True True
+5 tv 1 True 10
+('item', 'tv') True True
+tv 6 n -5 s 3
+ab tv ('item', 'tv') AB
+5 item
+5 item 10
+z z [1, 2]
+z
+[1, 2]
+z
+z
+4 5 5 (4, 5, 5)
+(4, 5, 5)
+abc abc
+bc b
+(1, 'b') (2, 'c')
+(1, 'b') [(2, 'c'), (3, 'd')] [(3, 'd')]
+['y', 'z'] ['y', 'z'] []
+[2, 1] [2, 1]
+[1, 2, 3, 4] [1, 2, 3, 4]

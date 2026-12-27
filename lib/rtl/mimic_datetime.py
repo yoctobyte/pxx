@@ -133,6 +133,12 @@ class timedelta:
     max = None
     resolution = None
 
+    @staticmethod
+    def _pxx_new(cls, *a, **k):      # `timedelta.__new__(cls, ..)` in a class over this one
+        o = object.__new__(cls)
+        timedelta.__init__(o, *a, **k)
+        return o
+
     def __init__(self, days=0, seconds=0, microseconds=0, milliseconds=0,
                  minutes=0, hours=0, weeks=0):
         d = 0
@@ -594,6 +600,12 @@ class date:
     max = None
     resolution = None
 
+    @staticmethod
+    def _pxx_new(cls, *a, **k):      # `date.__new__(cls, ..)` in a class over this one
+        o = object.__new__(cls)
+        date.__init__(o, *a, **k)
+        return o
+
     def __init__(self, year, month, day):
         _check_date(year, month, day)
         self._y = year
@@ -780,6 +792,12 @@ class time:
     max = None
     resolution = None
 
+    @staticmethod
+    def _pxx_new(cls, *a, **k):      # `time.__new__(cls, ..)` in a class over this one
+        o = object.__new__(cls)
+        time.__init__(o, *a, **k)
+        return o
+
     def __init__(self, hour=0, minute=0, second=0, microsecond=0, tzinfo=None, *, fold=0):
         _check_time(hour, minute, second, microsecond, fold)
         _check_zone(tzinfo)
@@ -929,6 +947,12 @@ class datetime(date):
     min = None
     max = None
     resolution = None
+
+    @staticmethod
+    def _pxx_new(cls, *a, **k):      # `datetime.__new__(cls, ..)` in a class over this one
+        o = object.__new__(cls)
+        datetime.__init__(o, *a, **k)
+        return o
 
     def __init__(self, year, month, day, hour=0, minute=0, second=0, microsecond=0, tzinfo=None, *, fold=0):
         _check_date(year, month, day)
