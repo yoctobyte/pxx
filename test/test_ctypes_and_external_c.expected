@@ -1,0 +1,28 @@
+cint8 11TRUE
+cchar 11TRUE
+cschar 11TRUE
+cuint8 11FALSE
+cuchar 11FALSE
+cint16 22TRUE
+cshort 22TRUE
+csshort 22TRUE
+cuint16 22FALSE
+cushort 22FALSE
+cint32 44TRUE
+cint 44TRUE
+csint 44TRUE
+csigned 44TRUE
+cuint32 44FALSE
+cuint 44FALSE
+cunsigned 44FALSE
+cint64 88TRUE
+clonglong 88TRUE
+cslonglong 88TRUE
+cuint64 88FALSE
+culonglong 88FALSE
+clong 88TRUE
+cslong 88TRUE
+culong 88FALSE
+csize_t 88FALSE
+484
+8 5 5

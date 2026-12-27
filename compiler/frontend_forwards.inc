@@ -275,6 +275,8 @@ function VariantToTk(n: Integer; target: TTypeKind): Integer; forward;
 procedure NodeArrTypeOf(n: Integer; var ai, bytes, dyn, row: Integer); forward;
 function FindLiftDesc(const nm: AnsiString): Integer; forward;
 function IsNestedTypeTail: Boolean; forward;
+function IntrinsicTypeCastName(var name: AnsiString): Boolean; forward;
+function ClassHomeUnit(ci: Integer): Integer; forward;
 function NestIsRoutineDecl(idx: Integer): Boolean; forward;
 function NestRoutineEndAt(startIdx: Integer): Integer; forward;
 procedure ReserveLineBreak; forward;

@@ -3917,6 +3917,8 @@ var
     indices can't be stored — only snapshots). See ParseNestedRoutine. }
   LiftName           : array[0..MAX_LIFTS-1] of AnsiString;
   LiftOwnerCls       : array[0..MAX_LIFTS-1] of Integer;   { UCls index, -1 none }
+  LiftUnit           : array[0..MAX_LIFTS-1] of Integer;   { CurrentUnitIdx where it was lifted }
+  LiftHost           : array[0..MAX_LIFTS-1] of Integer;   { SpecBodyHostUnitIdx there }
   { the overloads of one nested routine share the mangled name and the frame:
     each has its own slots from LiftFrameBase on, and LiftNameOff, the place of
     its name's text, tells them apart. LiftFrameNext is kept in the first one }
@@ -5307,6 +5309,20 @@ var
     displacement was already right, and the one thing that makes a body
     relocatable when it is not. }
   CallFix  : array of TCallFix;
+  { `procedure B; external name 'X';` beside `procedure A; [public, alias: 'X']`:
+    B is A. The link names seen with their routine, and the routines bound to one.
+    bug-p-an-external-name-that-is-a-public-alias-is-asked-of-the-loader }
+  { {$linklib X}: the libraries an `external;` without a library is looked up
+    in, with the source file that names them
+    bug-p-linklib-is-ignored-and-external-asks-for-a-library-without-a-name }
+  LinkLibCount : Integer;
+  LinkLibName  : array of AnsiString;
+  LinkLibSrc   : array of Integer;
+  PubAliasCount : Integer;
+  PubAliasSym, PubAliasRoutine : array of AnsiString;
+  PubBindCount : Integer;
+  PubBindName, PubBindTarget : array of AnsiString;
+  PubBindUnit : array of Integer;
   { …and WHICH BODY each site was bound to. Parallel to CallFix (a separate
     array rather than a third field, so ProcAddrFix/IramCallFix — both static,
     both MAX_CALLFIX-sized, neither needing this — do not grow by a third).
@@ -5954,6 +5970,7 @@ var
   ProcParamPtrElemRec : array of Integer; { rec id of the pointee when ProcParamPtrElemTk is a record/class/interface; REC_NONE otherwise }
   ProcParamRecId : array of Integer; { record/class/interface rec id per param (param syms are reused across procs, so this must persist); REC_NONE if not a record/class }
   ProcParamSetEnumId : array of Integer; { `set of TEnum` param: the element enum type index, -1 otherwise. A PARALLEL ARRAY rather than a TParam field, and durable for the same reason ProcParamRecId is: RegisterProc leaves Params[].SymIdx = -1 and a param symbol does not outlive the callee's scope, so a CALLER parsing `f([...])` cannot ask the symbol what the set's element type is. Read by the set-literal element check. }
+  ProcParamSetElemTk : array of Integer; { set PARAMETER: the element kind, 0 = not a set or not known yet (a method above its body) }
   ProcParamAliasIdx : array of Integer; { the alias row a PARAMETER was declared through, else -1. A parallel array and durable for the reason ProcParamRecId and ProcParamSetEnumId above both state: RegisterProc leaves Params[].SymIdx = -1 and a param symbol does not outlive the callee's scope, so a CALLER matching an argument cannot ask the symbol. bug-p-a-distinct-type-declaration-is-parsed-but-is-not-distinct }
   ProcParamSemId : array of Integer; { a PARAMETER's SEMANTIC IDENTITY -- an enum's type index, or the width of the sized boolean it is; SEM_NONE otherwise. A parallel array and durable for the reason ProcParamRecId, ProcParamSetEnumId and ProcParamAliasIdx above all state in turn: RegisterProc leaves Params[].SymIdx = -1 and a param symbol does not outlive the callee's scope, so a CALLER cannot ask the symbol. Staged as ptypesSem and persisted at all three registration sites. Read where an argument is marshalled: `P(True)` into a `b: ByteBool` must store ALL BITS SET, which is what the callee's own `Ord(b)` reports and what a value crossing to C means by true. decide-how-a-type-carries-an-identity-its-kind-cannot-hold }
   ProcParamStrElemTk : array of Integer; { managed-string PARAMETER: the element width as a TTypeKind ord -- Ord(tyChar) for a byte string, Ord(tyWideChar) for a wide one; 0 = not a managed string. The param member of the five-carrier set (symbol / record field / type alias / array element / param-return) that Option B needs, because tyAnsiString names the KIND and no longer implies the WIDTH. A PARALLEL ARRAY rather than a TParam field for the reason ProcParamRecId/ProcParamSetEnumId/ProcParamPtrElemTk each state: param syms are reused across procs, so a CALLER cannot read the width back off Syms[Params[j].SymIdx] -- it would read whatever the next scope allocated there. Note 0 is the "not a managed string" sentinel AND the value a path that forgot to store leaves behind, so a missed write reads as a NARROW string rather than as an error; see bug-a-an-external-routines-pointer-param-pointee-is-never-recorded-so-a-class-argument-is-accepted for what that same double duty cost the pointer twin. }

@@ -14,6 +14,10 @@ const
   SAssignError            = 'Cannot assign a %s to a %s.';
   SDuplicateItem          = 'Duplicates not allowed in this list ($0%x)';
   SErrFindNeedsSortedList = 'Cannot use find on unsorted list';
+  SFCreateError           = 'Unable to create file "%s"';
+  SFCreateErrorEx         = 'Unable to create file "%s": %s';
+  SFOpenError             = 'Unable to open file "%s"';
+  SFOpenErrorEx           = 'Unable to open file "%s": %s';
   SIndexOutOfRange        = 'Grid index out of range';
   SInvalidName            = 'Invalid component name: "%s"';
   SListCapacityError      = 'List capacity (%d) exceeded.';

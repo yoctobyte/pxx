@@ -1473,6 +1473,16 @@ begin
   Result := (i < TokCount) and (Tokens[i].Kind = tkAssign);
 end;
 
+function PropIsWritten(pri, p: Integer): Boolean;
+{ PropAccessIsWrite for property pri, whose name ends in front of token p.
+  `Dict[2] := x` reads a Dict that takes no index and writes its default
+  property or its element.
+  bug-p-a-default-property-write-through-a-bare-read-only-property-is-refused }
+begin
+  PropIsWritten := PropAccessIsWrite(p) and
+                   (UPropIsIndexed[pri] or (Tokens[p].Kind <> tkLBrack));
+end;
+
 { Parse an indexed-property subscript `[e1 {, e2}]` (bracket not yet consumed)
   into a chain of AN_ARG nodes. head = first arg, tail = last (so a setter's value
   arg can be spliced after). Supports multi-index `obj.Cells[a, b]` / `obj[a, b]`. }
@@ -2570,6 +2580,71 @@ begin
   Result := (TokPos < TokCount) and (Tokens[TokPos].Kind = tkSemicolon);
 end;
 
+procedure NotePublicAlias(at: Integer);
+{ Tokens[at] is the `[` of `[public, alias: 'X']`: keep X with the name of the
+  routine whose header ends here }
+var k, a: Integer;
+begin
+  a := at;
+  while (a < TokCount) and not (Tokens[a].Kind in [tkString, tkRBrack, tkEOF]) do Inc(a);
+  if Tokens[a].Kind <> tkString then Exit;
+  k := at;
+  while (k > 0) and not (Tokens[k].Kind in [tkProcedure, tkFunction]) do Dec(k);
+  if not (Tokens[k].Kind in [tkProcedure, tkFunction]) then Exit;
+  if PubAliasCount >= Length(PubAliasSym) then
+  begin
+    SetLength(PubAliasSym, PubAliasCount + 32);
+    SetLength(PubAliasRoutine, PubAliasCount + 32);
+  end;
+  PubAliasSym[PubAliasCount] := GetTokenStr(a);
+  PubAliasRoutine[PubAliasCount] := GetTokenStr(k + 1);
+  Inc(PubAliasCount);
+end;
+
+function BindPublicAlias(const nm: AnsiString): Boolean;
+{ CurTok is the `external` of routine nm. True when a routine of this program
+  has the link name: the clause becomes `forward`, and the calls go to that
+  routine once every body is there (ApplyPublicAliases). }
+var i, j: Integer; sym: AnsiString;
+begin
+  BindPublicAlias := False;
+  if EmitObjMode or EmitSharedMode or (TokPos + 2 >= TokCount) or (Tokens[TokPos + 1].Kind <> tkString) or
+     (Tokens[TokPos + 2].Kind <> tkSemicolon) or not TokenCaseEqual(TokPos, 'name') then Exit;
+  sym := GetTokenStr(TokPos + 1);
+  j := -1;
+  for i := 0 to PubAliasCount - 1 do
+    if PubAliasSym[i] = sym then j := i;
+  if j < 0 then
+  begin
+    i := TokPos;
+    while (j < 0) and (i + 2 < TokCount) do
+    begin
+      if (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkColon) and (Tokens[i + 2].Kind = tkString) and
+         TokenCaseEqual(i, 'alias') and (GetTokenStr(i + 2) = sym) then
+      begin
+        NotePublicAlias(i);
+        j := PubAliasCount - 1;
+      end;
+      Inc(i);
+    end;
+  end;
+  if j < 0 then Exit;
+  if PubBindCount >= Length(PubBindName) then
+  begin
+    SetLength(PubBindName, PubBindCount + 32);
+    SetLength(PubBindTarget, PubBindCount + 32);
+    SetLength(PubBindUnit, PubBindCount + 32);
+  end;
+  PubBindName[PubBindCount] := nm;
+  PubBindTarget[PubBindCount] := PubAliasRoutine[j];
+  PubBindUnit[PubBindCount] := CurrentUnitIdx;
+  Inc(PubBindCount);
+  RemoveTokens(TokPos, 2);
+  Tokens[TokPos - 1].Kind := tkForward;
+  CurTok.Kind := tkForward;
+  BindPublicAlias := True;
+end;
+
 function IsInertRoutineDirectiveTok: Boolean;
 { A routine/method directive that pxx parses and IGNORES because it cannot mean
   anything here — as opposed to one it ignores because it has not got round to
@@ -2604,8 +2679,34 @@ function IsInertRoutineDirectiveTok: Boolean;
   the only way off this list: the entry was correct while it stood, and the
   reasoning it gave is the reasoning that forbids ever moving one of the others
   here instead. feature-a-optional-imports-an-undefined-weak-dynamic-symbol }
+var k: Integer;
 begin
   Result := False;
+  { `procedure P; [public, alias: 'X'];` gives P a link name. Nothing outside
+    of an executable can use it, so there it says nothing; an object file or a
+    library would need the name.
+    bug-p-a-routine-with-a-public-alias-in-brackets-is-refused }
+  if (CurTok.Kind = tkLBrack) and PasSourceNow and (TokPos < TokCount) and
+     (Tokens[TokPos].Kind = tkSemicolon) then
+  begin
+    Result := True;   { cut down by the scan ahead, below }
+    Exit;
+  end;
+  if (CurTok.Kind = tkLBrack) and PasSourceNow and (TokPos + 1 < TokCount) and
+     (TokenCaseEqual(TokPos, 'public') or TokenCaseEqual(TokPos, 'alias')) then
+  begin
+    k := TokPos;
+    while (k < TokCount) and not (Tokens[k].Kind in [tkRBrack, tkSemicolon, tkEOF]) do Inc(k);
+    if (k + 1 < TokCount) and (Tokens[k].Kind = tkRBrack) and (Tokens[k + 1].Kind = tkSemicolon) then
+    begin
+      if EmitObjMode or EmitSharedMode then Error('[public, alias] is not supported in an object file or a library');
+      NotePublicAlias(TokPos - 1);
+      { the callers read one token and a `;` }
+      RemoveTokens(TokPos, k + 1 - TokPos);
+      Result := True;
+    end;
+    Exit;
+  end;
   if CurTok.Kind <> tkIdent then Exit;
   if not (CaseEqual(CurTok.SVal, 'noreturn') or CaseEqual(CurTok.SVal, 'nostackframe') or
           CaseEqual(CurTok.SVal, 'noinline') or CaseEqual(CurTok.SVal, 'far') or
@@ -4031,6 +4132,11 @@ begin
       makes a half-wired door impossible here.
       bug-p-a-set-candidate-at-a-bracket-slot-vetoes-the-narrowing-instead-of-winning-it }
     if (cls = BEC_ORDINAL) and (ParamOwnKind(pi, pj) = tySet) then Result := 100;
+    { one-character texts are ordinal as well when a set takes them, and
+      no set of Byte does }
+    if (cls = BEC_CHAR) and (ParamOwnKind(pi, pj) = tySet) and (pj < MAX_PROC_PARAMS) and
+       ((ProcParamSetElemTk[pi * MAX_PROC_PARAMS + pj] = Ord(tyChar)) or
+        (ProcParamSetElemTk[pi * MAX_PROC_PARAMS + pj] = 0)) then Result := 96;
     Exit;
   end;
   ek := ParamElemKind(pi, pj);
@@ -6107,14 +6213,16 @@ function BuiltinFreeHere(node, recId: Integer; const fieldName: AnsiString;
   refusal into a silently wrong program — three getter calls, one object freed.
   bug-p-free-on-a-computed-receiver-is-refused-because-the-desugaring-clones-it
 
-  Destroy is deliberately not included: `Free` is the nil-guarded wrapper, and
-  desugaring a direct `.Destroy` to the same thing would change its meaning. }
+  `x.Destroy;` of a class without a destructor is taken as well where TObject
+  has no Destroy row yet, which is everywhere in a unit
+  (EnsureTObjectRootMethodsEx). It differs from Free for nil only.
+  bug-p-destroy-of-a-class-without-a-destructor-is-refused-in-a-unit }
 begin
   BuiltinFreeHere :=
     (node >= 0) and (recId >= REC_UCLASS_BASE) and
     (not UClsIsRecord[recId - REC_UCLASS_BASE]) and
-    CaseEqual(fieldName, 'Free') and
-    (FindUMeth(recId - REC_UCLASS_BASE, 'Free') < 0) and
+    (CaseEqual(fieldName, 'Free') or (PasSourceNow and CaseEqual(fieldName, 'Destroy'))) and
+    (FindUMeth(recId - REC_UCLASS_BASE, fieldName) < 0) and
     (afterNameTok < TokCount) and
     (Tokens[afterNameTok].Kind in [tkSemicolon, tkEnd, tkElse]);
 end;

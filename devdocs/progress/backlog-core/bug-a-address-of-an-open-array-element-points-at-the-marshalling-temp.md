@@ -172,3 +172,10 @@ standing as a stated cause; the difference is that a cause invites re-measuremen
 blocker invites deferral.
 
 Not claimed, no owner set. This is board hygiene, not a claim.
+
+## Seen again 2026-12-27: zlib's inflate
+
+`huft_build(..., v^, ...)` with `v: ^array[0..MaxInt div 4 - 1] of Cardinal` and
+`var v: array of Cardinal`: the marshalling copies the declared extent, 2 GB, out
+of a small heap block and crashes. fpc passes the address. All of paszlib's
+inflate depends on it.

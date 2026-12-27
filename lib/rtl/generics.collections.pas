@@ -3,8 +3,8 @@ unit Generics.Collections;
 { TList<T>, TObjectList<T>, TQueue<T>, TStack<T>, TDictionary<K,V>,
   TObjectDictionary<K,V>, THashSet<T>, TPair<K,V>, TArrayHelper<T> and what they share. Own
   code; names, exceptions and results are those of FPC's rtl-generics, checked
-  against it. Not here: the sorted and tree collections, TThreadList, and the
-  Ptr enumerators.
+  against it. Not here: the tree collections, TThreadList, and the Ptr
+  enumerators.
 
   A dictionary keeps its pairs in the order they were added (FPC's order
   follows the hash). Removing a pair moves the last one into its place. }
@@ -13,9 +13,11 @@ unit Generics.Collections;
 
 interface
 
-uses SysUtils, Generics.Defaults;
+uses SysUtils, Types, Generics.Defaults;
 
 type
+  TCollectionSortStyle = (cssNone, cssUser, cssAuto);
+
   { CandidateIndex: where the search ended, -1 in an empty array }
   TBinarySearchResult = record
     FoundIndex, CandidateIndex: SizeInt;
@@ -118,6 +120,8 @@ type
     procedure SetItem(AIndex: SizeInt; const AValue: T);
     procedure SetCount(AValue: SizeInt);
     procedure QuickSort(ALeft, ARight: SizeInt; const AComparer: IComparer<T>);
+  protected
+    procedure InitializeList; virtual;
   public
     constructor Create; overload;
     constructor Create(const AComparer: IComparer<T>); overload;
@@ -125,10 +129,10 @@ type
     function GetEnumerator: TEnumerator; reintroduce;
     destructor Destroy; override;
     function Add(constref AValue: T): SizeInt; virtual;
-    procedure AddRange(const AValues: array of T); overload;
+    procedure AddRange(const AValues: array of T); overload; virtual;
     procedure AddRange(ACollection: TEnumerable<T>); overload;
     procedure Insert(AIndex: SizeInt; constref AValue: T); virtual;
-    procedure InsertRange(AIndex: SizeInt; const AValues: array of T); overload;
+    procedure InsertRange(AIndex: SizeInt; const AValues: array of T); overload; virtual;
     procedure InsertRange(AIndex: SizeInt; ACollection: TEnumerable<T>); overload;
     function Remove(constref AValue: T): SizeInt;
     procedure Delete(AIndex: SizeInt);
@@ -150,6 +154,28 @@ type
       const AComparer: IComparer<T>): Boolean; overload;
     property Count: SizeInt read GetCount write SetCount;
     property Items[Index: SizeInt]: T read GetItem write SetItem; default;
+  end;
+
+  { keeps its items in order while SortStyle is cssAuto, which it is at first }
+  TSortedList<T> = class(TList<T>)
+  private
+    FDuplicates: TDuplicates;
+    FSortStyle: TCollectionSortStyle;
+    function GetSorted: Boolean;
+    procedure SetSorted(AValue: Boolean);
+    procedure SetSortStyle(AValue: TCollectionSortStyle);
+    procedure CheckUnsorted;
+  protected
+    procedure InitializeList; override;
+  public
+    function Add(constref AValue: T): SizeInt; override;
+    procedure Insert(AIndex: SizeInt; constref AValue: T); override;
+    procedure Exchange(AIndex1, AIndex2: SizeInt); override;
+    procedure Move(AIndex, ANewIndex: SizeInt); override;
+    function ConsistencyCheck(ARaiseException: Boolean = True): Boolean; virtual;
+    property Duplicates: TDuplicates read FDuplicates write FDuplicates;
+    property Sorted: Boolean read GetSorted write SetSorted;
+    property SortStyle: TCollectionSortStyle read FSortStyle write SetSortStyle;
   end;
 
   TObjectList<T: class> = class(TList<T>)
@@ -198,6 +224,7 @@ type
     constructor Create(ACollection: TEnumerable<T>); overload;
     function GetEnumerator: TEnumerator; reintroduce;
     destructor Destroy; override;
+    procedure Clear;   { from the top down }
     procedure Push(constref AValue: T);
     function Pop: T;
     function Extract: T;
@@ -244,6 +271,7 @@ type
 
   TDictionary<TKey, TValue> = class(TEnumerable<TPair<TKey, TValue>>)
   public type
+    TDictionaryPair = TPair<TKey, TValue>;
     TKeyCollection = class(TEnumerable<TKey>)
     private
       FOwner: TDictionary<TKey, TValue>;
@@ -295,7 +323,9 @@ type
     constructor Create(const AComparer: IEqualityComparer<TKey>); overload;
     constructor Create(ACapacity: SizeInt; const AComparer: IEqualityComparer<TKey>); overload;
     destructor Destroy; override;
-    procedure Add(constref AKey: TKey; constref AValue: TValue);
+    procedure Add(constref AKey: TKey; constref AValue: TValue); overload;
+    procedure Add(constref APair: TPair<TKey, TValue>); overload;
+    function TryAdd(constref AKey: TKey; constref AValue: TValue): Boolean;
     procedure Remove(constref AKey: TKey);
     function ExtractPair(constref AKey: TKey): TPair<TKey, TValue>;
     procedure Clear;
@@ -584,18 +614,25 @@ begin
   Result := TEnumerator.Create(Self);
 end;
 
+procedure TList<T>.InitializeList;
+begin
+end;
+
 constructor TList<T>.Create;
 begin
+  InitializeList;
   FComparer := TComparer<T>.Default;
 end;
 
 constructor TList<T>.Create(const AComparer: IComparer<T>);
 begin
+  InitializeList;
   FComparer := AComparer;
 end;
 
 constructor TList<T>.Create(ACollection: TEnumerable<T>);
 begin
+  InitializeList;
   FComparer := TComparer<T>.Default;
   AddRange(ACollection);
 end;
@@ -1014,6 +1051,95 @@ begin
   end;
 end;
 
+{ TSortedList }
+
+procedure TSortedList<T>.InitializeList;
+begin
+  FSortStyle := cssAuto;
+end;
+
+procedure TSortedList<T>.CheckUnsorted;
+begin
+  if FSortStyle = cssAuto then
+    raise EListError.Create('Operation not allowed on sorted list');
+end;
+
+function TSortedList<T>.GetSorted: Boolean;
+begin
+  Result := FSortStyle <> cssNone;
+end;
+
+procedure TSortedList<T>.SetSorted(AValue: Boolean);
+begin
+  if AValue then SetSortStyle(cssAuto) else SetSortStyle(cssNone);
+end;
+
+procedure TSortedList<T>.SetSortStyle(AValue: TCollectionSortStyle);
+begin
+  if AValue = FSortStyle then Exit;
+  if AValue = cssAuto then Sort;
+  FSortStyle := AValue;
+end;
+
+function TSortedList<T>.Add(constref AValue: T): SizeInt;
+var
+  lo, hi, mid: SizeInt;
+  c: Integer;
+begin
+  if FSortStyle <> cssAuto then Exit(inherited Add(AValue));
+  lo := 0;
+  hi := FLength;
+  while lo < hi do
+  begin
+    mid := lo + (hi - lo) div 2;
+    c := FComparer.Compare(FItems[FLow + mid], AValue);
+    if (c = 0) and (FDuplicates <> dupAccept) then
+    begin
+      if FDuplicates = dupError then
+        raise EListError.Create('Collection does not allow duplicates');
+      Exit(mid);
+    end;
+    if c < 0 then lo := mid + 1 else hi := mid;
+  end;
+  Result := lo;
+  inherited Insert(lo, AValue);
+end;
+
+procedure TSortedList<T>.Insert(AIndex: SizeInt; constref AValue: T);
+begin
+  CheckUnsorted;
+  inherited Insert(AIndex, AValue);
+end;
+
+procedure TSortedList<T>.Exchange(AIndex1, AIndex2: SizeInt);
+begin
+  CheckUnsorted;
+  inherited Exchange(AIndex1, AIndex2);
+end;
+
+procedure TSortedList<T>.Move(AIndex, ANewIndex: SizeInt);
+begin
+  CheckUnsorted;
+  inherited Move(AIndex, ANewIndex);
+end;
+
+function TSortedList<T>.ConsistencyCheck(ARaiseException: Boolean): Boolean;
+var
+  i: SizeInt;
+  c: Integer;
+begin
+  Result := True;
+  if not Sorted then Exit;
+  for i := 0 to FLength - 2 do
+  begin
+    c := FComparer.Compare(FItems[FLow + i], FItems[FLow + i + 1]);
+    if (c < 0) or ((c = 0) and (FDuplicates = dupAccept)) then Continue;
+    if not ARaiseException then Exit(False);
+    if c = 0 then raise EListError.Create('Collection does not allow duplicates');
+    raise EListError.Create('Collection inconsistency');
+  end;
+end;
+
 { TObjectList }
 
 constructor TObjectList<T>.Create(AOwnsObjects: Boolean);
@@ -1129,6 +1255,11 @@ var
 begin
   v := ACollection.ToArray;
   for i := 0 to High(v) do Push(v[i]);
+end;
+
+procedure TStack<T>.Clear;
+begin
+  while FLength > 0 do Pop;
 end;
 
 destructor TStack<T>.Destroy;
@@ -1430,6 +1561,19 @@ begin
   Replace(i, AValue);
 end;
 
+procedure TDictionary<TKey, TValue>.Add(constref APair: TPair<TKey, TValue>);
+begin
+  Add(APair.Key, APair.Value);
+end;
+
+function TDictionary<TKey, TValue>.TryAdd(constref AKey: TKey; constref AValue: TValue): Boolean;
+var
+  h: UInt32;
+begin
+  Result := Find(AKey, h) < 0;
+  if Result then Store(AKey, AValue, h);
+end;
+
 procedure TDictionary<TKey, TValue>.Add(constref AKey: TKey; constref AValue: TValue);
 var
   h: UInt32;
@@ -1481,7 +1625,7 @@ begin
   FValueItems := nil;
   FCount := 0;
   FIndex.Clear;
-  for i := 0 to n - 1 do
+  for i := n - 1 downto 0 do
   begin
     KeyNotify(ks[i], cnRemoved);
     ValueNotify(vs[i], cnRemoved);

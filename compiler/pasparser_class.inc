@@ -85,13 +85,22 @@ end;
 function MemberVisHere(declCi, vis: Integer): Boolean;
 { may the code being compiled name a member of class declCi with this section's
   visibility }
-var accCi: Integer; sameUnit, inHier: Boolean;
+var accCi, homeD, homeA: Integer; sameUnit, inHier: Boolean;
 begin
   MemberVisHere := True;
   if (declCi < 0) or (declCi >= UClsCount) or (vis = VIS_PUBLIC) then Exit;
   accCi := AccessorClass;
   sameUnit := (CurrentUnitIdx = UClsUnitIdx[declCi]);
   inHier := (accCi = declCi) or ((accCi >= 0) and IsSubclassOf(accCi, declCi));
+  if not sameUnit then
+  begin
+    { generic code belongs to the unit of its template, wherever it is specialized
+      bug-p-strict-visibility-refuses-a-generic-units-own-members }
+    homeD := ClassHomeUnit(declCi);
+    homeA := CurrentUnitIdx;
+    if accCi >= 0 then homeA := ClassHomeUnit(accCi);
+    sameUnit := homeA = homeD;
+  end;
   case vis of
     VIS_PRIVATE: MemberVisHere := sameUnit or (accCi = declCi);
     VIS_PROTECTED: MemberVisHere := sameUnit or inHier or UnitHasDescendant(declCi);
@@ -892,6 +901,18 @@ function AddClassLikeType(existingCi, tnOff, tnLen: Integer;
   is a nested record. }
 var qualNm: AnsiString;
 begin
+  if (existingCi >= 0) and (ParsingClassBodyCi < 0) and (UClsEnclosingCi[existingCi] >= 0) and
+     (UClsUnitIdx[existingCi] = CurrentUnitIdx) and PasSourceNow then
+  begin
+    { a type nested in a class has the bare name this unit now declares: it
+      takes its qualified one
+      bug-p-a-class-named-as-a-type-nested-in-an-earlier-class-is-a-duplicate }
+    qualNm := GetTokenStrFromRaw(UClsNOff[UClsEnclosingCi[existingCi]],
+                                 UClsNLen[UClsEnclosingCi[existingCi]]) + '.' + tname;
+    UClsNOff[existingCi] := TokCharsAppend(qualNm);
+    UClsNLen[existingCi] := Length(qualNm);
+    UClsIdxDirty := True;
+  end;
   if (existingCi >= 0) and (ParsingClassBodyCi >= 0) and
      (UClsUnitIdx[existingCi] = CurrentUnitIdx) then
   begin

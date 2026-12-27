@@ -160,7 +160,7 @@ begin
     end;
     i := ProcHashNext[i];
   end;
-  if (best < 0) or (hasSet and ((bestRk <= 0) or (bestRk = 1000) or (cls = BEC_CHAR))) then Exit;
+  if (best < 0) or (hasSet and ((bestRk <= 0) or (bestRk = 1000))) then Exit;
   Result := best;
 end;
 
@@ -1383,7 +1383,7 @@ begin
               METHOD pair, because both declaration parsers put anything that is
               not an instance field there. }
             propFOff := 0; propFLen := 0;
-            isAssign := PropAccessIsWrite(TokPos - 1);
+            isAssign := PropIsWritten(pri, TokPos - 1);
             if isAssign and (UPropWriteMLen[pri] > 0) then
             begin
               propFOff := UPropWriteMOff[pri];
@@ -1472,7 +1472,7 @@ begin
               thing the eleven hand-rolled accessor calls each got wrong in
               their own way, and it is why this arm asks rather than builds.
               bug-p-a-with-scoped-property-with-method-accessors-is-undefined }
-            isAssign := PropAccessIsWrite(TokPos - 1);
+            isAssign := PropIsWritten(pri, TokPos - 1);
 
             if isAssign and (UPropWriteMLen[pri] > 0) then
             begin
@@ -1724,7 +1724,7 @@ begin
         if pri >= 0 then
         begin
           propFOff := 0; propFLen := 0;
-          isAssign := PropAccessIsWrite(TokPos - 1);
+          isAssign := PropIsWritten(pri, TokPos - 1);
           if isAssign and (UPropWriteMLen[pri] > 0) then
           begin
             propFOff := UPropWriteMOff[pri];
@@ -1830,7 +1830,7 @@ begin
         this path sees it). See bug-unqualified-property-in-method. }
       selfClassCi := SelfMemberCi(fieldName);
       pri := FindUProp(selfClassCi, fieldName);
-      isAssign := PropAccessIsWrite(TokPos - 1);
+      isAssign := PropIsWritten(pri, TokPos - 1);
       selfIdx := Procs[CurProc].Params[0].SymIdx;
       selfNode := AllocNode(AN_IDENT);
       ASTIVal[selfNode] := selfIdx;
@@ -3757,7 +3757,7 @@ begin
       if pri >= 0 then
       begin
         { CurTok is still the NAME on this path, so the group starts at TokPos. }
-        isAssign := PropAccessIsWrite(TokPos);
+        isAssign := PropIsWritten(pri, TokPos);
         { AUGMENTED assignment through a method-backed property — `s.state += 1`.
           `isAssign` only ever tested for `:=`, so this fell into the READ arm
           below: the getter was called, its RESULT was handed to the assignment
@@ -6762,7 +6762,7 @@ begin
       if pri >= 0 then
       begin
         { CurTok is still the NAME on this path, so the group starts at TokPos. }
-        isAssign := PropAccessIsWrite(TokPos);
+        isAssign := PropIsWritten(pri, TokPos);
         if isAssign then
         begin
           if UPropWriteFLen[pri] > 0 then

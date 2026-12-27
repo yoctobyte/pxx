@@ -20,6 +20,8 @@
   PXX resolves that itself; FPC does not, and the FPC seed canary is what caught
   it (bug-a-fpc-seed-drift-emitasmx64-forward is the same shape). }
 function ResolveHostSoname(const unversioned: AnsiString): AnsiString; forward;
+function CSonameForStem(const stem: AnsiString; var soname: AnsiString): Boolean; forward;
+function LinkLibForSymbol(const sym: AnsiString): AnsiString; forward;
 
 { ===== Procedure/function parser ===== }
 
@@ -1750,6 +1752,7 @@ var
   extSym: AnsiString;
   capAt: Integer;   { first staging row of a frame capture; MAX_PROC_PARAMS = none }
   hdrNameOff: Integer;   { where the header's name token has its text }
+  liftUnitWas, liftHostWas: Integer;
   liftIdx, lcb: Integer;   { lambda-lift descriptor index / captured-param base }
   hdrStartSOff: Integer;   { require-forward: this header's source position }
 begin
@@ -2045,6 +2048,15 @@ begin
     The actual lists spliced by ParseNestedRoutine go in at the head to match.
     bug-p-a-nested-routine-with-default-parameters-loses-them-to-its-captures }
   liftIdx := FindLiftDescAt(name, hdrNameOff);
+  if liftIdx >= 0 then
+  begin
+    { a routine nested in a generic one of another unit belongs to that unit
+      bug-p-a-nested-routine-of-a-generic-method-is-undefined-when-a-unit-specializes-it }
+    liftUnitWas := CurrentUnitIdx;
+    liftHostWas := SpecBodyHostUnitIdx;
+    CurrentUnitIdx := LiftUnit[liftIdx];
+    SpecBodyHostUnitIdx := LiftHost[liftIdx];
+  end;
   capAt := MAX_PROC_PARAMS;
   if liftIdx >= 0 then
   begin
@@ -2619,7 +2631,8 @@ begin
     would compile something other than what was written). Implementing it is
     what takes it off. feature-a-optional-imports-an-undefined-weak-dynamic-symbol }
   if (CurTok.Kind = tkIdent) and (CaseEqual(CurTok.SVal, 'external') or
-                                  CaseEqual(CurTok.SVal, 'weakexternal')) then
+                                  CaseEqual(CurTok.SVal, 'weakexternal')) and
+     not (PasSourceNow and (methOwnerCi < 0) and BindPublicAlias(name)) then
   begin
     sawWeakExternal := CaseEqual(CurTok.SVal, 'weakexternal');
     Next;
@@ -2632,7 +2645,15 @@ begin
       exist at all. Ask the host; unchanged when it has no answer, and untouched
       for a spelling that is already versioned (feature-dynamic-soname-discovery). }
     if (Length(extLib) > 3) and (Copy(extLib, Length(extLib) - 2, 3) = '.so') then
-      extLib := ResolveHostSoname(extLib);
+      extLib := ResolveHostSoname(extLib)
+    else if PasSourceNow and (extLib <> '') and (Pos('.', extLib) = 0) and (Pos('/', extLib) = 0) then
+      { `external 'c'`: the name a linker takes behind -l
+        bug-p-external-c-asks-the-loader-for-a-library-named-c }
+    begin
+      extSym := extLib;
+      CSonameForStem(extSym, extLib);
+      extSym := '';
+    end;
     if (CurTok.Kind = tkIdent) and CaseEqual(CurTok.SVal, 'name') then
     begin
       Next;
@@ -2733,7 +2754,7 @@ begin
         if (ptypes[i] = tyClass) or (ptypes[i] = tyRecord) then
           ProcParamRecId[procIdx * MAX_PROC_PARAMS + i] := ptypesRec[i];
         if ptypes[i] = tySet then
-          ProcParamSetEnumId[procIdx * MAX_PROC_PARAMS + i] := ptypesSetEnum[i];
+          begin ProcParamSetEnumId[procIdx * MAX_PROC_PARAMS + i] := ptypesSetEnum[i]; ProcParamSetElemTk[procIdx * MAX_PROC_PARAMS + i] := ptypesSetElemTk[i]; end;
           ProcParamAliasIdx[procIdx * MAX_PROC_PARAMS + i] := ptypesAlias[i];
           ProcParamSemId[procIdx * MAX_PROC_PARAMS + i] := ptypesSem[i];
         if ptypes[i] = tyAnsiString then
@@ -2762,7 +2783,17 @@ begin
     if declFlexColumn then ProcFlexColumn[procIdx] := True;
     ProcLibrary[procIdx] := InternStr(extLib);
     if extSym <> '' then ProcExtName[procIdx] := InternStr(extSym);
+    if (extLib = '') and PasSourceNow and (LinkLibCount > 0) then
+    begin
+      if extSym = '' then extSym := name;
+      ProcLibrary[procIdx] := InternStr(LinkLibForSymbol(extSym));
+    end;
     MethImplOwnerCi := savedMIO;
+    if liftIdx >= 0 then
+    begin
+      CurrentUnitIdx := liftUnitWas;
+      SpecBodyHostUnitIdx := liftHostWas;
+    end;
     Exit;
   end;
 
@@ -3299,7 +3330,7 @@ begin
             if (ptypes[i] = tyClass) or (ptypes[i] = tyRecord) then
               ProcParamRecId[procIdx * MAX_PROC_PARAMS + i] := ptypesRec[i];
             if ptypes[i] = tySet then
-              ProcParamSetEnumId[procIdx * MAX_PROC_PARAMS + i] := ptypesSetEnum[i];
+              begin ProcParamSetEnumId[procIdx * MAX_PROC_PARAMS + i] := ptypesSetEnum[i]; ProcParamSetElemTk[procIdx * MAX_PROC_PARAMS + i] := ptypesSetElemTk[i]; end;
               ProcParamAliasIdx[procIdx * MAX_PROC_PARAMS + i] := ptypesAlias[i];
               ProcParamSemId[procIdx * MAX_PROC_PARAMS + i] := ptypesSem[i];
             if ptypes[i] = tyAnsiString then
@@ -3382,6 +3413,11 @@ begin
       PreScanSkipRoutineBody;
     end;
     MethImplOwnerCi := savedMIO;
+    if liftIdx >= 0 then
+    begin
+      CurrentUnitIdx := liftUnitWas;
+      SpecBodyHostUnitIdx := liftHostWas;
+    end;
     Exit;
   end;
 
@@ -3815,7 +3851,7 @@ begin
       ProcParamElemRowLo[procIdx * MAX_PROC_PARAMS + i] := pElemRowLo[i];
       ProcParamElemDynDepth[procIdx * MAX_PROC_PARAMS + i] := pElemDynDepth[i];
       if ptypes[i] = tySet then
-        ProcParamSetEnumId[procIdx * MAX_PROC_PARAMS + i] := ptypesSetEnum[i];
+        begin ProcParamSetEnumId[procIdx * MAX_PROC_PARAMS + i] := ptypesSetEnum[i]; ProcParamSetElemTk[procIdx * MAX_PROC_PARAMS + i] := ptypesSetElemTk[i]; end;
         ProcParamAliasIdx[procIdx * MAX_PROC_PARAMS + i] := ptypesAlias[i];
         ProcParamSemId[procIdx * MAX_PROC_PARAMS + i] := ptypesSem[i];
       if ptypes[i] = tyAnsiString then
@@ -4254,6 +4290,26 @@ begin
         + 'storage with the lifetime of the program, and a routine-local name has '
         + 'the lifetime of a call. Declare it at unit or program level (FPC''s rule '
         + 'too); a per-CALL copy is what an ordinary local already is.');
+  { The declarations of a specialized body are its template's, as the body is
+    (see savedBodyUnitIdx below): a constant declared for the specializing unit
+    was private to that unit, and the body did not find it.
+    bug-p-a-constant-of-a-generic-method-is-undefined-when-a-unit-specializes-it }
+  savedBodyUnitIdx := CurrentUnitIdx;
+  savedSpecHost    := SpecBodyHostUnitIdx;
+  if PasSourceNow then
+  begin
+    if methOwnerCi >= 0 then
+    begin
+      tmplDeclUnit := SpecClassDeclUnit(methOwnerCi);
+      gfFound := tmplDeclUnit >= 0;
+    end
+    else tmplDeclUnit := GFSpecBodyDeclUnit(name, gfFound);
+    if gfFound then
+    begin
+      SpecBodyHostUnitIdx := CurrentUnitIdx;
+      CurrentUnitIdx := tmplDeclUnit;
+    end;
+  end;
   while (CurTok.Kind in [tkVar, tkConst, tkType, tkProcedure, tkFunction]) or
         ((CurTok.Kind = tkIdent) and CaseEqual(CurTok.SVal, 'label')) do
     case CurTok.Kind of
@@ -4263,6 +4319,8 @@ begin
       tkProcedure, tkFunction: ParseNestedRoutine;
       tkIdent: ParseLabelSection;
     end;
+  CurrentUnitIdx := savedBodyUnitIdx;
+  SpecBodyHostUnitIdx := savedSpecHost;
   EmitManagedLocalsZeroInit(savedSC);
   RcSuppressAssign := True;
   for i := capAt to MAX_PROC_PARAMS - 1 do
@@ -4705,6 +4763,11 @@ begin
   GenTryDepth := savedGenTry;
   CurGenStateCtr := savedGenStateCtr;
   CurGenSlotNext := savedGenSlotNext;
+  if liftIdx >= 0 then
+  begin
+    CurrentUnitIdx := liftUnitWas;
+    SpecBodyHostUnitIdx := liftHostWas;
+  end;
 
   { Re-inject any nested routines declared in this routine's body so they parse
     next as top-level siblings (completing the forward decls left in place). }
@@ -5648,6 +5711,31 @@ begin
       header := CSynthMissingHdrs[i];
       CSynthMissingHeaderFor := True;
       Exit;
+    end;
+end;
+
+function LinkLibForSymbol(const sym: AnsiString): AnsiString;
+{ The library of this source file's {$linklib} lines that exports sym; the last
+  of them when none is known to (cross builds have no library to ask), and ''
+  when the file names none. }
+var i, src: Integer; so, path: AnsiString;
+begin
+  LinkLibForSymbol := '';
+  src := PasSrcIdOfTok(TokPos - 1);
+  for i := LinkLibCount - 1 downto 0 do
+    if LinkLibSrc[i] = src then
+    begin
+      so := LinkLibName[i];
+      if Pos('.so', so) > 0 then so := Copy(so, 1, Pos('.so', so) - 1);
+      if (Length(so) > 3) and (Copy(so, 1, 3) = 'lib') then so := Copy(so, 4, Length(so) - 3);
+      CSonameForStem(so, path);
+      so := path;
+      if LinkLibForSymbol = '' then LinkLibForSymbol := so;
+      if LdCacheNativePathFor(so, path) and ElfSoExportsSymbol(path, sym) then
+      begin
+        LinkLibForSymbol := so;
+        Exit;
+      end;
     end;
 end;
 

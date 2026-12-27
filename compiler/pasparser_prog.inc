@@ -824,6 +824,26 @@ begin
   TlsArrToImage := False;
 end;
 
+procedure ApplyPublicAliases;
+{ The calls and addresses of a routine that BindPublicAlias tied to another
+  become that other's, before anything asks what is reached. }
+var b, i, p, q: Integer;
+begin
+  for b := 0 to PubBindCount - 1 do
+  begin
+    p := -1;
+    q := -1;
+    for i := 0 to ProcCount - 1 do
+      if (Procs[i].BodyAddr < 0) and (ProcUnitIdx[i] = PubBindUnit[b]) and CaseEqual(Procs[i].Name, PubBindName[b]) then p := i
+      else if (Procs[i].BodyAddr >= 0) and CaseEqual(Procs[i].Name, PubBindTarget[b]) then q := i;
+    if (p < 0) or (q < 0) then continue;
+    for i := 0 to CallFixCount - 1 do
+      if CallFix[i].ProcIdx = p then CallFix[i].ProcIdx := q;
+    for i := 0 to ProcAddrFixCount - 1 do
+      if ProcAddrFix[i].ProcIdx = p then ProcAddrFix[i].ProcIdx := q;
+  end;
+end;
+
 procedure RegisterBuiltinTGuid;
 { System.TGuid — pxx has no System unit, so mint the record unconditionally
   (cheap: one UCls row) so interface GUID constants and any explicit TGuid
@@ -841,6 +861,16 @@ begin
   AddUField(ci, TokCharsAppend('D4'), 2, 8, Ord(tyUInt8), REC_NONE);
   UFldIsArray[UFldCount-1] := True;
   UFldArrLen[UFldCount-1] := 8;
+  { the second variant of FPC's record: the names of RFC 4122
+    bug-p-tguid-has-no-time-fields }
+  AddUField(ci, TokCharsAppend('time_low'), 8, 0, Ord(tyUInt32), REC_NONE);
+  AddUField(ci, TokCharsAppend('time_mid'), 8, 4, Ord(tyUInt16), REC_NONE);
+  AddUField(ci, TokCharsAppend('time_hi_and_version'), 19, 6, Ord(tyUInt16), REC_NONE);
+  AddUField(ci, TokCharsAppend('clock_seq_hi_and_reserved'), 25, 8, Ord(tyUInt8), REC_NONE);
+  AddUField(ci, TokCharsAppend('clock_seq_low'), 13, 9, Ord(tyUInt8), REC_NONE);
+  AddUField(ci, TokCharsAppend('node'), 4, 10, Ord(tyUInt8), REC_NONE);
+  UFldIsArray[UFldCount-1] := True;
+  UFldArrLen[UFldCount-1] := 6;
   UClsSize_[ci] := 16;
   UClsAlign[ci] := 4;
 end;
@@ -3047,5 +3077,6 @@ begin
   end;
   EmitFinalizerRunnerBody;
   FillRootVMTSlotDefaults;
+  ApplyPublicAliases;
   ApplyCallFixups;
 end;

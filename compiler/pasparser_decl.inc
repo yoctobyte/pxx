@@ -698,7 +698,7 @@ procedure DrainPendingPtrTargets(fromIdx: Integer);
 var i: Integer; nm, whence: AnsiString;
 begin
   for i := fromIdx to PendPtrCount - 1 do
-    if not PendingPtrTargetResolved(i) then
+    if (PendPtrNLen[i] > 0) and not PendingPtrTargetResolved(i) then
     begin
       nm := GetTokenStrFromRaw(PendPtrNOff[i], PendPtrNLen[i]);
       { A GENERIC's bare name is the interesting half of this population and it
@@ -4298,6 +4298,27 @@ begin
   Expect(tkRBrack, ']');
 end;
 
+procedure ConstSetMask(var mask: array of Byte);
+{ the value of a constant set expression, see BakeSetConst }
+var rhs: array[0..31] of Byte;
+    i: Integer;
+    op: TTokenKind;
+begin
+  ConstSetTerm(mask);
+  while CurTok.Kind in [tkPlus, tkMinus, tkStar, tkOr, tkAnd] do
+  begin
+    op := CurTok.Kind;
+    Next;
+    ConstSetTerm(rhs);
+    for i := 0 to 31 do
+      case op of
+        tkPlus, tkOr:   mask[i] := mask[i] or rhs[i];
+        tkMinus:        mask[i] := mask[i] and (255 - rhs[i]);
+        tkStar, tkAnd:  mask[i] := mask[i] and rhs[i];
+      end;
+  end;
+end;
+
 function BakeSetConst: Integer;
 { Evaluate a constant SET EXPRESSION and bake its 32-byte (256-bit) mask into Data[];
   return the Data offset. Same blob shape IR_SET_LIT emits for an all-constant literal, so
@@ -4316,29 +4337,10 @@ function BakeSetConst: Integer;
   right-hand side fell into the integer ConstEval and died there.
 
   CurTok is on the first token of the expression. }
-var mask, rhs: array[0..31] of Byte;
+var mask: array[0..31] of Byte;
     i, idx: Integer;
-    op: TTokenKind;
 begin
-  ConstSetTerm(mask);
-  while CurTok.Kind in [tkPlus, tkMinus, tkStar, tkOr, tkAnd] do
-  begin
-    op := CurTok.Kind;
-    Next;
-    ConstSetTerm(rhs);
-    for i := 0 to 31 do
-      case op of
-        tkPlus, tkOr:   mask[i] := mask[i] or rhs[i];
-        { difference: complement rhs within the byte. Deliberately `255 - rhs[i]` and NOT
-          `and not rhs[i]`, even though the latter now works: `not` on an ARRAY ELEMENT was
-          lowered as a boolean not (fixed in this same commit), and the compiler is built by
-          the PREVIOUS binary -- which still has that bug. Compiler source must not depend
-          on a fix it is itself introducing, or stage 1 miscompiles. Same class of trap as
-          `shl` (see the Shl8_ note in this file). }
-        tkMinus:        mask[i] := mask[i] and (255 - rhs[i]);
-        tkStar, tkAnd:  mask[i] := mask[i] and rhs[i];
-      end;
-  end;
+  ConstSetMask(mask);
 
   { emit the folded mask }
   while (DataLen mod 8) <> 0 do
@@ -5242,7 +5244,29 @@ begin
           SetConstName[SetConstCount]   := name;
         SetConstOwner[SetConstCount]  := CurProc;   { routine scope; see FindSetConst }
           SetConstEnumId[SetConstCount] := LastTypeSetEnumId;
+          { `const S: TS = [a]` is a variable with a value, as every typed
+            constant: a symbol over the mask's own 32 bytes, so a store and a
+            use of the name see the same storage. A class's constant stays
+            read-only. bug-p-a-typed-set-constant-cannot-be-assigned }
+          if PasSourceNow and (ParsingClassConstCi < 0) then
+          begin
+            AllocStaticLocal := constIsStatic;
+            cBssBefore := BSSSize;
+            cIdx := AllocVar(name, cTk);
+            cBssAfter := BSSSize;
+            AllocStaticLocal := False;
+            SymSetEnumId[cIdx] := LastTypeSetEnumId;
+            SymSetElemTk[cIdx] := LastTypeSetElemTk;
+            SymSetElemLo[cIdx] := LastTypeSetElemLo;
+            SymSetElemHi[cIdx] := LastTypeSetElemHi;
+          end
+          else cIdx := -1;
           SetConstOff[SetConstCount]    := BakeSetConst;
+          if cIdx >= 0 then
+          begin
+            Syms[cIdx].Offset := DATA_SYM_BIAS + SetConstOff[SetConstCount];
+            if BSSSize = cBssAfter then BSSSize := cBssBefore;
+          end;
           SetConstUnitIdx[SetConstCount] := CurrentUnitIdx; SetConstDeclImpl[SetConstCount] := DeclInImplNow; Inc(SetConstCount);
         end
         else if cTk in [tyString, tyAnsiString, tyFixedString, tyShortString] then
@@ -5779,6 +5803,34 @@ end;
   enclosing branch's `)` (nested). Returns the field offset just past the
   variant part (base + largest branch). Scalar / fixed-array / record branch
   fields are supported. }
+function FieldNameHere: Boolean;
+{ CurTok starts a field declaration. Read, Write, ReadLn and WriteLn are tokens
+  of their own and names like any other: `read: PByte;` of zlib's state record.
+  In front of a `:` they become identifiers.
+  bug-p-a-field-named-read-or-write-is-refused }
+var k: Integer;
+begin
+  if PasSourceNow and (TokPos > 0) and IsMemberNameKind(CurTok.Kind) and (CurTok.Kind <> tkDefault) then
+  begin
+    k := TokPos - 1;
+    while (Tokens[k + 1].Kind = tkComma) and IsMemberNameKind(Tokens[k + 2].Kind) do k := k + 2;
+    if Tokens[k + 1].Kind = tkColon then
+    begin
+      while k >= TokPos - 1 do
+      begin
+        Tokens[k].Kind := tkIdent;
+        k := k - 2;
+      end;
+      if CurTok.Kind <> tkIdent then
+      begin
+        CurTok.Kind := tkIdent;
+        CurTok.SVal := GetTokenStr(TokPos - 1);
+      end;
+    end;
+  end;
+  Result := CurTok.Kind = tkIdent;
+end;
+
 function ParseRecordVariantPart(ci: Integer; isPackedRecord: Boolean;
   startOff: Integer; var classAlign: Integer): Integer;
 var
@@ -5892,7 +5944,7 @@ begin
           branchFieldOff, classAlign);
         break;
       end;
-      if CurTok.Kind <> tkIdent then Error('expected field name in variant part');
+      if not FieldNameHere then Error('expected field name in variant part');
       { The third copy. Its per-field block was the same grammar again, with
         single-dimension bookkeeping and no dynamic-array arm; routing it here
         gives a branch field the fixed part's multi-dimension table and the
@@ -7566,7 +7618,7 @@ begin
       continue;
     end;
 
-    if CurTok.Kind = tkIdent then
+    if FieldNameHere then
     begin
       ParseFieldDeclInto(ci, curFieldOff, classAlign, isPackedRecord, True, False,
                          0, curVis);
@@ -8464,7 +8516,7 @@ procedure ParsePropertyTailDirectives(ci: Integer; var isDefaultIndexed: Boolean
   spelling you probe decides whether you see a bug at all. The catch-all is its
   own defect and is filed rather than changed here, because what legitimately
   reaches it has not been counted. }
-var v: Int64; lo, hi, k: Integer;
+var v: Int64; k: Integer; mask: array[0..31] of Byte;
 begin
   PropTailStored := -1; PropTailHasDef := -1; PropTailDef := 0;
   if (CurTok.Kind = tkIdent) and CaseEqual(CurTok.SVal, 'stored') then
@@ -8520,20 +8572,14 @@ begin
     else
     begin
       PropTailHasDef := 1;          { `default <const expr>` -- a VALUE }
-      if CurTok.Kind = tkLBrack then
+      if (CurTok.Kind = tkLBrack) or
+         ((CurTok.Kind = tkIdent) and (FindSetConst(CurTok.SVal) >= 0)) then
       begin
-        { a set: its first 32 members, as fpc has it }
-        Next;
+        { a set expression: its first 32 members, as fpc has it
+          bug-p-a-named-set-is-refused-as-the-default-of-a-property }
+        ConstSetMask(mask);
         v := 0;
-        while (CurTok.Kind <> tkRBrack) and (CurTok.Kind <> tkEOF) do
-        begin
-          lo := Integer(ConstEval); hi := lo;
-          if CurTok.Kind = tkDotDot then begin Next; hi := Integer(ConstEval); end;
-          for k := lo to hi do
-            if (k >= 0) and (k < 32) then v := v or (Int64(1) shl k);
-          if CurTok.Kind = tkComma then Next;
-        end;
-        Expect(tkRBrack, ']');
+        for k := 3 downto 0 do v := v * 256 + mask[k];
       end
       else v := ConstEval;
       PropTailDef := LongInt(v and $FFFFFFFF);
@@ -9875,7 +9921,7 @@ begin
             test_object_ref_array_identity.pas does, legitimately — must not
             read as one. }
           if (ci >= 0) and (UClsUnitIdx[ci] = CurrentUnitIdx) and
-             not UClsIsRecord[ci] and
+             not UClsIsRecord[ci] and (UClsEnclosingCi[ci] < 0) and
              not CaseEqual(tname, 'TObject') and not CaseEqual(tname, 'TGuid') and
              (ParsingClassBodyCi < 0) then
             Error('duplicate class name ' + tname
@@ -10884,7 +10930,7 @@ begin
             else if mEnumRole = 2 then
               UClsEnumCurrentP[ci] := UPropCount - 1;
           end
-          else if CurTok.Kind = tkIdent then
+          else if FieldNameHere then
           begin
             ParseFieldDeclInto(ci, curFieldOff, classAlign, False, False, False,
                                curPublished, curVis);
@@ -11797,6 +11843,12 @@ begin
   if TypeSectionDepth = 0 then
     DrainPendingConstraints;
   ResolvePendingPointerAliases;
+  { a pointee of a routine's own section is out of sight at the unit's end, so
+    what is declared by now is settled here
+    bug-p-a-pointer-to-a-later-array-type-of-a-routine-is-refused }
+  if PasSourceNow then
+    for i := 0 to PendPtrCount - 1 do
+      if (PendPtrNLen[i] > 0) and PendingPtrTargetResolved(i) then PendPtrNLen[i] := 0;
 end;
 
 { ===== Nested routines (Approach B: lambda-lifting) =====
@@ -12910,6 +12962,8 @@ begin
   LiftNeedSelf[descIdx] := needSelf;
   { whose private and protected members its body may name }
   LiftOwnerCls[descIdx] := AccessorClass;
+  LiftUnit[descIdx] := CurrentUnitIdx;
+  LiftHost[descIdx] := SpecBodyHostUnitIdx;
   LiftSelfCi[descIdx] := ci;
   LiftCapStart[descIdx] := LiftCapTot;
   i := NestParentEnd(finalCur, parentBegin);

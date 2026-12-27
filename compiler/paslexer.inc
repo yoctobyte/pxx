@@ -4097,6 +4097,17 @@ begin
       else if CaseEqual(name, 'off') then LazyCasing := False
       else ErrorAt(SrcLine, 'lazycasing requires on or off');
     end
+    else if CaseEqual(command, 'linklib') and (name <> '') then
+    begin
+      if LinkLibCount >= Length(LinkLibName) then
+      begin
+        SetLength(LinkLibName, LinkLibCount + 16);
+        SetLength(LinkLibSrc, LinkLibCount + 16);
+      end;
+      LinkLibName[LinkLibCount] := name;
+      LinkLibSrc[LinkLibCount] := PasSrcIdOfTok(TokCount);
+      Inc(LinkLibCount);
+    end
     else if CaseEqual(command, 'packrecords') or CaseEqual(command, 'align') then
     begin
       { {$ALIGN} and {$PACKRECORDS} are the same SETTING but NOT the same VALUE

@@ -669,6 +669,14 @@ const
   CP_UTF16 = 1200;
   CP_UTF8  = 65001;
   CP_NONE  = $FFFF;
+var
+  { System's; every one of them is UTF-8 here }
+  DefaultFileSystemCodePage: Word = 65001;
+  DefaultRTLFileSystemCodePage: Word = 65001;
+  DefaultUnicodeCodePage: Word = 1200;
+{ System's: a string is UTF-8 on both sides, so these hand it back }
+function AnsiToUtf8(const s: RawByteString): RawByteString;
+function Utf8ToAnsi(const s: RawByteString): RawByteString;
 
 { FPC SysUtils.FreeAndNil: free the object and nil the reference, in that order. The parameter
   is UNTYPED (`var Obj`) exactly as in FPC, so any class-typed variable can be passed without a
@@ -1254,6 +1262,7 @@ function DayOfWeek(DateTime: TDateTime): Integer;
   MilliSecond is real, not a zero: Now is built on PalRealtime's nanoseconds. }
 procedure GetLocalTime(var SystemTime: TSystemTime);
 procedure DateTimeToSystemTime(DateTime: TDateTime; out SystemTime: TSystemTime);
+function ComposeDateTime(Date, Time: TDateTime): TDateTime;
 function SystemTimeToDateTime(const SystemTime: TSystemTime): TDateTime;
 
 { Gregorian leap-year test (FPC SysUtils.IsLeapYear). }
@@ -3597,9 +3606,19 @@ begin
   Result := AnsiQuotedStr(s, '''');
 end;
 
+function AnsiToUtf8(const s: RawByteString): RawByteString;
+begin
+  Result := s;
+end;
+
+function Utf8ToAnsi(const s: RawByteString): RawByteString;
+begin
+  Result := s;
+end;
+
 function IsPathSep(c: Char): Boolean;
 begin
-  Result := (c = '/') or (c = '\');
+  Result := c in AllowDirectorySeparators;
 end;
 
 { 1-based index of the last path separator, or 0. }
@@ -5126,8 +5145,13 @@ begin
     in this tree still adds, and sysutils' own DecodeDate notes carry the -0.75
     worked example; this routine takes the sign-correct form because a
     TSystemTime carries no indication that its date is pre-1900. }
-  if d < 0 then Result := Trunc(d) - Abs(Frac(t))
-  else Result := Trunc(d) + Abs(Frac(t));
+  Result := ComposeDateTime(d, t);
+end;
+
+function ComposeDateTime(Date, Time: TDateTime): TDateTime;
+begin
+  if Date < 0 then Result := Trunc(Date) - Abs(Frac(Time))
+  else Result := Trunc(Date) + Abs(Frac(Time));
 end;
 
 procedure GetLocalTime(var SystemTime: TSystemTime);

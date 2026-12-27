@@ -415,6 +415,7 @@ AN_ASSIGN Left IRStrIdent(sym)
 AN_ASSIGN Left PendOAWBDest[k]
 AN_ASSIGN Left PyDcFieldRef(Procs[procIdx].Params[0].SymIdx, k)
 AN_ASSIGN Left PyMakeCellPtr(si)
+AN_ASSIGN Left PyMakeIdent(FindSym('PyAttrMarks'))
 AN_ASSIGN Left PyMakeIdent(Procs[procIdx].RetSymIdx)
 AN_ASSIGN Left PyMakeIdent(PyImpAliasSym[i])
 AN_ASSIGN Left PyMakeIdent(PyStmtTempSym[k])

@@ -17402,7 +17402,7 @@ begin
   SetLength(ObjProcSymIdx, n);  SetLength(ObjProcIramOff, n);
   SetLength(InlineLocalTk, n*MAX_INLINE_LOCALS);
   SetLength(DceEdgeHead, n+1);
-  SetLength(ProcParamPtrDepth, n*MAX_PROC_PARAMS);  SetLength(ProcParamRecId, n*MAX_PROC_PARAMS);  SetLength(ProcParamSetEnumId, n*MAX_PROC_PARAMS);
+  SetLength(ProcParamPtrDepth, n*MAX_PROC_PARAMS);  SetLength(ProcParamRecId, n*MAX_PROC_PARAMS);  SetLength(ProcParamSetEnumId, n*MAX_PROC_PARAMS);  SetLength(ProcParamSetElemTk, n*MAX_PROC_PARAMS);
   SetLength(ProcParamAliasIdx, n*MAX_PROC_PARAMS);
   SetLength(ProcParamSemId, n*MAX_PROC_PARAMS);
   SetLength(ProcParamPtrElemTk, n*MAX_PROC_PARAMS);  SetLength(ProcParamPtrElemRec, n*MAX_PROC_PARAMS);
@@ -17548,6 +17548,7 @@ begin
     ProcParamDefaultIsBool[ProcCount * MAX_PROC_PARAMS + i] := False;
     ProcParamRecId[ProcCount * MAX_PROC_PARAMS + i] := REC_NONE;
     ProcParamSetEnumId[ProcCount * MAX_PROC_PARAMS + i] := -1;
+    ProcParamSetElemTk[ProcCount * MAX_PROC_PARAMS + i] := 0;
     ProcParamAliasIdx[ProcCount * MAX_PROC_PARAMS + i] := -1;
     ProcParamSemId[ProcCount * MAX_PROC_PARAMS + i] := SEM_NONE;
     ProcParamDynDepth[ProcCount * MAX_PROC_PARAMS + i] := 0;

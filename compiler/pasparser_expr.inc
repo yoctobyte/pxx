@@ -3111,6 +3111,8 @@ begin
     tkIdent:
     begin
       name := CurTok.SVal;
+      if PasSourceNow and (TokPos < TokCount) and (Tokens[TokPos].Kind = tkLParen) and
+         IntrinsicTypeCastName(name) then CurTok.SVal := name;
       { System.Round(x): the float builtins are taken by name below, before the
         qualifier is read, and a program's own Round must not hide this one }
       if (not isNilPy) and CaseEqual(name, 'system') and (TokPos + 2 < TokCount) and
@@ -15481,6 +15483,36 @@ begin
                            (ptrElemTk = Ord(tyInt8))));
 end;
 
+function IntrinsicTypeCastName(var name: AnsiString): Boolean;
+{ `Pos(x)` where the program declares `type Pos = Word` is a cast, and the
+  intrinsics are asked for by name ahead of the types. An integer type is
+  answered with the name of the type it stands for.
+  bug-p-a-cast-to-a-type-named-as-an-intrinsic-calls-the-intrinsic }
+var ai: Integer;
+begin
+  Result := False;
+  if not (CaseEqual(name, 'Pos') or CaseEqual(name, 'Copy') or CaseEqual(name, 'Concat') or
+          CaseEqual(name, 'UpCase') or CaseEqual(name, 'LowerCase') or CaseEqual(name, 'Trunc') or
+          CaseEqual(name, 'Round') or CaseEqual(name, 'Frac') or CaseEqual(name, 'Int') or
+          CaseEqual(name, 'Abs') or CaseEqual(name, 'Sqr') or CaseEqual(name, 'Odd') or
+          CaseEqual(name, 'Space') or CaseEqual(name, 'Chr') or CaseEqual(name, 'Length')) then Exit;
+  ai := FindTypeAlias(name);
+  if ai < 0 then Exit;
+  Result := True;
+  case IntToTypeKind(AliasTk[ai]) of
+    tyInt8: name := 'ShortInt';
+    tyUInt8: name := 'Byte';
+    tyInt16: name := 'SmallInt';
+    tyUInt16: name := 'Word';
+    tyInteger, tyInt32: name := 'LongInt';
+    tyUInt32: name := 'LongWord';
+    tyInt64: name := 'Int64';
+    tyUInt64: name := 'QWord';
+  else
+    Result := False;
+  end;
+end;
+
 { Recognise the constant-initializer value forms that are NOT plain ordinals, so
   a record-constant field can carry them: a string literal, `@proc`, and `@var`.
   ConstEval cannot evaluate any of these -- and, crucially, does not CONSUME them
@@ -15706,6 +15738,9 @@ begin
       end;
     end;
     pi := FindProc(GetTokenStr(TokPos));
+    { a used unit's routine (Math's E) is behind this program's own constant }
+    if (pi >= 0) and PasSourceNow and (ProcUnitIdx[pi] <> CurrentUnitIdx) and
+       (FindSym(GetTokenStr(TokPos)) >= 0) then pi := -1;
     if pi >= 0 then
     begin
       kind := 2; val := pi;
@@ -15737,6 +15772,17 @@ begin
       end;
     end;
     si := FindSym(GetTokenStr(TokPos));
+    if (si >= 0) and PasSourceNow and
+       (Tokens[TokPos + 1].Kind in [tkLBrack, tkDot, tkCaret]) then
+    begin
+      { `@Table[0]`, `@Rec.Field`: the expression is the initialiser
+        bug-p-the-address-of-an-element-is-refused-in-a-record-constant }
+      ParseFactor;
+      kind := 10; val := CurASTNode;
+      if ASTNodeCount > ASTArenaFloor then ASTArenaFloor := ASTNodeCount;
+      TryParseInitValForm := True;
+      Exit;
+    end;
     if si >= 0 then
     begin
       kind := 4; val := si;

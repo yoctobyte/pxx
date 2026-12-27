@@ -228,6 +228,24 @@ begin
   end;
 end;
 
+function ClassHomeUnit(ci: Integer): Integer;
+{ the unit that class ci's source is in: its template's for a specialization,
+  also for one that cannot be named from here }
+var i: Integer; nm: AnsiString;
+begin
+  Result := SpecClassDeclUnit(ci);
+  if Result >= 0 then Exit;
+  nm := GetTokenStrFromRaw(UClsNOff[ci], UClsNLen[ci]);
+  for i := SpecializationCount - 1 downto 0 do
+    if (SpecTemplateIdx[i] >= 0) and (SpecTemplateIdx[i] < TemplateCount) and
+       CaseEqual(Specializations[i].Name, nm) then
+    begin
+      Result := TemplateUnitIdx[SpecTemplateIdx[i]];
+      Exit;
+    end;
+  Result := UClsUnitIdx[ci];
+end;
+
 { ---- HOISTING a template's own nested types --------------------------------
 
   `TDict<TKey,TVal>` declaring `type TPair = record K: TKey; V: TVal; end;` and
@@ -630,12 +648,31 @@ end;
   hit, because arity-overloaded template names are legal (`TD`, `TD<K>`,
   `TD<K,V>` -- test_generic_name_overload.pas). }
 function FindNameableTemplate(const nm: AnsiString; nc: Integer): Integer;
-var i, hit: Integer;
+var i, hit, saved, home: Integer; src: AnsiString;
 begin
   hit := -1;
   for i := 0 to TemplateCount - 1 do
     if CaseEqual(Templates[i].Name, nm) and TemplateNameableHere(i) then
       if (hit < 0) or ((nc >= 0) and (TemplateNParams[i] = nc)) then hit := i;
+  if (hit < 0) and PasSourceNow and (TokPos > 0) then
+  begin
+    { the body of another unit's template names what that unit can see
+      bug-p-a-generic-that-names-a-generic-of-a-third-unit-is-refused }
+    src := PasSrcOfTok(TokPos - 1);
+    home := -1;
+    for i := 0 to TemplateCount - 1 do
+      if (home < 0) and (TemplateSrcKey[i] >= 0) and CaseEqual(KeyStrs[TemplateSrcKey[i]], src) then
+        home := TemplateUnitIdx[i];
+    if home >= 0 then
+    begin
+      saved := CurrentUnitIdx;
+      CurrentUnitIdx := home;
+      for i := 0 to TemplateCount - 1 do
+        if CaseEqual(Templates[i].Name, nm) and TemplateNameableHere(i) then
+          if (hit < 0) or ((nc >= 0) and (TemplateNParams[i] = nc)) then hit := i;
+      CurrentUnitIdx := saved;
+    end;
+  end;
   FindNameableTemplate := hit;
 end;
 
@@ -2700,7 +2737,8 @@ end;
   round already lifted is rewritten here and emits nothing, and the caller falls
   through to the ordinary sweep in the same call, which is what must happen. }
 function HoistClassNestedGenericArgs(const tname: AnsiString; var insertAt: Integer): Integer;
-var i, gEnd, k, c, sc, best, q, ln, nIns, hits: Integer;
+var i, gEnd, k, c, sc, best, q, ln, nIns, hits, at: Integer;
+    ownType: Boolean;
     pend: array[0..MAX_CLASS_NESTED-1] of Boolean;
     nm: AnsiString;
 begin
@@ -2708,7 +2746,10 @@ begin
   if CNestCount = 0 then Exit;
   for c := 0 to CNestCount - 1 do pend[c] := False;
   hits := 0;
-  i := 1;
+  { a use ahead of the sweep belongs to a file that uses this one; its own sweep
+    comes behind its uses clause }
+  i := insertAt;
+  if i < 1 then i := 1;
   while i + 1 < TokCount do
   begin
     i := NextLtAt(i);
@@ -2751,24 +2792,25 @@ begin
 
   ln := 0;
   if TokPos > 0 then ln := Tokens[TokPos - 1].Line;
-  BeginPrereqs;
   nIns := 0;
-  for c := 0 to CNestCount - 1 do
-    if pend[c] then
-    begin
-      QualPush(tkIdent, CNestFull[c], ln);
-      QualPush(tkEq, '', ln);
-      for q := CNestR0[c] to CNestR1[c] do PrereqPushRaw(Tokens[q]);
-      QualPush(tkSemicolon, '', ln);
-      Inc(nIns);
-    end;
-  if nIns = 0 then Exit;
-
-  { Collapse BEFORE the flush and BACKWARDS: the flush shifts every index at or
-    after insertAt and every class body sits after it, and a later RHS shrinking
-    must not move an earlier one this loop has yet to reach. }
-  for c := CNestCount - 1 downto 0 do
-    if pend[c] then
+  { Class by class and BACKWARDS, so that no index still to be used moves. The
+    declarations go in front of the class they came from, behind every type they
+    can name; at insertAt when that class is no top-level type behind it.
+    bug-p-a-nested-type-that-names-a-generic-record-is-declared-ahead-of-it }
+  for sc := CClsCount - 1 downto 0 do
+  begin
+    BeginPrereqs;
+    for c := 0 to CNestCount - 1 do
+      if pend[c] and (CNestCi[c] = sc) then
+      begin
+        QualPush(tkIdent, CNestFull[c], ln);
+        QualPush(tkEq, '', ln);
+        for q := CNestR0[c] to CNestR1[c] do PrereqPushRaw(Tokens[q]);
+        QualPush(tkSemicolon, '', ln);
+      end;
+    if NSpecInsCnt = 0 then Continue;
+    for c := CNestCount - 1 downto 0 do
+    if pend[c] and (CNestCi[c] = sc) then
     begin
       Tokens[CNestR0[c]].Kind := tkIdent;
       Tokens[CNestR0[c]].IVal := 0;
@@ -2777,10 +2819,17 @@ begin
       if CNestR1[c] > CNestR0[c] then
         RemoveTokens(CNestR0[c] + 1, CNestR1[c] - CNestR0[c]);
     end;
-
-  nIns := 0;
-  FlushPrereqs(insertAt, False, nIns);
-  insertAt := insertAt + nIns;
+    at := insertAt;
+    if CClsB0[sc] > insertAt then
+    begin
+      at := DGenItemAnchor(insertAt, CClsB0[sc], ownType);
+      if ownType or (at <> CClsB0[sc]) then at := insertAt;
+    end;
+    FlushPrereqs(at, False, k);
+    if at <= insertAt then insertAt := insertAt + k;
+    nIns := nIns + k;
+  end;
+  if nIns = 0 then Exit;
   { every recorded index is stale now; the next round rebuilds the table }
   CNestCount := 0;
   CClsCount := 0;
@@ -2795,6 +2844,14 @@ end;
   puts the tuple's alias at its use); the alias for TD.TE went behind the
   template, ahead of TD.
   bug-p-a-class-nested-type-as-a-specialization-argument-resolves-at-unit-scope }
+function DGenInRoutine(fromIdx, useIdx: Integer): Boolean;
+var at: Integer; ownType: Boolean;
+begin
+  at := DGenItemAnchor(fromIdx, useIdx, ownType);
+  DGenInRoutine := (at >= 0) and ownType and
+                   (DGenIsRoutineHeading(at) or DGenIsRoutineHeading(at + 1));
+end;
+
 function DGenParamGroupEnd(j: Integer): Integer;
 { Tokens[j] starts `X<...>` or `specialize X<...>` with a template parameter's
   name inside: the index of its `>`. -1 otherwise. A group of concrete types is
@@ -2950,11 +3007,13 @@ begin
       INLINE `specialize TFoo<Args>` in a non-binder position (^specialize
       pointer decls, `var x: specialize TFoo<T>`, typed consts — tgeneric33/
       87/88). The binder form `X = specialize TFoo<...>;` stays with the
-      native ParseSpecialization path (previous token = '='). }
+      native ParseSpecialization path (previous token = '='), unless it is a
+      type of a routine: the methods cannot be declared in there.
+      bug-p-a-local-specialization-with-methods-is-refused }
     specB := (i + 2 < TokCount) and (Tokens[i+2].Kind = tkLt) and
              (Tokens[i].Kind = tkIdent) and (Tokens[i+1].Kind = tkIdent) and
              TokenCaseEqual(i, 'specialize') and TokenCaseEqual(i+1, tname) and
-             ((i = 0) or (Tokens[i-1].Kind <> tkEq));
+             ((i = 0) or (Tokens[i-1].Kind <> tkEq) or DGenInRoutine(insertAt, i));
     if specB or
        (delphiPattern and (Tokens[i].Kind = tkIdent) and (Tokens[i+1].Kind = tkLt) and
         TokenCaseEqual(i, tname) and
