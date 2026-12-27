@@ -2825,6 +2825,18 @@ begin
               CtNList[n] := CtListFrom([d], 1);
               Break;
             end;
+        { a function template's specialization, which the set holds as its
+          template (`template <R (*Func) (A)>` given sumT<char, int>,
+          clang's VariadicFunction of makeDynCastAllOfComposite<T, U>):
+          that one. The set alone was the template, called with no
+          arguments to deduce from }
+        if (pin >= 0) and (d <> pin) and (CtDKind[pin] = cdkFunc) and
+           ((CtDFlags[pin] and cdfInstantiated) <> 0) and (CtDName[pin] = name) then
+        begin
+          d := pin;
+          CtNDecl[n] := d;
+          CtNList[n] := CtListFrom([d], 1);
+        end;
         { a single function has its type; an overload set has none until a
           call or a target type picks one ([over.over]) }
         if (CtDKind[d] = cdkFunc) and (CtListLen(CtNList[n]) <= 1) then CtNType[n] := CtDType[d];

@@ -819,8 +819,11 @@ end;
 
 { CxtArgEntity: the function, or the variable whose address, a non-type
   template argument names }
+function CxsTmplFunc(d: Integer): Integer; forward;   { cxx_sema.inc }
+function CxsResolveArgTypes(l: Integer): Integer; forward;   { cxx_sema.inc }
+
 function CxeArgEntity(e: Integer): Integer;
-var n, d: Integer; addr: Boolean;
+var n, d, t, targs: Integer; addr, sf: Boolean;
 begin
   Result := -1;
   n := e; addr := False;
@@ -830,6 +833,35 @@ begin
   if d < 0 then d := CxeTemplateName(n);
   if (d < 0) and (CtNQual[n] = -1) then d := CpLookup(CtNStr[n]);
   while (d >= 0) and (CtDKind[d] = cdkUsing) and (CtDTarget[d] >= 0) do d := CtDTarget[d];
+  { a function template's specialization named with its arguments
+    (`VariadicFunction<R, A, sumT<char, int>>`, clang's
+    makeDynCastAllOfComposite<T, U> in VariadicDynCastAllOfMatcher): that
+    instance. Unresolved it was keyed by its node, every spelling an
+    instance of its own (no viable f for a VariadicFunction<...> &), and
+    Func stayed unbound in the body }
+  if (d >= 0) and (CtDKind[d] = cdkTemplate) and (CtNTArgs[n] >= 0) and not CxtIsVarTemplate(d) then
+  begin
+    t := CxsTmplFunc(d);
+    { not a non-static member (whose address is a pointer to member) }
+    if (t >= 0) and not ((CtDScope[t] >= 0) and (CtSKind[CtDScope[t]] = cskClass) and
+                         ((CtDFlags[t] and cdfStatic) = 0)) and
+       (CtListLen(CtNTArgs[n]) = CtListLen(CxtParams(d))) then
+    begin
+      { under bindings (sumT<T, U> in a base of Dyn<T, U>) its arguments
+        substituted first }
+      sf := CxtSubstFailed;
+      CxtSubstFailed := False;
+      if CxtCtxN > 0 then targs := CxtSubstArgs(CtNTArgs[n])
+      else if CxsNodeDependent(n, 0) then targs := -1
+      else targs := CtNTArgs[n];
+      if (targs >= 0) and not CxtSubstFailed and not CxtArgsDependent(targs) then
+      begin
+        t := CxtSpecialize(d, CxsResolveArgTypes(targs));
+        if (t >= 0) and (CtDKind[t] = cdkFunc) then d := t;
+      end;
+      CxtSubstFailed := sf;
+    end;
+  end;
   if d < 0 then Exit;
   { a constexpr pointer to a function or a member function named bare:
     the function its initializer names (llvm SandboxIR's `constexpr
