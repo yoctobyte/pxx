@@ -89,6 +89,8 @@ begin
 end;
 
 function CxeEval(n: Integer; var v: Int64): Boolean; forward;
+procedure CxsAnalyseVarSpec(v: Integer); forward;   { cxx_sema.inc }
+function CxsVarInitDoneOf(v: Integer): Boolean; forward;   { cxx_sema.inc }
 function CxeCtxArgsKnown: Boolean; forward;
 
 { a pointer into a string literal, as an interpreter value: a tag in the
@@ -1445,6 +1447,12 @@ begin
     if CxeInitEnter(k, False) then
     begin
       Result := CxeEval(CtDBody[k], v);
+      { not yet analysed: sema resolves its calls, then once more }
+      if not Result and (CtDPattern[k] >= 0) and (CtDBody[k] >= 0) and not CxsVarInitDoneOf(k) then
+      begin
+        CxsAnalyseVarSpec(k);
+        if CxsVarInitDoneOf(k) and (CtDBody[k] >= 0) then Result := CxeEval(CtDBody[k], v);
+      end;
       Dec(CxeInitN);
     end
     else Result := False;

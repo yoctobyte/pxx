@@ -9249,6 +9249,31 @@ begin
   CxsFunction(f);
 end;
 
+{ the constant evaluator's second hook: a variable template's
+  specialization whose initializer would not evaluate unanalysed (a call
+  to a function template still to deduce, llvm BitmaskEnum.h's BitWidth<E>
+  = bitWidth (uint64_t {to_underlying (E::LLVM_BITMASK_LARGEST_ENUMERATOR)}))
+  analysed now, so its calls are resolved. A class layout asks for a
+  bit-field width before sema reaches the specialization: clang Type.h's
+  `unsigned Dependence : llvm::BitWidth<TypeDependence>` was width 0 and
+  the member was gone }
+function CxsVarInitDoneOf(v: Integer): Boolean;
+begin
+  Result := (v >= 0) and (v < Length(CxsVarInitDone)) and CxsVarInitDone[v];
+end;
+
+procedure CxsAnalyseVarSpec(v: Integer);
+var fn, cls, sc, un: Integer;
+begin
+  if (v < 0) or (CxtProbe > 0) or (CtDKind[v] <> cdkVar) or (CtDBody[v] < 0) or (CtDPattern[v] < 0) or
+     (CtDScope[v] < 0) or CxsIsTemplated(v) then Exit;
+  if (v < Length(CxsVarInitDone)) and CxsVarInitDone[v] then Exit;
+  fn := CxsFn; cls := CxsThisCls; sc := CxsScope; un := CxsUneval;
+  CxsUneval := 0;
+  CxsVarInit(v);
+  CxsFn := fn; CxsThisCls := cls; CxsScope := sc; CxsUneval := un;
+end;
+
 { the initializer `C d;` stands for, C's default constructor chosen by
   overload resolution as `C d {};` chooses it; -1 when there is none to choose }
 function CxsDefaultOf(d: Integer): Integer;
