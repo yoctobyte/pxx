@@ -2283,6 +2283,19 @@ var defs: array[0..15] of Integer;
     end;
   end;
 
+  { is the base at k a class of the same def, above this one? }
+  function LocalClass(k: Integer): Boolean;
+  var x: Integer;
+  begin
+    Result := False;
+    for x := c - 1 downto lo + 1 do
+      if (Tokens[x].Kind = tkClass) and PyNcIs(x + 1, PyLexTokText(k)) then
+      begin
+        Result := PyNcLineStart(x, lo) and (PySubDefOf(x, lo) = PySubDefOf(c, lo));
+        Exit;
+      end;
+  end;
+
 begin
   if (PySubDecorated(c, lo) <> c) or (Tokens[c].IVal = NC_CAPS) then Exit;
   j := PySubBody(c);
@@ -2358,6 +2371,7 @@ begin
     end;
     if (Tokens[k].Kind = tkIdent) and (Tokens[k - 1].Kind <> tkDot) and not PyNcIs(k, nm) and
        not ((nBelow > 0) and (k = c + 3)) and
+       not ((k < j) and (Tokens[k - 1].Kind in [tkLParen, tkComma]) and LocalClass(k)) and
        not (Tokens[k - 1].Kind in [tkFunction, tkClass]) and
        { an attribute that the class body makes }
        not ((m < 0) and (Tokens[k + 1].Kind in [tkAssign, tkColon]) and
