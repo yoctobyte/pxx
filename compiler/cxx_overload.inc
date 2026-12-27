@@ -1236,7 +1236,23 @@ begin
       `using _Base::_M_get;` made any braced list construct an optional,
       so `opt = { "PATH", dir }` chose operator= (optional &&) and then had
       no optional to build (cmake.cxx:1562) }
-    if (CtDKind[d] = cdkUsing) and CxoUsingIsInheritedCtor(c, d) then Exit;
+    { ...except that the base's own constructors, which they are, must
+      take the list: llvm DenseMapPair (a std::pair with `using std::pair<
+      K, V>::pair;`) took a list of 16 pairs as one element, and clang
+      TypePrinter.cpp's DenseMap<int, const char *> X = {{ {E, "x"}, ...
+      }} never reached the initializer_list constructor with the inner
+      list ([over.match.list] phase 2) }
+    if (CtDKind[d] = cdkUsing) and CxoUsingIsInheritedCtor(c, d) then begin
+      if CtDBases[c] >= 0 then
+        for i := 0 to CtListLen(CtDBases[c]) - 1 do begin
+          c0 := CxoClassOf(CtBType[CtListAt(CtDBases[c], i)]);
+          if (c0 >= 0) and (c0 <> c) and (CtDName[c0] = CtDName[d]) then begin
+            Result := CxoListFitsCtor(n, c0);
+            Exit;
+          end;
+        end;
+      Exit;
+    end;
     if (CtDKind[d] = cdkTemplate) and (CtDPattern[d] >= 0) then
     begin
       { a constructor template, through an instance's member template too
