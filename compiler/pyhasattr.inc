@@ -226,6 +226,20 @@ begin
             (PyNcIs(k, 'case') and not (Tokens[k + 1].Kind in [tkDot, tkAssign])));
 end;
 
+{ `self.n: int` alone: neither a store nor a read }
+function PyHaBare(j: Integer): Boolean;
+var k: Integer;
+begin
+  Result := False;
+  if Tokens[j + 1].Kind <> tkColon then Exit;
+  k := j - 2;
+  while (k > 1) and (Tokens[k - 1].Kind = tkDot) do k := k - 2;
+  if not (Tokens[k - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon, tkColon]) then Exit;
+  k := j + 2;
+  while not (Tokens[k].Kind in [tkNewline, tkSemicolon, tkDedent, tkEOF, tkAssign]) do Inc(k);
+  Result := Tokens[k].Kind <> tkAssign;
+end;
+
 { Is the receiver of the attribute at j the first parameter of the method
   around it? Then c is the class, and always says that the store stands
   directly in the body of __init__. }
@@ -240,7 +254,7 @@ begin
   if (d < 0) or (Tokens[d + 2].Kind <> tkLParen) or (Tokens[d + 3].Kind <> tkIdent) then Exit;
   Result := PyOwnSame(d + 3, j - 2);
   { `self.n += 1` reads it first }
-  always := Result and (depth = 0) and PyNcIs(d + 1, '__init__') and
+  always := Result and (depth = 0) and PyNcIs(d + 1, '__init__') and not PyHaBare(j) and
             not (Tokens[j + 1].Kind in [tkPlusEq, tkMinusEq, tkStarEq, tkSlashEq, tkModEq, tkTrueDivEq, tkAmpEq,
                                         tkPipeEq, tkXorEq, tkShlEq, tkShrEq, tkAtEq, tkPowEq]);
   { a method that __init__ calls above the store sees the object without it }
@@ -630,7 +644,7 @@ var
   var q, k: Integer; recv, ask: AnsiString;
   begin
     recv := PyHaRecv(j);
-    if recv = '' then Exit;
+    if (recv = '') or PyHaBare(j) then Exit;
     q := j - 2;
     while Tokens[q - 1].Kind = tkDot do q := q - 2;
     if PyHaImported(q) or (PyOwnClassAt(q, PyOwnModOf(q)) >= 0) then Exit;
@@ -851,7 +865,7 @@ begin
   for i := 0 to PyAttrStoreCount - 1 do
   begin
     j := PyAttrStoreTok[i];
-    if Listed(j) and (Tokens[j + 1].Kind in [tkAssign, tkComma, tkRParen, tkColon]) then
+    if Listed(j) and (Tokens[j + 1].Kind in [tkAssign, tkComma, tkRParen, tkColon]) and not PyHaBare(j) then
       if PyOwnStatement(j, e) then
         PyHaEdit(e, 0, PyHaRecv(j) + '.' + PYHA_FLAG + PyLexTokText(j) + ' = True', 0, -1);
   end;

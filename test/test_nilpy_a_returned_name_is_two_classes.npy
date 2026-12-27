@@ -1,0 +1,88 @@
+# a name that is one class in one arm and another in the next; a tuple whose first element is a call
+from datetime import timedelta
+class Du:
+    def __init__(self, d=0): self.t = timedelta(d)
+    def __str__(self): return str(self.t)
+    def __sub__(self, o): return self
+    def __getattr__(self, n): return getattr(self.t, n)
+def p(n):
+    if n < 5:
+        ret = timedelta(n)
+        if n == 2: ret = timedelta(0) - ret
+    else:
+        ret = Du(n)
+        if n == 6: ret = Du(0) - ret
+    return ret
+d = p(1)
+print(d)
+print(p(7), p(2), p(6))
+
+class TD:
+    def __str__(self): return "TD"
+    def __init__(self, d=0): self.s = d
+    def __sub__(self, o): return TD(self.s - o.s)
+class Du:
+    def __str__(self): return "Du"
+    def __init__(self, d=0): self.t = 1; self.s = d
+    def __sub__(self, o): return self
+def p1(n):
+    if n < 5: ret = TD(n)
+    else: ret = Du(n)
+    return ret
+def p2(n):
+    if n < 5:
+        ret = TD(n)
+        ret = TD(0) - ret
+    else: ret = Du(n)
+    return ret
+def p3(n):
+    if n < 5:
+        ret = TD(n)
+        if n == 2: ret = TD(0) - ret
+    else:
+        ret = Du(n)
+        if n == 6: ret = Du(0) - ret
+    return ret
+def p4(n):
+    ret = TD(n)
+    if n > 5: ret = Du(n)
+    return ret
+def p5(n):
+    if n < 5: ret = TD(n)
+    else:
+        ret = Du(n)
+        ret = Du(0) - ret
+    return ret
+def p6(n):
+    if n < 5: ret = "abc"
+    else: ret = Du(n)
+    return ret
+def p7(n):
+    if n < 5: ret = Du(n)
+    else: ret = "abc"
+    return ret
+def p8(n):
+    if n < 5: ret = [1]
+    else: ret = Du(n)
+    return ret
+def p9(n):
+    if n < 5: ret = {1: 2}
+    else: ret = "s"
+    return ret
+print(p1(1), p1(7), p1(2))
+print(p2(1), p2(7), p2(2))
+print(p3(1), p3(7), p3(2))
+print(p4(1), p4(7), p4(2))
+print(p5(1), p5(7), p5(2))
+
+class CI:
+    def __init__(self): self.decode = lambda a, b: (a, 1)
+class Enc:
+    def __init__(self, n, c): self.name = n; self.ci = c
+def dec(i, fb):
+    b = None
+    e = b or fb
+    return e.ci.decode(i, 1)[0], 7
+r = dec("ab", Enc("a", CI()))
+print(type(r), r)
+

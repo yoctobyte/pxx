@@ -7997,6 +7997,7 @@ var
                                 an include is ordinary Pascal, so the pre-pass
                                 recurses; this is the cycle brake. }
   UnitContent : AnsiString;
+  PyCharNames : AnsiString;   { lib/rtl/unicodenames.txt once a `\N(..)` has been met }
   LoadPath : AnsiString;
   SavedLexSource : AnsiString;
   sysbuf : array[0..7] of Byte;

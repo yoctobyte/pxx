@@ -1,0 +1,7 @@
+# \N{...} in a string and an f-string
+B = "\N{BYTE ORDER MARK}"
+print(len(B), ord(B), "\N{EN DASH}x", "\N{greek small letter alpha}")
+
+x = 5
+print(f"a \N{EN DASH} {x}", "\N{latin small letter e with acute}", r"\N{x}")
+

@@ -1,0 +1,68 @@
+# nonlocal from a method
+def f():
+    x = 1
+    y = [0]
+    class C:
+        def m(self):
+            nonlocal x
+            x += 2
+            y.append(x)
+            return x
+    c = C()
+    c.m()
+    c.m()
+    return x, y
+print(f())
+def g():
+    n = 0
+    s = ""
+    class C:
+        def __call__(self, a):
+            nonlocal n, s
+            n = n + a
+            s += str(a)
+            def inner():
+                nonlocal n
+                n += 100
+            inner()
+    c = C()
+    c(1); c(2)
+    return n, s
+print(g())
+
+def g(a, n=1, *r):
+    s: str = ""
+    class C:
+        def __call__(self, a):
+            nonlocal n, s
+            n = n + a
+            s += str(a)
+    c = C()
+    c(1); c(2)
+    return n, s, a, [n for _ in range(2)], (lambda: n)()
+print(g(5), g(5, 3))
+def counter():
+    total = 0
+    class Add:
+        def add(self, by):
+            def go():
+                nonlocal total
+                total += by
+            go()
+            return total
+    def show(): return total
+    return Add(), show
+a, show = counter()
+a.add(3); a.add(4)
+print(show(), a.add(1), show())
+
+def f():
+    x = 1
+    class C:
+        def m(self):
+            nonlocal x
+            x = 2
+    C().m()
+    return x
+print(f())
+

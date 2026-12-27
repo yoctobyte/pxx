@@ -1,0 +1,29 @@
+# code that asks for the version, and names only Python 2 has
+import sys
+PY2 = sys.version_info[0] == 2
+PY3 = sys.version_info[0] == 3
+if PY3:
+    st = str,
+else:
+    st = basestring,
+print(st == (str,))
+def w(d):
+    if not PY3 and isinstance(d, basestring): return 1
+    return 0
+print(w("a"))
+
+TYPE_CHECKING = False
+if TYPE_CHECKING:
+    from typing import Tuple, Union
+    VT = Tuple[Union[int, str], ...]
+else:
+    VT = object
+version_tuple: VT
+version_tuple = (0, 7)
+print(version_tuple)
+
+import sys
+print(getattr(sys, "frozen", False))
+print(getattr(sys, "platform", 1))
+print(hasattr(sys, "frozen"))
+

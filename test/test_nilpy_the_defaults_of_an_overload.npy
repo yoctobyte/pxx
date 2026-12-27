@@ -1,0 +1,56 @@
+# typing.overload has no say in the defaults; dataclass(init=False)
+from typing import overload, Callable
+class HM:
+    def __init__(self, n): self.n = n
+    @overload
+    def __call__(self, function: Callable, first: bool = False, hist: bool = False) -> Callable: ...
+    @overload
+    def __call__(self, function: None = ..., first: bool = ..., hist: bool = ...) -> Callable: ...
+    def __call__(self, function=None, first: bool = False, hist: bool = False):
+        def s(f):
+            if first and hist: raise ValueError("both")
+            setattr(f, self.n + "_x", {"f": first, "h": hist})
+            return f
+        if function is not None: return s(function)
+        else: return s
+h = HM("p")
+@h
+def g(): return 1
+@h(first=True)
+def g2(): return 1
+print(g.p_x, g2.p_x)
+class S:
+    @h
+    def add(self, a): pass
+    @h(hist=True)
+    def sub(self, a): pass
+print(S.add.p_x, getattr(getattr(S, "sub"), "p_x", None))
+print([n for n in dir(S) if not n.startswith("_")])
+
+from typing import overload
+class HM:
+    @overload
+    def __call__(self, function: int, first: bool = False, hist: bool = False) -> int: ...
+    @overload
+    def __call__(self, function: None = ..., first: bool = ..., hist: bool = ...) -> str: ...
+    def __call__(self, function=None, first: bool = False, hist: bool = False):
+        print(first, hist)
+    @overload
+    def go(self, function: None = ..., first: bool = ..., hist: bool = ...) -> str: ...
+    def go(self, function=None, first: bool = False, hist: bool = False):
+        print(first, hist)
+h = HM()
+h.go(1)
+h(1)
+
+from dataclasses import dataclass
+@dataclass(frozen=True, init=False, eq=False)
+class B:
+    parts: tuple
+    sep: str = "/"
+    def __init__(self, *a, sep=None):
+        object.__setattr__(self, "sep", sep or self.sep)
+        object.__setattr__(self, "parts", a)
+    def __eq__(self, o): return self.parts == o.parts
+print(B(1, 2), B(1) == B(1, sep="."), B("a", sep=".").sep)
+

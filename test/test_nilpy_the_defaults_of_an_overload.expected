@@ -1,0 +1,6 @@
+{'f': False, 'h': False} {'f': True, 'h': False}
+{'f': False, 'h': False} {'f': False, 'h': True}
+['add', 'sub']
+False False
+False False
+B(parts=(1, 2), sep='/') True .

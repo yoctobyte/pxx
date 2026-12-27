@@ -1,0 +1,34 @@
+# a nested def that returns a field, a call or an element of the outer def's name
+class B:
+    def __init__(self): self.v = 7; self.s = "s"
+    def me(self): return self
+class K:
+    def __init__(self): self.b = B()
+    def m(self, x): return "m%s" % x
+def f(q: K, b: B):
+    def a(): return q.b
+    def c(): return q.b.v
+    def d(): return q.m(2)
+    def e(): return b.s
+    def g(): return b.me().v
+    def h(): return q.b.s.upper()
+    return a().v, c(), d(), e(), g(), h()
+print(f(K(), B()))
+
+class K:
+    def __init__(self): self.k = 3
+def n(js=K()):
+    def o(): return js.k
+    return o()
+print(n(K()))
+print(n())
+
+class K: k = 3
+def n(js=K()):
+    def o(): return js.k
+    return o()
+print(n())
+def n2(js=K()):
+    return [js.k for _ in "a"]
+print(n2())
+

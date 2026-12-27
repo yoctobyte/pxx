@@ -1,0 +1,15 @@
+# str.format on a value of any type where a class has a format too
+class J(str):
+    def _r(self): return self
+def pl(w, s):
+    fmt = "{0:>%ds}" % w
+    return fmt.format(s)
+def h(x): return x.format(3) + x.upper()
+print(pl(4, "a"), h("a{}"), h(J("b{}")), J("c{}").format(4), J("x")._r())
+
+class Kf:
+    def format(self, *a, **k): return a
+def h(x): return x.format(3)
+print(h("a{}"))
+print(h(Kf()))
+

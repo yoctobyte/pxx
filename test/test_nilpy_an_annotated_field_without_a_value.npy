@@ -1,0 +1,19 @@
+# self._f: T alone in a class with __getattr__
+from typing import Optional, IO, Any
+class L:
+    def __init__(self, n):
+        self.name = n
+        self._f: Optional[IO[Any]]
+        if n == "-":
+            self._f, self.k = open("/dev/null"), False
+        else:
+            self._f = None
+            self.k = True
+    def __getattr__(self, n): return getattr(self.open(), n)
+    def open(self) -> IO[Any]:
+        if self._f is not None: return self._f
+        rv, self.k = open("/dev/null"), True
+        self._f = rv
+        return rv
+print(L("-").k, L("a").k, L("a").name)
+

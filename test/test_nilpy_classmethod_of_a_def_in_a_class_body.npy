@@ -1,0 +1,9 @@
+# clear = classmethod(f) in a class body
+def f(cls, a): return cls.__name__, a
+class gl:
+    clear = classmethod(f)
+class sub(gl): pass
+print(gl.clear(1), gl().clear(2), sub.clear(3), sub().clear(4))
+g = gl.clear
+print(g(5), getattr(sub, "clear")(6))
+

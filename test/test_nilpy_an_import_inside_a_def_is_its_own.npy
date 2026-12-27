@@ -1,0 +1,36 @@
+# the same name imported from different modules in two defs, and read in a nested def
+def th(x):
+    from math import floor as ww
+    return [ww(i + 0.5) for i in range(x)], (lambda q: ww(q))(3.5), list(map(lambda q: ww(q) + x, [1.5]))
+print(th(2))
+def ge(x):
+    from math import floor as ww
+    k = lambda q: ww(q)
+    return k, (ww(i) for i in [1.5, 2.5])
+a, b = ge(1)
+print(a(2.5), list(b))
+class T:
+    def go(self):
+        from math import floor as ww
+        def d(): return ww(4.5)
+        return d
+print(T().go()())
+
+def low():
+    from math import floor as f
+    return f(2.7)
+def path():
+    from os.path import join as f
+    return f("a", "b")
+def nested(x):
+    from math import ceil as f
+    def g(): return f(x)
+    return g
+def maybe(x):
+    try:
+        from nowhere_at_all import f
+    except ImportError:
+        def f(v): return ("own", v)
+    return f(x)
+print(low(), path(), nested(1.2)(), low(), maybe(3))
+

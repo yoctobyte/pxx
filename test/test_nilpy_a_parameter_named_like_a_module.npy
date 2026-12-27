@@ -1,0 +1,27 @@
+# a parameter or a local with the name of an imported module
+def rd(socket): return socket.fileno() >= 0
+import socket
+class S:
+    def __init__(self): self._socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    def ok(self): return rd(self._socket)
+print(S().ok())
+def j(json): return json.k
+class K: k = 3
+import json
+print(j(K()), json.dumps([1]))
+
+import json
+def j(json): return json.k
+class K: k = 3
+print(j(K()), json.dumps([1]))
+def l():
+    json = K()
+    return json.k
+print(l())
+def m(json: K): return json.k
+print(m(K()))
+def n(json=K()):
+    def o(): return json.k
+    return o(), [json.k for _ in "a"], json.dumps if False else 1
+print(n())
+

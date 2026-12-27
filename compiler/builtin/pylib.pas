@@ -8351,7 +8351,7 @@ end;
 function pydynattr_hasattr(obj: Pointer; const name: AnsiString): Boolean;
 var declFound: Boolean; dummy: Variant; slotKind: Int64; sf: Integer;
 begin
-  Result := pydynattr_has(obj, name);
+  Result := pydynattr_has(obj, name) or ((name = '__class__') and (obj <> nil));
   if Result then Exit;
   if obj = nil then Exit;
   if name = '__dict__' then
@@ -10241,6 +10241,7 @@ begin
       if Result = 'TPyDeque' then Result := 'deque';
       Exit;
     end;
+    if name = '__class__' then begin Result := pytype_look(v); Exit; end;
     if name = '__module__' then begin Result := PyClsModule(pyvarobj(v)); Exit; end;
     if (name = '__bases__') or (name = '__mro__') or (name = '__base__') then
     begin
@@ -10275,6 +10276,7 @@ begin
       Result := pybtype_name(PPyVarRec(@v)^.Payload);
       Exit;
     end;
+    if name = '__class__' then begin Result := pytype_look(v); Exit; end;
     if name = '__module__' then begin Result := 'builtins'; Exit; end;
     if (name = '__mro__') or (name = '__bases__') or (name = '__base__') then
     begin
@@ -10295,7 +10297,11 @@ begin
     Result := PyFnAttrGet(v, name, declFound);
     if declFound then Exit;
   end;
-  if (tg <> 7) and (name = '__class__') then begin Result := pytype_look(v); Exit; end;
+  if name = '__class__' then
+    if tg <> 7 then begin Result := pytype_look(v); Exit; end
+    { a proxy can have a property of that name }
+    else if (PyFindMethByName(PyObjRtti(TObject(pyvarobj(v))), name) = nil) and
+            not pydynattr_has(pyvarobj(v), name) then begin Result := pytype_look(v); Exit; end;
   if (tg = 7) and (name = '__module__') and not pydynattr_has(pyvarobj(v), name) then begin Result := PyClsModule(PyObjRtti(TObject(pyvarobj(v)))); Exit; end;
   obj := pyvarobj(v);
   if (tg = 7) and pybuiltinmeth_is(obj) and (pyvartag(TPyBuiltinMethod(obj).FFunc) <> 0) then
@@ -10625,6 +10631,7 @@ begin
     Result := (pyvartag(v) <> 7) or PyObjHasDict(pyvarobj(v));
     Exit;
   end;
+  if name = '__class__' then begin Result := True; Exit; end;
   if pyvartag(v) = 11 then
   begin
     { `__name__` must answer here too, or hasattr(cls, '__name__') says False

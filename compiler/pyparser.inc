@@ -3676,6 +3676,14 @@ begin
     begin
       PyEnclosingAssigns := True;
       Exit;
+    end
+    { `parts: list[str] = []` }
+    else if (Tokens[i].Kind = tkIdent) and (i + 1 < MainProgramTokCount) and (Tokens[i + 1].Kind = tkColon) and
+            (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent]) and (GetTokenStr(i) = nm) and
+            (PySubTop(i, PySubLineEnd(i), tkAssign, '') > 0) then
+    begin
+      PyEnclosingAssigns := True;
+      Exit;
     end;
     Inc(i);
   end;
@@ -7289,6 +7297,20 @@ end;
 
 { Does ANY user class declare this method? (Records excluded — the closed-world
   dispatch below skips them too.) }
+function PyAnyStarMeth(const mname: AnsiString): Boolean;
+{ does a class have a method of this name with `*args` or `**kw` }
+var ci, m: Integer;
+begin
+  Result := False;
+  for ci := 0 to UClsCount - 1 do
+  begin
+    if UClsIsRecord[ci] then Continue;
+    m := FindUMeth(ci, PyMethNameFor(ci, mname));
+    if m >= 0 then
+      if (ProcPyStarIdx[UMthProc_[m]] >= 0) or (ProcPyKwIdx[UMthProc_[m]] >= 0) then begin Result := True; Exit; end;
+  end;
+end;
+
 function PyAnyClassDeclaresMeth(const mname: AnsiString): Boolean;
 var ci: Integer;
 begin
@@ -29112,10 +29134,11 @@ begin
     Exit;
   end;
   { `v.format(k=1)` where a class here has a format method too: the arms below
-    are chosen by argument count, and names, `*` and `**` have none. The
+    are chosen by argument count, and names, `*` and `**` have none; nor has a
+    method that takes `*args` (one str subclass is enough for that). The
     arguments are collected once and the receiver is asked at run time. }
   if CaseEqual(mname, 'format') and (CurTok.Kind = tkLParen) and
-     PyFormatArgsAreMany(TokPos - 1) then
+     (PyFormatArgsAreMany(TokPos - 1) or PyAnyStarMeth(mname)) then
   begin
     Next;
     Result := PyParseFormatCall(baseNode, True);
@@ -34372,6 +34395,43 @@ begin
   ParsingClassBodyCi := own;
 end;
 
+function PyCharByName(const nm: AnsiString): Integer;
+{ The code point of `\N(nm)` out of lib/rtl/unicodenames.txt, lines `HEX NAME`;
+  -1 for a name that is not there. }
+var cdir, bdir, rtldir, lcldir, asmdir, path, want: AnsiString; p, k, v: Integer;
+begin
+  Result := -1;
+  if PyCharNames = '' then
+  begin
+    ResolveToolchainDirs(cdir, bdir, rtldir, lcldir, asmdir);
+    path := rtldir + 'unicodenames.txt';
+    LoadInput(path, PyCharNames);
+    PyCharNames := #10 + PyCharNames;
+  end;
+  want := nm;
+  for k := 1 to Length(want) do if want[k] in ['a'..'z'] then want[k] := Chr(Ord(want[k]) - 32);
+  want := ' ' + want + #10;
+  p := Pos(want, PyCharNames);
+  { a name can be the end of a longer one: behind it stands the number }
+  while p > 0 do
+  begin
+    k := p - 1;
+    while PyCharNames[k] in ['0'..'9', 'A'..'F'] do Dec(k);
+    if (PyCharNames[k] = #10) and (k < p - 1) then
+    begin
+      v := 0;
+      for k := k + 1 to p - 1 do
+        if PyCharNames[k] <= '9' then v := v * 16 + Ord(PyCharNames[k]) - 48
+        else v := v * 16 + Ord(PyCharNames[k]) - 55;
+      Result := v;
+      Exit;
+    end;
+    k := Pos(want, Copy(PyCharNames, p + 1, Length(PyCharNames)));
+    if k = 0 then Exit;
+    p := p + k;
+  end;
+end;
+
 function PyNameOfALibModule(const lo: AnsiString): Boolean;
 { Does the library serve a Python module of this name? }
 var cdir, bdir, rtldir, lcldir, asmdir: AnsiString;
@@ -34467,9 +34527,27 @@ begin
 end;
 
 { Does the module at path, a part of a package, import at its own level a part of
-  that package that is not there? }
+  that package that is not there, or from a package that is nowhere? }
 function PyOwnImportMissing(const path: AnsiString; const src: AnsiString): Boolean;
 var i, j, k, lev: Integer; dir, root, w, t: AnsiString; quoted: Boolean;
+
+  function In_(const d, nm: AnsiString): Boolean;
+  begin
+    Result := PySourceExists(d + nm + '.py') or PySourceExists(d + nm + '.npy') or PySourceExists(d + nm + '.pas') or
+              PySourceExists(d + nm);
+  end;
+
+  { is there a module of this name in any place an import looks }
+  function Anywhere(const nm: AnsiString): Boolean;
+  var k: Integer;
+  begin
+    Result := PyNameOfALibModule(LowerCase(nm)) or
+              (Pos(':' + nm + ':', ':__future__:typing:sys:os:math:time:builtins:collections:itertools:re:') > 0) or
+              In_(SourceFileDir, nm) or In_(dir, nm);
+    for k := 0 to PasUnitDirCount - 1 do
+      if not Result then
+        if In_(PasUnitDirs[k], nm) or In_(PasUnitDirs[k] + '/', nm) then Result := True;
+  end;
 
   { d without its last directory }
   function Up(const d: AnsiString): AnsiString;
@@ -34519,7 +34597,19 @@ begin
               (Copy(root, Length(root) - Length(t), Length(t) + 1) <> t + '/') do root := Up(root);
         if (w <> '') and (root <> '') and PySourceExists(root + '__init__.py') then
           w := Copy(w, k + 1, Length(w))
-        else w := '';
+        else
+        begin
+          w := '';
+          { another package altogether }
+          k := Pos('.', t);
+          if k > 0 then t := Copy(t, 1, k - 1);
+          if (t <> '') and not Anywhere(t) then
+          begin
+            WriteLn('note: ', path, ' is left out: no module named ', t);
+            Result := True;
+            Exit;
+          end;
+        end;
       end;
       if (w <> '') and (root <> '') then
       begin
@@ -47242,6 +47332,8 @@ begin
           WarnAt(impLine, 'import: no module named ' + impMod +
             ' -- this code raises ModuleNotFoundError when it reaches the import');
         end;
+        { `from .late import x`: a dot in front would say it is an attribute }
+        while Copy(impMod, 1, 1) = '.' do Delete(impMod, 1, 1);
         Result := PyMakeImportMissingCall(impMod);
         if impInBlock then PySkipRestOfBlock;
         Exit;
@@ -54548,6 +54640,8 @@ var j, pdepth, bdepth, e, k, e2, rec2, bodyScanStart, curRec: Integer;
     t2, cur, chainCur: TTypeKind;
     seenAny, tupComma: Boolean;
     tupLamHdr: Boolean;   { inside a lambda's PARAMETER list — its commas are not tuple commas }
+    outerNm: Boolean;  { the return goes through a name of the enclosing def that has a class }
+    twoCls: Boolean;   { the name returned was two classes that have nothing in common }
     bigRet: Boolean;   { the return holds `**` or a wide literal — arbitrary precision }
 begin
   Result := tyInteger;
@@ -54791,6 +54885,7 @@ begin
       begin
         chainCur := tyUnknown;
         chainRec := -1;
+        twoCls := False;
         for k := bodyScanStart to j - 1 do
           if (Tokens[k].Kind = tkIdent) and (k + 1 < TokCount) and
              TokenCaseEqual(k, GetTokenStr(j + 1)) and
@@ -54862,6 +54957,10 @@ begin
             end;
             if (t2 <> tyUnknown) and (not PyRetIsIntDefault(t2)) and (t2 <> tyVariant) then
             begin
+              { `ret = timedelta(..)` in one arm, `ret = Duration(..)` in another }
+              if (t2 = tyClass) and (chainCur = tyClass) and (chainRec >= 0) and (PyInferLastCi >= 0) and
+                 (chainRec <> PyInferLastCi) and not IsSubclassOf(chainRec, PyInferLastCi) and
+                 not IsSubclassOf(PyInferLastCi, chainRec) then twoCls := True;
               cur := t2;
               chainCur := t2;
               chainRec := PyInferLastCi;
@@ -54871,6 +54970,11 @@ begin
           end;
         if (cur = tyClass) and (rec2 >= 0) then
           PyInferLastCi := rec2;
+        if twoCls then
+        begin
+          cur := tyVariant;
+          PyInferLastCi := -1;
+        end;
       end;
       { `return 2 ** 70` — and any `**` at all. It has no binary token in this
         frontend: PyMakePow lowers it to a `pypow_v` CALL, whose result is a
@@ -54907,6 +55011,11 @@ begin
           PyInferLastCi := -1;
         end;
       end;
+      outerNm := False;
+      if (cur = tyClass) and (e > j + 3) and (Tokens[j + 1].Kind = tkIdent) and (Tokens[j + 2].Kind = tkDot) and
+         not PyIsClassTypeExact(GetTokenStr(j + 1)) and (FindUnitOrAlias(LowerCase(GetTokenStr(j + 1))) < 0) and
+         not PyNameBoundInDef(methodStart, bodyScanStart, bodyScanStart, j, GetTokenStr(j + 1)) then
+        outerNm := True;
       { `return q.n` — the whole return is a FIELD READ off a local. The scans
         above answer the RECEIVER's class (tyClass Item) while the value is the
         field's own type, and nothing downstream can tell: it prints correctly
@@ -55205,6 +55314,13 @@ begin
         back when it is fixed. The shape 0843fbb7 was written for —
         `get(a,b,c).split("x")` — keeps working through the runtime-dispatch
         suffix loop that commit added, which does not depend on this. }
+      { `return q.b.v`, `return q.m(2)` with q of the def around this one: no arm
+        above knows q, and the class it still has is that of the receiver }
+      if outerNm and (cur = tyClass) then
+      begin
+        cur := tyVariant;
+        PyInferLastCi := -1;
+      end;
       if cur = tyUnknown then cur := tyVariant;
       if cur = tyString then cur := tyAnsiString;
       { A PROMOTABLE INT cannot cross the call boundary raw: its rvalue is the
@@ -55214,6 +55330,8 @@ begin
         (inline -> VT_INT64, heap -> VT_PROMO), which the Result store and
         every caller already handle. }
       if TypeIsPromoInt(cur) then cur := tyVariant;
+      { what the elements of `return x.m()[0], y` are does not matter: a tuple }
+      if tupComma then begin cur := tyClass; PyInferLastCi := FindUClass('TPyList'); end;
       curRec := REC_NONE;
       if (cur = tyClass) and (PyInferLastCi >= 0) then
         curRec := REC_UCLASS_BASE + PyInferLastCi;

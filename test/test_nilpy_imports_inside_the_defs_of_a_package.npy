@@ -1,0 +1,6 @@
+# one name from two modules, and a module that itself needs one that is not there
+import latepk
+print(latepk.g(), latepk.first(1)(str), latepk.second(1), latepk.third(5))
+try: latepk.f()
+except ImportError as e: print(type(e).__name__)
+

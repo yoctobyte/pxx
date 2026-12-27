@@ -196,6 +196,8 @@ begin
   end;
 end;
 
+function PyCharByName(const nm: AnsiString): Integer; forward;     { pyparser.inc }
+
 { ===== f-string expansion =====
 
   Rewrites the SOURCE before lexing: f"a{x}b" becomes ("a" + str(x) + "b").
@@ -742,6 +744,9 @@ begin
             lit := lit + c;
             Inc(i);
             if i <= n then begin lit := lit + Source[i]; Inc(i); end;
+            { `\N` and a name in braces is a character, no hole }
+            if (i <= n) and (Source[i] = '{') and (Source[i - 1] = 'N') then
+              while (i <= n) and not (Source[i - 1] in ['}', #10]) do begin lit := lit + Source[i]; Inc(i); end;
             continue;
           end;
           if (c = '{') and (i + 1 <= n) and (Source[i + 1] = '{') then
@@ -4385,15 +4390,24 @@ begin
                   end;
                 'N':
                   begin
-                    { \N plus a braced NAME needs the Unicode name table, which is not
-                      carried. Refused LOUDLY: it used to stay literal text, a
-                      silently wrong string. Bytes keep it as text, as CPython
-                      does. }
+                    { \N plus a braced NAME: lib/rtl/unicodenames.txt has the
+                      names in common use. Another one is refused LOUDLY: it
+                      used to stay literal text, a silently wrong string. Bytes
+                      keep it as text, as CPython does. }
                     if (not bytesStr) and (P + 1 <= Length(Source)) and
                        (Source[P + 1] = '{') then
-                      ErrorAt(SrcLine, 'Nil Python: \N{...} escapes are not supported'
-                              + ' -- write the character, or \u / \U with its code point');
-                    AppendChar(s, '\'); AppendChar(s, 'N');
+                    begin
+                      digit := P + 2;
+                      while (digit <= Length(Source)) and not (Source[digit] in ['}', #10, '"', '''']) do Inc(digit);
+                      cpv := PyCharByName(Copy(Source, P + 2, digit - P - 2));
+                      if (digit > Length(Source)) or (Source[digit] <> '}') or (cpv < 0) then
+                        ErrorAt(SrcLine, 'Nil Python: \N{' + Copy(Source, P + 2, digit - P - 2) +
+                                '}: no character of this name in lib/rtl/unicodenames.txt'
+                                + ' -- write the character, or \u / \U with its code point');
+                      PyAppendCodePoint(s, cpv, False);
+                      P := digit;
+                    end
+                    else begin AppendChar(s, '\'); AppendChar(s, 'N'); end;
                   end;
                 '0'..'7':
                   begin

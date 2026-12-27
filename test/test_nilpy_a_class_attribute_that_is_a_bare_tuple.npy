@@ -1,0 +1,33 @@
+# a, b, c without brackets in a class body
+class C:
+    sp = 0, 1, 0
+class D:
+    sp = (0, 1, 0)
+print(C.sp, C().sp, D().sp)
+
+class C:
+    sp = 0, 1, 0
+x = [C(), C()]
+print(list(zip(*(s.sp for s in x))))
+print(tuple(map(sum, zip(*[(1, 2), (2, 3)]))))
+print(tuple(map(sum, zip(*[s.sp for s in x]))))
+
+class M:
+    _t = "g"
+    def __init__(self, a): self.a = a
+    def __call__(self, *x, **k): return self.a + sum(x) + len(k)
+    def __get__(self, o, t=None):
+        return self if o is None else 1
+print(eval("lambda el: " + "el + n", {"n": 4}, {})(3))
+sel = [(1, 2, 3), (0, 5, 1)]
+class C:
+    specificity = 0, 1, 0
+class D:
+    @property
+    def specificity(self): return tuple(map(sum, zip(*(s.specificity for s in [C(), C()]))))
+a, b, c = D().specificity
+print(a, b, c, D().specificity)
+def p(d): return d.specificity
+x, y, z = p(C())
+print(x, y, z)
+

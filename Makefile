@@ -560,7 +560,7 @@ test-nilpy: $(COMPILER)
 	./$(COMPILER) test/test_nilpy_a_str_method_on_a_selected_member_indexes_as_python.py $(TESTTMP)/test_nilpy_strsel26
 	$(TESTTMP)/test_nilpy_strsel26 | diff -u test/test_nilpy_a_str_method_on_a_selected_member_indexes_as_python.expected -
 	! ./$(COMPILER) test/test_nilpy_named_unicode_escape_is_refused_fail.py $(TESTTMP)/test_nilpy_nescape26 > $(TESTTMP)/test_nilpy_nescape.log 2>&1
-	grep -q "escapes are not supported" $(TESTTMP)/test_nilpy_nescape.log
+	grep -q "no character of this name" $(TESTTMP)/test_nilpy_nescape.log
 	./$(COMPILER) test/test_nilpy_a_base_method_calls_a_method_only_a_subclass_defines.py $(TESTTMP)/test_nilpy_latebind26
 	$(TESTTMP)/test_nilpy_latebind26 | diff -u test/test_nilpy_a_base_method_calls_a_method_only_a_subclass_defines.expected -
 	./$(COMPILER) test/test_nilpy_a_def_with_no_return_used_as_a_value_is_none.py $(TESTTMP)/test_nilpy_noneret26
@@ -6373,6 +6373,36 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_an_annotated_field_without_a_value.npy $(TESTTMP)/test_nilpy_b87_15_1_26
+	$(TESTTMP)/test_nilpy_b87_15_1_26 | diff -u test/test_nilpy_an_annotated_field_without_a_value.expected -
+	./$(COMPILER) test/test_nilpy_dunder_import_with_all_its_arguments.npy $(TESTTMP)/test_nilpy_b87_14_1_26
+	$(TESTTMP)/test_nilpy_b87_14_1_26 | diff -u test/test_nilpy_dunder_import_with_all_its_arguments.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_imports_inside_the_defs_of_a_package.npy $(TESTTMP)/test_nilpy_b87_13_1_26
+	$(TESTTMP)/test_nilpy_b87_13_1_26 | diff -u test/test_nilpy_imports_inside_the_defs_of_a_package.expected -
+	./$(COMPILER) test/test_nilpy_classmethod_of_a_def_in_a_class_body.npy $(TESTTMP)/test_nilpy_b87_12_1_26
+	$(TESTTMP)/test_nilpy_b87_12_1_26 | diff -u test/test_nilpy_classmethod_of_a_def_in_a_class_body.expected -
+	./$(COMPILER) test/test_nilpy_subscripted_aliases_and_cast_targets.npy $(TESTTMP)/test_nilpy_b87_11_1_26
+	$(TESTTMP)/test_nilpy_b87_11_1_26 | diff -u test/test_nilpy_subscripted_aliases_and_cast_targets.expected -
+	./$(COMPILER) test/test_nilpy_a_parameter_named_like_a_module.npy $(TESTTMP)/test_nilpy_b87_10_1_26
+	$(TESTTMP)/test_nilpy_b87_10_1_26 | diff -u test/test_nilpy_a_parameter_named_like_a_module.expected -
+	./$(COMPILER) test/test_nilpy_nonlocal_in_a_method_of_a_local_class.npy $(TESTTMP)/test_nilpy_b87_9_1_26
+	$(TESTTMP)/test_nilpy_b87_9_1_26 | diff -u test/test_nilpy_nonlocal_in_a_method_of_a_local_class.expected -
+	./$(COMPILER) test/test_nilpy_an_import_inside_a_def_is_its_own.npy $(TESTTMP)/test_nilpy_b87_8_1_26
+	$(TESTTMP)/test_nilpy_b87_8_1_26 | diff -u test/test_nilpy_an_import_inside_a_def_is_its_own.expected -
+	./$(COMPILER) test/test_nilpy_format_beside_a_class_with_format.npy $(TESTTMP)/test_nilpy_b87_7_1_26
+	$(TESTTMP)/test_nilpy_b87_7_1_26 | diff -u test/test_nilpy_format_beside_a_class_with_format.expected -
+	./$(COMPILER) test/test_nilpy_the_defaults_of_an_overload.npy $(TESTTMP)/test_nilpy_b87_6_1_26
+	$(TESTTMP)/test_nilpy_b87_6_1_26 | diff -u test/test_nilpy_the_defaults_of_an_overload.expected -
+	./$(COMPILER) test/test_nilpy_a_class_attribute_that_is_a_bare_tuple.npy $(TESTTMP)/test_nilpy_b87_5_1_26
+	$(TESTTMP)/test_nilpy_b87_5_1_26 | diff -u test/test_nilpy_a_class_attribute_that_is_a_bare_tuple.expected -
+	./$(COMPILER) test/test_nilpy_branches_for_python_2.npy $(TESTTMP)/test_nilpy_b87_4_1_26
+	$(TESTTMP)/test_nilpy_b87_4_1_26 | diff -u test/test_nilpy_branches_for_python_2.expected -
+	./$(COMPILER) test/test_nilpy_characters_by_their_name.npy $(TESTTMP)/test_nilpy_b87_3_1_26
+	$(TESTTMP)/test_nilpy_b87_3_1_26 | diff -u test/test_nilpy_characters_by_their_name.expected -
+	./$(COMPILER) test/test_nilpy_a_returned_name_is_two_classes.npy $(TESTTMP)/test_nilpy_b87_2_1_26
+	$(TESTTMP)/test_nilpy_b87_2_1_26 | diff -u test/test_nilpy_a_returned_name_is_two_classes.expected -
+	./$(COMPILER) test/test_nilpy_a_def_returns_a_member_of_a_captured_name.npy $(TESTTMP)/test_nilpy_b87_1_1_26
+	$(TESTTMP)/test_nilpy_b87_1_1_26 | diff -u test/test_nilpy_a_def_returns_a_member_of_a_captured_name.expected -
 	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_new_over_an_imported_base.npy $(TESTTMP)/test_nilpy_b86_12_1_26
 	$(TESTTMP)/test_nilpy_b86_12_1_26 | diff -u test/test_nilpy_new_over_an_imported_base.expected -
 	./$(COMPILER) test/test_nilpy_hasattr_before_the_constructor_is_done.npy $(TESTTMP)/test_nilpy_b86_11_1_26

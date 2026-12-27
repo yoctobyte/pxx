@@ -1,0 +1,49 @@
+# Impl[object], cast(Any, x).a = 1, an annotated variable of the outer def, the class of a class
+from typing import Callable, TypeVar, Union, Any, cast
+T = TypeVar("T")
+Impl = Callable[..., Union[T, None]]
+class A:
+    def __init__(self, function: Impl[object], n: int) -> None:
+        self.function = function
+        self.n = n
+def f(g: Impl[object]) -> Impl[int]: return g
+a = A(lambda x: x, 2)
+print(a.n, a.function(4), f(len)("abc"))
+
+from typing import Any, cast
+class N: pass
+n = N()
+cast(Any, n).type = 5
+cast("N", n).k = 6
+print(n.type, n.k)
+
+from typing import Protocol, TypeVar, Any
+K = TypeVar("K", contravariant=True)
+V = TypeVar("V")
+class Sub(Protocol[K, V]):
+    def get(self, key: K) -> V: ...
+Key = str | int
+Node = Sub[Key, Any] | Any
+class U:
+    def get(self, k): return k
+def f(n: Node, k: Key): return n.get(k)
+print(f(U(), 3))
+
+import typing as T
+def compose(xs):
+    def one(x):
+        if x: parts.append(x)
+    def sect(name, args: T.List[T.Any]):
+        if args:
+            parts.append(name)
+            for a in args: one(a)
+    parts: T.List[str] = []
+    sect("h", xs)
+    return "".join(parts)
+print(compose(["a", "b"]))
+
+class S: pass
+print(S.__class__, S().__class__, S.__class__ is type)
+def f(x): return getattr(x, "__class__", None), x.__class__
+print(f(S), f(S())[0] is S, f(int))
+

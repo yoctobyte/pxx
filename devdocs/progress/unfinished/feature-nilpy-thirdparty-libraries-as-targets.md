@@ -1227,3 +1227,35 @@ classes at run time (`type(name, bases, d)`), attrs needs `types._GenericAlias` 
 
 pygments, inflect and yaml need metaclasses (`class M(type)`), which is the owner's
 to decide.
+
+## Batch 110 (2026-12-27)
+
+commit PENDING-COMMIT. Twenty more libraries were tried; these now give
+CPython's output on their driver: webencodings, tinycss2, cssselect2, iniconfig,
+isodate, pycparser, tabulate, cachetools, dotenv (24 in all).
+
+Silent wrong answers found on the way and fixed:
+- `sp = 0, 1, 0` in a class body was 0.
+- `return x.m()[0], y` came back as a raw address.
+- a nested def returning a field of the outer def's name (`return q.k`) was typed
+  as the class of q.
+- a returned name that is one class in one arm and another in the next was typed
+  as the last one.
+- the same name imported from two modules in two defs meant the last one in both;
+  an import in a def that a nested def reads was None there.
+- the `...` defaults of an `@overload` were used by the real def.
+- `x.format(3)` on a value of any type, where a class has `format(self, *a)`, got
+  a tuple.
+- `nonlocal` in a method of a class inside a def was lost.
+- a parameter named like an imported module was the module.
+
+New: `\N{name}` (lib/rtl/unicodenames.txt, 6700 names in common use), code behind
+a Python 2 test, `Alias[X]`, `cast(Any, x).a = 1`, `dataclass(init=False)`,
+`cls.__class__`, `__import__` with all its arguments, a module left out when it
+imports a package that is nowhere.
+
+Not yet: dateutil, h11, mido (`globals()`: owner), pluggy (`getattr(cls, n)` for
+every n in `dir(cls)`), pathable, docstring_parser (`ast`), jsonref
+(`object.__getattribute__` as a value), markdown (a copy of html.parser through
+importlib), mako, qrcode (PIL), pytz, six (a class statement in a def with a
+metaclass), defusedxml (expat), decorator (`async def` in a def).

@@ -1,0 +1,11 @@
+# __import__(name, None, None, fromlist=[..])
+def f():
+    m = __import__("json", None, None, fromlist=["dumps"])
+    return m.dumps([1])
+print(f())
+def g():
+    try: m = __import__("no_such_thing", None, None, ["x"])
+    except ModuleNotFoundError: return "none"
+    return m
+print(g())
+
