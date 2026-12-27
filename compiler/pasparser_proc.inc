@@ -8199,6 +8199,7 @@ var
   manDotted: Boolean;      { the unresolved name has a dot, so a unitalias row could have answered it }
   manDi: Integer;
   unitNeedsText: Boolean;
+  unitDirNeed, unitDirOwn, dirBit: Integer;
   unitNeedsRootMeth: Boolean;   { this unit calls .Equals/.GetHashCode/.ToString }
   unitNeedsSysStrLen: Boolean;  { …or System's StrLen (builtin) }
   unitNeedsMath: Boolean;       { …and sqrt/ln/exp/sin/cos/arctan/pi }
@@ -9315,6 +9316,8 @@ begin
     DesugarAnonymousRoutines(startPos);
     i := startPos;
     unitNeedsText := False;
+    unitDirNeed := 0;
+    unitDirOwn := 0;
     unitNeedsRootMeth := False;
     unitNeedsSysStrLen := False;
     unitNeedsMath := False;
@@ -9337,12 +9340,27 @@ begin
       if (Tokens[i].Kind = tkIdent) and
          ((Tokens[i].SLen >= 4) and (Tokens[i].SLen <= 8)) then
         if TokenCaseEqual(i, 'text') or TokenCaseEqual(i, 'textfile') or
-           TokenCaseEqual(i, 'getdir') or TokenCaseEqual(i, 'chdir') or
-           TokenCaseEqual(i, 'mkdir') or TokenCaseEqual(i, 'rmdir') or
            TokenCaseEqual(i, 'ioresult') or
            { `file of T` / untyped `file` — FileRec lives in the same unit }
            TokenCaseEqual(i, 'file') then
-          unitNeedsText := True;
+          unitNeedsText := True
+        else
+        begin
+          { A unit with its own routine of the name means that one: the ESP
+            backend declares libc's mkdir, and textfile cannot load from inside
+            the platform units it is built on.
+            regression-c-object-for-esp-loads-textfile-too-early }
+          dirBit := 0;
+          if TokenCaseEqual(i, 'getdir') then dirBit := 1
+          else if TokenCaseEqual(i, 'chdir') then dirBit := 2
+          else if TokenCaseEqual(i, 'mkdir') then dirBit := 4
+          else if TokenCaseEqual(i, 'rmdir') then dirBit := 8;
+          if (dirBit <> 0) and (i > startPos) and
+             (Tokens[i - 1].Kind in [tkFunction, tkProcedure]) then
+            unitDirOwn := unitDirOwn or dirBit
+          else
+            unitDirNeed := unitDirNeed or dirBit;
+        end;
       { ...and the TObject ROOT METHODS, for exactly the reason above. `o.Equals(x)`
         / `.GetHashCode` / `.ToString` resolve through rows EnsureTObjectRootMethods
         mints only when the `builtin` unit's default bodies are visible, and the
@@ -9471,6 +9489,7 @@ begin
       dispatch) before parsing the unit body, so the unit's Assign/Reset/Rewrite/
       Close resolve. Same gating as the program-level default surface; idempotent
       via the CompiledUnits guard, so an explicit `uses textfile` is harmless. }
+    if (unitDirNeed and not unitDirOwn) <> 0 then unitNeedsText := True;
     if unitNeedsText and (not NoDefaultRtl) and (not TargetIsEspClass) then
     begin
       ParseUsesUnitAmbient('builtin');

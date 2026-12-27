@@ -115,7 +115,7 @@ begin
     tab[i] := PChar(hold[i]);
   end;
   tab[n] := nil;
-  Result := PPChar(@tab[0]);
+  Result := Pointer(@tab[0]);   { no PPChar cast: the pinned compiler has none }
 end;
 
 function ExecTab(const PathName: RawByteString; args, env: PPChar): cint;
@@ -138,7 +138,7 @@ begin
   tab[0] := PChar(PathName);
   for i := 0 to High(S) do tab[i + 1] := PChar(S[i]);
   tab[High(S) + 2] := nil;
-  Result := ExecTab(Prog, PPChar(@tab[0]), env);
+  Result := ExecTab(Prog, Pointer(@tab[0]), env);
 end;
 
 function FpExecL(const PathName: RawByteString; const S: array of RawByteString): cint;

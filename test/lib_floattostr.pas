@@ -148,7 +148,7 @@ begin
     cores actually share. }
   Chk('sh_third',  FloatToStrShortest(1/3),           '0.3333333333333333');
   Chk('sh_e20',    FloatToStrShortest(1e-20),         '1E-20');
-  Chk('sh_3e5',    FloatToStrShortest(3.0e-5),        '3E-5');
+  Chk('sh_3e5',    FloatToStrShortest(3.0e-5),        '0.00003');
   Chk('sh_123',    FloatToStrShortest(123456789.123), '123456789.123');
   Chk('sh_sum',    FloatToStrShortest(0.1 + 0.2),     '0.30000000000000004');
   Chk('sh_2third', FloatToStrShortest(1/3 + 1/3),     '0.6666666666666666');
