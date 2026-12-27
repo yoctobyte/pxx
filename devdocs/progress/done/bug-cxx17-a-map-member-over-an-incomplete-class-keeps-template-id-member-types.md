@@ -3,7 +3,7 @@ slug: bug-cxx17-a-map-member-over-an-incomplete-class-keeps-template-id-member-t
 track: C
 prio: 60
 type: bug
-status: backlog
+status: done
 created: 2026-12-27
 owner: unassigned
 summary: "std::map<K, std::map<K2, FS>> inside FS: instances made mid-instantiation keep std::map<K2, FS> as a template-id in pair::second and mapped_type & returns; 10 llvm units (SampleProf.h)"
@@ -60,3 +60,7 @@ The right fix is likely at instantiation: when an instance (map<int, FS>)
 finishes, the types other instances stored for it while it was in progress
 should resolve, or CxsResolveT should resolve a non-dependent ctkSpecial to
 CxtClassOf's instance when that instance exists (find why it does not here).
+
+## Fixed 2026-12-27 (claude-cxx)
+
+The root: CxsResolveT memoized a non-dependent template-id as itself when CxtInstantiateClass gave no instance (std::map<int, FS> still being instantiated). Not memoized now, so the next resolution finds the instance. All models match g++ (sz3 48 8 56), and the ten census units compile clean. The two workarounds above are not needed (patches kept in wip/ for reference only).

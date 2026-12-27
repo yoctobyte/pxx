@@ -1278,7 +1278,12 @@ begin
           r := CtTyClass(c);
           if CtTCv[t] <> 0 then r := CtTyCv(r, CtTCv[t]);
           CxsPrepClass(c);
-        end;
+        end
+        { no instance now (the class is still being instantiated: std::
+          map<int, FS> while std::map<int, std::map<int, FS>> inside FS
+          made its pair, llvm SampleProf.h): not memoized, so the next
+          resolution finds it made }
+        else noMemo := True;
       end;
     end;
     ctkClass:
