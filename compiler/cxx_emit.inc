@@ -2027,6 +2027,18 @@ begin
         Result := '(' + tmp + ' = ' + CxgAddr(CtNA[n]) + ', ' + CtNOp[n] + '*' + tmp + ', ' + tmp + ')';
       Exit;
     end;
+    { ...and a trivially copied class, the struct copy cnkAssign writes
+      (llvm InstrRefLDVTest: MInLocs[0][0] = MOutLocs[0][0] = LiveInRsp,
+      two operator[] calls) }
+    if (CtNKind[n] = cnkAssign) and
+       not CxgNontrivialAssign(CxsClassOf(CtUnqual(CtNType[n])), 0) and
+       not CxrIsEmpty(CxsClassOf(CtUnqual(CtNType[n]))) then
+    begin
+      tmp := CxgNewTemp(CtTyPtr(CtNonRef(CtNType[CtNA[n]])));
+      Result := '(' + tmp + ' = ' + CxgAddr(CtNA[n]) + ', *' + tmp + ' = *(' +
+                CxgExpr(CtNB[n]) + '), ' + tmp + ')';
+      Exit;
+    end;
   end;
   { an implicit cv-adding conversion of an array lvalue (`const int
     (&)[3]` bound to an int[3]): the same object, not a copy (C has no
