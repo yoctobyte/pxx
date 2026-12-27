@@ -6629,7 +6629,20 @@ begin
   Result := AIntToStr(baseTk) + ':' + AIntToStr(baseRec) + ':';
   if isVoid and (depth = 0) then Result := Result + 'v';
   if pteConst then Result := Result + 'c';
-  if CTypeProcSig >= 0 then Result := Result + 'f' + AIntToStr(Ord(tk));
+  if CTypeProcSig >= 0 then
+  begin
+    { A FUNCTION POINTER keys by its signature: its parameter list was
+      parsed after the fields above were set, and the last parameter's type
+      is what they then held (`void (*)(struct pt_regs *)` keyed as a
+      `struct pt_regs *`; typeof(&fn) keyed as a bare pointer). The return
+      kind and each parameter's kind; Linux's DEFINE_IDTENTRY_SYSVEC checks
+      typeof(&__sysvec_x) against void (*)(struct pt_regs *). }
+    Result := 'F' + AIntToStr(Ord(tk)) + ':' + AIntToStr(Ord(Procs[CTypeProcSig].RetType)) + '(';
+    for d := 0 to Procs[CTypeProcSig].ParamCount - 1 do
+      Result := Result + AIntToStr(Ord(Procs[CTypeProcSig].Params[d].TypeKind)) + ',';
+    Result := Result + ')';
+    depth := 0; outer := 0;
+  end;
   while CurTok.Kind = tkStar do
   begin
     Next; Inc(depth); Inc(outer);
@@ -10676,7 +10689,7 @@ begin
             fmt, va_list)` hook handed vsnprintf garbage and the server
             segfaulted on its first log line.
             bug-c-an-array-parameter-of-a-function-pointer-does-not-decay }
-          if (CTypePtrDepth = 0) and (CTypeTypedefArrLen >= 0) then
+          if (CTypePtrDepth = 0) and ((CTypeTypedefArrLen >= 0) or CTypeTypedefUnsized) then
           begin
             CFnSigPTypes[CFnSigNParams] := tyPointer;
             CFnSigPRecIds[CFnSigNParams] := REC_NONE;
@@ -25075,16 +25088,19 @@ begin
     end;
 end;
 
-{ The token of T in an earlier file-scope `extern T f;` / `T f;` whose T
-  is a function typedef (one of the rewrite's own __pxx_typeof_ names, or a
-  typedef CTyFnIsTypedefName knows), else -1 }
+{ The token of T in an earlier `extern T f;` whose T is a function typedef
+  (one of the rewrite's own __pxx_typeof_ names, or a typedef
+  CTyFnIsTypedefName knows), else -1. Only with `extern`: a member
+  `struct pt_regs regs;` (x86_perf_regs) is not a declaration of the
+  parameter regs, and typeof(regs) became the type pt_regs. }
 function CTyFnDeclTypedef(const f: AnsiString; fromIdx, before: Integer): Integer;
 var k: Integer; w: AnsiString;
 begin
   Result := -1;
   for k := before - 2 downto fromIdx + 1 do
     if (Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind = tkSemicolon) and (CTyFnStr(k) = f) and
-       (Tokens[k - 1].Kind = tkIdent) then
+       (Tokens[k - 1].Kind = tkIdent) and (k >= 2) and (Tokens[k - 2].Kind = tkIdent) and
+       (CTyFnStr(k - 2) = 'extern') then
     begin
       w := CTyFnStr(k - 1);
       if (Copy(w, 1, 13) = '__pxx_typeof_') or CTyFnIsTypedefName(w, fromIdx, k - 1) then
@@ -29462,6 +29478,13 @@ begin
               apTdN := 1;
               apTdDims[0] := CTypeTypedefArrLen;
             end;
+          end
+          else if (pdepths[nparams] = 0) and CTypeTypedefUnsized then
+          begin
+            { `typedef struct match_token match_table_t[];` as a parameter
+              (lib/parser.c's match_token) is `struct match_token table[]` }
+            apTdN := 1;
+            apTdDims[0] := 0;
           end;
           { C array parameter `T name[...]` decays to a pointer `T *name` (lua
             ltable `computesizes(unsigned int nums[], ...)`). Consume the bracket

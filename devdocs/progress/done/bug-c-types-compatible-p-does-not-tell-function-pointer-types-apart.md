@@ -20,3 +20,10 @@ Code that only checks that a function matches (Linux's
 mismatch (`_Generic`-style dispatch on function pointers) would be wrong.
 
 Found during goal-compile-linux-tinyconfig (c_typeof_address_of_function).
+
+## Fixed (2026-12-27)
+
+A function pointer keys by its signature: the return kind and each
+parameter's kind (CParseOneTypeKey). Test:
+c_types_compatible_p_on_function_pointers. Pointee types of pointer
+parameters are not compared (TParam has the kind only).

@@ -21524,6 +21524,12 @@ test-core: $(COMPILER)
 	@./$(COMPILER) -O2 test/c_read_once_member_call.c $(TESTTMP)/c_romc > /dev/null && \
 	  gcc -O2 -w -o $(TESTTMP)/c_romc_gcc test/c_read_once_member_call.c && \
 	  tools/expect_same.sh c_read_once_member_call "$$($(TESTTMP)/c_romc)" "$$($(TESTTMP)/c_romc_gcc)"
+	@./$(COMPILER) test/c_unsized_array_typedef_parameter.c $(TESTTMP)/c_uatp > /dev/null && \
+	  gcc -w -o $(TESTTMP)/c_uatp_gcc test/c_unsized_array_typedef_parameter.c && \
+	  tools/expect_same.sh c_unsized_array_typedef_parameter "$$($(TESTTMP)/c_uatp)" "$$($(TESTTMP)/c_uatp_gcc)"
+	@./$(COMPILER) test/c_types_compatible_p_on_function_pointers.c $(TESTTMP)/c_tcpfp > /dev/null && \
+	  gcc -w -o $(TESTTMP)/c_tcpfp_gcc test/c_types_compatible_p_on_function_pointers.c && \
+	  tools/expect_same.sh c_types_compatible_p_on_function_pointers "$$($(TESTTMP)/c_tcpfp)" "$$($(TESTTMP)/c_tcpfp_gcc)"
 	@./$(COMPILER) test/c_asm_emms.c $(TESTTMP)/c_aemms > /dev/null && \
 	  tools/expect_same.sh c_asm_emms "$$($(TESTTMP)/c_aemms)" "42"
 	@./$(COMPILER) -O2 test/c_asm_immediate_specialised.c $(TESTTMP)/c_ais > /dev/null && \

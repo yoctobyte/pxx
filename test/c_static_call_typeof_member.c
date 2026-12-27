@@ -33,6 +33,16 @@ void tramp_reset2(void) { puts("reset2"); }
 typedef int cmp_t(long *node, long *parent);
 static long through_typeof(long *node) { typeof(node) p = node; return *p + 1; }
 static unsigned plain(unsigned x) { return x + 1; }
+/* a MEMBER `struct apic regs;` is no declaration of a parameter regs:
+   typeof(regs) stays the parameter's type (x86_perf_regs, irq_work.c) */
+typedef struct apic apic_t;
+struct wrap { apic_t regs; long tail; };
+static int via_regs(struct apic *regs)
+{
+    _Static_assert(__builtin_types_compatible_p(typeof(regs), struct apic *), "regs");
+    typeof(regs) q = regs;
+    return q == regs;
+}
 /* get_user's `register ... asm("%"_ASM_DX)`: gcc takes the register with its % */
 static __attribute__((noinline)) unsigned long in_rdx(unsigned long x)
 {
@@ -44,6 +54,7 @@ int main(void)
 {
     printf("%u %u %lu\n", (&plain)(4), (*plain)(5), in_rdx(9));
     printf("asm %u\n", via_asm(10));
+    printf("regs %d %d\n", via_regs(apic), (int)sizeof(struct wrap));
     sc(reset)();
     { long v = 6; printf("%ld\n", through_typeof(&v)); }
     (&tramp_reset2)();
