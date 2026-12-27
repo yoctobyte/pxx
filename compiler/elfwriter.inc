@@ -6963,7 +6963,7 @@ end;
 { A const C object in a named section, __attribute__((section(".init.rodata")))
   (Linux's __initconst): read-only, as gcc writes it. It was WA, and ld -r kept
   it apart from gcc's A section of that name. One holding an address stays
-  writable under -fPIC (a text relocation), as gcc's "aw". }
+  writable unless the object is a kernel's (below), as gcc's "aw" under PIE. }
 function ObjDCutNamedConst(c: Integer): Boolean;
 var i: Integer;
 begin
@@ -6974,7 +6974,11 @@ begin
   if not CStaticDataMode or (i >= Length(SymCConstObj)) or not SymCConstObj[i] then Exit;
   if (i < Length(SymCInitByCode)) and SymCInitByCode[i] then Exit;
   if SymTlsOffset[i] >= 0 then Exit;
-  if (ODCRelN[c] > 0) and CPicMode then Exit;
+  { one holding an address only in a kernel (-mcmodel=kernel, never a PIE):
+    a pxx object without -fPIC may still be linked into gcc's default PIE,
+    where a relocation in a read-only section is a text relocation (the
+    .rodata.<name> candidate's rule) }
+  if (ODCRelN[c] > 0) and (CPicMode or not CGccCmodelKernel) then Exit;
   if Copy(ODCFull[c], 1, 6) = '.tdata' then Exit;
   Result := True;
 end;

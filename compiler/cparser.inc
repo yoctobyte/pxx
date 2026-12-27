@@ -11722,6 +11722,7 @@ begin
     end;
   end;
   CTypePtrDepth := 0;
+  CTypeTopConst := False;
   CTypeTdPtrFolded := False;
   CTypeElemTk := Ord(tyUnknown);
   CTypeElemRec := REC_NONE;
@@ -11852,6 +11853,7 @@ begin
       Inc(CTypePtrDepth);
       Inc(CTypeSpelledStars);
       Next;
+      CTypeTopConst := CurTok.Kind = tkConst;
       { skip a pointer-level `const`/`volatile` qualifier: `char *const p`,
         `T * const * p` — without this the declarator name is never reached and
         the variable goes undeclared (read as 0). }
@@ -21652,6 +21654,8 @@ var savedAllowCall: Boolean;
     gPaDepth: Integer;   { 1 for `elem (*g)[N]`, 2 for `elem (**g)[N]` }
     gPaPteTk: Integer;   { the elements' pointee when they are pointers, else 0 }
     gStars: Integer;      { stars on THIS declarator, counted rather than skipped }
+    gTopConst: Boolean;   { a const after the declarator's last star: `T *const p` is a const object }
+    gFirstTopConst: Boolean; { the same for the stars the type parser read (the first declarator's) }
     gNameTok: Integer;    { token index of THIS declarator's name }
     gHadStar: Boolean;
     gSibLvl: Integer;   { a pointer typedef's own levels under each sibling's stars }
@@ -22236,6 +22240,7 @@ begin
   gRank := 0;
   if CTypeLongLong then gRank := 2 else if CTypeLong then gRank := 1;
   gFirstTk := baseTk; gFirstRec := recId;
+  gFirstTopConst := gHadStar and CTypeTopConst;
   gFirstPtrDepth := CTypePtrDepth; gFirstElemTk := CTypeElemTk;
   gFirstElemRec := CTypeElemRec; gFirstPtrBaseTk := CTypePtrBaseTk;
   gFirstPtrBaseRec := CTypePtrBaseRec; gFirstPtrElemSig := CTypePtrElemProcSig;
@@ -22259,8 +22264,12 @@ begin
       rump link's `multiple definition`); a local or a member of that shape
       lost its value. Every star loop in this file skips it now.
       bug-c-a-later-declarators-const-after-the-star-was-not-skipped }
-    gStars := 0;
-    while CurTok.Kind = tkStar do begin Next; Inc(gStars); while CurTok.Kind = tkConst do Next; end;
+    gStars := 0; gTopConst := False;
+    while CurTok.Kind = tkStar do
+    begin
+      Next; Inc(gStars); gTopConst := False;
+      while CurTok.Kind = tkConst do begin Next; gTopConst := True; end;
+    end;
     if not gFirstDecl then
     begin
       if (gStars > 0) or (gSibLvl > 0) then
@@ -22670,6 +22679,11 @@ begin
       pointer from the first declarator or a typedef (`const char *a, b[]`
       leaves b unmarked: conservative) -- SymCConstObj }
     if (idx >= 0) and gBaseConst and (gStars = 0) and (gFirstTk <> tyPointer) then
+      SymCConstObj[idx] := True;
+    { `const char *const names[]` (Linux's __initconst tables): the pointers
+      themselves are const }
+    if (idx >= 0) and (((gStars > 0) and gTopConst) or
+                       ((gStars = 0) and gFirstDecl and gFirstTopConst)) then
       SymCConstObj[idx] := True;
     { the declaration's base const, for what an array decays to (CSymBaseConst) }
     if idx >= 0 then

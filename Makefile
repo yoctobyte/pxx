@@ -21844,7 +21844,8 @@ test-core: $(COMPILER)
 	@./$(COMPILER) --emit-obj -ffreestanding test/c_asm_merge_section_has_its_entry_size.c $(TESTTMP)/c_amse.o > /dev/null && \
 	  tools/expect_same.sh c_asm_merge_section_has_its_entry_size "$$(readelf -SW $(TESTTMP)/c_amse.o | grep ' \.discard\.annotate_insn ' | sed 's/.*PROGBITS *//' | awk '{printf "%s %s ", $$4, $$5}')" "08 M 08 M "
 	@./$(COMPILER) --emit-obj -ffreestanding test/c_const_object_in_named_section_is_read_only.c $(TESTTMP)/c_coro.o > /dev/null && \
-	  tools/expect_same.sh c_const_object_in_named_section_is_read_only "$$(readelf -SW $(TESTTMP)/c_coro.o | grep -E ' \.(init\.rodata|init\.ops|mydata) ' | sed 's/.*PROGBITS *//' | awk '{printf "%s ", $$5}')" "A A WA "
+	  ./$(COMPILER) --emit-obj -ffreestanding -mcmodel=kernel test/c_const_object_in_named_section_is_read_only.c $(TESTTMP)/c_corok.o > /dev/null && \
+	  tools/expect_same.sh c_const_object_in_named_section_is_read_only "$$(readelf -SW $(TESTTMP)/c_coro.o | grep -E ' \.(init\.rodata|init\.ops|init\.names|mydata) ' | sed 's/.*PROGBITS *//' | awk '{printf "%s ", $$5}')$$(readelf -SW $(TESTTMP)/c_corok.o | grep -E ' \.(init\.rodata|init\.ops|init\.names|mydata) ' | sed 's/.*PROGBITS *//' | awk '{printf "%s ", $$5}')" "A WA WA WA A A A WA "
 	@./$(COMPILER) test/c_asm_emms.c $(TESTTMP)/c_aemms > /dev/null && \
 	  tools/expect_same.sh c_asm_emms "$$($(TESTTMP)/c_aemms)" "42"
 	@./$(COMPILER) -O2 test/c_asm_immediate_specialised.c $(TESTTMP)/c_ais > /dev/null && \
