@@ -147,3 +147,15 @@ class Q_14:
     l = [a]
     d = dict(k=a)
 print(Q_14().b(1), Q_14.l[0](Q_14(), 2), Q_14.d["k"](Q_14(), 3))
+class NtMix:
+    def full(self): return "/".join(x or "-" for x in self)
+class NtFirst(namedtuple("NtFirst", "a b"), NtMix):
+    """Doc."""
+    slots = ()
+    def __new__(cls, a, b, enc="u"):
+        ref = super().__new__(cls, a or None, b or None)
+        ref.enc = enc
+        return ref
+    __hash__ = tuple.__hash__
+    def __eq__(self, o): return tuple(self) == tuple(o)
+ntr = NtFirst("x", ""); print(ntr, ntr.full(), ntr.enc, ntr == NtFirst("x", None), ntr._replace(b="q").full())

@@ -1299,7 +1299,8 @@ a value in its class body; `Generic[T]` with `__new__`; a mixin beside `namedtup
 `X.__new__.__defaults__ = ..`; `global_enum`; `import string` beside `class String`;
 an unknown name in a def of an imported module is a NameError when it runs.
 
-Still stopping: rfc3986 (field names of a namedtuple from another module's constant),
+Still stopping: rfc3986 (`class C(namedtuple(..), uri.URIMixin)` with `__new__`, where `uri` only imports
+URIMixin itself),
 tomlkit (`datetime.__new__(cls, ..)`), pathspec (`@override`: "the address of a routine with
 no body"), construct (`dir(super(C, self))`), cfgv (no answer within the driver's time limit; its
 compile takes 11 s), exceptiongroup, pyrsistent and mypy_extensions (metaclasses, owner),

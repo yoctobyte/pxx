@@ -12,3 +12,4 @@ a 3
 ab 5
 1.2 UR_13(a=1, b=2)
 ('qa', 1) ('qa', 2) ('qa', 3)
+NtFirst(a='x', b=None) x/- u True x/q

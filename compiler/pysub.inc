@@ -949,7 +949,7 @@ begin
         builtin := PySubIsCollBase(base) or (base = 'list') or (base = 'dict') or (base = 'set') or (base = 'tuple') or
                    (base = 'frozenset') or (base = 'bytes') or (base = 'bytearray');
         if not builtin then
-          if Tokens[p + 1].Kind = tkRParen then Break else p := p + 2;
+          if (Tokens[p + 1].Kind = tkRParen) or (Copy(base, 1, 4) = '_nt_') then Break else p := p + 2;
       end;
       if (j >= 0) and builtin then
       begin
