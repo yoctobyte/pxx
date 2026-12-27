@@ -1273,10 +1273,20 @@ begin
     cdkClass, cdkUnion, cdkEnum: kind := cxnClass;
     cdkVar, cdkField: kind := cxnVar;
     cdkFunc: kind := cxnFunc;
-    cdkTemplate: begin
-      { a template names its pattern }
-      Result := CxbDeclName(CtDPattern[d]); CxbDeclMemo[d] := Result; Exit;
-    end;
+    cdkTemplate:
+      { a class template instance's copy of a member template (its pattern
+        the pattern's member template) is named in the instance:
+        Helper<Wrapper<double>::RS, char> is HelperIN7WrapperIdE2RSEcE.
+        Named in the pattern, Wrapper<double>'s and Wrapper<short>'s
+        Helper instances were one symbol (llvm Orc WrapperFunction's
+        ResultSerializer alias template as a template template argument) }
+      if (CtDPattern[d] >= 0) and (CtDKind[CtDPattern[d]] = cdkTemplate) and (s >= 0) and
+         (CtSKind[s] = cskClass) and (CtDScope[CtDPattern[d]] <> s) then
+        kind := cxnClass
+      else begin
+        { a template names its pattern }
+        Result := CxbDeclName(CtDPattern[d]); CxbDeclMemo[d] := Result; Exit;
+      end;
   end;
   if (fl and cdfClosure) <> 0 then begin
     kind := cxnLambda;

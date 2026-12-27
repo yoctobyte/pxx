@@ -724,6 +724,45 @@ function CtTKindOf(t: Integer): Integer; begin Result := CtTKind[t]; end;
 function CtDFlagsOf(d: Integer): Int64; begin Result := CtDFlags[d]; end;
 
 { is the type (or something inside it) a template parameter or otherwise dependent? }
+{ is d nested (at any depth) in a class template's pattern (CpNestedInPattern) }
+function CtNestedInPattern(d: Integer): Boolean;
+var s, o, ts, k: Integer;
+begin
+  Result := False;
+  { an instance (of a member template, scoped in the pattern: __uniq_ptr_impl's
+    _Ptr<int, default_delete<int>>) is a concrete class }
+  if (d < 0) or ((CtDFlags[d] and cdfInstantiated) <> 0) then Exit;
+  s := CtDScope[d];
+  k := 0;
+  while (s >= 0) and (CtSKind[s] = cskClass) and (k < 64) do begin
+    o := CtSOwner[s];
+    if o < 0 then Exit;
+    ts := CtDScope[o];
+    if (ts >= 0) and (CtSKind[ts] = cskTemplate) and (CtSOwner[ts] >= 0) and (CtDPattern[CtSOwner[ts]] = o) then begin
+      Result := True; Exit;
+    end;
+    s := ts; Inc(k);
+  end;
+end;
+
+{ is template d a member template of a class template's pattern, a
+  primary's or a partial specialization's: as a template template
+  argument it stands for each instance's own copy }
+function CtPatternMemberTemplate(d: Integer): Boolean;
+var s, o, ts: Integer;
+begin
+  Result := False;
+  if (d < 0) or (CtDKind[d] <> cdkTemplate) then Exit;
+  if CtNestedInPattern(d) then begin Result := True; Exit; end;
+  s := CtDScope[d];
+  if (s < 0) or (CtSKind[s] <> cskClass) then Exit;
+  o := CtSOwner[s];
+  if (o < 0) or ((CtDFlags[o] and cdfInstantiated) <> 0) then Exit;
+  ts := CtDScope[o];
+  Result := (ts >= 0) and (CtSKind[ts] = cskTemplate) and (CtSOwner[ts] < 0) and (CtDTArgs[o] >= 0) and
+            (CtDTParams[o] >= 0) and (CtSParent[ts] >= 0);
+end;
+
 function CtIsDependent(t: Integer): Boolean;
 var i: Integer;
 begin
@@ -755,7 +794,12 @@ begin
             not substituted, the base was RC<S<B>>, no RC<S<RC>> (llvm
             IntrusiveRefCntPtrTest's SimpleRefCounted, frank) }
           else if (CtAKind[CtListAt(CtTList[t], i)] = 3) and (CtADecl[CtListAt(CtTList[t], i)] >= 0) and
-                  (CtDKind[CtADecl[CtListAt(CtTList[t], i)]] = cdkTTmplParm) then Result := True;
+                  (CtDKind[CtADecl[CtListAt(CtTList[t], i)]] = cdkTTmplParm) then Result := True
+          { a member template of a class template's pattern: each instance
+            has its own (llvm Orc WrapperFunction<Sig>'s alias template
+            ResultSerializer as a template template argument) }
+          else if (CtAKind[CtListAt(CtTList[t], i)] = 3) and (CtADecl[CtListAt(CtTList[t], i)] >= 0) and
+                  (CtAType[CtListAt(CtTList[t], i)] < 0) and CtPatternMemberTemplate(CtADecl[CtListAt(CtTList[t], i)]) then Result := True;
       end;
     ctkPtr, ctkLRef, ctkRRef, ctkArray: Result := CtIsDependent(CtTSub[t]);
     ctkMemPtr: Result := CtIsDependent(CtTSub[t]) or CtIsDependent(CtTSub2[t]);

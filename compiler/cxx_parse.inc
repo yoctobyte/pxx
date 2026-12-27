@@ -1204,23 +1204,8 @@ function CpParseConstExpr: Integer; forward;
   `typename hash_table<hash_entry>::iterator`). An instance (of a member
   template, scoped in the pattern) is concrete. }
 function CpNestedInPattern(d: Integer): Boolean;
-var s, o, ts, k: Integer;
 begin
-  Result := False;
-  { an instance (of a member template, scoped in the pattern: __uniq_ptr_impl's
-    _Ptr<int, default_delete<int>>) is a concrete class }
-  if (d < 0) or ((CtDFlags[d] and cdfInstantiated) <> 0) then Exit;
-  s := CtDScope[d];
-  k := 0;
-  while (s >= 0) and (CtSKind[s] = cskClass) and (k < 64) do begin
-    o := CtSOwner[s];
-    if o < 0 then Exit;
-    ts := CtDScope[o];
-    if (ts >= 0) and (CtSKind[ts] = cskTemplate) and (CtSOwner[ts] >= 0) and (CtDPattern[CtSOwner[ts]] = o) then begin
-      Result := True; Exit;
-    end;
-    s := ts; Inc(k);
-  end;
+  Result := CtNestedInPattern(d);
 end;
 
 { is k an alias template: its pattern the typedef, or (a class template
@@ -1350,6 +1335,11 @@ begin
     { a template template parameter: `bj<OT>::first`, OT its only
       parameter, named an instance and not the pattern }
     if (CtAKind[a] = 3) and (CtADecl[a] >= 0) and (CtDKind[CtADecl[a]] = cdkTTmplParm) then Result := True;
+    { a member template of a class template's pattern: each instance has
+      its own (llvm Orc WrapperFunction<Sig>'s alias template
+      ResultSerializer, fixing Sig's return tag, handed to
+      WrapperFunctionHandlerHelper) }
+    if (CtAKind[a] = 3) and (CtAType[a] < 0) and CtPatternMemberTemplate(CtADecl[a]) then Result := True;
     { an enumerator outside the patterns is as concrete as a literal: with
       `B<Hasher, en::little>::HasAddHashT` taken for dependent, the member
       alias template was parsed as an expression, is_detected's Op became a

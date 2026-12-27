@@ -416,7 +416,11 @@ begin
          instantiated as a class of its own, and B<S> (S's injected name)
          was another RC than the base B<S<B>> (llvm IntrusiveRefCntPtrTest's
          SimpleRefCounted, `: Base<SimpleRefCounted> (RHS)`) }
-       ((CtAKind[a] = 3) and (CtADecl[a] >= 0) and (CtDKind[CtADecl[a]] = cdkTTmplParm)) then begin
+       ((CtAKind[a] = 3) and (CtADecl[a] >= 0) and (CtDKind[CtADecl[a]] = cdkTTmplParm)) or
+       { a member template of a class template's pattern, each instance
+         having its own (llvm Orc WrapperFunction<Sig>'s alias template
+         ResultSerializer as a template template argument) }
+       ((CtAKind[a] = 3) and (CtAType[a] < 0) and CtPatternMemberTemplate(CtADecl[a])) then begin
       Result := True; Exit;
     end;
   end;
@@ -2145,6 +2149,19 @@ begin
     else if (CtAKind[a] = 3) and (CtADecl[a] >= 0) and (CtAType[a] >= 0) and
             (CtDKind[CtADecl[a]] = cdkTemplate) then
       a := CxtMemberTmplArg(a)
+    else if (CtAKind[a] = 3) and (CtAType[a] < 0) and (CxtNIDepth = 0) and CtPatternMemberTemplate(CtADecl[a]) then begin
+      { a member template of the class pattern being instantiated, named as
+        a template template argument: the instance's own, its enclosing
+        parameters bound now. Left the pattern's, an alias template's
+        outer parameter was unbound where the argument is applied: llvm
+        Orc WrapperFunction<SPSError (...)>'s `template <class RetT> using
+        ResultSerializer = detail::ResultSerializer<SPSRetTagT, RetT>`
+        gave ResultSerializer<ErrorSuccess, ...> }
+      Inc(CxtNIDepth);
+      b := CxtNestedInstance(CtADecl[a]);
+      Dec(CxtNIDepth);
+      if (b >= 0) and (b <> CtADecl[a]) then a := CtArg(3, -1, -1, b, 0);
+    end
     else if (CtAKind[a] = 3) and (CtADecl[a] >= 0) and (CtDKind[CtADecl[a]] = cdkTTmplParm) then begin
       { a template template parameter: the template it is bound to }
       b := CxtBound(CtADecl[a]);
