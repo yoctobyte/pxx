@@ -3998,6 +3998,14 @@ begin
   ASTLeft[callNode] := a1;
 
   ParseExpr;                          { IID }
+  { the text of a GUID; bug-p-getinterface-refuses-a-guid-as-text }
+  if IsConstStrLitNode(CurASTNode) and (GuidLiteralBytes(ConstStrLitValue(CurASTNode)) <> '') then
+  begin
+    a2 := InternStr(GuidLiteralBytes(ConstStrLitValue(CurASTNode)));
+    CurASTNode := AllocNode(AN_GUIDCONST);
+    ASTIVal[CurASTNode] := a2;
+    ASTTk[CurASTNode] := Ord(tyRecord);
+  end;
   addr1 := AllocNode(AN_ADDR);
   ASTLeft[addr1] := CurASTNode;
   ASTTk[addr1] := Ord(tyPointer);

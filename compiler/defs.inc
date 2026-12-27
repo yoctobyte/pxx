@@ -8872,6 +8872,8 @@ var
     parser and restored after. }
   PyInDelTarget : Boolean;
 
+  PasLexFileStart: Integer; { first token of the Pascal file being lexed: what a
+                         conditional may see, beside the units the file names }
   PyExprMode : Boolean;  { True only while parsing Nil Python expressions: gives `and`/`or`/`not`
                            Python precedence (below comparison) via PyParseBoolExpr; suppressed
                            in Pascal RTL units pulled in by .npy programs }

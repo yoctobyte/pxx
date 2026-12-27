@@ -1010,14 +1010,83 @@ begin
   end;
 end;
 
+procedure RemoveTokens(atPos, count: Integer); forward;
+
+procedure RecordArraysOfItself(fromIdx: Integer);
+{ TNode = record Kids: TArray<TNode>: the specialization would need the record
+  before it is there. TArray is an `array of`, which has no such need.
+  bug-p-a-generic-record-cannot-hold-a-tarray-of-itself }
+var i, j, k, m, nameAt, hdrLen, depth: Integer; same: Boolean;
+begin
+  j := 0;
+  for i := fromIdx to TokCount - 2 do
+    if (Tokens[i].Kind = tkIdent) and (Tokens[i].SLen = 6) and (Tokens[i + 1].Kind = tkLt) and
+       CaseEqual(GetTokenStrFromRaw(Tokens[i].SOffset, Tokens[i].SLen), 'TArray') then
+    begin
+      { the file has a TArray of its own }
+      if (i > 0) and ((Tokens[i - 1].Kind = tkType) or (Tokens[i - 1].Kind = tkSemicolon)) then Exit;
+      Inc(j);
+    end;
+  if j = 0 then Exit;
+  i := fromIdx + 2;
+  while i < TokCount do
+  begin
+    if (Tokens[i].Kind = tkRecord) and
+       ((Tokens[i - 1].Kind = tkEq) or ((Tokens[i - 1].Kind = tkPacked) and (Tokens[i - 2].Kind = tkEq))) then
+    begin
+      { the header: Name or Name<T, S> }
+      k := i - 1;
+      if Tokens[k].Kind = tkPacked then Dec(k);
+      nameAt := k - 1;
+      if (nameAt > fromIdx) and (Tokens[nameAt].Kind = tkGt) then
+      begin
+        while (nameAt > fromIdx) and (Tokens[nameAt].Kind <> tkLt) do Dec(nameAt);
+        Dec(nameAt);
+      end;
+      hdrLen := k - nameAt;
+      depth := 1;
+      Inc(i);
+      if (nameAt >= fromIdx) and (Tokens[nameAt].Kind = tkIdent) then
+        while (i < TokCount) and (depth > 0) do
+        begin
+          if Tokens[i].Kind = tkRecord then Inc(depth)
+          else if Tokens[i].Kind = tkEnd then Dec(depth)
+          else if (Tokens[i].Kind = tkIdent) and (Tokens[i].SLen = 6) and (i + 2 + hdrLen < TokCount) and
+                  (Tokens[i + 1].Kind = tkLt) and
+                  CaseEqual(GetTokenStrFromRaw(Tokens[i].SOffset, Tokens[i].SLen), 'TArray') then
+          begin
+            same := True;
+            for m := 0 to hdrLen - 1 do
+              if Tokens[i + 2 + m].Kind = tkIdent then
+                same := same and CaseEqual(GetTokenStrFromRaw(Tokens[i + 2 + m].SOffset, Tokens[i + 2 + m].SLen),
+                                           GetTokenStrFromRaw(Tokens[nameAt + m].SOffset, Tokens[nameAt + m].SLen))
+              else if (Tokens[i + 2 + m].Kind = tkShr) and (m = hdrLen - 1) then same := same and (hdrLen > 1)
+              else same := same and (Tokens[i + 2 + m].Kind = Tokens[nameAt + m].Kind);
+            m := i + 1 + hdrLen;   { the last token of the argument }
+            if same and ((Tokens[m].Kind = tkShr) or (Tokens[m + 1].Kind = tkGt)) then
+            begin
+              Tokens[i].Kind := tkArray;
+              Tokens[i + 1].Kind := tkOf;
+              if Tokens[m].Kind = tkShr then Tokens[m].Kind := tkGt
+              else RemoveTokens(m + 1, 1);
+            end;
+          end;
+          if depth > 0 then Inc(i);
+        end;
+    end;
+    Inc(i);
+  end;
+end;
+
 function LexAppend(const srcText: AnsiString): Integer;
 var
   savedSrcPos, savedSrcLine: Integer;
   len, i, unitStart, tokStart: Integer;
   savedMarkDbg, savedLexing, savedMacroOn: Boolean;
-  savedMacroBase, savedMacroEnd: Integer;
+  savedMacroBase, savedMacroEnd, savedFileStart: Integer;
   sval: AnsiString;
 begin
+  savedFileStart := PasLexFileStart;
   savedMacroOn := PasMacroOn;
   savedMacroBase := PasMacroBase;
   savedMacroEnd := PasMacroEnd;
@@ -1046,6 +1115,7 @@ begin
   end
   else
     unitStart := TokCount;
+  PasLexFileStart := unitStart;
 
   repeat
     LexOne(tokStart);
@@ -1089,7 +1159,9 @@ begin
     end;
     Inc(TokCount); EnsureTokCapacity(TokCount+1);
   until CurTok.Kind = tkEOF;
+  PasLexFileStart := savedFileStart;
   DemoteDeclaredTypeNames(unitStart);
+  RecordArraysOfItself(unitStart);
 
   Source := SavedLexSource;
   PasMacroOn := savedMacroOn;

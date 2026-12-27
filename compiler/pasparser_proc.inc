@@ -6473,6 +6473,79 @@ end;
 
 procedure ParseUsesUnitAmbient(const name: AnsiString); forward;
 
+function PasSysNameTok(i, lo: Integer): Integer;
+{ 1 when token i is a name of the unit sysnames, 2 when it is a variable of
+  textfile that FPC has in System, 0 otherwise. A field or method is neither,
+  nor a name the file declares itself; the file starts at token lo.
+  feature-p-more-of-the-system-unit-without-uses }
+var hit: Boolean;
+begin
+  Result := 0;
+  if Tokens[i].Kind <> tkIdent then Exit;
+  if (i > 0) and (Tokens[i - 1].Kind = tkDot) then Exit;
+  if (Tokens[i].SLen = 8) and TokenCaseEqual(i, 'filemode') then begin Result := 2; Exit; end;
+  if (Tokens[i].SLen = 9) and TokenCaseEqual(i, 'erroutput') then begin Result := 2; Exit; end;
+  hit := False;
+  case Tokens[i].SLen of
+    5: hit := TokenCaseEqual(i, 'pguid');
+    6: hit := TokenCaseEqual(i, 'cp_acp');
+    7: hit := TokenCaseEqual(i, 'cp_utf8') or
+              TokenCaseEqual(i, 'cp_none') or
+              TokenCaseEqual(i, 'fminput') or
+              TokenCaseEqual(i, 'fminout') or
+              TokenCaseEqual(i, 'pmethod') or
+              TokenCaseEqual(i, 'pvarrec') or
+              TokenCaseEqual(i, 'varnull') or
+              TokenCaseEqual(i, 'vardate') or
+              TokenCaseEqual(i, 'varbyte') or
+              TokenCaseEqual(i, 'varword');
+    8: hit := TokenCaseEqual(i, 'cp_utf16') or
+              TokenCaseEqual(i, 'fmclosed') or
+              TokenCaseEqual(i, 'fmoutput') or
+              TokenCaseEqual(i, 'ucs2char') or
+              TokenCaseEqual(i, 'boolean8') or
+              TokenCaseEqual(i, 'sarint64') or
+              TokenCaseEqual(i, 'varempty') or
+              TokenCaseEqual(i, 'varerror') or
+              TokenCaseEqual(i, 'varint64') or
+              TokenCaseEqual(i, 'varqword') or
+              TokenCaseEqual(i, 'vararray') or
+              TokenCaseEqual(i, 'varbyref');
+    9: hit := TokenCaseEqual(i, 'islibrary') or
+              TokenCaseEqual(i, 'pucs2char') or
+              TokenCaseEqual(i, 'isconsole') or
+              TokenCaseEqual(i, 'varsingle') or
+              TokenCaseEqual(i, 'vardouble') or
+              TokenCaseEqual(i, 'varolestr') or
+              TokenCaseEqual(i, 'varstring');
+    10: hit := TokenCaseEqual(i, 'lfnsupport') or
+               TokenCaseEqual(i, 'ucs4string') or
+               TokenCaseEqual(i, 'sarlongint') or
+               TokenCaseEqual(i, 'utf8toansi') or
+               TokenCaseEqual(i, 'ansitoutf8') or
+               TokenCaseEqual(i, 'varinteger') or
+               TokenCaseEqual(i, 'varboolean') or
+               TokenCaseEqual(i, 'varvariant') or
+               TokenCaseEqual(i, 'varunknown') or
+               TokenCaseEqual(i, 'varustring');
+    11: hit := TokenCaseEqual(i, 'readbarrier') or
+               TokenCaseEqual(i, 'sarshortint') or
+               TokenCaseEqual(i, 'sarsmallint') or
+               TokenCaseEqual(i, 'varsmallint') or
+               TokenCaseEqual(i, 'varcurrency') or
+               TokenCaseEqual(i, 'vardispatch') or
+               TokenCaseEqual(i, 'varshortint') or
+               TokenCaseEqual(i, 'varlongword') or
+               TokenCaseEqual(i, 'vartypemask');
+    12: hit := TokenCaseEqual(i, 'writebarrier');
+    13: hit := TokenCaseEqual(i, 'ismultithread');
+    16: hit := TokenCaseEqual(i, 'readwritebarrier');
+    17: hit := TokenCaseEqual(i, 'stringelementsize');
+    21: hit := TokenCaseEqual(i, 'filenamecasesensitive');
+  end;
+  if hit and not PasCondNameDeclaredIn(GetTokenStr(i), 0, lo, TokCount) then Result := 1;
+end;
+
 procedure ParseUsesUnitAt(const name: AnsiString;
   diagLine: Integer; const diagSpell: AnsiString); forward;
 
@@ -7658,7 +7731,7 @@ function PasCondProbeUsedUnitsNow(const nm: AnsiString;
   exactly the way this file's forwards each record. The answers that do not fit
   in a Boolean come back in PasCondProbeInt / PasCondProbeStr.
   bug-p-a-conditional-directive-cannot-read-a-constant-or-a-type-the-source-declares }
-var k, u, savedTC, unreadable, savedCondCount: Integer;
+var k, u, savedTC, unreadable, savedCondCount, hi: Integer;
     savedQuiet: Boolean;
     unm, rPath, rEmsg: AnsiString;
     rIsC, rIsH, rIsPy, isPathForm: Boolean;
@@ -7672,13 +7745,16 @@ begin
     narrowed rather than a new one. }
   if ProbeDepth > 0 then Exit;
   unreadable := 0;
-  k := 0;
-  while k < TokCount do
+  { the last unit named wins, so from the end }
+  k := TokCount - 1;
+  while k >= PasLexFileStart do
   begin
     if Tokens[k].Kind = tkUses then
     begin
       u := k + 1;
-      while (u < TokCount) and (Tokens[u].Kind <> tkSemicolon) do
+      while (u < TokCount) and (Tokens[u].Kind <> tkSemicolon) do Inc(u);
+      Dec(u);
+      while u > k do
       begin
         if Tokens[u].Kind = tkIdent then
         begin
@@ -7697,24 +7773,29 @@ begin
               Inc(unreadable)
             else
             begin
+              { only what the interface declares can be seen from here }
+              hi := savedTC;
+              while (hi < TokCount) and
+                    not ((Tokens[hi].Kind = tkIdent) and (Tokens[hi - 1].Kind <> tkDot) and
+                         CaseEqual(PasCondTokText(hi), 'implementation')) do Inc(hi);
               if question = PCQ_CONSTINT then
               begin
-                if PasCondConstIntIn(nm, savedTC, TokCount, PasCondProbeInt) then
+                if PasCondConstIntIn(nm, savedTC, hi, PasCondProbeInt) then
                   Result := True;
               end
               else if question = PCQ_TYPEALIAS then
               begin
-                if PasCondTypeAliasIn(nm, savedTC, TokCount, PasCondProbeStr) then
+                if PasCondTypeAliasIn(nm, savedTC, hi, PasCondProbeStr) then
                   Result := True;
               end
               else if question = PCQ_ENUMORD then
               begin
-                if PasCondEnumOrdIn(nm, savedTC, TokCount, PasCondProbeInt) then
+                if PasCondEnumOrdIn(nm, savedTC, hi, PasCondProbeInt) then
                   Result := True;
               end
               else if question = PCQ_SETCONST then
               begin
-                if PasCondSetConstIn(nm, savedTC, TokCount, PasCondProbeSet, 0) then
+                if PasCondSetConstIn(nm, savedTC, hi, PasCondProbeSet, 0) then
                   Result := True
                 { ONE MORE HOP, AND ONLY ONE, AND NOT A NESTED PROBE. The set is
                   declared in this unit but a TERM lives in a unit IT uses --
@@ -7728,14 +7809,14 @@ begin
                   still declines, which is today's answer one level further
                   out, and FPC's cyclic uses graph cannot recurse through it.
                   bug-p-a-conditional-set-constant-whose-terms-live-two-units-away-declines }
-                else if PasCondNameDeclaredIn(nm, 0, savedTC, TokCount) then
+                else if PasCondNameDeclaredIn(nm, 0, savedTC, hi) then
                 begin
                   PasCondProbeLexUsesOf(savedTC, TokCount);
                   if PasCondSetConstIn(nm, savedTC, TokCount, PasCondProbeSet, 0) then
                     Result := True;
                 end;
               end
-              else if PasCondNameDeclaredIn(nm, arity, savedTC, TokCount) then
+              else if PasCondNameDeclaredIn(nm, arity, savedTC, hi) then
                 Result := True;
               TokCount := savedTC;
               if Result then
@@ -7746,11 +7827,10 @@ begin
             end;
           end;
         end;
-        Inc(u);
+        Dec(u);
       end;
-      k := u;
     end;
-    Inc(k);
+    Dec(k);
   end;
   PasCondUnitsUnread := unreadable;
 end;
@@ -7779,7 +7859,7 @@ begin
   end;
   key := ULower(nm) + ' ' + AIntToStr(question) + ' ' + AIntToStr(arity);
   inUses := False;
-  for k := 0 to TokCount - 1 do
+  for k := PasLexFileStart to TokCount - 1 do
     if Tokens[k].Kind = tkUses then inUses := True
     else if inUses then
     begin
@@ -8211,7 +8291,7 @@ var
   unitNeedsMath: Boolean;       { …and sqrt/ln/exp/sin/cos/arctan/pi }
   unitNeedsFloatRec: Boolean;   { …and TDoubleRec/TSingleRec/TFloatSpecial }
   unitNeedsWide: Boolean;       { …and Utf8ToUnicode/UnicodeToUtf8 (builtinwide) }
-  unitNeedsCritSect: Boolean;
+  unitNeedsCritSect, unitNeedsSysNames: Boolean;
   unitNeedsThreads: Boolean;    { …and BeginThread/TThreadID/… }
   unitIsBuiltin: Boolean;       { resolved from compiler/builtin/ -- no guessed pulls }
   unitTnm: AnsiString;
@@ -9331,6 +9411,7 @@ begin
     unitNeedsWide := False;
     unitNeedsThreads := False;
     unitNeedsCritSect := False;
+    unitNeedsSysNames := False;
     while i < TokCount do
     begin
       if Tokens[i].Kind in [tkTry, tkRaise] then EnableExceptionRuntime;
@@ -9461,6 +9542,10 @@ begin
         it is refused at `pi`. Two clauses that looked like one class, and only
         one of them had ever been able to fail.
         task-b-nineteen-sysutils-names-that-fpc-keeps-in-system }
+      case PasSysNameTok(i, startPos) of
+        1: unitNeedsSysNames := True;
+        2: unitNeedsText := True;
+      end;
       if (Tokens[i].Kind = tkIdent) and (Tokens[i].SLen = 19) then
         if TokenCaseEqual(i, 'TRTLCriticalSection') or TokenCaseEqual(i, 'PRTLCriticalSection') then
           unitNeedsCritSect := True;
@@ -9521,6 +9606,11 @@ begin
       ParseUsesUnitAmbient('palthreadobj');
     if unitNeedsCritSect and (not unitIsBuiltin) and (not NoDefaultRtl) then
       ParseUsesUnitAmbient('critsect');
+    if unitNeedsSysNames and (not unitIsBuiltin) and (not NoDefaultRtl) then
+    begin
+      if not TargetIsEspClass then ParseUsesUnitAmbient('builtin');
+      ParseUsesUnitAmbient('sysnames');
+    end;
     if unitNeedsFloatRec and (not unitIsBuiltin) and (not NoDefaultRtl) then
       ParseUsesUnitAmbient('floatrec');
     { builtinheap first, which builtinwide uses; never on a bare ESP boot, for

@@ -23728,6 +23728,22 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_pointer_constants_from_casts26 | diff test/test_pointer_constants_from_casts.expected -
 	./$(COMPILER) test/test_elements_of_an_untyped_string_constant.pas $(TESTTMP)/test_elements_of_an_untyped_string_constant26 > /dev/null
 	$(TESTTMP)/test_elements_of_an_untyped_string_constant26 | diff test/test_elements_of_an_untyped_string_constant.expected -
+	./$(COMPILER) test/test_declared_and_private_names_of_a_unit.pas $(TESTTMP)/test_declared_and_private_names_of_a_unit26 > /dev/null
+	$(TESTTMP)/test_declared_and_private_names_of_a_unit26 | diff test/test_declared_and_private_names_of_a_unit.expected -
+	./$(COMPILER) test/test_conditionals_of_a_unit_see_only_its_units.pas $(TESTTMP)/test_conditionals_of_a_unit_see_only_its_units26 > /dev/null
+	$(TESTTMP)/test_conditionals_of_a_unit_see_only_its_units26 | diff test/test_conditionals_of_a_unit_see_only_its_units.expected -
+	./$(COMPILER) test/test_declared_knows_the_names_of_system.pas $(TESTTMP)/test_declared_knows_the_names_of_system26 > /dev/null
+	$(TESTTMP)/test_declared_knows_the_names_of_system26 | diff test/test_declared_knows_the_names_of_system.expected -
+	./$(COMPILER) test/test_system_names_without_uses.pas $(TESTTMP)/test_system_names_without_uses26 > /dev/null
+	$(TESTTMP)/test_system_names_without_uses26 | diff test/test_system_names_without_uses.expected -
+	./$(COMPILER) test/test_system_types_without_uses.pas $(TESTTMP)/test_system_types_without_uses26 > /dev/null
+	$(TESTTMP)/test_system_types_without_uses26 | diff test/test_system_types_without_uses.expected -
+	./$(COMPILER) test/test_own_names_win_over_system_names.pas $(TESTTMP)/test_own_names_win_over_system_names26 > /dev/null
+	$(TESTTMP)/test_own_names_win_over_system_names26 | diff test/test_own_names_win_over_system_names.expected -
+	./$(COMPILER) test/test_a_record_with_a_tarray_of_itself.pas $(TESTTMP)/test_a_record_with_a_tarray_of_itself26 > /dev/null
+	$(TESTTMP)/test_a_record_with_a_tarray_of_itself26 | diff test/test_a_record_with_a_tarray_of_itself.expected -
+	./$(COMPILER) test/test_getinterface_with_a_guid_as_text.pas $(TESTTMP)/test_getinterface_with_a_guid_as_text26 > /dev/null
+	$(TESTTMP)/test_getinterface_with_a_guid_as_text26 | diff test/test_getinterface_with_a_guid_as_text.expected -
 	./$(COMPILER) test/test_asm_variable_in_brackets.pas $(TESTTMP)/test_asm_variable_in_brackets26 > /dev/null
 	$(TESTTMP)/test_asm_variable_in_brackets26 | diff test/test_asm_variable_in_brackets.expected -
 	./$(COMPILER) test/test_asm_sizes_before_a_name.pas $(TESTTMP)/test_asm_sizes_before_a_name26 > /dev/null

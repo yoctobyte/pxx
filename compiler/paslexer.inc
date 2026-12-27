@@ -2674,26 +2674,28 @@ function PasCondConstIntDirect(const nm: AnsiString; var v: Int64): Boolean;
   and the probe costs LEXING every used unit, so a constant declared beside the
   directive never pays for one. }
 begin
-  Result := PasCondConstIntIn(nm, 0, TokCount, v);
+  Result := PasCondConstIntIn(nm, PasLexFileStart, TokCount, v);
   if Result then Exit;
-  if PasCondQuiet then Exit;   { see PasCondProbeEnter's block: no probing here }
+  if PasCondQuiet then begin Result := PasCondConstIntIn(nm, 0, TokCount, v); Exit; end;   { see PasCondProbeEnter's block: no probing here }
   PasCondProbeEnter;
   Result := PasCondProbeUsedUnits(nm, 0, PCQ_CONSTINT);
   PasCondProbeLeave;
-  if Result then v := PasCondProbeInt;
+  if Result then v := PasCondProbeInt
+  else Result := PasCondConstIntIn(nm, 0, TokCount, v);
 end;
 
 function PasCondEnumOrd(const nm: AnsiString; var v: Int64): Boolean;
 { This file, then the units it names -- the same cheap-first order and the same
   probe as PasCondConstIntDirect above. }
 begin
-  Result := PasCondEnumOrdIn(nm, 0, TokCount, v);
+  Result := PasCondEnumOrdIn(nm, PasLexFileStart, TokCount, v);
   if Result then Exit;
-  if PasCondQuiet then Exit;
+  if PasCondQuiet then begin Result := PasCondEnumOrdIn(nm, 0, TokCount, v); Exit; end;
   PasCondProbeEnter;
   Result := PasCondProbeUsedUnits(nm, 0, PCQ_ENUMORD);
   PasCondProbeLeave;
-  if Result then v := PasCondProbeInt;
+  if Result then v := PasCondProbeInt
+  else Result := PasCondEnumOrdIn(nm, 0, TokCount, v);
 end;
 
 function PasCondSetConst(const nm: AnsiString; var mask: array of Byte): Boolean;
@@ -2706,25 +2708,28 @@ function PasCondSetConst(const nm: AnsiString; var mask: array of Byte): Boolean
   member answers `in` with a confident False. }
 var i: Integer;
 begin
-  Result := PasCondSetConstIn(nm, 0, TokCount, mask, 0);
+  Result := PasCondSetConstIn(nm, PasLexFileStart, TokCount, mask, 0);
   if Result then Exit;
-  if PasCondQuiet then Exit;
+  if PasCondQuiet then begin Result := PasCondSetConstIn(nm, 0, TokCount, mask, 0); Exit; end;
   PasCondProbeEnter;
   Result := PasCondProbeUsedUnits(nm, 0, PCQ_SETCONST);
   PasCondProbeLeave;
   if Result then
-    for i := 0 to 31 do mask[i] := PasCondProbeSet[i];
+    for i := 0 to 31 do mask[i] := PasCondProbeSet[i]
+  else
+    Result := PasCondSetConstIn(nm, 0, TokCount, mask, 0);
 end;
 
 function PasCondTypeAlias(const nm: AnsiString; var target: AnsiString): Boolean;
 begin
-  Result := PasCondTypeAliasIn(nm, 0, TokCount, target);
+  Result := PasCondTypeAliasIn(nm, PasLexFileStart, TokCount, target);
   if Result then Exit;
-  if PasCondQuiet then Exit;   { ditto }
+  if PasCondQuiet then begin Result := PasCondTypeAliasIn(nm, 0, TokCount, target); Exit; end;   { ditto }
   PasCondProbeEnter;
   Result := PasCondProbeUsedUnits(nm, 0, PCQ_TYPEALIAS);
   PasCondProbeLeave;
-  if Result then target := PasCondProbeStr;
+  if Result then target := PasCondProbeStr
+  else Result := PasCondTypeAliasIn(nm, 0, TokCount, target);
 end;
 
 function PasCondSizeOfNameOrAlias(const nm: AnsiString): Int64;
@@ -2770,7 +2775,8 @@ begin
     by `sizeof(T)`, and the variable door cannot shadow it. }
   if Result < 0 then
   begin
-    if PasCondVarTypeIn(nm, 0, TokCount, nxt) then
+    if PasCondVarTypeIn(nm, PasLexFileStart, TokCount, nxt) or
+       PasCondVarTypeIn(nm, 0, TokCount, nxt) then
     begin
       cur := nxt;
       Result := PasCondSizeOfTypeName(cur);
@@ -2852,6 +2858,44 @@ begin
   end;
 end;
 
+function PasCondSystemName(const nm: AnsiString): Boolean;
+{ Is `nm` one of System's names? The compiler knows most of them itself, so no
+  token declares them. Only names that work without a `uses` clause are here.
+  bug-p-declared-says-yes-to-a-private-routine-of-another-unit }
+const NAMES =
+    ' abs addr allocmem ansichar ansistring append arctan assign assigned binstr blockread' +
+    ' blockwrite boolean boolean16 boolean32 boolean64 break bsfbyte bsfdword bsfqword bsfword' +
+    ' bsrdword bsrqword byte bytebool cardinal char chdir chr close codepointer comp' +
+    ' comparebyte comparedword compareword concat continue copy cos currency dec default' +
+    ' defaultsystemcodepage delete directoryseparator dispose double dword eof eoln erase' +
+    ' erroraddr exclude exit exitcode exitproc exp extended filepos filesize fillbyte fillchar' +
+    ' filldword fillword finalize flush frac freemem get_frame getdir getfpcheapstatus' +
+    ' getheapstatus getmem halt hexstr hi high hresult iinterface inc include indexbyte' +
+    ' indexchar indexdword indexword initialize input insert int int64 integer' +
+    ' interlockedcompareexchange interlockeddecrement interlockedexchange' +
+    ' interlockedexchangeadd interlockedincrement ioresult length lineending ln lo longbool' +
+    ' longint longword low lowercase maxint maxlongint maxsmallint mkdir move nativeint' +
+    ' nativeuint new octstr odd olevariant ord output pansichar pansistring paramcount' +
+    ' paramstr pathseparator pboolean pbyte pcardinal pchar pdouble pdword pextended pi pint64' +
+    ' pinteger plongint plongword pointer popcnt pos ppansichar ppchar ppointer pptrint' +
+    ' pptruint pqword pred prefetch pshortint pshortstring psingle psizeint psmallint pstring' +
+    ' ptrint ptruint punicodechar pvariant pwidechar pword qword qwordbool random randomize' +
+    ' randseed rawbytestring read readln real reallocmem rename reset rewrite rmdir rolbyte' +
+    ' rolword rorbyte rorword round runerror seek seekeof seekeoln setcodepage setlength' +
+    ' setstring shortint shortstring sin single sizeint sizeof sizeuint slice slinebreak' +
+    ' smallint sqr sqrt stderr stderrorhandle stdinputhandle stdoutputhandle str' +
+    ' stringcodepage stringofchar succ swap tclass tdatetime text textfile tguid thandle' +
+    ' tinterfacedobject tmethod tobject trtlcriticalsection trunc truncate tsystemcodepage' +
+    ' tthreadid tvarrec typeinfo typeof ucs4char uint64 unicodechar unicodestring uniquestring' +
+    ' unusedhandle upcase utf8decode utf8encode utf8string val valsint valuint variant' +
+    ' vtansistring vtinteger vtobject widechar widestring word wordbool write writeln ';
+var s: AnsiString;
+begin
+  s := LowerCase(nm);
+  if Copy(s, 1, 7) = 'system.' then s := Copy(s, 8, Length(s));
+  Result := (s <> '') and (Pos(' ' + s + ' ', NAMES) > 0);
+end;
+
 function PasCondNameDeclared(const qname: AnsiString; arity: Integer): Boolean;
 { THE THIRD ANSWER IS A WARNING, NOT A REFUSAL, and that is the whole design of
   this arm.
@@ -2872,9 +2916,10 @@ function PasCondNameDeclared(const qname: AnsiString; arity: Integer): Boolean;
   silently different program.
   bug-p-declared-cannot-see-a-used-units-declarations }
 begin
-  Result := PasCondNameDeclaredIn(qname, arity, 0, TokCount);
+  Result := PasCondNameDeclaredIn(qname, arity, PasLexFileStart, TokCount);
   if Result then Exit;
-  if PasCondQuiet then Exit;   { ditto -- and this one is a latent fix, not a
+  if (arity = 0) and PasCondSystemName(qname) then begin Result := True; Exit; end;
+  if PasCondQuiet then begin Result := PasCondNameDeclaredIn(qname, arity, 0, TokCount); Exit; end;   { ditto -- and this one is a latent fix, not a
                                  restriction: see PasCondProbeEnter's block }
   PasCondProbeEnter;
   Result := PasCondNameDeclaredInUses(qname, arity);
@@ -4243,6 +4288,11 @@ begin
       else if CaseEqual(name, 'off') then LazyCasing := False
       else ErrorAt(SrcLine, 'lazycasing requires on or off');
     end
+    else if (CaseEqual(command, 'link') or CaseEqual(command, 'l')) and (name <> '') and
+            (name[1] <> '+') and (name[1] <> '-') and not EmitObjMode then
+      { bug-p-an-object-file-in-l-is-silently-ignored }
+      Warn('{$' + command + ' ' + name + '} is not linked in: compile the program with --emit-obj ' +
+           'and link the objects, or use {$linklib} with a library')
     else if CaseEqual(command, 'linklib') and (name <> '') then
     begin
       if LinkLibCount >= Length(LinkLibName) then
@@ -5561,6 +5611,7 @@ begin
     Inc(TokCount); EnsureTokCapacity(TokCount+1);
   until CurTok.Kind = tkEOF;
   DemoteDeclaredTypeNames(0);
+  RecordArraysOfItself(0);
   Lexing := False;
 end;
 

@@ -1289,7 +1289,7 @@ var jmpPatch, i, j, wdDepth: Integer; needsPromoInt: Boolean;
     needsStrFmt: Boolean;
     rdSeen, enSeen: Boolean;
     needsThreads: Boolean;
-    needsCritSect: Boolean;
+    needsCritSect, needsSysNames: Boolean;
     usesTextfile: Boolean; tnm: AnsiString;
     savedUnitIdx, afterDeclTok: Integer;
     exitPi: Integer;   { PXXExitProcess — the main-body epilogue, see the end of this routine }
@@ -1399,6 +1399,13 @@ begin
       if (Tokens[i].Kind = tkIdent) and (Tokens[i].SLen = 19) and
          (TokenCaseEqual(i, 'TRTLCriticalSection') or TokenCaseEqual(i, 'PRTLCriticalSection')) then
       begin needsCritSect := True; Break; end;
+  needsSysNames := False;
+  if not NoDefaultRtl then
+    for i := 0 to TokCount - 1 do
+      case PasSysNameTok(i, 0) of
+        1: begin needsSysNames := True; if not TargetIsEspClass then needsBuiltin := True; end;
+        2: if not TargetIsEspClass then begin needsTextfile := True; needsBuiltin := True; end;
+      end;
   needsPromoInt := False;
   needsWide := False;
   needsEntropy := False;
@@ -1791,7 +1798,7 @@ begin
     This costs nothing the change was trying to win: a program pulling any of
     these already paid for the bundle under the old unconditional behaviour,
     and the programs the prize comes from pull NO unit at all (procs=0). }
-  if needsTextfile or needsMath or needsThreads or needsWide or needsCritSect then
+  if needsTextfile or needsMath or needsThreads or needsWide or needsCritSect or needsSysNames then
     needsAnsiRuntime := True;
   needHeapUnit := needsHeap or needsAnsiRuntime or ComInterfaceUsed;
 
@@ -2479,7 +2486,7 @@ begin
     type the scan looks for -- it is a unit arriving behind it -- which is why
     the answer is a flag set here and not more names in the pre-scan. }
   if (needsAnsiRuntime or needHeapUnit or needsBuiltin or needsTextfile or
-      needsMath or needsThreads or needsWide or needsCritSect or needsPromoInt or needsEntropy)
+      needsMath or needsThreads or needsWide or needsCritSect or needsSysNames or needsPromoInt or needsEntropy)
      and (TargetArch = TARGET_X86_64) then EmitAnsiStringRuntime;
   { Integer div-by-zero abort stub (Runtime error 200): referenced by div/mod
     sites that have no builtinheap PXXDivZero to call. Emitted only when the
@@ -2664,7 +2671,7 @@ begin
     loud (a build abort naming a PXXStr* symbol, never a wrong answer), which
     is the only reason this class is cheap to find. }
   if needsAnsiRuntime or needsBuiltin or needsTextfile or needsMath or
-     needsThreads or needsWide or needsCritSect or needsPromoInt or needsEntropy or
+     needsThreads or needsWide or needsCritSect or needsSysNames or needsPromoInt or needsEntropy or
      needsEspAssert or needsStrFmt then
     needHeapUnit := True;
   if needHeapUnit then ParseUsesUnitAmbient('builtinheap');
@@ -2751,6 +2758,7 @@ begin
   if needsFloatRec then ParseUsesUnitAmbient('floatrec');
   if needsThreads then ParseUsesUnitAmbient('palthreadobj');
   if needsCritSect then ParseUsesUnitAmbient('critsect');
+  if needsSysNames then ParseUsesUnitAmbient('sysnames');
   FixupTVarRecLayout;
   DbgGlobalScopeBase := SymCount;  { -g: program globals are declared past here }
 
