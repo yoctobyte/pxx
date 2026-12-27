@@ -1,0 +1,25 @@
+ZeroDivisionError ValueError('first') None False
+KeyError ValueError('first') None False
+IndexError ValueError('first') None False
+ValueError ValueError('first') None False
+AttributeError ValueError('first') None False
+AttributeError ValueError('first') None False
+TypeError ValueError('first') None False
+FileNotFoundError ValueError('first') None False
+StopIteration ValueError('first') None False
+FileNotFoundError ValueError('first') None False
+ValueError ValueError('first') None False
+ValueError ValueError('first') None False
+ValueError ValueError('first') None False
+TypeError ValueError('first') None False
+ValueError ValueError('first') None False
+ValueError ValueError('first') None False
+AttributeError ValueError('first') None False
+SyntaxError ValueError('first') None False
+KeyError ValueError('first') c True
+  RuntimeError('top')
+  KeyError('k')
+  ZeroDivisionError('division by zero')
+None
+My ValueError('first') None False
+My(1, 1)

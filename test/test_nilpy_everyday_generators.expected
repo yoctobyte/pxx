@@ -1,30 +1,40 @@
-['A', 'B'] a b True 3
-True 1
-('C', 1) ('C', ('a', 2))
-TE Can't instantiate abstract class Sh with
-sq:4.00 True True
-m mix root ['M', 'Mix', 'Root', 'object']
-11 6
-6
-['A', 'B'] True A
-4 9
-3 ab
-1 6 8
+[10.0, 15.0, 30.0]
+ret (3, 90)
+inner gave done
+1 caught x o
+closed outer
+<a><b>t!'k'</b></a>
+begin
+end RuntimeError ('boom', 3)
+swallowed
+begin
+end RuntimeError ('boom', 3)
+out ('boom', 3)
 fin
-done
-fin
-v done
-1 10 done []
-1 caught x 1
-10 (3, 'bbb') True {'a': 0, 'b': 1}
-[3, 4, 5] [0, 1, 2] [(0, 'a'), (1, 'b'), (2, 'c')]
-[1, 2, 3, 4, 5]
-['1', '3', '5']
-[10.0, 15.0, 20.0]
-[1, 2, 3] True
-cl 0
-cl 1
-after 1
-[1, 2, 2, 4] {0: set(), 1: {0}, 2: {0, 1}}
-a0 a1 b0 b1
-1 2 [3] 4 {'z': 5}
+0 f f 2 f f try 3
+('ValueError', 7, True, 'wrapped')
+KeyError('q') ZeroDivisionError('division by zero')
+VE 2 eg
+TE (TypeError(2),)
+10 3 [(2, 'a'), (1, 'b'), (0, 'c')] True [1, 0, 0] {0: 1, 1: 0}
+[10, 11, 12]
+[12, 12, 12]
+(('changed', 'G2'), 'changed') G2
+(1, 2, (3, 4), 6, 5, {'a': 7, 'z': 8}) (1, 2, (), 3, 5, {})
+deff() missing 1 required positional argument: 'b'
+deff() missing 1 required keyword-only argument: 'd'
+deff() missing 1 required positional argument: 'a'
+deff() got multiple values for argument 'b'
+'hidden'
+1
+(('msg', 1),) ('msg', 1)
+1 2 [3, 4] 5
+['x', 'y'] z
+[1] True
+1 [0, 9, 0]
+((1, 2, 3), {'x': 4})
+True True 2 z 0
+3
+[5, 25] 3 3
+M 1 [2, 3] {'o': None}
+zero;f1.5;s;nest2;3;d;bn;bn;7;

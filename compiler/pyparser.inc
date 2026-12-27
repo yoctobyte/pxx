@@ -19654,6 +19654,16 @@ begin
               (nm = 'w_ok') or (nm = 'x_ok') or (nm = 'environ');
 end;
 
+{ Is nm a parameter or a variable here, and not the module of that name? A
+  program that imports it as well (`try: import time`, `except ImportError: time
+  = None`) means the module; only a parameter hides that one. }
+function PyVarNotModule(const nm: AnsiString): Boolean;
+begin
+  Result := PyNameBoundAsVarHere(nm);
+  if Result and (Syms[FindSym(nm)].Kind <> skParam) then
+    Result := not PyNameIsImportedModule(nm, PyScanLo, MainProgramTokCount);
+end;
+
 function PyIsSysStreamAhead: Boolean;
 var base, nm, aliasMem: AnsiString;
 begin
@@ -19670,6 +19680,7 @@ begin
   end;
   if TokPos + 1 >= TokCount then Exit;
   if Tokens[TokPos].Kind <> tkDot then Exit;
+  if PyVarNotModule(GetTokenStr(TokPos - 1)) then Exit;
   { through the module-alias root: `import os as o` makes o.getcwd() this door too }
   base := PyUnitAliasRootName(GetTokenStr(TokPos - 1));
   nm := LowerCase(GetTokenStr(TokPos + 1));
@@ -20301,6 +20312,8 @@ begin
     pname := PyStdlibCallProc(base + '.' + aliasMem + '.' + GetTokenStr(TokPos + 1));
     if pname <> '' then begin nTok := 3; Result := True; Exit; end;
   end;
+  { a parameter or variable of that name is no module }
+  if PyVarNotModule(GetTokenStr(TokPos - 1)) then Exit;
   { through the module-alias root: `import os as o` makes o.getcwd() this door too }
   base := PyUnitAliasRootName(GetTokenStr(TokPos - 1));
   { This list and PyStdlibCallProc's table are ONE concept in two places: a
@@ -43687,37 +43700,74 @@ begin
 end;
 
 { Is the identifier at token i one of the TARGETS of a tuple-unpacking
-  assignment -- `a, b = ...`, `(a, b) = ...`, `a, (b, c) = ...`? Walks back
-  to the statement's start over names, commas and parens, then forward to an
-  `=` at bracket depth zero with nothing else in between. }
+  assignment -- `a, b = ...`, `(a, b) = ...`, `a, (b, c) = ...`, `[a, *b] = ...`,
+  `a, d[k] = ...`, `x = a, b = ...`, `while c: a, b = ...`? Walks back to the
+  statement's start (or the `=` in front), then forward to an `=` outside every
+  bracket. }
 function PyIdentIsUnpackTarget(i: Integer): Boolean;
-var j, depth: Integer; sawComma: Boolean;
+var j, depth, open: Integer; many: Boolean;
+
+  function Subscripts(k: Integer): Boolean;   { the bracket at k follows a value }
+  begin
+    Result := (k > 0) and (Tokens[k - 1].Kind in [tkIdent, tkRParen, tkRBrack, tkString]);
+  end;
+
 begin
   Result := False;
+  if (i < 1) or (i + 1 >= TokCount) or
+     not (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon, tkColon, tkAssign, tkComma, tkLParen,
+                                 tkLBrack, tkStar]) or
+     not (Tokens[i + 1].Kind in [tkComma, tkRParen, tkRBrack, tkAssign]) then Exit;
+  many := False;
+  open := 0;
+  depth := 0;
   j := i - 1;
-  sawComma := False;
-  while (j >= 0) and (Tokens[j].Kind in [tkIdent, tkComma, tkLParen, tkRParen]) do
+  while j >= 0 do
   begin
-    if Tokens[j].Kind = tkComma then sawComma := True;
+    case Tokens[j].Kind of
+      tkRParen, tkRBrack: Inc(depth);
+      tkLParen, tkLBrack:
+        if depth > 0 then Dec(depth)
+        else
+        begin
+          if Subscripts(j) then Exit;
+          Inc(open);
+          many := True;
+        end;
+      tkComma, tkStar: if depth = 0 then many := True;
+      tkIdent, tkDot: ;
+      tkColon, tkAssign: if depth = 0 then Break;
+      tkNewline, tkIndent, tkDedent, tkSemicolon: Break;
+    else
+      if depth = 0 then Exit;
+    end;
     Dec(j);
   end;
-  if (j >= 0) and not (Tokens[j].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) then Exit;
   depth := 0;
   j := i + 1;
   while j < TokCount do
   begin
     case Tokens[j].Kind of
-      tkIdent: ;
-      tkComma: sawComma := True;
-      tkLParen: Inc(depth);
-      tkRParen: Dec(depth);
-      tkAssign:
+      tkLParen, tkLBrack:
+        if (depth > 0) or Subscripts(j) then Inc(depth) else Inc(open);
+      tkRParen, tkRBrack:
+        if depth > 0 then Dec(depth)
+        else
         begin
-          Result := sawComma and (depth = 0);
+          Dec(open);
+          if open < 0 then Exit;
+        end;
+      tkComma, tkStar: if depth = 0 then many := True;
+      tkIdent, tkDot: ;
+      tkAssign:
+        if depth = 0 then
+        begin
+          Result := many and (open = 0);
           Exit;
         end;
+      tkNewline, tkIndent, tkDedent, tkEOF: Exit;
     else
-      Exit;
+      if depth = 0 then Exit;
     end;
     Inc(j);
   end;
@@ -53166,7 +53216,10 @@ begin
       wCastNode := AllocNode(AN_PTR_CAST);
       ASTLeft[wCastNode] := wIdentNode;
       ASTIVal[wCastNode] := -1;               { width-truncating VALUE cast }
-      if Procs[realProcIdx].Params[i].IsRef or
+      if Procs[realProcIdx].Params[i].Name = '$lamarg0' then
+        { `lambda: v` has a parameter that no caller passes: there is no address }
+        wCastNode := PyForceVariant(PyMakeNone)
+      else if Procs[realProcIdx].Params[i].IsRef or
          (Procs[realProcIdx].Params[i].TypeKind = tyVariant) then
       begin
         { through a typed pointer LOCAL, the shape the generator-cell path
@@ -58094,7 +58147,12 @@ begin
     end
     else if (Tokens[i].Kind = tkIdent) and (GetTokenStr(i) = 'as') and
             (Tokens[i + 1].Kind = tkIdent) and (GetTokenStr(i + 1) = q) then
-      Result := True
+    begin
+      { of an import, not of `with open(p) as q` or `except E as q` }
+      k := i - 1;
+      while (k > lo) and (Tokens[k].Kind in [tkIdent, tkDot, tkComma, tkLParen]) do Dec(k);
+      Result := (k >= 0) and (Tokens[k].Kind = tkUses);
+    end
     else if (Tokens[i].Kind = tkUses) and (Tokens[i + 1].Kind = tkIdent) and
             (GetTokenStr(i + 1) = q) and (i >= 2) then
       Result := True       { `from x import q` }

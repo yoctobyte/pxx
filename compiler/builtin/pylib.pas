@@ -2530,6 +2530,9 @@ var
   PyIterStarHook: TPyIterStarCall;
   PyCall0Hook: TPyCall0;
   PyMethCallHook: TPyMethCall;
+  { in a program that reads __context__: what the library raises while another
+    exception is handled remembers that one }
+  PyCtxHook: procedure(o: TObject);
   PyMethCallKwHook: TPyMethCallKw;
   { Written by every routine that makes a callable VALUE (see
     PyEvalDispatchMark). Nothing reads it: the address taken is the point. }
@@ -4008,6 +4011,7 @@ function pyobj_vars(o: TObject): Variant;
 procedure pysubclass_new(const c: Variant);
 function pysubclasses(const c: Variant): TPyList;
 function pycls_bases(const c: Variant; const name: AnsiString): Variant;
+procedure pyexc_ctx_on;
 function pyraise_link(const e, cause: Variant; how: Int64): Variant;
 { a no-argument dunder (`__next__`, `tobytes`) called on an object }
 function PyUserObjNoArgDunder(o: TObject; const dunder: AnsiString;
@@ -14223,6 +14227,18 @@ end;
   a non-object tag becomes the diagnostic instead of a wild jump. The value
   passes through so the two compose in one expression.
   bug-nilpy-raising-a-variant-segfaults }
+procedure PyCtxLink(o: TObject);
+var cur: TObject;
+begin
+  cur := TObject(__pxxExceptObject);
+  if (cur <> nil) and (cur <> o) then pydynattr_set(Pointer(o), '__context__', cur);
+end;
+
+procedure pyexc_ctx_on;
+begin
+  PyCtxHook := @PyCtxLink;
+end;
+
 function pyraise_link(const e, cause: Variant; how: Int64): Variant;
 { `raise e` (how = 0) and `raise e from cause` (how = 1) in a program that reads
   __cause__ or __context__: both are kept on the exception as attributes. The
@@ -26876,6 +26892,7 @@ end;
 constructor KeyError.Create(const m: Variant);
 var kargs: TPyList;
 begin
+  if Assigned(PyCtxHook) then PyCtxHook(Self);
   { `KeyError()` with no argument at all: the frontend fills an unsupplied
     variant slot with None (an empty variant is the only addressable "not
     supplied" this dialect has), and CPython's str(KeyError()) is the empty
@@ -26919,6 +26936,7 @@ end;
 
 constructor KeyError.CreateRendered(const shown: AnsiString);
 begin
+  if Assigned(PyCtxHook) then PyCtxHook(Self);
   inherited Create(shown);
 end;
 
@@ -27269,6 +27287,7 @@ end;
 constructor BaseException.Create(const m: Variant);
 var cargs: TPyList;
 begin
+  if Assigned(PyCtxHook) then PyCtxHook(Self);
   { An EMPTY tag is the no-argument form — the frontend fills an unsupplied
     variant slot with None, which is the only addressable "not supplied" this
     dialect has. Leave msg '' and argsv nil, and GetArgs derives `()`; the same
@@ -27326,6 +27345,7 @@ end;
 constructor BaseException.CreateFmt(const m: AnsiString; const args: array of const);
 var i, ai: Integer; c: Char; outS: AnsiString;
 begin
+  if Assigned(PyCtxHook) then PyCtxHook(Self);
   outS := '';
   ai := 0;
   i := 1;

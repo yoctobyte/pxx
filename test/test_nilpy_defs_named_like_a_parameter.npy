@@ -1,0 +1,34 @@
+def order(xs, key=None):
+    if key is None:
+        def key(x): return -x
+    return sorted(xs, key=key)
+print(order([1, 3, 2]), order([1, 3, 2], abs))
+def f(a, c=1):
+    def a(n): return 1 if n == 0 else n * a(n - 1)
+    return a(5) + c, a.__name__
+print(f(100), f("s", c=2))
+def run(cb=None, *args):
+    if cb is None:
+        def cb(*a):
+            "default"
+            return len(a), args
+    return cb(*args)
+print(run(), run(None, 1, 2), run(max, 3, 4))
+class K:
+    def m(self, log=None):
+        if not log:
+            def log(s): return "[" + s + str(self.n) + "]"
+        self.n = 4
+        return log("x")
+print(K().m(), K().m(str.upper))
+def outer(name):
+    class C:
+        def name(self): return "m"
+    return C().name() + name
+print(outer("z"))
+def g(key):
+    def inner(x):
+        def key(y): return y + 1
+        return key(x)
+    return inner(key), key
+print(g(3))

@@ -7994,6 +7994,24 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n104_4 | diff -u test/test_nilpy_everyday_interpreter.expected -
 	./$(COMPILER) test/test_nilpy_powers_with_fractions.npy $(TESTTMP)/test_nilpy_n105_0
 	$(TESTTMP)/test_nilpy_n105_0 | diff -u test/test_nilpy_powers_with_fractions.expected -
+	./$(COMPILER) test/test_nilpy_a_def_may_rebind_its_parameters_in_any_way.npy $(TESTTMP)/test_nilpy_n106_0
+	$(TESTTMP)/test_nilpy_n106_0 | diff -u test/test_nilpy_a_def_may_rebind_its_parameters_in_any_way.expected -
+	./$(COMPILER) test/test_nilpy_defs_named_like_a_parameter.npy $(TESTTMP)/test_nilpy_n106_1
+	$(TESTTMP)/test_nilpy_n106_1 | diff -u test/test_nilpy_defs_named_like_a_parameter.expected -
+	./$(COMPILER) test/test_nilpy_the_context_of_exceptions.npy $(TESTTMP)/test_nilpy_n106_2
+	$(TESTTMP)/test_nilpy_n106_2 | diff -u test/test_nilpy_the_context_of_exceptions.expected -
+	./$(COMPILER) test/test_nilpy_everyday_algorithms.npy $(TESTTMP)/test_nilpy_n106_3
+	$(TESTTMP)/test_nilpy_n106_3 | diff -u test/test_nilpy_everyday_algorithms.expected -
+	./$(COMPILER) test/test_nilpy_everyday_structures.npy $(TESTTMP)/test_nilpy_n106_4
+	$(TESTTMP)/test_nilpy_n106_4 | diff -u test/test_nilpy_everyday_structures.expected -
+	./$(COMPILER) test/test_nilpy_everyday_generators.npy $(TESTTMP)/test_nilpy_n106_5
+	$(TESTTMP)/test_nilpy_n106_5 | diff -u test/test_nilpy_everyday_generators.expected -
+	./$(COMPILER) test/test_nilpy_attributes_named_like_pascals_class_members.npy $(TESTTMP)/test_nilpy_n106_6
+	$(TESTTMP)/test_nilpy_n106_6 | diff -u test/test_nilpy_attributes_named_like_pascals_class_members.expected -
+	./$(COMPILER) test/test_nilpy_variables_named_like_a_module.npy $(TESTTMP)/test_nilpy_n107_0
+	$(TESTTMP)/test_nilpy_n107_0 | diff -u test/test_nilpy_variables_named_like_a_module.expected -
+	./$(COMPILER) test/test_nilpy_lambdas_without_parameters_on_every_target.npy $(TESTTMP)/test_nilpy_n107_1
+	$(TESTTMP)/test_nilpy_n107_1 | diff -u test/test_nilpy_lambdas_without_parameters_on_every_target.expected -
 	./$(COMPILER) test/test_nilpy_a_class_out_of_a_conditional_return.npy $(TESTTMP)/test_nilpy_n89_0
 	$(TESTTMP)/test_nilpy_n89_0 | diff -u test/test_nilpy_a_class_out_of_a_conditional_return.expected -
 	./$(COMPILER) --target=i386 test/test_nilpy_wsgiref_module.npy $(TESTTMP)/test_nilpy_n85_i386

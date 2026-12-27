@@ -3418,6 +3418,12 @@ function IsClassRefOpName(const nm: AnsiString): Boolean;
 var m: AnsiString;
 begin
   m := MapNilPyClassRefOpName(nm);
+  if isNilPy and NilPyUserCode and (m = nm) then
+  begin
+    { an attribute of a Python class may well be called `classname` }
+    IsClassRefOpName := False;
+    Exit;
+  end;
   IsClassRefOpName := CaseEqual(m, 'ClassName') or CaseEqual(m, 'ClassType') or
                       CaseEqual(m, 'InheritsFrom') or CaseEqual(m, 'ClassParent') or
                       CaseEqual(m, 'InstanceSize') or CaseEqual(m, 'ClassNameIs') or

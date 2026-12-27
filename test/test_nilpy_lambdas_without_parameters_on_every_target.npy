@@ -1,0 +1,9 @@
+def sc():
+    x = "o"
+    def a(): nonlocal x; x = "c"; return x
+    return a(), x
+print(sc())
+def d2(a, b): return a
+z = lambda: d2(1)
+try: print(z())
+except TypeError as e: print(e)

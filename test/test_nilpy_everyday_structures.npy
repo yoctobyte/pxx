@@ -1,0 +1,127 @@
+# data structures and small classes with common names
+class Node:
+    def __init__(self, data, next=None): self.data, self.next = data, next
+class LinkedList:
+    def __init__(self, it=()):
+        self.head = self.tail = None; self.size = 0
+        for x in it: self.append(x)
+    def append(self, x):
+        n = Node(x)
+        if not self.head: self.head = self.tail = n
+        else: self.tail.next = n; self.tail = n
+        self.size += 1; return self
+    def reverse(self):
+        prev, cur = None, self.head; self.tail = self.head
+        while cur: cur.next, prev, cur = prev, cur, cur.next
+        self.head = prev
+    def __iter__(self):
+        n = self.head
+        while n: yield n.data; n = n.next
+    def __len__(self): return self.size
+    def __repr__(self): return "->".join(map(str, self)) or "empty"
+l = LinkedList([1, 2, 3]).append("x"); print(l, len(l)); l.reverse(); print(l, 2 in l, l.tail.data, LinkedList())
+class Stack(list):
+    push = list.append
+    @property
+    def top(self): return self[-1] if self else None
+s = Stack(); s.push(1); s.push(2); print(s.top, s.pop(), s, len(s), bool(Stack()))
+class Tree:
+    def __init__(self, val, left=None, right=None): self.val = val; self.left = left; self.right = right
+    def insert(self, v):
+        side = "left" if v < self.val else "right"
+        if getattr(self, side): getattr(self, side).insert(v)
+        else: setattr(self, side, Tree(v))
+    def walk(self):
+        if self.left: yield from self.left.walk()
+        yield self.val
+        if self.right: yield from self.right.walk()
+    def depth(self): return 1 + max((t.depth() for t in (self.left, self.right) if t), default=0)
+t = Tree(5)
+for v in (3, 8, 1, 4, 9): t.insert(v)
+print(list(t.walk()), t.depth())
+def bfs(t):
+    q, out = [t], []
+    while q: n = q.pop(0); out.append(n.val); q += [c for c in (n.left, n.right) if c]
+    return out
+print(bfs(t))
+class Matrix:
+    def __init__(self, rows): self.rows = [list(r) for r in rows]
+    @classmethod
+    def identity(cls, n): return cls([int(i == j) for j in range(n)] for i in range(n))
+    def __matmul__(self, o): return Matrix([[sum(a * b for a, b in zip(r, c)) for c in zip(*o.rows)] for r in self.rows])
+    def __getitem__(self, ij): i, j = ij; return self.rows[i][j]
+    def __setitem__(self, ij, v): i, j = ij; self.rows[i][j] = v
+    def __eq__(self, o): return isinstance(o, Matrix) and self.rows == o.rows
+    def __str__(self): return "\n".join(" ".join(f"{x:4}" for x in r) for r in self.rows)
+    @property
+    def T(self): return Matrix(zip(*self.rows))
+    def det(self):
+        m = self.rows
+        if len(m) == 1: return m[0][0]
+        return sum((-1) ** j * m[0][j] * Matrix([r[:j] + r[j + 1:] for r in m[1:]]).det() for j in range(len(m)))
+m = Matrix([[1, 2], [3, 4]]); print(m @ Matrix.identity(2) == m, m.T, m.det(), m[1, 0]); m[0, 0] = 9; print(m, Matrix([[2, 0, 1], [1, 3, 2], [1, 1, 1]]).det())
+class LRU:
+    def __init__(self, cap): self.cap, self.d = cap, {}
+    def get(self, k, default=None):
+        if k not in self.d: return default
+        v = self.d.pop(k); self.d[k] = v; return v
+    def put(self, k, v):
+        self.d.pop(k, None); self.d[k] = v
+        if len(self.d) > self.cap: del self.d[next(iter(self.d))]
+c = LRU(2); c.put("a", 1); c.put("b", 2); c.get("a"); c.put("c", 3); print(c.d, c.get("b"), c.get("b", 0))
+class Trie:
+    def __init__(self): self.root = {}
+    def add(self, w):
+        n = self.root
+        for ch in w: n = n.setdefault(ch, {})
+        n["$"] = True
+    def has(self, w, prefix=False):
+        n = self.root
+        for ch in w:
+            if ch not in n: return False
+            n = n[ch]
+        return prefix or "$" in n
+tr = Trie(); [tr.add(w) for w in ("car", "cat", "dog")]; print(tr.has("car"), tr.has("ca"), tr.has("ca", True), sorted(tr.root))
+class UF:
+    def __init__(self, n): self.p = list(range(n))
+    def find(self, x):
+        while self.p[x] != x: self.p[x] = x = self.p[self.p[x]]
+        return x
+    def union(self, a, b): a, b = self.find(a), self.find(b); self.p[a] = b; return a != b
+u = UF(6); print(u.union(0, 1), u.union(1, 2), u.union(0, 2), len({u.find(i) for i in range(6)}))
+class Fraction2:
+    def __init__(self, n, d=1):
+        def gcd(a, b):
+            while b: a, b = b, a % b
+            return a
+        g = gcd(abs(n), d); self.n, self.d = n // g, d // g
+    def __add__(self, o): o = o if isinstance(o, Fraction2) else Fraction2(o); return Fraction2(self.n * o.d + o.n * self.d, self.d * o.d)
+    __radd__ = __add__
+    def __repr__(self): return f"{self.n}/{self.d}" if self.d != 1 else str(self.n)
+print(sum([Fraction2(1, 2), Fraction2(1, 3), Fraction2(1, 6)]), Fraction2(1, 2) + 1, 3 + Fraction2(-2, 4))
+class Temp:
+    def __init__(self, c=0): self.celsius = c
+    @property
+    def celsius(self): return self._c
+    @celsius.setter
+    def celsius(self, v):
+        if v < -273.15: raise ValueError(f"{v} too cold")
+        self._c = v
+    fahrenheit = property(lambda self: self._c * 9 / 5 + 32, lambda self, f: setattr(self, "celsius", (f - 32) * 5 / 9))
+t = Temp(25); print(t.fahrenheit); t.fahrenheit = 212; print(t.celsius)
+try: t.celsius = -300
+except ValueError as e: print(e)
+class Graph(dict):
+    def __missing__(self, k): self[k] = set(); return self[k]
+    def edge(self, a, b): self[a].add(b); self[b].add(a)
+    def comps(self):
+        seen = set()
+        for s in self:
+            if s in seen: continue
+            comp, todo = [], [s]
+            while todo:
+                n = todo.pop()
+                if n in seen: continue
+                seen.add(n); comp.append(n); todo.extend(self[n] - seen)
+            yield sorted(comp)
+g = Graph(); [g.edge(*e) for e in ((1, 2), (2, 3), (7, 8))]; print(list(g.comps()))

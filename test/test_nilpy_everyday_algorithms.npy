@@ -1,0 +1,136 @@
+# classic algorithms, compact style
+def bubble(a):
+    n = len(a)
+    for i in range(n):
+        for j in range(n - i - 1):
+            if a[j] > a[j + 1]: a[j], a[j + 1] = a[j + 1], a[j]
+    return a
+def quick(a):
+    if len(a) < 2: return a
+    p, *r = a
+    return quick([x for x in r if x < p]) + [p] + quick([x for x in r if x >= p])
+def merge(a, b):
+    out = []
+    while a and b: out.append((a if a[0] <= b[0] else b).pop(0))
+    return out + a + b
+def msort(a): return a if len(a) < 2 else merge(msort(a[:len(a) // 2]), msort(a[len(a) // 2:]))
+def bs(a, x, lo=0, hi=None):
+    if hi is None: hi = len(a)
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if a[mid] < x: lo = mid + 1
+        else: hi = mid
+    return lo
+def heapify(a, n, i):
+    while (c := 2 * i + 1) < n:
+        if c + 1 < n and a[c] < a[c + 1]: c += 1
+        if a[i] >= a[c]: break
+        a[i], a[c] = a[c], a[i]; i = c
+def hsort(a):
+    for i in range(len(a) // 2 - 1, -1, -1): heapify(a, len(a), i)
+    for n in range(len(a) - 1, 0, -1): a[0], a[n] = a[n], a[0]; heapify(a, n, 0)
+    return a
+xs = [5, 3, 8, 1, 9, 2, 7]
+print(bubble(xs[:]), quick(xs), msort(xs[:]), hsort(xs[:]), bs(sorted(xs), 7), xs)
+print(bubble(list("hello")), quick([2.5, 1, 3]), msort(["b", "a"]), hsort([(2, "a"), (1, "b")]))
+def sieve(n):
+    s = [True] * (n + 1); s[0:2] = [False, False]
+    for i in range(2, int(n ** 0.5) + 1):
+        if s[i]: s[i * i::i] = [False] * len(s[i * i::i])
+    return [i for i, p in enumerate(s) if p]
+print(sieve(50))
+def egcd(a, b):
+    x, y, u, v = 0, 1, 1, 0
+    while a: q, r = b // a, b % a; m, n = x - u * q, y - v * q; b, a, x, y, u, v = a, r, u, v, m, n
+    return b, x, y
+print(egcd(240, 46), pow(3, -1, 11))
+def lcs(a, b):
+    dp = [[0] * (len(b) + 1) for _ in range(len(a) + 1)]
+    for i, x in enumerate(a, 1):
+        for j, y in enumerate(b, 1): dp[i][j] = dp[i - 1][j - 1] + 1 if x == y else max(dp[i - 1][j], dp[i][j - 1])
+    i, j, out = len(a), len(b), ""
+    while i and j:
+        if a[i - 1] == b[j - 1]: out, i, j = a[i - 1] + out, i - 1, j - 1
+        elif dp[i - 1][j] >= dp[i][j - 1]: i -= 1
+        else: j -= 1
+    return out
+print(lcs("AGGTAB", "GXTXAYB"))
+def collatz(n):
+    s = [n]
+    while n != 1: n = n // 2 if n % 2 == 0 else 3 * n + 1; s.append(n)
+    return s
+print(collatz(6), max(range(1, 200), key=lambda n: len(collatz(n))))
+def perms(s): return [s] if len(s) <= 1 else [c + p for i, c in enumerate(s) for p in perms(s[:i] + s[i + 1:])]
+print(perms("abc"), len(perms("abcde")))
+def queens(n, cols=(), d1=(), d2=()):
+    r = len(cols)
+    if r == n: return 1
+    return sum(queens(n, cols + (c,), d1 + (r + c,), d2 + (r - c,)) for c in range(n) if c not in cols and r + c not in d1 and r - c not in d2)
+print([queens(i) for i in range(1, 7)])
+def roman(n):
+    out = ""
+    for v, s in zip((1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1), "M CM D CD C XC L XL X IX V IV I".split()):
+        while n >= v: out += s; n -= v
+    return out
+print(roman(1994), roman(2026))
+def caesar(s, k): return "".join(chr((ord(c) - (b := 65 if c.isupper() else 97) + k) % 26 + b) if c.isalpha() else c for c in s)
+print(caesar("Hello, World!", 3), caesar(caesar("Hello", 3), -3))
+def knap(items, cap):
+    best = [0] * (cap + 1)
+    for w, v in items:
+        for c in range(cap, w - 1, -1): best[c] = max(best[c], best[c - w] + v)
+    return best[-1]
+print(knap([(1, 1), (3, 4), (4, 5), (5, 7)], 7))
+def newton(f, df, x, eps=1e-12):
+    while abs(d := f(x) / df(x)) > eps: x -= d
+    return x
+print(round(newton(lambda x: x * x - 2, lambda x: 2 * x, 1), 10))
+def flatten(x):
+    for i in x:
+        if isinstance(i, (list, tuple)): yield from flatten(i)
+        else: yield i
+print(list(flatten([1, [2, (3, [4])], [], 5])))
+def rle(s):
+    out, i = [], 0
+    while i < len(s):
+        j = i
+        while j < len(s) and s[j] == s[i]: j += 1
+        out.append(f"{j - i}{s[i]}"); i = j
+    return "".join(out)
+print(rle("aaabccdddd"), rle(""))
+def life(cells):
+    from collections import Counter
+    c = Counter((x + dx, y + dy) for x, y in cells for dx in (-1, 0, 1) for dy in (-1, 0, 1) if dx or dy)
+    return {p for p, n in c.items() if n == 3 or n == 2 and p in cells}
+g = {(1, 0), (2, 1), (0, 2), (1, 2), (2, 2)}
+for _ in range(4): g = life(g)
+print(sorted(g))
+def base(n, b):
+    if n < 0: return "-" + base(-n, b)
+    s = ""
+    while True:
+        n, r = divmod(n, b); s = "0123456789abcdef"[r] + s
+        if not n: return s
+print(base(255, 16), base(-10, 2), base(0, 7), int(base(12345, 7), 7))
+def pascal(n):
+    row = [1]
+    for _ in range(n): print(*row); row = [a + b for a, b in zip([0] + row, row + [0])]
+pascal(5)
+def dijkstra(g, s):
+    import heapq
+    dist, pq = {s: 0}, [(0, s)]
+    while pq:
+        d, u = heapq.heappop(pq)
+        if d > dist[u]: continue
+        for v, w in g[u].items():
+            if (nd := d + w) < dist.get(v, float("inf")): dist[v] = nd; heapq.heappush(pq, (nd, v))
+    return dist
+print(dijkstra({"a": {"b": 7, "c": 3}, "b": {"d": 2}, "c": {"b": 1, "d": 8}, "d": {}}, "a"))
+def mat(a, b): return [[sum(x * y for x, y in zip(r, c)) for c in zip(*b)] for r in a]
+def fibm(n):
+    r, m = [[1, 0], [0, 1]], [[1, 1], [1, 0]]
+    while n:
+        if n & 1: r = mat(r, m)
+        m = mat(m, m); n >>= 1
+    return r[0][1]
+print([fibm(i) for i in range(10)], fibm(200))

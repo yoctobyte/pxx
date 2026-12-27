@@ -264,6 +264,7 @@ function PyStarIsIterableForm(const nm: AnsiString): Boolean; forward;       { `
 function PyIsSetCompAhead: Boolean; forward;    { set comprehension (pyparser.inc) }
 function PyParseSetComp: Integer; forward;
 function PyParseClassMethodCall(baseNode, ci: Integer; const mname: AnsiString): Integer; forward; { `Cls().m(...)` (pyparser.inc) } { Nil Python expression-position comprehension (pyparser.inc) }
+function PyNameBoundAsVarHere(const name: AnsiString): Boolean; forward;
 function PyIsSysStreamAhead: Boolean; forward; { Nil Python: at `sys.stdout`/`sys.stderr`? (pyparser.inc) }
 function PyStdlibCallAhead(var pname: AnsiString; var nTok: Integer): Boolean; forward; { Nil Python: at a mapped os./sys. call? (pyparser.inc) }
 function PyUnboundStrMethodValue: Integer; forward; { Nil Python: `str.lower` as an unbound-method VALUE (pyparser.inc) }

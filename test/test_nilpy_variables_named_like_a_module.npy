@@ -1,0 +1,38 @@
+class P:
+    n = 3
+    def read(self, n=0): return "read"
+    def write(self, s): return "write " + str(s)
+    def time(self): return "time"
+    def sleep(self, n): return "sleep", n
+    def join(self, *a): return "join", a
+    def exit(self, n=0): return "exit"
+    def sqrt(self, x): return "sqrt", x
+    def fromkeys(self, x): return "fromkeys", x
+    def maketrans(self, a, b=None): return "maketrans"
+    def fromhex(self, x): return "fromhex"
+    def deque(self): return "deque"
+    def getcwd(self): return "cwd"
+    def close(self, x=1): return "close"
+    sep = "S"; platform = "PF"; argv = ["A"]; pi = "PI"; environ = {"q": 1}; stdin = "IN"; name = "NM"
+def f1(os): return os.read(1), os.write(2), os.getcwd(), os.close(), os.sep, os.environ, os.name
+def f2(time): return time.time(), time.sleep(2)
+def f3(sys): return sys.exit(), sys.platform, sys.argv, sys.stdin
+def f4(math): return math.sqrt(4), math.pi
+def f5(dict): return dict.fromkeys("a")
+def f6(collections): return collections.deque()
+def f7(bytes, float): return bytes.fromhex("a"), float.fromhex("b")
+p = P(); print(f1(p), f2(p), f3(p), f4(p), f5(p), f6(p), f7(p, p))
+def g():
+    os = sys = time = math = collections = P()
+    return os.read(1), os.write(2), os.sep, os.getcwd(), sys.exit(), sys.platform, time.time(), time.sleep(1), math.sqrt(9), math.pi, collections.deque()
+print(g())
+for os in [P()]: print(os.read(1), os.write(2), os.sep, os.getcwd())
+sys = P(); print(sys.exit(), sys.platform, sys.argv)
+time = P(); print(time.time(), time.sleep(1))
+def h(): return os.read(1), sys.platform, time.time()
+print(h())
+with open("/dev/null") as os: print(os.read(1))
+def f8(str): return str.join(["a", "b"]), str.upper(), str.split("x"), str[0], [str.strip() for str in (" a ",)]
+print(f8("x-x"), str.join(",", "ab"), list(map(str.upper, "ab")))
+def f9(list, dict, set): list.append(1); dict.update(a=1); set.add(3); return list, dict.get("a"), dict.pop("a"), set, list.pop(), list.index(5)
+print(f9([5], {}, {1}))

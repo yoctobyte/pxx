@@ -1,0 +1,9 @@
+('read', 'write 2', 'cwd', 'close', 'S', {'q': 1}, 'NM') ('time', ('sleep', 2)) ('exit', 'PF', ['A'], 'IN') (('sqrt', 4), 'PI') ('fromkeys', 'a') deque ('fromhex', 'fromhex')
+('read', 'write 2', 'S', 'cwd', 'exit', 'PF', 'time', ('sleep', 1), ('sqrt', 9), 'PI', 'deque')
+read write 2 S cwd
+exit PF ['A']
+time ('sleep', 1)
+('read', 'PF', 'time')
+
+('ax-xb', 'X-X', ['', '-', ''], 'x', ['a']) a,b ['A', 'B']
+([5], 1, 1, {1, 3}, 1, 0)

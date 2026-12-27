@@ -1,110 +1,105 @@
-class Base:
-    reg = []
-    def __init_subclass__(cls, tag=None, **k): super().__init_subclass__(**k); cls.tag = tag; Base.reg.append(cls.__name__)
-class A(Base, tag="a"):
-    def __new__(cls, *a, **k): o = super().__new__(cls); o.made = True; return o
-    def __init__(self, x=0): self.x = x
-class B(A, tag="b"): pass
-print(Base.reg, A.tag, B.tag, B(3).made, B(3).x)
-class Single:
-    _i = None
-    def __new__(cls):
-        if cls._i is None: cls._i = super().__new__(cls); cls._i.n = 0
-        return cls._i
-s1 = Single(); s1.n += 1; s2 = Single(); print(s1 is s2, s2.n)
-class C:
-    def __class_getitem__(cls, k): return (cls.__name__, k)
-print(C[1], C["a", 2])
-from abc import ABC, abstractmethod
-class Sh(ABC):
-    @abstractmethod
-    def area(self): ...
-    @property
-    @abstractmethod
-    def nm(self): ...
-    def d(self): return f"{self.nm}:{self.area():.2f}"
-class Sq(Sh):
-    def __init__(self, a): self.a = a
-    def area(self): return self.a ** 2
-    nm = "sq"
-try: Sh()
-except TypeError as e: print("TE", str(e)[:40])
-print(Sq(2).d(), isinstance(Sq(1), Sh), issubclass(Sq, ABC))
-class Mix:
-    def hello(self): return "mix " + super().hello()
-class Root:
-    def hello(self): return "root"
-class M(Mix, Root):
-    def hello(self): return "m " + super().hello()
-print(M().hello(), [c.__name__ for c in M.__mro__])
-class Acc:
-    total = 0
-    def __init__(self, n): self.n = n; type(self).total += n; Acc.last = self
-    def __del__(self): Acc.total -= self.n
-a = Acc(5); b = Acc(6); print(Acc.total, Acc.last.n); del a; print(Acc.total)
-x = [c() for c in (A, B)]; print([type(i).__name__ for i in x], type(x[0]) is A, x[1].__class__.__bases__[0].__name__)
-def make(n):
-    class L:
-        k = n
-        def get(self): return self.k * n
-    return L
-print(make(2)().get(), make(3)().get())
-class Op:
-    ops = {"+": lambda a, b: a + b}
-    def go(self, o, *a): return self.ops[o](*a)
-print(Op().go("+", 1, 2), getattr(Op(), "go")("+", "a", "b"))
-
-def gen():
+# generators, coroutines by send, context managers, exceptions, scoping
+import contextlib, functools, itertools, sys, io, traceback
+def avg():
+    total = n = 0; r = None
+    while True:
+        x = yield r
+        if x is None: return (n, total)
+        total += x; n += 1; r = total / n
+g = avg(); next(g); print([g.send(v) for v in (10, 20, 60)])
+try: g.send(None)
+except StopIteration as e: print("ret", e.value)
+def outer():
+    r = yield from inner(); print("inner gave", r)
+    try: yield "o"
+    finally: print("closed outer")
+def inner():
+    try: yield 1; yield 2
+    except ValueError as e: yield f"caught {e}"
+    return "done"
+o = outer(); print(next(o), o.throw(ValueError("x")), next(o)); o.close()
+@contextlib.contextmanager
+def tag(n, out):
+    out.append(f"<{n}>")
+    try: yield out
+    except KeyError as e: out.append(f"!{e}")
+    finally: out.append(f"</{n}>")
+out = []
+with tag("a", out) as x, tag("b", x): x.append("t"); {}["k"]
+print("".join(out))
+class Tx:
+    def __init__(self, sw): self.sw = sw
+    def __enter__(self): print("begin"); return self
+    def __exit__(self, t, v, tb): print("end", t.__name__ if t else None, v); return self.sw
+for sw in (True, False):
     try:
-        r = yield 1
-        while r: r = yield r * 2
-        return "done"
+        with Tx(sw): raise RuntimeError("boom", 3)
+        print("swallowed")
+    except RuntimeError as e: print("out", e.args)
+def f():
+    try: return "try"
     finally: print("fin")
-g = gen(); print(next(g), g.send(3), g.send(4))
-try: g.send(0)
-except StopIteration as e: print(e.value)
-def dele(): v = yield from gen(); print("v", v); yield v
-d = dele(); print(next(d), d.send(5), d.send(None), list(d))
-def thr():
-    while True:
-        try: yield 1
-        except ValueError as e: yield f"caught {e}"
-t = thr(); print(next(t), t.throw(ValueError("x")), next(t)); t.close()
-print(sum(i * i for i in range(5) if i % 2), max((len(w), w) for w in "a bbb cc".split()), any(x > 3 for x in [1, 5]), dict((k, v) for v, k in enumerate("ab")))
-def inf(n=0):
-    while True: yield n; n += 1
-import itertools as it
-print(list(it.islice(inf(3), 3)), list(it.takewhile(lambda x: x < 3, inf())), [*zip(inf(), "abc")])
-def tree(t):
-    if isinstance(t, list):
-        for x in t: yield from tree(x)
-    else: yield t
-print(list(tree([1, [2, [3, 4]], 5])))
-def pipeline(src, *fs):
-    for f in fs: src = f(src)
-    return src
-print(list(pipeline(range(6), lambda s: (x + 1 for x in s), lambda s: (x for x in s if x % 2), lambda s: map(str, s))))
-def cor():
-    tot = 0; n = 0; avg = None
-    while True:
-        x = yield avg
-        tot += x; n += 1; avg = tot / n
-c = cor(); next(c); print([c.send(v) for v in (10, 20, 30)])
-class Tree:
-    def __init__(s, v, l=None, r=None): s.v, s.l, s.r = v, l, r
-    def __iter__(s):
-        if s.l: yield from s.l
-        yield s.v
-        if s.r: yield from s.r
-print(list(Tree(2, Tree(1), Tree(3))), 3 in Tree(2, None, Tree(3)))
-def early():
-    for i in range(3):
-        try: yield i
-        finally: print("cl", i)
-for q in early():
-    if q == 1: break
-print("after", q)
-nested = [[r * c for c in range(3)] for r in range(3)]; print([x for row in nested for x in row if x], {r: {c for c in range(r)} for r in range(3)})
-print(*(f"{i}{j}" for i in "ab" for j in range(2)))
-match (1, [2, 3], {"k": 4, "z": 5}):
-    case (a, [b, *c], {"k": d, **e}) if a < b: print(a, b, c, d, e)
+def g2():
+    for i in range(5):
+        try:
+            if i == 1: continue
+            if i == 3: break
+            print(i, end=" ")
+        finally: print("f", end=" ")
+    else: print("no")
+    return i
+print(f(), g2())
+class E1(Exception): pass
+class E2(E1): code = 7
+def chain():
+    try:
+        try: int("z")
+        except ValueError as e: raise E2("wrapped") from e
+    except E1 as e: return type(e.__cause__).__name__, e.code, e.__context__ is e.__cause__, str(e)
+print(chain())
+try:
+    try: 1 / 0
+    except ZeroDivisionError: {}["q"]
+except KeyError as e: print(repr(e), repr(e.__context__))
+try: raise ExceptionGroup("eg", [ValueError(1), TypeError(2), ExceptionGroup("in", [ValueError(3)])])
+except* ValueError as eg: print("VE", len(eg.exceptions), eg.message)
+except* TypeError as eg: print("TE", eg.exceptions)
+def count(n):
+    while n: n -= 1; yield n
+print(sum(count(5)), max(count(4)), list(zip(count(3), "abc")), 2 in count(5), [*count(2), *count(1)], dict(enumerate(count(2))))
+fs = [lambda x, i=i: x + i for i in range(3)]; print([f(10) for f in fs]); fs = [lambda x: x + i for i in range(3)]; print([f(10) for f in fs])
+x = "global"
+def sc():
+    x = "outer"
+    def a(): nonlocal x; x = "changed"; return x
+    def b(): global x; x = "G2"; return x
+    r = a(), b(); return r, x
+print(sc(), x)
+def deff(a, /, b, *c, d, e=5, **f): return a, b, c, d, e, f
+print(deff(1, 2, 3, 4, d=6, a=7, z=8), deff(*[1, 2], **{"d": 3}))
+for bad in (lambda: deff(1), lambda: deff(1, 2), lambda: deff(b=1, d=2), lambda: deff(1, 2, b=3, d=1)):
+    try: bad()
+    except TypeError as e: print(e)
+with contextlib.redirect_stdout(io.StringIO()) as buf: print("hidden", end="")
+print(repr(buf.getvalue()));
+with contextlib.suppress(ZeroDivisionError, KeyError): print(1); 1 / 0; print(2)
+try: assert 1 == 2, ("msg", 1)
+except AssertionError as e: print(e.args, e)
+a, (b, *c), d = 1, (2, 3, 4), 5; print(a, b, c, d); *a, b = "xyz"; print(a, b); a = b = []; a.append(1); print(b, a is b)
+i = 0; L = [0] * 3; i, L[i] = 1, 9; print(i, L); print((lambda *a, **k: (a, k))(1, *(2, 3), x=4)); print(not 1 == 2, 1 < 2 < 3 > 2, 1 if [] else 2, [] or {} or "z", 3 and 0 and 5)
+if (n := len("abc")) > 2: print(n)
+print([y := 5, y ** 2], [last := z for z in range(4)][-1], last)
+match {"t": "pt", "xy": [1, 2, 3], "o": None}:
+    case {"t": "pt", "xy": [a, *r], **rest} if a > 0: print("M", a, r, rest)
+for v in (0, 1.5, "s", [1, [2]], (1, 2), {"a": 1}, None, True, E2("q")):
+    match v:
+        case bool() | None: r = "bn"
+        case int(n) if n == 0: r = "zero"
+        case float() as fl: r = f"f{fl}"
+        case str(): r = "s"
+        case [1, [q]]: r = f"nest{q}"
+        case (p, q): r = p + q
+        case {"a": 1}: r = "d"
+        case E1(code=c): r = c
+    print(r, end=";")
+print()

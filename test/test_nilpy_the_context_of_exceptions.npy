@@ -1,0 +1,31 @@
+"""doc"""
+import json, os
+class A: pass
+def t(f):
+    try:
+        try: raise ValueError("first")
+        except ValueError: f()
+    except Exception as e: print(type(e).__name__, repr(e.__context__), e.__cause__, e.__suppress_context__)
+t(lambda: 1 / 0); t(lambda: {}["q"]); t(lambda: [][1]); t(lambda: int("x")); t(lambda: A().foo); t(lambda: None.x); t(lambda: 1 + "a"); t(lambda: open("/nonexistent")); t(lambda: next(iter([]))); t(lambda: os.stat("/zz")); t(lambda: "a".index("b")); t(lambda: float("x")); t(lambda: [1].remove(2)); t(lambda: sorted([1, "a"])); t(lambda: chr(-1)); t(lambda: max([])); t(lambda: (1).foo()); t(lambda: exec("x y", {}))
+def u():
+    raise KeyError(1) from OSError("c")
+t(u)
+def chain(e):
+    while e is not None: print(" ", repr(e)); e = e.__cause__ or (None if e.__suppress_context__ else e.__context__)
+try:
+    try:
+        try: 1 / 0
+        except ZeroDivisionError: {}["k"]
+    except KeyError as k: raise RuntimeError("top") from k
+except RuntimeError as r: chain(r)
+try: 1 / 0
+except ZeroDivisionError as z: print(z.__context__)
+class My(Exception):
+    def __init__(self, a): super().__init__(a, 1); self.a = a
+def v():
+    raise My(3)
+t(v)
+try:
+    try: raise My(1)
+    finally: {}["z"]
+except KeyError as e: print(repr(e.__context__))

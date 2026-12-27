@@ -3795,12 +3795,16 @@ begin
 end;
 
 procedure PySubExcChain(lo: Integer);
-var i: Integer;
+var i, at: Integer; b: TPyTokBuf;
 begin
   for i := lo + 1 to TokCount - 1 do
     if (Tokens[i].Kind = tkIdent) and (PyNcIs(i, '__cause__') or PyNcIs(i, '__context__') or PyNcIs(i, '__suppress_context__')) then
     begin
       PyExcChain := True;
+      at := PySubImportSpot(lo);
+      PySubSnippet('pyexc_ctx_on()' + #10, Tokens[at].Line, b);
+      while (b.N > 0) and (b.T[b.N - 1].Kind = tkEOF) do Dec(b.N);
+      PySubInsertTop(at, lo, b);
       Exit;
     end;
 end;
@@ -7538,20 +7542,24 @@ end;
 
 { `f(1)[g()] = f(2)[h()] = v` is `t = v; f(1)[g()] = t; f(2)[h()] = t`: the
   value first, then the targets from left to right. The parser's own chain arm
-  does that for targets it can name; this is for one with a call in it. }
+  does that for targets it can name; this is for one with a call in it, and
+  for one that unpacks: `p = x, y = f()`. }
 procedure PySubCallChain(lo: Integer);
-var i, k, e, n, d, line, from: Integer; call: Boolean; num: AnsiString; b: TPyTokBuf;
+var i, k, e, n, d, line, from: Integer; call, many, comma: Boolean; num: AnsiString; b: TPyTokBuf;
 begin
   i := TokCount - 6;
   while i > lo do
   begin
-    if (Tokens[i].Kind = tkIdent) and (Tokens[i - 1].Kind in [tkNewline, tkSemicolon, tkIndent, tkDedent]) then
+    if (Tokens[i].Kind in [tkIdent, tkLParen, tkLBrack, tkStar]) and
+       (Tokens[i - 1].Kind in [tkNewline, tkSemicolon, tkIndent, tkDedent, tkColon]) then
     begin
       k := i;
       n := 0;
       d := 0;
       e := -1;
       call := False;
+      many := Tokens[i].Kind <> tkIdent;   { a target of several }
+      comma := False;
       while not (Tokens[k].Kind in [tkNewline, tkEOF]) do
       begin
         if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then
@@ -7559,12 +7567,33 @@ begin
           if Tokens[k].Kind = tkLParen then call := True;
           Inc(d);
         end
-        else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d)
+        else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then
+        begin
+          Dec(d);
+          if d < 0 then begin n := 0; Break; end;
+        end
         else if d = 0 then
         begin
           if Tokens[k].Kind = tkSemicolon then Break;
-          if Tokens[k].Kind in [tkColon, tkComma] then begin n := 0; Break; end;
-          if Tokens[k].Kind = tkAssign then begin Inc(n); e := k; end;
+          if Tokens[k].Kind = tkColon then begin n := 0; Break; end;
+          if Tokens[k].Kind = tkComma then comma := True;
+          if Tokens[k].Kind = tkAssign then
+          begin
+            Inc(n);
+            e := k;
+            if comma or (Tokens[k + 1].Kind in [tkLParen, tkLBrack, tkStar]) then
+            begin
+              { `(` may as well begin the value }
+              if comma then many := True
+              else
+              begin
+                from := PySubLineEnd(k);
+                line := PySubClose(k + 1);
+                if (line > 0) and (line < from) and (Tokens[line + 1].Kind = tkAssign) then many := True;
+              end;
+            end;
+            comma := False;
+          end;
         end;
         Inc(k);
       end;
@@ -7575,7 +7604,7 @@ begin
         for d := i to e do
           if Tokens[d].Kind = tkLParen then call := True;
       end;
-      if (n >= 2) and call and (Tokens[k].Kind in [tkNewline, tkSemicolon]) then
+      if (n >= 2) and (many or call and not comma) and (Tokens[k].Kind in [tkNewline, tkSemicolon]) then
       begin
         line := Tokens[i].Line;
         Str(i, num);
@@ -7590,6 +7619,16 @@ begin
           if Tokens[from].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
           else if Tokens[from].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d);
           PyTbTok(b, Tokens[from]);
+          { `[p, q] = t`: as `(p, q) = t` }
+          if (Tokens[from].Kind = tkLBrack) and ((from = i) or (d = 1) and (Tokens[from - 1].Kind = tkAssign)) then
+            b.T[b.N - 1].Kind := tkLParen
+          else if (Tokens[from].Kind = tkRBrack) and (Tokens[from + 1].Kind = tkAssign) and (d = 0) then
+          begin
+            n := from;
+            while (n > i) and (PySubClose(n) <> from) do Dec(n);
+            { not that of `d[k]` }
+            if (n = i) or (Tokens[n - 1].Kind = tkAssign) then b.T[b.N - 1].Kind := tkRParen;
+          end;
           if (d = 0) and (Tokens[from].Kind = tkAssign) then
           begin
             PyTbAdd(b, tkIdent, '_pxxca_' + num, line);
@@ -7598,6 +7637,48 @@ begin
         end;
         RemoveTokens(i, k - i);
         PyTbInsert(i, b);
+      end;
+    end;
+    Dec(i);
+  end;
+end;
+
+{ A def named as a parameter of the def around it is an assignment to that
+  parameter: `if key is None: def key(x): ..` becomes `def _pxxpd_12_key(x): ..`
+  and `key = _pxxpd_12_key` behind it. }
+function PySubHasParam(f: Integer; const nm: AnsiString): Boolean; forward;
+
+procedure PySubParamDefs(lo: Integer);
+var i, o, e, body: Integer; nm, num: AnsiString; b: TPyTokBuf;
+begin
+  i := TokCount - 6;
+  while i > lo do
+  begin
+    if (Tokens[i].Kind = tkFunction) and (Tokens[i + 1].Kind = tkIdent) and (Tokens[i + 2].Kind = tkLParen) and
+       (Tokens[i - 1].Kind in [tkNewline, tkSemicolon, tkIndent, tkDedent]) then
+    begin
+      o := PySubOuter(i, lo);
+      while (o >= 0) and not (Tokens[o].Kind in [tkFunction, tkClass]) do o := PySubOuter(o, lo);
+      nm := PyLexTokText(i + 1);
+      { of a def further out: that one would be taken for the name }
+      if (o >= 0) and (Tokens[o].Kind = tkFunction) then
+        while (o >= 0) and not ((Tokens[o].Kind = tkFunction) and PySubHasParam(o, nm)) do o := PySubOuter(o, lo);
+      if (o >= 0) and (Tokens[o].Kind = tkFunction) and PySubHasParam(o, nm) and (PySubDecorated(i, lo) = i) then
+      begin
+        body := i;
+        e := PyDefBlockEnd(i, body);
+        if (e > i) and (Tokens[e].Kind in [tkNewline, tkDedent]) then
+        begin
+          Str(i + 100, num);
+          num := '_pxxpd_' + num + '_' + nm;
+          PyTbInit(b);
+          PyTbAdd(b, tkIdent, nm, Tokens[i].Line);
+          PyTbAdd(b, tkAssign, '', Tokens[i].Line);
+          PyTbAdd(b, tkIdent, num, Tokens[i].Line);
+          PyTbAdd(b, tkNewline, '', Tokens[i].Line);
+          PyTbInsert(e + 1, b);
+          PyNcSetName(i + 1, num);
+        end;
       end;
     end;
     Dec(i);
@@ -9546,7 +9627,7 @@ begin
        (Pos(':' + m + ':', ':lower:upper:title:capitalize:swapcase:casefold:isdigit:isalpha:isalnum:isspace:isupper:islower:' +
                            'isnumeric:isdecimal:isidentifier:istitle:isprintable:isascii:') > 0) then n := 1;
     if (n = 0) and (Pos(':' + t + '.' + m + ':', ':str.lower:str.upper:str.title:str.capitalize:str.isdigit:str.isalpha:') = 0) or
-       (PySubTopDef(lo, i) >= 0) then Continue;
+       (PySubTopDef(lo, i) >= 0) or PySubBoundIn(i, lo, t) then Continue;
     { `__getattr__ = dict.get` in a class; and `dict.get(self, k)` in a subclass
       of dict passes over its own get: the parser does both }
     if PySubInClassBody(i, lo) and (Tokens[i - 1].Kind = tkAssign) and PyNcLineStart(i - 2, lo) or
@@ -20110,6 +20191,7 @@ begin
   PySubSliceAug(lo);
   PySubBuiltinNe(lo);
   PySubCallChain(lo);
+  PySubParamDefs(lo);
   PySubModTargets(lo);
   PySubYieldValues(lo);
   PySubClassDecos(lo);

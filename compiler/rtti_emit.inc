@@ -556,7 +556,7 @@ begin
     so `fn.__name__` in every logging/registry decorator answered
     `__pxxdec1_add` where CPython says `add`. The user's own name is the part
     after the sequence number. }
-  if Copy(Result, 1, 8) = '__pxxdec' then
+  if (Copy(Result, 1, 8) = '__pxxdec') or (Copy(Result, 1, 7) = '_pxxpd_') then
   begin
     k := 9;
     while (k <= Length(Result)) and (Result[k] in ['0'..'9']) do Inc(k);
