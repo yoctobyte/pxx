@@ -5033,6 +5033,29 @@ begin
         d := CxrImplicit(cls, i);
         if (d >= 0) and ((CtDFlags[d] and cdfDeleted) = 0) then AddSet(CtListFrom([d], 1), -1);
       end;
+    { `using Base::operator=;` where Base declares none: its implicit copy
+      and move assignments ([namespace.udecl]/4 hides only the derived
+      class's own signatures). llvm NonOwningSymbolStringPtr's
+      `ANP2 = A;`, A a SymbolStringPtr (SymbolStringPoolTest) }
+    if op = '=' then
+    begin
+      d := CpLookupIn(CtDInner[cls], 'operator=');
+      while d >= 0 do
+      begin
+        if (CtDKind[d] = cdkUsing) and (CtDTarget[d] < 0) and (CtDScope[d] = CtDInner[cls]) then
+        begin
+          for l := 0 to CtListLen(CtDBases[cls]) - 1 do
+            if CxsIsClassT(CtUnqual(CtBType[CtListAt(CtDBases[cls], l)])) then
+              for i := 4 to 5 do begin
+                nSeen := CxrImplicit(CtTDecl[CtUnqual(CtBType[CtListAt(CtDBases[cls], l)])], i);
+                if (nSeen >= 0) and ((CtDFlags[nSeen] and cdfDeleted) = 0) then AddSet(CtListFrom([nSeen], 1), -1);
+              end;
+          nSeen := 0;
+          Break;
+        end;
+        d := CtDShadow[d];
+      end;
+    end;
   end;
   d := CxsLookupFrom(CxsScope, 'operator' + op, -1);
   if (d >= 0) and not CxsIsNonStaticMember(CxsTarget(d)) then AddSet(CxsOverloadSet(d), -1);
@@ -5131,6 +5154,20 @@ begin
   f := CxoResolve(cands, args, -1, -1, CxsScope);
   { the implicit copy or move assignment: CxsAssign's member-wise copy,
     the operand converted to the class there }
+  { a base's, brought by `using Base::operator=;`: the left operand as
+    that base, then the member-wise copy (llvm SymbolStringPoolTest) }
+  if (f >= 0) and (op = '=') and ((CtDFlags[f] and cdfImplicit) <> 0) and (b >= 0) and
+     (CxsMemberScopeClass(f) >= 0) and (CxsMemberScopeClass(f) <> CxsClassOf(CtUnqual(CtNType[a]))) then
+  begin
+    args := CtNode(cnkCast, CtNTok[n]);
+    CtNIVal[args] := 1;
+    CtNType[args] := CtTyLRef(CtTyClass(CxsMemberScopeClass(f)));
+    CtNA[args] := a;
+    CtNA[n] := args;
+    CxsAssign(n);
+    Result := True;
+    Exit;
+  end;
   if (f >= 0) and (op = '=') and ((CtDFlags[f] and cdfImplicit) <> 0) then Exit;
   if f < 0 then
   begin
