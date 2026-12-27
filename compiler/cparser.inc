@@ -6562,6 +6562,58 @@ var
     struct_size(p, flex, n)). Set by ParseCDeclType's typeof arm. }
   CTypeofFlexArr: Boolean;
 
+{ typeof(a[i]..): when the indexed base (an identifier or a field) has
+  more array dims than the indexes, the dims left become the typeof's
+  array dims, as for typeof(arr). False, and nothing set, otherwise.
+  e is the token after the expression. A sub-array index is address
+  arithmetic in the tree (an AN_BINOP, no AN_INDEX), so the indexes are
+  counted from the tokens: the `[..]` groups ending the expression, right
+  after a name. The base is the tree's leftmost IDENT or FIELD. }
+function CTypeofIndexDims(node, e: Integer; var baseNode: Integer): Boolean;
+var k, d, b, dep, np: Integer;
+begin
+  Result := False;
+  k := 0;
+  e := e - 1;
+  { `typeof((a[i]))`, as Linux's macros parenthesise: the closing parens
+    here need as many opening ones before the name }
+  np := 0;
+  while (e > 0) and (Tokens[e].Kind = tkRParen) do begin Inc(np); Dec(e); end;
+  while (e > 0) and (Tokens[e].Kind = tkRBrack) do
+  begin
+    dep := 0;
+    repeat
+      if Tokens[e].Kind = tkRBrack then Inc(dep)
+      else if Tokens[e].Kind = tkLBrack then Dec(dep);
+      Dec(e);
+    until (dep = 0) or (e <= 0);
+    if dep <> 0 then Exit;
+    Inc(k);
+  end;
+  if (k = 0) or (e < 1) or (Tokens[e].Kind <> tkIdent) then Exit;
+  { the name starts the expression or names a member: `x + a[1]` is no
+    sub-array of a }
+  if not ((Tokens[e - 1].Kind = tkLParen) or ((np = 0) and (Tokens[e - 1].Kind = tkDot))) then Exit;
+  for d := 1 to np do
+    if (e - 1 - d < 0) or (Tokens[e - 1 - d].Kind <> tkLParen) then Exit;
+  b := node;
+  while (b >= 0) and not ((ASTKind[b] = AN_IDENT) or (ASTKind[b] = AN_FIELD)) do
+    if (ASTKind[b] = AN_INDEX) or (ASTKind[b] = AN_BINOP) or (ASTKind[b] = AN_DEREF) then
+      b := ASTLeft[b]
+    else Exit;
+  if (b < 0) or not ((ASTKind[b] = AN_IDENT) or (ASTKind[b] = AN_FIELD)) then Exit;
+  if not NodeArrShape(b) then Exit;
+  if (NDInfoNDims <= k) or (NDInfoNDims > MAX_ARR_DIMS) then Exit;
+  for d := k to NDInfoNDims - 1 do
+    if NDInfoSpan[d] <= 0 then Exit;
+  CTypeTypedefNDims := NDInfoNDims - k;
+  for d := k to NDInfoNDims - 1 do CTypeTypedefDims[d - k] := NDInfoSpan[d];
+  CTypeTypedefArrLen := CTypeTypedefDims[0];
+  CTypeTdDimsOuter := 0;
+  baseNode := b;
+  Result := True;
+end;
+
 function CParseOneTypeKey: AnsiString;
 var tk: TTypeKind; depth, baseTk, baseRec, tdNd, d, outer: Integer; isVoid, pteConst, flexArr: Boolean;
     tdDims: AnsiString;
@@ -11278,6 +11330,18 @@ begin
                         UFldIsArray[CNodeFieldIdx(tyNode)] and
                         (UFldArrLen[CNodeFieldIdx(tyNode)] = 0) then
                   CTypeofFlexArr := True;   { `T m[]`: the type key's T[] }
+              end
+              { `typeof(a[i])` of a multi-dim array is the array of the dims
+                left: Linux's ARRAY_SIZE(kmalloc_caches[KMALLOC_NORMAL]), a
+                `kmem_buckets kmalloc_caches[4]` with kmem_buckets an array
+                typedef, failed __must_be_array (mm/slab_common.c) }
+              else if ((ASTKind[tyNode] = AN_INDEX) or (ASTKind[tyNode] = AN_BINOP) or
+                       (ASTKind[tyNode] = AN_DEREF)) and CTypeofIndexDims(tyNode, TokPos - 1, tyArrD) then
+              begin
+                { the element kind and record are the base array's: the
+                  arithmetic node is a pointer }
+                tyNode := tyArrD;
+                base := IntToTypeKind(ASTTk[tyNode]);
               end
               { `typeof(&arr)`: a pointer to the array type. Only the type key
                 reads these dims (CTypeTdDimsOuter), so `typeof(&ia)` and

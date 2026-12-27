@@ -559,6 +559,24 @@ function AttStringOp(const mn: AnsiString): Boolean;
 var b: AnsiString; sz: Char; op: Integer;
 begin
   Result := False;
+  { the port string ops insb/insw/insl (6C/6D) and outsb/outsw/outsl
+    (6E/6F): byte, word with 66, dword; there is no quad form. Linux's
+    lib/iomap.c ioread8_rep is `rep insb`. }
+  if (Length(mn) = 4) and CaseEqual(Copy(mn, 1, 3), 'ins') or
+     (Length(mn) = 5) and CaseEqual(Copy(mn, 1, 4), 'outs') then
+  begin
+    sz := AsmRegLower(mn[Length(mn)]);
+    if not ((sz = 'b') or (sz = 'w') or (sz = 'l')) then Exit;
+    AttSkipSpace;
+    if not AttAtSeparator then Exit;
+    if AttSinkText then
+      Error('C: inline asm string instruction ' + mn + ' is not supported on the i386 path');
+    if Length(mn) = 4 then op := $6C else op := $6E;
+    if sz = 'w' then AsmB($66);
+    if sz = 'b' then AsmB(op) else AsmB(op + 1);
+    Result := True;
+    Exit;
+  end;
   if Length(mn) <> 5 then Exit;
   b := Copy(mn, 1, 4); sz := mn[5];
   if CaseEqual(b, 'movs') then op := $A4
@@ -2108,6 +2126,27 @@ begin
     if not AttAtSeparator then
       Error('C: inline asm .byte has trailing text');
     Exit;
+  end;
+  { a SEGMENT-OVERRIDE prefix written as its own word, `ds clflush (%0)`
+    or `.. ; ds; ..` (Linux's clean_cache_range / clflush_cache_range_opt
+    pad clflush with ds to clflushopt's length for the alternative). The
+    byte goes out ahead, as for lock. }
+  if (Length(mn) = 2) and ((CaseEqual(mn, 'ds') or CaseEqual(mn, 'cs') or CaseEqual(mn, 'es') or
+     CaseEqual(mn, 'ss') or CaseEqual(mn, 'fs') or CaseEqual(mn, 'gs'))) then
+  begin
+    if AttSinkText then
+      Error('C: inline asm segment prefix ' + mn + ' is not supported on the i386 path');
+    if CaseEqual(mn, 'ds') then AsmB($3E)
+    else if CaseEqual(mn, 'cs') then AsmB($2E)
+    else if CaseEqual(mn, 'es') then AsmB($26)
+    else if CaseEqual(mn, 'ss') then AsmB($36)
+    else if CaseEqual(mn, 'fs') then AsmB($64)
+    else AsmB($65);
+    if AttPeek = ';' then begin Inc(AttPos); Exit; end;
+    if AttAtSeparator then Exit;
+    mn := AttReadWord;
+    if mn = '' then Error('C: inline asm template expected an instruction after a segment prefix');
+    AttSkipSpace;
   end;
   if CaseEqual(mn, 'lock') then
   begin

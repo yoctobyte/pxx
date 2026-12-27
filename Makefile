@@ -21530,6 +21530,11 @@ test-core: $(COMPILER)
 	@./$(COMPILER) test/c_types_compatible_p_on_function_pointers.c $(TESTTMP)/c_tcpfp > /dev/null && \
 	  gcc -w -o $(TESTTMP)/c_tcpfp_gcc test/c_types_compatible_p_on_function_pointers.c && \
 	  tools/expect_same.sh c_types_compatible_p_on_function_pointers "$$($(TESTTMP)/c_tcpfp)" "$$($(TESTTMP)/c_tcpfp_gcc)"
+	@./$(COMPILER) --emit-obj test/c_asm_port_string_ops.c $(TESTTMP)/c_apso.o > /dev/null && \
+	  tools/expect_same.sh c_asm_port_string_ops "$$(objdump -d $(TESTTMP)/c_apso.o | grep -oE '(rep )?(ins|outs)[bwl]|ds clflush' | tr '\n' ' ')" "rep insb rep insw rep insl insb rep outsb rep outsw rep outsl outsl ds clflush ds clflush "
+	@./$(COMPILER) test/c_typeof_of_a_sub_array.c $(TESTTMP)/c_tosa > /dev/null && \
+	  gcc -w -o $(TESTTMP)/c_tosa_gcc test/c_typeof_of_a_sub_array.c && \
+	  tools/expect_same.sh c_typeof_of_a_sub_array "$$($(TESTTMP)/c_tosa)" "$$($(TESTTMP)/c_tosa_gcc)"
 	@./$(COMPILER) test/c_asm_emms.c $(TESTTMP)/c_aemms > /dev/null && \
 	  tools/expect_same.sh c_asm_emms "$$($(TESTTMP)/c_aemms)" "42"
 	@./$(COMPILER) -O2 test/c_asm_immediate_specialised.c $(TESTTMP)/c_ais > /dev/null && \

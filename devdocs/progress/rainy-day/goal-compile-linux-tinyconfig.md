@@ -249,6 +249,13 @@ writes OUT/summary.txt (count, first error grouped, per file). On seven:
   before a global label, types_compatible_p on typeof(&fn) against a
   written function-pointer type (3), a cleanup variable past a struct
   return, an ms_abi direct call, `$1f` in iret_to_self.
+- after census 9 (local replays, not a census): emms, the fn-pointer
+  types_compatible_p (3), lib/parser.c's array-typedef parameter,
+  kernel/events/core.c, init/do_mounts.c, insb (lib/iomap.c), the `ds`
+  prefix (2), mm/slab_common.c's typeof of a sub-array: 13 more files,
+  about 499 of 511. Left: rip_rel_ptr (2), lcallw, ljmpl, popl, "bdS",
+  "[sum]", .pci_fixup_header, int3_magic, cleanup past a struct return,
+  ms_abi, `$1f`, intel/core.c's call through an undetermined type.
 
 Known limits of CAsmEncodeSectioned: a replacement that names a symbol
 (`call %c[new]`, alternative_call) is refused; `.org` and string
