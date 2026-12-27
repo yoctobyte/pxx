@@ -21591,6 +21591,12 @@ test-core: $(COMPILER)
 	@./$(COMPILER) -O2 test/c_asm_fixed_register_set.c $(TESTTMP)/c_afrs > /dev/null && \
 	  gcc -O2 -w -o $(TESTTMP)/c_afrs_gcc test/c_asm_fixed_register_set.c && \
 	  tools/expect_same.sh c_asm_fixed_register_set "$$($(TESTTMP)/c_afrs)" "$$($(TESTTMP)/c_afrs_gcc)"
+	@./$(COMPILER) test/c_typeof_of_a_null_struct_member_function.c $(TESTTMP)/c_tonsmf > /dev/null && \
+	  gcc -w -o $(TESTTMP)/c_tonsmf_gcc test/c_typeof_of_a_null_struct_member_function.c && \
+	  tools/expect_same.sh c_typeof_of_a_null_struct_member_function "$$($(TESTTMP)/c_tonsmf)" "$$($(TESTTMP)/c_tonsmf_gcc)"
+	@./$(COMPILER) -O2 test/c_asm_immediate_address_specialised.c $(TESTTMP)/c_aias > /dev/null && \
+	  gcc -O2 -w -fno-pie -no-pie -o $(TESTTMP)/c_aias_gcc test/c_asm_immediate_address_specialised.c && \
+	  tools/expect_same.sh c_asm_immediate_address_specialised "$$($(TESTTMP)/c_aias)" "$$($(TESTTMP)/c_aias_gcc)"
 	@./$(COMPILER) test/c_asm_emms.c $(TESTTMP)/c_aemms > /dev/null && \
 	  tools/expect_same.sh c_asm_emms "$$($(TESTTMP)/c_aemms)" "42"
 	@./$(COMPILER) -O2 test/c_asm_immediate_specialised.c $(TESTTMP)/c_ais > /dev/null && \

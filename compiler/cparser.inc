@@ -15829,7 +15829,7 @@ procedure CAsmParseOperandSection(isOutSection: Boolean);
 var raw, cls, sym, flagCC: AnsiString;
     isOut, isInOut, early: Boolean;
     tied, immHi, addrN: Integer;
-    wasN, savedImmNonConst: Boolean;
+    wasN, savedImmNonConst, immParen: Boolean;
     immSkip, immDepth, immStart, immGlobV: Integer;
     immAddV: Int64;
 begin
@@ -15975,6 +15975,14 @@ begin
     CAsmOps[CAsmOpCount].FlagCC := flagCC;
     CAsmOps[CAsmOpCount].ImmGlob := -1;
     CAsmOps[CAsmOpCount].ImmProc := -1;
+    { `"i"((fn))`, as a specialised copy writes the argument: the inner
+      parentheses go, and the closing one with them below }
+    immParen := (cls = 'i') and (TargetArch = TARGET_X86_64) and (CurTok.Kind = tkLParen) and
+       (Tokens[TokPos].Kind = tkIdent) and (Tokens[TokPos + 1].Kind = tkRParen) and
+       (Tokens[TokPos + 2].Kind = tkRParen) and
+       (FindSym(GetTokenStrFromRaw(Tokens[TokPos].SOffset, Tokens[TokPos].SLen)) < 0) and
+       (FindProc(GetTokenStrFromRaw(Tokens[TokPos].SOffset, Tokens[TokPos].SLen)) >= 0);
+    if immParen then Next;
     if (cls = 'i') and (TargetArch = TARGET_X86_64) and (CurTok.Kind = tkIdent) and
        (Tokens[TokPos].Kind = tkRParen) and (FindSym(CurTok.SVal) < 0) and
        (FindProc(CurTok.SVal) >= 0) then
@@ -15984,6 +15992,7 @@ begin
       CAsmOps[CAsmOpCount].ImmProc := FindProc(CurTok.SVal);
       CMarkUsedProc(CAsmOps[CAsmOpCount].ImmProc);
       Next;
+      if immParen then Next;   { the inner `)` }
       CAsmOps[CAsmOpCount].Expr := AllocNode(AN_INT_LIT);
       ASTIVal[CAsmOps[CAsmOpCount].Expr] := 0;
       ASTTk[CAsmOps[CAsmOpCount].Expr] := Ord(tyInt64);
@@ -16004,7 +16013,12 @@ begin
       ASTTk[CAsmOps[CAsmOpCount].Expr] := Ord(tyInt64);
     end
     else if (cls = 'i') and (TargetArch = TARGET_X86_64) and (CurProc >= 0) and
-            (CurTok.Kind = tkAmp) and CAsmImmAddrExpr(immGlobV, immAddV) then
+            ((CurTok.Kind = tkAmp) or (CurTok.Kind = tkLParen) or
+             { a global array's name decays: rip_rel_ptr(_text), specialised }
+             ((CurTok.Kind = tkIdent) and (Tokens[TokPos].Kind = tkRParen) and
+              (FindSym(CurTok.SVal) >= 0) and (Syms[FindSym(CurTok.SVal)].Kind = skGlobal) and
+              Syms[FindSym(CurTok.SVal)].IsArray)) and
+            CAsmImmAddrExpr(immGlobV, immAddV) then
     begin
       { `"i"(&caps[N >> 3])`, `"i"(&((const char *)boot_cpu_data.x86_capability)[N >> 3])`
         (_static_cpu_has's cap_byte, once specialised): an address inside a
@@ -25188,6 +25202,9 @@ var k, q, tagTok, body, bodyEnd, d: Integer; tag: AnsiString;
 begin
   Result := False;
   tag := '';
+  { `#T` names the struct tag itself: typeof(*(((struct T *)0)->m)) }
+  if (Length(x) > 1) and (x[1] = '#') then tag := Copy(x, 2, Length(x) - 1)
+  else
   for k := fromIdx + 2 to before - 1 do
     if (Tokens[k].Kind = tkIdent) and (CTyFnStr(k) = x) then
     begin
@@ -25397,6 +25414,51 @@ begin
         InsertTokens(i, out, 1);
         delta := delta - 6;
       end;
+    end
+    else if (i + 15 <= toIdx + delta) and (Tokens[i].Kind = tkIdent) and CIsTypeofWord(CTyFnStr(i)) and
+       (Tokens[i + 1].Kind = tkLParen) and (Tokens[i + 2].Kind = tkStar) and
+       (Tokens[i + 3].Kind = tkLParen) and (Tokens[i + 4].Kind = tkLParen) and
+       (Tokens[i + 5].Kind = tkLParen) and CTyFnIsTagWord(i + 6) and (Tokens[i + 7].Kind = tkIdent) and
+       (Tokens[i + 8].Kind = tkStar) and (Tokens[i + 9].Kind = tkRParen) and
+       (Tokens[i + 10].Kind = tkInteger) and (Tokens[i + 10].IVal = 0) and
+       (Tokens[i + 11].Kind = tkRParen) and (Tokens[i + 12].Kind = tkDot) and
+       (Tokens[i + 13].Kind = tkIdent) and (Tokens[i + 14].Kind = tkRParen) and
+       (Tokens[i + 15].Kind = tkRParen) then
+    begin
+      { typeof(*(((struct T *)0)->m)), the same function type through a null
+        pointer of the struct: Linux's DECLARE_STATIC_CALL for kvm_x86_ops
+        (`extern typeof(..) __SCT__kvm_x86_vcpu_blocking;`, a trampoline
+        defined in asm). The `extern T f;` then declares a function. }
+      f := '_' + CTyFnStr(i + 7) + '__' + CTyFnStr(i + 13);
+      if CTyFnFindMember('#' + CTyFnStr(i + 7), CTyFnStr(i + 13), fromIdx, i,
+                         retStart, nameTok, lpar, rpar, endTok) then
+      begin
+        tname := '__pxx_typeof_mfn_' + f;
+        if TokCharLen + 2 * Length(tname) + 16 > TOKCHAR_CAP then Exit;
+        have := False;
+        for d := 0 to nDone - 1 do if done[d] = '.' + f then have := True;
+        if not have then
+        begin
+          n := 0; SetLength(out, 32);
+          Put(CTyFnIdentTok('typedef', Tokens[nameTok]));
+          for j := retStart to nameTok - 1 do
+            if not ((Tokens[j].Kind = tkIdent) and CIsTopLevelSkipIdent(CTyFnStr(j))) then
+              Put(Tokens[j]);
+          Put(CTyFnIdentTok(tname, Tokens[nameTok]));
+          for j := lpar to rpar do Put(Tokens[j]);
+          t := Tokens[rpar]; t.Kind := tkSemicolon; t.SLen := 0;
+          Put(t);
+          InsertTokens(endTok + 1, out, n);
+          i := i + n; delta := delta + n;
+          if nDone >= Length(done) then SetLength(done, nDone * 2 + 8);
+          done[nDone] := '.' + f; Inc(nDone);
+        end;
+        t := CTyFnIdentTok(tname, Tokens[i]);
+        RemoveTokens(i, 16);
+        SetLength(out, 1); out[0] := t;
+        InsertTokens(i, out, 1);
+        delta := delta - 15;
+      end;
     end;
     Inc(i);
   end;
@@ -25427,13 +25489,17 @@ type
     def: Integer;
     key: AnsiString;
     argS, argE: array[0..MAXP - 1] of Integer;   { the call's arg tokens }
+    hasId: Boolean;   { an argument names a global (`&g`): the copy goes last }
   end;
 var
   defs: array of TAiDef;
   specs: array of TAiSpec;
   nDefs, nSpecs, i, j, k, d, depth, b, e, a, pi, argN, si, n, q: Integer;
   w, key: AnsiString;
-  ok, isAi, isStatic: Boolean;
+  ok, isAi, isStatic, amp: Boolean;
+  nId, tailN, saveN, keepEnd: Integer;
+  tail, out2: array of TRawToken;
+  t: TRawToken;
   out: array of TRawToken;
   outs: array of array of TRawToken;
   outN: array of Integer;
@@ -25487,10 +25553,29 @@ var
     Result := not (Tokens[x].Kind in [tkIdent, tkString, tkBegin, tkEnd, tkSemicolon, tkDot, tkEOF]);
   end;
 
+  { nm is written at FILE scope, outside braces and parentheses: a global
+    or a function, not a local or a parameter (fi(3, argc) keeps calling
+    the original, which is refused by name) }
+  function FileScopeName(const nm: AnsiString): Boolean;
+  var x, bd, pd: Integer;
+  begin
+    Result := False;
+    bd := 0; pd := 0;
+    for x := fromIdx to toIdx do
+      case Tokens[x].Kind of
+        tkBegin: Inc(bd);
+        tkEnd: Dec(bd);
+        tkLParen: Inc(pd);
+        tkRParen: Dec(pd);
+        tkIdent:
+          if (bd = 0) and (pd = 0) and (CTyFnStr(x) = nm) then begin Result := True; Exit; end;
+      end;
+  end;
+
 begin
   Result := 0;
-  nDefs := 0; nSpecs := 0;
-  SetLength(defs, 0); SetLength(specs, 0);
+  nDefs := 0; nSpecs := 0; tailN := 0; saveN := 0;
+  SetLength(defs, 0); SetLength(specs, 0); SetLength(tail, 0);
   { the candidate definitions }
   depth := 0; i := fromIdx;
   while i + 2 <= toIdx do
@@ -25619,8 +25704,23 @@ begin
           if ok and defs[d].pimm[pi] then
           begin
             if callE[pi] < callS[pi] then ok := False;
+            { `&g` / `&(g)`, an address constant (rip_rel_ptr(&gdt), as
+              Linux's RIP_REL_REF spells it): the one name after a `&`. A
+              local there leaves the copy refused as the original was. }
+            { one NAME among literal tokens: `&g`, `&(g)`, `&g[1]`, a bare
+              array or function `_text`, `(void *)(unsigned long)&gdt_page` }
+            amp := True;
+            nId := 0;
             for q := callS[pi] to callE[pi] do
-              if ok and not LiteralTok(q) then ok := False
+              if Tokens[q].Kind = tkIdent then
+              begin
+                Inc(nId);
+                if not FileScopeName(CTyFnStr(q)) then amp := False;
+              end
+              else if not LiteralTok(q) then amp := False;   { `&g[1]` too }
+            if amp and (nId <> 1) then amp := False;
+            for q := callS[pi] to callE[pi] do
+              if ok and not (LiteralTok(q) or (amp and (Tokens[q].Kind = tkIdent))) then ok := False
               else if ok then
                 { a number keeps its value in IVal, an operator its kind }
                 key := key + AIntToStr(Ord(Tokens[q].Kind)) + ':' + AIntToStr(Tokens[q].IVal)
@@ -25636,9 +25736,13 @@ begin
           begin
             if nSpecs >= Length(specs) then SetLength(specs, nSpecs * 2 + 8);
             specs[nSpecs].def := d; specs[nSpecs].key := key;
+            specs[nSpecs].hasId := False;
             for pi := 0 to argN - 1 do
             begin
               specs[nSpecs].argS[pi] := callS[pi]; specs[nSpecs].argE[pi] := callE[pi];
+              if defs[d].pimm[pi] then
+                for q := callS[pi] to callE[pi] do
+                  if Tokens[q].Kind = tkIdent then specs[nSpecs].hasId := True;
             end;
             si := nSpecs; Inc(nSpecs);
           end;
@@ -25660,14 +25764,38 @@ begin
     for si := 0 to nSpecs - 1 do
       if specs[si].def = d then
       begin
+        { a copy whose argument names a global goes at the END of the file,
+          past that global's declaration (gdt in rip_rel_ptr(&gdt) is
+          declared after asm.h); a prototype stays here for the calls }
+        if specs[si].hasId then
+        begin
+          for j := defs[d].declStart to defs[d].rpar do
+            if j = defs[d].nameTok then
+              Put(IdentTok(defs[d].name + '__pxxk' + AIntToStr(si), Tokens[j]))
+            else Put(Tokens[j]);
+          t := Tokens[defs[d].rpar]; t.Kind := tkSemicolon; t.SLen := 0;
+          Put(t);
+          saveN := n; n := tailN; out2 := out; out := tail;
+        end;
+        keepEnd := -1;
         for j := defs[d].declStart to defs[d].bodyEnd do
         begin
+          { the parentheses of an asm operand other than "i"/"n" keep the
+            parameter: rip_rel_ptr's `"=r"(p)` writes it, and `"=r"((&g))`
+            stored the result into g }
+          if (j > defs[d].rpar) and (j > keepEnd) and (Tokens[j].Kind = tkString) and
+             (Tokens[j + 1].Kind = tkLParen) then
+          begin
+            w := CTyFnStr(j);
+            if not ((w = 'i') or (w = 'n') or (w = '"i"') or (w = '"n"')) then
+              keepEnd := CTyFnSkipParens(j + 1, defs[d].bodyEnd);
+          end;
           if j = defs[d].nameTok then
           begin
             if TokCharLen + Length(defs[d].name) + 24 > TOKCHAR_CAP then Exit;
             Put(IdentTok(defs[d].name + '__pxxk' + AIntToStr(si), Tokens[j]));
           end
-          else if (j > defs[d].rpar) and (Tokens[j].Kind = tkIdent) and (Tokens[j - 1].Kind <> tkDot) then
+          else if (j > defs[d].rpar) and (j > keepEnd) and (Tokens[j].Kind = tkIdent) and (Tokens[j - 1].Kind <> tkDot) then
           begin
             pi := ParamIdx(defs[d], CTyFnStr(j));
             if (pi >= 0) and defs[d].pimm[pi] then
@@ -25680,8 +25808,18 @@ begin
           end
           else Put(Tokens[j]);
         end;
+        if specs[si].hasId then
+        begin
+          tail := out; tailN := n; out := out2; n := saveN;
+        end;
       end;
     outs[d] := Copy(out, 0, n); outN[d] := n;
+  end;
+  if tailN > 0 then
+  begin
+    if Tokens[toIdx].Kind = tkEOF then InsertTokens(toIdx, tail, tailN)
+    else InsertTokens(toIdx + 1, tail, tailN);
+    Result := Result + tailN;
   end;
   for d := nDefs - 1 downto 0 do
     if outN[d] > 0 then

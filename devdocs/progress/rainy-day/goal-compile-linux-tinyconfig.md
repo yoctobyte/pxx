@@ -263,6 +263,11 @@ writes OUT/summary.txt (count, first error grouped, per file). On seven:
   code (-m16); pxx compiles it as 64-bit code, which counts for goal 1
   only. A booting image keeps gcc's objects there until pxx has a code16
   mode.
+- then intel/core.c (static_call through typeof(*(((struct T *)0)->m))),
+  boot/startup/gdt_idt.c and map_kernel.c (rip_rel_ptr copies per address
+  argument): about 507 of 511. Left: .pci_fixup_header (quirks.c),
+  int3_magic (alternative.c), cleanup past a struct return (io_apic.c),
+  ms_abi (the EFI kmsg_dump_desc), `$1f` in iret_to_self.
 
 Known limits of CAsmEncodeSectioned: a replacement that names a symbol
 (`call %c[new]`, alternative_call) is refused; `.org` and string

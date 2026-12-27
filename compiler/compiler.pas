@@ -4963,7 +4963,10 @@ begin
       if (AsmSecGlobOwner[i] >= 0) and (AsmSecGlobOwner[i] < Length(DceLive)) and
          not DceLive[AsmSecGlobOwner[i]] then
       begin
-        SymSectionName[AsmSecGlobSym[i]] := '';
+        { the name array grows only when a section is named: a symbol past
+          its end has no name to clear }
+        if (AsmSecGlobSym[i] >= 0) and (AsmSecGlobSym[i] < Length(SymSectionName)) then
+          SymSectionName[AsmSecGlobSym[i]] := '';
         CBakeDropRelocsIn(AsmSecGlobPos[i], AsmSecGlobLen[i]);
       end;
   { a kept body that could not be compiled: see CProcDeferredErr }
