@@ -5059,6 +5059,28 @@ begin
   end;
   d := CxsLookupFrom(CxsScope, 'operator' + op, -1);
   if (d >= 0) and not CxsIsNonStaticMember(CxsTarget(d)) then AddSet(CxsOverloadSet(d), -1);
+  { ...and what using-directives nominate for the scopes up to the one
+    that lookup stopped in: their members count as declared in it
+    ([namespace.udir]/2). llvm HLSLRootSignatureDumpTest's `OS << Flags`
+    with `using namespace llvm::hlsl::rootsig;` at global scope, where
+    gtest-message.h declares an `operator<<` of its own: only that one
+    was a candidate }
+  i := CxsScope;
+  while i >= 0 do
+  begin
+    l := CtSUsing[i];
+    while l >= 0 do
+    begin
+      if CpInnerOf(CtDTarget[l]) >= 0 then
+      begin
+        cls := CtLookupHere(CpInnerOf(CtDTarget[l]), 'operator' + op);
+        if (cls >= 0) and not CxsIsNonStaticMember(CxsTarget(cls)) then AddSet(CxsOverloadSet(cls), -1);
+      end;
+      l := CtDPrev[l];
+    end;
+    if (d >= 0) and (CtDScope[d] = i) then Break;
+    i := CtSParent[i];
+  end;
   { argument-dependent: the namespaces (and friends) of the operands' classes }
   for l := 0 to 1 do
   begin
