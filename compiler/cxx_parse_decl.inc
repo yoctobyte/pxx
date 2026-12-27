@@ -1142,6 +1142,9 @@ begin
         if CpIs('override') then CtDFlags[d] := CtDFlags[d] or cdfOverride
         else CtDFlags[d] := CtDFlags[d] or cdfFinal;
         CpNext;
+        { a GNU attribute after it (clang Decl.h: `getSourceRange ()
+          const override LLVM_READONLY` and then the body) }
+        CpSkipAttributes;
         if CpIs('=') then
         begin
           CpNext;
