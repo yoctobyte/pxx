@@ -154,7 +154,7 @@ var
   CLexTdCount: Integer;
 
 function CLexTypedefIdx(const name: AnsiString): Integer;
-var q: Integer;
+var q, c, hit: Integer; same: Boolean; a, b: Char;
 begin
   Result := -1;
   for q := CLexTdCount - 1 downto 0 do
@@ -163,6 +163,28 @@ begin
       Result := q;
       Exit;
     end;
+  { An attribute's text arrives lowercased (`aligned(sizeof(elf32_word))`,
+    Linux's ELFNOTE), the noted name does not: match regardless of case,
+    when every name that matches so has one size and alignment. }
+  hit := -1;
+  for q := CLexTdCount - 1 downto 0 do
+    if Length(CLexTdName[q]) = Length(name) then
+    begin
+      same := True;
+      for c := 1 to Length(name) do
+      begin
+        a := CLexTdName[q][c]; b := name[c];
+        if (a >= 'A') and (a <= 'Z') then a := Chr(Ord(a) + 32);
+        if (b >= 'A') and (b <= 'Z') then b := Chr(Ord(b) + 32);
+        if a <> b then begin same := False; Break; end;
+      end;
+      if same then
+      begin
+        if (hit >= 0) and ((CLexTdSize[q] <> CLexTdSize[hit]) or (CLexTdAlign[q] <> CLexTdAlign[hit])) then Exit;
+        if hit < 0 then hit := q;
+      end;
+    end;
+  Result := hit;
 end;
 
 { at a `;`: `typedef W... NAME ;` of plain words (no star, paren, bracket or brace) is noted with

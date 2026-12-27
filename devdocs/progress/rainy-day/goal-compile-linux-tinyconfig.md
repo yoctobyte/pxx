@@ -276,6 +276,19 @@ writes OUT/summary.txt (count, first error grouped, per file). On seven:
   in file-scope .pci_fixup_header data), ioremap.c (an ms_abi mark that
   a token splice had moved onto kmsg_dump_desc): about 510 of 511, with
   alternative.c's named label the one left.
+- census 10 (2026-12-27): 496 of 511. Ten files crashed the pxx-built
+  compiler (rc -11): an unbracketed `a and b = c and d` in my
+  CBakeAddrValue integer-sum arm baked TIMER_ENTRY_STATIC with no
+  relocation kind set (fixed 4f25f6a821; the FPC-built compiler gave
+  wrong relocations there instead of crashing). init/version.c: the
+  ELFNOTE struct (typeof("") member, aligned(sizeof(Elf32_Word)) in
+  lowercased attribute text, a typeof(array) member leaking its dims to
+  the declarator). Fixed; pxx writes each note as its own PROGBITS "WA"
+  section aligned 8, where gcc writes one NOTE "A" section aligned 4.
+  The bytes agree; check this when vmlinux's PT_NOTE is linked.
+- Lesson: the census uses the pxx-built compiler, so replay with one
+  (`make compiler/pascal26`) as well as the FPC seed. A layout-dependent
+  crash shows only there; `--map` names the routine.
 
 Known limits of CAsmEncodeSectioned: a replacement that names a symbol
 (`call %c[new]`, alternative_call) is refused; `.org` and string

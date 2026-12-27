@@ -11316,7 +11316,18 @@ begin
                 -- choose_expr(!types_compatible_p(typeof(x), typeof(&*(x)))
                 -- took its void arm for an array of pointers.
                 bug-c-typeof-of-an-array-object-is-its-element-type }
-              if (ASTKind[tyNode] = AN_IDENT) or (ASTKind[tyNode] = AN_FIELD) then
+              { `typeof("ab")` is char[3], not a pointer: Linux's ELFNOTE
+                declares `typeof(desc) _desc` with desc a literal
+                (init/version.c's BUILD_SALT note). }
+              if (ASTKind[tyNode] = AN_STR_LIT) and (ASTSLen[tyNode] >= 0) then
+              begin
+                base := tyChar;
+                CTypeTypedefNDims := 1;
+                CTypeTypedefDims[0] := Length(GetTokenStrFromRaw(ASTSOffset[tyNode], ASTSLen[tyNode])) + 1;
+                CTypeTypedefArrLen := CTypeTypedefDims[0];
+                CTypeTdDimsOuter := 0;
+              end
+              else if (ASTKind[tyNode] = AN_IDENT) or (ASTKind[tyNode] = AN_FIELD) then
               begin
                 if NodeArrShape(tyNode) and (NDInfoNDims >= 1) and
                    (NDInfoNDims <= MAX_ARR_DIMS) and (NDInfoSpan[0] > 0) then
@@ -35103,6 +35114,14 @@ begin
     end
     else
       Inc(k);
+  { the last member's array-type state is the member's, not the struct's:
+    with `typeof(arr) d;` last, `static struct { int h; typeof(arr) d; } v`
+    made v an array of three structs (sizeof 24, not 8) }
+  CTypeTypedefArrLen := -1;
+  CTypeTypedefNDims := 0;
+  CTypeTdDimsOuter := -1;
+  CTypeTypedefUnsized := False;
+  CTypeofFlexArr := False;
 end;
 
 { Parse a top-level `typedef ...;` and register the new type name.
