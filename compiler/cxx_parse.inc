@@ -3372,6 +3372,45 @@ end;
   Parameters when empty, variadic, or starting with a type. }
 { qual: the declarator's qualifying scope (`C::f(` -- names in the
   parentheses are looked up in C first), or -1 }
+{ the tokens from here, `A::B<...>::c`, name a value (a variable,
+  enumerator or function) found through classes, namespaces and class
+  templates' patterns; the position is kept }
+function CpQualifiedNamesValue: Boolean;
+var save, cur, a: Integer;
+begin
+  Result := False;
+  save := CpP;
+  cur := CpLookup(CpTok);
+  while (cur >= 0) and CpIsIdent do
+  begin
+    CpNext;
+    if CpIs('<') and (CtDKind[cur] = cdkTemplate) then
+    begin
+      a := 0;
+      repeat
+        if CpIs('<') then Inc(a)
+        else if CpIs('>') then Dec(a)
+        else if CpIs('>>') then Dec(a, 2);
+        CpNext;
+      until (a <= 0) or (CpKind = CXK_EOF) or CpIs(';');
+      if a < 0 then Break;
+      cur := CtDPattern[cur];
+      if cur < 0 then Break;
+    end;
+    if not CpIs('::') then
+    begin
+      Result := (CtDKind[cur] = cdkVar) or (CtDKind[cur] = cdkEnumerator) or (CtDKind[cur] = cdkFunc);
+      Break;
+    end;
+    if not ((CtDKind[cur] = cdkClass) or (CtDKind[cur] = cdkUnion) or (CtDKind[cur] = cdkEnum) or
+            (CtDKind[cur] = cdkNamespace)) or (CtDInner[cur] < 0) then Break;
+    CpNext;
+    if not CpIsIdent then Break;
+    cur := CtLookupHere(CtDInner[cur], CpTok);
+  end;
+  CpRestore(save);
+end;
+
 function CpParenStartsParams(qual: Integer): Boolean;
 var save, saveScope, k, ang, d, sq: Integer; sp: TCpSpec; atStart, prevIdent, seenEq, afterCall: Boolean;
 begin
@@ -3465,6 +3504,16 @@ begin
           Result := False;
           Break;
         end;
+      end;
+      { ...nor a later one naming a qualified value: llvm-jitlink's
+        `ExecutorSymbolDef AbsDef (ExecutorAddr (Addr),
+        JITSymbolFlags::Exported)`, VPlanTest's `FromIterator (It<B *>
+        (R1), It<B *>::end (R1))` }
+      if atStart and (k = 1) and (ang = 0) and CpIsIdent and
+         ((CpPeek(1) = '::') or (CpPeek(1) = '<')) and CpQualifiedNamesValue then
+      begin
+        Result := False;
+        Break;
       end;
       { ...nor a nested `name (v)` whose first argument lookup finds as a
         value: no parameter list starts with one. llvm
