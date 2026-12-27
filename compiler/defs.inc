@@ -7998,6 +7998,7 @@ var
                                 an include is ordinary Pascal, so the pre-pass
                                 recurses; this is the cycle brake. }
   UnitContent : AnsiString;
+  PyProtoList : AnsiString;   { `:Name=member member :` of the runtime_checkable Protocols met so far }
   PyCharNames : AnsiString;   { lib/rtl/unicodenames.txt once a `\N(..)` has been met }
   LoadPath : AnsiString;
   SavedLexSource : AnsiString;

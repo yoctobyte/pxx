@@ -1,0 +1,8 @@
+# a Protocol of another module
+from protomod import Sub, Closes as Cl
+import protomod
+class V:
+    def close(self): pass
+def f(x): return isinstance(x, Sub), isinstance(x, Cl), isinstance(x, (Cl, str)), not isinstance(x, Sub), isinstance(x, protomod.Sub)
+for x in ({}, [], "a", 1, None, V()): print(type(x).__name__, f(x))
+

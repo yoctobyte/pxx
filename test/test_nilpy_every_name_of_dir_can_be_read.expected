@@ -1,0 +1,25 @@
+2 m 4 m None 1
+__class__ True
+__delattr__ True
+__dir__ True
+__eq__ True
+__format__ True
+__ge__ True
+__getattribute__ True
+__getstate__ True
+__gt__ True
+__hash__ True
+__init__ True
+__init_subclass__ True
+__le__ True
+__lt__ True
+__ne__ True
+__new__ True
+__reduce__ True
+__reduce_ex__ True
+__repr__ True
+__setattr__ True
+__sizeof__ True
+__str__ True
+__subclasshook__ True
+m True

@@ -1,0 +1,10 @@
+# getattr(C, n) for n in dir(C), and __call__ of functions
+def f(a): return a + 1
+class C:
+    def m(self): return "m"
+def g(x): return getattr(x, "__call__", None)
+print(g(f)(1), g(C)().m(), g(int)("4"), g(C().m)(), g(3), g(len)([1]))
+for n in dir(C):
+    v = getattr(C, n)
+    if not n in ("__dict__", "__weakref__", "__module__", "__static_attributes__", "__firstlineno__", "__doc__"): print(n, callable(v))
+

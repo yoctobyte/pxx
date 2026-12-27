@@ -9819,6 +9819,12 @@ begin
     Result := PyBoundFnSigHook(Pointer(NativeInt(PPyVarRec(@v)^.Payload)));
 end;
 
+var
+  { a decorated method's code, and the function value it stands for }
+  PyMethOfCode: array of Pointer;
+  PyMethOfFn: array of Variant;
+  PyMethOfN: Integer = 0;
+
 function PyFnParams(const v: Variant; all: Boolean): TPyList;
 { The parameters of a function value, a tuple for each: kind (`p`ositional only,
   pl`a`in, *arg`s`, `k`eyword only, **k`w`), name, annotation as text, has it a
@@ -9872,6 +9878,22 @@ var sr: PPySigRec; h, nm, ln, dt: AnsiString; i, k, s, n: Integer; row: TPyList;
 
 begin
   Result := nil;
+  if PyMethOfN > 0 then
+  begin
+    h := '';
+    for i := PyMethOfN - 1 downto 0 do
+      if PyMethOfCode[i] = PyFnKey(v) then
+      begin
+        Result := PyFnParams(PyMethOfFn[i], all);
+        if Result = nil then Break;
+        if (not all) and (PyFnRecv(v) <> nil) and (Result.count > 0) then
+        begin
+          h := pystr_of(TPyList(pyvarobj(Result.at(0))).at(0));
+          if (h = 'p') or (h = 'a') then dv := Result.pop_at(0);
+        end;
+        Exit;
+      end;
+  end;
   sr := PPySigRec(PyFnSigRec(v));
   if sr = nil then Exit;
   if (sr^.Star and 1024) = 0 then
@@ -10135,6 +10157,14 @@ begin
   if (pyvartag(cls) <> 11) or (PyFnKey(f) = nil) then Exit;
   mi := PyFindMethByName(PClassRTTI(pyvarobj(cls)), name);
   if mi = nil then Exit;
+  if PyMethOfN >= Length(PyMethOfCode) then
+  begin
+    SetLength(PyMethOfCode, PyMethOfN * 2 + 8);
+    SetLength(PyMethOfFn, PyMethOfN * 2 + 8);
+  end;
+  PyMethOfCode[PyMethOfN] := mi^.Code;
+  PyMethOfFn[PyMethOfN] := f;
+  Inc(PyMethOfN);
   d := PyDynAttrsNew(PyFnKey(f));
   ks := d.keylist;
   for i := 0 to ks.count - 1 do
@@ -10266,7 +10296,8 @@ begin
       Result := pycls_bases(v, name);
       Exit;
     end;
-    if name = '__doc__' then begin Result := pynone; Exit; end;
+    if (name = '__doc__') or (name = '__weakref__') then begin Result := pynone; Exit; end;
+    if name = '__call__' then begin Result := v; Exit; end;
     if name = '__members__' then
     begin
       Result := PyEnumNamesOf(v);
@@ -10278,6 +10309,12 @@ begin
       gaRes := name;
       Result := PyClassField(v, gaRes);
       if pyvartag(Result) <> 0 then Exit;
+    end;
+    { what every class has of object: `for n in dir(cls): getattr(cls, n)` }
+    if (Copy(name, 1, 2) = '__') and (Pos(' ' + name + ' ', SF_OBJ) > 0) then
+    begin
+      PyBuiltinMethodNew(v, name, Result);
+      Exit;
     end;
     raise AttributeError.Create('type object ''' + PyClsRefName(v)
       + ''' has no attribute ''' + name + '''');
@@ -10296,6 +10333,7 @@ begin
     end;
     if name = '__class__' then begin Result := pytype_look(v); Exit; end;
     if name = '__module__' then begin Result := 'builtins'; Exit; end;
+    if name = '__call__' then begin Result := v; Exit; end;
     if (name = '__mro__') or (name = '__bases__') or (name = '__base__') then
     begin
       Result := pybtype_bases(v, name);
@@ -10314,6 +10352,7 @@ begin
   begin
     Result := PyFnAttrGet(v, name, declFound);
     if declFound then Exit;
+    if (name = '__call__') and (tg in [8, 10, 12]) then begin Result := v; Exit; end;
   end;
   if name = '__class__' then
     if tg <> 7 then begin Result := pytype_look(v); Exit; end
@@ -10459,6 +10498,13 @@ begin
   if (Copy(name, 1, 2) <> '__') and pyseq_hasattr_v(v, name, False) or PyDunderOf(v, name) then
   begin
     PyBuiltinMethodNew(v, name, Result);
+    Exit;
+  end;
+  { what every object has of object: `for n in dir(o): getattr(o, n)` }
+  if (tg = 7) and (Copy(name, 1, 2) = '__') and ((name = '__weakref__') or (Pos(' ' + name + ' ', SF_OBJ) > 0)) and (sf <> 0) then
+  begin
+    if (name = '__doc__') or (name = '__weakref__') then Result := pynone
+    else PyBuiltinMethodNew(v, name, Result);
     Exit;
   end;
   if (tg = 7) and (obj <> nil) then cn := pytype_name_v(v);
@@ -10630,7 +10676,7 @@ begin
   for i := 1 to Length(names) do
     if names[i] = ' ' then
     begin
-      if not pydynattr_has_any_v(v, Copy(names, at, i - at)) then Exit;
+      if not pyseq_hasattr_v(v, Copy(names, at, i - at), pydynattr_has_any_v(v, Copy(names, at, i - at))) then Exit;
       at := i + 1;
     end;
   Result := True;
@@ -10649,7 +10695,8 @@ begin
     Result := (pyvartag(v) <> 7) or PyObjHasDict(pyvarobj(v));
     Exit;
   end;
-  if name = '__class__' then begin Result := True; Exit; end;
+  if (name = '__class__') or
+     (name = '__call__') and (pyvartag(v) in [8, 10, 11, 12, 13]) then begin Result := True; Exit; end;
   if pyvartag(v) = 11 then
   begin
     { `__name__` must answer here too, or hasattr(cls, '__name__') says False

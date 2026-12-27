@@ -7050,6 +7050,8 @@ begin
   for i := lo to TokCount - 1 do
     if PyNcIs(i, 'getattr') or PyNcIs(i, 'hasattr') or PyNcIs(i, 'inspect') or
        PyNcIs(i, 'cache_clear') or PyNcIs(i, 'cache_info') then asks := True;
+  { ...or a module of the program does: a plugin manager }
+  if not asks then asks := PySubOwnImports(lo);
   preN := 0;
   i := TokCount - 5;
   while i > lo do
@@ -8908,6 +8910,11 @@ begin
              ((k > lo) and (PyNcIs(k - 1, 'as') or PyNcIs(k - 1, 'for') or PyNcIs(k - 1, 'class'))) then
           begin ok := False; Break; end;
           z := PyNcLineStartOf(k, lo);
+          { `(magic, format) = unpack(..)`, `format, n = ..`, `for (i, max) in ..` }
+          if (Tokens[k + 1].Kind in [tkComma, tkRParen, tkRBrack, tkIn]) and
+             ((Tokens[z].Kind in [tkLParen, tkLBrack, tkIdent, tkFor])) and
+             not PyNcIs(z, 'from') and not PySubInClassBody(k, lo) then
+            if PyNcBinds(z, PySubLineEnd(z), -1, -1, w) then begin ok := False; Break; end;
           { `all: list = []` }
           if (z = k) and (Tokens[k + 1].Kind = tkColon) and not PySubInClassBody(k, lo) then begin ok := False; Break; end;
           if (PyNcIs(z, 'from') and not ((q >= 16) and PyNcIs(z + 1, 'collections'))) or
@@ -13002,6 +13009,8 @@ begin
     Inc(i);
   end;
   if names = ':' then Exit;
+  if checked then
+    for d := 0 to n - 1 do PyProtoList := PyProtoList + ':' + pNm[d] + '=' + pMem[d] + ':';
   i := lo + 2;
   while i < TokCount - 2 do
   begin
@@ -13222,6 +13231,42 @@ begin
     end;
   end;
   Result := PyMvText <> '';
+end;
+
+{ The source of the module path, '' when it is not there. }
+function PySubSourceOf(const path: AnsiString): AnsiString;
+begin
+  Result := '';
+  if PySubFindModule(path, 0) then Result := PyMvText;
+end;
+
+{ Does the file import a module of the program, or of a package? }
+function PySubOwnImports(lo: Integer): Boolean;
+var i, k, n: Integer; w: AnsiString;
+begin
+  Result := False;
+  i := lo;
+  if i < 0 then i := 0;
+  while (i < TokCount - 1) and not Result do
+  begin
+    if (Tokens[i].Kind = tkUses) or PyNcIs(i, 'from') then
+      if PyNcLineStart(i, lo) then
+      begin
+        w := '';
+        k := i + 1;
+        n := 0;
+        while Tokens[k].Kind = tkDot do begin Inc(n); Inc(k); end;
+        while Tokens[k].Kind in [tkIdent, tkDot] do
+        begin
+          if Tokens[k].Kind = tkDot then w := w + '.' else w := w + PyLexTokText(k);
+          Inc(k);
+          if (Tokens[k].Kind = tkIdent) and (Tokens[k - 1].Kind = tkIdent) then Break;
+        end;
+        if w <> '' then
+          if PySubFindModule(w, n) then Result := PyMvOwn;
+      end;
+    Inc(i);
+  end;
 end;
 
 { The names at the top of PyMvText, as ':a:b:'; vars: those that are assigned }

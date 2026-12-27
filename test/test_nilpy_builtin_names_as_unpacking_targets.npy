@@ -1,0 +1,17 @@
+# (x, format) = 1, 2
+def a():
+    (x, format) = 1, 2
+    return x, format
+def b():
+    (x, format,
+        len) = 1, 2, 3
+    return x, format, len
+def c(p):
+    for (x, max) in p: print(x, max)
+    [min, sum] = p
+    return min, sum
+def d():
+    (x, (id, hash)) = 1, (2, 3)
+    return id, hash
+print(a(), b(), c([(1, 2), (3, 4)]), d(), len("ab"))
+

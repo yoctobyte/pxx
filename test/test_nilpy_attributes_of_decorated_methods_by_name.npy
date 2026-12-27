@@ -1,0 +1,29 @@
+# a plugin manager reads what a decorator stored
+class Mark:
+    def __init__(self, n): self.n = n
+    def __call__(self, function=None, first=False):
+        def setattr_opts(func):
+            opts = {"first": first}
+            setattr(func, self.n + "_spec", opts)
+            return func
+        if function is not None: return setattr_opts(function)
+        else: return setattr_opts
+m = Mark("p")
+class Spec:
+    @m
+    def add(self, a): "doc"
+    @m(first=True)
+    def sub(self, a, b): pass
+    def no(self): pass
+class Mgr:
+    def __init__(self, n): self.n = n
+    def opts(self, c, name):
+        method = getattr(c, name)
+        return getattr(method, self.n + "_spec", None)
+    def all(self, c):
+        for name in dir(c):
+            o = self.opts(c, name)
+            if o is not None: print(name, o)
+Mgr("p").all(Spec)
+Mgr("p").all(Spec())
+

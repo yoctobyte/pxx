@@ -6375,6 +6375,30 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
 	./$(COMPILER) test/test_nilpy_an_annotated_field_without_a_value.npy $(TESTTMP)/test_nilpy_b87_15_1_26
 	$(TESTTMP)/test_nilpy_b87_15_1_26 | diff -u test/test_nilpy_an_annotated_field_without_a_value.expected -
+	./$(COMPILER) test/test_nilpy_builtin_names_as_unpacking_targets.npy $(TESTTMP)/test_nilpy_b88_12_1_26
+	$(TESTTMP)/test_nilpy_b88_12_1_26 | diff -u test/test_nilpy_builtin_names_as_unpacking_targets.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_module_reads_the_package_that_imports_it.npy $(TESTTMP)/test_nilpy_b88_11_1_26
+	$(TESTTMP)/test_nilpy_b88_11_1_26 | diff -u test/test_nilpy_a_module_reads_the_package_that_imports_it.expected -
+	./$(COMPILER) test/test_nilpy_the_signature_of_a_decorated_method.npy $(TESTTMP)/test_nilpy_b88_10_1_26
+	$(TESTTMP)/test_nilpy_b88_10_1_26 | diff -u test/test_nilpy_the_signature_of_a_decorated_method.expected -
+	./$(COMPILER) test/test_nilpy_optional_locals_keep_none.npy $(TESTTMP)/test_nilpy_b88_9_1_26
+	$(TESTTMP)/test_nilpy_b88_9_1_26 | diff -u test/test_nilpy_optional_locals_keep_none.expected -
+	./$(COMPILER) test/test_nilpy_an_optional_str_local_keeps_none.npy $(TESTTMP)/test_nilpy_b88_8_1_26
+	$(TESTTMP)/test_nilpy_b88_8_1_26 | diff -u test/test_nilpy_an_optional_str_local_keeps_none.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_attributes_of_decorated_methods_read_elsewhere.npy $(TESTTMP)/test_nilpy_b88_7_1_26
+	$(TESTTMP)/test_nilpy_b88_7_1_26 | diff -u test/test_nilpy_attributes_of_decorated_methods_read_elsewhere.expected -
+	./$(COMPILER) test/test_nilpy_attributes_of_decorated_methods_by_name.npy $(TESTTMP)/test_nilpy_b88_6_1_26
+	$(TESTTMP)/test_nilpy_b88_6_1_26 | diff -u test/test_nilpy_attributes_of_decorated_methods_by_name.expected -
+	./$(COMPILER) test/test_nilpy_cached_property_of_a_frozen_dataclass.npy $(TESTTMP)/test_nilpy_b88_5_1_26
+	$(TESTTMP)/test_nilpy_b88_5_1_26 | diff -u test/test_nilpy_cached_property_of_a_frozen_dataclass.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_isinstance_of_an_imported_protocol.npy $(TESTTMP)/test_nilpy_b88_4_1_26
+	$(TESTTMP)/test_nilpy_b88_4_1_26 | diff -u test/test_nilpy_isinstance_of_an_imported_protocol.expected -
+	./$(COMPILER) test/test_nilpy_every_name_of_dir_can_be_read.npy $(TESTTMP)/test_nilpy_b88_3_1_26
+	$(TESTTMP)/test_nilpy_b88_3_1_26 | diff -u test/test_nilpy_every_name_of_dir_can_be_read.expected -
+	./$(COMPILER) test/test_nilpy_hasattr_of_dunders_by_name.npy $(TESTTMP)/test_nilpy_b88_2_1_26
+	$(TESTTMP)/test_nilpy_b88_2_1_26 | diff -u test/test_nilpy_hasattr_of_dunders_by_name.expected -
+	./$(COMPILER) test/test_nilpy_isinstance_of_a_protocol_with_dunders.npy $(TESTTMP)/test_nilpy_b88_1_1_26
+	$(TESTTMP)/test_nilpy_b88_1_1_26 | diff -u test/test_nilpy_isinstance_of_a_protocol_with_dunders.expected -
 	./$(COMPILER) test/test_nilpy_dunder_import_with_all_its_arguments.npy $(TESTTMP)/test_nilpy_b87_14_1_26
 	$(TESTTMP)/test_nilpy_b87_14_1_26 | diff -u test/test_nilpy_dunder_import_with_all_its_arguments.expected -
 	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_imports_inside_the_defs_of_a_package.npy $(TESTTMP)/test_nilpy_b87_13_1_26

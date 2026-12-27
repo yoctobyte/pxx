@@ -1,0 +1,33 @@
+# n: int | None = d.get(k), and globals and fields
+class T: pass
+def a(d):
+    n: str | None = d.get("x")
+    return n or "id", n
+def b(d):
+    n: str | None = d["x"]
+    return n or "id", n
+def c(p):
+    n: "str | None" = getattr(p, "foo", None)
+    return n or "id", n
+def e(p):
+    n: int | None = getattr(p, "foo", None)
+    return n or "id", n
+def f(p):
+    n = getattr(p, "foo", None)
+    return n or "id", n
+def g(p):
+    n = getattr(p, "foo", None)
+    return n or "id", n
+class C:
+    def __init__(self, p):
+        self.n: str | None = getattr(p, "foo", None)
+m: str | None = getattr(T, "foo", None)
+print(m)
+print(a({"y": 1}))
+print(b({"x": None}))
+print(c(T()))
+print(e(T()))
+print(f(T()))
+print(g(T()))
+print(C(T()).n)
+

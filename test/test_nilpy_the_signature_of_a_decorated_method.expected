@@ -1,0 +1,4 @@
+(('a',), 'Two.add', True, True) (('self', 'a'), 'Two.add', False, True) -5 (('self', 'a'), 'Two.add', False, True)
+(('a', 'b'), 'Two.sub', True, True) (('self', 'a', 'b'), 'Two.sub', False, True) 4 (('self', 'a', 'b'), 'Two.sub', False, True)
+(('a', 'b'), 'Two.raw', True, True) (('self', 'a', 'b'), 'Two.raw', False, True) 4 (('self', 'a', 'b'), 'Two.raw', False, True)
+(('a',), 'Two.add', True, True) (('self', 'a', 'b'), 'Two.sub', False, True) add

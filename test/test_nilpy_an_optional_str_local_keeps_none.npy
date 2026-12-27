@@ -1,0 +1,17 @@
+# name: str | None = getattr(..)
+class T: pass
+def f(p) -> str:
+    name: str | None = getattr(p, "__name__", None)
+    return name or "id"
+def g(p):
+    name: str | None = getattr(p, "foo", None)
+    return name or "id"
+def h(p: T) -> str:
+    name = getattr(p, "__name__", None)
+    return name or "id"
+def i(p):
+    return getattr(p, "__name__", None) or "id"
+def j(p):
+    return getattr(p, "__name__", "dflt"), getattr(p, "__qualname__", None)
+print(f(T()), g(T()), h(T()), i(T()), j(T()), f(T), i(T), j(f), i(3))
+

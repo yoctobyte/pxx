@@ -1,0 +1,4 @@
+once
+6 6
+6 6 8
+FrozenInstanceError cannot assign to field 'a'

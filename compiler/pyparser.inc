@@ -3073,7 +3073,13 @@ begin
     if Result = tyInteger then Result := tyInt64;
     if Result = tyString then Result := tyAnsiString;
     if PyAnnRetScope and (Result = tyInt64) then Result := tyVariant;
+    { `n: str | None = getattr(o, "x", None)`: a str has no None, it was the
+      text 'None' }
+    if Result = tyAnsiString then Result := tyVariant;
   end;
+  { ...and a local or global `n: int | None = d.get(k)` was 0 }
+  if (sawNone or PyAnnOptionalScalar) and
+     (Result in [tyInteger, tyInt64, tyDouble, tySingle, tyBoolean]) then Result := tyVariant;
   { A SCALAR PARAMETER THAT CAN BE None is a variant. `inc: float = None`,
     `inc: Optional[float] = None` and `inc: float | None` all name a value
     that is either a number or None, and the scalar mapping had only the
@@ -4120,6 +4126,26 @@ var xNode, xAsgn, node, left, term, callN, argN, tagCall: Integer;
       (FindUnitOrAlias(CurTok.SVal) >= 0);
   end;
 
+  { the members of the runtime_checkable Protocol cn, a space behind each }
+  function ProtoMembers(const cn: AnsiString): AnsiString;
+  var at, c: Integer; key: AnsiString;
+  begin
+    Result := '';
+    if PyProtoList = '' then Exit;
+    c := FindUClass(cn);
+    if c < 0 then Exit;
+    if not PyIsClassTypeExact(cn) then Exit;
+    key := ':' + PyRawName(UClsNOff[c], UClsNLen[c]) + '=';
+    at := Pos(key, PyProtoList);
+    if at = 0 then Exit;
+    at := at + Length(key);
+    while (at <= Length(PyProtoList)) and (PyProtoList[at] <> ':') do
+    begin
+      Result := Result + PyProtoList[at];
+      Inc(at);
+    end;
+  end;
+
 begin
   Next;                     { 'isinstance' }
   Expect(tkLParen, '(');
@@ -4156,6 +4182,9 @@ begin
        (Tokens[TokPos].Kind = tkDot) and
        (Pos(':' + GetTokenStr(TokPos + 1) + ':', ':Counter:OrderedDict:defaultdict:deque:') > 0) then
     begin Next; Next; end;
+    { `isinstance(x, mod.P)` of a Protocol P }
+    if QualifiedTypeAhead and (Tokens[TokPos + 2].Kind in [tkComma, tkRParen]) then
+      if ProtoMembers(GetTokenStr(TokPos + 1)) <> '' then begin Next; Next; end;
     { A second argument that is not an identifier at all — `isinstance(x, type(y))`,
       `isinstance(x, types[0])`. CPython evaluates the expression, so hand it to
       the same runtime test a type held in a NAME already uses rather than
@@ -4229,6 +4258,24 @@ begin
       bug-nilpy-bytearray-and-bytes-are-the-same-type }
     else if nm = 'bytes' then term := BytesKindEq(0)
     else if nm = 'bytearray' then term := BytesKindEq(1)
+    { a runtime_checkable Protocol of another module: are its members there }
+    else if ProtoMembers(nm) <> '' then
+    begin
+      rtArg := AllocNode(AN_ARG);
+      ASTLeft[rtArg] := PyForceVariant(xNode);
+      rtArg2 := AllocNode(AN_ARG);
+      callN := AllocNode(AN_STR_LIT);
+      ASTSOffset[callN] := StoredName(ProtoMembers(nm));
+      ASTSLen[callN] := Length(ProtoMembers(nm));
+      ASTTk[callN] := Ord(tyString);
+      ASTLeft[rtArg2] := callN;
+      ASTRight[rtArg] := rtArg2;
+      term := AllocNode(AN_CALL);
+      ASTIVal[term] := FindProc('pyhas_all');
+      if ASTIVal[term] < 0 then Error('Nil Python: pylib (pyhas_all) not loaded');
+      ASTTk[term] := Ord(tyBoolean);
+      ASTLeft[term] := rtArg;
+    end
     { the types known by the name type() gives them }
     else if (Pos(':' + CurTok.SVal + ':', ':Counter:OrderedDict:defaultdict:deque:range:slice:memoryview:map:zip:filter:enumerate:reversed:') > 0) and
             (FindSym(CurTok.SVal) < 0) and (FindProc('pyisinst_named') >= 0) and not PyNameIsAClass(CurTok.SVal) then
@@ -68810,8 +68857,110 @@ begin
     if PyOpenName[i] = nm then Result := True;
 end;
 
+function PyLateNew(const path: AnsiString): AnsiString;
+{ a variable that the module path stores to at its end }
+var sym: Integer;
+begin
+  if PyLateN > High(PyLateOf) then
+  begin
+    SetLength(PyLateOf, PyLateN * 2 + 16);
+    SetLength(PyLateSym, PyLateN * 2 + 16);
+    SetLength(PyLateBuf, PyLateN * 2 + 16);
+  end;
+  Result := '_pxxlate_' + AIntToStr(PyLateN);
+  sym := AllocVar(Result, tyVariant);
+  SymUnitIdx[sym] := CurrentUnitIdx;
+  PyLateOf[PyLateN] := path;
+  PyLateSym[PyLateN] := sym;
+  PyTbInit(PyLateBuf[PyLateN]);
+  Inc(PyLateN);
+end;
+
+{ Does the source t have `def nm`, `class nm`, `nm = ` or `nm: ` at its top? }
+function PyLateHas(const t, nm: AnsiString): Boolean;
+var p, q: Integer;
+begin
+  Result := False;
+  p := 1;
+  while p <= Length(t) do
+  begin
+    if t[p] in ['a'..'z', 'A'..'Z', '_'] then
+    begin
+      q := p;
+      if Copy(t, p, 4) = 'def ' then q := p + 4
+      else if Copy(t, p, 6) = 'class ' then q := p + 6;
+      if Copy(t, q, Length(nm)) = nm then
+      begin
+        q := q + Length(nm);
+        while (q <= Length(t)) and (t[q] = ' ') do Inc(q);
+        if (q <= Length(t)) and (t[q] in ['(', ':', '=']) then begin Result := True; Exit; end;
+      end;
+    end;
+    while (p <= Length(t)) and (t[p] <> #10) do Inc(p);
+    Inc(p);
+  end;
+end;
+
+{ `import pytz` at the top of a module that pytz imports at its own top, and
+  `pytz._p` in a def: `( _pxxlate_4 )`, as many tokens. }
+procedure PyLateAttrs(lo, hi: Integer);
+var i, k, j, d: Integer; path, nm, text, x, seen, v: AnsiString;
+begin
+  if PyOpenN < 2 then Exit;
+  for i := lo to hi - 3 do
+    if (i >= 0) and (Tokens[i].Kind = tkUses) and PyNcLineStart(i, lo) then
+    begin
+      if PySubDefOf(i, lo) >= 0 then Continue;
+      k := i + 1;
+      path := '';
+      while (k < hi) and (Tokens[k].Kind in [tkIdent, tkDot]) and not PyNcIs(k, 'as') do
+      begin
+        if Tokens[k].Kind = tkDot then path := path + '.' else path := path + GetTokenStr(k);
+        Inc(k);
+      end;
+      nm := path;
+      if PyNcIs(k, 'as') then begin nm := GetTokenStr(k + 1); Inc(k, 2); end;
+      if (Tokens[k].Kind <> tkNewline) or (Pos('.', nm) > 0) or not PyLateOpen(path) then Continue;
+      text := PySubSourceOf(path);
+      seen := ':';
+      for j := k + 1 to hi - 3 do
+        if (Tokens[j].Kind = tkIdent) and (Tokens[j + 1].Kind = tkDot) and (Tokens[j + 2].Kind = tkIdent) and
+           (Tokens[j - 1].Kind <> tkDot) and (GetTokenStr(j) = nm) then
+        begin
+          d := PySubDefOf(j, lo);
+          if (d < 0) or ((Tokens[j + 3].Kind = tkAssign) and PyNcLineStart(j, lo)) then Continue;
+          if PySubBoundAt(j, d, PyNcEnd(d), nm) then Continue;
+          x := GetTokenStr(j + 2);
+          d := Pos(':' + x + '=', seen);
+          if d > 0 then
+          begin
+            d := d + Length(x) + 2;
+            v := '';
+            while seen[d] <> ':' do begin v := v + seen[d]; Inc(d); end;
+          end
+          else
+          begin
+            v := '-';
+            if PyLateHas(text, x) then
+            begin
+              v := PyLateNew(path);
+              PyTbAdd(PyLateBuf[PyLateN - 1], tkIdent, x, Tokens[j].Line);
+              PyTbAdd(PyLateBuf[PyLateN - 1], tkNewline, '', Tokens[j].Line);
+              PyTbAdd(PyLateBuf[PyLateN - 1], tkEOF, '', Tokens[j].Line);
+            end;
+            seen := seen + x + '=' + v + ':';
+          end;
+          if v = '-' then Continue;
+          Tokens[j].Kind := tkLParen;
+          PyNcSetName(j + 1, v);
+          Tokens[j + 1].Kind := tkIdent;
+          Tokens[j + 2].Kind := tkRParen;
+        end;
+    end;
+end;
+
 procedure PyLateImports(lo, hi: Integer);
-var i, k, e, level, n, p, sym, w: Integer; path, own, nm: AnsiString; src, names: TPyTokBuf; ok: Boolean;
+var i, k, e, level, n, p, w: Integer; path, own, nm: AnsiString; src, names: TPyTokBuf; ok: Boolean;
 begin
   if PyOpenN < 2 then Exit;
   for i := lo + 1 to hi - 5 do
@@ -68868,24 +69017,12 @@ begin
       end;
       e := k;
       if not ok or (n = 0) or (names.N + 2 > e - i) then Continue;
-      if PyLateN > High(PyLateOf) then
-      begin
-        SetLength(PyLateOf, PyLateN * 2 + 16);
-        SetLength(PyLateSym, PyLateN * 2 + 16);
-        SetLength(PyLateBuf, PyLateN * 2 + 16);
-      end;
-      nm := '_pxxlate_' + AIntToStr(PyLateN);
-      sym := AllocVar(nm, tyVariant);
-      SymUnitIdx[sym] := CurrentUnitIdx;
-      PyLateOf[PyLateN] := path;
-      PyLateSym[PyLateN] := sym;
-      PyTbInit(PyLateBuf[PyLateN]);
-      if n > 1 then PyTbAdd(PyLateBuf[PyLateN], tkLParen, '', Tokens[i].Line);
-      for p := 0 to src.N - 1 do PyTbTok(PyLateBuf[PyLateN], src.T[p]);
-      if n > 1 then PyTbAdd(PyLateBuf[PyLateN], tkRParen, '', Tokens[i].Line);
-      PyTbAdd(PyLateBuf[PyLateN], tkNewline, '', Tokens[i].Line);
-      PyTbAdd(PyLateBuf[PyLateN], tkEOF, '', Tokens[i].Line);
-      Inc(PyLateN);
+      nm := PyLateNew(path);
+      if n > 1 then PyTbAdd(PyLateBuf[PyLateN - 1], tkLParen, '', Tokens[i].Line);
+      for p := 0 to src.N - 1 do PyTbTok(PyLateBuf[PyLateN - 1], src.T[p]);
+      if n > 1 then PyTbAdd(PyLateBuf[PyLateN - 1], tkRParen, '', Tokens[i].Line);
+      PyTbAdd(PyLateBuf[PyLateN - 1], tkNewline, '', Tokens[i].Line);
+      PyTbAdd(PyLateBuf[PyLateN - 1], tkEOF, '', Tokens[i].Line);
       { over the statement, as many tokens as it had: positions behind it are in use }
       PyTbInit(src);
       PyTbAdd(src, tkAssign, '', Tokens[i].Line);
@@ -68966,6 +69103,7 @@ begin
   savedLate := PyLateRunN;
   Inc(PyOpenN);
   PyLateImports(PyScanLo, MainProgramTokCount);
+  PyLateAttrs(PyScanLo, MainProgramTokCount);
 
   { The pre-passes TRIAL-PARSE: they emit no code, and anything they queue on
     the global hoist list is a leftover of a parse that is about to be redone.

@@ -1,0 +1,21 @@
+# inspect.signature asks what the decorator returned
+import inspect
+def mark(f=None, x=0):
+    def so(g):
+        g.tag = x
+        return g
+    return so if f is None else so(f)
+class Two:
+    @mark(x=1)
+    def add(self, a): return -a
+    @mark
+    def sub(self, a, b=2): return a - b
+    def raw(self, a, b=2): return a - b
+def names(f):
+    s = inspect.signature(f)
+    return tuple(s.parameters), getattr(f, "__qualname__", ""), inspect.ismethod(f), inspect.isroutine(f)
+for n in ("add", "sub", "raw"):
+    m = getattr(Two(), n)
+    print(names(m), names(getattr(Two, n)), m(5) if n == "add" else m(5, 1), names(m.__func__))
+print(names(Two().add), names(Two.sub), Two().add.__name__)
+

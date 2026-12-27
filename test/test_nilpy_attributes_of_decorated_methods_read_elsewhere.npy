@@ -1,0 +1,9 @@
+# the reader is an imported module
+import markmod
+hs = markmod.Mark("p_spec")
+class Spec:
+    @hs
+    def add(self, a, b): pass
+print(markmod.look(Spec, "add")[1])
+print(markmod.look(Spec(), "add")[1])
+

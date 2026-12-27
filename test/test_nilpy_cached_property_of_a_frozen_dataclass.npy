@@ -1,0 +1,25 @@
+# what it keeps goes into the __dict__
+from dataclasses import dataclass
+from functools import cached_property
+@dataclass(frozen=True)
+class P:
+    a: int
+    @cached_property
+    def twice(self):
+        print("once")
+        return self.a * 2
+p = P(3)
+print(p.twice, p.twice)
+@dataclass(frozen=True, init=False, eq=False)
+class Q:
+    a: int
+    def __init__(self, a): object.__setattr__(self, "a", a)
+    @cached_property
+    def t(self): return self.a * 3
+class R(Q):
+    @cached_property
+    def u(self): return self.a * 4
+print(Q(2).t, R(2).t, R(2).u)
+try: p.a = 4
+except Exception as e: print(type(e).__name__, e)
+

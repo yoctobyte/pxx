@@ -1,0 +1,4 @@
+# hasattr(x, name) of the dunders of builtin values
+def f(x): return [hasattr(x, n) for n in ("__len__", "__getitem__", "__iter__", "__contains__", "__call__", "__hash__", "__next__", "__add__", "__setitem__", "__enter__", "__eq__", "__int__", "__index__", "__bool__", "__fspath__", "__foo__")]
+for x in ({}, [], (), "a", 1, True, None, 2.5, {1}, b"x", range(3), frozenset(), open("/dev/null"), len, f, iter([1]), bytearray(b"a"), zip([1]), slice(1)): print(type(x).__name__, "".join("01"[b] for b in f(x)))
+

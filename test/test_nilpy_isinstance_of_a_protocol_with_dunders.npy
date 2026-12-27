@@ -1,0 +1,24 @@
+# a builtin value against a runtime_checkable Protocol
+from typing import Protocol, runtime_checkable, Any
+@runtime_checkable
+class Sub(Protocol):
+    def __contains__(self, k) -> bool: ...
+    def __getitem__(self, k) -> Any: ...
+@runtime_checkable
+class Len(Protocol):
+    def __len__(self) -> int: ...
+@runtime_checkable
+class Cl(Protocol):
+    def close(self): ...
+@runtime_checkable
+class Up(Protocol):
+    def upper(self): ...
+class U:
+    def __getitem__(self, k): return k
+    def __contains__(self, k): return True
+class V:
+    def close(self): pass
+def f(x): return isinstance(x, Sub), isinstance(x, Len), isinstance(x, Cl), isinstance(x, Up)
+for x in ({}, [], (), "a", 1, None, 2.5, {1}, b"x", U(), V(), U, open("/dev/null"), range(3), frozenset()): print(type(x).__name__, f(x))
+print(isinstance({}, Sub), isinstance([1], Len), isinstance("a", Up), isinstance(1, Len))
+

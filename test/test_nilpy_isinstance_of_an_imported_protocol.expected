@@ -1,0 +1,6 @@
+dict (True, False, False, False, True)
+list (True, False, False, False, True)
+str (True, False, True, False, True)
+int (False, False, False, True, False)
+NoneType (False, False, False, True, False)
+V (False, True, True, True, False)

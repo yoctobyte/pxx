@@ -1230,7 +1230,7 @@ to decide.
 
 ## Batch 110 (2026-12-27)
 
-commit PENDING-COMMIT. Twenty more libraries were tried; these now give
+commit 531af8f53a. Twenty more libraries were tried; these now give
 CPython's output on their driver: webencodings, tinycss2, cssselect2, iniconfig,
 isodate, pycparser, tabulate, cachetools, dotenv (24 in all).
 
@@ -1259,3 +1259,17 @@ every n in `dir(cls)`), pathable, docstring_parser (`ast`), jsonref
 (`object.__getattribute__` as a value), markdown (a copy of html.parser through
 importlib), mako, qrcode (PIL), pytz, six (a class statement in a def with a
 metaclass), defusedxml (expat), decorator (`async def` in a def).
+
+## Batch 111 (2026-12-27)
+
+pathable and pluggy run (26 of the driver list). What they needed, each with a test:
+isinstance/hasattr of a Protocol whose members are dunders, also one imported from
+another module; every name of `dir()` can be read; `X | None` locals of a scalar type
+keep None; attributes and the signature of decorated methods; `cached_property` in a
+frozen dataclass; a module that reads the package that is importing it; built-in
+names as unpacking targets.
+
+A second list of 38 small libraries was tried (`mklib.py`): inflection, termcolor,
+pyee, autocommand, identify and shellingham run as they are. The first stops of the
+others are common shapes (`class A():`, `a, b = o = f()`, `object.__getattribute__`,
+`ABC.register`, exception classes with two built-in bases); next batch.

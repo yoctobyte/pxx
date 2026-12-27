@@ -1,0 +1,6 @@
+# circpk._p in a def of circpk.sub, before circpk has it
+import circpk
+print(circpk.helper())
+f, a = circpk.Tz().red()
+print(f(*a), a, circpk.Tz().l())
+

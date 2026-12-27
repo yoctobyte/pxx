@@ -85,15 +85,18 @@ AN_ARG Left PyExcFoldLit(nm)
 AN_ARG Left PyForceVariant(ASTLeft[elemArg])
 AN_ARG Left PyForceVariant(ASTLeft[excFoldN])
 AN_ARG Left PyForceVariant(ASTLeft[lhs])
+AN_ARG Left PyForceVariant(ASTLeft[node])
 AN_ARG Left PyForceVariant(ASTRight[node])
 AN_ARG Left PyForceVariant(CurASTNode)
 AN_ARG Left PyForceVariant(PyBoxCallableValue(CurASTNode))
 AN_ARG Left PyForceVariant(PyDynCallLeadArg)
 AN_ARG Left PyForceVariant(a)
+AN_ARG Left PyForceVariant(asrtMsg)
 AN_ARG Left PyForceVariant(b)
 AN_ARG Left PyForceVariant(fld)
 AN_ARG Left PyForceVariant(intBaseArg)
 AN_ARG Left PyForceVariant(left)
+AN_ARG Left PyForceVariant(n)
 AN_ARG Left PyForceVariant(nameNode)
 AN_ARG Left PyForceVariant(node)
 AN_ARG Left PyForceVariant(objNode)
@@ -135,6 +138,7 @@ AN_ARG Left PyMakeIdent(sym)
 AN_ARG Left PyMakeIdent(symIdx)
 AN_ARG Left PyMakeIdent(tmpSym)
 AN_ARG Left PyMakeIdent(vtTmpSym)
+AN_ARG Left PyMakeIntLit(PyCurStrDunder - 1)
 AN_ARG Left PyMakeIntLit(PySeqMethMask(m))
 AN_ARG Left PyMakeIntLit(idx)
 AN_ARG Left PyMakeIntLit(k)
@@ -704,8 +708,6 @@ AN_BINOP Left CloneAST(SetLenDimNode[0])
 AN_BINOP Left CloneAST(SetLenDimNode[k])
 AN_BINOP Left DRef
 AN_BINOP Left PyClsAttrOvrGet(node, fieldName, cvIdx)
-AN_BINOP Left PyClsAttrOvrGet(node, fieldName, fldIdx)
-AN_BINOP Left PyMakeDynAttrGet(baseNode, fname)
 AN_BINOP Left PyMakeDynAttrGet(node, fieldName)
 AN_BINOP Left PyMakeIdent(ASTIVal[node])
 AN_BINOP Left PyMakeIdent(bSym)
@@ -918,6 +920,7 @@ AN_CALL Left eoArg
 AN_CALL Left excFoldA
 AN_CALL Left fcArg
 AN_CALL Left fieldNode
+AN_CALL Left first
 AN_CALL Left firstArg
 AN_CALL Left flArg1
 AN_CALL Left flArg2
@@ -1172,6 +1175,7 @@ AN_EXIT Left CConvertAsIfAssigned(Procs[CurProc].RetType, ASTLeft[node])
 AN_EXIT Left CurASTNode
 AN_EXIT Left ParseCCommaExpr
 AN_EXIT Left PyMakeNone
+AN_EXIT Left PyStrDunderChecked(PyMakeNone)
 AN_EXIT Left RMakeIdent(tmpSym)
 AN_EXIT Left ZParseExpr
 AN_EXIT Left valNode
@@ -1211,6 +1215,7 @@ AN_FPUMASK Left CurASTNode
 AN_GOTO_INDIRECT Left ParseCUnary()
 AN_HALT Left AllocNode(AN_INT_LIT)
 AN_HALT Left BMkInt(1)
+AN_IF Left AllocNode(AN_NOT)
 AN_IF Left CCondOf(cond)
 AN_IF Left CMakeIsZero(cond)
 AN_IF Left GenMakeCmp(Ord(tkGt), GenMakeIdent(tmp, tyInteger), GenMakeIntLit(cap))
@@ -1241,6 +1246,7 @@ AN_IF Left smGuardCall
 AN_IF Left smNotNode
 AN_IF Left unpIdx
 AN_IF Left vtNotNode
+AN_IF Right AllocNode(AN_PAIR)
 AN_IF Right elsePair
 AN_IF Right node
 AN_IF Right pair
