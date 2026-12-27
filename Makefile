@@ -23803,6 +23803,12 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_fpselect_and_fppoll26 | diff test/test_fpselect_and_fppoll.expected -
 	./$(COMPILER) test/test_crt_with_output_in_a_file.pas $(TESTTMP)/test_crt_with_output_in_a_file26 > /dev/null
 	$(TESTTMP)/test_crt_with_output_in_a_file26 | diff test/test_crt_with_output_in_a_file.expected -
+	./$(COMPILER) test/test_currency_keeps_four_decimals.pas $(TESTTMP)/test_currency_keeps_four_decimals26 > /dev/null
+	$(TESTTMP)/test_currency_keeps_four_decimals26 | diff test/test_currency_keeps_four_decimals.expected -
+	./$(COMPILER) test/test_currency_expressions_keep_their_digits.pas $(TESTTMP)/test_currency_expressions_keep_their_digits26 > /dev/null
+	$(TESTTMP)/test_currency_expressions_keep_their_digits26 | diff test/test_currency_expressions_keep_their_digits.expected -
+	./$(COMPILER) test/test_currency_constants_without_a_unit.pas $(TESTTMP)/test_currency_constants_without_a_unit26 > /dev/null
+	$(TESTTMP)/test_currency_constants_without_a_unit26 | diff test/test_currency_constants_without_a_unit.expected -
 	./$(COMPILER) test/test_termio_attributes_and_numbers.pas $(TESTTMP)/test_termio_attributes_and_numbers26 > /dev/null
 	$(TESTTMP)/test_termio_attributes_and_numbers26 | diff test/test_termio_attributes_and_numbers.expected -
 	./$(COMPILER) test/test_own_names_win_over_system_names.pas $(TESTTMP)/test_own_names_win_over_system_names26 > /dev/null

@@ -2138,6 +2138,8 @@ begin
       (bug-a-variant-unbox-wrong-on-32bit-and-unavailable-cross). Same ESP
       exclusions as the Str/Val pull above — those targets cannot compile the
       unit, and there a variant program fails at the call site instead. }
+    if (Tokens[i].Kind = tkIdent) and TokenCaseEqual(i, 'currency') and (not TargetIsEspClass) then
+      needsBuiltin := True;   { PXXCurRound }
     if (Tokens[i].Kind = tkIdent) and TokenCaseEqual(i, 'variant') and
        (not TargetIsEspClass) then
       needsBuiltin := True;

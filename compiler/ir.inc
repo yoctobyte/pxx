@@ -8947,6 +8947,12 @@ begin
      (ProcParamSemId[cpi * MAX_PROC_PARAMS + pathIdx] <> NodeSemIdOf(argAST)) then
     argAST := SemBoolMaterialiseSem(SemBoolAsBoolean(argAST),
                 ProcParamSemId[cpi * MAX_PROC_PARAMS + pathIdx]);
+  if IsPascalFrontend and (not isRefArg) and (cpi >= 0) and (cpi < ProcCount) and
+     (pathIdx >= 0) and (pathIdx < Procs[cpi].ParamCount) and
+     (Procs[cpi].Params[pathIdx].TypeKind = tyDouble) and
+     (ProcParamSemId[cpi * MAX_PROC_PARAMS + pathIdx] = SEM_CURRENCY) and
+     (not Procs[cpi].Params[pathIdx].IsArray) then
+    argAST := PasCurRound(argAST);
   { ...and the other way round, a sized boolean's truth value is what a Boolean
     takes. }
   if IsPascalFrontend and (not isRefArg) and (cpi >= 0) and (cpi < ProcCount) and
@@ -18295,6 +18301,16 @@ begin
 
     AN_BINOP:
     begin
+      { a literal beside a Currency becomes one; a real variable takes part as
+        it is, and the result keeps its digits until it is stored or written
+        (fpc 3.2.2) }
+      if IsPascalFrontend and (not PyExprMode) and
+         ((ASTTk[ASTLeft[node]] = Ord(tyDouble)) or (ASTTk[ASTRight[node]] = Ord(tyDouble))) and
+         ((NodeSemIdOf(ASTLeft[node]) = SEM_CURRENCY) or (NodeSemIdOf(ASTRight[node]) = SEM_CURRENCY)) then
+      begin
+        if ASTKind[ASTLeft[node]] = AN_FLOAT_LIT then ASTLeft[node] := PasCurRound(ASTLeft[node]);
+        if ASTKind[ASTRight[node]] = AN_FLOAT_LIT then ASTRight[node] := PasCurRound(ASTRight[node]);
+      end;
       if (ASTTk[node] = Ord(tyVariant)) and NilPyUserCode and
          (Integer(ASTIVal[node]) in [Ord(tkEq), Ord(tkNeq), Ord(tkLt), Ord(tkLe), Ord(tkGt), Ord(tkGe)]) then
       begin
@@ -19961,6 +19977,10 @@ begin
           (IntToTypeKind(ASTTk[ASTRight[node]]) = tyBool8)) then
         ASTRight[node] := SemBoolMaterialiseSem(ASTRight[node],
                             NodeSemIdOf(ASTLeft[node]));
+
+      if IsPascalFrontend and (ASTTk[ASTLeft[node]] = Ord(tyDouble)) and
+         (NodeSemIdOf(ASTLeft[node]) = SEM_CURRENCY) and not IsNodeArray(ASTLeft[node]) then
+        ASTRight[node] := PasCurRound(ASTRight[node]);
 
       { ...and so does one of another WIDTH: fpc takes the truth value, a copy
         cut or widened LongBool(256) into 0. }
@@ -21962,6 +21982,9 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
             ASTLeft[node] := right;
             Exit;
           end;
+        if IsPascalFrontend and (ASTLeft[node] <> -1) and (CurProc >= 0) and
+           (ProcRetSemId[CurProc] = SEM_CURRENCY) then
+          ASTLeft[node] := PasCurRound(ASTLeft[node]);
         if ASTLeft[node] <> -1 then
         begin
           { `return <variant>` from a function with a SCALAR result: unbox
@@ -24978,6 +25001,16 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
            NodeIsWideCharVal(ASTLeft[item]) then
           ASTLeft[item] := WrapWideCharToUTF8(ASTLeft[item]);
         wValNode := WriteArgValueNode(item);
+        if IsPascalFrontend and (wValNode >= 0) and (ASTKind[wValNode] in [AN_NEG, AN_BINOP]) and
+           (ASTTk[wValNode] = Ord(tyDouble)) and (NodeSemIdOf(wValNode) = SEM_CURRENCY) then
+        begin
+          if (ASTKind[item] = AN_ARG) or (ASTKind[item] = AN_PAIR) then
+          begin
+            if ASTLeft[item] = wValNode then ASTLeft[item] := PasCurRound(wValNode)
+            else if ASTLeft[ASTLeft[item]] = wValNode then ASTLeft[ASTLeft[item]] := PasCurRound(wValNode);
+            wValNode := WriteArgValueNode(item);
+          end;
+        end;
         wEnumId := -1;
         if (not CProgramMode) and (not isNilPy) and
            (IntToTypeKind(ASTTk[wValNode]) <> tyBoolean) then

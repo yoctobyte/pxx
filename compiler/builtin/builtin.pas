@@ -163,6 +163,8 @@ function VariantToStrPas(const v: Variant): AnsiString;
 { A Double as Pascal writes it, at most sigDigits (1..15) of them: 20, 2.5,
   0.00001, 1E15. FloatToStr of SysUtils is this with 15. }
 function PXXFloatText(value: Double; sigDigits: Integer): AnsiString;
+{ value in whole ten-thousandths, what a Currency holds }
+function PXXCurRound(value: Double): Double;
 function VariantTagName(t: Int64): AnsiString;
 { Variant -> SCALAR unboxing, the counterpart of IR_VAR_STORE/IR_VAR_BOX.
   Without these a variant reaching a scalar context (assignment, return,
@@ -1390,6 +1392,13 @@ begin
     Result := '';
 end;
 
+
+function PXXCurRound(value: Double): Double;
+begin
+  { beyond this a Double has no four decimals (and NaN fails both) }
+  if (value > -9.0E11) and (value < 9.0E11) then Result := Round(value * 10000.0) / 10000.0
+  else Result := value;
+end;
 
 function PXXFloatText(value: Double; sigDigits: Integer): AnsiString;
 var

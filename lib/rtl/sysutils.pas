@@ -911,7 +911,7 @@ type
   { FPC Currency is a fixed-point 4-decimal Int64; this RTL models it as
     Double (lossy past 2^52 — acceptable for the compat surface;
     Pascal Script's CurrToStr). }
-  Currency = Double;
+  {$ifndef PXX_CURRENCY} Currency = Double; {$endif}
 
 { Float -> string. FloatToStr gives a compact representation; FloatToStrF
   gives fixed-point with precision digits after the decimal point.

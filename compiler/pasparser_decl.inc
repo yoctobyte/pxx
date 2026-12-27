@@ -261,6 +261,7 @@ end;
 function SemKindMatches(tk: TTypeKind; sem: Integer): Boolean;
 begin
   if SemIsBool(sem) then Result := tk = BoolStorageKindOf(sem)
+  else if sem = SEM_CURRENCY then Result := tk = tyDouble
   else Result := EnumKindMatches(tk, SemEnumOf(sem));
 end;
 
@@ -2585,7 +2586,7 @@ begin
     if VDElemProcSig >= 0 then SymElemProcSig[idx] := VDElemProcSig;  { array of proc-type: indexed indirect call arr[i](args) }
     { array of TEnum: the element's enum identity. NOT SymSemId — that one means
       "this value is an enum", and an array is not one. }
-    if EnumKindMatches(VDElemTk, VDElemEnumId) then SymElemEnumId[idx] := VDElemEnumId;
+    if SemKindMatches(VDElemTk, VDElemEnumId) then SymElemEnumId[idx] := VDElemEnumId;
   end
   else
   begin
@@ -4851,6 +4852,7 @@ procedure ParseConstSection(clsCi, clsVis: Integer; isResStr: Boolean);
 var tcK, tcDepth: Integer;   { dyn-array typed const -> var, see the loop head }
     tcIns: array[0..0] of TRawToken;
     name: AnsiString; v: Int64;
+    cElemSem: Integer;
     cTk, cElemTk: TTypeKind; cLo, cHi, cIdx, cElem, cClassIdx: Integer;
     cSem: Integer;   { typed const of an enum type: its enum index, else -1 }
     cOrdIdx: Integer;   { the sym just added for a folded ENUM const, to stamp SymSemId on }
@@ -5078,7 +5080,7 @@ begin
             cnDimLo[cDi]   := ArrDimListLo[cDi];
             cnDimSpan[cDi] := ArrDimListSpan[cDi];
           end;
-          cElemTk := IntToTypeKind(ArrTypeElemTk[cAi]);
+          cElemTk := IntToTypeKind(ArrTypeElemTk[cAi]); cElemSem := ArrTypeElemEnumId[cAi];
           LastTypeRecId := ArrTypeElemRec[cAi];
           LoadPointeeFromArrType(cAi);
         end
@@ -5135,13 +5137,15 @@ begin
             cnDimSpan[cnNDims] := ArrDimListSpan[cDi];
             Inc(cnNDims);
           end;
-          cElemTk := IntToTypeKind(ArrTypeElemTk[cAi]);
+          cElemTk := IntToTypeKind(ArrTypeElemTk[cAi]); cElemSem := ArrTypeElemEnumId[cAi];
           LastTypeRecId := ArrTypeElemRec[cAi];
           LoadPointeeFromArrType(cAi);
           Next;   { consume the named array type }
         end
         else
-          cElemTk := ParseTypeKind;
+        begin
+          cElemTk := ParseTypeKind; cElemSem := LastTypeSemId;
+        end;
         end;
         if cnNDims = 1 then
         begin
@@ -5157,6 +5161,7 @@ begin
         AllocStaticLocal := constIsStatic;
         cBssBefore := BSSSize;
         cIdx := AllocArray(name, cElemTk, cLo, cHi);
+        if (cElemSem = SEM_CURRENCY) and (cElemTk = tyDouble) then SymElemEnumId[cIdx] := cElemSem;
         cBssAfter := BSSSize;
         AllocStaticLocal := False;
         if (cElemTk = tyPointer) or (cElemTk = tyRecord) then
@@ -5438,6 +5443,9 @@ begin
         end;
         end;
         if cElem <> cFlatLen then Error('wrong number of array constant elements');
+        if (cElemSem = SEM_CURRENCY) and (cElemTk = tyDouble) and not isLocalConst then
+          for cElem := cFirstPI to PendingInitCount - 1 do
+            PendingInitVal[cElem] := CurRoundBits(PendingInitVal[cElem]);
         { The whole extent is now recorded as one pending store per element. If
           every one of them is a plain ordinal/float literal, bake the bytes
           into .data instead and drop the stores -- see

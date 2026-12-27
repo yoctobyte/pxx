@@ -11738,7 +11738,7 @@ begin
   PasTextKind := (tk = tyChar) or (tk = tyWideChar) or (tk = tyAnsiString) or TypeIsFrozenString(tk);
 end;
 
-function TryScalarNamedCast(castTk: TTypeKind; semId, castCap: Integer): Boolean;
+function TryScalarNamedCast1(castTk: TTypeKind; semId, castCap: Integer): Boolean;
 { THE SHARED CONSTRUCTION HALF OF A NAMED-TYPE SCALAR CAST — the arms that must
   mean the same thing however the type NAME was recognised.
 
@@ -11773,7 +11773,7 @@ function TryScalarNamedCast(castTk: TTypeKind; semId, castCap: Integer): Boolean
   refactor-p-five-dispatch-sites-for-one-named-type-cast }
 var scNode, scTmp: Integer;
 begin
-  TryScalarNamedCast := False;
+  TryScalarNamedCast1 := False;
   if castTk = tyPointer then Exit;
   { `Variant(x)` is the BOXING conversion, not a retag of an integer AS a
     variant record. See VariantBoxToTemp -- unconditional, including an operand
@@ -11784,7 +11784,7 @@ begin
     scTmp := VariantBoxToTemp(CurASTNode);
     if scTmp >= 0 then CurASTNode := scTmp;
     LastExprTk := tyVariant;
-    TryScalarNamedCast := True;
+    TryScalarNamedCast1 := True;
     Exit;
   end;
   { A string, a character or a PChar cast to a frozen string is that string cut
@@ -11803,7 +11803,7 @@ begin
     LastExprTk := castTk;
     { `TS3(a)[2]`: the caller's selector walk goes on from here }
     if CurTok.Kind = tkLBrack then Exit;
-    TryScalarNamedCast := True;
+    TryScalarNamedCast1 := True;
     Exit;
   end;
   { a sized boolean's truth value, or a cast between two widths of them }
@@ -11811,7 +11811,7 @@ begin
   begin
     CurASTNode := SemBoolAsBoolean(CurASTNode);
     LastExprTk := castTk;
-    TryScalarNamedCast := True;
+    TryScalarNamedCast1 := True;
     Exit;
   end;
   { `LongInt(s)` over a Single variable is its 4 bytes, as fpc has it; a Single
@@ -11824,7 +11824,7 @@ begin
     else CurASTNode := WrapWideCharToUTF8(CurASTNode);
     LastExprTk := IntToTypeKind(ASTTk[CurASTNode]);
     if CurTok.Kind = tkLBrack then Exit;
-    TryScalarNamedCast := True;
+    TryScalarNamedCast1 := True;
     Exit;
   end;
   if TypeIsOrdinal(castTk) or TypeIsFloat(castTk) then CurASTNode := ArrayBitsNode(CurASTNode, castTk);
@@ -11862,7 +11862,7 @@ begin
   begin
     CurASTNode := scTmp;
     LastExprTk := castTk;
-    TryScalarNamedCast := True;
+    TryScalarNamedCast1 := True;
     Exit;
   end;
   if TypeIsOrdinal(castTk) then
@@ -11889,7 +11889,7 @@ begin
     begin
       CurASTNode := scTmp;
       LastExprTk := castTk;
-      TryScalarNamedCast := True;
+      TryScalarNamedCast1 := True;
       Exit;
     end;
     scNode := AllocNode(AN_PTR_CAST);
@@ -11909,7 +11909,7 @@ begin
     if semId <> SEM_NONE then ASTSemId[scNode] := semId;
     CurASTNode := scNode;
     LastExprTk := castTk;
-    TryScalarNamedCast := True;
+    TryScalarNamedCast1 := True;
     Exit;
   end;
   if TypeIsFloat(castTk) then
@@ -11917,9 +11917,15 @@ begin
     scTmp := FloatCastToTemp(CurASTNode, castTk);
     if scTmp >= 0 then CurASTNode := scTmp;
     LastExprTk := castTk;
-    TryScalarNamedCast := True;
+    TryScalarNamedCast1 := True;
     Exit;
   end;
+end;
+
+function TryScalarNamedCast(castTk: TTypeKind; semId, castCap: Integer): Boolean;
+begin
+  Result := TryScalarNamedCast1(castTk, semId, castCap);
+  if Result and (semId = SEM_CURRENCY) then CurASTNode := PasCurRound(CurASTNode);
 end;
 
 function TryExplicitOpCast(n: Integer; castTk: TTypeKind; castCap: Integer): Integer;
@@ -13327,11 +13333,56 @@ end;
   ([[feature-a-typeref-migrate-consumers]]) should absorb all five; until then a
   shape that is missing here prints the ORDINAL where FPC prints the name, which
   is the whole of bug-p-an-enum-reached-through-a-field-or-index-still-writes-its-ordinal. }
+function CurRoundBits(bits: Int64): Int64;
+{ a constant as PXXCurRound rounds it }
+var d: Double;
+begin
+  d := ExDecBitsToDouble(bits);
+  if (d > -9.0E11) and (d < 9.0E11) then d := Round(d * 10000.0) / 10000.0;
+  Result := ExDecDoubleToBits(d);
+end;
+
+function PasCurRound(n: Integer): Integer;
+{ The number n as a Currency: itself when it is one. }
+var pi, arg: Integer; tk: TTypeKind;
+begin
+  Result := n;
+  tk := IntToTypeKind(ASTTk[n]);
+  if not (tk in [tyDouble, tySingle]) or IsNodeArray(n) then Exit;
+  pi := n;
+  while ASTKind[pi] = AN_NEG do pi := ASTLeft[pi];
+  if (ASTKind[pi] <> AN_BINOP) and (NodeSemIdOf(n) = SEM_CURRENCY) then Exit;
+  if ASTKind[n] = AN_FLOAT_LIT then
+  begin
+    Result := CloneAST(n);
+    ASTIVal[Result] := CurRoundBits(ASTIVal[n]);
+    ASTSemId[Result] := SEM_CURRENCY;
+    Exit;
+  end;
+  pi := FindProc('PXXCurRound');
+  if pi < 0 then Exit;      { a build without the builtin unit }
+  arg := AllocNode(AN_ARG);
+  ASTLeft[arg] := n;
+  Result := AllocNode(AN_CALL);
+  ASTIVal[Result] := pi;
+  ASTLeft[Result] := arg;
+  ASTTk[Result] := Ord(tyDouble);
+  ASTSemId[Result] := SEM_CURRENCY;
+end;
+
 function NodeSemIdOf(node: Integer): Integer;
 var neBase, neRec, neFld: Integer;
 begin
   Result := SEM_NONE;
   if node < 0 then Exit;
+  if (ASTTk[node] = Ord(tyDouble)) and PasSourceNow and
+     (ASTKind[node] in [AN_NEG, AN_BINOP]) and (ASTSemId[node] = SEM_NONE) then
+  begin
+    Result := NodeSemIdOf(ASTLeft[node]);
+    if (Result <> SEM_CURRENCY) and (ASTKind[node] = AN_BINOP) then Result := NodeSemIdOf(ASTRight[node]);
+    if Result <> SEM_CURRENCY then Result := SEM_NONE;
+    Exit;
+  end;
   if (ASTKind[node] = AN_IDENT) and (ASTIVal[node] >= 0) then
   begin
     { An ARRAY ident is not an enum VALUE even when its elements are: SymSemId

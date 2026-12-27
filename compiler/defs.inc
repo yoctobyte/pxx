@@ -3361,6 +3361,9 @@ const
     ByteBool is -17, WordBool -18, LongBool -20 and QWordBool -24. The gap
     -2..-16 is deliberate headroom for the next family; do not close it. }
   SEM_BOOL_BASE = -16;
+  { Currency: a Double that holds whole ten-thousandths. Every store into one
+    rounds (PasCurRound), and arithmetic with one is done in Currency. }
+  SEM_CURRENCY = -2;
   { THE SECOND BOOLEAN FAMILY, and it is deliberately BELOW the first rather
     than beside it: `Boolean16`/`Boolean32`/`Boolean64` are Pascal booleans of
     a larger size, so `SemIsBool` -- which asks `< SEM_BOOL_BASE` -- is TRUE

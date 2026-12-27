@@ -8429,6 +8429,8 @@ begin
       the checks. bug-p-compound-assignments-are-not-range-checked }
     pre := -1;
     chk := PasSourceNow and TypeIsOrdinal(ltk) and (StmtRChecks or TokQChecks[TokPos - 1]);
+    { ...and a Currency, whose sum is rounded }
+    if PasSourceNow and (ltk = tyDouble) and (NodeSemIdOf(valNode) = SEM_CURRENCY) then chk := True;
     if chk then chk := SpillRunningIndices(valNode, pre);
     if not chk then
     begin

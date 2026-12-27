@@ -10495,6 +10495,7 @@ begin
   else if CaseEqual(nm, 'wordbool') then Result := SemBool(2)
   else if CaseEqual(nm, 'longbool') then Result := SemBool(4)
   else if CaseEqual(nm, 'qwordbool') then Result := SemBool(8)
+  else if CaseEqual(nm, 'currency') then Result := SEM_CURRENCY
   else if CaseEqual(nm, 'boolean16') then Result := SemPBool(2)
   else if CaseEqual(nm, 'boolean32') then Result := SemPBool(4)
   else if CaseEqual(nm, 'boolean64') then Result := SemPBool(8)

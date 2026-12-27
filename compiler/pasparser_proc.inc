@@ -3828,7 +3828,8 @@ begin
       set inherits its element's member names. }
     if SemKindMatches(ptypes[i], ptypesSem[i]) then
     begin
-      if parr[i] then SymElemEnumId[idx] := SemEnumOf(ptypesSem[i])
+      if parr[i] and ((ptypesSem[i] >= 0) or (ptypesSem[i] = SEM_CURRENCY)) then SymElemEnumId[idx] := ptypesSem[i]
+      else if parr[i] then SymElemEnumId[idx] := SEM_NONE
       else SymSemId[idx] := ptypesSem[i];
     end;
     if (procIdx >= 0) and (i < MAX_PROC_PARAMS) then ProcParamIsConst[procIdx * MAX_PROC_PARAMS + i] := pconst[i];

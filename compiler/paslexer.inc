@@ -1089,6 +1089,7 @@ begin
   PasDefine(name);
   name := 'PXX_REFERENCE_TO'; PasDefine(name);
   name := 'PXX_FLOAT_TEXT';
+  name := 'PXX_CURRENCY';
   PasDefine(name);
   name := 'CPU64';
   PasDefine(name);
