@@ -166,6 +166,9 @@ function IOResult: Integer;
 procedure MkDir(const Path: AnsiString);
 procedure RmDir(const Path: AnsiString);
 procedure ChDir(const Path: AnsiString);
+{ the working directory, whatever the drive number }
+procedure GetDir(DriveNr: Byte; var Dir: AnsiString); overload;
+procedure GetDir(DriveNr: Byte; var Dir: ShortString); overload;
 
 procedure TextWrite(var f: Text; const s: AnsiString);
 procedure TextWriteLn(var f: Text; const s: AnsiString);
@@ -915,6 +918,22 @@ begin
   { 3, not 2: fpc answers "path not found" for a missing directory here and
     "file not found" for the other two. Measured, not inferred. }
   DirSetIO(PalChdir(PChar(p)), 3);
+end;
+
+procedure GetDir(DriveNr: Byte; var Dir: AnsiString);
+var buf: array[0..4095] of Char; n, i: Integer;
+begin
+  Dir := '';
+  n := PalGetcwd(@buf[0], SizeOf(buf));
+  for i := 0 to n - 2 do Dir := Dir + buf[i];   { the count has the #0 }
+  if n < 0 then DirSetIO(n, 3) else DirSetIO(0, 3);
+end;
+
+procedure GetDir(DriveNr: Byte; var Dir: ShortString);
+var s: AnsiString;
+begin
+  GetDir(DriveNr, s);
+  Dir := s;
 end;
 
 procedure TextWrite(var f: Text; const s: AnsiString);

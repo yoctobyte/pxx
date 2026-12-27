@@ -20,6 +20,9 @@ function Base64Encode(const data: TByteArray): AnsiString;
 function Base64EncodeStr(const s: AnsiString): AnsiString;
 function Base64Decode(const s: AnsiString; var data: TByteArray): Boolean;
 function Base64DecodeStr(const s: AnsiString): AnsiString;
+{ fpc's names. Decoding skips what is not in the alphabet; strict raises on it. }
+function EncodeStringBase64(const s: AnsiString): AnsiString;
+function DecodeStringBase64(const s: AnsiString; strict: Boolean = False): AnsiString;
 
 { Python's `base64` module surface, so `import base64` resolves to this unit and
   `base64.b64encode(data)` is the call an application writes.
@@ -491,6 +494,43 @@ begin
   if not Base64Decode(s, data) then Exit;
   SetLength(Result, Length(data));
   for i := 0 to Length(data) - 1 do Result[i + 1] := AnsiChar(data[i]);
+end;
+
+function EncodeStringBase64(const s: AnsiString): AnsiString;
+begin
+  Result := Base64EncodeStr(s);
+end;
+
+function DecodeStringBase64(const s: AnsiString; strict: Boolean = False): AnsiString;
+var i, v, bits, n: Integer; acc: LongWord; c: Char;
+begin
+  Result := '';
+  SetLength(Result, Length(s));
+  acc := 0; bits := 0; n := 0;
+  for i := 1 to Length(s) do
+  begin
+    c := s[i];
+    case c of
+      'A'..'Z': v := Ord(c) - 65;
+      'a'..'z': v := Ord(c) - 71;
+      '0'..'9': v := Ord(c) + 4;
+      '+': v := 62;
+      '/': v := 63;
+      '=': Break;
+    else
+      if strict then raise BinasciiError.Create('Non-valid Base64 Encoding character in input');
+      Continue;
+    end;
+    acc := ((acc shl 6) or LongWord(v)) and $FFFFFF;
+    bits := bits + 6;
+    if bits >= 8 then
+    begin
+      bits := bits - 8;
+      n := n + 1;
+      Result[n] := Chr((acc shr bits) and 255);
+    end;
+  end;
+  SetLength(Result, n);
 end;
 
 end.

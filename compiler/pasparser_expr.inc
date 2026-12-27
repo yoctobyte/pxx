@@ -1234,11 +1234,18 @@ begin
       disambiguates TOWARDS the member, so the member has to win here. }
   { ...and for a type's name before a member of its helper: `Integer.Parse(s)` }
   if IntrinsicNamesSelfMethodHere or IntrinsicNamesGlobalRoutineHere or
-     TypeKeywordNamesHelperHere then
+     TypeKeywordNamesHelperHere or WithNamesIOHere then
   begin
     CurTok.Kind := tkIdent;
     if (TokPos - 1) >= 0 then Tokens[TokPos - 1].Kind := tkIdent;
   end;
+  if AnyIntrinsicNamedMeth then
+    if MemberBeatsIntrinsic(node, tk) then
+    begin
+      CurASTNode := node;
+      LastExprTk := tk;
+      Exit;
+    end;
   case CurTok.Kind of
     tkInteger:
     begin
@@ -1593,6 +1600,32 @@ begin
       if CurTok.Kind <> tkIdent then Error('expected identifier after @');
       name := CurTok.SVal;
       if PasSourceNow and EatSystemQualifier(name) then ;   { `@System.ExitCode` }
+      { `@AnUnit.Name`
+        bug-p-the-address-of-a-unit-qualified-name }
+      fieldNode := -1;
+      idx := UnitQualifierAhead(TokPos - 1);
+      if idx >= 0 then
+      begin
+        fieldName := GetTokenStr(TokPos + 1);
+        i := FindProcInUnit(fieldName, idx);
+        if (FindSymInUnit(fieldName, idx) < 0) and (i >= 0) and (FindProc(fieldName) <> i) and
+           not ((TokPos + 2 < TokCount) and (Tokens[TokPos + 2].Kind in [tkDot, tkLBrack, tkCaret, tkLParen])) then
+        begin
+          Next; Next; Next;
+          node := AllocNode(AN_PROCADDR);
+          ASTIVal[node] := i;
+          ASTTk[node] := Ord(tyPointer);
+          CurASTNode := node;
+          LastExprTk := tyPointer;
+          Exit;
+        end;
+        if (FindSymInUnit(fieldName, idx) >= 0) or (i >= 0) then
+        begin
+          Next; Next;
+          name := CurTok.SVal;
+          fieldNode := FindSymInUnit(fieldName, idx);
+        end;
+      end;
       { `@Nested$1(frame)`, as ParseNestedRoutine writes it: Code and Data }
       if (TokPos < TokCount) and (Tokens[TokPos].Kind = tkLParen) and (Pos('$', name) > 0) and
          (FindLiftDesc(name) >= 0) then
@@ -1614,6 +1647,7 @@ begin
       { the class's own field before a unit's variable: `@Output[i]`
         bug-p-the-address-of-a-field-named-like-a-global-is-the-globals }
       if PyExprMode then idx := FindSym(name)
+      else if fieldNode >= 0 then idx := fieldNode
       else idx := OwnFieldBeatsSym(FindSym(name), name);
       { @obj.method yields a TMethod (Code+Data): obj is a class instance var,
         method one of its methods. Code = method proc address,
@@ -4837,6 +4871,11 @@ begin
                       Next;   { consume '.'; CurTok = field name }
                       if CurTok.Kind <> tkIdent then Error('SizeOf: expected field name');
                       szElemTk := RecFieldType(szRec, CurTok.SVal);
+                      if RecPropByteSize(szRec, CurTok.SVal) > 0 then
+                      begin
+                        prevTok := RecPropByteSize(szRec, CurTok.SVal);
+                        Break;
+                      end;
                       if szElemTk = tyUnknown then Error('SizeOf: unknown field');
                       prevTok := RecFieldByteSize(szRec, CurTok.SVal);
                       szRec := RecFieldRecId(szRec, CurTok.SVal);
@@ -4995,6 +5034,9 @@ begin
                   if (CurMethClass >= REC_UCLASS_BASE) and
                      (FindUField(CurMethClass - REC_UCLASS_BASE, name) >= 0) then
                     prevTok := RecFieldByteSize(CurMethClass, name)
+                  { a property: bug-p-sizeof-a-property-is-refused }
+                  else if RecPropByteSize(CurMethClass, name) > 0 then
+                    prevTok := RecPropByteSize(CurMethClass, name)
                   else if (CurTok.Kind = tkIdent) and BuiltinTypeNameNeedsDecl(name) then
                   begin
                     { A BUILTIN NAME THE KIND TABLE CANNOT SIZE -- resolve it
@@ -6380,6 +6422,9 @@ begin
         and carry the reason; this one did not.
         bug-p-the-system-qualifier-is-stripped-rather-than-resolved-so-a-shadowing-member-wins }
       if (procIdx < 0) and (idx < 0) and (qUnit = -1) and
+         { nor when a `with` operand has the name
+           bug-p-a-with-operands-method-loses-to-one-of-the-enclosing-class }
+         ((WithStackDepth = 0) or (qUnit <> -1) or not PasSourceNow or not WithScopeTakesName(name)) and
          (CurProc >= 0) and (CurMethClass >= REC_UCLASS_BASE) then
       begin
         smmiS := FindUMethOverloadAhead(BareClassMethCi(name), name, CountCallArgsAhead);
@@ -8343,7 +8388,16 @@ begin
         ASTTk[node]   := Ord(tyClass);
         tk := tyClass;
         if CurTok.Kind in [tkDot, tkLBrack] then
+        begin
           node := ParseClassRecordSelectors(node, REC_UCLASS_BASE + ci, tk);
+          { `TFoo(o).Ptr^.n`
+            bug-p-a-dereference-behind-a-member-of-a-class-cast }
+          if PasSourceNow and (CurTok.Kind = tkCaret) and ((tk = tyPointer) or (tk = tyRecord)) then
+          begin
+            baseRec := ResolveNodeRec(node);
+            ParseCastPostfixSuffix(node, tk, baseRec, -2, tyUnknown, REC_NONE, 0, Ord(tyUnknown), REC_NONE);
+          end;
+        end;
         CurASTNode := node;
         LastExprTk := tk;
         Exit;
@@ -10589,6 +10643,7 @@ begin
               good VALUE and discards exactly this. Refusing it here would have
               left the const direction working and the var direction refused,
               which is the half-a-feature shape this file keeps recording. }
+            if PasSourceNow and ByRefArgNeedsLvalue(procIdx, i) then begin exprNode := CastAsPlace(exprNode); ASTLeft[currArg] := exprNode; end;
             if not ((ASTKind[exprNode] = AN_IDENT) or (ASTKind[exprNode] = AN_INDEX) or (ASTKind[exprNode] = AN_FIELD) or
                     (ASTKind[exprNode] = AN_DEREF) or IsVarArgLvalueCast(exprNode) or
                     (ASTKind[exprNode] = AN_METHODREF) or
@@ -10680,7 +10735,10 @@ begin
           that would be wrong to dispatch. A guard added for symmetry would be
           one no case exercises.
           bug-p-the-system-qualifier-is-stripped-rather-than-resolved-so-a-shadowing-member-wins }
-        if (idx < 0) and (procIdx < 0) and (CurSelfClass >= REC_UCLASS_BASE) then
+        { a `with` operand's member of the name is nearer than Self's
+          bug-p-a-with-operands-method-loses-to-one-of-the-enclosing-class }
+        if (idx < 0) and (procIdx < 0) and (CurSelfClass >= REC_UCLASS_BASE) and
+           ((WithStackDepth = 0) or (qUnit <> -1) or not PasSourceNow or not WithScopeTakesName(name)) then
         begin
           { …on the CLASS HELPER that owns this body when it declares the name,
             otherwise on the extended class — SelfMemberCi. }
@@ -12224,6 +12282,7 @@ begin
     ASTTk[node] := Ord(Procs[opci].RetType);
     CurASTNode := node;
   end;
+  FuseAngleShift;
 end;
 
 procedure ParseTerm;
@@ -14397,14 +14456,32 @@ function TryConstSizeOfSymbol(const nm: AnsiString; var bytes: Int64): Boolean;
       pointer-width was about, and TSymbol has no capacity field to fix it with.
 
   Declining leaves the existing `unknown type:` diagnostic, so nothing that
-  compiles today changes and nothing new answers a guess. }
-var idx: Integer;
+  compiles today changes and nothing new answers a guess.
+
+  (An array has had an answer since: NodeArrShape knows the dimensions.) }
+var idx, n, d: Integer;
 begin
   TryConstSizeOfSymbol := False;
   idx := FindSym(nm);
   if idx < 0 then Exit;
   if Syms[idx].Kind = skConst then Exit;
-  if Syms[idx].IsArray then Exit;
+  if Syms[idx].IsArray then
+  begin
+    if not PasSourceNow or (Syms[idx].Kind = skParam) then Exit;
+    n := AllocNode(AN_IDENT);
+    ASTIVal[n] := idx;
+    ASTTk[n] := Ord(Syms[idx].TypeKind);
+    if NodeDynDepth(n) > 0 then bytes := TARGET_PTR_SIZE
+    else if NodeArrShape(n) then
+    begin
+      bytes := ArrayElemByteSize(n);
+      if bytes = 0 then bytes := TypeStorageSize(Syms[idx].TypeKind, Syms[idx].RecName);
+      for d := 0 to NDInfoNDims - 1 do bytes := bytes * NDInfoSpan[d];
+    end
+    else Exit;
+    TryConstSizeOfSymbol := bytes > 0;
+    Exit;
+  end;
   if Syms[idx].TypeKind = tyUnknown then Exit;
   if TypeIsFrozenString(Syms[idx].TypeKind) then Exit;
   { The DECLARED type, not the passing mode: a `var r: TRec` parameter has
@@ -14747,8 +14824,32 @@ begin
     end
     else
     begin
-      sofTk := ParseTypeKind;
-      r := TypeStorageSize(sofTk, LastTypeRecId);
+      { the name of an array type, Unit.Name too: ParseTypeKind answers an
+        element's or a pointer's kind for it, and the constant was 4
+        bug-p-sizeof-of-an-array-type-in-a-constant-is-4 }
+      idx := -1;
+      if PasSourceNow and (CurTok.Kind = tkIdent) and (TokPos + 2 < TokCount) then
+        if Tokens[TokPos].Kind = tkRParen then idx := FindArrayType(CurTok.SVal)
+        else if (Tokens[TokPos].Kind = tkDot) and (Tokens[TokPos + 1].Kind = tkIdent) and
+                (Tokens[TokPos + 2].Kind = tkRParen) and (FindUClass(CurTok.SVal) < 0) and
+                (IsRecordType(CurTok.SVal) = REC_NONE) then
+        begin
+          idx := FindArrayType(GetTokenStr(TokPos + 1));
+          if idx >= 0 then begin Next; Next; end;
+        end;
+      if idx >= 0 then
+      begin
+        r := ArrTypeByteSize(idx);
+        Next;
+      end
+      else
+      begin
+        sofTk := ParseTypeKind;
+        if PasSourceNow and TypeIsFrozenString(sofTk) and (LastTypeStrCap > 0) then
+          r := SizeOfSlot(sofTk, LastTypeStrCap)
+        else
+          r := TypeStorageSize(sofTk, LastTypeRecId);
+      end;
     end;
     Expect(tkRParen, ')');
   end
@@ -14994,6 +15095,25 @@ begin
   Result := r;
 end;
 
+procedure FuseAngleShift;
+{ `a << b` and `a >> b`, FPC's other spelling of shl and shr. Two tokens here:
+  a lexer that joined them would break `TList<TList<Integer>>`.
+  feature-p-the-shift-operators-can-be-written-with-angle-brackets }
+begin
+  if not PasSourceNow or PyExprMode or (TokPos >= TokCount) then Exit;
+  if (CurTok.Kind = tkLt) and (Tokens[TokPos].Kind = tkLt) then
+  begin
+    Next;
+    CurTok.Kind := tkShl;
+  end
+  else if (CurTok.Kind = tkGt) and (Tokens[TokPos].Kind = tkGt) then
+  begin
+    Next;
+    CurTok.Kind := tkIdent;
+    CurTok.SVal := 'shr';
+  end;
+end;
+
 function ConstEvalTerm: Int64;
 { Multiplicative precedence level (binds tighter than +/-): * div mod and shl
   shr, left-associative. `shr` is lexed as an identifier (no tkShr token), like
@@ -15003,6 +15123,7 @@ var r, v: Int64; op: TTokenKind; lTk: TTypeKind; lEid: Integer;
 begin
   r := ConstEvalFactor;
   lTk := CEOrdTk; lEid := CEEnumId;
+  FuseAngleShift;
   while (CurTok.Kind in [tkStar, tkDiv, tkMod, tkAnd, tkShl]) or
         ((CurTok.Kind = tkIdent) and CaseEqual(CurTok.SVal, 'shr')) do
   begin
@@ -15017,7 +15138,7 @@ begin
         constexp.pas:321) fold correctly rather than one operator too late.
         feature-p-const-evaluator-carries-unsigned-64-bit }
       unsg := TkIsUnsigned64(lTk);
-      Next; v := ConstEvalFactor;
+      Next; v := ConstEvalFactor; FuseAngleShift;
       if unsg or TkIsUnsigned64(CEOrdTk) then
       begin
         r := Int64(UInt64(r) shr UInt64(v));
@@ -15379,7 +15500,12 @@ begin
   end
   else if CurTok.Kind = tkLParen then
   begin
-    Next; r := ConstEvalF(); Expect(tkRParen, ')');
+    Next;
+    { `0.299 * (1 shl 16)`: whole numbers inside are the other evaluator's
+      bug-p-an-integer-expression-inside-a-real-constant }
+    if PasSourceNow and (ConstSpanKind(TokPos - 1, ConstSpanEnd(TokPos - 1)) = 0) then r := ConstEval()
+    else r := ConstEvalF();
+    Expect(tkRParen, ')');
   end
   else if (CurTok.Kind = tkIdent) and ConstSymIsFloat(FindSym(CurTok.SVal)) then
   begin
@@ -15665,6 +15791,17 @@ begin
     val := gNode;
     if ASTNodeCount > ASTArenaFloor then ASTArenaFloor := ASTNodeCount;
     Next;
+    TryParseInitValForm := True;
+    Exit;
+  end;
+
+  { a method pointer's nil
+    bug-p-a-method-pointer-constant-cannot-be-nil }
+  if PasSourceNow and (tk = tyRecord) and (CurTok.Kind = tkNil) then
+  begin
+    ParseFactor;
+    kind := 10; val := CurASTNode;
+    if ASTNodeCount > ASTArenaFloor then ASTArenaFloor := ASTNodeCount;
     TryParseInitValForm := True;
     Exit;
   end;

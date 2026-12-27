@@ -1,0 +1,12 @@
+UNIT uppercaseunit;
+{$MODE OBJFPC}
+INTERFACE
+CONST K = 3;
+PROCEDURE P;
+IMPLEMENTATION
+PROCEDURE P;
+BEGIN
+  WriteLn('up ', K);
+END;
+END.
+and text behind it

@@ -1,0 +1,10 @@
+tiFALSE-TRUEFALSETRUE0
+log 3 msg
+log 1 n 5
+log 3 yes
+run 1
+run 2
+TRUE
+TRUETRUE
+TRUE
+TRUETRUETRUE

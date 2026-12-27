@@ -137,6 +137,10 @@ function CallResultSuffixed(node, pi: Integer): Integer; forward;   { pasparser_
 function NestBodyBeginAt(hdrEnd: Integer): Integer; forward;
 procedure ResolveDerefShape(node: Integer; var tk: TTypeKind; var recName: Integer;
                             var remDepth, ptrBaseTk, ptrBaseRec: Integer); forward;
+function BareTClassCreate(var node: Integer; const nm: AnsiString; var tk: TTypeKind): Boolean; forward;
+procedure NestTok(var buf: array of TRawToken; var n: Integer; k: TTokenKind; const nm: AnsiString; v: Int64; ln: Integer); forward;
+function MemberBeatsIntrinsic(var node: Integer; var tk: TTypeKind): Boolean; forward;
+function RecPropByteSize(rec: Integer; const nm: AnsiString): Integer; forward;
 function SelfMemberTakesName(const nm: AnsiString; qUnit: Integer): Boolean; forward;
 function CastTargetBytes(node: Integer): Integer; forward;
 function ArrayBitsNode(n: Integer; castTk: TTypeKind): Integer; forward;
@@ -276,6 +280,7 @@ procedure NodeArrTypeOf(n: Integer; var ai, bytes, dyn, row: Integer); forward;
 function FindLiftDesc(const nm: AnsiString): Integer; forward;
 function IsNestedTypeTail: Boolean; forward;
 function IntrinsicTypeCastName(var name: AnsiString): Boolean; forward;
+procedure FuseAngleShift; forward;
 function ClassHomeUnit(ci: Integer): Integer; forward;
 function NestIsRoutineDecl(idx: Integer): Boolean; forward;
 function NestRoutineEndAt(startIdx: Integer): Integer; forward;

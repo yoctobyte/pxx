@@ -373,6 +373,8 @@ procedure __pxxAssert(cond: Boolean; const msg: AnsiString = ''; const pos: Ansi
 procedure __pxxMove(const Source; var Dest; Count: Integer);
 procedure __pxxFillChar(var X; Count: Integer; Value: Byte);
 procedure __pxxFillDWord(var X; Count: Integer; Value: Cardinal);
+procedure __pxxFillWord(var X; Count: Int64; Value: Word);
+procedure __pxxFillQWord(var X; Count: Int64; Value: QWord);
 function __pxxCompareByte(const Buf1, Buf2; Len: Int64): Int64;
 
 { FPC System PRNG surface (Random/Randomize/RandSeed), pulled via the bare-name
@@ -1294,6 +1296,20 @@ begin
     i := i + 1;
   end;
 {$endif}
+end;
+
+procedure __pxxFillWord(var X; Count: Int64; Value: Word);
+var d: PWord; i: Int64;
+begin
+  d := PWord(@X);
+  for i := 0 to Count - 1 do d[i] := Value;
+end;
+
+procedure __pxxFillQWord(var X; Count: Int64; Value: QWord);
+var d: PInt64; i: Int64;
+begin
+  d := PInt64(@X);
+  for i := 0 to Count - 1 do d[i] := Int64(Value);
 end;
 
 procedure __pxxFillDWord(var X; Count: Integer; Value: Cardinal);

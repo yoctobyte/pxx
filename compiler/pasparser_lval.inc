@@ -684,11 +684,75 @@ begin
   Result := (UFldElemDynDepth[fi] = 0) and not RowNeedsWrap(IntToTypeKind(UFldTk[fi]), UFldRec_[fi]);
 end;
 
+function IntOperandKind(node: Integer): TTypeKind;
+{ An operand's machine-integer kind, the smallest that holds a literal;
+  tyUnknown when it is not a machine integer. }
+var v: Int64;
+begin
+  if (ASTKind[node] = AN_INT_LIT) and TypeIsMachineInt(IntToTypeKind(ASTTk[node])) and (ASTSLen[node] = 0) then
+  begin
+    v := ASTIVal[node];
+    if (v >= -128) and (v <= 127) then Result := tyInt8
+    else if (v >= 0) and (v <= 255) then Result := tyUInt8
+    else if (v >= -32768) and (v <= 32767) then Result := tyInt16
+    else if (v >= 0) and (v <= 65535) then Result := tyUInt16
+    else if (v >= -2147483647 - 1) and (v <= 2147483647) then Result := tyInteger
+    else if (v >= 0) and (v <= $FFFFFFFF) then Result := tyUInt32
+    else Result := tyInt64;
+    Exit;
+  end;
+  Result := ArgKindOf(node);
+  if not TypeIsMachineInt(Result) then Result := tyUnknown;
+end;
+
+function BitOpArgKind(node: Integer): TTypeKind;
+{ What fpc calls the type of `a and b`, `a xor b`, `a shl n` over operands of at
+  most 32 bits, for the choice of an overload only: the arithmetic itself stays
+  64 bits wide, and every value and/or/xor yields fits the kind given here.
+  tyUnknown: keep the node's own kind.
+  bug-p-a-32-bit-xor-picks-the-int64-overload }
+var op: Integer; a, b: TTypeKind; sa, sb: Integer;
+begin
+  Result := tyUnknown;
+  op := Integer(ASTIVal[node]);
+  if (op <> Ord(tkAnd)) and (op <> Ord(tkOr)) and (op <> Ord(tkXor)) and (op <> Ord(tkShl)) and (op <> Ord(tkShr)) then Exit;
+  if (ASTLeft[node] < 0) or (ASTRight[node] < 0) then Exit;
+  a := IntOperandKind(ASTLeft[node]);
+  if a = tyUnknown then Exit;
+  sa := TypeStorageSize(a, REC_NONE);
+  if sa > 4 then Exit;
+  if (op = Ord(tkShl)) or (op = Ord(tkShr)) then
+  begin
+    if TypeSigned(a) then Result := tyInteger else Result := tyUInt32;
+    Exit;
+  end;
+  b := IntOperandKind(ASTRight[node]);
+  if b = tyUnknown then Exit;
+  sb := TypeStorageSize(b, REC_NONE);
+  if sb > 4 then Exit;
+  if TypeSigned(a) = TypeSigned(b) then
+  begin
+    if sa >= sb then Result := a else Result := b;
+  end
+  else if op = Ord(tkAnd) then
+  begin
+    if (not TypeSigned(a) and (sa = 4)) or (not TypeSigned(b) and (sb = 4)) then Result := tyUInt32
+    else if (sa = 4) or (sb = 4) or (not TypeSigned(a) and (sa = 2)) or (not TypeSigned(b) and (sb = 2)) then Result := tyInteger
+    else Result := tyInt16;
+  end;
+end;
+
 function ArgKindOf(node: Integer): TTypeKind;
 { An argument's kind for overload matching: an array has its element's. }
-var rec: Integer;
+var rec: Integer; bk: TTypeKind;
 begin
   Result := IntToTypeKind(ASTTk[node]);
+  if (ASTKind[node] = AN_BINOP) and TypeIsMachineInt(Result) and PasSourceNow then
+  begin
+    bk := BitOpArgKind(node);
+    if bk <> tyUnknown then Result := bk;
+    Exit;
+  end;
   if (Result <> tyRecord) or not (ASTKind[node] in [AN_INDEX, AN_FIELD, AN_DEREF]) then Exit;
   if NodeDynDepth(node) <> 1 then Exit;
   rec := ResolveNodeRec(node);
@@ -3721,6 +3785,15 @@ begin
           Result := CurASTNode;
           Exit;
         end;
+        if PasSourceNow and (CurTok.Kind = tkIdent) and CaseEqual(fieldName, 'Create') then
+        begin
+          Next;
+          if BareTClassCreate(node, fieldName, tk) then
+          begin
+            Result := node;
+            Exit;
+          end;
+        end;
         Error('member access on a bare object reference; cast to a concrete class first');
       end;
 
@@ -6520,6 +6593,12 @@ begin
   if (IntToTypeKind(AliasElemTk[Integer(ASTIVal[node])]) <> tyClass) or
      (AliasElemRec[Integer(ASTIVal[node])] >= REC_UCLASS_BASE) then Exit;
   nm := CurTok.SVal;
+  if PasSourceNow and CaseEqual(nm, 'Create') then
+  begin
+    Next;
+    Result := BareTClassCreate(node, nm, outTk);
+    Exit;
+  end;
   if not IsClassRefOpName(nm) then Exit;
   Next;
   node := GenMakeClassRefOp(node, nm, outTk);
@@ -10152,7 +10231,8 @@ begin
           CaseEqual(nm, 'pdatetime') or CaseEqual(nm, 'pdate') or CaseEqual(nm, 'pcurrency') then Result := tyDouble
   else if CaseEqual(nm, 'pboolean') then Result := tyBoolean
   else if CaseEqual(nm, 'pvariant') or CaseEqual(nm, 'polevariant') then Result := tyVariant
-  else if CaseEqual(nm, 'ppointer') or CaseEqual(nm, 'pcodepointer') then Result := tyPointer
+  else if CaseEqual(nm, 'ppointer') or CaseEqual(nm, 'pcodepointer') or
+          CaseEqual(nm, 'ppchar') or CaseEqual(nm, 'ppansichar') then Result := tyPointer
   { PShortString — FPC's typinfo/fpcunit method-name tables are built out of it
     (`TMethodNameRec.name : pshortstring`). tyChar for PAnsiChar/PChar is deliberately
     NOT here: PChar has its own dedicated handling (PChar<->string conversions, the
@@ -10740,7 +10820,90 @@ function CastAsPlace(n: Integer): Integer;
 begin
   Result := n;
   if (ASTKind[n] = AN_PTR_CAST) and (ASTIVal[n] = -1) and IsUntypedPlace(ASTLeft[n]) then
-    Result := UntypedPlaceAs(ASTLeft[n], IntToTypeKind(ASTTk[n]), 0);
+    Result := UntypedPlaceAs(ASTLeft[n], IntToTypeKind(ASTTk[n]), 0)
+  { an ordinal cast is a call of the type's word
+    bug-p-an-ordinal-cast-of-an-untyped-dereference-is-no-place }
+  else if (ASTKind[n] = AN_CALL) and (ASTIVal[n] < 0) and (ASTIVal[n] <> -Ord(tkOrd)) and
+          TypeIsOrdinal(IntToTypeKind(ASTTk[n])) and (ASTLeft[n] >= 0) then
+    if (ASTKind[ASTLeft[n]] = AN_ARG) and (ASTRight[ASTLeft[n]] < 0) and
+       (ASTKind[ASTLeft[ASTLeft[n]]] = AN_DEREF) and (ASTTk[ASTLeft[ASTLeft[n]]] = ASTTk[n]) then
+      Result := ASTLeft[ASTLeft[n]]      { the cast gave it its own kind already }
+    else if (ASTKind[ASTLeft[n]] = AN_ARG) and (ASTRight[ASTLeft[n]] < 0) and
+            IsUntypedPlace(ASTLeft[ASTLeft[n]]) then
+      Result := UntypedPlaceAs(ASTLeft[ASTLeft[n]], IntToTypeKind(ASTTk[n]), 0);
+end;
+
+function MemberBeatsIntrinsic(var node: Integer; var tk: TTypeKind): Boolean;
+{ CurTok is an unqualified name of a built-in routine, and a method of a `with`
+  operand or of the enclosing class has it too and takes that many arguments: the
+  method is meant, as in fpc. True: node is the call on the with operand. For
+  the enclosing class the name becomes `Self.Name` in the token stream, CurTok
+  its Self, and the answer stays False.
+  bug-p-a-method-named-like-a-built-in-routine-is-never-called }
+var nm: AnsiString; w, rec, n, at, s: Integer; ins: array[0..1] of TRawToken;
+begin
+  Result := False;
+  if not (AnyIntrinsicNamedMeth and PasSourceNow) or (CurTok.Kind <> tkIdent) then Exit;
+  if (WithStackDepth = 0) and (CurSelfClass < REC_UCLASS_BASE) then Exit;
+  at := TokPos - 1;
+  nm := CurTok.SVal;
+  if (Length(nm) < 3) or (Length(nm) > 10) then Exit;
+  if not NamesHardIntrinsic(nm) then Exit;
+  if Tokens[TokPos].Kind in [tkAssign, tkDot] then Exit;
+  if at > 0 then
+    if Tokens[at - 1].Kind = tkDot then Exit;
+  n := CountCallArgsAhead;
+  if Tokens[TokPos].Kind <> tkLParen then n := 0;
+  for w := WithStackDepth - 1 downto 0 do
+  begin
+    rec := ResolveNodeRec(WithStack[w]);
+    if (rec >= REC_UCLASS_BASE) and (rec - REC_UCLASS_BASE < UClsCount) then
+      if (FindUMethArityStrict(rec - REC_UCLASS_BASE, nm, n) >= 0) and
+         not WithMemberHidden(rec - REC_UCLASS_BASE, nm) then
+      begin
+        SelMemberTok := at;
+        tk := IntToTypeKind(ASTTk[WithStack[w]]);
+        node := ParseClassRecordSelectors(WithStack[w], rec, tk);
+        SelMemberTok := -1;
+        Result := True;
+        Exit;
+      end;
+  end;
+  if (CurProc < 0) or (CurSelfClass < REC_UCLASS_BASE) or (FindSym('Self') < 0) then Exit;
+  s := FindSym(nm);
+  if s >= 0 then
+    if Syms[s].Kind <> skGlobal then Exit;
+  if FindUMethArityStrict(SelfMemberCi(nm), nm, n) < 0 then Exit;
+  n := 0;
+  NestTok(ins, n, tkIdent, 'Self', 0, CurTok.Line);
+  NestTok(ins, n, tkDot, '', 0, CurTok.Line);
+  InsertTokens(at, ins, n);
+  Dec(TokPos);
+  Next;
+end;
+
+function RecPropByteSize(rec: Integer; const nm: AnsiString): Integer;
+{ the size of what the property nm of rec gives, 0 = no such property }
+var pri: Integer;
+begin
+  Result := 0;
+  if (rec < REC_UCLASS_BASE) or not PasSourceNow then Exit;
+  pri := FindUProp(rec - REC_UCLASS_BASE, nm);
+  if pri < 0 then Exit;
+  if FindUField(rec - REC_UCLASS_BASE, nm) >= 0 then Exit;
+  if (IntToTypeKind(UPropTk[pri]) = tyRecord) and (UPropRec[pri] >= 0) then Result := RecSize(UPropRec[pri])
+  else Result := TypeSlotSize(IntToTypeKind(UPropTk[pri]));
+end;
+
+function BareTClassCreate(var node: Integer; const nm: AnsiString; var tk: TTypeKind): Boolean;
+{ `c.Create`, c a TClass; CurTok is behind the name: TObject's constructor on
+  whatever class c holds
+  bug-p-create-through-a-tclass-is-refused }
+begin
+  Result := PasSourceNow and CaseEqual(nm, 'Create');
+  if not Result then Exit;
+  node := BuildMetaclassNew(node, FindUClass('TObject'), -1);
+  tk := tyClass;
 end;
 
 function EnsureBuiltinPtrAlias(const nm: AnsiString): Integer;
@@ -10766,6 +10929,12 @@ begin
   if BuiltinPtrNameIsWide(nm) then AliasPtrStrElemTk[Result] := Ord(tyWideChar);
   AliasPtrDepth[Result] := 1;
   AliasPtrBaseTk[Result] := Ord(elemTk);
+  { bug-p-a-cast-to-ppchar-is-refused }
+  if CaseEqual(nm, 'ppchar') or CaseEqual(nm, 'ppansichar') then
+  begin
+    AliasPtrDepth[Result] := 2;
+    AliasPtrBaseTk[Result] := Ord(tyChar);
+  end;
 end;
 
 function OrdinalNameToTk(const nm: AnsiString): TTypeKind;
@@ -11690,7 +11859,7 @@ var
   mcFin: Boolean;
   fieldName: AnsiString;
 begin
-  pcMovedOff := False;
+  pcMovedOff := aliasIdx = -2;   { -2: the node says it all, there is no cast to ask }
   while CurTok.Kind in [tkCaret, tkDot, tkLBrack] do
   begin
     if CurTok.Kind = tkLBrack then
@@ -11891,7 +12060,8 @@ begin
         recName := ASTIVal[ASTLeft[indexNode]];
         if (tk <> tyRecord) and (tk <> tyClass) then recName := REC_NONE;
       end
-      else if tk = tyPointer then
+      else if (tk = tyPointer) and
+              not (PasSourceNow and pcMovedOff and IsNodeArray(ASTLeft[indexNode])) then
       begin
         { `f()[i]` SPENDS A LEVEL exactly as `f()^` does. Handing back the seed
           unspent left `GetQ^[1]` a PChar. seedDepth is 0 for both cast openers,
@@ -11933,6 +12103,10 @@ begin
       end;
       ASTTk[indexNode] := StrValTk(tk);
       node := RowElemNode(indexNode, tk, recName);
+      { `PR(p)^.handlers[i](args)`
+        bug-p-a-call-through-an-array-element-behind-a-pointer-cast }
+      if PasSourceNow and (CurTok.Kind = tkLParen) and ((tk = tyPointer) or (tk = tyRecord)) then
+        CallProcValueSuffix(node, tk, PasNodeProcSig(node));
     end
     else { tkDot }
     begin
@@ -12060,6 +12234,9 @@ begin
       ASTTk[fieldNode] := Ord(tk);
       Next;
       node := fieldNode;
+      { `PR(p)^.handler(args)`: the arguments were read as a statement }
+      if PasSourceNow and (CurTok.Kind = tkLParen) and ((tk = tyPointer) or (tk = tyRecord)) then
+        CallProcValueSuffix(node, tk, PasNodeProcSig(node));
     end;
   end;
 end;

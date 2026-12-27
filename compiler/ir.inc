@@ -9843,6 +9843,16 @@ begin
        (ProcParamFixedArr[cpi * MAX_PROC_PARAMS + pathIdx] and not CProgramMode and
         FixedArrayNodeInfo(argAST, caCount, caElemTk, caElemRec, caElemSz)) then
     begin
+      { `p^` with PBig = ^array[0..MaxInt div SizeOf(T) - 1] of T, the old way to
+        write a pointer to however many elements: nobody holds that many, so
+        there is nothing to copy. The callee gets the elements themselves; the
+        length it could ask for has no meaning in either place (zlib's inflate).
+        bug-p-an-open-array-of-a-nominally-huge-pointer-target-crashes }
+      if (ASTKind[argAST] = AN_DEREF) and (Int64(caCount) * caElemSz >= $10000000) and IsPascalFrontend then
+      begin
+        Result := IRLowerAddress(argAST);
+        Exit;
+      end;
       if (pathIdx < MAX_PROC_PARAMS) and (not ProcParamIsConst[cpi * MAX_PROC_PARAMS + pathIdx]) and
          (ProcParamDynDepth[cpi * MAX_PROC_PARAMS + pathIdx] = 0) and (caCount > 0) and
          (ManagedElemKind(Ord(caElemTk), caElemRec) <> 0) then
@@ -10001,6 +10011,16 @@ begin
       reason they carried one bug. }
     if oaEligible then
     begin
+      { `p^` with PBig = ^array[0..MaxInt div SizeOf(T) - 1] of T, the old way to
+        write a pointer to however many elements: nobody holds that many, so
+        there is nothing to copy. The callee gets the elements themselves; the
+        length it could ask for has no meaning in either place (zlib's inflate).
+        bug-p-an-open-array-of-a-nominally-huge-pointer-target-crashes }
+      if (ASTKind[argAST] = AN_DEREF) and (Int64(caCount) * caElemSz >= $10000000) and IsPascalFrontend then
+      begin
+        Result := IRLowerAddress(argAST);
+        Exit;
+      end;
       if caCount * caElemSz > MAX_OPEN_ARRAY_STACK_TEMP then
       begin
         { Large source array: same reasoning as the const/value path above —

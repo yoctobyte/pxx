@@ -3872,9 +3872,35 @@ begin
   UClsFCount[ci] := UClsFCount[ci] + 1;
 end;
 
+function NamesHardIntrinsic(const nm: AnsiString): Boolean;
+{ Built-in routines the parser takes by name, before it looks for a member.
+  Those not here (Insert, Str, SetLength, ...) ask IntrinsicShadowedByMember. }
+begin
+  case Length(nm) of
+    3: Result := CaseEqual(nm, 'ord') or CaseEqual(nm, 'low') or CaseEqual(nm, 'abs') or CaseEqual(nm, 'chr') or
+                 CaseEqual(nm, 'odd') or CaseEqual(nm, 'sqr') or CaseEqual(nm, 'pos') or CaseEqual(nm, 'inc') or
+                 CaseEqual(nm, 'dec');
+    4: Result := CaseEqual(nm, 'copy') or CaseEqual(nm, 'high') or CaseEqual(nm, 'succ') or CaseEqual(nm, 'pred') or
+                 CaseEqual(nm, 'halt') or CaseEqual(nm, 'exit') or CaseEqual(nm, 'move') or CaseEqual(nm, 'addr');
+    5: Result := CaseEqual(nm, 'break') or CaseEqual(nm, 'slice');
+    6: Result := CaseEqual(nm, 'length') or CaseEqual(nm, 'upcase') or CaseEqual(nm, 'concat') or
+                 CaseEqual(nm, 'getmem') or CaseEqual(nm, 'assert');
+    7: Result := CaseEqual(nm, 'include') or CaseEqual(nm, 'exclude') or CaseEqual(nm, 'freemem');
+    8: Result := CaseEqual(nm, 'assigned') or CaseEqual(nm, 'continue') or CaseEqual(nm, 'paramstr') or
+                 CaseEqual(nm, 'typeinfo') or CaseEqual(nm, 'fillchar') or CaseEqual(nm, 'fillbyte') or
+                 CaseEqual(nm, 'fillword') or CaseEqual(nm, 'finalize');
+    9: Result := CaseEqual(nm, 'filldword') or CaseEqual(nm, 'fillqword');
+    10: Result := CaseEqual(nm, 'initialize');
+  else
+    Result := False;
+  end;
+end;
+
 procedure AddUMeth(ci, noff, nlen, procIdx: Integer);
 var mi, k, src, dst: Integer;
 begin
+  if not AnyIntrinsicNamedMeth and (nlen >= 3) and (nlen <= 10) then
+    AnyIntrinsicNamedMeth := NamesHardIntrinsic(GetTokenStrFromRaw(noff, nlen));
   if UMthCount >= MAX_UMETH then Error('too many class/record methods (MAX_UMETH)');
   { An EMPTY window's base is whatever UMthCount was when the class row was
     added, which goes stale the moment another class registers a method first —
@@ -24064,6 +24090,16 @@ end;
   is the only route the C frontend has: cparser.inc writes SymPtrElemArrLen for
   `elem (*p)[N]` directly and registers no ArrType row, so an alias-only
   predicate would answer -1 for every C pointer-to-array. }
+function PtrDepthIsToArray(depth, ai: Integer): Boolean;
+{ A pointer of that depth, recorded with array type ai: does it point at the
+  array itself? A row of pointers adds the levels of its elements.
+  bug-p-three-levels-of-pointers-to-arrays-of-pointers-read-the-wrong-memory }
+begin
+  if ai < 0 then begin Result := False; Exit; end;
+  if ArrTypeElemTk[ai] = Ord(tyPointer) then depth := depth - ArrTypePtrDepth[ai];
+  Result := depth <= 1;
+end;
+
 function DerefPtrElemArrAi(node: Integer): Integer;
 var dpaA: Integer;
 begin
@@ -24105,14 +24141,14 @@ begin
       if dpaA < REC_UCLASS_BASE then Exit;
       dpaA := FindUField(dpaA - REC_UCLASS_BASE, GetASTIdentName(node));
       if dpaA < 0 then Exit;
-      if UFldIsArray[dpaA] and (UFldTk[dpaA] = Ord(tyPointer)) and (UFldPtrDepth[dpaA] <= 1) then
+      if UFldIsArray[dpaA] and (UFldTk[dpaA] = Ord(tyPointer)) and PtrDepthIsToArray(UFldPtrDepth[dpaA], UFldPtrElemArrAi[dpaA]) then
         Result := UFldPtrElemArrAi[dpaA];
     end
     else if ASTKind[node] = AN_DEREF then
     begin
       dpaA := DerefPtrElemArrAi(node);
       if dpaA >= 0 then
-        if (ArrTypeElemTk[dpaA] = Ord(tyPointer)) and (ArrTypePtrDepth[dpaA] <= 1) then
+        if (ArrTypeElemTk[dpaA] = Ord(tyPointer)) and PtrDepthIsToArray(ArrTypePtrDepth[dpaA], ArrTypePtrElemArrAi[dpaA]) then
           Result := ArrTypePtrElemArrAi[dpaA];
     end;
   end;
@@ -25286,6 +25322,27 @@ begin
     begin
       npaFi := NodePtrAlias(ASTLeft[node]);
       if npaFi >= 0 then Result := AliasPtrElemAlias[npaFi];
+    end;
+  end
+  else if PasSourceNow and (ASTKind[node] = AN_INDEX) then
+  begin
+    { `pp[1]`, pp a pointer to pointers: the type of `pp^`
+      bug-p-three-levels-of-pointers-to-arrays-of-pointers-read-the-wrong-memory }
+    npaRec := ASTLeft[node];
+    if npaRec < 0 then Exit;
+    if ASTTk[npaRec] <> Ord(tyPointer) then Exit;
+    if IsNodeArray(npaRec) then Exit;
+    if ASTKind[npaRec] = AN_IDENT then
+    begin
+      npaFi := ASTIVal[npaRec];
+      if (npaFi >= 0) and (npaFi < SymCount) then
+        if SymPtrElemArrAi[npaFi] < 0 then Result := SymPtrElemAlias[npaFi];
+    end
+    else
+    begin
+      npaFi := NodePtrAlias(npaRec);
+      if npaFi >= 0 then
+        if AliasPtrElemArrAi[npaFi] < 0 then Result := AliasPtrElemAlias[npaFi];
     end;
   end
   else if ASTKind[node] = AN_PTR_CAST then

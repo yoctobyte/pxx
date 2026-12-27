@@ -118,11 +118,13 @@ begin
     Exit;
   end;
   { an array.array and what else can give its bytes }
+  {$if declared(PyUserObjNoArgDunder)}
   if (o <> nil) and PyUserObjNoArgDunder(o, 'tobytes', r) then
   begin
     Result := PyToBytes(r);
     Exit;
   end;
+  {$endif}
   { None, a number, a list: their printed form was taken for the data }
   if (pyvartag(data) <> 5) and (pyvartag(data) <> 6) and (pystr_plain_tag(data) <> 6) then
     raise TypeError.Create('a bytes-like object is required, not ''' + pytype_name_v(data) + '''');

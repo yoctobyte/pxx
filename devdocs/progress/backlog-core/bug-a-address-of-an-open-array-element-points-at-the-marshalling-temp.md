@@ -179,3 +179,6 @@ Not claimed, no owner set. This is board hygiene, not a claim.
 `var v: array of Cardinal`: the marshalling copies the declared extent, 2 GB, out
 of a small heap block and crashes. fpc passes the address. All of paszlib's
 inflate depends on it.
+
+Fixed for that shape on 2026-12-27 (a pointer target of 256 MB or more is passed
+as it is); the general case is unchanged.

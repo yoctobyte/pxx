@@ -3963,6 +3963,10 @@ var
   LiftCapPtrDepth    : array[0..MAX_LIFT_CAPS-1] of Integer;
   LiftCapPtrBaseTk   : array[0..MAX_LIFT_CAPS-1] of Integer;
   LiftCapPtrBaseRec  : array[0..MAX_LIFT_CAPS-1] of Integer;
+  LiftCapPtrArr      : array[0..MAX_LIFT_CAPS-1] of Integer;  { SymPtrElemArrAi: what `p^[i]` indexes }
+  LiftCapNDims       : array[0..MAX_LIFT_CAPS-1] of Integer;  { >= 2: a fixed array of that many dimensions }
+  LiftCapDimLo       : array[0..MAX_LIFT_CAPS * MAX_ARR_DIMS - 1] of Integer;
+  LiftCapDimSpan     : array[0..MAX_LIFT_CAPS * MAX_ARR_DIMS - 1] of Integer;
   LiftCapProcSig     : array[0..MAX_LIFT_CAPS-1] of Integer;
   LiftCapTot         : Integer;
   ParForSeq          : Integer;   { monotonic id for synthesized `parallel for` worker procs (__pf_<n>) }
@@ -8881,6 +8885,7 @@ var
     once. An absolute index for AtStopDotTok's reason above: a nested walk over
     the call's arguments runs over other tokens and can never match it. -1
     everywhere else. bug-p-with-rec-do-a-helper-member-is-undefined }
+  AnyIntrinsicNamedMeth : Boolean;   { some class has a method NamesHardIntrinsic knows }
   SelMemberTok : Integer;
   { The Self node of an `inherited Prop`: the accessor called on it is the
     ancestor's own, not the virtual one (MakeAccessorCall). -1 elsewhere. }

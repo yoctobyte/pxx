@@ -3269,6 +3269,13 @@ begin
     if nxt < 0 then Exit;
     Result := nxt;
   end;
+  if (outTk = tyPointer) and (CurTok.Kind = tkDot) and (Tokens[TokPos].Kind = tkIdent) and
+     PasSourceNow and TokenCaseEqual(TokPos, 'Create') then
+  begin
+    Next;
+    Next;
+    BareTClassCreate(Result, 'Create', outTk);
+  end;
 end;
 
 { Build a call to a STATIC (class) method, given the node that supplies its Self --
@@ -5722,6 +5729,23 @@ begin
               the bare case already rejects. }
             IOHandleDesigAt(TokPos + 1, IORecType('text')) or
             IOHandleDesigAt(TokPos + 1, IORecType('filerec'));
+end;
+
+function WithNamesIOHere: Boolean;
+{ CurTok is Read, Write, ReadLn or WriteLn, and a member of a `with` operand has
+  that name: the member is meant, as inside a method of its class. A text file as
+  the first argument means the console routine.
+  bug-p-write-inside-with-does-not-call-the-operands-method }
+begin
+  Result := False;
+  if (WithStackDepth = 0) or not PasSourceNow then Exit;
+  if not (CurTok.Kind in [tkRead, tkwrite, tkReadln, tkwriteln]) then Exit;
+  if not (Tokens[TokPos].Kind in [tkLParen, tkSemicolon, tkEnd, tkElse]) then Exit;
+  if TokPos > 1 then
+    if Tokens[TokPos - 2].Kind = tkDot then Exit;   { System.Write }
+  if Tokens[TokPos].Kind = tkLParen then
+    if CallFirstArgIsIOHandle then Exit;
+  Result := WithScopeTakesName(GetTokenStr(TokPos - 1));
 end;
 
 function IntrinsicNamesSelfMethodHere: Boolean;

@@ -33,7 +33,7 @@ type
   HModule = TLibHandle;
 
 const
-  NilHandle: TLibHandle = 0;
+  NilHandle = 0;   { untyped: it initialises a variable of type TLibHandle }
 
 { Load a shared library by name. Real loader: dlopen; stub: always NilHandle.
   A PChar argument is accepted via the compiler's implicit PChar->string

@@ -1730,6 +1730,7 @@ var
   sawStdcall: Boolean;
   sawVarargs: Boolean;
   sawWeakExternal: Boolean;
+  extOff, extLen: Integer;
   savedGenIsGen, savedGenSeen, savedGenStackless, savedProcIsAsync: Boolean;
   savedGenSelf, savedGenTry, savedGenStateCtr, savedGenSlotNext: Integer;
   genBodyAST, genStepAST, declElemTk: Integer;
@@ -2121,12 +2122,17 @@ begin
       ptypesPtrBaseRec[nparams] := LiftCapPtrBaseRec[lcb + i];
       ptypesProcSig[nparams] := LiftCapProcSig[lcb + i];
       parr[nparams] := LiftCapArr[lcb + i];
-      ptypesPtrArr[nparams] := -1; ptypesPtrStr[nparams] := 0;
+      ptypesPtrArr[nparams] := LiftCapPtrArr[lcb + i]; ptypesPtrStr[nparams] := 0;
       ptypesStrCap[nparams] := 0;   { a lifted capture carries no declared capacity }
       pbyref[nparams] := True;            { captured by reference }
       pconst[nparams] := False;
       pout[nparams] := False;
-      pNDims[nparams] := 0;
+      pNDims[nparams] := LiftCapNDims[lcb + i];
+      for pdi := 0 to pNDims[nparams] - 1 do
+      begin
+        pDimLo[nparams * MAX_ARR_DIMS + pdi] := LiftCapDimLo[(lcb + i) * MAX_ARR_DIMS + pdi];
+        pDimSpan[nparams * MAX_ARR_DIMS + pdi] := LiftCapDimSpan[(lcb + i) * MAX_ARR_DIMS + pdi];
+      end;
       pDynDepth[nparams] := LiftCapDyn[lcb + i];
       { A captured FIXED array becomes exactly the named-fixed-array `var` param
         the arm below already handles: without the extent it would keep
@@ -2638,7 +2644,15 @@ begin
     Next;
     extLib := '';
     extSym := '';
-    if CurTok.Kind = tkString then begin extLib := CurTok.SVal; Next; end;
+    if CurTok.Kind = tkString then begin extLib := CurTok.SVal; Next; end
+    else if PasSourceNow and (CurTok.Kind = tkIdent) and not CaseEqual(CurTok.SVal, 'name') and
+            not CaseEqual(CurTok.SVal, 'index') and not CaseEqual(CurTok.SVal, 'delayed') then
+    begin
+      { `external LibName name 'x'` with a string constant
+        bug-p-the-library-of-an-external-cannot-be-a-constant }
+      if not TakeStrInitSpan(extOff, extLen) then Error('external: expected the name of a library');
+      extLib := GetTokenStrFromRaw(extOff, extLen);
+    end;
     { `external 'libfoo.so'` names a library the way source code always spells
       it — unversioned. The loader wants the versioned soname, and on a machine
       with only the runtime package installed the unversioned name does not
@@ -2663,8 +2677,18 @@ begin
         routine stays callable by its declared name (e.g. `c_dlopen ... name
         'dlopen'`). Previously this overwrote `name`, registering the proc under
         the link symbol and leaving the Pascal name undefined. }
-      if CurTok.Kind = tkString then begin extSym := CurTok.SVal; Next; end;
+      if PasSourceNow then
+      begin
+        if TakeStrInitSpan(extOff, extLen) then extSym := GetTokenStrFromRaw(extOff, extLen);
+      end
+      else if CurTok.Kind = tkString then begin extSym := CurTok.SVal; Next; end;
     end;
+    { a DLL's ordinal and load time; an ELF library has neither }
+    if PasSourceNow and (CurTok.Kind = tkIdent) and CaseEqual(CurTok.SVal, 'index') then
+    begin
+      Next; extOff := ConstEval;
+    end;
+    if PasSourceNow and (CurTok.Kind = tkIdent) and CaseEqual(CurTok.SVal, 'delayed') then Next;
     Eat(tkSemicolon);
     { The other legal order: `external 'c'; varargs;`. The directive loop above
       ran before the external clause, so this spelling arrives here. Both are in
@@ -9060,8 +9084,10 @@ begin
         explicit `uses textfile`) would otherwise hit `undefined variable
         (Assign)` (bug-textfile-primitives-not-ambient-in-units). }
       if (Tokens[i].Kind = tkIdent) and
-         ((Tokens[i].SLen = 4) or (Tokens[i].SLen = 8)) then
+         ((Tokens[i].SLen >= 4) and (Tokens[i].SLen <= 8)) then
         if TokenCaseEqual(i, 'text') or TokenCaseEqual(i, 'textfile') or
+           TokenCaseEqual(i, 'getdir') or TokenCaseEqual(i, 'chdir') or
+           TokenCaseEqual(i, 'mkdir') or TokenCaseEqual(i, 'rmdir') or
            TokenCaseEqual(i, 'ioresult') or
            { `file of T` / untyped `file` — FileRec lives in the same unit }
            TokenCaseEqual(i, 'file') then
@@ -10330,7 +10356,7 @@ begin
   Expect(tkSemicolon, ';');
 
   if CurTok.Kind <> tkIdent then Error('expected interface section');
-  if (CurTok.SVal <> 'interface') and (CurTok.SVal <> 'Interface') then
+  if not CaseEqual(CurTok.SVal, 'interface') then
     Error('expected interface section');
   Next;
 

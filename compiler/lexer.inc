@@ -1073,6 +1073,13 @@ begin
     { and the SOURCE SPELLING, in its own channel — see TokSrcOff/TokSrcLen in
       defs.inc for why it cannot share SOffset/SLen. }
     RecordTokSpan(TokCount, tokStart, SrcPos);
+    { nothing behind the last `end.` is Pascal
+      bug-p-text-after-the-final-end-of-a-unit-is-read }
+    if (CurTok.Kind = tkDot) and (TokCount > unitStart) and (Tokens[TokCount - 1].Kind = tkEnd) then
+    begin
+      SrcPos := Length(Source) + 1;
+      PasCondCount := 0;
+    end;
     Inc(TokCount); EnsureTokCapacity(TokCount+1);
   until CurTok.Kind = tkEOF;
   DemoteDeclaredTypeNames(unitStart);

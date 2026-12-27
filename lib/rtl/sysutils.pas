@@ -540,6 +540,10 @@ var
   -- which is exactly the shape FPC code that predates `on ... do` uses. }
 function ExceptAddr: Pointer;
 function ExceptObject: TObject;
+{ `Exception at ADDRESS: TClass:`, the message behind it on its own line; the
+  number of characters put into Buffer. ShowException writes that text. }
+function ExceptionErrorMessage(ExceptObject: TObject; ExceptAddr: Pointer; Buffer: PChar; Size: Integer): Integer;
+procedure ShowException(ExceptObject: TObject; ExceptAddr: Pointer);
 
 { FPC's System.Error: signal a runtime error. Declared here rather than in System
   because our Exception hierarchy is here and this raises through it.
@@ -6378,6 +6382,33 @@ end;
 function SysBackTraceStr(Addr: Pointer): string;
 begin
   Result := '  $' + IntToHex(PtrUInt(Addr), 2 * SizeOf(Pointer));
+end;
+
+function ExceptionText(o: TObject; at: Pointer): AnsiString;
+var m: AnsiString;
+begin
+  Result := 'Exception at ' + IntToHex(PtrUInt(at), 16) + ': ' + o.ClassName;
+  if o is Exception then
+  begin
+    m := Exception(o).Message;
+    if (m <> '') and (m[Length(m)] <> '.') then m := m + '.';
+    Result := Result + ':' + #10 + m;
+  end
+  else Result := Result + '.';
+end;
+
+function ExceptionErrorMessage(ExceptObject: TObject; ExceptAddr: Pointer; Buffer: PChar; Size: Integer): Integer;
+var s: AnsiString; i: Integer;
+begin
+  s := ExceptionText(ExceptObject, ExceptAddr);
+  Result := Length(s);
+  if Result > Size then Result := Size;
+  for i := 1 to Result do Buffer[i - 1] := s[i];
+end;
+
+procedure ShowException(ExceptObject: TObject; ExceptAddr: Pointer);
+begin
+  WriteLn(ExceptionText(ExceptObject, ExceptAddr));
 end;
 
 function ExceptAddr: Pointer;

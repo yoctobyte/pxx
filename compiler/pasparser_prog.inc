@@ -1427,6 +1427,8 @@ begin
         if CaseEqual(tnm, 'text') or CaseEqual(tnm, 'textfile') or CaseEqual(tnm, 'ioresult') or
            { ReadStr reads through a Text opened on the string }
            CaseEqual(tnm, 'readstr') or
+           CaseEqual(tnm, 'getdir') or CaseEqual(tnm, 'chdir') or
+           CaseEqual(tnm, 'mkdir') or CaseEqual(tnm, 'rmdir') or
            { `file of T` / untyped `file`: FileRec and its whole surface live in
              the same unit as Text, so the same scan pulls them. A VARIABLE
              named `file` pulls it needlessly — a size cost on a program that
@@ -2328,6 +2330,7 @@ begin
        (TokenCaseEqual(i, 'assert') or
         TokenCaseEqual(i, 'move') or TokenCaseEqual(i, 'fillchar') or
         TokenCaseEqual(i, 'fillbyte') or TokenCaseEqual(i, 'filldword') or
+        TokenCaseEqual(i, 'fillword') or TokenCaseEqual(i, 'fillqword') or
         TokenCaseEqual(i, 'comparebyte') or TokenCaseEqual(i, 'comparechar') or
         { The rest of the Index/Compare family, at the widths FPC's System
           declares them. `comparebyte` was here alone and the other six were

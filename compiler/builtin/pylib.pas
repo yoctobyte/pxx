@@ -3996,6 +3996,9 @@ procedure pysubclass_new(const c: Variant);
 function pysubclasses(const c: Variant): TPyList;
 function pycls_bases(const c: Variant; const name: AnsiString): Variant;
 function pyraise_link(const e, cause: Variant; how: Int64): Variant;
+{ a no-argument dunder (`__next__`, `tobytes`) called on an object }
+function PyUserObjNoArgDunder(o: TObject; const dunder: AnsiString;
+                              var res: Variant): Boolean;
 function PyUserObjGetattr(o: TObject; const name: AnsiString;
                           var res: Variant): Boolean;
 { ...and the same call with an AttributeError refusal turned into False, which
@@ -13497,8 +13500,6 @@ function PyUserObjHash(o: TObject; var h: NativeUInt): Boolean; forward;
   runtime dunder dispatchers (PyUserObjBoolDunder and friends); forward-declared
   here because the cursor machinery above calls it.
   bug-nilpy-iterator-protocol-on-a-user-class }
-function PyUserObjNoArgDunder(o: TObject; const dunder: AnsiString;
-                              var res: Variant): Boolean; forward;
 function PyUserObjNoArgMeth(o: TObject; mi: PMethInfo;
                             var res: Variant): Boolean; forward;
 function PyUserObjHasDunder(o: TObject; const dunder: AnsiString): Boolean; forward;

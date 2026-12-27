@@ -5073,7 +5073,7 @@ begin
           (CaseEqual(CurTok.SVal, 'ord') or CaseEqual(CurTok.SVal, 'chr') or
            CaseEqual(CurTok.SVal, 'succ') or CaseEqual(CurTok.SVal, 'pred') or
            CaseEqual(CurTok.SVal, 'length') or CaseEqual(CurTok.SVal, 'high') or
-           CaseEqual(CurTok.SVal, 'low')) and
+           CaseEqual(CurTok.SVal, 'low') or CaseEqual(CurTok.SVal, 'sizeof')) and
           (TokPos < TokCount) and (Tokens[TokPos].Kind = tkLParen) then
   begin
     { Ord('q')/Chr(n)/Length('s')/Succ(n)/Pred(n)/High(T)/Low(T) as a case
@@ -5133,6 +5133,17 @@ begin
       node := AllocNode(AN_INT_LIT);
       ASTIVal[node] := prevTok;
       Next; Next;   { TEnum, '.' }
+    end
+    else if PasSourceNow and (Tokens[TokPos].Kind = tkDot) then
+    begin
+      { `SysUtils.fmOpenRead:`, `TFoo.K:`
+        bug-p-sizeof-and-qualified-constants-as-case-labels }
+      CEOrdTk := tyUnknown;
+      node := AllocNode(AN_INT_LIT);
+      ASTIVal[node] := ConstEval();
+      if (CEOrdTk = tyChar) or (CEOrdTk = tyBoolean) then ASTTk[node] := Ord(CEOrdTk);
+      Result := node;
+      Exit;
     end
     else Error(what + ' must be constant');
   end
@@ -8541,11 +8552,20 @@ begin
     untouched -- `:=` `.` `[` `^` are disjoint from `(`.
     bug-p-read-write-exit-and-halt-cannot-be-declared-as-user-routines }
   if ((CurTok.Kind = tkDefault) and IntrinsicNamesSelfMethodHere) or
+     { `with Stream do Write(x, 4)` printed x
+       bug-p-write-inside-with-does-not-call-the-operands-method }
+     WithNamesIOHere or
      (IntrinsicNamesGlobalRoutineHere and not IntrinsicNamesSelfMethodHere) then
   begin
     CurTok.Kind := tkIdent;
     if (TokPos - 1) >= 0 then Tokens[TokPos - 1].Kind := tkIdent;
   end;
+  if AnyIntrinsicNamedMeth then
+    if MemberBeatsIntrinsic(node, castTk) then
+    begin
+      Result := node;
+      Exit;
+    end;
 
   node := -1;
   case CurTok.Kind of
@@ -8886,7 +8906,8 @@ begin
         enclosing class (implicit-Self `Move(d)` inside a class with its own
         Move must stay a method call — the adventure-demo regression). }
       if (qUnit < 0) and (CaseEqual(name, 'Move') or CaseEqual(name, 'FillChar') or
-          CaseEqual(name, 'FillByte') or CaseEqual(name, 'FillDWord')) and
+          CaseEqual(name, 'FillByte') or CaseEqual(name, 'FillDWord') or
+          CaseEqual(name, 'FillWord') or CaseEqual(name, 'FillQWord')) and
          (Tokens[TokPos].Kind = tkLParen) and
          SoftIntrinsicOpenSym(name, qUnit) and
          ((qUnit = -2) or (CurSelfClass < REC_UCLASS_BASE) or
@@ -8898,6 +8919,8 @@ begin
           scaled by the wrapper in builtin). }
         if CaseEqual(name, 'Move') then name := '__pxxMove'
         else if CaseEqual(name, 'FillDWord') then name := '__pxxFillDWord'
+        else if CaseEqual(name, 'FillWord') then name := '__pxxFillWord'
+        else if CaseEqual(name, 'FillQWord') then name := '__pxxFillQWord'
         else name := '__pxxFillChar';
       end;
 
@@ -9238,7 +9261,10 @@ begin
       end
       else if (CaseEqual(name, 'Break') or CaseEqual(name, 'Continue')) and
               (not ownNameLV) and
-              ((qUnit = -2) or ((FindProc(name) < 0) and (FindSym(name) < 0))) then
+              ((qUnit = -2) or ((FindProc(name) < 0) and (FindSym(name) < 0))) and
+              { a field of that name: `continue := True`
+                bug-p-a-field-named-continue-cannot-be-used-bare }
+              not (PasSourceNow and SelfMemberTakesName(name, qUnit)) then
       begin
         { Break / Continue: bare soft-keyword statements.
 
@@ -9320,6 +9346,7 @@ begin
            ByRefArgStartsExpression(False) then
         begin
           ParseExpr; valNode := CurASTNode;
+          if PasSourceNow then valNode := CastAsPlace(valNode);
         end
         else if CurTok.Kind <> tkIdent then Error('expected variable')
         else
@@ -10692,6 +10719,9 @@ begin
         failing. A local/param (idx >= 0), a real proc (procIdx >= 0) or a unit
         qualifier all still win. This is fpcunit's TAssert.FailEquals calling Fail. }
       if (procIdx < 0) and (si < 0) and (qUnit < 0) and
+         { nor when a `with` operand has the name
+           bug-p-a-with-operands-method-loses-to-one-of-the-enclosing-class }
+         ((WithStackDepth = 0) or (qUnit <> -1) or not PasSourceNow or not WithScopeTakesName(name)) and
          (CurProc >= 0) and (CurMethClass >= REC_UCLASS_BASE) then
       begin
         smmiS := FindUMethOverloadAhead(BareClassMethCi(name), name, CountCallArgsAhead);
@@ -10900,6 +10930,7 @@ begin
             if (Procs[procIdx].Params[i].IsRef or Procs[procIdx].Params[i].IsArray) and
                (ASTKind[exprNode] <> AN_VARREC_ARRAY) and (ASTKind[exprNode] <> AN_ARRAY_CTOR) then
             begin
+              if PasSourceNow and ByRefArgNeedsLvalue(procIdx, i) then begin exprNode := CastAsPlace(exprNode); ASTLeft[currArg] := exprNode; end;
               if not ((ASTKind[exprNode] = AN_IDENT) or (ASTKind[exprNode] = AN_INDEX) or (ASTKind[exprNode] = AN_FIELD) or
                       (ASTKind[exprNode] = AN_DEREF) or IsVarArgLvalueCast(exprNode) or
                       (ASTKind[exprNode] = AN_METHODREF) or (ASTKind[exprNode] = AN_SLICE)) then
@@ -10969,7 +11000,9 @@ begin
             following `else`, hanging ParseBlockAST). Companion to the same
             local-shadows guard on the paramless-call path above
             (bug-compiler-hang-on-nested-if-in-begin). }
-          if (CurSelfClass >= REC_UCLASS_BASE) and (si < 0) then
+          if (CurSelfClass >= REC_UCLASS_BASE) and (si < 0) and
+             { the statement twin of bug-p-a-with-operands-method-loses-to-one-of-the-enclosing-class }
+             ((WithStackDepth = 0) or (qUnit <> -1) or not PasSourceNow or not WithScopeTakesName(name)) then
           begin
             smci := SelfMemberCi(name);
             smmii := FindUMethOverloadAhead(smci, name, CountCallArgsAhead);

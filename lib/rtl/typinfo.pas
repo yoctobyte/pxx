@@ -190,6 +190,7 @@ const
   tkAny = [Low(TTypeKind)..High(TTypeKind)];
   tkMethods = [tkMethod];
   tkProperties = tkAny - tkMethods - [tkUnknown];
+  tkString = tkSString;
 
 type
 

@@ -48,6 +48,14 @@ type
 {$endif}
 
 type
+  { the names of Types that Classes has too }
+  PPoint = ^TPoint;
+  TPoint = Types.TPoint;
+  PSmallPoint = ^TSmallPoint;
+  TSmallPoint = Types.TSmallPoint;
+  PRect = ^TRect;
+  TRect = Types.TRect;
+
   { FPC declares these in Classes. Real classes, not aliases: code catches them by type and
     `is`/`as` must distinguish them. fcl-json's scanner derives EScannerError from EParserError. }
   EParserError    = class(Exception) end;
@@ -229,7 +237,7 @@ type
     property Current: TComponent read GetCurrent;
   end;
 
-  TComponent = class(TPersistent)
+  TComponent = class(TPersistent, IInterface)
   private
     FOwner: TComponent;
     FComponents: array of TComponent;
@@ -250,6 +258,10 @@ type
     procedure Loaded; virtual;
     procedure Updating; virtual;
     procedure Updated; virtual;
+    { no reference counting: a component belongs to its owner }
+    function QueryInterface(constref IID: TGuid; out Obj): HResult; virtual; cdecl;
+    function _AddRef: Integer; cdecl;
+    function _Release: Integer; cdecl;
   public
     constructor Create(AOwner: TComponent); virtual;
     destructor Destroy; override;
@@ -298,7 +310,9 @@ type
     { a descendant overrides either SetSize and either Seek, as in FPC }
     procedure SetSize(NewSize: Longint); overload; virtual;
     procedure SetSize(const NewSize: Int64); overload; virtual;
-    procedure InvalidSeek;
+    procedure InvalidSeek; virtual;
+    procedure ReadNotImplemented;
+    procedure WriteNotImplemented;
     procedure Discard(const Count: Int64);
     { for a stream that cannot seek: reads on to a place ahead of Pos }
     procedure FakeSeekForward(Offset: Int64; const Origin: TSeekOrigin; const Pos: Int64);
@@ -1098,12 +1112,69 @@ function FindClass(const AClassName: string): TPersistentClass;
 function IdentToInt(const Ident: string; out Int: LongInt; const Map: array of TIdentMapEntry): Boolean;
 function IntToIdent(Int: LongInt; var Ident: string; const Map: array of TIdentMapEntry): Boolean;
 function LineStart(Buffer, BufPos: PChar): PChar;
+function Rect(ALeft, ATop, ARight, ABottom: Integer): TRect;
+function Bounds(ALeft, ATop, AWidth, AHeight: Integer): TRect;
+function Point(AX, AY: Integer): TPoint;
+function SmallPoint(AX, AY: SmallInt): TSmallPoint;
+function PointsEqual(const P1, P2: TPoint): Boolean; overload;
+function PointsEqual(const P1, P2: TSmallPoint): Boolean; overload;
+function InvalidPoint(X, Y: Integer): Boolean; overload;
+function InvalidPoint(const At: TPoint): Boolean; overload;
+function InvalidPoint(const At: TSmallPoint): Boolean; overload;
 procedure BinToHex(BinValue, HexValue: PChar; BinBufSize: Integer);
 { the number of bytes it read }
 function HexToBin(HexValue, BinValue: PChar; BinBufSize: Integer): Integer;
 function ExtractStrings(Separators, WhiteSpace: TSysCharSet; Content: PChar; Strings: TStrings; AddEmptyStrings: Boolean = False): Integer;
 
 implementation
+
+function Rect(ALeft, ATop, ARight, ABottom: Integer): TRect;
+begin
+  Result := Types.Rect(ALeft, ATop, ARight, ABottom);
+end;
+
+function Bounds(ALeft, ATop, AWidth, AHeight: Integer): TRect;
+begin
+  Result := Types.Bounds(ALeft, ATop, AWidth, AHeight);
+end;
+
+function Point(AX, AY: Integer): TPoint;
+begin
+  Result.X := AX;
+  Result.Y := AY;
+end;
+
+function SmallPoint(AX, AY: SmallInt): TSmallPoint;
+begin
+  Result.X := AX;
+  Result.Y := AY;
+end;
+
+function PointsEqual(const P1, P2: TPoint): Boolean;
+begin
+  Result := (P1.X = P2.X) and (P1.Y = P2.Y);
+end;
+
+function PointsEqual(const P1, P2: TSmallPoint): Boolean;
+begin
+  Result := (P1.X = P2.X) and (P1.Y = P2.Y);
+end;
+
+{ (-1, -1) is no point }
+function InvalidPoint(X, Y: Integer): Boolean;
+begin
+  Result := (X = -1) and (Y = -1);
+end;
+
+function InvalidPoint(const At: TPoint): Boolean;
+begin
+  Result := (At.X = -1) and (At.Y = -1);
+end;
+
+function InvalidPoint(const At: TSmallPoint): Boolean;
+begin
+  Result := (At.X = -1) and (At.Y = -1);
+end;
 
 { These errors are not made by CreateFmt: that kept Format, 20 KB with the float
   printing, in every program with a list. }
@@ -1182,6 +1253,16 @@ begin
   p := Seek(0, soCurrent);
   Result := Seek(0, soEnd);
   Seek(p, soBeginning);
+end;
+
+procedure TStream.ReadNotImplemented;
+begin
+  raise EStreamError.Create('Reading from ' + ClassName + ' is not supported');
+end;
+
+procedure TStream.WriteNotImplemented;
+begin
+  raise EStreamError.Create('Writing to ' + ClassName + ' is not supported');
 end;
 
 procedure TStream.InvalidSeek;
@@ -3421,6 +3502,21 @@ begin
 end;
 
 { ---- TInterfacedPersistent ---- }
+
+function TComponent.QueryInterface(constref IID: TGuid; out Obj): HResult; cdecl;
+begin
+  if GetInterface(IID, Obj) then Result := S_OK else Result := E_NOINTERFACE;
+end;
+
+function TComponent._AddRef: Integer; cdecl;
+begin
+  Result := -1;
+end;
+
+function TComponent._Release: Integer; cdecl;
+begin
+  Result := -1;
+end;
 
 function TInterfacedPersistent._AddRef: Integer; cdecl;
 begin

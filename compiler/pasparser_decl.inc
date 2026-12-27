@@ -1389,7 +1389,8 @@ begin
 
         (The chain's ordering is wrong in general and should be fixed at the top rather than
         per-name — filed as bug-pascal-builtin-typename-shadows-source-alias.) }
-      else if (not tnUserDecl) and (BuiltinPtrNameElemTk(lo) <> tyUnknown) then
+      else if (not tnUserDecl) and (BuiltinPtrNameElemTk(lo) <> tyUnknown) and
+              not (CaseEqual(lo, 'ppchar') or CaseEqual(lo, 'ppansichar')) then   { below }
       begin
         LastTypePointerElemTk := BuiltinPtrNameElemTk(lo);
         LastTypePointerElemRec := REC_NONE;
@@ -2759,6 +2760,19 @@ var
   fTk: TTypeKind;
   fIsArr: Boolean;
 begin
+  { `const F: TMethodType = nil`
+    bug-p-a-method-pointer-constant-cannot-be-nil }
+  if PasSourceNow and (CurTok.Kind = tkNil) and (recId <> REC_NONE) and (recId = MethodPtrRecId) then
+  begin
+    if isLocal then
+    begin
+      ParseFactor;
+      AppendRecordInit(symIdx, elemIdx, isLocal, tyRecord, baseFOff, baseFLen, basePStart, basePCount, 10, 0, CurASTNode);
+      if ASTNodeCount > ASTArenaFloor then ASTArenaFloor := ASTNodeCount;
+    end
+    else Next;   { the storage is zero already }
+    Exit;
+  end;
   Expect(tkLParen, '(');
   while CurTok.Kind <> tkRParen do
   begin
@@ -2817,6 +2831,25 @@ begin
     if not Eat(tkSemicolon) then Eat(tkComma);
   end;
   Expect(tkRParen, ')');
+end;
+
+function ParenIsList(k: Integer): Boolean;
+{ k: the token after a `(`. Is the group a list, `(1, 2)` or `((1, 2))`, and not
+  the start of an expression? The rows of a dynamic array may have more
+  dimensions than the array they are laid out in. }
+var d: Integer;
+begin
+  Result := False;
+  if (k < TokCount) and (Tokens[k].Kind = tkLParen) then
+    if ParenIsList(k + 1) then begin Result := True; Exit; end;
+  d := 1;
+  while (k < TokCount) and (d > 0) and (Tokens[k].Kind <> tkSemicolon) do
+  begin
+    if (Tokens[k].Kind = tkLParen) or (Tokens[k].Kind = tkLBrack) then Inc(d)
+    else if (Tokens[k].Kind = tkRParen) or (Tokens[k].Kind = tkRBrack) then Dec(d)
+    else if (Tokens[k].Kind = tkComma) and (d = 1) then begin Result := True; Exit; end;
+    Inc(k);
+  end;
 end;
 
 procedure ParseRecordInitializerInto(symIdx, recId, elemIdx: Integer; isLocal: Boolean);
@@ -3505,7 +3538,7 @@ begin
         routine. bug-a-absolute-cannot-overlay-an-untyped-var-parameter }
       { A local overlaying a global (or the reverse) would alias a FRAME offset onto a
         DATA offset — two different address spaces. Reject rather than half-support. }
-      if (CurProc >= 0) and (Syms[absTarget].Kind = skGlobal) then
+      if (CurProc >= 0) and (Syms[absTarget].Kind = skGlobal) and not PasSourceNow then
         Error('absolute: a local cannot overlay a global');
       if (CurProc < 0) and (Syms[absTarget].Kind <> skGlobal) then
         Error('absolute: a global can only overlay a global');
@@ -3612,6 +3645,10 @@ begin
 	          bug-a-an-absolute-overlay-of-a-by-value-parameter-is-lost }
 	        SymAbsAliased[idx]       := True;
 	        SymAbsAliased[absTarget] := True;
+	        { a local over a global: the storage is the global's
+	          bug-p-a-local-cannot-overlay-a-global-by-absolute }
+	        if (Syms[absTarget].Kind = skGlobal) and (Syms[idx].Kind <> skGlobal) then
+	          Syms[idx].Kind := skGlobal;
 	        if Syms[absTarget].IsRef then
 	        begin
 	          Syms[idx].Kind  := Syms[absTarget].Kind;
@@ -3890,7 +3927,9 @@ begin
 	            SpreadCharLiteral(idx, arrLo + initElem, vRowSpan, scOff, scLen, vIsLocal);
 	            initElem := initElem + vRowSpan;
 	          end
-	          else if CurTok.Kind = tkLParen then begin Next; Inc(initDepth); end
+	          else if (CurTok.Kind = tkLParen) and
+                  not (PasSourceNow and (elemTk <> tyRecord) and (initDepth >= vNDims) and (vNDims >= 1) and not ParenIsList(TokPos)) then
+          begin Next; Inc(initDepth); end
 	          else if CurTok.Kind = tkRParen then begin Next; Dec(initDepth); end
 	          else if CurTok.Kind = tkComma then Next
 	          else
@@ -4205,7 +4244,11 @@ begin
       end
       else if not (OrdinalTypeBound(btk, False, blo) and OrdinalTypeBound(btk, True, bhi)) then
         Error('an array index type must be an ordinal type');
-      if (bhi < blo) or (bhi > 65535) or (blo < -32768) then
+      { a subrange the program wrote out may be any size, `array[TIdx]` with
+        TIdx = 0..100000 as well as `array[0..100000]`
+        bug-p-an-array-indexed-by-a-large-subrange-type-is-refused }
+      if (bhi < blo) or ((not LastTypeIsSub) and ((bhi > 65535) or (blo < -32768))) or
+         (bhi > 2147483647) or (blo < -2147483648) or (bhi - blo > 2147483646) then
         Error('array index type too large (use an explicit small range)');
       lo := blo; hi := bhi;
       if (btk = tyBoolean) or (btk = tyChar) then LastArrIdxTk := Ord(btk);
@@ -5022,7 +5065,10 @@ begin
                               scOff, scLen, isLocalConst);
             cElem := cElem + cnDimSpan[cnNDims - 1];
           end
-          else if CurTok.Kind = tkLParen then begin Next; Inc(cDepth); end
+          else if (CurTok.Kind = tkLParen) and
+                  not (PasSourceNow and (cElemTk <> tyRecord) and (cDepth >= cnNDims) and (cnNDims >= 1) and not ParenIsList(TokPos)) then
+          begin Next; Inc(cDepth); end   { deeper: an expression's own
+            bug-p-an-array-constant-element-that-starts-with-a-parenthesis }
           else if CurTok.Kind = tkRParen then begin Next; Dec(cDepth); end
           else if CurTok.Kind = tkComma then Next
           else
@@ -5366,7 +5412,9 @@ begin
             bug-a-a-typed-procvar-constant-cannot-be-called }
           SymProcSig[cIdx] := LastTypeProcSig;
           SymSyncTypeRef(cIdx);
-        end;
+        end
+        else if PasSourceNow and (cTk = tyRecord) and (Syms[cIdx].RecName = MethodPtrRecId) then
+          SymProcSig[cIdx] := LastTypeProcSig;
         Expect(tkEq, '=');
         if (cTk = tyPointer) and (CurTok.Kind = tkIdent) and
            IsClassType(CurTok.SVal) and (FindSym(CurTok.SVal) < 0) and
@@ -8446,6 +8494,13 @@ begin
        TargetSelectsCdecl then ProcCdecl[mpi] := True;
     Next;   { consume ';' }
     Next;   { consume the directive }
+  end
+  else if PasSourceNow and (CurTok.Kind = tkSemicolon) and (TokPos + 1 < TokCount) and
+          (Tokens[TokPos].Kind = tkIdent) and (Tokens[TokPos + 1].Kind = tkSemicolon) and
+          (TokenCaseEqual(TokPos, 'far') or TokenCaseEqual(TokPos, 'near')) then
+  begin   { 16-bit words: bug-p-far-behind-a-procedural-type }
+    Next;
+    Next;
   end;
 end;
 
@@ -10705,6 +10760,8 @@ begin
                    CaseEqual(CurTok.SVal, 'final') or
                    CaseEqual(CurTok.SVal, 'deprecated') or
                    CaseEqual(CurTok.SVal, 'platform') or
+                   CaseEqual(CurTok.SVal, 'unimplemented') or
+                   CaseEqual(CurTok.SVal, 'library') or
                    CaseEqual(CurTok.SVal, 'experimental'))) or
                   (CurTok.Kind = tkOverload) or IsCallConvDirectiveTok or
                   IsInertRoutineDirectiveTok do
@@ -12345,6 +12402,9 @@ var
   capTk: array[0..MAX_NEST_CAPS-1] of TTypeKind;
   capRec, capDyn, capPtrRec, capProcSig: array[0..MAX_NEST_CAPS-1] of Integer;
   capPtrDepth, capPtrBaseTk, capPtrBaseRec: array[0..MAX_NEST_CAPS-1] of Integer;
+  capPtrArr, capNDims: array[0..MAX_NEST_CAPS-1] of Integer;
+  capDimLo, capDimSpan: array[0..MAX_NEST_CAPS * MAX_ARR_DIMS - 1] of Integer;
+  capD: Integer;
   capPtrTk: array[0..MAX_NEST_CAPS-1] of TTypeKind;
   capArr: array[0..MAX_NEST_CAPS-1] of Boolean;
   capFixedLen: array[0..MAX_NEST_CAPS-1] of Integer;
@@ -12718,6 +12778,7 @@ begin
               capPtrDepth[capCount]   := SymPtrDepth[sidx];
               capPtrBaseTk[capCount]  := SymPtrBaseTk[sidx];
               capPtrBaseRec[capCount] := SymPtrBaseRec[sidx];
+              capPtrArr[capCount] := SymPtrElemArrAi[sidx]; capNDims[capCount] := 0;
               capProcSig[capCount]    := SymProcSig[sidx];
               Inc(capCount);
             end;
@@ -12803,9 +12864,6 @@ begin
               capFixedLen[capCount] := 0;
               capFixedLo[capCount] := 0;
             end
-            else if Syms[sidx].IsArray and (SymArrNDims[sidx] >= 2) then
-              Error('nested routine: capture of multi-dimensional array ''' + nm +
-                    ''' not yet supported (1-D fixed arrays are)')
             else if Syms[sidx].IsArray then
             begin
               { Fixed-size array: lift it exactly as a named-fixed-array `var`
@@ -12834,6 +12892,17 @@ begin
             capPtrDepth[capCount] := SymPtrDepth[sidx];
             capPtrBaseTk[capCount] := SymPtrBaseTk[sidx];
             capPtrBaseRec[capCount] := SymPtrBaseRec[sidx];
+            capPtrArr[capCount] := SymPtrElemArrAi[sidx];
+            capNDims[capCount] := 0;
+            if Syms[sidx].IsArray and (SymDynDepth[sidx] = 0) and (SymArrNDims[sidx] >= 2) then
+            begin
+              capNDims[capCount] := SymArrNDims[sidx];
+              for capD := 0 to SymArrNDims[sidx] - 1 do
+              begin
+                capDimLo[capCount * MAX_ARR_DIMS + capD] := SymArrDimLo[sidx * MAX_ARR_DIMS + capD];
+                capDimSpan[capCount * MAX_ARR_DIMS + capD] := SymArrDimSpan[sidx * MAX_ARR_DIMS + capD];
+              end;
+            end;
             capProcSig[capCount] := SymProcSig[sidx];
             Inc(capCount);
           end;
@@ -13024,6 +13093,13 @@ begin
     LiftCapPtrDepth[LiftCapTot]   := capPtrDepth[k];
     LiftCapPtrBaseTk[LiftCapTot]  := capPtrBaseTk[k];
     LiftCapPtrBaseRec[LiftCapTot] := capPtrBaseRec[k];
+    LiftCapPtrArr[LiftCapTot] := capPtrArr[k];
+    LiftCapNDims[LiftCapTot] := capNDims[k];
+    for capD := 0 to capNDims[k] - 1 do
+    begin
+      LiftCapDimLo[LiftCapTot * MAX_ARR_DIMS + capD] := capDimLo[k * MAX_ARR_DIMS + capD];
+      LiftCapDimSpan[LiftCapTot * MAX_ARR_DIMS + capD] := capDimSpan[k * MAX_ARR_DIMS + capD];
+    end;
     LiftCapProcSig[LiftCapTot]:= capProcSig[k];
     Inc(LiftCapTot);
   end;
