@@ -18353,8 +18353,15 @@ begin
       { the value first, into a temporary; then the cleanups; then return it }
       if ASTLeft[node] >= 0 then
       begin
+        { a struct value goes into a struct temporary (io_apic.c's
+          `guard(raw_spinlock_irqsave)(..); return __ioapic_read_entry(..);`) }
         if Procs[CurProc].RetType = tyRecord then
-          Error('C: returning a struct past a __attribute__((cleanup)) variable is not supported yet');
+        begin
+          if (CurProc >= Length(ProcRetRecId)) or (ProcRetRecId[CurProc] < 0) then
+            Error('C: returning a struct past a __attribute__((cleanup)) variable: the struct type is unknown');
+          retTmp := AllocRecVar('', ProcRetRecId[CurProc]);
+        end
+        else
         retTmp := AllocVar('', Procs[CurProc].RetType);
         exprNode := AllocNode(AN_ASSIGN);
         blk := AllocNode(AN_IDENT);
@@ -27036,6 +27043,10 @@ begin
           p := j + 1;
           if item = '' then Exit;
           Val(item, v, code);
+          { an expression of constants, `(~0)` (Linux's PCI_ANY_ID in a
+            .pci_fixup_header entry): gas's arithmetic }
+          if (code <> 0) and (CFsaPcRelName(item) = '') and not CFsaIsName(item) and
+             CAsmSecEval(item, v) then code := 0;
           if code = 0 then
           begin
             for k := 0 to n - 1 do Put(Integer((v shr (8 * k)) and $FF));

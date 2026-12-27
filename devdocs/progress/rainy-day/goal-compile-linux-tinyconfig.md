@@ -272,6 +272,10 @@ writes OUT/summary.txt (count, first error grouped, per file). On seven:
   alternative.c is past int3_magic (a local .type @function label) and
   stops at a named label inside inline asm
   (feature-c-a-named-label-inside-inline-asm).
+- then io_apic.c (a struct returned past a cleanup), quirks.c (`(~0)`
+  in file-scope .pci_fixup_header data), ioremap.c (an ms_abi mark that
+  a token splice had moved onto kmsg_dump_desc): about 510 of 511, with
+  alternative.c's named label the one left.
 
 Known limits of CAsmEncodeSectioned: a replacement that names a symbol
 (`call %c[new]`, alternative_call) is refused; `.org` and string

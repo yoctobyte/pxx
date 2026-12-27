@@ -434,8 +434,29 @@ procedure ShiftTokParallel(atPos, delta: Integer);
   list run ahead of the other.
   bug-a-the-near-context-window-is-stale-after-a-token-splice }
 var i, src: Integer;
+
+  { the C attribute side lists hold token INDICES (__attribute__((used)),
+    ms_abi, the i386 conventions): they move with the splice too. A copy
+    inserted early in the file (rip_rel_ptr's, in asm.h) moved every later
+    index, and an EFI ms_abi mark landed on kmsg_dump_desc (arch/x86/mm/
+    ioremap.c: "a direct call to ms_abi function kmsg_dump_desc"). A mark
+    inside a removed run is dropped (-1). }
+  procedure ShiftList(var a: array of Integer; n: Integer);
+  var q: Integer;
+  begin
+    for q := 0 to n - 1 do
+      if a[q] >= atPos then
+      begin
+        if (delta < 0) and (a[q] < atPos - delta) then a[q] := -1
+        else a[q] := a[q] + delta;
+      end;
+  end;
+
 begin
   Inc(TokSpliceGen);
+  if CAttrUsedTokCount > 0 then ShiftList(CAttrUsedToks, CAttrUsedTokCount);
+  if CAttrMsAbiTokCount > 0 then ShiftList(CAttrMsAbiToks, CAttrMsAbiTokCount);
+  if CAttrConvTokCount > 0 then ShiftList(CAttrConvToks, CAttrConvTokCount);
   if delta > 0 then
   begin
     MoveTokParallelRun(atPos, atPos + delta, TokCount - atPos);

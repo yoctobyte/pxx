@@ -21603,6 +21603,14 @@ test-core: $(COMPILER)
 	@./$(COMPILER) test/c_file_asm_local_function.c $(TESTTMP)/c_falf > /dev/null && \
 	  ./$(COMPILER) --emit-obj test/c_file_asm_local_function.c $(TESTTMP)/c_falf.o > /dev/null && \
 	  tools/expect_same.sh c_file_asm_local_function "$$($(TESTTMP)/c_falf) $$(nm $(TESTTMP)/c_falf.o | awk '$$3=="set_one"{print $$2}')" "1 1 t"
+	@./$(COMPILER) -O2 test/c_cleanup_return_struct.c $(TESTTMP)/c_crs > /dev/null && \
+	  gcc -O2 -w -o $(TESTTMP)/c_crs_gcc test/c_cleanup_return_struct.c && \
+	  tools/expect_same.sh c_cleanup_return_struct "$$($(TESTTMP)/c_crs)" "$$($(TESTTMP)/c_crs_gcc)"
+	@./$(COMPILER) --emit-obj test/c_file_asm_data_expression.c $(TESTTMP)/c_fade.o > /dev/null && \
+	  tools/expect_same.sh c_file_asm_data_expression "$$(readelf -x .pci_fixup_header $(TESTTMP)/c_fade.o | awk '/0x00000000/{print $$2,$$3,$$4}') $$(readelf -rW $(TESTTMP)/c_fade.o | grep -c 'PC32.*hook')" "86807026 ffffffff 11000000 1"
+	@./$(COMPILER) test/c_attribute_marks_follow_a_token_splice.c $(TESTTMP)/c_amfts > /dev/null && \
+	  gcc -O2 -w -o $(TESTTMP)/c_amfts_gcc test/c_attribute_marks_follow_a_token_splice.c && \
+	  tools/expect_same.sh c_attribute_marks_follow_a_token_splice "$$($(TESTTMP)/c_amfts)" "$$($(TESTTMP)/c_amfts_gcc)"
 	@./$(COMPILER) test/c_asm_emms.c $(TESTTMP)/c_aemms > /dev/null && \
 	  tools/expect_same.sh c_asm_emms "$$($(TESTTMP)/c_aemms)" "42"
 	@./$(COMPILER) -O2 test/c_asm_immediate_specialised.c $(TESTTMP)/c_ais > /dev/null && \
