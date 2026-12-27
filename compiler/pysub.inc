@@ -17654,8 +17654,64 @@ begin
   end;
 end;
 
+{ Fills PyRebindLocals and PyRebindShared (defs.inc) from this module. }
+procedure PySubRebinds(lo: Integer);
+var i, j, k, d, initD: Integer; init, all: Boolean;
+
+  procedure Note(var names: AnsiString; const nm: AnsiString);
+  begin
+    if names = '' then names := ':';
+    if Pos(':' + nm + ':', names) <= 0 then names := names + nm + ':';
+  end;
+
+begin
+  if lo < 0 then lo := 0;
+  d := 0; initD := 0; init := False;
+  for i := lo to TokCount - 2 do
+  begin
+    if Tokens[i].Kind = tkIndent then Inc(d)
+    else if Tokens[i].Kind = tkDedent then
+    begin
+      Dec(d);
+      if init and (d <= initD) then init := False;
+    end;
+    if (i > lo) and not (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon, tkColon]) then Continue;
+    if (Tokens[i].Kind = tkFunction) and not init and PyNcIs(i + 1, '__init__') then
+    begin
+      init := True; initD := d;
+    end;
+    if PyNcIs(i, 'global') or PyNcIs(i, 'nonlocal') then
+    begin
+      j := i + 1;
+      while (j < TokCount) and (Tokens[j].Kind in [tkIdent, tkComma]) do
+      begin
+        if Tokens[j].Kind = tkIdent then
+          if PyNcIs(i, 'global') then Note(PyRebindShared, GetTokenStr(j))
+          else Note(PyRebindLocals, GetTokenStr(j));
+        Inc(j);
+      end;
+      Continue;
+    end;
+    if init then Continue;
+    { the attributes among a statement's targets: up to its last `=` }
+    k := -1; j := i;
+    all := PyNcIs(i, 'del') or (Tokens[i].Kind = tkFor);
+    while (j < TokCount) and not (Tokens[j].Kind in [tkNewline, tkSemicolon, tkIndent, tkDedent, tkEOF]) do
+    begin
+      if Tokens[j].Kind in [tkAssign, tkPlusEq, tkMinusEq, tkStarEq, tkSlashEq, tkModEq, tkTrueDivEq] then k := j;
+      Inc(j);
+    end;
+    if all then k := j;
+    for j := i + 2 to k - 1 do
+      if (Tokens[j].Kind = tkIdent) and (Tokens[j - 1].Kind = tkDot) and
+         not (Tokens[j + 1].Kind in [tkDot, tkLParen, tkLBrack]) then
+        Note(PyRebindShared, GetTokenStr(j));
+  end;
+end;
+
 procedure PySubLower(lo: Integer);
 begin
+  if not PySubBusy then PySubRebinds(lo);
   if not PySubBusy then PySubDoctest(lo);
   if not PySubBusy then PySubMockProgram(lo);
   PySubFromFile(lo);

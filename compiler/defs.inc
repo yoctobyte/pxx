@@ -820,6 +820,7 @@ const
                             flags bit0 = published (streamer filters on it). }
   RTTI_FIELD_FLAG_PUBLISHED = 1;
 
+  PY_HELD_ARG      = -7777;   { PostCallIntfRec: an argument IRHoldArg keeps }
   REC_NONE         = 0;
   { An ARRAY operand's record key, for the operator-overload table only.
     NEGATIVE on purpose: every real rec id is >= 0, so this can never collide
@@ -7299,6 +7300,10 @@ var
     bug-a-by-value-record-arg-temp-outlives-the-call }
   PostCallIntfRec : array[0..255] of Integer;
   PostCallIntfCount : Integer;
+  { NilPy names that a def can bind anew while another routine runs, as
+    ':a:b:' -- declared `nonlocal`; declared `global`, or attributes assigned
+    outside `__init__`. An argument read from one is held during the call. }
+  PyRebindLocals, PyRebindShared : AnsiString;
   SourceFileDir : AnsiString;
   { The DOTTED spelling of the NilPy module path the next ParseUsesUnit call is
     about to resolve — `mypkg.core.bus` for the unit name `mypkg_core_bus`.

@@ -4997,6 +4997,9 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/finst26c | diff -u test/freeinstance_override_dispatches_on_the_runtime_class.compact.expected -
 	./$(COMPILER) --target=wasm32 test/freeinstance_override_dispatches_on_the_runtime_class.pas $(TESTTMP)/finst26.wasm > /dev/null
 	tools/run_target.sh wasm32 $(TESTTMP)/finst26.wasm | diff -u test/freeinstance_override_dispatches_on_the_runtime_class.expected -
+	# Exit, Break and Continue each run a finally that holds a try of its own. fpc 3.2.2.
+	./$(COMPILER) test/test_an_exit_through_a_finally_with_a_try.pas $(TESTTMP)/exitfin26 > /dev/null
+	$(TESTTMP)/exitfin26 | diff -u test/test_an_exit_through_a_finally_with_a_try.expected -
 	# The exception in flight outlives one raised and caught by a finally suite. fpc 3.2.2.
 	./$(COMPILER) test/test_an_exception_survives_one_caught_in_a_finally.pas $(TESTTMP)/excfin26p > /dev/null
 	$(TESTTMP)/excfin26p | diff -u test/test_an_exception_survives_one_caught_in_a_finally.expected -
@@ -7765,6 +7768,24 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n95_5 | diff -u test/test_nilpy_itertools_and_operator_arguments.expected -
 	./$(COMPILER) test/test_nilpy_logarithms_of_huge_integers.npy $(TESTTMP)/test_nilpy_n95_6
 	$(TESTTMP)/test_nilpy_n95_6 | diff -u test/test_nilpy_logarithms_of_huge_integers.expected -
+	./$(COMPILER) test/test_nilpy_format_specs_in_every_shape.npy $(TESTTMP)/test_nilpy_n96_0
+	$(TESTTMP)/test_nilpy_n96_0 | diff -u test/test_nilpy_format_specs_in_every_shape.expected -
+	./$(COMPILER) test/test_nilpy_int_text_of_other_scripts.npy $(TESTTMP)/test_nilpy_n96_1
+	$(TESTTMP)/test_nilpy_n96_1 | diff -u test/test_nilpy_int_text_of_other_scripts.expected -
+	./$(COMPILER) test/test_nilpy_int_methods_of_bools_and_big_ints.npy $(TESTTMP)/test_nilpy_n96_2
+	$(TESTTMP)/test_nilpy_n96_2 | diff -u test/test_nilpy_int_methods_of_bools_and_big_ints.expected -
+	./$(COMPILER) test/test_nilpy_continue_in_a_stepped_range.npy $(TESTTMP)/test_nilpy_n96_3
+	$(TESTTMP)/test_nilpy_n96_3 | diff -u test/test_nilpy_continue_in_a_stepped_range.expected -
+	./$(COMPILER) test/test_nilpy_finally_with_expressions_that_need_statements.npy $(TESTTMP)/test_nilpy_n96_4
+	$(TESTTMP)/test_nilpy_n96_4 | diff -u test/test_nilpy_finally_with_expressions_that_need_statements.expected -
+	./$(COMPILER) test/test_nilpy_returns_through_a_finally_with_a_try.npy $(TESTTMP)/test_nilpy_n96_5
+	$(TESTTMP)/test_nilpy_n96_5 | diff -u test/test_nilpy_returns_through_a_finally_with_a_try.expected -
+	./$(COMPILER) test/test_nilpy_arguments_rebound_during_the_call.npy $(TESTTMP)/test_nilpy_n96_6
+	$(TESTTMP)/test_nilpy_n96_6 | diff -u test/test_nilpy_arguments_rebound_during_the_call.expected -
+	./$(COMPILER) test/test_nilpy_fields_rebound_during_the_call.npy $(TESTTMP)/test_nilpy_n96_7
+	$(TESTTMP)/test_nilpy_n96_7 | diff -u test/test_nilpy_fields_rebound_during_the_call.expected -
+	./$(COMPILER) test/test_nilpy_star_calls_of_nested_defs.npy $(TESTTMP)/test_nilpy_n96_8
+	$(TESTTMP)/test_nilpy_n96_8 | diff -u test/test_nilpy_star_calls_of_nested_defs.expected -
 	./$(COMPILER) test/test_nilpy_a_class_out_of_a_conditional_return.npy $(TESTTMP)/test_nilpy_n89_0
 	$(TESTTMP)/test_nilpy_n89_0 | diff -u test/test_nilpy_a_class_out_of_a_conditional_return.expected -
 	./$(COMPILER) --target=i386 test/test_nilpy_wsgiref_module.npy $(TESTTMP)/test_nilpy_n85_i386

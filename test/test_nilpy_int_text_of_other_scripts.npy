@@ -1,0 +1,11 @@
+def t(f):
+    try: print(f())
+    except Exception as e: print(type(e).__name__, e)
+t(lambda: int("٣٤")); t(lambda: float("٣.٤")); x = "٣"; t(lambda: int(x)); t(lambda: x.isdecimal()); t(lambda: int(" ٣\u00a0")); t(lambda: int("\uff11\uff12", 16)); t(lambda: int("²")); t(lambda: int("९", 8)); t(lambda: int(b"12")); t(lambda: int(b"\xc3"))
+def t(f):
+    try: print(f())
+    except Exception as e: print(type(e).__name__, e)
+t(lambda: int("$1f")); t(lambda: int("0x10")); t(lambda: int("%101")); t(lambda: int("&17")); x: str = "$1f"; t(lambda: int(x)); t(lambda: int(b"\xd9\xa3")); t(lambda: int("٣x")); t(lambda: float("٣x"))
+def f(s: str) -> int: return int(s)
+t(lambda: "é日".replace("", "-", 2)); t(lambda: "日本語".replace("", "-")); t(lambda: round(2**63-1, -1)); t(lambda: round(-2**63, -1)); t(lambda: round(-(2**62), -18))
+t(lambda: [range(10)[a:b:c] for a in (None, 3, -20, 20) for b in (None, 4, -20, 20) for c in (1, -1, 3, -2)])

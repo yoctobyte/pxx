@@ -7667,12 +7667,17 @@ begin
   ce := PyLitGroupEnd(startIdx, endIdx);
   if (ce < 0) or (ce + 1 >= endIdx) then Exit;
   { `[1, 2, 3][0:2]` — a SLICE yields the container again, so the literal's own
-    class stays the right answer. }
-  if (Tokens[ce + 1].Kind = tkLBrack) and not PySliceBracketAt(ce + 1, endIdx) then
+    class stays the right answer, unless more follows: `[5][:].count(p)`. }
+  while (ce + 1 < endIdx) and (Tokens[ce + 1].Kind = tkLBrack) do
   begin
-    Result := tyVariant;
-    Exit;
+    if not PySliceBracketAt(ce + 1, endIdx) then
+    begin
+      Result := tyVariant;
+      Exit;
+    end;
+    ce := PyEndOfGroup(ce + 1, endIdx) - 1;
   end;
+  if ce + 1 >= endIdx then Exit;
   { `[1, 2].count(1)` / `(a, b)[0].upper()` — a method on a literal. The
     element or result could be anything, and tyVariant is the answer this scan
     already gives for a call it cannot type statically. }
@@ -18838,7 +18843,7 @@ begin
     parameter, which reproduces the unsigned byte image. }
   Result := (tk = tyInteger) or (tk = tyInt64) or (tk = tyInt8) or
             (tk = tyInt16) or (tk = tyUInt8) or (tk = tyUInt16) or
-            (tk = tyUInt32) or (tk = tyUInt64) or TypeIsPromoInt(tk);
+            (tk = tyUInt32) or (tk = tyUInt64) or (tk = tyBoolean) or TypeIsPromoInt(tk);
 end;
 
 { Parses the shared tail `[, "little"|"big"] [, signed=<expr>] )` and returns
@@ -19122,6 +19127,8 @@ begin
     retTk := tyInt64;
     if nm = 'is_integer' then begin fn := 'pyint_is_integer'; retTk := tyBoolean; end
     else if nm = 'as_integer_ratio' then begin fn := 'pyint_as_integer_ratio'; retTk := tyClass; end
+    else if (IntToTypeKind(ASTTk[recvNode]) = tyVariant) or TypeIsPromoInt(IntToTypeKind(ASTTk[recvNode])) then
+    begin fn := 'pyint_conjugate_v'; retTk := tyVariant; end
     else fn := 'pyint_conjugate';
     procIdx := FindProc(fn);
     if procIdx < 0 then Error('Nil Python: pylib (' + fn + ') not loaded');
@@ -28924,8 +28931,8 @@ begin
     flArmPossible := PyIsIntFloatSharedMethodName(LowerCase(mname));
     if flArmPossible then
     begin
-      i := FindProc('pyvar_is_inttag');
-      if i < 0 then Error('Nil Python: pylib (pyvar_is_inttag) not loaded');
+      i := FindProc('pyvar_is_intlike');
+      if i < 0 then Error('Nil Python: pylib (pyvar_is_intlike) not loaded');
       flArg1 := AllocNode(AN_ARG); ASTLeft[flArg1] := PyMakeIdent(smTmpSym);
       flGuardCall := AllocNode(AN_CALL);
       ASTIVal[flGuardCall] := i; ASTTk[flGuardCall] := Ord(tyBoolean);
@@ -28978,15 +28985,7 @@ begin
         `pyvar_is_floattag(v) ? <float form> : <int form>`. The arguments were
         already consumed by PyParseFloatMethod above (all three take none), so
         the two forms cannot disagree about what was parsed. }
-      i := FindProc('pyvar_to_int');
-      if i < 0 then Error('Nil Python: pylib (pyvar_to_int) not loaded');
-      flUnboxArg := AllocNode(AN_ARG);
-      ASTLeft[flUnboxArg] := PyMakeIdent(smTmpSym);
-      flUnboxCall := AllocNode(AN_CALL);
-      ASTIVal[flUnboxCall] := i;
-      ASTTk[flUnboxCall] := Ord(tyInt64);
-      ASTLeft[flUnboxCall] := flUnboxArg;
-      flCall := PyMakeFloatMethodOn(flUnboxCall, LowerCase(mname), True);
+      flCall := PyMakeFloatMethodOn(PyMakeIdent(smTmpSym), LowerCase(mname), True);
 
       i := FindProc('pyvar_is_floattag');
       if i < 0 then Error('Nil Python: pylib (pyvar_is_floattag) not loaded');
@@ -29903,7 +29902,7 @@ begin
       here, and an int in the same container must still answer. }
     if PyIsIntFloatSharedMethodName(LowerCase(mname)) then
     begin
-      i := FindProc('pyvar_is_inttag');
+      i := FindProc('pyvar_is_intlike');
       if i < 0 then Error('Nil Python: pylib (pyvar_is_inttag) not loaded');
       flArg2 := AllocNode(AN_ARG); ASTLeft[flArg2] := PyMakeIdent(vtTmpSym);
       flUnboxCall := AllocNode(AN_CALL);
@@ -30844,13 +30843,7 @@ begin
       candidates stay the outer alternative. }
     if PyIsIntFloatSharedMethodName(LowerCase(mname)) then
     begin
-      k := FindProc('pyvar_to_int');
-      if k < 0 then Error('Nil Python: pylib (pyvar_to_int) not loaded');
-      flArg2 := AllocNode(AN_ARG); ASTLeft[flArg2] := PyMakeIdent(vtTmpSym);
-      flUnboxCall := AllocNode(AN_CALL);
-      ASTIVal[flUnboxCall] := k; ASTTk[flUnboxCall] := Ord(tyInt64);
-      ASTLeft[flUnboxCall] := flArg2;
-      flRaiseCall := PyMakeFloatMethodOn(flUnboxCall, LowerCase(mname), True);
+      flRaiseCall := PyMakeFloatMethodOn(PyMakeIdent(vtTmpSym), LowerCase(mname), True);
 
       k := FindProc('pyvar_is_floattag');
       if k < 0 then Error('Nil Python: pylib (pyvar_is_floattag) not loaded');
@@ -30880,7 +30873,7 @@ begin
     ASTLeft[flGuardCall] := flArg1;
     if PyIsIntFloatSharedMethodName(LowerCase(mname)) then
     begin
-      k := FindProc('pyvar_is_inttag');
+      k := FindProc('pyvar_is_intlike');
       if k < 0 then Error('Nil Python: pylib (pyvar_is_inttag) not loaded');
       flArg2 := AllocNode(AN_ARG); ASTLeft[flArg2] := PyMakeIdent(vtTmpSym);
       flNotNode := AllocNode(AN_CALL);
@@ -32188,6 +32181,18 @@ begin
       else ASTRight[lastArg] := argNode;
       lastArg := argNode;
     end;
+    { the captures follow the declared parameters, so the defaults of those
+      not given go in first (`h(*[x])`, `def h(p, q=1)` nested) }
+    if PyCapCount[procIdx] > 0 then
+      for k := n to total - 1 do
+        if k <> kwIdx then
+        begin
+          argNode := AllocNode(AN_ARG);
+          ASTLeft[argNode] := DefaultArgValueNode(procIdx, k);
+          if lastArg < 0 then ASTLeft[callNode] := argNode
+          else ASTRight[lastArg] := argNode;
+          lastArg := argNode;
+        end;
     { and the collector last, which is where Python puts it }
     if kwIdx >= 0 then
     begin
@@ -41800,7 +41805,16 @@ begin
       is already an AN_SEQ chain; a comprehension body is a single node that
       must be wrapped into a chain first, or PySeqAppend walks a non-sequence. }
     if ASTKind[bodyNode] <> AN_SEQ then bodyNode := PySeqAppend(-1, bodyNode);
-    bodyNode := PySeqAppend(bodyNode, node);
+    if userSym >= 0 then
+    begin
+      { a statement's loop: the counter is hidden and moves on before the body,
+        where a `continue` would pass over the step and loop for ever }
+      incNode := AllocNode(AN_SEQ);
+      ASTLeft[incNode] := node;
+      ASTRight[incNode] := bodyNode;
+      bodyNode := incNode;
+    end
+    else bodyNode := PySeqAppend(bodyNode, node);
     { ...and the user's variable is assigned from the hidden counter FIRST, so it
       only ever holds a value the loop actually yielded — see the note where the
       counter is allocated. Prepended rather than appended: the body reads it. }

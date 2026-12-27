@@ -1607,7 +1607,8 @@ begin
 end;
 
 procedure IRLowerCleanupToDepth(targetDepth: Integer);
-var current, bodyNode, savedDepth, lastNode: Integer;
+var current, bodyNode, savedDepth, lastNode, i, n: Integer;
+    kept: array of Integer;
 begin
   current := ExceptionCodegenDepth;
   while current > targetDepth do
@@ -1628,12 +1629,35 @@ begin
     bodyNode := ExceptionFinallyBody[current - 1];
     if bodyNode <> -1 then
     begin
+      { A `try` inside this body takes the entries from current - 1 on, which
+        the blocks around the exit still need: the next exit that crosses them
+        skipped their `finally`. So they are put back. }
       savedDepth := ExceptionCodegenDepth;
+      n := savedDepth - current + 1;
+      SetLength(kept, n * 6);
+      for i := 0 to n - 1 do
+      begin
+        kept[i * 6] := ExceptionFinallyBody[current - 1 + i];
+        kept[i * 6 + 1] := ExceptionCaughtObjTmp[current - 1 + i];
+        kept[i * 6 + 2] := ExceptionCaughtClsTmp[current - 1 + i];
+        kept[i * 6 + 3] := ExceptionPrevObjTmp[current - 1 + i];
+        kept[i * 6 + 4] := ExceptionPrevClsTmp[current - 1 + i];
+        kept[i * 6 + 5] := ExceptionRegionId[current - 1 + i];
+      end;
       ExceptionCodegenDepth := current - 1;
       IRFreshInnerLabels(bodyNode);
       lastNode := IRLowerAST(bodyNode);
       IRMarkStatementNode(lastNode);
       ExceptionCodegenDepth := savedDepth;
+      for i := 0 to n - 1 do
+      begin
+        ExceptionFinallyBody[current - 1 + i] := kept[i * 6];
+        ExceptionCaughtObjTmp[current - 1 + i] := kept[i * 6 + 1];
+        ExceptionCaughtClsTmp[current - 1 + i] := kept[i * 6 + 2];
+        ExceptionPrevObjTmp[current - 1 + i] := kept[i * 6 + 3];
+        ExceptionPrevClsTmp[current - 1 + i] := kept[i * 6 + 4];
+        ExceptionRegionId[current - 1 + i] := kept[i * 6 + 5];
+      end;
     end;
     Dec(current);
   end;
@@ -1676,6 +1700,22 @@ begin
     PostCallIntfCount := PostCallIntfCount - 1;
     sym := PostCallIntfSym[PostCallIntfCount];
     recId := PostCallIntfRec[PostCallIntfCount];
+    if recId = PY_HELD_ARG then
+    begin
+      { an argument that IRHoldArg kept: let go of it }
+      a0 := FindProc('pynone');
+      if a0 >= 0 then
+      begin
+        a1 := AllocNode(AN_CALL);
+        ASTIVal[a1] := a0; ASTTk[a1] := Ord(tyVariant); ASTLeft[a1] := -1;
+        c := AllocNode(AN_ASSIGN);
+        ASTLeft[c] := AllocNode(AN_IDENT);
+        ASTIVal[ASTLeft[c]] := sym; ASTTk[ASTLeft[c]] := Ord(tyVariant);
+        ASTRight[c] := a1;
+        IRLowerAST(c);
+      end;
+      continue;
+    end;
     if recId <> REC_NONE then
     begin
       { `class operator Finalize` on the by-value copy, FIRST -- the operator
@@ -8334,6 +8374,90 @@ begin
   Result := pos;
 end;
 
+{ `f(x)` where f, or what it calls, may bind x anew: the parameter is x's own
+  slot (untyped) or a borrow of what x holds (a class, a str), so p changed
+  with x or pointed at freed memory. Such an argument is kept in a temporary
+  for the call. Which names can be bound meanwhile: PySubRebinds. }
+function IRHoldArg(cpi, pathIdx, argAST: Integer): Integer;
+var sym, tmp, asgn, id, pi, k: Integer; tk, ptk: TTypeKind; nm, names: AnsiString; user: Boolean;
+begin
+  Result := argAST;
+  if (cpi < 0) or (cpi >= ProcCount) or (pathIdx < 0) or (argAST < 0) then Exit;
+  if (PyRebindLocals = '') and (PyRebindShared = '') then Exit;
+  if not NilPyUserCode then Exit;
+  if pathIdx >= Procs[cpi].ParamCount - PyCapCount[cpi] then Exit;
+  if Procs[cpi].Params[pathIdx].IsArray then Exit;
+  ptk := Procs[cpi].Params[pathIdx].TypeKind;
+  tk := IntToTypeKind(ASTTk[argAST]);
+  if not (tk in [tyVariant, tyClass, tyAnsiString]) then Exit;
+  { a boxed or copied argument is held by its box }
+  if ptk = tyVariant then
+  begin
+    if (tk <> tyVariant) or not Procs[cpi].Params[pathIdx].IsRef then Exit;
+  end
+  else if not (ptk in [tyClass, tyAnsiString]) then Exit;
+  names := PyRebindShared;
+  if ASTKind[argAST] = AN_IDENT then
+  begin
+    sym := ASTIVal[argAST];
+    if (sym < 0) or (sym >= SymCount) then Exit;
+    nm := Syms[sym].Name;
+    if nm = '' then Exit;
+    if CurProc >= 0 then
+      if sym >= Procs[CurProc].ScopeBase then names := PyRebindLocals;
+  end
+  else if ASTKind[argAST] = AN_FIELD then
+    nm := GetTokenStrFromRaw(ASTSOffset[argAST], ASTSLen[argAST])
+  else if (ASTKind[argAST] = AN_DEREF) and (ASTLeft[argAST] >= 0) and
+          (ASTKind[ASTLeft[argAST]] = AN_IDENT) then
+  begin
+    { a cell: some nested def stores in it }
+    sym := ASTIVal[ASTLeft[argAST]];
+    if (sym < 0) or (sym >= SymCount) or (PyRebindLocals = '') then Exit;
+    nm := '';
+  end
+  else Exit;
+  if nm <> '' then
+    if Pos(':' + nm + ':', names) <= 0 then Exit;
+  user := ProcUnitIdx[cpi] < 0;
+  for k := 0 to PyModUnitCount - 1 do
+    if PyModUnitIdx[k] = ProcUnitIdx[cpi] then user := True;
+  if not user then Exit;
+  if tk = tyClass then
+  begin
+    pi := FindProc('pyvarobj');
+    if pi < 0 then Exit;
+  end;
+  if tk = tyAnsiString then tmp := AllocVar('', tyAnsiString)
+  else tmp := AllocVar('', tyVariant);
+  id := AllocNode(AN_IDENT);
+  ASTIVal[id] := tmp;
+  ASTTk[id] := Ord(Syms[tmp].TypeKind);
+  asgn := AllocNode(AN_ASSIGN);
+  ASTLeft[asgn] := id;
+  ASTRight[asgn] := argAST;
+  IRLowerAST(asgn);
+  if PyHasDel and (tk <> tyAnsiString) and (PostCallIntfCount < High(PostCallIntfSym)) then
+  begin
+    PostCallIntfSym[PostCallIntfCount] := tmp;
+    PostCallIntfRec[PostCallIntfCount] := PY_HELD_ARG;
+    Inc(PostCallIntfCount);
+  end;
+  Result := AllocNode(AN_IDENT);
+  ASTIVal[Result] := tmp;
+  ASTTk[Result] := ASTTk[id];
+  if tk = tyClass then
+  begin
+    asgn := AllocNode(AN_ARG);
+    ASTLeft[asgn] := Result;
+    ASTRight[asgn] := -1;
+    Result := AllocNode(AN_CALL);
+    ASTIVal[Result] := pi;
+    ASTLeft[Result] := asgn;
+    ASTTk[Result] := Ord(tyPointer);
+  end;
+end;
+
 function IRLowerCallArg(cpi: Integer; pathIdx: Integer; argAST: Integer; isRefArg: Boolean): Integer;
 var argTk: TTypeKind;
     needTemp: Boolean;
@@ -8360,6 +8484,7 @@ var argTk: TTypeKind;
 begin
   behind := IRArgsBehindP1 - 1;
   IRArgsBehindP1 := 0;
+  if isNilPy then argAST := IRHoldArg(cpi, pathIdx, argAST);
   if DelphiMode and (cpi >= 0) and (pathIdx >= 0) and (argAST >= 0) then
     if RoutineFitsParam(BareCallRoutine(argAST), cpi, pathIdx) then
       argAST := BareCallAsRoutine(argAST);
@@ -19983,11 +20108,22 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
         lvalue, so `(*p) = (g, s);` took the address of nothing and segfaulted -- the
         same shape as the call-argument case fixed in b307, on the other side of the `=`.
 
-        Right-nested, so peel one operand at a time. }
-      while ASTKind[ASTRight[node]] = AN_COMMA do
+        Right-nested, so peel one operand at a time. The node is put back
+        afterwards: a `finally` suite is lowered once for each way out of it,
+        and the second time its commas were gone. }
+      if ASTKind[ASTRight[node]] = AN_COMMA then
       begin
-        IRDiscardValue(ASTLeft[ASTRight[node]], IRLowerForEffect(ASTLeft[ASTRight[node]]));
-        ASTRight[node] := ASTRight[ASTRight[node]];
+        right := ASTRight[node];
+        value := right;
+        while ASTKind[value] = AN_COMMA do
+        begin
+          IRDiscardValue(ASTLeft[value], IRLowerForEffect(ASTLeft[value]));
+          value := ASTRight[value];
+        end;
+        ASTRight[node] := value;
+        Result := IRLowerAST(node);
+        ASTRight[node] := right;
+        Exit;
       end;
 
       lhsTk := IntToTypeKind(ASTTk[ASTLeft[node]]);
@@ -21506,10 +21642,20 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
             { Nil Python's `return (b := v)`: a variant is copied from its
               address too }
             (PyProgramMode and (IntToTypeKind(ASTTk[ASTLeft[node]]) = tyVariant))) then
-          while ASTKind[ASTLeft[node]] = AN_COMMA do
+          if ASTKind[ASTLeft[node]] = AN_COMMA then
           begin
-            IRDiscardValue(ASTLeft[ASTLeft[node]], IRLowerForEffect(ASTLeft[ASTLeft[node]]));
-            ASTLeft[node] := ASTRight[ASTLeft[node]];
+            { put back afterwards, as in the assignment }
+            right := ASTLeft[node];
+            value := right;
+            while ASTKind[value] = AN_COMMA do
+            begin
+              IRDiscardValue(ASTLeft[value], IRLowerForEffect(ASTLeft[value]));
+              value := ASTRight[value];
+            end;
+            ASTLeft[node] := value;
+            Result := IRLowerAST(node);
+            ASTLeft[node] := right;
+            Exit;
           end;
         if ASTLeft[node] <> -1 then
         begin

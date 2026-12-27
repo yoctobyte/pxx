@@ -1,0 +1,55 @@
+def f(x):
+    def h(p, q=1, r="r"): return p, q, r, x
+    def kw(p, q=2, **k): return p, q, k, x
+    def st(p, *a, q=3): return p, a, q, x
+    a = [x]; b = (x, 2)
+    return h(*a), h(*b), h(*[x]), h(*b, "z"), kw(*a), kw(*b, z=1), kw(*a, **{"q": 5}), st(*a), st(*b, q=7), st(*[1, 2, 3])
+print(f("v"))
+def g(p): return [5, 6, 5][:2][:1].count(p), {1, 2}.union([3]), [1, 2][::-1][0], (1, 2)[:1] + (3,)
+print(g(5))
+def s1(p): return (4, 5, 4)[:2].count(p)
+def s2(p): return [4, 5][:][p]
+def s3(p): return [4, 5][:][:p]
+def s4(p): return [4, 5][:p] + [1]
+def s5(p): return {"a": [1]}["a"][:].index(p)
+print(s1(4), s2(1), s3(1), s4(1), s5(1))
+def f1(o, b, n):
+    w = 0
+    def g(p, k=w): return [5][:].count(max(b, p))
+    o.append(g(n))
+def f2(o, b, n):
+    def g(p): return [5][:].count(max(b, p))
+    o.append(g(n))
+def f3(o, b, n):
+    def g(p): return [5][:].count(p)
+    o.append(g(n))
+def f4(o, b, n):
+    def g(p): return [5, 5][:1].index(p)
+    r = g(n); o.append(r)
+def f5(o, b, n): o.append([5][:].count(max(b, n)))
+def f6(o, b, n):
+    x = [5][:]
+    def g(p): return x.count(max(b, p))
+    o.append(g(n))
+def f7(o, b, n):
+    def g(p): return len([5][:])
+    def h(p): return [5][:].copy()
+    o.append((g(n), h(n)))
+for f in (f1, f2, f3, f4, f5, f6, f7):
+    o = []; f(o, 2, 5); print(o)
+def esc2(x):
+    def h(p, q=1):
+        nonlocal x
+        x = "changed"
+        return p, q
+    return h(*[x]), x
+print(esc2("s" * 2))
+def esc2(x):
+    n = 0
+    def h(p, q=1):
+        nonlocal n
+        n += 1
+        return p, q
+    a = [x, 5]
+    return h(*a), h(*a, **{}), h(*[x], q=3), n
+print(esc2("s" * 2))

@@ -1,0 +1,7 @@
+def t(f):
+    try: print(f())
+    except Exception as e: print(type(e).__name__, e)
+b = True; v = [True, 2**70, 5][0]; w = [2**70, 1][0]
+t(lambda: b.bit_length()); t(lambda: v.bit_length()); t(lambda: v.as_integer_ratio()); t(lambda: w.as_integer_ratio()); t(lambda: w.is_integer()); t(lambda: w.conjugate())
+t(lambda: (True).bit_length()); t(lambda: True.bit_count()); t(lambda: (1 == 1).bit_count()); t(lambda: (3 > 2).conjugate())
+t(lambda: (2**70).numerator); t(lambda: (True).real); t(lambda: (not b).bit_length()); t(lambda: (b).to_bytes(2, "big"))

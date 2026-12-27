@@ -1,0 +1,62 @@
+def t(f, *a):
+    try: print(f(*a))
+    except Exception as e: print(type(e).__name__, e)
+def f1(n, b):
+    try: raise KeyError(1)
+    finally:
+        n -= sum(b for q in [5])
+        print("fin", n)
+def f2(n, b):
+    try: raise KeyError(1)
+    finally:
+        n = sum(b for q in [5])
+def f3(n, b):
+    try: raise KeyError(1)
+    finally:
+        if b: n = [b for q in [5]]
+        print(n)
+def f4(n, b):
+    try: raise KeyError(1)
+    finally:
+        try: pass
+        except ValueError: pass
+        n = [b + q for q in [5]]
+        print(n)
+def f5(n, b):
+    try: raise KeyError(1)
+    finally:
+        try: pass
+        except ValueError: pass
+        n -= sum(b for q in [5])
+        print(n)
+def f6(n, b):
+    x = sum(b for q in range(3))
+    try: raise KeyError(1)
+    finally: n -= sum(b for q in [5])
+for g in (f1, f2, f3, f4, f5, f6): t(g, 7, 2)
+def h1(n, b, L):
+    try: raise KeyError(1)
+    finally: print([b for q in L])
+def h2(n, b, L):
+    try: raise KeyError(1)
+    finally:
+        for q in [5, 6]: print(q)
+def h3(n, b, L):
+    try: raise KeyError(1)
+    finally: print([5, 6], (1, 2), {1: 2}, {4})
+def h4(n, b, L):
+    try: raise KeyError(1)
+    finally: print([q for q in (5, 6)])
+def h5(n, b, L):
+    try: raise KeyError(1)
+    finally: print(b in [1, 2], sorted([3, 1]))
+def h6(n, b, L):
+    try: raise KeyError(1)
+    finally: print([q for q in range(3)], {q: 1 for q in L}, sum(q for q in L))
+def h7(n, b, L):
+    for i in range(2):
+        try: continue
+        finally: print([q for q in [5, 6]])
+    try: return 1
+    finally: print([q for q in [5, 6]])
+for g in (h1, h2, h3, h4, h5, h6, h7): t(g, 7, 2, [8, 9])

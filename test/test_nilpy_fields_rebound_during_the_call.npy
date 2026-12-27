@@ -1,0 +1,40 @@
+class K:
+    def __init__(self, v): self.v = v
+class C:
+    def __init__(self): self.v = [1, 2]; self.k = K(3); self.s = "ab" * 2
+    def s1(self, p: list): self.v = ["x"] * 2; q = [7, 7]; return p, q
+    def s2(self, p: K): self.k = None; q = K(4); return p.v
+    def s3(self, p: str): self.s = "cd" * 2; q = "ef" * 2; return p, q
+    def s4(self, p): self.v = 0; return p
+c = C()
+print(c.s1(c.v)); print(c.s2(c.k)); print(c.s3(c.s)); print(c.s4(c.v))
+d = {"a": [1, 2]}
+def g(p: list):
+    d["a"] = [3] * 2; q = [4] * 2
+    return p, q
+print(g(d["a"]))
+def g2(p):
+    d["a"] = [3] * 2; q = [4] * 2
+    return p, q
+print(g2(d["a"]))
+class St:
+    def __init__(self, own, n): self.own = own; self.n = n
+    def step(self):
+        self.own.state = St(self.own, self.n + 1) if self.n < 3 else None
+        z = [0] * 5
+        return self.n, len(z)
+class M:
+    def __init__(self): self.state = St(self, 0)
+m = M()
+while m.state: print(m.state.step())
+def outer(q):
+    def g():
+        nonlocal q
+        q = None
+        return 1
+    class L:
+        def __init__(self, v): self.v = v
+        def go(self, x): g(); return self.v, x
+    r = L([q])
+    return r.go(q)
+print(outer([1, 2]))

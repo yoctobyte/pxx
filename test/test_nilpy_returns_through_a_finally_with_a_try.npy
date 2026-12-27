@@ -1,0 +1,86 @@
+def f(o, a):
+    try:
+        if a == 77: return 1
+        raise KeyError(3)
+    except KeyError as e:
+        if a: return 2
+    finally:
+        o.append("fin")
+o = []
+print(f(o, 5), o)
+def f(o, a):
+    try:
+        if a == 77: return 1
+        raise KeyError(3)
+    except KeyError as e:
+        if a: return 2
+    finally:
+        try: o.append("fin")
+        finally: o.append("x")
+o = []
+print(f(o, 5), o)
+def f(o, a):
+    try:
+        if a == 77: return 1
+        raise KeyError(3)
+    except KeyError as e:
+        if a: return 2
+    finally:
+        for i in (1, 2): o.append(i)
+o = []
+print(f(o, 5), o)
+def f(o, a):
+    try:
+        if a == 77: return 1
+        if a == 5: return 2
+    finally:
+        try: o.append("fin")
+        finally: o.append("x")
+o = []
+print(f(o, 5), o); print(f(o, 77), o); print(f(o, 7), o)
+def f(o, a, d):
+    try:
+        if a == 77: return list(range(3))
+        raise KeyError(len(d))
+    except KeyError as e:
+        for i2 in d:
+            if 1 < a: return ''
+    finally:
+        try:
+            raise TypeError(a)
+        finally:
+            o.append("fin")
+o = []
+try: print(f(o, 5, [1]), o)
+except TypeError as e: print("TE", e, o)
+def f(o):
+    try:
+        raise KeyError(1)
+    except KeyError as e:
+        return "r"
+    finally:
+        try: raise TypeError("t")
+        finally: o.append("fin")
+o = []
+try: print(f(o), o)
+except TypeError as e: print("TE", e, o)
+class CM:
+    def __init__(self, o): self.o = o
+    def __enter__(self): return 5
+    def __exit__(self, *a): self.o.append("ex"); return False
+def f(o, a, d):
+    try:
+        raise KeyError(len(d))
+    except KeyError as e:
+        for i2 in d:
+            with CM(o) as a:
+                a += 1
+            if 1 < a: return 'r'
+    finally:
+        try:
+            raise TypeError(a)
+        finally:
+            o.append("fin")
+o = []
+try: print(f(o, 5, [1]), o)
+except TypeError as e: print("TE", e, o)

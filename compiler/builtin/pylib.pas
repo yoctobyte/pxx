@@ -2172,7 +2172,9 @@ function pyfloat_as_integer_ratio(x: Double): TPyList;
   float and bytes only. }
 function pyint_is_integer(x: Int64): Boolean;
 function pyint_conjugate(x: Int64): Int64;
-function pyint_as_integer_ratio(x: Int64): TPyList;
+function pyint_conjugate_v(const x: Variant): Variant;
+function pyint_as_integer_ratio(const x: Variant): TPyList;
+function pyvar_is_intlike(const v: Variant): Boolean;
 { os.path / os / sys shims. Reached by NAME from the frontend's stdlib table
   (`os.path.join(...)` -> pyos_path_join), because `os` and `sys` are deferred
   imports and never become symbols.
@@ -3894,7 +3896,8 @@ function PyIntOpOverflows(x, y, r: Int64; op: Integer): Boolean; forward;
 function PyVarNumFast(pa, pb, r: PPyVarRec; op: Integer): Boolean; forward;
 function PyVarCmpFast(pa, pb: PPyVarRec; out c: Integer; out nan: Boolean): Boolean; forward;
 function PyFmtExp(v: Double; prec: Integer; upper: Boolean): AnsiString; forward;
-function PyFmtG(v: Double; prec: Integer; upper: Boolean): AnsiString; forward;
+function PyFmtG(v: Double; prec: Integer; upper: Boolean; alt: Boolean = False;
+                dot0: Boolean = False): AnsiString; forward;
 
 function pyvartag(const v: Variant): Int64;
 { weak references: lib/rtl/mimic_weakref.py }
@@ -6598,13 +6601,14 @@ begin
   if m = 0 then
   begin
     { empty pattern: rep goes before every character and once at the end }
-    hits := n + 1;
+    hits := PyStrCharLen(s) + 1;
     if (count >= 0) and (count < hits) then hits := count;
     SetLength(Result, n + hits * k);
     o := 1; used := 0;
     for i := 1 to n + 1 do
     begin
-      if used < hits then
+      { not inside a character }
+      if (used < hits) and ((i > n) or (Ord(s[i]) and $C0 <> $80)) then
       begin
         for j := 1 to k do begin Result[o] := rep[j]; Inc(o); end;
         Inc(used);
@@ -21095,6 +21099,7 @@ begin
   b := TPyBytes(o);
   SetLength(s, b.FLen);
   if b.FLen > 0 then Move(PByte(b.FData)^, s[1], b.FLen);
+  if PyAsciiNumber(s) <> '' then s := '?';      { bytes hold ASCII digits only }
   t := s;
   try
     r := pyint_v(t);      { a Variant result is not handed straight on }
@@ -22567,6 +22572,7 @@ begin
   Result := v;
 end;
 
+function PyAsciiNumber(const s: AnsiString): AnsiString; forward;
 procedure pystr_to_promo(dst: Pointer; const s: AnsiString);
 var t, u: AnsiString; i, lo, n: Integer; ok: Boolean; v: Int64;
 begin
@@ -22615,7 +22621,18 @@ begin
       if (t[i] < '0') or (t[i] > '9') then begin ok := False; Break; end;
   end;
   if not ok then
+  begin
+    { perhaps in the digits of another script }
+    t := PyAsciiNumber(s);
+    if t <> '' then
+      try
+        pystr_to_promo(dst, t);
+        Exit;
+      except
+        on E: ValueError do ;
+      end;
     raise ValueError.Create('invalid literal for int() with base 10: ' + pyrepr_of(s));
+  end;
   { PXXPromoFromStr reads the sign itself and STOPS at the first non-digit —
     which is why the loop above must reject junk first: without it `int("12x")`
     would quietly answer 12 where pystr_to_int raises. }
@@ -25728,7 +25745,9 @@ begin
   if (t = 7) and PyUserRound(x, n, Result) then Exit;
   if (t <> 1) and (t <> 2) and (t <> 3) and (t <> 4) then
     raise TypeError.Create('type ' + pytype_name_v(x) + ' doesn''t define __round__ method');
-  if (t = 1) or (t = 2) or (t = 4) then         { int / int64 / bool }
+  if (t <> 3) and (n < 0) and (Abs(pyvar_to_float(x)) > 4e18) then
+    pyround_v := PyRoundBig(x, -n)              { it may leave 64 bits }
+  else if (t = 1) or (t = 2) or (t = 4) then    { int / int64 / bool }
     pyround_v := pyvar_of_int(pyround_int(pyvar_to_int(x), n))
   else
     pyround_v := pyround_n(pyvar_to_float(x), Integer(n));
@@ -26165,11 +26184,22 @@ begin
   Result := x;
 end;
 
-function pyint_as_integer_ratio(x: Int64): TPyList;
+{ an int of any size, or a bool, which stands for one }
+function pyvar_is_intlike(const v: Variant): Boolean;
+begin
+  Result := (pyvartag(v) in [1, 2, 4]) or (pyvartag(v) = 8193);
+end;
+
+function pyint_conjugate_v(const x: Variant): Variant;
+begin
+  if pyvartag(x) = 4 then Result := pyvar_of_int(pyvar_to_int(x)) else Result := x;
+end;
+
+function pyint_as_integer_ratio(const x: Variant): TPyList;
 begin
   Result := TPyList.Create;
   Result.FKind := PYSEQ_TUPLE;
-  Result.append(x);
+  Result.append(pyint_conjugate_v(x));
   Result.append(Int64(1));
 end;
 
@@ -26272,6 +26302,8 @@ var i, n, digits: Integer; seenDot, seenExp: Boolean;
 begin
   if PyFloatParseFast(s, Result) then Exit;
   body := s;
+  for i := 1 to Length(s) do
+    if Ord(s[i]) > 127 then begin body := PyAsciiNumber(s); Break; end;
   i := 1; n := Length(body);
   while (i <= n) and ((body[i] = ' ') or (body[i] = #9)) do Inc(i);
   while (n >= i) and ((body[n] = ' ') or (body[n] = #9)) do Dec(n);
@@ -26362,9 +26394,43 @@ begin
   else Result := -1;
 end;
 
+{ int() and float() read every script's digits and spaces: s with those as
+  ASCII, or '' when it has none }
+function PyAsciiNumber(const s: AnsiString): AnsiString;
+var i, j, k, n, cp: Integer; one: AnsiString; hit: Boolean;
+begin
+  Result := '';
+  hit := False;
+  i := 1;
+  while i <= Length(s) do
+  begin
+    if Ord(s[i]) < 128 then begin Result := Result + s[i]; Inc(i); Continue; end;
+    cp := PyUtf8At(s, i, n);
+    one := Copy(s, i, n);
+    i := i + n;
+    hit := True;
+    if pystr_isspace(one) then Result := Result + ' '
+    else if pystr_isdecimal(one) then
+    begin
+      { digits come in runs of ten from the zero }
+      k := 0;
+      for j := 1 to 49 do
+      begin
+        one := '';
+        PyCpToUtf8(one, cp - j);
+        if not pystr_isdecimal(one) then Break;
+        k := j;
+      end;
+      Result := Result + Chr(48 + k mod 10);
+    end
+    else begin Result := ''; Exit; end;
+  end;
+  if not hit then Result := '';
+end;
+
 function pyint_parse_v(const s: AnsiString; base: Integer): Variant;
 { int(s, base). }
-var i, j, n, d, radix: Integer; neg, big, gap: Boolean; acc, lim: Int64; v: Variant;
+var i, j, n, d, radix: Integer; neg, big, gap: Boolean; acc, lim: Int64; v: Variant; t: AnsiString;
 
   procedure Bad;
   begin
@@ -26375,6 +26441,18 @@ var i, j, n, d, radix: Integer; neg, big, gap: Boolean; acc, lim: Int64; v: Vari
 begin
   if (base <> 0) and ((base < 2) or (base > 36)) then
     raise ValueError.Create('int() base must be >= 2 and <= 36, or 0');
+  for i := 1 to Length(s) do
+    if Ord(s[i]) > 127 then
+    begin
+      t := PyAsciiNumber(s);
+      if t = '' then Bad;
+      try
+        Result := pyint_parse_v(t, base);
+      except
+        on E: ValueError do Bad;
+      end;
+      Exit;
+    end;
   i := 1; n := Length(s);
   while (i <= n) and PyIsSpaceCh(s[i]) do Inc(i);
   while (n >= i) and PyIsSpaceCh(s[n]) do Dec(n);
@@ -29652,8 +29730,9 @@ begin
   else
   begin
     if b < 0 then b := b + n;
-    if b < -1 then b := -1;
-    if b > n then b := n;
+    if step > 0 then begin if b < 0 then b := 0 else if b > n then b := n; end
+    else if b < -1 then b := -1
+    else if b >= n then b := n - 1;
   end;
   Result := pyrange3(r.FStart + a * r.FStep,
                      r.FStart + b * r.FStep,
@@ -34373,7 +34452,13 @@ begin
     if width > 0 then spec := spec + pystr_of(Int64(width));
     case conv of
       'd', 'i', 'u': spec := spec + 'd';
-      'c': spec := spec + 'c';
+      'c':                      { takes no sign, no '#' and no '0' }
+        begin
+          spec := '';
+          if leftAlign then spec := '<' else spec := '>';
+          if width > 0 then spec := spec + pystr_of(Int64(width));
+          spec := spec + 'c';
+        end;
       'x': spec := spec + 'x';
       'X': spec := spec + 'X';
       'o': spec := spec + 'o';
@@ -34402,6 +34487,11 @@ begin
             pyvar_repr already quotes a string and delegates list/dict/bytes to
             their own repr, so this is one call, not new logic. }
           outS := outS + PyFmtPad(PyFmtPrec(pyvar_repr(cur), hasPrec, prec), width, False, leftAlign);
+          Continue;
+        end;
+      'a':
+        begin
+          outS := outS + PyFmtPad(PyFmtPrec(pyascii_v(cur), hasPrec, prec), width, False, leftAlign);
           Continue;
         end;
     else
@@ -34436,6 +34526,25 @@ begin
     if (pyvartag(cur) = 5) or (pyvartag(cur) = 6) then
       PyPercentNoNum(conv, cur);
     if not (pyvartag(cur) in [1, 2, 3, 4]) and (pyvartag(cur) <> 8193) then PyPercentNoNum(conv, cur);
+    if hasPrec and (conv in ['d', 'i', 'u', 'x', 'X', 'o']) then
+    begin
+      { an integer's precision is its least number of digits }
+      spec := '';
+      if signCh <> #0 then spec := signCh;
+      if alt then spec := spec + '#';
+      if conv in ['i', 'u'] then conv := 'd';
+      mapKey := pyformat_of(cur, spec + conv);
+      k := 1;
+      while (k <= Length(mapKey)) and (mapKey[k] in ['+', '-', ' ']) do Inc(k);
+      if alt and (conv <> 'd') then k := k + 2;
+      spec := Copy(mapKey, 1, k - 1);
+      mapKey := Copy(mapKey, k, Length(mapKey));
+      if Length(mapKey) < prec then mapKey := StringOfChar('0', prec - Length(mapKey)) + mapKey;
+      if leftAlign then outS := outS + PyFmtPadEx(spec, mapKey, width, ' ', '<')
+      else if zero then outS := outS + PyFmtPadEx(spec, mapKey, width, '0', '=')
+      else outS := outS + PyFmtPadEx(spec, mapKey, width, ' ', '>');
+      Continue;
+    end;
     outS := outS + pyformat_of(cur, spec);
   end;
   { LEFTOVER arguments are a TypeError in Python, and this only tested the
@@ -34570,8 +34679,15 @@ begin
   Result := True;
 end;
 
+{ the grouping character at p - 1, and another one behind it }
+procedure PyFmtTwoSeps(const spec: AnsiString; p: Integer; first: Char);
+begin
+  if (p <= Length(spec)) and (spec[p] in [',', '_']) and (spec[p] <> first) then
+    raise ValueError.Create('Cannot specify both '','' and ''_''.');
+end;
+
 function PyFormatIntEx(i: Int64; const bigDec: AnsiString; const spec: AnsiString): AnsiString;
-var f: Double; p, width, size, minLen: Integer; zero, grouped, alt, hasFill: Boolean;
+var f: Double; p, width, size, minLen: Integer; zero, grouped, alt, hasFill, noNeg: Boolean;
     kind, align, signCh, groupCh: Char;
     body, altPre, lead, fill: AnsiString;
 begin
@@ -34599,6 +34715,8 @@ begin
   end;
   { '#' — ALTERNATE form: prefix the base, 0x / 0X / 0o / 0b. Grammar position is
     after the sign and before the zero-pad (bug-nilpy-format-spec-alt-form-hash). }
+  noNeg := (p <= Length(spec)) and (spec[p] = 'z');
+  if noNeg then Inc(p);
   alt := False;
   if (p <= Length(spec)) and (spec[p] = '#') then
   begin
@@ -34626,11 +34744,16 @@ begin
     grouped := True;
     groupCh := spec[p];
     Inc(p);
+    PyFmtTwoSeps(spec, p, groupCh);
   end;
   { a FLOAT spec on an integer value — Python prints `{2:.1f}` as `2.0`, and an
     int is exactly representable, so hand it to the float formatter }
   if (p <= Length(spec)) and (spec[p] = '.') then
   begin
+    size := p + 1;
+    while (size <= Length(spec)) and (spec[size] in ['0'..'9', ',', '_']) do Inc(size);
+    if (size > p + 1) and (size = Length(spec)) and (spec[size] in ['d', 'x', 'X', 'o', 'b', 'c']) then
+      raise ValueError.Create('Precision not allowed in integer format specifier');
     if bigDec = '' then Result := pyformat_of(pyfloat_ofint(i), spec)
     else
     begin
@@ -34645,6 +34768,8 @@ begin
     kind := spec[p];
     Inc(p);
   end;
+  if (kind in ['n', 'c']) and grouped then
+    raise ValueError.Create('Cannot specify ''' + groupCh + ''' with ''' + kind + '''.');
   if kind = 'n' then kind := 'd';
   if kind in ['f', 'F', 'e', 'E', 'g', 'G', '%'] then
   begin
@@ -34663,6 +34788,15 @@ begin
       the call was lost — the same "must be catchable" rule already applied to
       missing operators (bug-nilpy-thousands-separator-format-spec-unsupported). }
     raise ValueError.Create(PyBadSpec(spec, #0, 'int'));
+  if noNeg then
+    raise ValueError.Create('Negative zero coercion (z) not allowed in integer format specifier');
+  if kind = 'c' then
+  begin
+    if signCh <> #0 then
+      raise ValueError.Create('Sign not allowed with integer format specifier ''c''');
+    if alt then
+      raise ValueError.Create('Alternate form (#) not allowed with integer format specifier ''c''');
+  end;
   if bigDec <> '' then
   begin
     case kind of
@@ -34754,6 +34888,13 @@ begin
   hasFill := PyTakeFill(spec, p, fill, align);
   if align = '=' then
     raise ValueError.Create('''='' alignment not allowed in string format specifier');
+  if p <= Length(spec) then
+    case spec[p] of
+      ' ': raise ValueError.Create('Space not allowed in string format specifier');
+      '+', '-': raise ValueError.Create('Sign not allowed in string format specifier');
+      'z': raise ValueError.Create('Negative zero coercion (z) not allowed in string format specifier');
+      '#': raise ValueError.Create('Alternate form (#) not allowed in string format specifier');
+    end;
   if (p <= Length(spec)) and (spec[p] = '0') then
   begin
     if not hasFill then fill := '0';
@@ -34768,6 +34909,8 @@ begin
     own rule, and the reason it is a maximum rather than a minimum: for a string
     the precision caps the length while the width sets a floor
     (bug-nilpy-format-spec-string-precision-and-halt). }
+  if (p <= Length(spec)) and (spec[p] in [',', '_']) then
+    raise ValueError.Create('Cannot specify ''' + spec[p] + ''' with ''s''.');
   if (p <= Length(spec)) and (spec[p] = '.') then
   begin
     Inc(p);
@@ -34998,7 +35141,21 @@ end;
   (significant-digit) precision, else `%f`; trailing zeros stripped either
   way. `prec` is SIGNIFICANT digits (Python defaults it to 6, and 0/absent
   means 1), unlike `%e`/`%f` where it counts digits after the point. }
-function PyFmtG(v: Double; prec: Integer; upper: Boolean): AnsiString;
+{ '#': the point stays although nothing follows it }
+function PyFmtPoint(const s: AnsiString): AnsiString;
+var i: Integer;
+begin
+  Result := s;
+  i := 1;
+  while (i <= Length(s)) and (s[i] in ['-', '0'..'9']) do Inc(i);
+  if (i <= Length(s)) and (s[i] = '.') then Exit;
+  Result := Copy(s, 1, i - 1) + '.' + Copy(s, i, Length(s));
+end;
+
+{ alt keeps the zeros at the end; dot0 is a spec without a type, which shows a
+  float as one: 10.0, and 1e+02 already where %g has 100 }
+function PyFmtG(v: Double; prec: Integer; upper: Boolean; alt: Boolean = False;
+                dot0: Boolean = False): AnsiString;
 var e: Integer; av: Double; useExp: Boolean; ds: AnsiString;
 begin
   if prec <= 0 then prec := 1;
@@ -35010,18 +35167,28 @@ begin
   e := 0;
   { the exponent the ROUNDED value has: 999999.5 is 1e+06 }
   if av <> 0.0 then PyFmtDigits(av, prec, ds, e);
-  useExp := (e < -4) or (e >= prec);
-  if useExp then
+  useExp := (e < -4) or (e >= prec) or (dot0 and (e >= prec - 1));
+  if alt then
+  begin
+    if useExp then Result := PyFmtExp(v, prec - 1, upper)
+    else Result := PyFmtFixed(v, prec - 1 - e);
+    Result := PyFmtPoint(Result);
+    if dot0 and (Result[Length(Result)] = '.') then Result := Result + '0';
+  end
+  else if useExp then
     Result := PyStripTrailingZerosExp(PyFmtExp(v, prec - 1, upper))
   else
+  begin
     Result := PyStripTrailingZerosPlain(PyFmtFixed(v, prec - 1 - e));
+    if dot0 and (Pos('.', Result) = 0) then Result := Result + '.0';
+  end;
 end;
 
 function pyformat_of(d: Double; const spec: AnsiString): AnsiString; overload;
 { `{x:.2f}` and friends. Same grammar as the integer spec plus a `.precision`
   group; `f` is fixed point, `g` is FloatToStr's compact form. }
-var p, width, prec, n, minLen: Integer; zero, hasPrec, grouped, hasKind, hasFill: Boolean;
-    kind, align, signCh, groupCh: Char; body, lead, fill, tail: AnsiString;
+var p, width, prec, n, k, minLen: Integer; zero, hasPrec, grouped, hasKind, hasFill, alt, noNeg: Boolean;
+    kind, align, signCh, groupCh, fracCh: Char; body, lead, fill, tail: AnsiString;
 begin
   p := 1; zero := False; width := 0; grouped := False;
   prec := 6; hasPrec := False; hasKind := False; kind := 'f';
@@ -35033,6 +35200,11 @@ begin
     signCh := spec[p];
     Inc(p);
   end;
+  { 'z': a minus before nothing but zeros goes; '#': the point always shows }
+  noNeg := (p <= Length(spec)) and (spec[p] = 'z');
+  if noNeg then Inc(p);
+  alt := (p <= Length(spec)) and (spec[p] = '#');
+  if alt then Inc(p);
   if (p <= Length(spec)) and (spec[p] = '0') then begin zero := True; Inc(p); end;
   while (p <= Length(spec)) and (spec[p] >= '0') and (spec[p] <= '9') do
   begin
@@ -35047,16 +35219,26 @@ begin
     grouped := True;
     groupCh := spec[p];
     Inc(p);
+    PyFmtTwoSeps(spec, p, groupCh);
   end;
+  fracCh := #0;
   if (p <= Length(spec)) and (spec[p] = '.') then
   begin
     Inc(p);
-    prec := 0; hasPrec := True;
+    n := 0; k := p;
     while (p <= Length(spec)) and (spec[p] >= '0') and (spec[p] <= '9') do
     begin
-      prec := prec * 10 + (Ord(spec[p]) - Ord('0'));
+      n := n * 10 + (Ord(spec[p]) - Ord('0'));
       Inc(p);
     end;
+    if p > k then begin prec := n; hasPrec := True; end;
+    if (p <= Length(spec)) and (spec[p] in [',', '_']) then
+    begin
+      fracCh := spec[p];
+      Inc(p);
+      PyFmtTwoSeps(spec, p, fracCh);
+    end
+    else if p = k then raise ValueError.Create('Format specifier missing precision');
   end;
   if p <= Length(spec) then begin kind := spec[p]; Inc(p); hasKind := True; end;
   if p <= Length(spec) then
@@ -35071,6 +35253,12 @@ begin
     the 'g' arm below tells apart by hasKind/hasPrec. It used to leave the
     precision-only spec on the initial 'f', so `{123456.789:.3}` printed
     123456.789 where CPython prints 1.23e+05. }
+  if kind = 'n' then
+    if grouped or (fracCh <> #0) then
+    begin
+      if not grouped then groupCh := fracCh;
+      raise ValueError.Create('Cannot specify ''' + groupCh + ''' with ''n''.');
+    end;
   if not hasKind or (kind = 'n') then kind := 'g';
   if (d <> d) or pyfloat_isinf(d) then
   begin
@@ -35084,7 +35272,13 @@ begin
     { Python's percentage form: multiply by 100, format fixed with the given
       precision (6 by default, as for `f`), append the sign. `{x:.0%}` is how a
       confidence or agreement ratio is spelled everywhere. }
-    body := PyFmtFixed(d * 100.0, prec) + '%'
+  begin
+    if pyfloat_isinf(d * 100.0) then
+    begin
+      if d > 0.0 then body := 'inf%' else body := '-inf%';
+    end
+    else body := PyFmtFixed(d * 100.0, prec) + '%';
+  end
   else if (kind = 'g') or (kind = 'G') then
     { `g` is NOT FloatToStr. PyFmtG -- the correct %g, already used by the
       printf-style `%` operator -- rounds to `prec` SIGNIFICANT digits and
@@ -35101,10 +35295,34 @@ begin
       is '123456.789', not '123457'), which is what FloatToStr gives. A spec
       with a PRECISION but no type IS general format (`{v:.3}` -> '1.23e+05'),
       and reaches here because the default kind was set to 'g' above. }
-    if hasKind or hasPrec then body := PyFmtG(d, prec, kind = 'G')
+    if hasKind or hasPrec then body := PyFmtG(d, prec, kind = 'G', alt, not hasKind)
     else body := PyFloatStr(d)
   else
     raise ValueError.Create(PyBadSpec(spec, kind, 'float'));
+  if alt and not pyfloat_isinf(d) and (d = d) and (body[Length(body)] in ['0'..'9', '%']) then body := PyFmtPoint(body);
+  if noNeg and (body[1] = '-') then
+  begin
+    n := 2;
+    while (n <= Length(body)) and (body[n] in ['0', '.']) do Inc(n);
+    if (n > Length(body)) or (body[n] in ['e', 'E', '%']) then body := Copy(body, 2, Length(body));
+  end;
+  if fracCh <> #0 then
+  begin
+    n := Pos('.', body);
+    if n > 0 then
+    begin
+      k := n + 1;
+      while (k <= Length(body)) and (body[k] in ['0'..'9']) do Inc(k);
+      k := k - n - 1;                      { that many decimals }
+      tail := '';
+      for minLen := 1 to k do
+      begin
+        tail := tail + body[n + minLen];
+        if (minLen mod 3 = 0) and (minLen < k) then tail := tail + fracCh;
+      end;
+      body := Copy(body, 1, n) + tail + Copy(body, n + k + 1, Length(body));
+    end;
+  end;
   lead := '';
   if (Length(body) > 0) and (body[1] = '-') then
   begin

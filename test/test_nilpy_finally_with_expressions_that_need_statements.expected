@@ -1,0 +1,27 @@
+fin 5
+KeyError 1
+KeyError 1
+[2]
+KeyError 1
+[7]
+KeyError 1
+5
+KeyError 1
+KeyError 1
+[2, 2]
+KeyError 1
+5
+6
+KeyError 1
+[5, 6] (1, 2) {1: 2} {4}
+KeyError 1
+[5, 6]
+KeyError 1
+True [1, 3]
+KeyError 1
+[0, 1, 2] {8: 1, 9: 1} 17
+KeyError 1
+[5, 6]
+[5, 6]
+[5, 6]
+1

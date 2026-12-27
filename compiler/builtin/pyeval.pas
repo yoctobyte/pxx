@@ -6935,7 +6935,7 @@ begin
         if rvt = 8193 then res := recv else res := pyvar_of_int(pyvar_to_int(recv));
       end
       else if mname = 'as_integer_ratio' then
-        res := PyBoxObjNew(Pointer(pyint_as_integer_ratio(pyvar_to_int(recv))))
+        res := PyBoxObjNew(Pointer(pyint_as_integer_ratio(recv)))
       else
         if not PyDunderByName(recv, mname, args, res) then EvalError('int method not supported: ' + mname);
       Exit;

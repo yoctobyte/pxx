@@ -1,0 +1,24 @@
+34
+3.4
+3
+True
+3
+18
+ValueError invalid literal for int() with base 10: '²'
+ValueError invalid literal for int() with base 8: '९'
+12
+ValueError invalid literal for int() with base 10: b'\xc3'
+ValueError invalid literal for int() with base 10: '$1f'
+ValueError invalid literal for int() with base 10: '0x10'
+ValueError invalid literal for int() with base 10: '%101'
+ValueError invalid literal for int() with base 10: '&17'
+ValueError invalid literal for int() with base 10: '$1f'
+ValueError invalid literal for int() with base 10: b'\xd9\xa3'
+ValueError invalid literal for int() with base 10: '٣x'
+ValueError could not convert string to float: '٣x'
+-é-日
+-日-本-語-
+9223372036854775810
+-9223372036854775810
+-5000000000000000000
+[range(0, 10), range(9, -1, -1), range(0, 10, 3), range(9, -1, -2), range(0, 4), range(9, 4, -1), range(0, 4, 3), range(9, 4, -2), range(0, 0), range(9, -1, -1), range(0, 0, 3), range(9, -1, -2), range(0, 10), range(9, 9, -1), range(0, 10, 3), range(9, 9, -2), range(3, 10), range(3, -1, -1), range(3, 10, 3), range(3, -1, -2), range(3, 4), range(3, 4, -1), range(3, 4, 3), range(3, 4, -2), range(3, 0), range(3, -1, -1), range(3, 0, 3), range(3, -1, -2), range(3, 10), range(3, 9, -1), range(3, 10, 3), range(3, 9, -2), range(0, 10), range(-1, -1, -1), range(0, 10, 3), range(-1, -1, -2), range(0, 4), range(-1, 4, -1), range(0, 4, 3), range(-1, 4, -2), range(0, 0), range(-1, -1, -1), range(0, 0, 3), range(-1, -1, -2), range(0, 10), range(-1, 9, -1), range(0, 10, 3), range(-1, 9, -2), range(10, 10), range(9, -1, -1), range(10, 10, 3), range(9, -1, -2), range(10, 4), range(9, 4, -1), range(10, 4, 3), range(9, 4, -2), range(10, 0), range(9, -1, -1), range(10, 0, 3), range(9, -1, -2), range(10, 10), range(9, 9, -1), range(10, 10, 3), range(9, 9, -2)]
