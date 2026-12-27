@@ -6939,6 +6939,11 @@ function ObjDCutAsmSecFlags(c: Integer): Integer;
 var n: Integer;
 begin
   Result := 0;
+  { a dead routine's sections lose their name (compiler.pas, after DceRun)
+    and folded code's go to .discard.pxx.deadasm: neither is code anyone
+    runs, and objtool decodes every executable section of vmlinux.o, the
+    .discard ones included ("can't decode instruction" in init/main.o) }
+  if (ODCFull[c] = '') or (ODCFull[c] = '.discard.pxx.deadasm') then Exit;
   n := ObjDCutAsmSecSym(c);
   if (n >= 0) and (n < Length(CAsmSecSymFlags)) then Result := CAsmSecSymFlags[n];
 end;
