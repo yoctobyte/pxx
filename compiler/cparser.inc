@@ -1421,6 +1421,15 @@ begin
   etk := IntToTypeKind(ASTTk[e]);
   { already 0/1, unless it is an array of them: that is its address }
   if ((etk = tyBoolean) or (etk = tyBool8)) and not CNodeDecaysToPointer(e) then Exit;
+  { an integer literal is a 0/1 literal: `return false;` (0) from a `bool`
+    function stays a constant, which the ProcConstRetSet fold needs }
+  if (ASTKind[e] = AN_INT_LIT) and not SourceOneToOne and not TypeIsFloat(etk) then
+  begin
+    Result := AllocNode(AN_INT_LIT);
+    if ASTIVal[e] <> 0 then ASTIVal[Result] := 1 else ASTIVal[Result] := 0;
+    ASTTk[Result] := Ord(tyBool8);
+    Exit;
+  end;
   zero := AllocNode(AN_INT_LIT); ASTIVal[zero] := 0; ASTTk[zero] := Ord(tyInteger);
   cmp := AllocNode(AN_BINOP); ASTIVal[cmp] := Ord(tkNeq);
   ASTLeft[cmp] := e; ASTRight[cmp] := zero; ASTTk[cmp] := Ord(tyBoolean);
@@ -1578,6 +1587,8 @@ begin
   Result := (tk in [tyInteger, tyInt32, tyUInt32, tyInt64, tyUInt64, tyNativeInt, tyNativeUInt]) and
             not ((ASTKind[n] = AN_INT_LIT) and (ASTIVal[n] >= -16777216) and (ASTIVal[n] <= 16777216));
 end;
+
+function CAsmExprIsPure(node: Integer): Boolean; forward;
 
 function CMakeBinop(cTok, l, r: Integer): Integer;
 var node, ivalOp, bfPrec: Integer; bfSigned: Boolean; cv, cv2: Int64;
@@ -1747,6 +1758,26 @@ begin
   ASTLeft[node] := l;
   ASTRight[node] := r;
   ASTTk[node] := CBinResultTk(cTok, l, r);
+  { `x & 0` with x free of side effects is 0, of the operator's type. Linux
+    configures a feature out by making its flag 0: `#define S_DAX 0`, so
+    IS_DAX(inode) is `inode->i_flags & 0`, and fs/remap_range.c's
+    `if (!IS_DAX(inode_in)) ... else dax_dedupe_file_range_compare(...)`
+    must lose its dead arm, as gcc does, because the callee is compiled out
+    too: vmlinux failed to link (boot attempt 15). Folding here lets the
+    `!`, the && / || short circuit and the IR's constant branch see it. }
+  if (cTok = Ord(tkAmp)) and
+     ((CConstIntLit(r, cv) and (cv = 0) and CAsmExprIsPure(l)) or
+      (CConstIntLit(l, cv) and (cv = 0) and CAsmExprIsPure(r))) and
+     not TypeIsFloat(IntToTypeKind(ASTTk[node])) and
+     (IntToTypeKind(ASTTk[node]) <> tyPointer) then
+  begin
+    bfPrec := ASTTk[node];
+    node := AllocNode(AN_INT_LIT);
+    ASTIVal[node] := 0;
+    ASTTk[node] := bfPrec;
+    Result := node;
+    Exit;
+  end;
   { Pointer arithmetic `ptr +/- int` (or `int + ptr`) stays a pointer, carrying
     the element record on ASTSOffset so `(p+i)->field` / `(p+i)[j]` resolve (the
     IR already scales the offset by element size). }
@@ -4946,6 +4977,21 @@ begin
           if (Length(name) > 4) and (name[1] = '_') and (Copy(name, 1, 4) = '_mm_') then
             node := CVecIntrinsic(name, procIdx, argHead);
           if (node < 0) and (VbRowN > 0) then node := CVecInline(procIdx, argHead);
+          { a call to a static function that only returns a constant, with
+            arguments free of side effects, is the constant (see
+            ProcConstRetSet) }
+          if (node < 0) and (procIdx < Length(ProcConstRetSet)) and ProcConstRetSet[procIdx] and
+             not SourceOneToOne then
+          begin
+            argNode := argHead;
+            while (argNode >= 0) and CAsmExprIsPure(ASTLeft[argNode]) do argNode := ASTRight[argNode];
+            if argNode < 0 then
+            begin
+              node := AllocNode(AN_INT_LIT);
+              ASTIVal[node] := ProcConstRetVal[procIdx];
+              ASTTk[node] := Ord(Procs[procIdx].RetType);
+            end;
+          end;
           if node < 0 then
           begin
             node := AllocNode(AN_CALL);
@@ -29665,6 +29711,7 @@ end;
 procedure ParseCSubroutine;
 var
   retType, ptype: TTypeKind;
+  cretV: Int64;   { the constant a body only returns, see ProcConstRetSet }
   sspFirstNode, sspGuard, savedPeak: Integer; sspArgIntact: Boolean;   { -fstack-protector-strong, see the body }
   name, extLib, hdrLib: AnsiString;
   isFunc: Boolean;
@@ -31720,6 +31767,29 @@ begin
   savedPeak := CFramePeak;
   CFramePeak := FrameSize;
   node := ParseCBlockAST;
+  { `static inline bool arch_vmap_p4d_supported(pgprot_t prot) { return
+    false; }`: a static function whose whole body returns an integer
+    constant. A call to it is that constant (see the call site), so
+    `if (!arch_vmap_p4d_supported(prot)) return 0;` loses the code after it
+    as gcc's inliner loses it. That code calls p4d_free_pud_page, which the
+    x86 tinyconfig never defines: vmlinux failed to link (boot attempt 15). }
+  if (procIdx >= 0) and (procIdx < Length(ProcCStaticLink)) and ProcCStaticLink[procIdx] and
+     not ((procIdx < Length(ProcWeakExternal)) and ProcWeakExternal[procIdx]) and
+     (node >= 0) and (ASTKind[node] = AN_BLOCK) and (ASTLeft[node] >= 0) and
+     (ASTKind[ASTLeft[node]] = AN_SEQ) and (ASTRight[ASTLeft[node]] < 0) and
+     (ASTLeft[ASTLeft[node]] >= 0) and (ASTKind[ASTLeft[ASTLeft[node]]] = AN_EXIT) and
+     CConstIntLit(ASTLeft[ASTLeft[ASTLeft[node]]], cretV) and
+     not TypeIsFloat(Procs[procIdx].RetType) and (Procs[procIdx].RetType <> tyPointer) and
+     (Procs[procIdx].RetType <> tyRecord) then
+  begin
+    if Length(ProcConstRetSet) <= procIdx then
+    begin
+      SetLength(ProcConstRetSet, procIdx + 64);
+      SetLength(ProcConstRetVal, procIdx + 64);
+    end;
+    ProcConstRetSet[procIdx] := True;
+    ProcConstRetVal[procIdx] := cretV;
+  end;
   { the deepest block, so nothing allocated from here on shares its slots }
   if CFramePeak > FrameSize then FrameSize := CFramePeak;
   CFramePeak := savedPeak;
