@@ -2074,8 +2074,11 @@ begin
         ratio_divide<P, Q>; R::den`, concrete arguments): an alias has no
         scope of its own, sema resolves it to what it names. std::chrono's
         __is_harmonic is one, and milliseconds' copy failed, then recursed }
+      { ...or of a decltype, which sema evaluates (`using N2 = decltype
+        (G ());` at namespace scope, no longer dependent, then N2::ct) }
       if (d >= 0) and (CtDKind[d] = cdkTypedef) and (CtDType[d] >= 0) and
-         (CtIsDependent(CtDType[d]) or (CtTKind[CtUnqual(CtDType[d])] = ctkSpecial)) then
+         (CtIsDependent(CtDType[d]) or (CtTKind[CtUnqual(CtDType[d])] = ctkSpecial) or
+          (CtTKind[CtUnqual(CtDType[d])] = ctkDecltype)) then
       begin
         depTy := CtDType[d];
         Result := -2;
