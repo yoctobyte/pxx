@@ -3,7 +3,7 @@ slug: bug-cxx17-llvm-wholeprogramdevirt-compiler-recurses-without-end
 track: C
 prio: 30
 type: bug
-status: backlog
+status: done
 created: 2026-12-26
 owner: unassigned
 summary: "llvm WholeProgramDevirt.cpp: pascal26 segfaults (rc -11); with an unlimited stack it runs past 900 s: endless recursion"
@@ -147,3 +147,5 @@ SmallVector's default N needs them. WholeProgramDevirt.cpp and GlobalOpt.cpp
 now run to their end and stop at the SmallVector N error the crash hid
 (ticket bug-cxx17-llvm-smallvector-storage-n-not-declared-again). This
 ticket can close once those units compile.
+
+Done 12-27: with 9bb92dec00 WholeProgramDevirt.cpp and GlobalOpt.cpp compile (no errors, no warnings).
