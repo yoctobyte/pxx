@@ -236,6 +236,19 @@ writes OUT/summary.txt (count, first error grouped, per file). On seven:
   ALTERNATIVE's .altinstructions/.altinstr_replacement with .skip padding
   and label differences, _ASM_EXTABLE's `.long (1b) - .`
   (c_asm_alternative_sections, CAsmEncodeSectioned).
+- census 5 to 7 (2026-12-26/27): 59, 62, then 95 of 511.
+- census 8 (7c8367bbe0's tree): 396 of 511 once `$1f` was deferred and
+  pushq's trailing text read. Then 65 _static_cpu_has.
+- census 9 (2026-12-27, the tree after 7c8367bbe0): 486 of 511.
+  _static_cpu_has is a copy per constant argument
+  (CRewriteAlwaysInlineImmediates), `.altinstr_aux` goes into the code,
+  and a replacement's `jmp %l[t_no]` is a PC32 to the routine's label.
+  The 25 left are one or two of a kind: rip_rel_ptr (2), a struct/scalar
+  assignment (2), lcallw, ljmpl, emms, "bdS", "[sum]" constraints, popl
+  with a 32-bit register, `ds` prefix, .pci_fixup_header, `int3_magic:`
+  before a global label, types_compatible_p on typeof(&fn) against a
+  written function-pointer type (3), a cleanup variable past a struct
+  return, an ms_abi direct call, `$1f` in iret_to_self.
 
 Known limits of CAsmEncodeSectioned: a replacement that names a symbol
 (`call %c[new]`, alternative_call) is refused; `.org` and string

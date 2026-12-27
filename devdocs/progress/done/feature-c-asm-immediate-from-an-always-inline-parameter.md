@@ -30,3 +30,13 @@ exits and `jmp 6f` into `.altinstr_aux`: a relocation between code sections,
 which CAsmEncodeSectioned does not make yet (it defers that case too).
 
 goal-compile-linux-tinyconfig
+
+## Done (2026-12-27)
+
+Way 1, as a token pass: CRewriteAlwaysInlineImmediates copies a static
+function whose asm reads a parameter as "i"/"n" once per distinct literal
+argument, and the call names the copy. The cross-section branches were
+handled at the same time: .altinstr_aux goes into the code behind a jump,
+and the replacement's `jmp %l[t_no]` is a PC32 to the routine's label.
+Tests: c_asm_immediate_specialised, c_asm_static_cpu_has. A call with a
+non-literal argument still calls the original, which is refused if kept.

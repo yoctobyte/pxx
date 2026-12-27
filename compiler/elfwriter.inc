@@ -5957,12 +5957,16 @@ begin
 end;
 
 function ObjCutAlign(c: Integer): Integer;
-var a: Integer;
+var a, cap: Integer;
 begin
+  { past 16 only for a file-scope asm `.balign 32` label (CFsaCodeAlign):
+    the section must be as aligned as the label inside it }
+  cap := 16;
+  if CFsaCodeAlign > cap then cap := CFsaCodeAlign;
   a := 1;
-  if c = 0 then a := 16
+  if c = 0 then a := cap
   else
-    while (a < 16) and ((ObjCutOff[c] mod (a * 2)) = 0) do a := a * 2;
+    while (a < cap) and ((ObjCutOff[c] mod (a * 2)) = 0) do a := a * 2;
   ObjCutAlign := a;
 end;
 
@@ -8971,7 +8975,7 @@ begin
   writeShdrA64(f, 0, 0, 0, 0, 0);
   writeShdrB64(f, 0, 0, 0, 0);
   writeShdrA64(f, 1, 1, 6, textOff, ObjCutEnd(0));
-  writeShdrB64(f, 0, 0, 16, 0);
+  writeShdrB64(f, 0, 0, ObjCutAlign(0), 0);
   writeShdrA64(f, 7, 4, $40, relaTextOff, relaTextCount*24);
   writeShdrB64(f, 6, 1, 8, 24);
   writeShdrA64(f, 18, 1, 3, dataOff, ObjDHeadEnd(0));

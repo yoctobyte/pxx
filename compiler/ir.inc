@@ -5413,6 +5413,16 @@ end;
 
 function CBakeIntValue(node: Integer; var v: Int64): Boolean; forward;
 
+function CBakeFieldIsArray(node: Integer): Boolean;
+var rec, fi: Integer;
+begin
+  Result := False;
+  rec := ResolveNodeRec(ASTLeft[node]);
+  if rec < REC_UCLASS_BASE then Exit;
+  fi := FindUField(rec - REC_UCLASS_BASE, GetASTIdentName(node));
+  Result := (fi >= 0) and UFldIsArray[fi];
+end;
+
 function CBakeAddrOf(node: Integer; var sym: Integer; var off: Int64): Boolean;
 { A constant address: a global, plus constant indexes and fields. }
 var rec, fi: Integer; k: Int64;
@@ -5435,6 +5445,33 @@ begin
           sizeof(a[0])]`, NetBSD's __arraycount end pointer in every struct
           domain (rump-pxx g36) }
         if not CBakeIntValue(ASTRight[node], k) then Exit;
+        { `((const char *)boot_cpu_data.x86_capability)[N]` (_static_cpu_has's
+          cap_byte): a cast of an array that decays, or of `&x`, indexed by
+          the cast's pointee }
+        if (ASTLeft[node] >= 0) and (ASTKind[ASTLeft[node]] = AN_PTR_CAST) and
+           (ASTLeft[ASTLeft[node]] >= 0) then
+        begin
+          rec := ASTLeft[ASTLeft[node]];
+          if ASTKind[rec] = AN_ADDR then
+          begin
+            if not CBakeAddrOf(ASTLeft[rec], sym, off) then Exit;
+          end
+          else if (ASTKind[rec] = AN_IDENT) and (ASTIVal[rec] >= 0) and
+                  Syms[ASTIVal[rec]].IsArray then
+          begin
+            if not CBakeAddrOf(rec, sym, off) then Exit;
+          end
+          else if (ASTKind[rec] = AN_FIELD) and CBakeFieldIsArray(rec) then
+          begin
+            if not CBakeAddrOf(rec, sym, off) then Exit;
+          end
+          else Exit;
+          fi := IRArrayElemStride(ASTLeft[node]);
+          if fi <= 0 then Exit;
+          off := off + k * fi;
+          Result := True;
+          Exit;
+        end;
         if not CBakeAddrOf(ASTLeft[node], sym, off) then Exit;
         { a POINTER base is an indirection, not an array: no constant address }
         if (ASTKind[ASTLeft[node]] = AN_IDENT) and not Syms[sym].IsArray then Exit;
@@ -5673,16 +5710,6 @@ begin
     Result := CTryBakeGlobalInit(node)
   else
     Result := False;
-end;
-
-function CBakeFieldIsArray(node: Integer): Boolean;
-var rec, fi: Integer;
-begin
-  Result := False;
-  rec := ResolveNodeRec(ASTLeft[node]);
-  if rec < REC_UCLASS_BASE then Exit;
-  fi := FindUField(rec - REC_UCLASS_BASE, GetASTIdentName(node));
-  Result := (fi >= 0) and UFldIsArray[fi];
 end;
 
 function CBakeAddrValue(node: Integer; var kind, target: Integer; var addend: Int64): Boolean;

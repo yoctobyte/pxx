@@ -4448,6 +4448,7 @@ var
     the code offset is known, against the routine being emitted
     (CurBodyProc). }
   AsmSecPendAbs, AsmSecPendData : array of Integer;
+  AsmSecPendAdj : array of Int64;   { added to the PC32 (-4 for a jmp's rel32) }
   AsmSecPendCount : Integer;
   { The globals CAsmEncodeSectioned made, their Data[] span and the routine
     whose asm wrote them. An entry names its own routine (`.long 771b - .`),

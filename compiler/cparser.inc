@@ -15080,6 +15080,12 @@ var lines: array of AnsiString;
     v, fillV: Int64;
     changed, wasStatic, inMacro: Boolean;
     dataPos: array of Integer;
+    xjTgt, xjSec, xjAt: array of Integer;
+    xjDir: array of Char;
+    auxL: array of AnsiString;
+    auxS: array of Integer;
+    nxj: Integer;
+    mainHas: Boolean;
 
   function FindSec(const name: AnsiString): Integer;
   var q: Integer;
@@ -15257,6 +15263,89 @@ begin
       lineSec[i] := cur;
   end;
   if cur <> 0 then Error('C: inline asm template ends in another section than its code');
+  { `.altinstr_aux` (_static_cpu_has's slow path) is code only branches
+    reach, and no data entry names its labels: it goes after the template's
+    own code, behind a jump over it, and its branches back to asm goto's
+    exits are then branches within the code }
+  for j := 1 to nsec - 1 do
+    if secCode[j] and (secName[j] = '.altinstr_aux') then
+    begin
+      { where its first line was, so every `Nf`/`Nb` keeps its direction }
+      k := 0; p := -1;
+      for i := 0 to nl - 1 do
+        if lineSec[i] = j then
+        begin
+          if p < 0 then p := i;
+          Inc(k);
+        end;
+      if k = 0 then Continue;
+      SetLength(auxL, nl + 2); SetLength(auxS, nl + 2);
+      n := 0;
+      for i := 0 to nl - 1 do
+      begin
+        if i = p then
+        begin
+          auxL[n] := 'jmp 77777f'; auxS[n] := 0; Inc(n);
+          for rs := 0 to nl - 1 do
+            if lineSec[rs] = j then begin auxL[n] := lines[rs]; auxS[n] := 0; Inc(n); end;
+          auxL[n] := '77777:'; auxS[n] := 0; Inc(n);
+        end;
+        if lineSec[i] <> j then begin auxL[n] := lines[i]; auxS[n] := lineSec[i]; Inc(n); end;
+      end;
+      if n > Length(lines) then SetLength(lines, n + 16);
+      SetLength(lineSec, n);
+      for i := 0 to n - 1 do begin lines[i] := auxL[i]; lineSec[i] := auxS[i]; end;
+      nl := n;
+    end;
+  { `jmp Nf` in a code section to a label of the code itself (an
+    ALTERNATIVE's replacement `jmp %l[t_no]`): E9 and a rel32 the routine's
+    relocation fills in once the code is placed (AsmSecPend, -4), and a
+    label of its own in front to find the slot by }
+  nxj := 0;
+  i := 0;
+  while i < nl do
+  begin
+    if (lineSec[i] > 0) and secCode[lineSec[i]] then
+    begin
+      w := CAsmSecWord(lines[i], rest);
+      if (w = 'jmp') and (Length(rest) >= 2) and (rest[Length(rest)] in ['f', 'b']) then
+      begin
+        n := 0;
+        for k := 1 to Length(rest) - 1 do
+          if rest[k] in ['0'..'9'] then n := n * 10 + Ord(rest[k]) - Ord('0') else n := -1000000000;
+        p := -1;
+        if n >= 0 then
+          for k := 0 to nl - 1 do
+            if (lineSec[k] = lineSec[i]) and (CAsmSecLabelOf(lines[k]) = n) then p := k;
+        mainHas := False;
+        if (n >= 0) and (p < 0) then
+          for k := 0 to nl - 1 do
+            if (lineSec[k] = 0) and (CAsmSecLabelOf(lines[k]) = n) then mainHas := True;
+        if mainHas then
+        begin
+          if nl + 1 > Length(lines) then SetLength(lines, nl + 64);
+          SetLength(lineSec, nl + 1);
+          for k := nl downto i + 1 do
+          begin
+            lines[k] := lines[k - 1]; lineSec[k] := lineSec[k - 1];
+          end;
+          Inc(nl);
+          if nxj >= Length(xjTgt) then
+          begin
+            SetLength(xjTgt, nxj * 2 + 4); SetLength(xjDir, nxj * 2 + 4);
+            SetLength(xjSec, nxj * 2 + 4); SetLength(xjAt, nxj * 2 + 4);
+          end;
+          lines[i] := AIntToStr(77700 + nxj) + ':';
+          lines[i + 1] := '.byte 0xe9, 0, 0, 0, 0';
+          xjTgt[nxj] := n; xjDir[nxj] := rest[Length(rest)]; xjSec[nxj] := lineSec[i];
+          xjAt[nxj] := i;
+          Inc(nxj);
+          Inc(i);
+        end;
+      end;
+    end;
+    Inc(i);
+  end;
   { A branch from one code section to a label in another (_static_cpu_has:
     `jmp 6f` into .altinstr_aux, and its `jnz %l[t_yes]` back to asm goto's
     exits) needs a relocation between sections, which this encoder does not
@@ -15497,6 +15586,32 @@ begin
     CBakeAddReloc(p, CDR_PROC, callProc[i], -4);
     CDRPc32[CDRCount - 1] := True;
   end;
+  { the replacement's jumps into the code: target - (slot + 4) }
+  for i := 0 to nxj - 1 do
+  begin
+    p := -1; rs := -1;
+    for k := 0 to nlab - 1 do
+    begin
+      if (lSec[k] = xjSec[i]) and (lNum[k] = 77700 + i) then p := lOff[k];
+      if (lSec[k] = 0) and (lNum[k] = xjTgt[i]) then
+        if ((xjDir[i] = 'f') and (lLine[k] > xjAt[i]) and ((rs < 0) or (lLine[k] < lLine[rs]))) or
+           ((xjDir[i] = 'b') and (lLine[k] < xjAt[i]) and ((rs < 0) or (lLine[k] > lLine[rs]))) then
+          rs := k;
+    end;
+    if (p < 0) or (rs < 0) or (secSym[xjSec[i]] < 0) then
+      Error('C: inline asm: a jump from section ' + secName[xjSec[i]] + ' to label '
+            + AIntToStr(xjTgt[i]) + xjDir[i] + ' of the code is not found');
+    if AsmSecPendCount >= Length(AsmSecPendAbs) then
+    begin
+      SetLength(AsmSecPendAbs, AsmSecPendCount * 2 + 16);
+      SetLength(AsmSecPendData, AsmSecPendCount * 2 + 16);
+    end;
+    if Length(AsmSecPendAdj) < Length(AsmSecPendAbs) then SetLength(AsmSecPendAdj, Length(AsmSecPendAbs));
+    AsmSecPendAbs[AsmSecPendCount] := lOff[rs];
+    AsmSecPendData[AsmSecPendCount] := Syms[secSym[xjSec[i]]].Offset - DATA_SYM_BIAS + p + 1;
+    AsmSecPendAdj[AsmSecPendCount] := -4;
+    Inc(AsmSecPendCount);
+  end;
   { 6. the PC32 slots }
   i := 0;
   while i < Length(dataPos) do
@@ -15519,6 +15634,8 @@ begin
       end;
       AsmSecPendAbs[AsmSecPendCount] := Integer(v);
       AsmSecPendData[AsmSecPendCount] := p;
+      if Length(AsmSecPendAdj) < Length(AsmSecPendAbs) then SetLength(AsmSecPendAdj, Length(AsmSecPendAbs));
+      AsmSecPendAdj[AsmSecPendCount] := 0;
       Inc(AsmSecPendCount);
     end
     else
@@ -15563,6 +15680,29 @@ begin
   end;
 end;
 
+{ CurTok is the `&` of an "i" operand: True, past the expression, when it
+  is an address inside a global (CBakeAddrValue: symbol + constant offset),
+  else False with the position unchanged }
+function CAsmImmAddrExpr(var glob: Integer; var addend: Int64): Boolean;
+var save, node, kind, target: Integer; add: Int64;
+begin
+  Result := False;
+  save := TokPos - 1;
+  node := ParseCExpr;
+  kind := -1; target := -1; add := 0;
+  if (CurTok.Kind = tkRParen) and CBakeAddrValue(node, kind, target, add) and
+     (kind = CDR_SYM) and (target >= 0) and (target < SymCount) and
+     (Syms[target].Kind = skGlobal) then
+  begin
+    glob := target;
+    addend := add;
+    Result := True;
+    Exit;
+  end;
+  TokPos := save;
+  Next;
+end;
+
 { One `[sym] "constraint" ( expr )` list, comma-separated, up to the next colon
   or the closing paren. }
 procedure CAsmParseOperandSection(isOutSection: Boolean);
@@ -15570,7 +15710,8 @@ var raw, cls, sym, flagCC: AnsiString;
     isOut, isInOut, early: Boolean;
     tied, immHi, addrN: Integer;
     wasN, savedImmNonConst: Boolean;
-    immSkip, immDepth, immStart: Integer;
+    immSkip, immDepth, immStart, immGlobV: Integer;
+    immAddV: Int64;
 begin
   while (CurTok.Kind <> tkColon) and (CurTok.Kind <> tkRParen) and
         (CurTok.Kind <> tkEOF) do
@@ -15734,6 +15875,17 @@ begin
       while immSkip > 0 do begin Next; Dec(immSkip); end;
       CAsmOps[CAsmOpCount].Expr := AllocNode(AN_INT_LIT);
       ASTIVal[CAsmOps[CAsmOpCount].Expr] := 0;
+      ASTTk[CAsmOps[CAsmOpCount].Expr] := Ord(tyInt64);
+    end
+    else if (cls = 'i') and (TargetArch = TARGET_X86_64) and (CurProc >= 0) and
+            (CurTok.Kind = tkAmp) and CAsmImmAddrExpr(immGlobV, immAddV) then
+    begin
+      { `"i"(&caps[N >> 3])`, `"i"(&((const char *)boot_cpu_data.x86_capability)[N >> 3])`
+        (_static_cpu_has's cap_byte, once specialised): an address inside a
+        global, a link-time constant, AttBindGlob with the offset }
+      CAsmOps[CAsmOpCount].ImmGlob := immGlobV;
+      CAsmOps[CAsmOpCount].Expr := AllocNode(AN_INT_LIT);
+      ASTIVal[CAsmOps[CAsmOpCount].Expr] := immAddV;
       ASTTk[CAsmOps[CAsmOpCount].Expr] := Ord(tyInt64);
     end
     else if cls = 'i' then
@@ -24923,6 +25075,26 @@ begin
     end;
 end;
 
+{ The token of T in an earlier file-scope `extern T f;` / `T f;` whose T
+  is a function typedef (one of the rewrite's own __pxx_typeof_ names, or a
+  typedef CTyFnIsTypedefName knows), else -1 }
+function CTyFnDeclTypedef(const f: AnsiString; fromIdx, before: Integer): Integer;
+var k: Integer; w: AnsiString;
+begin
+  Result := -1;
+  for k := before - 2 downto fromIdx + 1 do
+    if (Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind = tkSemicolon) and (CTyFnStr(k) = f) and
+       (Tokens[k - 1].Kind = tkIdent) then
+    begin
+      w := CTyFnStr(k - 1);
+      if (Copy(w, 1, 13) = '__pxx_typeof_') or CTyFnIsTypedefName(w, fromIdx, k - 1) then
+      begin
+        Result := k - 1;
+        Exit;
+      end;
+    end;
+end;
+
 function CRewriteTypeofOfFunction(fromIdx, toIdx: Integer): Integer;
 var i, n, j, retStart, nameTok, lpar, rpar, endTok, delta: Integer;
     f, tname: AnsiString;
@@ -24964,6 +25136,16 @@ begin
           function typedef (DEFINE_STATIC_CALL_NULL(name, name_t)) is then
           the declaration `extern fn_t x;` makes a prototype of }
         t := Tokens[i + 2];
+        RemoveTokens(i, 4);
+        SetLength(out, 1); out[0] := t;
+        InsertTokens(i, out, 1);
+        delta := delta - 3;
+      end
+      else if (not CTyFnShadowedLocally(f, fromIdx, i)) and (CTyFnDeclTypedef(f, fromIdx, i) >= 0) then
+      begin
+        { `extern T f;` with T a function typedef (a static_call trampoline
+          declared through typeof(*apic->m)): typeof(f) is T }
+        t := Tokens[CTyFnDeclTypedef(f, fromIdx, i)];
         RemoveTokens(i, 4);
         SetLength(out, 1); out[0] := t;
         InsertTokens(i, out, 1);
@@ -25049,6 +25231,294 @@ begin
     Inc(i);
   end;
   Result := delta;
+end;
+
+{ An always_inline function whose asm takes a PARAMETER as an "i"/"n"
+  operand (Linux's `_static_cpu_has(u16 bit)`, `"i"(bit)`): gcc inlines it,
+  so at each call the operand is the caller's constant. pxx does not inline,
+  so for each call whose arguments for those parameters are literal
+  constants (`_static_cpu_has(( 3*32+ 4))` once the preprocessor is done)
+  this makes a copy of the definition with the parameter replaced by the
+  argument, named NAME__pxxk<N>, put right after the original, and calls
+  that. A call with any other argument keeps calling the original, which
+  is refused only if it is kept (CProcDeferredErr).
+  feature-c-asm-immediate-from-an-always-inline-parameter }
+function CRewriteAlwaysInlineImmediates(fromIdx, toIdx: Integer): Integer;
+const MAXP = 8;
+type
+  TAiDef = record
+    nameTok, declStart, lpar, rpar, bodyEnd: Integer;
+    name: AnsiString;
+    np: Integer;
+    pname: array[0..MAXP - 1] of AnsiString;
+    pimm: array[0..MAXP - 1] of Boolean;
+  end;
+  TAiSpec = record
+    def: Integer;
+    key: AnsiString;
+    argS, argE: array[0..MAXP - 1] of Integer;   { the call's arg tokens }
+  end;
+var
+  defs: array of TAiDef;
+  specs: array of TAiSpec;
+  nDefs, nSpecs, i, j, k, d, depth, b, e, a, pi, argN, si, n, q: Integer;
+  w, key: AnsiString;
+  ok, isAi, isStatic: Boolean;
+  out: array of TRawToken;
+  outs: array of array of TRawToken;
+  outN: array of Integer;
+  callS, callE: array[0..MAXP - 1] of Integer;
+
+  procedure Put(const t: TRawToken);
+  begin
+    if n >= Length(out) then SetLength(out, n * 2 + 64);
+    out[n] := t; Inc(n);
+  end;
+
+  function IdentTok(const nm: AnsiString; const like: TRawToken): TRawToken;
+  var c: Integer;
+  begin
+    Result := like;
+    Result.Kind := tkIdent; Result.IVal := 0;
+    Result.SOffset := TokCharLen; Result.SLen := Length(nm);
+    for c := 1 to Length(nm) do
+    begin
+      TokChars[TokCharLen] := nm[c];
+      Inc(TokCharLen);
+    end;
+  end;
+
+  function MatchBrace(x: Integer): Integer;   { x is an opening brace: its match }
+  var dd: Integer;
+  begin
+    Result := -1; dd := 0;
+    while x <= toIdx do
+    begin
+      if Tokens[x].Kind = tkBegin then Inc(dd)
+      else if Tokens[x].Kind = tkEnd then
+      begin
+        Dec(dd);
+        if dd = 0 then begin Result := x; Exit; end;
+      end;
+      Inc(x);
+    end;
+  end;
+
+  function ParamIdx(const df: TAiDef; const nm: AnsiString): Integer;
+  var z: Integer;
+  begin
+    Result := -1;
+    for z := 0 to df.np - 1 do if df.pname[z] = nm then begin Result := z; Exit; end;
+  end;
+
+  { a token an argument may hold to count as a literal constant here }
+  function LiteralTok(x: Integer): Boolean;
+  begin
+    Result := not (Tokens[x].Kind in [tkIdent, tkString, tkBegin, tkEnd, tkSemicolon, tkDot, tkEOF]);
+  end;
+
+begin
+  Result := 0;
+  nDefs := 0; nSpecs := 0;
+  SetLength(defs, 0); SetLength(specs, 0);
+  { the candidate definitions }
+  depth := 0; i := fromIdx;
+  while i + 2 <= toIdx do
+  begin
+    if Tokens[i].Kind = tkBegin then Inc(depth)
+    else if Tokens[i].Kind = tkEnd then Dec(depth)
+    else if (depth = 0) and (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkLParen) and
+            not CTyFnIsAttr(i) then
+    begin
+      e := CTyFnSkipParens(i + 1, toIdx);
+      b := e;
+      while (b > 0) and (b < toIdx) and CTyFnIsAttr(b) and (Tokens[b + 1].Kind = tkLParen) do
+        b := CTyFnSkipParens(b + 1, toIdx);
+      if (e > 0) and (b > 0) and (b <= toIdx) and (Tokens[b].Kind = tkBegin) then
+      begin
+        { the declaration's first token: after the last semicolon or closing brace }
+        k := i - 1; isAi := False; isStatic := False;
+        while (k >= fromIdx) and not (Tokens[k].Kind in [tkSemicolon, tkEnd]) do
+        begin
+          w := CTyFnStr(k);
+          if (w = '__always_inline__') or (w = 'always_inline') then isAi := True;
+          if w = 'static' then isStatic := True;
+          Dec(k);
+        end;
+        { the attribute itself does not reach the token stream (the lexer
+          reads it), and specialising a static function is what inlining it
+          would do: only gcc's inlining makes such a body compile at all }
+        if isStatic or isAi then
+        begin
+          if nDefs >= Length(defs) then SetLength(defs, nDefs * 2 + 8);
+          defs[nDefs].nameTok := i; defs[nDefs].declStart := k + 1;
+          defs[nDefs].lpar := i + 1; defs[nDefs].rpar := e - 1;
+          defs[nDefs].bodyEnd := MatchBrace(b);
+          defs[nDefs].name := CTyFnStr(i);
+          defs[nDefs].np := 0;
+          ok := defs[nDefs].bodyEnd > 0;
+          { the parameters' names: the last identifier of each one }
+          j := i + 2; d := 0; w := '';
+          while ok and (j <= e - 1) do
+          begin
+            if (Tokens[j].Kind = tkLParen) or (Tokens[j].Kind = tkLBrack) then Inc(d)
+            else if (Tokens[j].Kind = tkRParen) or (Tokens[j].Kind = tkRBrack) then Dec(d);
+            if (d = 0) and (Tokens[j].Kind = tkIdent) and not CTyFnIsAttr(j) then w := CTyFnStr(j);
+            if ((d = 0) and (Tokens[j].Kind = tkComma)) or ((d < 0) and (j = e - 1)) then
+            begin
+              if defs[nDefs].np >= MAXP then ok := False
+              else
+              begin
+                defs[nDefs].pname[defs[nDefs].np] := w;
+                defs[nDefs].pimm[defs[nDefs].np] := False;
+                Inc(defs[nDefs].np);
+              end;
+              w := '';
+            end;
+            Inc(j);
+          end;
+          { which of them an "i"/"n" operand reads, and that none is written }
+          if ok then
+          begin
+            j := b;
+            while j < defs[nDefs].bodyEnd do
+            begin
+              if (Tokens[j].Kind = tkString) and (Tokens[j + 1].Kind = tkLParen) then
+              begin
+                w := CTyFnStr(j);
+                if (w = 'i') or (w = 'n') or (w = '"i"') or (w = '"n"') then
+                begin
+                  q := CTyFnSkipParens(j + 1, defs[nDefs].bodyEnd);
+                  if q > 0 then
+                    for k := j + 2 to q - 2 do
+                      if (Tokens[k].Kind = tkIdent) and (Tokens[k - 1].Kind <> tkDot) then
+                      begin
+                        pi := ParamIdx(defs[nDefs], CTyFnStr(k));
+                        if pi >= 0 then defs[nDefs].pimm[pi] := True;
+                      end;
+                end;
+              end;
+              if (Tokens[j].Kind = tkIdent) and (ParamIdx(defs[nDefs], CTyFnStr(j)) >= 0) and
+                 (Tokens[j - 1].Kind <> tkDot) then
+              begin
+                w := CTyFnStr(j + 1);
+                if (Length(w) = 2) and (w[2] = '=') and (w[1] in ['+', '-', '*', '/', '%', '&', '|', '^']) then ok := False;
+                if (w = '=') or (w = '++') or (w = '--') or (w = '<<=') or (w = '>>=') then ok := False;
+                w := CTyFnStr(j - 1);
+                if (w = '&') or (w = '++') or (w = '--') then ok := False;
+              end;
+              Inc(j);
+            end;
+            a := 0;
+            for pi := 0 to defs[nDefs].np - 1 do if defs[nDefs].pimm[pi] then Inc(a);
+            if ok and (a > 0) then Inc(nDefs);
+          end;
+        end;
+      end;
+    end;
+    Inc(i);
+  end;
+  if nDefs = 0 then Exit;
+  { the calls: rename each one with literal arguments for the "i" parameters }
+  for d := 0 to nDefs - 1 do
+  begin
+    i := defs[d].bodyEnd + 1;
+    while i + 1 <= toIdx do
+    begin
+      if (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkLParen) and
+         (Tokens[i - 1].Kind <> tkDot) and (CTyFnStr(i) = defs[d].name) then
+      begin
+        e := CTyFnSkipParens(i + 1, toIdx);
+        ok := e > 0;
+        argN := 0; j := i + 2; a := j; k := 0;
+        while ok and (j <= e - 1) do
+        begin
+          if Tokens[j].Kind in [tkLParen, tkLBrack] then Inc(k)
+          else if Tokens[j].Kind in [tkRParen, tkRBrack] then Dec(k);
+          if ((k = 0) and (Tokens[j].Kind = tkComma)) or (k < 0) then
+          begin
+            if argN >= MAXP then ok := False
+            else begin callS[argN] := a; callE[argN] := j - 1; Inc(argN); end;
+            a := j + 1;
+          end;
+          Inc(j);
+        end;
+        if ok and (argN <> defs[d].np) then ok := False;
+        key := '';
+        for pi := 0 to argN - 1 do
+          if ok and defs[d].pimm[pi] then
+          begin
+            if callE[pi] < callS[pi] then ok := False;
+            for q := callS[pi] to callE[pi] do
+              if ok and not LiteralTok(q) then ok := False
+              else if ok then
+                { a number keeps its value in IVal, an operator its kind }
+                key := key + AIntToStr(Ord(Tokens[q].Kind)) + ':' + AIntToStr(Tokens[q].IVal)
+                       + ':' + CTyFnStr(q) + ' ';
+            key := key + ',';
+          end;
+        if ok then
+        begin
+          si := -1;
+          for q := 0 to nSpecs - 1 do
+            if (specs[q].def = d) and (specs[q].key = key) then si := q;
+          if si < 0 then
+          begin
+            if nSpecs >= Length(specs) then SetLength(specs, nSpecs * 2 + 8);
+            specs[nSpecs].def := d; specs[nSpecs].key := key;
+            for pi := 0 to argN - 1 do
+            begin
+              specs[nSpecs].argS[pi] := callS[pi]; specs[nSpecs].argE[pi] := callE[pi];
+            end;
+            si := nSpecs; Inc(nSpecs);
+          end;
+          if TokCharLen + Length(defs[d].name) + 24 > TOKCHAR_CAP then Exit;
+          Tokens[i] := IdentTok(defs[d].name + '__pxxk' + AIntToStr(si), Tokens[i]);
+        end;
+        i := e - 1;
+      end;
+      Inc(i);
+    end;
+  end;
+  { the copies, after each original, the last definition first so the
+    earlier positions stay put. The argument tokens are copied out before
+    any insertion moves them. }
+  SetLength(outs, nDefs); SetLength(outN, nDefs);
+  for d := nDefs - 1 downto 0 do
+  begin
+    n := 0; SetLength(out, 0);
+    for si := 0 to nSpecs - 1 do
+      if specs[si].def = d then
+      begin
+        for j := defs[d].declStart to defs[d].bodyEnd do
+        begin
+          if j = defs[d].nameTok then
+          begin
+            if TokCharLen + Length(defs[d].name) + 24 > TOKCHAR_CAP then Exit;
+            Put(IdentTok(defs[d].name + '__pxxk' + AIntToStr(si), Tokens[j]));
+          end
+          else if (j > defs[d].rpar) and (Tokens[j].Kind = tkIdent) and (Tokens[j - 1].Kind <> tkDot) then
+          begin
+            pi := ParamIdx(defs[d], CTyFnStr(j));
+            if (pi >= 0) and defs[d].pimm[pi] then
+            begin
+              Put(Tokens[defs[d].lpar]);
+              for q := specs[si].argS[pi] to specs[si].argE[pi] do Put(Tokens[q]);
+              Put(Tokens[defs[d].rpar]);
+            end
+            else Put(Tokens[j]);
+          end
+          else Put(Tokens[j]);
+        end;
+      end;
+    outs[d] := Copy(out, 0, n); outN[d] := n;
+  end;
+  for d := nDefs - 1 downto 0 do
+    if outN[d] > 0 then
+    begin
+      InsertTokens(defs[d].bodyEnd + 1, outs[d], outN[d]);
+      Result := Result + outN[d];
+    end;
 end;
 
 function CRewriteKnRDefs(fromIdx, toIdx: Integer): Integer;
@@ -25489,7 +25959,7 @@ procedure CFsaEmitCode(const text: AnsiString);
   (AttEncodeTemplate, so `jne 1f` reaches `1:`) at each global label,
   `call/jmp name`, .align/.space, and the end; `call name` and `jmp name`
   are E8/E9 rel32 sites resolved like xtensa's callN. }
-var i, p, k, curProc, n, reg, nGlob, pi, st, ln, skipDepth, pendOp: Integer;
+var i, p, k, curProc, n, reg, nGlob, pi, st, ln, skipDepth, pendOp, alFill: Integer;
     line, w, rest, nm, a, pend, t: AnsiString;
     x86: Boolean;
     bv: Int64;
@@ -25700,6 +26170,14 @@ begin
       end;
       if (w = '.align') or (w = '.balign') or (w = '.p2align') then
       begin
+        { `.balign 16, 0x90` (static_call.c's trampoline): a fill byte }
+        alFill := -1;
+        if Pos(',', rest) > 0 then
+        begin
+          alFill := NumOr(CFsaTrim(Copy(rest, Pos(',', rest) + 1, Length(rest))));
+          rest := CFsaTrim(Copy(rest, 1, Pos(',', rest) - 1));
+          if (alFill < 0) or (alFill > 255) then Refuse('"' + line + '"');
+        end;
         n := NumOr(rest);
         if w = '.p2align' then
         begin
@@ -25712,10 +26190,11 @@ begin
           there (a static_call trampoline came out at 0x25eb), and the
           kernel's .align 4 is what --function-sections reads the section's
           alignment from (ObjCutAlign); the nops end the code before it }
-        if x86 and (curProc < 0) and (n > CFsaCodeAlign) and (n <= 64) then CFsaCodeAlign := n;
+        if x86 and (n > CFsaCodeAlign) and (n <= 64) then CFsaCodeAlign := n;   { inside a routine too: the label after it }
         if (curProc >= 0) or x86 then
           while (CodeLen mod n) <> 0 do
-            if x86 then EmitB($90) else EmitB(0);   { gas pads x86 .text with nops }
+            if alFill >= 0 then EmitB(alFill)
+            else if x86 then EmitB($90) else EmitB(0);   { gas pads x86 .text with nops }
         Continue;     { a procedure start is aligned to 4 anyway }
       end;
       if (w = '.space') or (w = '.skip') or (w = '.zero') then
@@ -27446,6 +27925,7 @@ begin
   knrDelta := knrDelta + CRewriteBracedCharStrInit(firstIdx, userTokEnd + knrDelta);
   knrDelta := knrDelta + CRewriteInfNan(firstIdx, userTokEnd + knrDelta);
   knrDelta := knrDelta + CRewriteTypeofOfFunction(firstIdx, userTokEnd + knrDelta);
+  knrDelta := knrDelta + CRewriteAlwaysInlineImmediates(firstIdx, userTokEnd + knrDelta);
   if knrDelta <> 0 then
   begin
     userTokEnd := userTokEnd + knrDelta;

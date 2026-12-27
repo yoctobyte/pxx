@@ -1207,6 +1207,19 @@ begin
       begin
         Inc(AttPos);
         if AttPeek = '[' then n := AttReadNamedOperand else n := AttReadOperandNumber;
+        if (AttBindKind[n] = ATTBIND_IMM) and (AttBindGlob[n] < 0) and (CurProc >= 0) and
+           (CurProc < Length(CProcDeferredErr)) and (CProcDeferredErr[CurProc] <> '') then
+        begin
+          { a body already refused if kept (its "i" operand is a parameter:
+            the unspecialised _static_cpu_has): any memory operand will do }
+          AsmOpKind[slot] := AOP_MEMR;
+          AsmOpVal[slot] := 0;
+          AsmOpReg[slot] := 0;
+          AsmOpIndex[slot] := -1;
+          AsmOpScale[slot] := 1;
+          AsmOpSize[slot] := 0;
+          Exit;
+        end;
         if (AttBindKind[n] <> ATTBIND_IMM) or (AttBindGlob[n] < 0) then
           Error('C: inline asm template applies %a to operand %' + AIntToStr(n)
                 + ', which is not the address of a variable ("i"(&var))');
@@ -2691,7 +2704,7 @@ begin
       if CurBodyProc < 0 then
         Error('C: inline asm: a section entry names a label outside a function');
       CBakeAddReloc(AsmSecPendData[k], CDR_PROC, CurBodyProc,
-                    at[AsmSecPendAbs[k] - start] - Procs[CurBodyProc].BodyAddr);
+                    at[AsmSecPendAbs[k] - start] - Procs[CurBodyProc].BodyAddr + AsmSecPendAdj[k]);
       CDRPc32[CDRCount - 1] := True;
       AsmSecPendData[k] := -1;
     end;

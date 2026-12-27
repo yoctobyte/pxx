@@ -21524,6 +21524,19 @@ test-core: $(COMPILER)
 	@./$(COMPILER) -O2 test/c_read_once_member_call.c $(TESTTMP)/c_romc > /dev/null && \
 	  gcc -O2 -w -o $(TESTTMP)/c_romc_gcc test/c_read_once_member_call.c && \
 	  tools/expect_same.sh c_read_once_member_call "$$($(TESTTMP)/c_romc)" "$$($(TESTTMP)/c_romc_gcc)"
+	@./$(COMPILER) test/c_asm_emms.c $(TESTTMP)/c_aemms > /dev/null && \
+	  tools/expect_same.sh c_asm_emms "$$($(TESTTMP)/c_aemms)" "42"
+	@./$(COMPILER) -O2 test/c_asm_immediate_specialised.c $(TESTTMP)/c_ais > /dev/null && \
+	  gcc -O2 -w -no-pie -o $(TESTTMP)/c_ais_gcc test/c_asm_immediate_specialised.c && \
+	  tools/expect_same.sh c_asm_immediate_specialised "$$($(TESTTMP)/c_ais)" "$$($(TESTTMP)/c_ais_gcc)"
+	@./$(COMPILER) -O2 --emit-obj test/c_asm_static_cpu_has.c $(TESTTMP)/c_asch.o > /dev/null && \
+	  gcc -no-pie -o $(TESTTMP)/c_asch $(TESTTMP)/c_asch.o && \
+	  gcc -O2 -w -no-pie -o $(TESTTMP)/c_asch_gcc test/c_asm_static_cpu_has.c && \
+	  tools/expect_same.sh c_asm_static_cpu_has "$$($(TESTTMP)/c_asch)" "$$($(TESTTMP)/c_asch_gcc)"
+	@./$(COMPILER) -O2 --emit-obj test/c_file_asm_balign_fill.c $(TESTTMP)/c_fabf.o > /dev/null && \
+	  gcc -no-pie -o $(TESTTMP)/c_fabf $(TESTTMP)/c_fabf.o && \
+	  gcc -O2 -w -no-pie -o $(TESTTMP)/c_fabf_gcc test/c_file_asm_balign_fill.c && \
+	  tools/expect_same.sh c_file_asm_balign_fill "$$($(TESTTMP)/c_fabf)" "$$($(TESTTMP)/c_fabf_gcc)"
 	@./$(COMPILER) -O2 test/c_must_be_array_flexible_member.c $(TESTTMP)/c_mbafm > /dev/null && \
 	  gcc -O2 -w -o $(TESTTMP)/c_mbafm_gcc test/c_must_be_array_flexible_member.c && \
 	  tools/expect_same.sh c_must_be_array_flexible_member "$$($(TESTTMP)/c_mbafm)" "$$($(TESTTMP)/c_mbafm_gcc)"

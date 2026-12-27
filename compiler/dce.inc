@@ -332,6 +332,27 @@ begin
   Result := (i >= 0) and (pos < DceRemEnd[i]);
 end;
 
+{ The tail a dropped body leaves when its span is rounded down to
+  DceCodeAlign (x86 with an aligned file-scope asm label): it stays, filled
+  with int3, and the fixups inside it are dead with the body -- a call there
+  may name another dropped body. }
+var
+  DceTailStart, DceTailEnd: array of Integer;
+  DceTailCount: Integer;
+
+function DceIsGone(pos: Integer): Boolean;
+var i: Integer;
+begin
+  Result := DceIsRemoved(pos);
+  if Result then Exit;
+  for i := 0 to DceTailCount - 1 do
+    if (pos >= DceTailStart[i]) and (pos < DceTailEnd[i]) then
+    begin
+      Result := True;
+      Exit;
+    end;
+end;
+
 function DceCollectBodies(var why: AnsiString): Boolean;
 { Fill DceOrder (bodied procs, sorted by BodyAddr) and DceLimit (the next body's
   start). False = refuse, with `why` set. }
@@ -1924,7 +1945,7 @@ begin
 end;
 
 procedure DceRun;
-var i, j, p, owner, a, b, slot, liveN, deadN, liveB, deadB, gotB: Integer;
+var i, j, p, owner, a, b, slot, liveN, deadN, liveB, deadB, gotB, k, q: Integer;
     why: AnsiString; src, dst: Integer; progressed: Boolean;
 begin
   { Before the option test, not after: every `Exit` below this line leaves
@@ -2085,6 +2106,7 @@ begin
 
   { --- removable ranges --------------------------------------------------- }
   DceRemCount := 0;
+  DceTailCount := 0;
   liveN := 0; deadN := 0; liveB := 0; deadB := 0; gotB := 0;
   slot := 0;
   while slot < DceOrderCount do
@@ -2123,7 +2145,22 @@ begin
             down rather than the START up because `a` is the body's first byte
             and is already correctly aligned; only the tail is negotiable. }
           if DceCodeAlign > 1 then
-            b := a + ((b - a) div DceCodeAlign) * DceCodeAlign;
+          begin
+            k := a + ((b - a) div DceCodeAlign) * DceCodeAlign;
+            if (k < b) and ((TargetArch = TARGET_X86_64) or (TargetArch = TARGET_I386)) then
+            begin
+              if DceTailCount >= Length(DceTailStart) then
+              begin
+                SetLength(DceTailStart, DceTailCount * 2 + 16);
+                SetLength(DceTailEnd, DceTailCount * 2 + 16);
+              end;
+              DceTailStart[DceTailCount] := k;
+              DceTailEnd[DceTailCount] := b;
+              Inc(DceTailCount);
+              for q := k to b - 1 do Code[q] := $CC;
+            end;
+            b := k;
+          end;
           if b > a then
           begin
             DceRemStart[DceRemCount] := a;
@@ -2216,7 +2253,7 @@ begin
   i := 0;
   while i < CallFixCount do
   begin
-    if (not DceIsRemoved(CallFix[i].CodePos))
+    if (not DceIsGone(CallFix[i].CodePos))
        and (CallFix[i].ProcIdx >= 0) and (CallFix[i].ProcIdx < ProcCount)
        and (Procs[CallFix[i].ProcIdx].BodyAddr > 0)
        and DceIsRemoved(Procs[CallFix[i].ProcIdx].BodyAddr) then
@@ -2233,7 +2270,7 @@ begin
   i := 0;
   while i < ProcAddrFixCount do
   begin
-    if (not DceIsRemoved(ProcAddrFix[i].CodePos))
+    if (not DceIsGone(ProcAddrFix[i].CodePos))
        and (ProcAddrFix[i].ProcIdx >= 0) and (ProcAddrFix[i].ProcIdx < ProcCount)
        and (Procs[ProcAddrFix[i].ProcIdx].BodyAddr > 0)
        and DceIsRemoved(Procs[ProcAddrFix[i].ProcIdx].BodyAddr) then
@@ -2249,7 +2286,7 @@ begin
   i := 0;
   while i < CodeRefCount do
   begin
-    if (not DceIsRemoved(CodeRefPos[i]))
+    if (not DceIsGone(CodeRefPos[i]))
        and DceIsRemoved(CodeRefTarget[i]) then
       Error('compiler error: --dce removed the code at offset '
             + AIntToStr(CodeRefTarget[i])
@@ -2302,7 +2339,7 @@ begin
   i := 0;
   while i < FixCount do
   begin
-    if not DceIsRemoved(Fixups[i].CodePos) then
+    if not DceIsGone(Fixups[i].CodePos) then
     begin
       Fixups[j].CodePos := DceNewOff(Fixups[i].CodePos);
       Fixups[j].DataOff := Fixups[i].DataOff;
@@ -2322,7 +2359,7 @@ begin
   i := 0;
   while i < GlobFixCount do
   begin
-    if not DceIsRemoved(GlobFix[i].CodePos) then
+    if not DceIsGone(GlobFix[i].CodePos) then
     begin
       GlobFix[j].CodePos := DceNewOff(GlobFix[i].CodePos);
       GlobFix[j].BSSoff := GlobFix[i].BSSoff;
@@ -2362,7 +2399,7 @@ begin
   i := 0;
   while i < CallFixCount do
   begin
-    if not DceIsRemoved(CallFix[i].CodePos) then
+    if not DceIsGone(CallFix[i].CodePos) then
     begin
       CallFix[j].CodePos := DceNewOff(CallFix[i].CodePos);
       CallFix[j].ProcIdx := CallFix[i].ProcIdx;
@@ -2424,7 +2461,7 @@ begin
   i := 0;
   while i < IramCallFixCount do
   begin
-    if not DceIsRemoved(IramCallFix[i].CodePos) then
+    if not DceIsGone(IramCallFix[i].CodePos) then
     begin
       IramCallFix[j].CodePos := DceNewOff(IramCallFix[i].CodePos);
       IramCallFix[j].ProcIdx := IramCallFix[i].ProcIdx;
@@ -2438,7 +2475,7 @@ begin
   i := 0;
   while i < ProcAddrFixCount do
   begin
-    if not DceIsRemoved(ProcAddrFix[i].CodePos) then
+    if not DceIsGone(ProcAddrFix[i].CodePos) then
     begin
       ProcAddrFix[j].CodePos := DceNewOff(ProcAddrFix[i].CodePos);
       ProcAddrFix[j].ProcIdx := ProcAddrFix[i].ProcIdx;
@@ -2475,7 +2512,7 @@ begin
   i := 0;
   while i < DynCallCount do
   begin
-    if not DceIsRemoved(DynCallCodePos[i]) then
+    if not DceIsGone(DynCallCodePos[i]) then
     begin
       DynCallCodePos[j] := DceNewOff(DynCallCodePos[i]);
       DynCallIsCall[j] := DynCallIsCall[i];
@@ -2513,7 +2550,7 @@ begin
   i := 0;
   while i < LibcSyscallCallCount do
   begin
-    if not DceIsRemoved(LibcSyscallCallPos[i]) then
+    if not DceIsGone(LibcSyscallCallPos[i]) then
     begin
       LibcSyscallCallPos[j] := DceNewOff(LibcSyscallCallPos[i]);
       Inc(j);
@@ -2526,7 +2563,7 @@ begin
   i := 0;
   while i < CodeRefCount do
   begin
-    if not DceIsRemoved(CodeRefPos[i]) then
+    if not DceIsGone(CodeRefPos[i]) then
     begin
       CodeRefPos[j] := DceNewOff(CodeRefPos[i]);
       CodeRefTarget[j] := DceNewOff(CodeRefTarget[i]);

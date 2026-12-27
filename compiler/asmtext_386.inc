@@ -98,6 +98,7 @@ begin
   if CaseEqual(mnem, 'ud2') then begin EncB($0F); EncB($0B); Exit; end;
   { The fences (0F AE E8/F0/F8); SSE2, which every i386 target we run has. }
   if CaseEqual(mnem, 'lfence') then begin EncB($0F); EncB($AE); EncB($E8); Exit; end;
+  if CaseEqual(mnem, 'emms') then begin EncB($0F); EncB($77); Exit; end;
   if CaseEqual(mnem, 'mfence') then begin EncB($0F); EncB($AE); EncB($F0); Exit; end;
   if CaseEqual(mnem, 'sfence') then begin EncB($0F); EncB($AE); EncB($F8); Exit; end;
   if CaseEqual(mnem, 'movsb') then begin EncB($A4); Exit; end;
