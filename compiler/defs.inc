@@ -7828,7 +7828,11 @@ var
     feature-c-file-scope-asm-that-defines-code }
   CFsaCallPos : array of Integer;
   CFsaCallName : array of AnsiString;
-  CFsaCallSlot : array of Integer;   { 0 = five-byte call/jmp rel32; 6 = six-byte slot, filled by CFsaResolveCalls (nop+rel32 or [rip+GOT]) }
+  { the largest `.align N` x86 file-scope asm put before a global label
+    (a static_call trampoline's 4): DCE keeps every hole a multiple of it,
+    so the label's alignment survives the slide (DceCodeAlign). 1 = none }
+  CFsaCodeAlign : Integer;
+  CFsaCallSlot : array of Integer;   { 5 = exactly E8/E9 rel32 (`.byte 0xe9; .long f - (. + 4)`), an import too, objects only; 0 = five-byte call/jmp rel32; 6 = six-byte slot, filled by CFsaResolveCalls (nop+rel32 or [rip+GOT]) }
   CFsaCallCount : Integer;
   { ...and, once resolved, each slot's window increment (0..3), which the
     ApplyCallFixups patch keeps. Not reset per unit: positions stay valid

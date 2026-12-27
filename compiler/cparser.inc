@@ -14868,6 +14868,9 @@ end;
 
 { `%cN`, `%PN`, `%N`, `%c[name]`: an "i" constant operand, as its number (a
   region's directives are read here, not by the template reader) }
+const CAsmRegName64: array[0..15] of AnsiString = ('rax','rcx','rdx','rbx','rsp','rbp','rsi','rdi',
+        'r8','r9','r10','r11','r12','r13','r14','r15');
+
 function CAsmSecSubstOperands(const s: AnsiString): AnsiString;
 var i, j, n, code: Integer; nm: AnsiString;
 begin
@@ -14893,6 +14896,14 @@ begin
       begin
         n := 0;
         while (j <= Length(s)) and (s[j] in ['0'..'9']) do begin n := n * 10 + Ord(s[j]) - 48; Inc(j); end;
+      end;
+      if (n >= 0) and (n < AttBindCount) and (AttBindKind[n] = ATTBIND_REG) and
+         (AttBindReg[n] >= 0) and (AttBindReg[n] <= 15) then
+      begin
+        { a register (extable_type_reg's reg=%[err]): its 64-bit name }
+        Result := Result + '%' + CAsmRegName64[AttBindReg[n]];
+        i := j;
+        Continue;
       end;
       if n >= 0 then
       begin
@@ -14926,6 +14937,21 @@ begin
       if k > 0 then line := Copy(line, 1, k - 1);
       line := CFsaTrim(line);
       if line = '' then Continue;
+      { `2: .pushsection ...` ("2: " _ASM_EXTABLE_TYPE(...)): the numeric
+        label on a line of its own, so the directive after it is seen }
+      repeat
+        k := 1;
+        while (k <= Length(line)) and (line[k] in ['0'..'9']) do Inc(k);
+        if (k > 1) and (k < Length(line)) and (line[k] = ':') and
+           (CFsaTrim(Copy(line, k + 1, Length(line))) <> '') then
+        begin
+          if n > High(lines) then Error('C: inline asm template has too many lines for its sections');
+          lines[n] := Copy(line, 1, k);
+          Inc(n);
+          line := CFsaTrim(Copy(line, k + 1, Length(line)));
+        end
+        else k := 0;
+      until k = 0;
       if n > High(lines) then Error('C: inline asm template has too many lines for its sections');
       lines[n] := line;
       Inc(n);
@@ -14952,6 +14978,35 @@ begin
   if (k > 1) and (k <= Length(line)) and (line[k] = ':') then Val(Copy(line, 1, k - 1), Result, code);
 end;
 
+{ `reg=%eax, type=N` (after operand substitution): N + (the register's
+  number << 8), what DEFINE_EXTABLE_TYPE_REG's macro writes }
+function CAsmExtableTypeReg(const args: AnsiString): Int64;
+const R64: array[0..15] of AnsiString = ('rax','rcx','rdx','rbx','rsp','rbp','rsi','rdi',
+        'r8','r9','r10','r11','r12','r13','r14','r15');
+      R32: array[0..15] of AnsiString = ('eax','ecx','edx','ebx','esp','ebp','esi','edi',
+        'r8d','r9d','r10d','r11d','r12d','r13d','r14d','r15d');
+var a, reg, typ, part: AnsiString; k, q, nr: Integer; v: Int64;
+begin
+  a := args + ',';
+  reg := ''; typ := '';
+  k := 1;
+  for q := 1 to Length(a) do
+    if a[q] = ',' then
+    begin
+      part := CFsaTrim(Copy(a, k, q - k));
+      k := q + 1;
+      if Copy(part, 1, 4) = 'reg=' then reg := CFsaTrim(Copy(part, 5, Length(part)))
+      else if Copy(part, 1, 5) = 'type=' then typ := CFsaTrim(Copy(part, 6, Length(part)));
+    end;
+  if (reg <> '') and (reg[1] = '%') then reg := Copy(reg, 2, Length(reg));
+  nr := -1;
+  for q := 0 to 15 do
+    if (reg = R64[q]) or (reg = R32[q]) then nr := q;
+  if nr < 0 then Error('C: inline asm extable_type_reg: bad register argument "' + reg + '"');
+  if not CAsmSecEval(typ, v) then Error('C: inline asm extable_type_reg type ' + typ + ': ' + CAsmSecErr);
+  Result := v + (Int64(nr) shl 8);
+end;
+
 { Encode tpl, which writes other sections, into the current block. True if
   it did; False if tpl has no section directive (the caller encodes it). }
 function CAsmEncodeSectioned(const tpl: AnsiString; isExt: Boolean): Boolean;
@@ -14969,7 +15024,7 @@ var lines: array of AnsiString;
     skipV, skipNew: array of Int64;
     w, rest, nm, fl, mainTxt, t, e, rtxt: AnsiString;
     v, fillV: Int64;
-    changed, wasStatic: Boolean;
+    changed, wasStatic, inMacro: Boolean;
     dataPos: array of Integer;
 
   function FindSec(const name: AnsiString): Integer;
@@ -15085,10 +15140,28 @@ begin
   secName[0] := '.text'; secCode[0] := True; secLen[0] := 0;
   cur := 0; stackN := 0;
   { 1. which section each line is in; the switch lines themselves are none }
+  inMacro := False;
   for i := 0 to nl - 1 do
   begin
     w := CAsmSecWord(lines[i], rest);
     lineSec[i] := -1;
+    { Linux's DEFINE_EXTABLE_TYPE_REG: a gas macro that turns a register
+      name into its number. Its definition and .purgem are read as nothing;
+      the call (`extable_type_reg reg=%eax, type=N`) is evaluated in place
+      (step 4). Any other .macro is refused. }
+    if inMacro then
+    begin
+      if w = '.endm' then inMacro := False;
+      Continue;
+    end;
+    if w = '.macro' then
+    begin
+      if CAsmSecWord(rest, t) <> 'extable_type_reg' then
+        Error('C: inline asm defines a gas macro (' + lines[i] + '), which is not supported');
+      inMacro := True;
+      Continue;
+    end;
+    if (w = '.purgem') and (rest = 'extable_type_reg') then Continue;
     if (w = '.pushsection') or (w = '.section') then
     begin
       k := Pos(',', rest);
@@ -15130,6 +15203,38 @@ begin
       lineSec[i] := cur;
   end;
   if cur <> 0 then Error('C: inline asm template ends in another section than its code');
+  { A branch from one code section to a label in another (_static_cpu_has:
+    `jmp 6f` into .altinstr_aux, and its `jnz %l[t_yes]` back to asm goto's
+    exits) needs a relocation between sections, which this encoder does not
+    make. In a body it is refused only if the body is kept, as
+    CProcDeferredErr does -- most of Linux's are static inlines nothing
+    calls -- and the asm becomes ud2. }
+  for i := 0 to nl - 1 do
+    if (lineSec[i] >= 0) and secCode[lineSec[i]] then
+    begin
+      t := lines[i];
+      k := 1;
+      while (k <= Length(t)) and (t[k] in ['0'..'9']) do Inc(k);
+      if (k > 1) and (k <= Length(t)) and (t[k] = ':') then t := CFsaTrim(Copy(t, k + 1, Length(t)));
+      w := CAsmSecWord(t, rest);
+      if (w = '') or (w[1] <> 'j') or (Length(rest) < 2) or not (rest[Length(rest)] in ['f', 'b']) then Continue;
+      n := 0;
+      for k := 1 to Length(rest) - 1 do
+        if rest[k] in ['0'..'9'] then n := n * 10 + Ord(rest[k]) - Ord('0') else n := -1000000000;
+      if n < 0 then Continue;
+      p := -1;
+      for k := 0 to nl - 1 do
+        if (lineSec[k] = lineSec[i]) and (CAsmSecLabelOf(lines[k]) = n) then p := k;
+      if p >= 0 then Continue;
+      if CurProc < 0 then
+        Error('C: inline asm branches from one section to a label in another ("' + lines[i] + '"), which is not supported');
+      if Length(CProcDeferredErr) <= CurProc then SetLength(CProcDeferredErr, CurProc + 256);
+      if CProcDeferredErr[CurProc] = '' then
+        CProcDeferredErr[CurProc] := 'C: ' + Procs[CurProc].Name + ': inline asm branches from one section to a label in another ("'
+          + lines[i] + '"), which is not supported';
+      AsmB($0F); AsmB($0B);   { ud2 }
+      Exit;
+    end;
   nlab := 0;
   ncall := 0;
   { 2. code regions: encoded on their own, then taken back out }
@@ -15228,6 +15333,13 @@ begin
           if (w = '.byte') then n := 1
           else if (w = '.short') or (w = '.2byte') or (w = '.word') or (w = '.value') then n := 2
           else if (w = '.long') or (w = '.4byte') or (w = '.int') then n := 4
+          else if w = 'extable_type_reg' then
+          begin
+            { `.long type + (regnr << 8)`, regnr the register's number in
+              rax..r15 or eax..r15d, as the macro's .irp lists count }
+            PutB(j, CAsmExtableTypeReg(CAsmSecSubstOperands(rest)), 4);
+            Continue;
+          end
           else if (w = '.quad') or (w = '.8byte') then n := 8
           else if (w = '.balign') or (w = '.align') or (w = '.p2align') then
           begin
@@ -15401,7 +15513,7 @@ var raw, cls, sym, flagCC: AnsiString;
     isOut, isInOut, early: Boolean;
     tied, immHi, addrN: Integer;
     wasN, savedImmNonConst: Boolean;
-    immSkip: Integer;
+    immSkip, immDepth, immStart: Integer;
 begin
   while (CurTok.Kind <> tkColon) and (CurTok.Kind <> tkRParen) and
         (CurTok.Kind <> tkEOF) do
@@ -15575,11 +15687,28 @@ begin
       CAsmOps[CAsmOpCount].Expr := AllocNode(AN_INT_LIT);
       savedImmNonConst := CConstExprSawNonConst;
       CConstExprSawNonConst := False;
+      immStart := TokPos - 1;   { CurTok's index }
       ASTIVal[CAsmOps[CAsmOpCount].Expr] := CEvalConstExpr;
       { A name that is not a constant -- a parameter of an always_inline
         function, which gcc's inlining turns into one -- folded to 0 here and
         the asm read `$0`, silently. pxx does not inline, so refuse it.
         bug-c-asm-immediate-operand-that-is-not-a-constant-reads-0 }
+      { an expression the evaluator stops inside (`&((const char
+        *)boot_cpu_data.x86_capability)[bit >> 3]`, _static_cpu_has's
+        cap_byte): to the operand's own `)`, and deferred like a name }
+      if (CurTok.Kind <> tkRParen) and (CurProc >= 0) then
+      begin
+        TokPos := immStart;
+        Next;
+        immDepth := 0;
+        while (CurTok.Kind <> tkEOF) and not ((CurTok.Kind = tkRParen) and (immDepth = 0)) do
+        begin
+          if (CurTok.Kind = tkLParen) or (CurTok.Kind = tkLBrack) then Inc(immDepth)
+          else if (CurTok.Kind = tkRParen) or (CurTok.Kind = tkRBrack) then Dec(immDepth);
+          Next;
+        end;
+        CConstExprSawNonConst := True;
+      end;
       if (CConstExprSawNonConst or (CurTok.Kind <> tkRParen)) and (CurProc >= 0) and
          (CurTok.Kind = tkRParen) then
       begin
@@ -25126,9 +25255,10 @@ procedure CFsaEmitCode(const text: AnsiString);
   (AttEncodeTemplate, so `jne 1f` reaches `1:`) at each global label,
   `call/jmp name`, .align/.space, and the end; `call name` and `jmp name`
   are E8/E9 rel32 sites resolved like xtensa's callN. }
-var i, p, k, curProc, n, reg, nGlob, pi, st, ln: Integer;
-    line, w, rest, nm, a, pend: AnsiString;
+var i, p, k, curProc, n, reg, nGlob, pi, st, ln, skipDepth, pendOp: Integer;
+    line, w, rest, nm, a, pend, t: AnsiString;
     x86: Boolean;
+    bv: Int64;
     globs: array of AnsiString;
     noNames: array[0..0] of AnsiString;
     noTypes: array[0..0] of TTypeKind;
@@ -25185,6 +25315,29 @@ var i, p, k, curProc, n, reg, nGlob, pi, st, ln: Integer;
     for j := 1 to cnt do EmitB(0);
   end;
 
+  { `.byte 0xe9` waiting to see whether `.long f - (. + 4)` follows }
+  procedure FlushPendOp;
+  begin
+    if pendOp < 0 then Exit;
+    EmitB(pendOp);
+    pendOp := -1;
+  end;
+
+  { `.long NAME - (. + 4)`, spaces dropped: NAME, else '' }
+  function Rel32Name(const s: AnsiString): AnsiString;
+  var j: Integer; u: AnsiString;
+  begin
+    Result := '';
+    u := '';
+    for j := 1 to Length(s) do
+      if not (s[j] in [' ', #9]) then u := u + s[j];
+    if (Length(u) > 6) and (Copy(u, Length(u) - 5, 6) = '-(.+4)') then
+    begin
+      u := Copy(u, 1, Length(u) - 6);
+      if CFsaIsName(u) then Result := u;
+    end;
+  end;
+
 begin
   { the global names first: a label is a procedure only if it is exported }
   nGlob := 0;
@@ -25214,6 +25367,8 @@ begin
   curProc := -1;
   x86 := (TargetArch = TARGET_X86_64) or (TargetArch = TARGET_I386);
   pend := '';
+  skipDepth := 0;
+  pendOp := -1;
   if not x86 then AsmXtensaBlockBegin;
   p := 1;
   for i := 1 to Length(text) + 1 do
@@ -25230,6 +25385,67 @@ begin
       while (k <= Length(line)) and not (line[k] in [' ', #9]) do Inc(k);
       w := Copy(line, 1, k - 1);
       rest := CFsaTrim(Copy(line, k, Length(line)));
+      { a .discard.* section (objtool's annotations): the kernel's linker
+        script drops it, so do we, nested pushes and all }
+      if skipDepth > 0 then
+      begin
+        if (w = '.pushsection') then Inc(skipDepth)
+        else if (w = '.popsection') or (w = '.previous') then Dec(skipDepth);
+        Continue;
+      end;
+      if pendOp >= 0 then
+      begin
+        if (TargetArch = TARGET_X86_64) and (w = '.long') and (Rel32Name(rest) <> '') then
+        begin
+          { `.byte 0xe9; .long f - (. + 4)`: jmp f, exactly five bytes }
+          EmitB(pendOp);
+          pendOp := -1;
+          if Length(CFsaCallPos) <= CFsaCallCount then
+          begin
+            SetLength(CFsaCallPos, CFsaCallCount + 16);
+            SetLength(CFsaCallName, CFsaCallCount + 16);
+            SetLength(CFsaCallSlot, CFsaCallCount + 16);
+          end;
+          CFsaCallPos[CFsaCallCount] := CodeLen;
+          CFsaCallName[CFsaCallCount] := Rel32Name(rest);
+          CFsaCallSlot[CFsaCallCount] := 5;
+          Inc(CFsaCallCount);
+          EmitB(0); EmitB(0); EmitB(0); EmitB(0);
+          Continue;
+        end;
+        FlushPendOp;
+      end;
+      if x86 and (w = '.pushsection') and (Copy(CFsaTrim(rest), 1, 8) = '.discard') then
+      begin
+        FlushX86;
+        skipDepth := 1;
+        Continue;
+      end;
+      if x86 and (w = '.byte') then
+      begin
+        NeedProc;
+        FlushX86;
+        a := rest + ',';
+        k := 1;
+        for n := 1 to Length(a) do
+          if a[n] = ',' then
+          begin
+            t := CFsaTrim(Copy(a, k, n - k));
+            k := n + 1;
+            if not CAsmSecEval(t, bv) then Refuse('"' + line + '" (' + CAsmSecErr + ')');
+            if (bv = $E8) or (bv = $E9) then
+            begin
+              FlushPendOp;
+              pendOp := Integer(bv);   { a call/jmp opcode: its .long may follow }
+            end
+            else
+            begin
+              FlushPendOp;
+              EmitB(Byte(bv and $FF));
+            end;
+          end;
+        Continue;
+      end;
       if (w = '.global') or (w = '.globl') or (w = '.weak') or (w = '.text') or
          (w = '.previous') or (w = '.popsection') or (w = '.type') or (w = '.size') or
          (w = '.literal_position') then
@@ -25239,7 +25455,12 @@ begin
         a := rest;
         k := Pos(',', a); if k > 0 then a := Copy(a, 1, k - 1);
         a := CFsaTrim(a);
-        if (a <> '.text') and (Copy(a, 1, 6) <> '.text.') then
+        { an "ax" section (.static_call.text, .entry.text, .noinstr.text) is
+          code that stays in .text, as a function's section attribute does
+          on x86-64 (CApplyProcSection): the vmlinux script puts all of them
+          in .text, only grouped }
+        if (a <> '.text') and (Copy(a, 1, 6) <> '.text.') and
+           not (x86 and (Pos('"ax"', rest) > 0)) then
           Refuse('section "' + a + '" (only .text and .text.* are code here)');
         Continue;
       end;
@@ -25253,7 +25474,12 @@ begin
         end;
         if (n < 1) or (n > 4096) then Refuse('"' + line + '"');
         FlushX86;
-        if curProc >= 0 then
+        { x86-64: before the label too -- a procedure start is NOT aligned
+          there (a static_call trampoline came out at 0x25eb), and the
+          kernel's .align 4 is what --function-sections reads the section's
+          alignment from (ObjCutAlign); the nops end the code before it }
+        if x86 and (curProc < 0) and (n > CFsaCodeAlign) and (n <= 64) then CFsaCodeAlign := n;
+        if (curProc >= 0) or x86 then
           while (CodeLen mod n) <> 0 do
             if x86 then EmitB($90) else EmitB(0);   { gas pads x86 .text with nops }
         Continue;     { a procedure start is aligned to 4 anyway }
@@ -25415,6 +25641,7 @@ begin
       AsmXtensaProcessLine(line, dummyHoles, 0);
     end;
   if not x86 then AsmXtensaBlockResolve;
+  FlushPendOp;
   CloseProc;
 end;
 
@@ -25460,6 +25687,21 @@ begin
         DynCallPicDelta[DynCallCount] := 0;
         DynCallCodePos[DynCallCount] := js + 2;
       end;
+      DynCallExtIdx[DynCallCount] := RegisterExternal(pi);
+      Inc(DynCallCount);
+      Continue;
+    end;
+    if (TargetArch = TARGET_X86_64) and (i < Length(CFsaCallSlot)) and (CFsaCallSlot[i] = 5) and
+       (pi >= 0) and ((Procs[pi].BodyAddr < 0) or ProcExternal[pi]) then
+    begin
+      { exactly five bytes to an import: a DynCall whose E8/E9 the object
+        writer gives a PLT32 (ObjBuildTextRelocsX64) }
+      if not EmitObjMode then
+        ErrorNoPos('C: asm `.long ' + CFsaCallName[i] + ' - (. + 4)` to another object needs --emit-obj');
+      if DynCallCount >= MAX_CALLFIX then ErrorNoPos('external call fixup overflow');
+      DynCallPCRel[DynCallCount] := False;
+      DynCallPicDelta[DynCallCount] := 0;
+      DynCallCodePos[DynCallCount] := CFsaCallPos[i];
       DynCallExtIdx[DynCallCount] := RegisterExternal(pi);
       Inc(DynCallCount);
       Continue;

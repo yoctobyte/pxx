@@ -87,6 +87,17 @@ var
 
 { Clear every binding. Called on its own for an operand-free template, so a
   stale binding from an earlier statement can never satisfy a `%N`. }
+{ An error a kept body cannot have but a dropped one may (gcc never emits
+  an unused static inline): inside a routine it waits in CProcDeferredErr,
+  raised after DCE if the routine is live; elsewhere it is raised now. }
+procedure AttDeferOrError(const msg: AnsiString);
+begin
+  if CurProc < 0 then Error(msg);
+  if Length(CProcDeferredErr) <= CurProc then SetLength(CProcDeferredErr, CurProc + 256);
+  if CProcDeferredErr[CurProc] = '' then
+    CProcDeferredErr[CurProc] := msg + ' (in ' + Procs[CurProc].Name + ')';
+end;
+
 procedure AttResetBindings;
 var i: Integer;
 begin
@@ -1036,6 +1047,16 @@ begin
     Inc(AttPos);
     AsmOpKind[slot] := AOP_IMM;
     AsmOpVal[slot] := AttParseAddExpr;
+    { `$1f`: a local label's address as an immediate (sync_core.h's
+      iret_to_self, `pushq $1f`), which needs an absolute relocation into
+      this body that the reader does not make. Read as 0 and refused only
+      if the body is kept (CProcDeferredErr) }
+    if ((AttPeek = 'f') or (AttPeek = 'b')) and (AttPos >= 2) and (AttSrc[AttPos - 1] in ['0'..'9']) then
+    begin
+      Inc(AttPos);
+      AsmOpVal[slot] := 0;
+      AttDeferOrError('C: inline asm uses a local label''s address as an immediate ($Nf), which is not supported');
+    end;
     Exit;
   end;
 

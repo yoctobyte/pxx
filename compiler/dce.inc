@@ -402,7 +402,11 @@ function DceCodeAlign: Integer;
   xtensa it is load-bearing rather than free -- see the rounding in DceRun. }
 begin
   if (TargetArch = TARGET_X86_64) or (TargetArch = TARGET_I386) then
-    Result := 1
+  begin
+    { x86 code needs none -- unless file-scope asm aligned a label }
+    Result := 1;
+    if CFsaCodeAlign > 1 then Result := CFsaCodeAlign;
+  end
   else
     Result := 4;
 end;

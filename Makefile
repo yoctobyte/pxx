@@ -21460,6 +21460,15 @@ test-core: $(COMPILER)
 	  gcc -no-pie -o $(TESTTMP)/c_aac $(TESTTMP)/c_aac.o $(TESTTMP)/c_aac_ext.o && \
 	  gcc -O2 -w -fno-pie -no-pie -o $(TESTTMP)/c_aac_gcc test/c_asm_alternative_call.c $(TESTTMP)/c_aac_ext.o && \
 	  tools/expect_same.sh c_asm_alternative_call "$$($(TESTTMP)/c_aac | sort)" "$$($(TESTTMP)/c_aac_gcc | sort)"
+	@gcc -c -o $(TESTTMP)/c_sct_ext.o test/c_static_call_trampoline_ext.c && \
+	  gcc -O2 -w -o $(TESTTMP)/c_sct_gcc test/c_static_call_trampoline.c $(TESTTMP)/c_sct_ext.o && \
+	  ./$(COMPILER) -O2 --emit-obj test/c_static_call_trampoline.c $(TESTTMP)/c_sct.o > /dev/null && \
+	  gcc -no-pie -o $(TESTTMP)/c_sct $(TESTTMP)/c_sct.o $(TESTTMP)/c_sct_ext.o && \
+	  tools/expect_same.sh c_static_call_trampoline "$$($(TESTTMP)/c_sct)" "$$($(TESTTMP)/c_sct_gcc)"
+	@gcc -O2 -w -o $(TESTTMP)/c_aetr_gcc test/c_asm_extable_type_reg.c && \
+	  ./$(COMPILER) -O2 --emit-obj test/c_asm_extable_type_reg.c $(TESTTMP)/c_aetr.o > /dev/null && \
+	  gcc -no-pie -o $(TESTTMP)/c_aetr $(TESTTMP)/c_aetr.o && \
+	  tools/expect_same.sh c_asm_extable_type_reg "$$($(TESTTMP)/c_aetr | sort)" "$$($(TESTTMP)/c_aetr_gcc | sort)"
 	@./$(COMPILER) test/c_unnamed_bitfield_then_named.c $(TESTTMP)/c_ubtn > /dev/null && \
 	  gcc -w -o $(TESTTMP)/c_ubtn_gcc test/c_unnamed_bitfield_then_named.c && \
 	  tools/expect_same.sh c_unnamed_bitfield_then_named "$$($(TESTTMP)/c_ubtn)" "$$($(TESTTMP)/c_ubtn_gcc)"

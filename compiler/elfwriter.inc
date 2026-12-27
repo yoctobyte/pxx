@@ -8022,6 +8022,17 @@ begin
       ObjRelPush(DynCallCodePos[i], ObjExtSym(extSym0, DynCallExtIdx[i]), 4, -4);
       Continue;
     end;
+    { a bare `E8/E9 rel32` to an import, exactly five bytes (CFsaResolveCalls
+      slot 5: Linux's static_call trampoline `.byte 0xe9; .long f - (. + 4)`,
+      which __static_call_validate wants followed by its ud1 at +5): PLT32
+      against the callee. A slot site has 15/25 before its rel32, never E8/E9. }
+    if (TargetArch = TARGET_X86_64) and (DynCallCodePos[i] >= 1) and
+       ((Code[DynCallCodePos[i] - 1] = $E8) or (Code[DynCallCodePos[i] - 1] = $E9)) and
+       (ObjExtSym(extSym0, DynCallExtIdx[i]) >= 0) then
+    begin
+      ObjRelPush(DynCallCodePos[i], ObjExtSym(extSym0, DynCallExtIdx[i]), 4, -4);
+      Continue;
+    end;
     { `call qword ptr [rip+disp32]` naming our own GOT slot in .data: PC32, so
       the addend carries the -4 to the end of the instruction. }
     ObjDRef(0, ExternalGotOff[DynCallExtIdx[i]], csym, crel);
@@ -8663,8 +8674,10 @@ begin
   for i := 0 to ExternalCount-1 do slotRead[i] := TargetArch <> TARGET_X86_64;
   for i := 0 to DynCallCount-1 do
     if (DynCallExtIdx[i] >= 0) and (DynCallExtIdx[i] < ExternalCount) then
-      if not ((DynCallCodePos[i] >= 2) and (Code[DynCallCodePos[i] - 2] = $67) and
-              (Code[DynCallCodePos[i] - 1] = $E8)) then
+      { 67 E8 / 67 E9 (rewritten slot calls and jmps) and the bare E8/E9 of
+        CFsaResolveCalls slot 5 call the function directly }
+      if not ((DynCallCodePos[i] >= 1) and
+              ((Code[DynCallCodePos[i] - 1] = $E8) or (Code[DynCallCodePos[i] - 1] = $E9))) then
         slotRead[DynCallExtIdx[i]] := True;
   for i := 0 to CDRCount-1 do
     if CDRKind[i] = CDR_PROC then
