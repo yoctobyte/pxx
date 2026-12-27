@@ -8571,6 +8571,10 @@ var
   AttNamedLblName : array of AnsiString;
   AttNamedLblPos : array of Integer;
   AttNamedLblCount : Integer;
+  { an inline asm section's data symbol (__pxx_asmsec_N): the alignment
+    its asm asked for (.balign, 1 by default as gas's), by Syms index; 0 =
+    not one. The object writer gives the section exactly that. }
+  CAsmSecSymAlign : array of Integer;
   { __attribute__((alias("target"))) on a declaration, as the LEXER finds it
     (name = the declarator just before the attribute). ParseCProgram files
     them as file-scope asm aliases after it resets those, since lexing runs

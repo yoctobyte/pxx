@@ -6937,6 +6937,19 @@ begin
     sz := ODCEndT[c] - ODCOff[c];
     nat := 1;
     while (nat < 8) and (sz mod (nat * 2) = 0) do nat := nat * 2;
+    { an inline asm section: what its asm asked for, as gas's. Linux's
+      .altinstructions entries are 14 bytes, walked back to back across
+      objects; 28 bytes took 4 and the linker padded the 14 before it }
+    if Copy(ODCName[c], 1, 13) = '__pxx_asmsec_' then
+    begin
+      sz := 0;
+      for a := 14 to Length(ODCName[c]) do
+        if (ODCName[c][a] >= '0') and (ODCName[c][a] <= '9') and (sz >= 0) then
+          sz := sz * 10 + Ord(ODCName[c][a]) - Ord('0')
+        else sz := -1;
+      if (Length(ODCName[c]) >= 14) and (sz >= 0) and (sz < Length(CAsmSecSymAlign)) and (CAsmSecSymAlign[sz] > 0) then
+        nat := CAsmSecSymAlign[sz];
+    end;
     if nat < cap then cap := nat;
   end;
   a := 1;

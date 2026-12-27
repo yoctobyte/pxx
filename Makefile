@@ -21696,6 +21696,9 @@ test-core: $(COMPILER)
 	  ./$(COMPILER) -O2 test/c_asm_goto_with_outputs.c $(TESTTMP)/c_agwo2 > /dev/null && \
 	  gcc -O2 -w -o $(TESTTMP)/c_agwo_gcc test/c_asm_goto_with_outputs.c && \
 	  tools/expect_same.sh c_asm_goto_with_outputs "$$($(TESTTMP)/c_agwo) $$($(TESTTMP)/c_agwo2)" "$$($(TESTTMP)/c_agwo_gcc) $$($(TESTTMP)/c_agwo_gcc)"
+	@./$(COMPILER) --emit-obj -ffreestanding test/c_asm_section_alignment_is_the_asks.c $(TESTTMP)/c_asal.o > /dev/null && \
+	  ld -r -o $(TESTTMP)/c_asal_r.o $(TESTTMP)/c_asal.o && \
+	  tools/expect_same.sh c_asm_section_alignment_is_the_asks "$$(readelf -SW $(TESTTMP)/c_asal_r.o | awk '$$2==".altinstr_t"||$$2==".alt_al8"{print $$2, $$6, $$NF}' | tr '\n' ' ')" ".altinstr_t 00002a 1 .alt_al8 000008 8 "
 	@./$(COMPILER) test/c_asm_emms.c $(TESTTMP)/c_aemms > /dev/null && \
 	  tools/expect_same.sh c_asm_emms "$$($(TESTTMP)/c_aemms)" "42"
 	@./$(COMPILER) -O2 test/c_asm_immediate_specialised.c $(TESTTMP)/c_ais > /dev/null && \

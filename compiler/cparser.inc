@@ -15213,7 +15213,7 @@ var lines: array of AnsiString;
     lineSec: array of Integer;            { 0 = the function's code }
     secName, secFlags: array of AnsiString;
     secCode: array of Boolean;
-    secSym, secLen: array of Integer;
+    secSym, secLen, secAlign: array of Integer;
     secBytes: array of array of Byte;
     lNum, lLine, lSec, lOff: array of Integer;
     nl, nsec, nlab, i, j, k, cur, stackN, st, ln, pass, sv0, sv1, sv2, sv3, sv4, mainLab, rs, refs, osec, n, p: Integer;
@@ -15342,6 +15342,7 @@ begin
   SetLength(secName, CASM_SEC_MAX); SetLength(secFlags, CASM_SEC_MAX);
   SetLength(secCode, CASM_SEC_MAX); SetLength(secSym, CASM_SEC_MAX);
   SetLength(secLen, CASM_SEC_MAX); SetLength(secBytes, CASM_SEC_MAX);
+  SetLength(secAlign, CASM_SEC_MAX);
   secName[0] := '.text'; secCode[0] := True; secLen[0] := 0;
   cur := 0; stackN := 0;
   { 1. which section each line is in; the switch lines themselves are none }
@@ -15385,6 +15386,7 @@ begin
         j := nsec; Inc(nsec);
         secName[j] := nm; secFlags[j] := fl; secCode[j] := Pos('x', fl) > 0; secLen[j] := 0;
         secSym[j] := -1;
+        secAlign[j] := 1;
         SetLength(secBytes[j], 64);
       end;
       if w = '.pushsection' then
@@ -15635,6 +15637,7 @@ begin
             if not CAsmSecEval(rest, v) then Error('C: inline asm ' + w + ': ' + CAsmSecErr);
             if w = '.p2align' then v := Int64(1) shl v;
             while (v > 0) and ((secLen[j] mod v) <> 0) do PutB(j, 0, 1);
+            if (v > secAlign[j]) and (v <= 4096) then secAlign[j] := Integer(v);
             Continue;
           end
           else
@@ -15709,7 +15712,13 @@ begin
       if Length(SymCStaticLink) > secSym[j] then SymCStaticLink[secSym[j]] := True;
       Syms[secSym[j]].Name := '__pxx_asmsec_' + AIntToStr(secSym[j]);
       CApplyGlobalSection(secSym[j], secName[j], False);
-      if not CPlaceGlobalInData(secSym[j], 8) then
+      { the alignment the asm asked for, 1 by default as gas's: the entries
+        of .altinstructions (14 bytes) and the like are walked back to back
+        across objects, and 8 padded between them (objtool on vmlinux.o:
+        ".altinstructions size not a multiple of 14") }
+      if Length(CAsmSecSymAlign) <= secSym[j] then SetLength(CAsmSecSymAlign, secSym[j] * 2 + 64);
+      CAsmSecSymAlign[secSym[j]] := secAlign[j];
+      if not CPlaceGlobalInData(secSym[j], secAlign[j]) then
         Error('C: inline asm: the data for section ' + secName[j] + ' could not be placed in .data');
       p := Syms[secSym[j]].Offset - DATA_SYM_BIAS;
       for k := 0 to secLen[j] - 1 do Data[p + k] := secBytes[j][k];
