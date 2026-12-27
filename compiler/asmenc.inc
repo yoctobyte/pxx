@@ -1122,6 +1122,13 @@ begin
     { rdtscp: edx:eax = TSC, ecx = IA32_TSC_AUX (Linux puts the CPU number
       there). 0F 01 F9. }
     if CaseEqual(mn,'rdtscp')  then begin AsmB($0F); AsmB($01); AsmB($F9); Exit; end;
+    { protection keys (Linux's read_pkru/write_pkru): eax = PKRU, ecx = edx
+      = 0. 0F 01 EE / 0F 01 EF. And CET's landing pads (alternative.c's
+      selftests), F3 0F 1E FA / FB. }
+    if CaseEqual(mn,'rdpkru')  then begin AsmB($0F); AsmB($01); AsmB($EE); Exit; end;
+    if CaseEqual(mn,'wrpkru')  then begin AsmB($0F); AsmB($01); AsmB($EF); Exit; end;
+    if CaseEqual(mn,'endbr64') then begin AsmB($F3); AsmB($0F); AsmB($1E); AsmB($FA); Exit; end;
+    if CaseEqual(mn,'endbr32') then begin AsmB($F3); AsmB($0F); AsmB($1E); AsmB($FB); Exit; end;
     { NetBSD x86/include/cpufunc.h (rump g26): the x87 control ops, the cache
       and task-switch privileged ops, rdpmc and monitor/mwait. The "f" forms
       without n are the n form behind an fwait (9B), as gas assembles them.

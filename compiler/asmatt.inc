@@ -305,6 +305,7 @@ begin
     or CaseEqual(mn,'cli') or CaseEqual(mn,'sti') or CaseEqual(mn,'hlt')
     or CaseEqual(mn,'sgdt') or CaseEqual(mn,'sidt') or CaseEqual(mn,'lgdt') or CaseEqual(mn,'lidt')
     or CaseEqual(mn,'rdtsc') or CaseEqual(mn,'rdtscp') or CaseEqual(mn,'rdmsr') or CaseEqual(mn,'wrmsr')
+    or CaseEqual(mn,'rdpkru') or CaseEqual(mn,'wrpkru') or CaseEqual(mn,'endbr64') or CaseEqual(mn,'endbr32')
     or CaseEqual(mn,'rdpmc') or CaseEqual(mn,'wbinvd') or CaseEqual(mn,'invd') or CaseEqual(mn,'pause')
     or CaseEqual(mn,'pushf') or CaseEqual(mn,'pushfl') or CaseEqual(mn,'pushfd')
     or CaseEqual(mn,'popf') or CaseEqual(mn,'popfl') or CaseEqual(mn,'popfd')

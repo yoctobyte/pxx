@@ -18566,9 +18566,11 @@ begin
     begin
       if TargetArch <> TARGET_X86_64 then
         Error('C: inline asm goto is not supported on this target');
-      if CAsmOutCount > 0 then
-        Error('C: inline asm goto with outputs is not supported'
-              + ' — every jump out of the template would have to store them');
+      { outputs (gcc 11; Linux's unsafe_get_user, copy_from_kernel_nofault):
+        every %l jump is rewritten to store the exit index and leave by the
+        template's END (CAsmGotoRewrite), so the stores after the block run
+        on every path and the dispatch comes after them. gcc defines the
+        outputs on the label paths too since 11; so do these. }
       if CAsmGotoCount = 0 then
         Error('C: inline asm goto names no labels');
       if CAsmOpCount >= MAX_CASM_OPERANDS then

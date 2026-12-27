@@ -21690,6 +21690,12 @@ test-core: $(COMPILER)
 	@./$(COMPILER) test/c_global_register_variable_rsp.c $(TESTTMP)/c_grvr > /dev/null && \
 	  ./$(COMPILER) --emit-obj test/c_global_register_variable_rsp.c $(TESTTMP)/c_grvr.o > /dev/null && \
 	  tools/expect_same.sh c_global_register_variable_rsp "$$($(TESTTMP)/c_grvr) $$(nm $(TESTTMP)/c_grvr.o | grep -cw rsp)" "1 0"
+	@./$(COMPILER) --emit-obj test/c_asm_pkru_and_endbr.c $(TESTTMP)/c_apke.o > /dev/null && \
+	  tools/expect_same.sh c_asm_pkru_and_endbr "$$(objdump -d $(TESTTMP)/c_apke.o | grep -oE 'rdpkru|wrpkru|endbr64|endbr32' | tr '\n' ' ')" "rdpkru wrpkru endbr64 endbr32 "
+	@./$(COMPILER) test/c_asm_goto_with_outputs.c $(TESTTMP)/c_agwo > /dev/null && \
+	  ./$(COMPILER) -O2 test/c_asm_goto_with_outputs.c $(TESTTMP)/c_agwo2 > /dev/null && \
+	  gcc -O2 -w -o $(TESTTMP)/c_agwo_gcc test/c_asm_goto_with_outputs.c && \
+	  tools/expect_same.sh c_asm_goto_with_outputs "$$($(TESTTMP)/c_agwo) $$($(TESTTMP)/c_agwo2)" "$$($(TESTTMP)/c_agwo_gcc) $$($(TESTTMP)/c_agwo_gcc)"
 	@./$(COMPILER) test/c_asm_emms.c $(TESTTMP)/c_aemms > /dev/null && \
 	  tools/expect_same.sh c_asm_emms "$$($(TESTTMP)/c_aemms)" "42"
 	@./$(COMPILER) -O2 test/c_asm_immediate_specialised.c $(TESTTMP)/c_ais > /dev/null && \
