@@ -8400,7 +8400,19 @@ begin
     CDR_PROC:
       begin
         p := CDRTarget[i];
-        if ObjProcRefIsRelocatable(p) then
+        { a PC32 into the MIDDLE of a defined routine (an inline asm
+          section's `.long 771b - .`, a replacement's `jmp 1b`) names the
+          code's section, as gas does: objtool reads a jump that relocates
+          against a function symbol as a sibling call to its start
+          ("sibling call from callable instruction with modified stack
+          frame" for every static_cpu_has replacement). A call (-4) or an
+          entry naming the start (0) keeps the function's symbol. }
+        if CDRPc32[i] and ObjProcIsDefined(p) and (addend <> 0) and (addend <> -4) then
+        begin
+          sym := ObjTextSym(Procs[p].BodyAddr);
+          addend := addend + ObjTextRel(Procs[p].BodyAddr);
+        end
+        else if ObjProcRefIsRelocatable(p) then
           sym := ObjProcSymIdx[p]
         else if ObjProcIsDefined(p) then
         begin

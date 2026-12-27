@@ -21854,6 +21854,8 @@ test-core: $(COMPILER)
 	@./$(COMPILER) --emit-obj --function-sections test/c_frame_align_stub_body_has_its_own_symbol.c $(TESTTMP)/c_fasb.o > /dev/null && \
 	  gcc -o $(TESTTMP)/c_fasb $(TESTTMP)/c_fasb.o && \
 	  tools/expect_same.sh c_frame_align_stub_body_has_its_own_symbol "$$(readelf -sW $(TESTTMP)/c_fasb.o | awk '$$8 == "sum.pxx_body" {printf "%s %s %s ", $$8, $$4, $$5} $$8 == "sum" {printf "%s %s %s ", $$8, $$4, $$3}')$$($(TESTTMP)/c_fasb)" "sum.pxx_body FUNC LOCAL sum FUNC 25 240"
+	@./$(COMPILER) --emit-obj --function-sections -ffreestanding test/c_asm_section_jump_names_the_code_section.c $(TESTTMP)/c_asjc.o > /dev/null && \
+	  tools/expect_same.sh c_asm_section_jump_names_the_code_section "$$(readelf -rW $(TESTTMP)/c_asjc.o | sed -n '/rela.altinstr_replacement/,/^$$/p' | grep R_X86 | awk '{print $$5}' | sort | tr '\n' ' ')" "helper .text.pick "
 	@./$(COMPILER) test/c_asm_emms.c $(TESTTMP)/c_aemms > /dev/null && \
 	  tools/expect_same.sh c_asm_emms "$$($(TESTTMP)/c_aemms)" "42"
 	@./$(COMPILER) -O2 test/c_asm_immediate_specialised.c $(TESTTMP)/c_ais > /dev/null && \
