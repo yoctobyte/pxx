@@ -19,6 +19,10 @@
 const
   PYSUB_MAX = 128;
 var
+  PyMvText: AnsiString;       { the source of the module that is looked at }
+  PyMvPas: Boolean;           { ...a Pascal unit of the library }
+  PyMvOwn: Boolean;           { ...a file of the program or of a package, no shim }
+  PyUnboundSaid: AnsiString = '';     { tokens that name nothing, warned about }
   PyInhProps: AnsiString;       { `:Sub.f:`, a property from `@Base.f.getter` }
   PyBareNames: AnsiString;      { ':URIMixin:', imported, with no __new__ and no __init__ }
   PySubBusy: Boolean = False;                     { PyLexSnippet lexes as well }
@@ -7127,6 +7131,62 @@ begin
     end;
 end;
 
+function PySubFindModule(const path: AnsiString; level: Integer): Boolean; forward;
+function PySubBasesIn(const t, nm: AnsiString; var bases: AnsiString): Boolean; forward;
+
+procedure PySubPlainInit;
+begin
+  if PyPlainNames = '' then begin PyPlainNames := ':object:tzinfo:_pxxstr:_pxxint:_pxxfloat:_pxxvalue:'; PyNewNames := ':'; end;
+end;
+
+{ Where a from-import above token i has the name w from }
+function PySubFromOf(const w: AnsiString; i, lo: Integer; var path: AnsiString; var level: Integer): Boolean;
+var k, z: Integer;
+begin
+  Result := False;
+  for k := lo + 1 to i - 1 do
+    if PyNcIs(k, w) and (Tokens[k - 1].Kind in [tkUses, tkComma, tkLParen, tkNewline]) and not PyNcIs(k + 1, 'as') then
+    begin
+      z := PyNcLineOf(k);
+      if not PyNcIs(z, 'from') then Continue;
+      Inc(z);
+      path := '';
+      level := 0;
+      while Tokens[z].Kind = tkDot do begin Inc(z); Inc(level); end;
+      while (Tokens[z].Kind in [tkIdent, tkDot]) and (z < k) do
+      begin
+        if Tokens[z].Kind = tkDot then path := path + '/' else path := path + PyLexTokText(z);
+        Inc(z);
+      end;
+      Result := True;
+      Exit;
+    end;
+end;
+
+{ Is the imported class w one over str, int or float? The main file is lexed
+  before its modules: their text says it. }
+function PySubExtValue(const w: AnsiString; i, lo: Integer): Boolean;
+var path, t, todo, bases, h: AnsiString; level, p, n: Integer;
+begin
+  Result := False;
+  if not PySubFromOf(w, i, lo, path, level) then Exit;
+  if not PySubFindModule(path, level) or PyMvPas or not PyMvOwn then Exit;
+  t := PyMvText;
+  if Pos('class ' + w, t) = 0 then Exit;
+  todo := w + ':';
+  n := 0;
+  while (todo <> '') and (n < 40) do
+  begin
+    Inc(n);
+    p := Pos(':', todo);
+    h := Copy(todo, 1, p - 1);
+    todo := Copy(todo, p + 1, Length(todo));
+    if (Pos('Enum', h) > 0) or (Pos('Flag', h) > 0) then begin Result := False; Exit; end;
+    if (h = 'str') or (h = 'int') or (h = 'float') then Result := True
+    else if PySubBasesIn(t, h, bases) then todo := todo + Copy(bases, 2, Length(bases));
+  end;
+end;
+
 { `class T(str)`, int and float too: the base is a class of _pxxvalue. An
   instance stays untyped, so that every place that takes the plain type takes it. }
 procedure PySubValues(lo: Integer);
@@ -7155,7 +7215,15 @@ begin
             if Pos('_pxx' + w, mine) = 0 then
               if mine = '' then mine := '_pxx' + w else mine := mine + ', _pxx' + w;
           end
-          else if Pos(':' + w + ':', PyValueNames) > 0 then base := w;
+          else if Pos(':' + w + ':', PyValueNames) > 0 then base := w
+          else if (base = '') and PySubExtValue(w, i, lo) then
+          begin
+            base := w;
+            PyValueNames := PyValueNames + w + ':';
+            PySubPlainInit;
+            PyPlainNames := PyPlainNames + w + ':';
+            PyNewNames := PyNewNames + w + ':';
+          end;
         end;
       if base <> '' then
       begin
@@ -7208,10 +7276,6 @@ end;
   __init__ of what that answered. The parser constructs such a class through its
   value (PyParseClassCtorCall), and so PyClassRefNewV does too. `super().__new__(cls)`
   and `object.__new__(cls)` are pynew_raw(cls), an instance no constructor ran on. }
-procedure PySubPlainInit;
-begin
-  if PyPlainNames = '' then begin PyPlainNames := ':object:tzinfo:_pxxstr:_pxxint:_pxxfloat:_pxxvalue:'; PyNewNames := ':'; end;
-end;
 
 var
   PyDateNames: AnsiString;   { `:Day:Stamp:`, the classes over datetime's without a __new__ }
@@ -7288,7 +7352,9 @@ begin
           begin
             other := True;
             w := ':' + PyLexTokText(k) + ':';
-            if (Tokens[k - 1].Kind = tkDot) or (Pos(w, PyPlainNames) = 0) and (w <> ':ABC:') then plain := False;
+            if (Tokens[k - 1].Kind = tkDot) or (Pos(w, PyPlainNames) = 0) and (w <> ':ABC:') and
+               not ((Pos(w, ':Number:Complex:Real:Rational:Integral:') > 0) and PySubImports(lo, 'numbers', PyLexTokText(k))) then
+              plain := False;
             if ((w = ':_pxxstr:') or (w = ':_pxxint:') or (w = ':_pxxfloat:')) and (Pos(w, PyNewNames) = 0) then
               PyNewNames := PyNewNames + Copy(w, 2, Length(w) - 1);
             if (base = '') and (Pos(w, PyNewNames) > 0) then begin base := PyLexTokText(k); hasNew := True; end;
@@ -16318,6 +16384,12 @@ function PySubBasesIn(const t, nm: AnsiString; var bases: AnsiString): Boolean;
 var p, q, d: Integer; w: AnsiString; key: Boolean;
 begin
   Result := False;
+  { one in the arm of an `if` }
+  if (Pos(#10 + 'class ' + nm, #10 + t) = 0) then
+  begin
+    p := Pos(#10 + '    class ' + nm, t);
+    if p > 0 then begin Result := PySubBasesIn(Copy(t, p + 5, Length(t)), nm, bases); Exit; end;
+  end;
   bases := ':';
   p := 1;
   while p <= Length(t) do
@@ -24753,6 +24825,8 @@ begin
           end;
           q := k + 1;
           while (q < z) and (Tokens[q].Kind <> tkAssign) do Inc(q);
+          { `b = c = meth` as well }
+          while (Tokens[q + 1].Kind = tkIdent) and (Tokens[q + 2].Kind = tkAssign) and (q + 2 < z) do q := q + 2;
           if (q >= z) or (Tokens[q + 1].Kind = tkIdent) and (q + 2 = z) then skip := True;
           Inc(q);
           while not skip and (q < z) do

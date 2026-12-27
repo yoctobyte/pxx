@@ -73800,7 +73800,10 @@ begin
             if (CurProc >= 0) and (CurrentUnitIdx >= 0) and UnitIsPyModule(CurrentUnitIdx) and
                PyNameBoundNowhere(prevTok) then
             begin
-              WarnAt(CurTok.Line, 'nothing binds ' + fieldName + ': this code raises NameError');
+              { once, though a body is parsed again }
+              if Pos(':' + AIntToStr(prevTok) + ':', PyUnboundSaid) = 0 then
+                WarnAt(CurTok.Line, 'nothing binds ' + fieldName + ': this code raises NameError (' + PasSrcOfTok(prevTok) + ')');
+              PyUnboundSaid := PyUnboundSaid + ':' + AIntToStr(prevTok) + ':';
               node := AllocNode(AN_STR_LIT);
               ASTSOffset[node] := StoredName(fieldName);
               ASTSLen[node] := Length(fieldName);
@@ -74732,6 +74735,9 @@ begin
         else if CaseEqual(fieldName, 'keys') and
                 (FindUMeth(recName - REC_UCLASS_BASE, 'keyview') >= 0) then
           fieldName := 'keyview'
+        else if CaseEqual(fieldName, 'items') and
+                (FindUMeth(recName - REC_UCLASS_BASE, 'itemview') >= 0) then
+          fieldName := 'itemview'
         { `w.destroy()` — Python's spelling of a name Pascal reserves for the
           destructor, so the façade declares `destroy_` and the Python form maps
           onto it here. Same treatment as the dict views above. }

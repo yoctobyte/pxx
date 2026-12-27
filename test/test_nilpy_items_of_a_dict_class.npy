@@ -1,0 +1,37 @@
+# items() of classes over a dict, a method under three names, two local classes of one name with one inside
+class V:
+    def a(self, n): return n + 1
+    b = c = a
+v = V(); print(v.b(1), v.c(2))
+from collections import OrderedDict, defaultdict, Counter
+class D(dict): pass
+class O(OrderedDict): pass
+class Df(defaultdict): pass
+class Cn(Counter): pass
+class E(dict):
+    def items(self): return "own"
+for c in (D, Cn):
+    o = c(); o["a"] = 1; print(o.items(), list(o.items()))
+a = D(); a["k"] = 1; x = a.items(); print(x)
+b = O(); b["k"] = 2; x = b.items(); print(list(x))
+c = Df(int); c["k"] += 3; x = c.items(); print(list(x))
+d = Cn("aab"); x = d.items(); print(list(x))
+e = E(); print(e.items())
+f = a.items; print(f())
+class S:
+    def __init__(self): self.d = D(q=1)
+    def go(self): return self.d.items(), [k for k, v in self.d.items()]
+print(S().go())
+def mk():
+    class Q:
+        class In:
+            def z(self): return 1
+        def m(self): return self.In().z()
+    return Q()
+print(mk().m())
+def mk_1():
+    class Q:
+        class In:
+            def z(self): return 1
+    return Q
+print(mk_1().In().z())

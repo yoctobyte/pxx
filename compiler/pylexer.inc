@@ -2043,11 +2043,15 @@ end;
 const PY_LOCAL_ALT = '__pxxu';     { PySubLocalNames }
 
 function PyNcPlainLeaf(const leaf: AnsiString): AnsiString;
-var p: Integer;
+{ `Q__pxxu3.In` is `Q.In` }
+var p, e: Integer;
 begin
   Result := leaf;
   p := Pos(PY_LOCAL_ALT, leaf);
-  if p > 1 then Result := Copy(leaf, 1, p - 1);
+  if p <= 1 then Exit;
+  e := p + Length(PY_LOCAL_ALT);
+  while (e <= Length(leaf)) and (leaf[e] in ['0'..'9']) do Inc(e);
+  Result := Copy(leaf, 1, p - 1) + Copy(leaf, e, Length(leaf));
 end;
 
 { In a table `:leaf.name:..` (or `:leaf=name,..`): the entries of the class leaf

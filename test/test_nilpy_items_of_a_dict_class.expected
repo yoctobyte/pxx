@@ -1,0 +1,12 @@
+2 3
+dict_items([('a', 1)]) [('a', 1)]
+dict_items([('a', 1)]) [('a', 1)]
+dict_items([('k', 1)])
+[('k', 2)]
+[('k', 3)]
+[('a', 2), ('b', 1)]
+own
+dict_items([('k', 1)])
+(dict_items([('q', 1)]), ['q'])
+1
+1
