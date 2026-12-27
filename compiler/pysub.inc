@@ -19,6 +19,7 @@
 const
   PYSUB_MAX = 128;
 var
+  PyInhProps: AnsiString;       { `:Sub.f:`, a property from `@Base.f.getter` }
   PyBareNames: AnsiString;      { ':URIMixin:', imported, with no __new__ and no __init__ }
   PySubBusy: Boolean = False;                     { PyLexSnippet lexes as well }
   PySubN: Integer;                                { the fields }
@@ -7917,11 +7918,12 @@ end;
 procedure PySubCallChain(lo: Integer);
 var i, k, e, n, d, line, from: Integer; call, many, comma: Boolean; num: AnsiString; b: TPyTokBuf;
 begin
+  if lo < 0 then lo := 0;
   i := TokCount - 6;
-  while i > lo do
+  while i >= lo do
   begin
     if (Tokens[i].Kind in [tkIdent, tkLParen, tkLBrack, tkStar]) and
-       (Tokens[i - 1].Kind in [tkNewline, tkSemicolon, tkIndent, tkDedent, tkColon]) then
+       ((i = lo) or (Tokens[i - 1].Kind in [tkNewline, tkSemicolon, tkIndent, tkDedent, tkColon])) then
     begin
       k := i;
       n := 0;
@@ -13348,6 +13350,8 @@ begin
         begin
           RemoveTokens(i + 2, 4);
           PyNcSetName(i + 1, 'property');
+          if PySubOuter(i, lo) >= 0 then
+            PyInhProps := PyInhProps + ':' + PyLexTokText(PySubOuter(i, lo) + 1) + '.' + PyLexTokText(i + 4) + ':';
         end;
 end;
 
@@ -13390,6 +13394,233 @@ begin
     end;
     if (Tokens[k].Kind = tkFunction) and PyNcIs(k + 1, nm) then RemoveTokens(i, e - i)
     else Inc(i);
+  end;
+end;
+
+{ The field of a dataclass said again in a subclass, with another default:
+      @dataclass                    @dataclass
+      class B:                      class Q(B):
+          x: int = 1                    z: int = 3
+          t: str = "t"                  def __init__(self, x: int = 9, t: str = "t", z: int = 3):
+      @dataclass                            self.x = x; self.t = t; self.z = z
+      class Q(B):
+          x: int = 9
+          z: int = 3
+  The field keeps its place. A class over such a one gets its __init__ as well.
+  What this does not take (another type, InitVar, frozen, a base of another file)
+  stays refused. }
+procedure PySubDcAgain(lo: Integer);
+const MAXF = 64;
+var c, i, k, e, n, depth: Integer; b: TPyTokBuf; again, ok, post: Boolean; nm: AnsiString;
+    fNm: array[0..MAXF - 1] of AnsiString;
+    fTy, fTyE, fDf, fDfE: array[0..MAXF - 1] of Integer;       { annotation and default, -1 none }
+    fFac: array[0..MAXF - 1] of Boolean;
+
+  { `@dataclass` or `@dataclass()` right above the class at c }
+  function IsDc(c: Integer): Boolean;
+  var d: Integer;
+  begin
+    Result := False;
+    d := PySubDecorated(c, lo);
+    if (d = c) or (Tokens[d].Kind <> tkAt) then Exit;
+    if PyNcIs(d + 1, 'dataclasses') and (Tokens[d + 2].Kind = tkDot) then d := d + 2;
+    if not PyNcIs(d + 1, 'dataclass') then Exit;
+    d := d + 2;
+    if (Tokens[d].Kind = tkLParen) and (Tokens[d + 1].Kind = tkRParen) then d := d + 2;
+    Result := (Tokens[d].Kind = tkNewline) and (d + 1 = c);
+  end;
+
+  function Same(a, ae, b, be: Integer): Boolean;
+  begin
+    Result := ae - a = be - b;
+    while Result and (a < ae) do
+    begin
+      Result := (Tokens[a].Kind = Tokens[b].Kind) and (PyLexTokText(a) = PyLexTokText(b));
+      Inc(a); Inc(b);
+    end;
+  end;
+
+  { the fields of the class at c behind those of its bases }
+  procedure Collect(c: Integer);
+  var i, k, d, q, z, a: Integer; w: AnsiString;
+  begin
+    Inc(depth);
+    if depth > 20 then ok := False;
+    if ok and (Tokens[c + 2].Kind = tkLParen) then
+    begin
+      z := PySubClose(c + 2);
+      for k := c + 3 to z - 1 do
+        if Tokens[k].Kind = tkIdent then
+        begin
+          a := PySubClassAt(PyLexTokText(k), lo);
+          if (a < 0) or (a >= c) then ok := False else Collect(a);
+        end
+        else ok := False;                                { one base }
+    end;
+    if PySubBody(c) < 0 then ok := False;
+    if not ok then Exit;
+    if PySubOwnDef(c, '__post_init__', lo) >= 0 then post := True;
+    if not IsDc(c) then
+    begin
+      if PySubDecorated(c, lo) <> c then ok := False;
+      Exit;
+    end;
+    d := 1;
+    i := PySubBody(c);
+    while ok and (i < PyNcEnd(c) - 1) do
+    begin
+      if Tokens[i].Kind = tkIndent then Inc(d)
+      else if Tokens[i].Kind = tkDedent then Dec(d)
+      else if (d = 1) and (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkColon) and PyNcLineStart(i, lo) then
+      begin
+        k := PySubExprEnd(i + 2);
+        for q := i + 2 to k - 1 do
+          if PyNcIs(q, 'InitVar') or PyNcIs(q, 'KW_ONLY') then ok := False;
+        if PyNcIs(i + 2, 'ClassVar') or PyNcIs(i + 4, 'ClassVar') and (Tokens[i + 3].Kind = tkDot) then
+        begin
+          i := k;
+          Continue;
+        end;
+        w := PyLexTokText(i);
+        q := 0;
+        while (q < n) and (fNm[q] <> w) do Inc(q);
+        if q < n then
+        begin
+          again := True;
+          if not Same(fTy[q], fTyE[q], i + 2, k) then ok := False;
+        end
+        else
+        begin
+          if n >= MAXF then begin ok := False; Exit; end;
+          Inc(n);
+          fNm[q] := w;
+          fTy[q] := i + 2; fTyE[q] := k;
+          fDf[q] := -1; fFac[q] := False;
+        end;
+        if Tokens[k].Kind = tkAssign then
+        begin
+          fFac[q] := False;
+          fDf[q] := k + 1;
+          fDfE[q] := PySubExprEnd(k + 1);
+          if PyNcIs(k + 1, 'field') and (Tokens[k + 2].Kind = tkLParen) then
+          begin
+            z := PySubClose(k + 2);
+            fFac[q] := PyNcIs(k + 3, 'default_factory');
+            if not fFac[q] and not PyNcIs(k + 3, 'default') or (Tokens[k + 4].Kind <> tkAssign) or
+               (PySubTop(k + 5, z, tkComma, '') >= 0) then ok := False;
+            fDf[q] := k + 5;
+            fDfE[q] := z;
+          end;
+          i := PySubExprEnd(k + 1) - 1;
+        end;
+      end;
+      Inc(i);
+    end;
+  end;
+
+begin
+  if not PySubImports(lo, 'dataclasses', 'dataclass') then Exit;
+  c := TokCount - 5;
+  while c > lo + 1 do
+  begin
+    Dec(c);
+    if (Tokens[c].Kind <> tkClass) or (Tokens[c + 2].Kind <> tkLParen) then Continue;
+    if not IsDc(c) then Continue;
+    n := 0; depth := 0; again := False; ok := True; post := False;
+    Collect(c);
+    if not again or not ok then Continue;
+    for k := 0 to n - 1 do
+      for i := lo + 1 to TokCount - 3 do
+        if PyNcIs(i, PyLexTokText(c + 1)) and (Tokens[i + 1].Kind = tkDot) and PyNcIs(i + 2, fNm[k]) then ok := False;
+    if not ok then Continue;
+    PyTbInit(b);
+    if (PySubOwnDef(c, '__init__', lo) < 0) then
+    begin
+      PySubSnippet('class X:' + #10 + '    def __init__(self, x):' + #10 + '        pass' + #10, Tokens[c].Line, b);
+      PySubSuiteOnly(b);
+      { def __init__ ( self , x ) : NEWLINE INDENT pass NEWLINE DEDENT }
+      b.N := 4;
+      for k := 0 to n - 1 do
+      begin
+        PyTbAdd(b, tkComma, '', Tokens[c].Line);
+        PyTbAdd(b, tkIdent, fNm[k], Tokens[c].Line);
+        if not fFac[k] then
+        begin
+          PyTbAdd(b, tkColon, '', Tokens[c].Line);
+          for i := fTy[k] to fTyE[k] - 1 do PyTbTok(b, Tokens[i]);
+        end;
+        if fDf[k] >= 0 then
+        begin
+          PyTbAdd(b, tkAssign, '', Tokens[c].Line);
+          if fFac[k] then
+            for i := 1 to 3 do PyTbAdd(b, tkDot, '', Tokens[c].Line)
+          else
+            for i := fDf[k] to fDfE[k] - 1 do PyTbTok(b, Tokens[i]);
+        end;
+      end;
+      PyTbAdd(b, tkRParen, '', Tokens[c].Line);
+      PyTbAdd(b, tkColon, '', Tokens[c].Line);
+      PyTbAdd(b, tkNewline, '', Tokens[c].Line);
+      PyTbAdd(b, tkIndent, '', Tokens[c].Line);
+      for k := 0 to n - 1 do
+      begin
+        PyTbAdd(b, tkIdent, 'self', Tokens[c].Line);
+        PyTbAdd(b, tkDot, '', Tokens[c].Line);
+        PyTbAdd(b, tkIdent, fNm[k], Tokens[c].Line);
+        PyTbAdd(b, tkAssign, '', Tokens[c].Line);
+        if fFac[k] then
+        begin
+          { `F() if x is ... else x` }
+          { `(list)` would be the type as a value }
+          if (Tokens[fDf[k]].Kind <> tkIdent) or PyNcIs(fDf[k], 'lambda') then PyTbAdd(b, tkLParen, '', Tokens[c].Line);
+          for i := fDf[k] to fDfE[k] - 1 do PyTbTok(b, Tokens[i]);
+          if (Tokens[fDf[k]].Kind <> tkIdent) or PyNcIs(fDf[k], 'lambda') then PyTbAdd(b, tkRParen, '', Tokens[c].Line);
+          PyTbAdd(b, tkLParen, '', Tokens[c].Line);
+          PyTbAdd(b, tkRParen, '', Tokens[c].Line);
+          PyTbAdd(b, tkIf, '', Tokens[c].Line);
+          PyTbAdd(b, tkIdent, fNm[k], Tokens[c].Line);
+          PyTbAdd(b, tkIdent, 'is', Tokens[c].Line);
+          for i := 1 to 3 do PyTbAdd(b, tkDot, '', Tokens[c].Line);
+          PyTbAdd(b, tkElse, '', Tokens[c].Line);
+        end;
+        PyTbAdd(b, tkIdent, fNm[k], Tokens[c].Line);
+        PyTbAdd(b, tkNewline, '', Tokens[c].Line);
+      end;
+      if post then
+      begin
+        PyTbAdd(b, tkIdent, 'self', Tokens[c].Line);
+        PyTbAdd(b, tkDot, '', Tokens[c].Line);
+        PyTbAdd(b, tkIdent, '__post_init__', Tokens[c].Line);
+        PyTbAdd(b, tkLParen, '', Tokens[c].Line);
+        PyTbAdd(b, tkRParen, '', Tokens[c].Line);
+        PyTbAdd(b, tkNewline, '', Tokens[c].Line);
+      end;
+      PyTbAdd(b, tkDedent, '', Tokens[c].Line);
+      PyTbInsert(PyNcEnd(c) - 1, b);
+    end;
+    { its own lines of the fields a base has: those that sit in front of the
+      place of the first new one were taken over by fTy }
+    i := PySubBody(c);
+    k := 1;
+    while i < PyNcEnd(c) - 1 do
+    begin
+      if Tokens[i].Kind = tkIndent then Inc(k)
+      else if Tokens[i].Kind = tkDedent then Dec(k)
+      else if (k = 1) and (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkColon) and PyNcLineStart(i, lo) then
+      begin
+        nm := PyLexTokText(i);
+        for e := 0 to n - 1 do
+          if (fNm[e] = nm) and (fTy[e] < c) then
+          begin
+            { `pass` keeps the suite from being empty }
+            RemoveTokens(i, PySubLineEnd(i) - i - 1);
+            Tokens[i].Kind := tkIdent;
+            PyNcSetName(i, 'pass');
+            Break;
+          end;
+      end;
+      Inc(i);
+    end;
   end;
 end;
 
@@ -16513,6 +16744,12 @@ begin
 end;
 
 { Does a base of the class at c have a property nm? }
+function PySubPropLine(i: Integer): Boolean;
+begin
+  Result := (PyNcIs(i - 2, 'property') or PyNcIs(i - 2, 'cached_property')) and
+            ((Tokens[i - 3].Kind = tkAt) or (Tokens[i - 3].Kind = tkDot) and (Tokens[i - 5].Kind = tkAt));
+end;
+
 function PySubBaseProp(c: Integer; const nm: AnsiString; lo, depth: Integer): Boolean;
 var k, z, b, d, i: Integer;
 begin
@@ -16528,7 +16765,8 @@ begin
       for i := PySubBody(b) to PyNcEnd(b) - 2 do
         if Tokens[i].Kind = tkIndent then Inc(d)
         else if Tokens[i].Kind = tkDedent then Dec(d)
-        else if (d = 1) and (Tokens[i].Kind = tkAt) and PyNcIs(i + 1, 'property') and
+        else if (d = 1) and (Tokens[i].Kind = tkAt) and (PyNcIs(i + 1, 'property') or PyNcIs(i + 1, 'cached_property') or
+                 (Tokens[i + 2].Kind = tkDot) and PyNcIs(i + 3, 'cached_property')) and
                 (PySubDecorated(i, lo) = i) then
         begin
           z := i;
@@ -16665,7 +16903,7 @@ begin
       if Tokens[i].Kind = tkIndent then Inc(d)
       else if Tokens[i].Kind = tkDedent then Dec(d)
       else if (d = 1) and (Tokens[i].Kind = tkFunction) and (Tokens[i - 1].Kind = tkNewline) and
-              PyNcIs(i - 2, 'property') and (Tokens[i - 3].Kind = tkAt) then
+              PySubPropLine(i) then
       begin
         nm := PyLexTokText(i + 1);
         a := PySubFieldBase(c, nm, lo, 0);
@@ -16702,6 +16940,296 @@ begin
       Inc(i);
     end;
     Inc(c);
+  end;
+end;
+
+{ Does the class at c, or a base of it in this file, have `@nm.setter`? A base
+  that binds nm without one ends the search. }
+function PySubHasSetter(c: Integer; const nm: AnsiString; lo, depth: Integer): Boolean;
+var i, k, a, d: Integer; bound: Boolean;
+begin
+  Result := False;
+  if (depth > 20) or (PySubBody(c) < 0) then Exit;
+  bound := False;
+  d := 1;
+  for k := PySubBody(c) to PyNcEnd(c) - 2 do
+    if Tokens[k].Kind = tkIndent then Inc(d)
+    else if Tokens[k].Kind = tkDedent then Dec(d)
+    else if (d = 1) and PyNcIs(k, nm) then
+    begin
+      if (Tokens[k + 1].Kind = tkDot) and PyNcIs(k + 2, 'setter') then
+      begin
+        Result := True;
+        Exit;
+      end;
+      if (Tokens[k - 1].Kind = tkFunction) or PyNcLineStart(k, lo) then bound := True;
+    end;
+  if bound or (Tokens[c + 2].Kind <> tkLParen) then Exit;
+  for i := c + 3 to PySubClose(c + 2) - 1 do
+    if (Tokens[i].Kind = tkIdent) and (Tokens[i - 1].Kind in [tkLParen, tkComma]) and
+       (Tokens[i + 1].Kind in [tkRParen, tkComma]) then
+    begin
+      a := PySubClassAt(PyLexTokText(i), lo);
+      if (a >= 0) and (a < c) then
+        if PySubHasSetter(a, nm, lo, depth + 1) then begin Result := True; Exit; end;
+    end;
+end;
+
+{ A property without a setter over one of a base that has a setter: a store ran
+  the setter of the base. It gets one that says what CPython says. }
+procedure PySubReadOnlyProps(lo: Integer);
+const NL = #10;
+var c, i, d, a, k: Integer; nm: AnsiString; b: TPyTokBuf; over: Boolean;
+begin
+  c := TokCount - 5;
+  while c > lo do
+  begin
+    Dec(c);
+    if (Tokens[c].Kind <> tkClass) or (Tokens[c + 2].Kind <> tkLParen) or not PyNcLineStart(c, lo) or
+       (PySubBody(c) < 0) then Continue;
+    d := 1;
+    i := PySubBody(c);
+    while i < PyNcEnd(c) - 1 do
+    begin
+      if Tokens[i].Kind = tkIndent then Inc(d)
+      else if Tokens[i].Kind = tkDedent then Dec(d)
+      else if (d = 1) and (Tokens[i].Kind = tkFunction) and (Tokens[i - 1].Kind = tkNewline) and
+              PyNcIs(i - 2, 'property') and (Tokens[i - 3].Kind = tkAt) then
+      begin
+        nm := PyLexTokText(i + 1);
+        over := False;
+        if not PySubHasSetter(c, nm, lo, 0) and (Pos(':' + PyLexTokText(c + 1) + '.' + nm + ':', PyInhProps) <= 0) then
+          for k := c + 3 to PySubClose(c + 2) - 1 do
+            if (Tokens[k].Kind = tkIdent) and (Tokens[k - 1].Kind in [tkLParen, tkComma]) and
+               (Tokens[k + 1].Kind in [tkRParen, tkComma]) and not over then
+            begin
+              a := PySubClassAt(PyLexTokText(k), lo);
+              if (a >= 0) and (a < c) then over := PySubHasSetter(a, nm, lo, 0);
+            end;
+        if over then
+        begin
+          PySubSnippet('class X:' + NL + '    @' + nm + '.setter' + NL + '    def ' + nm + '(self, _pxxv):' + NL +
+            '        raise AttributeError("property ''' + nm + ''' of ''" + type(self).__qualname__ + "'' object has no setter")' + NL,
+            Tokens[i].Line, b);
+          PySubSuiteOnly(b);
+          PyTbInsert(PyNcEnd(i), b);
+        end;
+      end;
+      Inc(i);
+    end;
+  end;
+end;
+
+{ The '(' that the ')' at i closes, 1 when there is none. }
+function PyNcOpenOf(i: Integer): Integer;
+var d: Integer;
+begin
+  d := 0;
+  Result := i;
+  while Result > 1 do
+  begin
+    if Tokens[Result].Kind in [tkRParen, tkRBrack, tkEnd] then Inc(d)
+    else if Tokens[Result].Kind in [tkLParen, tkLBrack, tkBegin] then Dec(d);
+    if d = 0 then Exit;
+    Dec(Result);
+  end;
+end;
+
+{ The topmost base of the class at c, in this file, that has `nm = v` in its body;
+  -1 when there is none, or a base binds nm as a def. at: the statement. }
+function PySubAttrBase(c: Integer; const nm: AnsiString; lo, depth: Integer; var at: Integer): Integer;
+var i, k, a, d, own, up: Integer;
+begin
+  Result := -1;
+  if (depth > 20) or (Tokens[c + 2].Kind <> tkLParen) then Exit;
+  for i := c + 3 to PySubClose(c + 2) - 1 do
+  begin
+    if (Tokens[i].Kind <> tkIdent) or not (Tokens[i - 1].Kind in [tkLParen, tkComma]) or
+       not (Tokens[i + 1].Kind in [tkRParen, tkComma]) then Continue;
+    a := PySubClassAt(PyLexTokText(i), lo);
+    if (a < 0) or (a >= c) or (PySubBody(a) < 0) then Continue;
+    own := -1;
+    d := 1;
+    for k := PySubBody(a) to PyNcEnd(a) - 2 do
+      if Tokens[k].Kind = tkIndent then Inc(d)
+      else if Tokens[k].Kind = tkDedent then Dec(d)
+      else if (d = 1) and PyNcIs(k, nm) and (Tokens[k - 1].Kind <> tkDot) then
+        if Tokens[k - 1].Kind = tkFunction then Exit
+        else if PyNcLineStart(k, lo) and (own < 0) and ((Tokens[k + 1].Kind = tkAssign) or
+             (Tokens[k + 1].Kind = tkColon) and (Tokens[PySubExprEnd(k + 2)].Kind = tkAssign)) then own := k
+        else Exit;                { used in the body, or bound twice }
+    up := PySubAttrBase(a, nm, lo, depth + 1, at);
+    if up >= 0 then begin Result := up; Exit; end;
+    if own >= 0 then
+    begin
+      if (PySubDecorated(a, lo) = a) and not PyNcIs(own + 2, 'property') then begin at := own; Result := a; end;
+      Exit;
+    end;
+  end;
+end;
+
+{ Is w the class cls of this file, or one that stands on it? }
+function PySubStandsOn(const w, cls: AnsiString; lo, depth: Integer): Boolean;
+var c, k: Integer;
+begin
+  Result := w = cls;
+  if Result or (depth > 20) then Exit;
+  c := PySubClassAt(w, lo);
+  if c < 0 then Exit;
+  if Tokens[c + 2].Kind <> tkLParen then Exit;
+  for k := c + 3 to PySubClose(c + 2) - 1 do
+    if (Tokens[k].Kind = tkIdent) and (Tokens[k - 1].Kind in [tkLParen, tkComma]) then
+      if PySubStandsOn(PyLexTokText(k), cls, lo, depth + 1) then begin Result := True; Exit; end;
+end;
+
+{ A property over a class attribute of a base:
+      class Node:                    class Node:
+          weight = 1                     _pxx_pv_weight = 1, and a property weight
+      class Dyn(Node):                   that reads and stores it
+          @property
+          def weight(self): ..
+  and `Node.weight` is Node._pxx_pv_weight. What a class between the two assigns
+  is PySubOverProps's. Not where the attribute is asked of `cls` or of a class
+  that is a value. }
+procedure PySubPropsOverAttrs(lo: Integer);
+const NL = #10;
+var c, i, d, a, at, q: Integer; nm, hid, cls, dl: AnsiString; b: TPyTokBuf; ok, dels: Boolean;
+begin
+  c := lo;
+  while c < TokCount - 5 do
+  begin
+    if (Tokens[c].Kind <> tkClass) or (Tokens[c + 2].Kind <> tkLParen) or not PyNcLineStart(c, lo) or
+       (PySubBody(c) < 0) then begin Inc(c); Continue; end;
+    d := 1;
+    i := PySubBody(c);
+    while i < PyNcEnd(c) - 1 do
+    begin
+      if Tokens[i].Kind = tkIndent then Inc(d)
+      else if Tokens[i].Kind = tkDedent then Dec(d)
+      else if (d = 1) and (Tokens[i].Kind = tkFunction) and (Tokens[i - 1].Kind = tkNewline) and
+              PySubPropLine(i) then
+      begin
+        nm := PyLexTokText(i + 1);
+        a := PySubAttrBase(c, nm, lo, 0, at);
+        ok := a >= 0;
+        dels := False;
+        if ok then
+          for q := lo + 1 to TokCount - 2 do
+            if (Tokens[q].Kind = tkDot) and PyNcIs(q + 1, nm) then
+              if PyNcIs(q - 1, 'cls') or PyNcIs(q - 1, '__class__') or
+                 (Tokens[q - 1].Kind = tkRParen) and PyNcIs(PyNcOpenOf(q - 1) - 1, 'type') then ok := False
+              else if PyNcIs(PyNcLineOf(q), 'del') then dels := True;
+        if ok then
+        begin
+          hid := '_pxx_pv_' + nm;
+          cls := PyLexTokText(a + 1);
+          PyNcSetName(at, hid);
+          for q := lo + 1 to TokCount - 3 do
+            if (Tokens[q].Kind = tkIdent) and (Tokens[q + 1].Kind = tkDot) and PyNcIs(q + 2, nm) and
+               (Tokens[q - 1].Kind <> tkDot) then
+              if PySubStandsOn(PyLexTokText(q), cls, lo, 0) then PyNcSetName(q + 2, hid);
+          if dels then dl := '    @' + nm + '.deleter' + NL + '    def ' + nm + '(self):' + NL + '        del self.' + hid + NL
+          else dl := '';
+          PySubSnippet('class X:' + NL + '    @property' + NL + '    def ' + nm + '(self):' + NL +
+            '        return self.' + hid + NL + '    @' + nm + '.setter' + NL +
+            '    def ' + nm + '(self, _pxxv):' + NL + '        self.' + hid + ' = _pxxv' + NL + dl,
+            Tokens[a].Line, b);
+          PySubSuiteOnly(b);
+          PyTbInsert(PyNcEnd(a) - 1, b);
+          c := c + b.N;
+          i := i + b.N;
+        end;
+      end;
+      Inc(i);
+    end;
+    Inc(c);
+  end;
+end;
+
+{ Has the class at c `@property` over a def nm in its body? }
+function PySubPropAt(c: Integer; const nm: AnsiString; lo: Integer): Boolean;
+var i, d: Integer;
+begin
+  Result := False;
+  d := 1;
+  for i := PySubBody(c) to PyNcEnd(c) - 2 do
+    if Tokens[i].Kind = tkIndent then Inc(d)
+    else if Tokens[i].Kind = tkDedent then Dec(d)
+    else if (d = 1) and (Tokens[i].Kind = tkFunction) and PyNcIs(i + 1, nm) and (Tokens[i - 1].Kind = tkNewline) and
+            PySubPropLine(i) then
+    begin
+      Result := True;
+      Exit;
+    end;
+end;
+
+{ A method over a property of a base, or under one of a subclass: the property
+  gives the bound method.
+      def p(self): ..       def _pxx_pm_p(self): ..
+                            @property
+                            def p(self): return self._pxx_pm_p }
+procedure PySubMethodsOverProps(lo: Integer);
+const NL = #10;
+var c, i, d, q: Integer; nm, hid, cls, st: AnsiString; b: TPyTokBuf;
+
+  { has a class over the one at c, in this file, a property nm }
+  function UnderProp(c: Integer; const nm: AnsiString): Boolean;
+  var k, x: Integer; w: AnsiString;
+  begin
+    Result := False;
+    w := ':' + PyLexTokText(c + 1) + ':';
+    if Copy(nm, 1, 2) = '__' then Exit;
+    for x := PyNcEnd(c) - 1 to TokCount - 5 do
+      if (Tokens[x].Kind = tkClass) and (Tokens[x + 2].Kind = tkLParen) and PyNcLineStart(x, lo) and (PySubBody(x) > 0) then
+        for k := x + 3 to PySubClose(x + 2) - 1 do
+          if (Tokens[k].Kind = tkIdent) and (Tokens[k - 1].Kind in [tkLParen, tkComma]) and
+             (Pos(':' + PyLexTokText(k) + ':', w) > 0) then
+          begin
+            w := w + PyLexTokText(x + 1) + ':';
+            if PySubPropAt(x, nm, lo) then begin Result := True; Exit; end;
+            Break;
+          end;
+  end;
+
+begin
+  c := TokCount - 5;
+  while c > lo do
+  begin
+    Dec(c);
+    if (Tokens[c].Kind <> tkClass) or not PyNcLineStart(c, lo) or
+       (PySubBody(c) < 0) then Continue;
+    d := 1;
+    i := PySubBody(c);
+    while i < PyNcEnd(c) - 1 do
+    begin
+      if Tokens[i].Kind = tkIndent then Inc(d)
+      else if Tokens[i].Kind = tkDedent then Dec(d)
+      else if (d = 1) and (Tokens[i].Kind = tkFunction) and PyNcLineStart(i, lo) then
+      begin
+        nm := PyLexTokText(i + 1);
+        if (PySubDecorated(i, lo) = i) and (PyNcEnd(i) > 0) and (PySubOwnDef(c, nm, lo) = i) then
+          if PySubBaseProp(c, nm, lo, 0) or UnderProp(c, nm) then
+          begin
+            hid := '_pxx_pm_' + nm;
+            cls := PyLexTokText(c + 1);
+            PyNcSetName(i + 1, hid);
+            for q := lo + 1 to TokCount - 3 do
+              if PyNcIs(q, cls) and (Tokens[q + 1].Kind = tkDot) and PyNcIs(q + 2, nm) and
+                 (Tokens[q - 1].Kind <> tkDot) then PyNcSetName(q + 2, hid);
+            { `self.p = v` over a method is a field }
+            st := '';
+            if not PySubBaseProp(c, nm, lo, 0) then
+              for q := lo + 1 to TokCount - 3 do
+                if (Tokens[q].Kind = tkDot) and PyNcIs(q + 1, nm) and (Tokens[q + 2].Kind = tkAssign) then
+                  st := '    @' + nm + '.setter' + NL + '    def ' + nm + '(self, _pxxv):' + NL + '        self.' + hid + ' = _pxxv' + NL;
+            PySubSnippet('class X:' + NL + '    @property' + NL + '    def ' + nm + '(self):' + NL +
+              '        return self.' + hid + NL + st, Tokens[i].Line, b);
+            PySubSuiteOnly(b);
+            PyTbInsert(PyNcEnd(i), b);
+          end;
+      end;
+      Inc(i);
+    end;
   end;
 end;
 
@@ -23902,6 +24430,7 @@ begin
   PySubOverloads(lo);
   PySubDcAlias(lo);
   PySubNoneAnn(lo);
+  PySubDcAgain(lo);
   PySubDcNoInit(lo);
   PySubHints(lo);
   PySubBaseAccessors(lo);
@@ -24046,8 +24575,12 @@ begin
   PySubDispatch(lo);
   PySubGettextInstall(lo);
   PySubChainFrom(lo);
+  PySubPropsOverAttrs(lo);
+  PySubMethodsOverProps(lo);
   PySubOverProps(lo);
+  PySubMethodsOverProps(lo);
   PySubPropsOverFields(lo);
+  PySubReadOnlyProps(lo);
   PySubDataFields(lo);
   PySubMaxKey(lo);
   PySubBuiltinAttrs(lo);

@@ -6375,6 +6375,16 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_a_chain_of_targets_as_the_first_statement.npy $(TESTTMP)/test_nilpy_b88_40_1_26
+	$(TESTTMP)/test_nilpy_b88_40_1_26 | diff -u test/test_nilpy_a_chain_of_targets_as_the_first_statement.expected -
+	./$(COMPILER) test/test_nilpy_dataclass_fields_said_again_and_own_init.npy $(TESTTMP)/test_nilpy_b88_39_1_26
+	$(TESTTMP)/test_nilpy_b88_39_1_26 | diff -u test/test_nilpy_dataclass_fields_said_again_and_own_init.expected -
+	./$(COMPILER) test/test_nilpy_class_attributes_a_subclass_computes.npy $(TESTTMP)/test_nilpy_b88_38_1_26
+	$(TESTTMP)/test_nilpy_b88_38_1_26 | diff -u test/test_nilpy_class_attributes_a_subclass_computes.expected -
+	./$(COMPILER) test/test_nilpy_properties_methods_and_attributes_over_each_other.npy $(TESTTMP)/test_nilpy_b88_37_1_26
+	$(TESTTMP)/test_nilpy_b88_37_1_26 | diff -u test/test_nilpy_properties_methods_and_attributes_over_each_other.expected -
+	./$(COMPILER) test/test_nilpy_a_read_only_property_over_one_with_a_setter.npy $(TESTTMP)/test_nilpy_b88_36_1_26
+	$(TESTTMP)/test_nilpy_b88_36_1_26 | diff -u test/test_nilpy_a_read_only_property_over_one_with_a_setter.expected -
 	./$(COMPILER) test/test_nilpy_captures_beside_a_nonlocal.npy $(TESTTMP)/test_nilpy_b88_35_1_26
 	$(TESTTMP)/test_nilpy_b88_35_1_26 | diff -u test/test_nilpy_captures_beside_a_nonlocal.expected -
 	./$(COMPILER) test/test_nilpy_object_special_methods_as_values.npy $(TESTTMP)/test_nilpy_b88_34_1_26

@@ -26951,7 +26951,7 @@ var c, mi: Integer;
 begin
   Result := -1;
   for c := 0 to UClsCount - 1 do
-    if (c < PY_MAX_DC_FIELDS) and PyDcClassIsDc[c] then
+    if (c < PY_MAX_DC_FIELDS) and PyDcClassIsDc[c] and not PyDcOwnInit[c] then
     begin
       mi := FindUMeth(c, '__init__');
       if (mi >= 0) and (UMthProc_[mi] = procIdx) then

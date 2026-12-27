@@ -1,0 +1,112 @@
+# a dataclass that says an inherited field again, or writes its own __init__
+# 1
+from dataclasses import dataclass, field, replace, asdict
+@dataclass
+class Base_1:
+    x: int = 1
+    tags: list = field(default_factory=list)
+    def size(self): return self.x
+    @property
+    def dbl(self): return self.x * 2
+@dataclass
+class Sub_1(Base_1):
+    y: float = 2.5
+    @property
+    def dbl(self): return self.y * 2
+@dataclass(order=True, frozen=True)
+class P_1:
+    a: int
+    b: str = "b"
+    def up(self): return replace(self, a=self.a + 1)
+b, s_1 = Base_1(3), Sub_1(y=1.5)
+b.tags.append(1)
+print(b, s_1, b.dbl, s_1.dbl, Base_1().tags, asdict(s_1), [o.dbl for o in (b, s_1)])
+print(P_1(1) < P_1(1, "c"), sorted([P_1(2), P_1(1)]), P_1(1).up(), {P_1(1): 2}[P_1(1)], P_1(1) == P_1(1, "b"))
+try: P_1(1).a = 3
+except Exception as e: print(type(e).__name__, e)
+@dataclass
+class Q_1(Sub_1):
+    x: int = 9
+    z: "str" = "z"
+    def __post_init__(self): self.y = self.x / 2
+print(Q_1(), Q_1(1, [2], z="k"), Q_1.__dataclass_fields__.keys() == {"x", "tags", "y", "z"}, Q_1().dbl)
+
+# 2
+from dataclasses import dataclass, field
+@dataclass
+class B_2:
+    x: int = 1
+    t: str = "t"
+@dataclass
+class Q_2(B_2):
+    x: int = 9
+    z: int = 3
+print(Q_2(), Q_2(1, "2", 4))
+
+# 3
+from dataclasses import dataclass
+@dataclass
+class A_3:
+    x: int = 1
+    y: int = 2
+    def __init__(self, x: int = 5, w: int = 7):
+        self.x = x; self.y = w
+@dataclass
+class B_3(A_3):
+    x: int = 8
+print(A_3(), A_3(3), A_3(w=1), B_3(), B_3(1))
+class C_3(A_3): pass
+print(C_3(), C_3(2))
+
+# 4
+from dataclasses import dataclass, field, asdict, fields
+import dataclasses
+@dataclass
+class Cfg_4:
+    name: str = "base"
+    opts: dict = field(default_factory=dict)
+    size: float = 1.5
+    seen: list = field(default_factory=lambda: [0])
+    def __post_init__(self): self.opts["n"] = self.name
+@dataclass
+class Web_4(Cfg_4):
+    name: str = "web"
+    port: int = 80
+    size: float = 2.5
+@dataclasses.dataclass()
+class Tls_4(Web_4):
+    port: int = 443
+    cert: str = "c"
+@dataclass
+class Deep_4(Tls_4):
+    extra: int = 0
+for c_4 in (Cfg_4, Web_4, Tls_4, Deep_4):
+    o_4 = c_4(); p_4 = c_4("n", size=4.0)
+    print(o_4, p_4, sep="\n"); o_4.seen.append(1)
+print(asdict(Tls_4(cert="x")), Web_4() == Web_4(), Web_4() == Web_4("q"), [f.name for f in fields(Deep_4)])
+def make_4(t, **k): return t(**k)
+print(make_4(Web_4, port=1), make_4(Deep_4, extra=3).port, Tls_4(*["a", {}, 1.0]).cert, Web_4(opts={"z": 1}).opts)
+
+# 5
+from dataclasses import dataclass, field
+@dataclass
+class A_5:
+    t: list = field(default_factory=list)
+@dataclass
+class B_5(A_5):
+    z: int = 1
+    def __init__(self, t=..., z=2):
+        self.t = list() if t is ... else t
+print(B_5([1]).t)
+print(B_5().t)
+
+# 6
+from dataclasses import dataclass, field
+@dataclass
+class Cfg_6:
+    name: str = "base"
+    seen: list = field(default_factory=lambda: [0])
+@dataclass
+class Web_6(Cfg_6):
+    name: str = "web"
+print(Web_6().seen)

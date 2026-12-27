@@ -1,0 +1,26 @@
+A_1 ['a', 'A.name', 'A.p', 'A.st', 'a', 0]
+B_1 ['a', 'field', 'B.p', 'A.st', 'a', 0]
+C_1 ['c', 'attr', 'C.p()', 'C.st c', 'c', 0]
+D_1 ['dyn', 'D.name', 'A.p', 'A.st', 'D.make', 0]
+field B.p 1 a
+attr C.st c C.p() c
+D.name dyn D.make D.make
+('a', 'A.p') ('a', 'B.p') ('dyn', 'A.p')
+own a a a
+5 1 5 1
+2 1
+a
+31 6 ['Node_2', 'str', 'Dyn_2', 'Node_2', 'str', 'Node_2']
+[10, 8, 1] ['Node_2', 'Leaf_2']
+[1] True
+Sq_2(1.0) Ci_2(3.1) Fixed_2(5.0) Sq_2(9.0) Ci_2(12.6)
+NotImplementedError('area')
+212.0
+212.0
+1100
+5
+100.0
+property 'f' of 'Sub2_3' object has no setter
+7 5
+getter
+100.0

@@ -1,0 +1,8 @@
+['two', 'x1_1', 'x3_1'] <dyn:two> <x:x1_1> <dyn:x3_1> x1_1 x3_1
+['x1_1', 'two'] X2_1
+(3, (3,)) (4, (4,)) (1, (1,))
+Rex the dog says woof on 4 run
+Tweety the bird says tweettweet on 2 fly
+dog woof ... 2 4
+Can't instantiate abstract class Animal_2 without an implementation for abstract methods 'kind', 'move'
+Can't instantiate abstract class Half_2 without an implementation for abstract method 'kind'

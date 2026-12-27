@@ -1,0 +1,115 @@
+# a property, a method and a class attribute of one name, in a base and in a subclass
+# 1
+class A_1:
+    kind = "a"
+    n = 0
+    def __init__(self): self.v = 1
+    def name(self): return "A.name"
+    @property
+    def p(self): return "A.p"
+    @classmethod
+    def make(cls): return cls().kind
+    @staticmethod
+    def st(): return "A.st"
+class B_1(A_1):                      # method over field, field over method, attr over property
+    def __init__(self):
+        super().__init__()
+        self.name = "field"
+    p = "B.p"
+    def v2(self): return self.v
+class C_1(A_1):
+    kind = "c"
+    name = "attr"
+    def st(self): return "C.st " + self.kind
+    def p(self): return "C.p()"
+class D_1(A_1):
+    @property
+    def name(self): return "D.name"
+    @property
+    def kind(self): return "dyn"
+    @staticmethod
+    def make(): return "D.make"
+def show_1(o):
+    r = []
+    for w in ("kind", "name", "p", "st", "make", "n"):
+        x = getattr(o, w)
+        r.append(x() if callable(x) else x)
+    return r
+for o in (A_1(), B_1(), C_1(), D_1()): print(type(o).__name__, show_1(o))
+b_1 = B_1(); print(b_1.name, b_1.p, b_1.v2(), b_1.kind)
+c_1 = C_1(); print(c_1.name, c_1.st(), c_1.p(), c_1.make())
+d_1 = D_1(); print(d_1.name, d_1.kind, d_1.make(), D_1.make())
+def f_1(o): return o.kind, o.p
+print(f_1(A_1()), f_1(B_1()), f_1(D_1()))
+b_1.kind = "own"; print(b_1.kind, B_1.kind, B_1().kind, b_1.make())
+B_1.n += 1; A_1.n += 5; print(A_1.n, B_1.n, C_1.n, b_1.n); b_1.n += 1; print(b_1.n, B_1.n)
+del b_1.kind; print(b_1.kind)
+
+# 2
+class Node_2:
+    count = 0
+    items = []
+    def __init__(self, *kids): self.kids = list(kids); Node_2.count += 1
+    def walk(self):
+        yield self
+        for k in self.kids: yield from k.walk()
+    def total(self): return self.weight + sum(k.total() for k in self.kids)
+    weight = 1
+class Leaf_2(Node_2):
+    weight = 10
+    def walk(self):
+        yield "leaf"
+class Dyn_2(Node_2):
+    def __init__(self, w, *k):
+        self.w = w
+        super().__init__(*k)
+    @property
+    def weight(self): return self.w * 2
+    @property
+    def kids(self): return self._kids[::-1]
+    @kids.setter
+    def kids(self, v): self._kids = v
+t_2 = Node_2(Leaf_2(), Dyn_2(4, Leaf_2(), Node_2()), Node_2())
+print(t_2.total(), Node_2.count, [type(x).__name__ for x in t_2.walk()])
+print([k.weight for k in t_2.kids], [type(k).__name__ for k in t_2.kids[1].kids])
+t_2.items.append(1); print(Leaf_2.items, Node_2().items is Leaf_2.items)
+class Shape_2:
+    def area(self): raise NotImplementedError("area")
+    def __lt__(self, o): return self.area() < o.area()
+    def __str__(self): return f"{type(self).__name__}({self.area():.1f})"
+class Sq_2(Shape_2):
+    def __init__(self, a): self.a = a
+    def area(self): return self.a ** 2
+class Ci_2(Shape_2):
+    def __init__(self, r): self.r = r
+    def area(self): return 3.14159 * self.r * self.r
+class Fixed_2(Shape_2):
+    area = lambda self: 5
+print(*sorted([Sq_2(3), Ci_2(1), Fixed_2(), Sq_2(1)]), max(Sq_2(2), Ci_2(2)))
+try: str(Shape_2())
+except NotImplementedError as e: print(repr(e))
+
+# 3
+class Temp_3:
+    def __init__(self, c): self.c = c
+    def _get(self): return self.c * 9 / 5 + 32
+    def _set(self, v): self.c = (v - 32) * 5 / 9
+    f = property(_get, _set, None, "doc")
+class Sub_3(Temp_3):
+    def _get(self): return -1.0            # the property keeps the base's
+class Sub2_3(Temp_3):
+    f = property(lambda self: self.c + 1000)
+class Sub3_3(Temp_3):
+    f = 5
+class Sub4_3(Temp_3):
+    def __init__(self): self.g = 3
+    @Temp_3.f.getter
+    def f(self): return "getter"
+for o_3 in (Temp_3(100), Sub_3(100), Sub2_3(100), Sub3_3(1)):
+    print(o_3.f)
+s_3 = Sub_3(1); s_3.f = 212; print(s_3.c)
+s_3 = Sub2_3(1)
+try: s_3.f = 3
+except AttributeError as e: print(e)
+s_3 = Sub3_3(1); s_3.f = 7; print(s_3.f, Sub3_3.f)
+s_3 = Sub4_3(); print(s_3.f); s_3.f = 212; print(s_3.c)

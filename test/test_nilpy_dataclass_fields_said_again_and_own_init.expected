@@ -1,0 +1,20 @@
+Base_1(x=3, tags=[1]) Sub_1(x=1, tags=[], y=1.5) 6 3.0 [] {'x': 1, 'tags': [], 'y': 1.5} [6, 3.0]
+True [P_1(a=1, b='b'), P_1(a=2, b='b')] P_1(a=2, b='b') 2 True
+FrozenInstanceError cannot assign to field 'a'
+Q_1(x=9, tags=[], y=4.5, z='z') Q_1(x=1, tags=[2], y=0.5, z='k') True 9.0
+Q_2(x=9, t='t', z=3) Q_2(x=1, t='2', z=4)
+A_3(x=5, y=7) A_3(x=3, y=7) A_3(x=5, y=1) B_3(x=8, y=2) B_3(x=1, y=2)
+C_3(x=5, y=7) C_3(x=2, y=7)
+Cfg_4(name='base', opts={'n': 'base'}, size=1.5, seen=[0])
+Cfg_4(name='n', opts={'n': 'n'}, size=4.0, seen=[0])
+Web_4(name='web', opts={'n': 'web'}, size=2.5, seen=[0], port=80)
+Web_4(name='n', opts={'n': 'n'}, size=4.0, seen=[0], port=80)
+Tls_4(name='web', opts={'n': 'web'}, size=2.5, seen=[0], port=443, cert='c')
+Tls_4(name='n', opts={'n': 'n'}, size=4.0, seen=[0], port=443, cert='c')
+Deep_4(name='web', opts={'n': 'web'}, size=2.5, seen=[0], port=443, cert='c', extra=0)
+Deep_4(name='n', opts={'n': 'n'}, size=4.0, seen=[0], port=443, cert='c', extra=0)
+{'name': 'web', 'opts': {'n': 'web'}, 'size': 2.5, 'seen': [0], 'port': 443, 'cert': 'x'} True False ['name', 'opts', 'size', 'seen', 'port', 'cert', 'extra']
+Web_4(name='web', opts={'n': 'web'}, size=2.5, seen=[0], port=1) 443 c {'z': 1, 'n': 'web'}
+[1]
+[]
+[0]

@@ -1,0 +1,72 @@
+# registries, abstract properties and class attributes that a subclass computes
+# 1
+class Reg_1:
+    all = {}
+    prefix = "r"
+    def __init_subclass__(cls, tag=None, **kw):
+        super().__init_subclass__(**kw)
+        cls.tag = tag or cls.__name__.lower()
+        Reg_1.all[cls.tag] = cls
+    @classmethod
+    def create(cls, *a, **k): return cls(*a, **k)
+    @classmethod
+    def by(cls, t): return cls.all[t].create()
+    def __repr__(self): return f"<{self.prefix}:{self.tag}>"
+class X1_1(Reg_1): prefix = "x"
+class X2_1(Reg_1, tag="two"):
+    @property
+    def prefix(self): return "dyn"
+class X3_1(X2_1): pass
+print(sorted(Reg_1.all), Reg_1.by("two"), Reg_1.by("x1_1"), X3_1.create(), X1_1.tag, X3_1.tag)
+print([c.tag for c in Reg_1.__subclasses__()], X3_1.__mro__[1].__name__)
+class Lim_1:
+    MAX = 3
+    def __init__(self): self.n = 0
+    def step(self):
+        if self.n >= self.MAX: raise OverflowError(self.MAX)
+        self.n += 1
+        return self
+class Lim2_1(Lim_1): MAX = Lim_1.MAX + 1
+class Lim3_1(Lim2_1):
+    @property
+    def MAX(self): return super().MAX - 3
+def run_1(o):
+    k = 0
+    try:
+        while True: o.step(); k += 1
+    except OverflowError as e: return k, e.args
+print(run_1(Lim_1()), run_1(Lim2_1()), run_1(Lim3_1()))
+
+# 2
+from abc import ABC, abstractmethod
+class Animal_2(ABC):
+    sound: str = "..."
+    legs: int = 4
+    def __init__(self, name: str): self.name = name
+    @property
+    @abstractmethod
+    def kind(self) -> str: ...
+    @abstractmethod
+    def move(self): "doc"
+    def speak(self) -> str: return f"{self.name} the {self.kind} says {self.sound} on {self.legs}"
+class Dog_2(Animal_2):
+    kind = "dog"
+    sound = "woof"
+    def move(self): return "run"
+class Bird_2(Animal_2):
+    legs = 2
+    def __init__(self, name, mood):
+        super().__init__(name); self.mood = mood
+    @property
+    def kind(self): return "bird"
+    @property
+    def sound(self): return "tweet" * self.mood
+    def move(self): return super().move() or "fly"
+for a_2 in (Dog_2("Rex"), Bird_2("Tweety", 2)): print(a_2.speak(), a_2.move())
+print(Dog_2.kind, Dog_2.sound, Animal_2.sound, Bird_2.legs, Animal_2.legs)
+try: Animal_2("x")
+except TypeError as e: print(e)
+class Half_2(Animal_2):
+    def move(self): pass
+try: Half_2("x")
+except TypeError as e: print(e)

@@ -1,0 +1,39 @@
+# a property without a setter over a base property that has one refuses the store
+class A:
+    def __init__(self): self._x = 1; self.f = 5
+    @property
+    def x(self): return self._x
+    @x.setter
+    def x(self, v): self._x = v
+class B(A):
+    @property
+    def x(self): return -self._x
+    @property
+    def f(self): return 7
+    @f.setter
+    def f(self, v): pass
+class C(B): pass
+class D(A):
+    @property
+    def x(self): return 3
+    @x.setter
+    def x(self, v): self._x = v * 2
+    def last(self): return self._x
+class E(A):
+    @A.x.setter
+    def x(self, v): self._x = v + 100
+class G(A):
+    @property
+    def f(self): return 7
+for o in (A(), B(), C(), D(), E()):
+    try:
+        o.x = 9
+        print(type(o).__name__, o.x, o._x, o.f)
+    except AttributeError as e: print(e)
+    try: setattr(o, "x", 4); print(o.x)
+    except AttributeError as e: print(e)
+b = B()
+try: b.x += 1
+except AttributeError as e: print(e)
+try: G()
+except AttributeError as e: print(e)

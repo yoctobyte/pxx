@@ -1466,6 +1466,7 @@ end;
   decorated (the decorator lowering already owns that binding). A generator
   def is fine: its value is its factory (PyGenFactoryFor). }
 function PyNcIs(k: Integer; const nm: AnsiString): Boolean; forward;
+procedure PyNcSetName(k: Integer; const nm: AnsiString); forward;
 
 { ...and one conditional def of a name that an import binds as well: `from os
   import startfile` with a def in the `except ImportError:`. }
@@ -1620,7 +1621,40 @@ begin
       ins[3].Kind := tkNewline; ins[3].IVal := 0; ins[3].Line := Tokens[k].Line;
       ins[3].SOffset := 0; ins[3].SLen := 0;
       InsertTokens(dIns[a], ins, 4);
+      hi := hi + 4;
     end;
+  { `from os import getuid as f` beside such a def: the import gets the hidden
+    name, and `f = <hidden>` behind it stores the variable }
+  for a := 0 to n - 1 do
+  begin
+    if not dDo[a] then Continue;
+    k := hi - 2;
+    while k > lo + 2 do
+    begin
+      if PyNcIs(k, dName[a]) and PyNcIs(k - 1, 'as') and (Tokens[k - 2].Kind = tkIdent) and
+         (Tokens[k + 1].Kind in [tkNewline, tkComma, tkRParen, tkSemicolon]) then
+      begin
+        m := k;
+        while (m > lo) and not (Tokens[m - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon, tkColon]) do Dec(m);
+        i := k;
+        while (i < hi) and not (Tokens[i].Kind in [tkNewline, tkEOF]) do Inc(i);
+        if PyNcIs(m, 'from') and (Tokens[i].Kind = tkNewline) then
+        begin
+          Inc(PyDecSeq);
+          hidden := '_pxxdi' + PyIntLiteralText(PyDecSeq) + '_' + dName[a];
+          for m := 0 to 3 do begin ins[m].IVal := 0; ins[m].Line := Tokens[k].Line; ins[m].SOffset := 0; ins[m].SLen := 0; end;
+          ins[0] := Tokens[k];
+          PyNcSetName(k, hidden);
+          ins[1].Kind := tkAssign;
+          ins[2] := Tokens[k];
+          ins[3].Kind := tkNewline;
+          InsertTokens(i + 1, ins, 4);
+          hi := hi + 4;
+        end;
+      end;
+      Dec(k);
+    end;
+  end;
 end;
 
 { ---- nested and function-local classes -----------------------------------

@@ -1,0 +1,7 @@
+# the first statement of a file assigns to several targets that unpack
+(s, t), u = v = (1, 2), 3
+print(s, t, u, v)
+def g():
+    a, b = c, d = 1, 2
+    return a, b, c, d
+print(g())
