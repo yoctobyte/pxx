@@ -6960,6 +6960,25 @@ begin
   if ((Result and $10) <> 0) and (ObjDCutAsmSecEnt(c) = 0) then Result := Result and not $10;
 end;
 
+{ A const C object in a named section, __attribute__((section(".init.rodata")))
+  (Linux's __initconst): read-only, as gcc writes it. It was WA, and ld -r kept
+  it apart from gcc's A section of that name. One holding an address stays
+  writable under -fPIC (a text relocation), as gcc's "aw". }
+function ObjDCutNamedConst(c: Integer): Boolean;
+var i: Integer;
+begin
+  Result := False;
+  if (ODCFull[c] = '') or (ODCFull[c] = '.discard.pxx.deadasm') then Exit;
+  if (c >= Length(ODCSymI)) or (ODCSymI[c] < 0) then Exit;
+  i := ODCSymI[c];
+  if not CStaticDataMode or (i >= Length(SymCConstObj)) or not SymCConstObj[i] then Exit;
+  if (i < Length(SymCInitByCode)) and SymCInitByCode[i] then Exit;
+  if SymTlsOffset[i] >= 0 then Exit;
+  if (ODCRelN[c] > 0) and CPicMode then Exit;
+  if Copy(ODCFull[c], 1, 6) = '.tdata' then Exit;
+  Result := True;
+end;
+
 { The alignment the cut's start had inside its section, up to the section's
   own: a linker that places it on that boundary keeps every offset inside it
   aligned as it was. }
@@ -9083,8 +9102,11 @@ begin
   { shdrs. $40 = SHF_INFO_LINK on rela sections; 6 = ALLOC|EXEC, 3 = ALLOC|WRITE. }
   writeShdrA64(f, 0, 0, 0, 0, 0);
   writeShdrB64(f, 0, 0, 0, 0);
+  { a dead head is not allocated: nothing loads it, objtool does not decode
+    it, and pxx --link takes it as one that carries nothing (an A one was
+    refused: c_rename_globals_host's head under --function-sections) }
   if headDead then
-    writeShdrA64(f, headNm + 5, 1, 2, textOff, ObjCutEnd(0))
+    writeShdrA64(f, headNm + 5, 1, 0, textOff, ObjCutEnd(0))
   else
     writeShdrA64(f, 1, 1, 6, textOff, ObjCutEnd(0));
   writeShdrB64(f, 0, 0, ObjCutAlign(0), 0);
@@ -9144,7 +9166,7 @@ begin
       { SHF_TLS on a C `__thread` variable's .tdata.<name> }
       if Copy(ODCFull[c], 1, 6) = '.tdata' then
         writeShdrA64(f, ODCNm[c] + 5, 1, $403, dataOff + ODCOff[c], ObjDCutEnd(c) - ODCOff[c])
-      else if ODCRo[c] then
+      else if ODCRo[c] or ObjDCutNamedConst(c) then
         writeShdrA64(f, ODCNm[c] + 5, 1, 2, dataOff + ODCOff[c], ObjDCutEnd(c) - ODCOff[c])
       else if ObjDCutAsmSecFlags(c) > 0 then
         writeShdrA64(f, ODCNm[c] + 5, 1, ObjDCutAsmSecFlags(c), dataOff + ODCOff[c], ObjDCutEnd(c) - ODCOff[c])

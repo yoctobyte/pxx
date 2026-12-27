@@ -21834,7 +21834,7 @@ test-core: $(COMPILER)
 	@./$(COMPILER) --emit-obj -ffreestanding test/c_freestanding_unused_runtime_head_is_discarded.c $(TESTTMP)/c_furh.o > /dev/null && \
 	  printf '#include <stdio.h>\nint twice(int);\nint main(void) { printf("%%d\\n", twice(20)); return 0; }\n' > $(TESTTMP)/c_furh_main.c && \
 	  gcc -w -o $(TESTTMP)/c_furh $(TESTTMP)/c_furh_main.c $(TESTTMP)/c_furh.o 2>/dev/null && \
-	  tools/expect_same.sh c_freestanding_unused_runtime_head_is_discarded "$$(readelf -SW $(TESTTMP)/c_furh.o | awk '/\[ *1\]/{print $$3, $$(NF-3)}') $$(readelf -SW $(TESTTMP)/c_furh.o | grep -c ' \.text .* AX ') $$($(TESTTMP)/c_furh)" ".discard.pxx.head A 0 40"
+	  tools/expect_same.sh c_freestanding_unused_runtime_head_is_discarded "$$(readelf -SW $(TESTTMP)/c_furh.o | grep '\[ *1\]' | sed 's/^.*\] *//' | awk '{print $$1, NF}') $$(readelf -SW $(TESTTMP)/c_furh.o | grep -c ' \.text .* AX ') $$($(TESTTMP)/c_furh)" ".discard.pxx.head 9 0 40"
 	@./$(COMPILER) --target=i386 --emit-obj test/c_object_extern_variable_i386_and_large.c $(TESTTMP)/c_oevi.o > /dev/null && \
 	  ./$(COMPILER) -mcmodel=large --emit-obj test/c_object_extern_variable_i386_and_large.c $(TESTTMP)/c_oevl.o > /dev/null && \
 	  tools/expect_same.sh c_object_extern_variable_i386_and_large "$$(readelf -rW $(TESTTMP)/c_oevi.o | grep -c ' x$$') $$(readelf -rW $(TESTTMP)/c_oevl.o | grep -c ' x + 0$$')" "1 1"
@@ -21843,6 +21843,8 @@ test-core: $(COMPILER)
 	  tools/expect_same.sh c_cleanup_named_destructor_is_not_a_destructor "$$($(TESTTMP)/c_cndd) $$(readelf -rW $(TESTTMP)/c_cndd.o | sed -n "/rela.text.__pxx_fini_thunk'/,/^$$/p" | grep R_X86 | awk '{print $$5}' | tr '\n' ' ')" "alloc 7 body cleanup 1 at-exit bye "
 	@./$(COMPILER) --emit-obj -ffreestanding test/c_asm_merge_section_has_its_entry_size.c $(TESTTMP)/c_amse.o > /dev/null && \
 	  tools/expect_same.sh c_asm_merge_section_has_its_entry_size "$$(readelf -SW $(TESTTMP)/c_amse.o | grep ' \.discard\.annotate_insn ' | sed 's/.*PROGBITS *//' | awk '{printf "%s %s ", $$4, $$5}')" "08 M 08 M "
+	@./$(COMPILER) --emit-obj -ffreestanding test/c_const_object_in_named_section_is_read_only.c $(TESTTMP)/c_coro.o > /dev/null && \
+	  tools/expect_same.sh c_const_object_in_named_section_is_read_only "$$(readelf -SW $(TESTTMP)/c_coro.o | grep -E ' \.(init\.rodata|init\.ops|mydata) ' | sed 's/.*PROGBITS *//' | awk '{printf "%s ", $$5}')" "A A WA "
 	@./$(COMPILER) test/c_asm_emms.c $(TESTTMP)/c_aemms > /dev/null && \
 	  tools/expect_same.sh c_asm_emms "$$($(TESTTMP)/c_aemms)" "42"
 	@./$(COMPILER) -O2 test/c_asm_immediate_specialised.c $(TESTTMP)/c_ais > /dev/null && \
