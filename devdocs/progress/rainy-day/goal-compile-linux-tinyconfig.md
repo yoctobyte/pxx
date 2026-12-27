@@ -368,3 +368,37 @@ relocation.
 Check for a split section after a hand ld -r (any name listed twice
 with different flags is a flags mismatch between pxx and gcc/gas):
 `readelf -SW vmlinux.o | grep -v ' RELA \| GROUP '` and count names.
+
+12. "x86_pmu_handle_irq+0x12: unannotated intra-function call": the
+   frame-align stub's call to the body. The body has its own local FUNC
+   symbol now (`<name>.pxx_body`). Fixed e8908a3109.
+   A per-object objtool scan (objwarn.sh) then found 65 "sibling call"
+   warnings: a jump whose relocation named a function symbol with an
+   addend into its middle. Such a relocation names the code section now
+   (f207c5b580).
+13. objtool passed for the first time. modpost: "section mismatch ...
+   hash_pointers_mode_parse (.text.hash_pointers_mode_parse) ->
+   hash_pointers_mode (.init.data)": pxx ignored a function's section
+   attribute (`__init`). Fixed 0714110924; pxx --link takes such
+   sections too.
+14. modpost again: memblock_alloc_node (.text) -> memblock_alloc_try_nid
+   (.init.text). gcc inlines that `static inline` helper; pxx emits it,
+   and a local helper only init code calls now goes to its callers'
+   section (.ref.text when they mix .init.text and .ref.text). Fixed
+   896321564d.
+15. modpost passed. The vmlinux link: undefined p4d_free_pud_page and
+   dax_dedupe_file_range_compare, calls gcc drops because their
+   condition is constant (`i_flags & 0`, a static inline returning
+   false). Fixed e5bc25c5d0.
+16. The link again: mm/memory.c's try_to_free_pte and two more, under a
+   local only ever assigned false. Fixed ae908a2fe9 (a local given one
+   constant reads as it; a constant call with impure arguments).
+
+A third check, without a boot: undefscan.sh (seven) lists, per swapped-in
+object, the undefined symbols gcc's object of the same file lacks and
+vmlinux does not define: the link failures to come. undeflocal.sh replays
+the files it named with a given compiler. After 16, only
+arch/x86/kernel/fpu/signal.o and alternative.o still list some, and the
+link does not complain of either (alternative.o's are linker-script
+symbols; fpu/signal.o's calls are under `ia32_fxstate &= 0`, a compound
+assignment the local fold does not take).
