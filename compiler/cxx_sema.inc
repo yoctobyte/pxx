@@ -6436,7 +6436,7 @@ begin
 end;
 
 procedure CxsMember(n: Integer);
-var a, t, cls, d, d0, c, m, depth, q, qt, iq: Integer; name: AnsiString;
+var a, t, cls, d, d0, c, m, depth, q, qt, iq, fs, fm: Integer; name: AnsiString;
 begin
   a := CtNA[n];
   CxsExpr(a);
@@ -6593,6 +6593,20 @@ begin
   end
   else d := CpLookupIn(CtDInner[cls], name);
   if d < 0 then begin CxsError(n, '`' + CtDName[cls] + '` has no member `' + name + '`'); Exit; end;
+  { a type found where a data member of the same name is declared in the
+    same class: the member hides it ([class.member.lookup]; llvm
+    IHexRecord's `uint16_t Type;` and later `enum Type`: `Rec.Type` was
+    "not a data member") }
+  if CtDKind[d] in [cdkEnum, cdkClass, cdkUnion, cdkTypedef] then begin
+    if q >= 0 then fs := q else fs := CtDInner[cls];
+    if fs >= 0 then begin
+      fm := CtSFirst[fs];
+      while fm >= 0 do begin
+        if ((CtDKind[fm] = cdkField) or (CtDKind[fm] = cdkVar)) and (CtDName[fm] = name) then begin d := fm; Break; end;
+        fm := CtDNextInScope[fm];
+      end;
+    end;
+  end;
   d0 := d;
   d := CxsTarget(d);
   if CxsIsFuncLike(d) then
