@@ -30521,6 +30521,14 @@ begin
   else if (not emptyList) and (Procs[procIdx].ParamCount = nparams) then ProcCEmptyList[procIdx] := False;
   { a visibility on the prototype or the definition holds for the symbol }
   if procVis <> 0 then ProcCVis[procIdx] := procVis;
+  { Linux's __init, section(".init.text"): the function's code goes there.
+    It went to .text.<name>, and modpost refused .text reaching .init.data
+    (hash_pointers_mode_parse, boot attempt 13) }
+  if procSecName <> '' then
+  begin
+    if Length(ProcSectionName) <= procIdx then SetLength(ProcSectionName, procIdx * 2 + 64);
+    ProcSectionName[procIdx] := procSecName;
+  end;
   { A `static` PROTOTYPE already gives the name internal linkage (C 6.2.2p3).
     It was recorded only at the definition, so RUNG X (a) took the forward
     `static int sp_parse(...);` for an external row and split the definition

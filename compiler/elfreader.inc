@@ -720,7 +720,19 @@ begin
   begin
     k := ELFLNK_K_DATA; wantTy := 1;
     if (fl and 1) <> 0 then wantFl := 3 else wantFl := 2;
-  end;
+  end
+  { any other named section a C attribute made, by its flags: a function's
+    own section (__attribute__((section(".init.text"))), ObjCutAddProc) is
+    code laid out with .text; `.init.data` data, an A one read-only data, a
+    zero `.bss.x` NOBITS one bss. They were refused. }
+  else if (ty = 1) and ((fl and 7) = 6) and ((fl and $400) = 0) then
+    begin k := ELFLNK_K_TEXT; wantTy := 1; wantFl := 6; end
+  else if (ty = 1) and ((fl and 7) = 3) and ((fl and $400) = 0) then
+    begin k := ELFLNK_K_DATA; wantTy := 1; wantFl := 3; end
+  else if (ty = 1) and ((fl and 7) = 2) and ((fl and $400) = 0) then
+    begin k := ELFLNK_K_RODATA; wantTy := 1; wantFl := 2; end
+  else if (ty = 8) and ((fl and 7) = 3) and ((fl and $400) = 0) then
+    begin k := ELFLNK_K_BSS; wantTy := 8; wantFl := 3; end;
   if k < 0 then
   begin
     ElfRdErr := 'allocated section ''' + nm + ''' is not one pxx emits -- this '

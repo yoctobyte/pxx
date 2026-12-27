@@ -5906,6 +5906,7 @@ end;
 var
   ObjCutOff   : array of Integer;     { sorted, unique; [0] = 0 }
   ObjCutName  : array of AnsiString;  { '' for the head, else the owner's name }
+  ObjCutFull  : array of AnsiString;  { the cut's section name: .text.<ObjCutName>, or the function's own section (ObjCutAddProc) }
   ObjCutShndx : array of Integer;     { section header index of the cut's .text }
   ObjCutSym   : array of Integer;     { its STT_SECTION symbol }
   ObjCutRelAt : array of Integer;     { first index into the sorted .rela.text entries }
@@ -6019,23 +6020,36 @@ begin
   if (off <= 0) or (off >= CodeLen) then Exit;
   ObjCutOff[ObjCutCount] := off;
   ObjCutName[ObjCutCount] := ObjCutSecSuffix(nm);
+  ObjCutFull[ObjCutCount] := '.text.' + ObjCutName[ObjCutCount];
   Inc(ObjCutCount);
+end;
+
+{ ...or the section a function asked for, __attribute__((section(".init.text")))
+  (Linux's __init): its cut is that section, as gcc's -ffunction-sections
+  keeps it. }
+procedure ObjCutAddProc(i: Integer);
+begin
+  ObjCutAdd(Procs[i].BodyAddr, Procs[i].Name);
+  if (i < Length(ProcSectionName)) and (ProcSectionName[i] <> '') and
+     (ObjCutCount > 1) and (ObjCutOff[ObjCutCount - 1] = Procs[i].BodyAddr) then
+    ObjCutFull[ObjCutCount - 1] := ProcSectionName[i];
 end;
 
 { The cuts and their symbol indices; section indices come later, once the
   relocations are counted. `firstSecSym` is where the section symbols start --
   after the thunk symbols, inside the LOCAL block. }
 procedure ObjPlanCuts(firstSecSym: Integer);
-var i, j, gap, t: Integer; s: AnsiString;
+var i, j, gap, t: Integer; s, u: AnsiString;
 begin
   SetLength(ObjCutOff, ProcCount + 3);
   SetLength(ObjCutName, ProcCount + 3);
-  ObjCutOff[0] := 0; ObjCutName[0] := '';
+  SetLength(ObjCutFull, ProcCount + 3);
+  ObjCutOff[0] := 0; ObjCutName[0] := ''; ObjCutFull[0] := '.text';
   ObjCutCount := 1;
   if FunctionSections then
   begin
     for i := 0 to ProcCount-1 do
-      if ObjProcIsDefined(i) then ObjCutAdd(Procs[i].BodyAddr, Procs[i].Name);
+      if ObjProcIsDefined(i) then ObjCutAddProc(i);
     if InitThunkOff >= 0 then ObjCutAdd(InitThunkOff, OBJ_INIT_THUNK_NAME);
     if FiniThunkOff >= 0 then ObjCutAdd(FiniThunkOff, OBJ_FINI_THUNK_NAME);
     { shell sort [1..] by offset, then drop repeats (the first name stands) }
@@ -6044,14 +6058,15 @@ begin
     begin
       for i := 1 + gap to ObjCutCount - 1 do
       begin
-        t := ObjCutOff[i]; s := ObjCutName[i];
+        t := ObjCutOff[i]; s := ObjCutName[i]; u := ObjCutFull[i];
         j := i;
         while (j - gap >= 1) and (ObjCutOff[j - gap] > t) do
         begin
           ObjCutOff[j] := ObjCutOff[j - gap]; ObjCutName[j] := ObjCutName[j - gap];
+          ObjCutFull[j] := ObjCutFull[j - gap];
           j := j - gap;
         end;
-        ObjCutOff[j] := t; ObjCutName[j] := s;
+        ObjCutOff[j] := t; ObjCutName[j] := s; ObjCutFull[j] := u;
       end;
       gap := gap div 2;
     end;
@@ -6060,6 +6075,7 @@ begin
       if ObjCutOff[i] <> ObjCutOff[j - 1] then
       begin
         ObjCutOff[j] := ObjCutOff[i]; ObjCutName[j] := ObjCutName[i];
+        ObjCutFull[j] := ObjCutFull[i];
         Inc(j);
       end;
     ObjCutCount := j;
@@ -8947,7 +8963,7 @@ begin
   for c := 1 to ObjCutCount - 1 do
   begin
     ObjCutRelaNm[c] := shstrSize;
-    shstrSize := shstrSize + Length(ObjCutName[c]) + 12;
+    shstrSize := shstrSize + Length(ObjCutFull[c]) + 6;
   end;
   { '.rela.data.<name>' (+5 '.data.<name>') per .data cut, '.bss.<name>' per .bss }
   for c := 0 to ODCCount - 1 do
@@ -9165,7 +9181,7 @@ begin
     writeStrZ(f, '.fini_array');
     writeStrZ(f, '.rela.fini_array');
   end;
-  for c := 1 to ObjCutCount - 1 do writeStrZ(f, '.rela.text.' + ObjCutName[c]);
+  for c := 1 to ObjCutCount - 1 do writeStrZ(f, '.rela' + ObjCutFull[c]);
   for c := 0 to ODCCount - 1 do
     if ODCFull[c] <> '' then
     begin
