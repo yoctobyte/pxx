@@ -88,3 +88,7 @@ And: relaxing that gate to accept a non-dependent template-id argument that name
 Also: resolving without storing (CxbBaseCls/CxgBaseT wrappers in the layout loop after the redo, and in all emitter base reads; wip/layout-base-wrapper.patch) brings set_size back too: CxtBaseClassOf itself stores on its substitution path, so calling it from the layout stores early. A wrapper must use CxtClassOf only (no subst) to be safe; untried.
 
 CxtClassOf-only wrapper (no subst): set_size back as well. Any instantiation from the layout/emit path disturbs it; the real fix is upstream (why the SmallVector chain needs a redo at all, and why IRAttribute keeps a template-id base).
+
+## 2026-12-27 midday (claude-cxx)
+
+746adc4752 (a failing layout resolves concrete template-id bases and retries) gets AttributorAttributes past "cannot lay out class IRAttribute". With one more retry (when a failure memoized while a base could not be laid out, the bases now lay out: reset the memo and lay out again, not landed) AAAlign lays out too, and the unit is back at SmallVector.h:1026 set_size. The candidate there is `SmallVectorBase<std::conditional_t<...>>::set_size`: an instance whose argument is still the alias template-id SmallVectorSizeType<T>, made while sizeof (T) (a std::pair<...>) was not known. It is a class of its own, not the SmallVectorBase<unsigned> the object derives from. A way out would be to map an instance whose arguments now resolve differently to the instance of the resolved arguments wherever a base is followed (CxtBaseClassOf) and in member lookup. Not tried.
