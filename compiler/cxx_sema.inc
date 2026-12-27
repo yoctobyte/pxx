@@ -6731,6 +6731,10 @@ begin
       K never named otherwise, read an unset 0 (emit falls back to
       CtDIVal when the object is no constant) }
     if CtDKind[d] = cdkEnumerator then CxsEnumValues(CtDTarget[d]);
+    { `static constexpr auto` named through an object before sema reached
+      it: deduced now, as a qualified name does (llvm CoverageMappingTest's
+      `TheBuilder.NumTestVectors < TheBuilder.HardMaxTVs`: int < auto) }
+    if CtDKind[d] = cdkVar then CxsDeduceAutoOnUse(d);
     CtNDecl[n] := d;
     CxsMarkUsed(d);
     CtNType[n] := CtNonRef(CtDType[d]);
