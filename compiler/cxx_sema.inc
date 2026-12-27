@@ -9636,7 +9636,8 @@ begin
       CxeWhy := '';
       f := Ord(CxeEval(a, v));
       CxeScope := sc;
-      if f = 0 then CxsError(a, 'the alignment of `' + CtDName[i] + '` is not a constant pxx can evaluate: ' + CxeWhy);
+      { an instance named with its arguments: which one failed is the clue }
+      if f = 0 then CxsError(a, 'the alignment of `' + CtTypeStr(CtTyClass(i)) + '` is not a constant pxx can evaluate: ' + CxeWhy);
     end;
 end;
 
