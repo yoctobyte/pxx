@@ -1524,6 +1524,10 @@ begin
         CxtInstantiateFunc(d);
       if (CtDBody[d] < 0) and (CtDPattern[d] >= 0) and ((CtDFlags[d] and cdfInstantiated) <> 0) and
          (CtDBody[CtDPattern[d]] >= 0) then begin
+        { the guard before the push: choosing the enclosing instance's
+          partial specialization folds its arguments, which can name this
+          member again (llvm DIETest overflowed the stack there) }
+        if not CxeInitEnter(d) then begin Result := False; Exit; end;
         pushed := CxtPushEnclosing(CtDScope[d]);
         a := CxeScope;
         CxeScope := CtDScope[CtDPattern[d]];
@@ -1542,12 +1546,8 @@ begin
         sInBody := CxiInBody; sBase := CxiBaseScope;
         if sInBody > 0 then Inc(CxiInBodyHeld);
         CxiInBody := 0; CxiBaseScope := -1;
-        if CxeInitEnter(d) then
-        begin
-          Result := CxeEval(CtDBody[CtDPattern[d]], v);
-          Dec(CxeInitN);
-        end
-        else Result := False;
+        Result := CxeEval(CtDBody[CtDPattern[d]], v);
+        Dec(CxeInitN);
         CxiInBody := sInBody; CxiBaseScope := sBase;
         if sInBody > 0 then Dec(CxiInBodyHeld);
         CxeScope := a;
