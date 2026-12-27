@@ -1861,6 +1861,9 @@ begin
       CpScope := CtScope(cskBlock, CpScope, -1);
       CtNScope[n] := CpScope;
       last := -1;
+      { an attribute on the declaration (`for ([[maybe_unused]] auto [K, V]
+        : SectionTable)`, llvm XCOFFLinkGraphBuilder) }
+      if CpIs('[') and (CpPeek(1) = '[') then CpSkipAttributes;
       if CpIs(';') then CpNext
       else if CpStartsType then
       begin

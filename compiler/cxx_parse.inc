@@ -3373,7 +3373,7 @@ end;
 { qual: the declarator's qualifying scope (`C::f(` -- names in the
   parentheses are looked up in C first), or -1 }
 function CpParenStartsParams(qual: Integer): Boolean;
-var save, saveScope, k, ang, d, sq: Integer; sp: TCpSpec; atStart, prevIdent, seenEq: Boolean;
+var save, saveScope, k, ang, d, sq: Integer; sp: TCpSpec; atStart, prevIdent, seenEq, afterCall: Boolean;
 begin
   save := CpP;
   saveScope := CpScope;
@@ -3428,6 +3428,7 @@ begin
     ang := 0;
     atStart := True;
     prevIdent := False;
+    afterCall := False;
     sq := 0;
     seenEq := False;
     { template argument lists (`<` right after a name) are skipped: a
@@ -3465,6 +3466,20 @@ begin
           Break;
         end;
       end;
+      { ...nor a nested `name (v)` whose first argument lookup finds as a
+        value: no parameter list starts with one. llvm
+        ExecutionEngineBindings' `EngineBuilder builder (std::unique_ptr<
+        Module> (unwrap (M)))`, M a parameter, was a function declaration }
+      if afterCall and (k >= 3) and (ang = 0) and CpIsIdent and (CpPeek(1) <> '::') and (CpPeek(1) <> '<') then
+      begin
+        d := CpLookup(CpTok);
+        if (d >= 0) and ((CtDKind[d] = cdkVar) or (CtDKind[d] = cdkParam) or (CtDKind[d] = cdkEnumerator)) then
+        begin
+          Result := False;
+          Break;
+        end;
+      end;
+      afterCall := CpIs('(') and prevIdent;
       atStart := False;
       if CpIs('[') then Inc(sq)
       else if CpIs(']') and (sq > 0) then Dec(sq);
