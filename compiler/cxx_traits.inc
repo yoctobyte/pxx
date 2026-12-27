@@ -715,6 +715,16 @@ begin
   if CtTKind[a] = ctkLRef then CtNCat[Result] := ccLvalue else CtNCat[Result] := ccXvalue;
 end;
 
+{ the category of CxrDeclval (t): read after the call, which may grow the
+  node arrays (FPC took CtNCat's address first in CtNCat[CxrDeclval (u)]:
+  llvm-gsymutil crashed in CxrAssignable) }
+function CxrDeclvalCat(t: Integer): Integer;
+var n: Integer;
+begin
+  n := CxrDeclval(t);
+  Result := CtNCat[n];
+end;
+
 { may the chosen special member r be used: not deleted, and public }
 function CxrUsable(d, r: Integer): Boolean;
 var acc, p, guard: Integer;
@@ -813,7 +823,7 @@ begin
   if CtTKind[u] = ctkFunc then Exit;
   if CtIsRef(t) then begin
     if n <> 1 then Exit;
-    CxoIcs(CtNonRef(CtListAt(args, 0)), CtNCat[CxrDeclval(CtListAt(args, 0))], -1, t, True, s);
+    CxoIcs(CtNonRef(CtListAt(args, 0)), CxrDeclvalCat(CtListAt(args, 0)), -1, t, True, s);
     Result := (s.Kind <> cxcNone) and not s.Ambiguous;
     Exit;
   end;
@@ -828,7 +838,7 @@ begin
     { a scalar: value-initialized, or initialized from one expression }
     if n = 0 then begin Result := True; Exit; end;
     if n > 1 then Exit;
-    CxoIcs(CtNonRef(CtListAt(args, 0)), CtNCat[CxrDeclval(CtListAt(args, 0))], -1, u, True, s);
+    CxoIcs(CtNonRef(CtListAt(args, 0)), CxrDeclvalCat(CtListAt(args, 0)), -1, u, True, s);
     Result := (s.Kind <> cxcNone) and not s.Ambiguous;
     Exit;
   end;
@@ -894,7 +904,7 @@ begin
     if CtTKind[t] <> ctkLRef then Exit;
     if (CtTCv[lt] and CtCvConst) <> 0 then Exit;
     if (CtTKind[CtUnqual(lt)] = ctkArray) or (CtTKind[CtUnqual(lt)] = ctkFunc) then Exit;
-    CxoIcs(CtNonRef(u), CtNCat[CxrDeclval(u)], -1, CtUnqual(lt), True, s);
+    CxoIcs(CtNonRef(u), CxrDeclvalCat(u), -1, CtUnqual(lt), True, s);
     Result := (s.Kind <> cxcNone) and not s.Ambiguous;
     Exit;
   end;

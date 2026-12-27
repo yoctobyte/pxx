@@ -5064,11 +5064,13 @@ begin
     ([namespace.udir]/2). llvm HLSLRootSignatureDumpTest's `OS << Flags`
     with `using namespace llvm::hlsl::rootsig;` at global scope, where
     gtest-message.h declares an `operator<<` of its own: only that one
-    was a candidate }
+    was a candidate. Namespace scopes only, and not `=` (a member
+    only): a class scope's using-declarations are no directives }
   i := CxsScope;
+  if op = '=' then i := -1;
   while i >= 0 do
   begin
-    l := CtSUsing[i];
+    if CtSKind[i] = cskNamespace then l := CtSUsing[i] else l := -1;
     while l >= 0 do
     begin
       if CpInnerOf(CtDTarget[l]) >= 0 then
