@@ -2840,6 +2840,8 @@ begin
     end;
     Procs[procIdx].BodyAddr := -1;
     ProcExternal[procIdx] := True;
+    { bug-p-an-external-routine-is-found-by-its-exact-case-only }
+    ProcPasExtern[procIdx] := PasSourceNow;
     if sawWeakExternal then ProcWeakExternal[procIdx] := True;
     if declFlexColumn then ProcFlexColumn[procIdx] := True;
     ProcLibrary[procIdx] := InternStr(extLib);

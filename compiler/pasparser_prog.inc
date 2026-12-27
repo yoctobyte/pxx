@@ -2766,9 +2766,15 @@ begin
   DeclItemCount := 0;
   LiftedScopeProc := -1;   { 0 is a real proc index; never leave this to BSS }
   doneDecls := False;
+  NoteProgramStart;
   while not doneDecls do
     case CurTok.Kind of
-      tkUses:     ParseUsesClause;
+      tkUses:
+      begin
+        ProgOwnSym := 0;
+        ParseUsesClause;
+        NoteProgramStart;
+      end;
       tkVar:      ParseVarSection;
       tkConst:    ParseConstSection(-1, 0, False);
       tkType:     ParseTypeSection;

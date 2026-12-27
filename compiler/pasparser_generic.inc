@@ -5097,7 +5097,7 @@ end;
   compile and match FPC.
   bug-p-a-generic-specialized-before-its-declaration-is-unresolvable }
 procedure EmitLateNestedSpecDecls;
-var si, ti, k, nIns: Integer;
+var si, ti, k, kk, m, a, nIns: Integer; ready: Boolean;
 begin
   if (GenMethImplCount = 0) or (SpecializationCount = 0) then Exit;
   NSpecCount := 0;
@@ -5111,6 +5111,10 @@ begin
       bug-p-a-generic-method-implementation-is-attributed-by-name-not-arity }
     ti := SpecTemplateIdx[si];
     if (ti < 0) or (ti >= TemplateCount) then Continue;
+    { An instance made in another unit is that unit's to finish, or the
+      template's: a third unit need not see the argument types.
+      bug-p-an-unrelated-unit-finishes-another-units-generic-instance }
+    if PasSourceNow and (SpecUnitIdx[si] <> CurrentUnitIdx) and (TemplateUnitIdx[ti] <> CurrentUnitIdx) then Continue;
     SpecializeTemplateName := Templates[ti].Name;
     SetSpecSubs(ti, si);
     { BOTH HALVES. SetSpecSubs and CollectHoistCandidates are two pieces of ONE
@@ -5124,8 +5128,30 @@ begin
   end;
   if NSpecCount > 0 then
   begin
-    for k := 0 to NSpecCount - 1 do
+    for kk := 0 to NSpecCount - 1 do
     begin
+      { An instance another one takes as its argument comes first:
+        TPair$A$B before TEnumerator$TPair$A$B. The first row left goes if
+        nothing is ready. An emitted row has the template name ''.
+        bug-p-a-late-nested-instance-is-declared-before-its-argument }
+      k := -1;
+      for si := 0 to NSpecCount - 1 do
+        if (NSpecTmpl[si] <> '') and (k < 0) then
+        begin
+          ready := True;
+          for m := 0 to NSpecCount - 1 do
+            if (m <> si) and (NSpecTmpl[m] <> '') then
+              for a := 0 to NSpecNArg[si] - 1 do
+                if CaseEqual(GetTokenStrFromRaw(NSpecArg[si * MAX_TEMPLATE_PARAMS + a].SOffset,
+                                                NSpecArg[si * MAX_TEMPLATE_PARAMS + a].SLen), NSpecName[m]) then ready := False;
+          if ready then k := si;
+        end;
+      si := 0;
+      while k < 0 do
+      begin
+        if NSpecTmpl[si] <> '' then k := si;
+        Inc(si);
+      end;
       DbgMintTrace('late', NSpecName[k], NSpecTmpl[k], k * MAX_TEMPLATE_PARAMS, NSpecNArg[k]);
       EmitSpecDecl(NSpecName[k], NSpecTmpl[k], k * MAX_TEMPLATE_PARAMS, NSpecNArg[k]);
       { spliced but not parsed -- see LateSpecEmitted in defs.inc }
@@ -5134,6 +5160,7 @@ begin
         LateSpecEmitted[LateSpecEmittedCount] := NSpecName[k];
         Inc(LateSpecEmittedCount);
       end;
+      NSpecTmpl[k] := '';
     end;
     { THE one site that needs the leading `type` -- the reason is on FlushPrereqs. }
     FlushPrereqs(TokPos, True, nIns);
@@ -6565,8 +6592,11 @@ end;
 
   the remedy HoistClassNestedGenericArgs uses for a class's nested type. A
   local type the lifted one names is lifted with it. Left alone (and refused as
-  before): an enumeration, whose names would become unit-level ones, and a
-  right-hand side that names a local constant.
+  before): a right-hand side that names a local constant.
+
+  A lifted enumeration is a scoped one, so its names stay out of the unit; the
+  routine gets them as constants: type E = P$1$E; const a = P$1$E.a;
+  bug-p-a-local-enumeration-as-a-generic-argument-is-unknown
   bug-p-a-specializations-concrete-argument-is-keyed-by-its-spelling-so-two-scopes-types-collide }
 const
   MAX_LTYPES = 128;
@@ -6616,12 +6646,14 @@ var
   cNm: array[0..MAX_LTYPES-1] of AnsiString;           { local constants }
   cLev: array[0..MAX_LTYPES-1] of Integer;
   rHdr, rDep: array[0..MAX_LROUT-1] of Integer;        { open routines: header, begin depth }
-  nT, nC, nR, i, k, q, m, want, r1, n, body: Integer;
+  nT, nC, nR, i, k, q, m, want, r1, n, body, nAt, n0, par: Integer;
+  enumAt: array of Integer;     { the open parens of lifted enumerations, in buf }
   sec: TTokenKind;
   hasBody, inIntf, more: Boolean;
   nm, src, rn: AnsiString;
   buf: array of TRawToken;
   one: array[0..0] of TRawToken;
+  nmTok: array of TRawToken;
 
   procedure Put(kd: TTokenKind; const txt: AnsiString; ln: Integer);
   begin
@@ -6762,7 +6794,6 @@ begin
     for k := 0 to nT - 1 do
       if tLift[k] then
       begin
-        if Tokens[tR0[k]].Kind = tkLParen then Exit;       { an enumeration }
         for q := tR0[k] to tR1[k] do
           if (Tokens[q].Kind = tkIdent) and (Tokens[q-1].Kind <> tkDot) then
           begin
@@ -6784,7 +6815,9 @@ begin
   rn := GetTokenStr(k + 1);
   Inc(LTypeSerial);
   n := 0;
+  nAt := 0;
   SetLength(buf, 256);
+  SetLength(enumAt, nT);
   Put(tkType, '', Tokens[body].Line);
   for k := 0 to nT - 1 do
     if tLift[k] then tFull[k] := rn + '$' + AIntToStr(LTypeSerial) + '$' + tNm[k] + '$' + AIntToStr(k);
@@ -6793,6 +6826,7 @@ begin
     begin
       Put(tkIdent, tFull[k], Tokens[tR0[k]].Line);
       Put(tkEq, '', Tokens[tR0[k]].Line);
+      if Tokens[tR0[k]].Kind = tkLParen then begin enumAt[nAt] := n; Inc(nAt); end;
       for q := tR0[k] to tR1[k] do
       begin
         m := LocalAt(q);
@@ -6812,6 +6846,29 @@ begin
   for k := nT - 1 downto 0 do
     if tLift[k] then
     begin
+      { the names of an enumeration, as constants behind it }
+      n0 := n;
+      if (Tokens[tR0[k]].Kind = tkLParen) and not TokScopedEnums[tR0[k]] then
+      begin
+        Put(tkConst, '', Tokens[tR0[k]].Line);
+        par := 0;
+        for q := tR0[k] to tR1[k] do
+        begin
+          if (par = 1) and (Tokens[q].Kind = tkIdent) and
+             ((Tokens[q-1].Kind = tkLParen) or (Tokens[q-1].Kind = tkComma)) then
+          begin
+            Put(tkIdent, GetTokenStr(q), Tokens[q].Line);
+            Put(tkEq, '', Tokens[q].Line);
+            Put(tkIdent, tFull[k], Tokens[q].Line);
+            Put(tkDot, '', Tokens[q].Line);
+            Put(tkIdent, GetTokenStr(q), Tokens[q].Line);
+            Put(tkSemicolon, '', Tokens[q].Line);
+          end;
+          if Tokens[q].Kind = tkLParen then Inc(par)
+          else if Tokens[q].Kind = tkRParen then Dec(par);
+        end;
+        Put(tkType, '', Tokens[tR0[k]].Line);
+      end;
       one[0].SOffset := TokCharsAppend(tFull[k]);
       Tokens[tR0[k]].Kind := tkIdent;
       Tokens[tR0[k]].IVal := 0;
@@ -6822,8 +6879,17 @@ begin
         RemoveTokens(tR0[k] + 1, tR1[k] - tR0[k]);
         u := u - (tR1[k] - tR0[k]);
       end;
+      if n > n0 then
+      begin
+        SetLength(nmTok, n - n0);
+        for q := n0 to n - 1 do nmTok[q - n0] := buf[q];
+        InsertTokens(tR0[k] + 2, nmTok, n - n0);
+        u := u + n - n0;
+        n := n0;
+      end;
     end;
   InsertTokens(body, buf, n);
+  for k := 0 to nAt - 1 do TokScopedEnums[body + enumAt[k]] := True;
   u := u + n;
   LiftRoutineLocalTypeArg := True;
 end;
@@ -6844,7 +6910,7 @@ begin
        (PasSrcOfTok(i) = src) then
     begin
       j := i + 2;
-      while (j + 1 < TokCount) and (Tokens[j].Kind = tkIdent) and
+      while (j + 1 < TokCount) and IsConcreteTypeArgKind(Tokens[j].Kind) and
             ((Tokens[j+1].Kind = tkComma) or (Tokens[j+1].Kind = tkGt)) do
       begin
         LiftRoutineLocalTypeArg(fromTok, j);

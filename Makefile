@@ -23610,6 +23610,42 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_an_interface_chain_is_released_in_order26 | diff test/test_an_interface_chain_is_released_in_order.expected -
 	./$(COMPILER) test/test_names_of_two_units_the_last_wins.pas $(TESTTMP)/test_names_of_two_units_the_last_wins26 > /dev/null
 	$(TESTTMP)/test_names_of_two_units_the_last_wins26 | diff test/test_names_of_two_units_the_last_wins.expected -
+	./$(COMPILER) test/test_shared_suffix_errors_initc_and_unix_addresses.pas $(TESTTMP)/test_shared_suffix_errors_initc_and_unix_addresses26 > /dev/null
+	$(TESTTMP)/test_shared_suffix_errors_initc_and_unix_addresses26 | diff test/test_shared_suffix_errors_initc_and_unix_addresses.expected -
+	./$(COMPILER) test/test_a_procedure_named_like_a_byte_swap.pas $(TESTTMP)/test_a_procedure_named_like_a_byte_swap26 > /dev/null
+	$(TESTTMP)/test_a_procedure_named_like_a_byte_swap26 | diff test/test_a_procedure_named_like_a_byte_swap.expected -
+	./$(COMPILER) test/test_an_element_of_pointers_to_pointers.pas $(TESTTMP)/test_an_element_of_pointers_to_pointers26 > /dev/null
+	$(TESTTMP)/test_an_element_of_pointers_to_pointers26 | diff test/test_an_element_of_pointers_to_pointers.expected -
+	./$(COMPILER) test/test_a_pointer_to_wide_characters_pointers.pas $(TESTTMP)/test_a_pointer_to_wide_characters_pointers26 > /dev/null
+	$(TESTTMP)/test_a_pointer_to_wide_characters_pointers26 | diff test/test_a_pointer_to_wide_characters_pointers.expected -
+	./$(COMPILER) test/test_directives_behind_procedural_types.pas $(TESTTMP)/test_directives_behind_procedural_types26 > /dev/null
+	$(TESTTMP)/test_directives_behind_procedural_types26 | diff test/test_directives_behind_procedural_types.expected -
+	./$(COMPILER) test/test_an_external_routine_in_another_case.pas $(TESTTMP)/test_an_external_routine_in_another_case26 > /dev/null
+	$(TESTTMP)/test_an_external_routine_in_another_case26 | diff test/test_an_external_routine_in_another_case.expected -
+	./$(COMPILER) test/test_pointer_constants_from_casts.pas $(TESTTMP)/test_pointer_constants_from_casts26 > /dev/null
+	$(TESTTMP)/test_pointer_constants_from_casts26 | diff test/test_pointer_constants_from_casts.expected -
+	./$(COMPILER) test/test_a_generic_beside_a_constant_named_default.pas $(TESTTMP)/test_a_generic_beside_a_constant_named_default26 > /dev/null
+	$(TESTTMP)/test_a_generic_beside_a_constant_named_default26 | diff test/test_a_generic_beside_a_constant_named_default.expected -
+	./$(COMPILER) test/test_a_generic_beside_an_enumeration_named_like_functions.pas $(TESTTMP)/test_a_generic_beside_an_enumeration_named_like_functions26 > /dev/null
+	$(TESTTMP)/test_a_generic_beside_an_enumeration_named_like_functions26 | diff test/test_a_generic_beside_an_enumeration_named_like_functions.expected -
+	./$(COMPILER) test/test_a_generic_beside_own_fillchar.pas $(TESTTMP)/test_a_generic_beside_own_fillchar26 > /dev/null
+	$(TESTTMP)/test_a_generic_beside_own_fillchar26 | diff test/test_a_generic_beside_own_fillchar.expected -
+	./$(COMPILER) test/test_a_generic_beside_own_copy.pas $(TESTTMP)/test_a_generic_beside_own_copy26 > /dev/null
+	$(TESTTMP)/test_a_generic_beside_own_copy26 | diff test/test_a_generic_beside_own_copy.expected -
+	./$(COMPILER) test/test_a_generic_beside_own_abs.pas $(TESTTMP)/test_a_generic_beside_own_abs26 > /dev/null
+	$(TESTTMP)/test_a_generic_beside_own_abs26 | diff test/test_a_generic_beside_own_abs.expected -
+	./$(COMPILER) test/test_a_local_enumeration_in_generic_collections.pas $(TESTTMP)/test_a_local_enumeration_in_generic_collections26 > /dev/null
+	$(TESTTMP)/test_a_local_enumeration_in_generic_collections26 | diff test/test_a_local_enumeration_in_generic_collections.expected -
+	./$(COMPILER) test/test_a_local_enumeration_in_a_generic_class.pas $(TESTTMP)/test_a_local_enumeration_in_a_generic_class26 > /dev/null
+	$(TESTTMP)/test_a_local_enumeration_in_a_generic_class26 | diff test/test_a_local_enumeration_in_a_generic_class.expected -
+	./$(COMPILER) test/test_a_local_enumeration_in_a_generic_function.pas $(TESTTMP)/test_a_local_enumeration_in_a_generic_function26 > /dev/null
+	$(TESTTMP)/test_a_local_enumeration_in_a_generic_function26 | diff test/test_a_local_enumeration_in_a_generic_function.expected -
+	./$(COMPILER) test/test_a_local_type_as_second_generic_argument.pas $(TESTTMP)/test_a_local_type_as_second_generic_argument26 > /dev/null
+	$(TESTTMP)/test_a_local_type_as_second_generic_argument26 | diff test/test_a_local_type_as_second_generic_argument.expected -
+	./$(COMPILER) test/test_a_units_private_dictionary_beside_another_unit.pas $(TESTTMP)/test_a_units_private_dictionary_beside_another_unit26 > /dev/null
+	$(TESTTMP)/test_a_units_private_dictionary_beside_another_unit26 | diff test/test_a_units_private_dictionary_beside_another_unit.expected -
+	./$(COMPILER) test/test_a_units_private_dictionary_in_a_used_unit.pas $(TESTTMP)/test_a_units_private_dictionary_in_a_used_unit26 > /dev/null
+	$(TESTTMP)/test_a_units_private_dictionary_in_a_used_unit26 | diff test/test_a_units_private_dictionary_in_a_used_unit.expected -
 	./$(COMPILER) test/test_names_of_two_units_in_the_other_order.pas $(TESTTMP)/test_names_of_two_units_in_the_other_order26 > /dev/null
 	$(TESTTMP)/test_names_of_two_units_in_the_other_order26 | diff test/test_names_of_two_units_in_the_other_order.expected -
 	./$(COMPILER) test/test_names_of_the_implementations_units.pas $(TESTTMP)/test_names_of_the_implementations_units26 > /dev/null

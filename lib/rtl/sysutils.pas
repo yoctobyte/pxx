@@ -1797,6 +1797,11 @@ function StringToGUID(const s: AnsiString): TGUID;
 function TryStringToGUID(const s: AnsiString; out g: TGUID): Boolean;
 function IsEqualGUID(const a, b: TGUID): Boolean;
 function CreateGUID(out g: TGUID): Integer;
+type
+  TCreateGUIDFunc = function(out g: TGUID): Integer;
+var
+  { asked by CreateGUID first }
+  OnCreateGUID: TCreateGUIDFunc = nil;
 
 { File handles. The share bits are accepted and not enforced: FPC's unix locks
   are advisory as well. }
@@ -6774,6 +6779,7 @@ end;
 
 function CreateGUID(out g: TGUID): Integer;
 begin
+  if Assigned(OnCreateGUID) then begin Result := OnCreateGUID(g); Exit; end;
   if PalRandomBytes(@g, SizeOf(TGUID)) < 0 then begin Result := -1; Exit; end;
   { version 4, the RFC 4122 variant }
   g.D3 := (g.D3 and $0FFF) or $4000;

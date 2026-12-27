@@ -1852,6 +1852,37 @@ begin
                         (tab = IMPLTAB_ENUMTYPE);
 end;
 
+procedure NoteProgramStart;
+{ +1, so that 0 stays "not there yet" }
+begin
+  ProgOwnSym := SymCount + 1;
+  ProgOwnProc := ProcCount + 1;
+  ProgOwnStrConst := StrConstCount + 1;
+  ProgOwnSetConst := SetConstCount + 1;
+end;
+
+function ValueNameForeign(tab, row: Integer; progOnly: Boolean): Boolean;
+{ Is this row a variable, a constant or a routine -- of the main program, for
+  progOnly? The body of a unit's generic class is compiled for the scope that
+  specializes it and finds the TYPES it was given there. A name of another kind
+  is the unit's own business: a program with a function Copy or High changed what
+  the containers did.
+  bug-p-a-generic-of-a-unit-uses-the-programs-names }
+begin
+  ValueNameForeign := False;
+  if not PasSourceNow or (CurrentUnitIdx < 0) or (progOnly and (ProgOwnSym = 0)) then Exit;
+  case tab of
+    IMPLTAB_SYM: ValueNameForeign := not progOnly or (row >= ProgOwnSym - 1);
+    IMPLTAB_STRCONST: ValueNameForeign := not progOnly or (row >= ProgOwnStrConst - 1);
+    IMPLTAB_SETCONST: ValueNameForeign := not progOnly or (row >= ProgOwnSetConst - 1);
+    IMPLTAB_PROC:
+      if (not progOnly) or (row >= ProgOwnProc - 1) then
+        { operators and what the compiler named itself stay }
+        ValueNameForeign := (Length(Procs[row].Name) > 0) and (Procs[row].Name[1] in ['A'..'Z', 'a'..'z', '_']) and
+                            (Pos('$', Procs[row].Name) = 0) and (Copy(Procs[row].Name, 1, 8) <> 'operator');
+  end;
+end;
+
 function DeclVisibleSect(declUnit: Integer; declInImpl: Boolean;
                          tab, row: Integer): Boolean;
 { DeclVisible for a row that KNOWS which section of its unit it was declared in.
@@ -1892,14 +1923,19 @@ begin
       Exit;
     end;
   end;
-  if declUnit < 0 then Exit;
+  if declUnit < 0 then
+  begin
+    if ValueNameForeign(tab, row, True) then DeclVisibleSect := False;
+    Exit;
+  end;
   DeclVisibleSect := VisibilityAllows(CurrentUnitIdx, declUnit);
   { the body of a specialisation names the types it was given, which the scope
     that wrote it can see: `TList<TStringList>`, TStringList from Classes
     bug-p-a-specialisation-by-a-class-of-another-unit-does-not-find-it }
   if SpecBodyHostUnitIdx <> SPEC_HOST_NONE then
     if not VisibilityAllows(CurrentUnitIdx, declUnit) then
-      DeclVisibleSect := VisibilityAllows(SpecBodyHostUnitIdx, declUnit);
+      DeclVisibleSect := VisibilityAllows(SpecBodyHostUnitIdx, declUnit) and
+                         not ValueNameForeign(tab, row, False);
 end;
 
 function DeclVisibleBareRoutine(declUnit: Integer; declInImpl: Boolean;
@@ -12948,7 +12984,7 @@ begin
   i := ProcChainHead(lo);
   while i >= 0 do
   begin
-    if (not ProcCaseSensitive[i]) and (not ProcExternal[i]) and
+    if (not ProcCaseSensitive[i]) and ((not ProcExternal[i]) or ProcPasExtern[i]) and
        CaseEqual(Procs[i].Name, lo) and ProcTakesNoArgs(i) and
        ((not needFunc) or Procs[i].IsFunc) and
        not (RequireForward and (ProcHdrTok[i] > CurBodyHdrTok)) and
@@ -13031,7 +13067,7 @@ begin
   i := ProcChainHead(lo);
   while i >= 0 do
   begin
-    if (not ProcCaseSensitive[i]) and (not ProcExternal[i]) and
+    if (not ProcCaseSensitive[i]) and ((not ProcExternal[i]) or ProcPasExtern[i]) and
        CaseEqual(Procs[i].Name, lo) and
        not (RequireForward and (ProcHdrTok[i] > CurBodyHdrTok)) and
        DeclVisibleBareRoutine(ProcUnitIdx[i], ProcDeclImpl[i], i, name) then
@@ -14733,7 +14769,7 @@ begin
   end;
   Result := (Procs[idx].Name = name) or
             ((not (CProgramMode and HasExactCaseSensitiveProc(name))) and
-             (not ProcCaseSensitive[idx]) and (not ProcExternal[idx]) and
+             (not ProcCaseSensitive[idx]) and ((not ProcExternal[idx]) or ProcPasExtern[idx]) and
              CaseEqual(Procs[idx].Name, name));
 end;
 
@@ -17697,7 +17733,7 @@ begin
   SetLength(DceOrder, n);  SetLength(DceLimit, n);  SetLength(DceRemStart, n);
   SetLength(DceRemEnd, n);  SetLength(DceRemDrop, n);  SetLength(ProcHashNext, n);  SetLength(ProcOverloadDirective, n);
   SetLength(ProcFlexColumn, n);  SetLength(ProcExternal, n);  SetLength(ProcWeakExternal, n);  SetLength(ProcCWeakDef, n); SetLength(ProcCVis, n);  SetLength(ProcNoSelf, n);  SetLength(ProcCModule, n);  SetLength(ProcObjRuntimeCopy, n);  SetLength(ProcCStaticLink, n);  SetLength(ProcCInlineDef, n);  SetLength(ProcCEmptyList, n);  SetLength(ProcCExtDecl, n);  SetLength(ProcCGnuExtInline, n);
-  SetLength(ProcCaseSensitive, n);  SetLength(ProcLibrary, n);  SetLength(ProcExtName, n);
+  SetLength(ProcCaseSensitive, n);  SetLength(ProcPasExtern, n);  SetLength(ProcLibrary, n);  SetLength(ProcExtName, n);
   SetLength(ProcCdecl, n);  SetLength(ProcConv386, n);  SetLength(ProcMsAbi, n);  SetLength(ProcWinCb, n);  SetLength(ProcVariadic, n);  SetLength(ProcNamedGP, n);
   SetLength(ProcLexParent, n);
   SetLength(ProcNamedFP, n);  SetLength(ProcUnitIdx, n);  SetLength(ProcDeclImpl, n);  SetLength(ProcPyDefTok, n);  SetLength(ProcPyRebindTok, n);  SetLength(ProcPyAliasRebindTok, n);
@@ -17788,6 +17824,7 @@ begin
   ProcCInlineDef[ProcCount] := False;  ProcCEmptyList[ProcCount] := False;  ProcCExtDecl[ProcCount] := False;  ProcCGnuExtInline[ProcCount] := False;
   ProcCWeakDef[ProcCount] := False; ProcCVis[ProcCount] := 0;
   ProcCaseSensitive[ProcCount] := DeclCaseSensitive;
+  ProcPasExtern[ProcCount] := False;
   ProcOverloadDirective[ProcCount] := False;
   ProcFlexColumn[ProcCount]   := False;
   ProcLibrary[ProcCount]      := -1;

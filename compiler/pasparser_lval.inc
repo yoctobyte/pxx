@@ -945,6 +945,8 @@ end;
 function CastDestAhead: Boolean; forward;
 function CastAsPlace(n: Integer): Integer; forward;
 
+function GenMakeIntLit(v: Int64): Integer; forward;
+function ParseReallocMem(var place: Integer): Integer; forward;
 function ParseIntrinsicDestLValue(var symOut: Integer): Integer;
 { THE DESTINATION ARGUMENT OF AN INTRINSIC THAT WRITES THROUGH IT -- Str, Val,
   New, ReallocMem, Include/Exclude, LoadFile, SysWrite, ArgStr. CurTok is the
@@ -1000,6 +1002,52 @@ begin
   destTokIdx := TokPos - 1;
   Next;
   Result := ParseLValueAST(symOut, destTokIdx);
+end;
+
+function ParseReallocMem(var place: Integer): Integer;
+{ ReallocMem's arguments, behind the parenthesis: `place := <realloc>(place, n)`.
+  The old size comes from the block's header. As a function it is the new pointer
+  too: feature-p-small-names-of-system-and-the-units-that-packages-use }
+var idx, valNode, exprNode, argSeq, opNode: Integer;
+begin
+  if CurTok.Kind <> tkIdent then Error('ReallocMem: expected pointer variable');
+  valNode := ParseIntrinsicDestLValue(idx);   { assign target }
+  Expect(tkComma, ',');
+  ParseExpr;                                  { new size -> CurASTNode }
+  Expect(tkRParen, ')');
+  { The variable itself only when the destination IS the variable: for
+    `ReallocMem(P[k], n)` idx is P's symbol too, and reading AN_IDENT(P)
+    passed the ARRAY's address as the old block -- the contents were
+    lost and the real old block leaked, on every call.
+    bug-p-reallocmem-of-an-array-element-reads-the-array-not-the-element }
+  if (idx >= 0) and (ASTKind[valNode] = AN_IDENT) then
+  begin
+    exprNode := AllocNode(AN_IDENT);          { old pointer value }
+    ASTIVal[exprNode] := idx; ASTTk[exprNode] := Ord(tyPointer);
+  end
+  else
+    { field/complex lvalue (ReallocMem(FList, ...) in a method): reuse the
+      resolved lvalue node as the read. Double-lowering the node is pure
+      address math. }
+    exprNode := valNode;
+  argSeq := AllocNode(AN_ARG); ASTLeft[argSeq] := exprNode;
+  ASTRight[argSeq] := AllocNode(AN_ARG);
+  ASTLeft[ASTRight[argSeq]] := CurASTNode;    { new size }
+  opNode := AllocNode(AN_CALL);
+  ASTIVal[opNode] := -103;
+  ASTLeft[opNode] := argSeq; ASTTk[opNode] := Ord(tyPointer);
+  { Only the x86-64 backend lowers -103 (inline, under the heap lock).
+    Elsewhere the heap unit's PXXRealloc(p, size, align) does the same
+    (bug-a-reallocmem-builds-only-on-x86-64). }
+  if (TargetArch <> TARGET_X86_64) and (FindProc('PXXRealloc') >= 0) then
+  begin
+    ASTRight[ASTRight[argSeq]] := AllocNode(AN_ARG);
+    ASTLeft[ASTRight[ASTRight[argSeq]]] := GenMakeIntLit(8);   { align }
+    ASTIVal[opNode] := FindProc('PXXRealloc');
+  end;
+  Result := AllocNode(AN_ASSIGN);
+  ASTLeft[Result] := valNode; ASTRight[Result] := opNode;
+  place := exprNode;
 end;
 
 function ClassMethodCallOn(recv, ci, mmi: Integer): Integer;
@@ -10224,7 +10272,8 @@ begin
   else if CaseEqual(nm, 'pboolean') then Result := tyBoolean
   else if CaseEqual(nm, 'pvariant') or CaseEqual(nm, 'polevariant') then Result := tyVariant
   else if CaseEqual(nm, 'ppointer') or CaseEqual(nm, 'pcodepointer') or
-          CaseEqual(nm, 'ppchar') or CaseEqual(nm, 'ppansichar') then Result := tyPointer
+          CaseEqual(nm, 'ppchar') or CaseEqual(nm, 'ppansichar') or
+          CaseEqual(nm, 'pppchar') or CaseEqual(nm, 'pppansichar') then Result := tyPointer
   { PShortString — FPC's typinfo/fpcunit method-name tables are built out of it
     (`TMethodNameRec.name : pshortstring`). tyChar for PAnsiChar/PChar is deliberately
     NOT here: PChar has its own dedicated handling (PChar<->string conversions, the
@@ -10925,6 +10974,11 @@ begin
   if CaseEqual(nm, 'ppchar') or CaseEqual(nm, 'ppansichar') then
   begin
     AliasPtrDepth[Result] := 2;
+    AliasPtrBaseTk[Result] := Ord(tyChar);
+  end
+  else if CaseEqual(nm, 'pppchar') or CaseEqual(nm, 'pppansichar') then
+  begin
+    AliasPtrDepth[Result] := 3;
     AliasPtrBaseTk[Result] := Ord(tyChar);
   end;
 end;

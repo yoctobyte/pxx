@@ -7066,6 +7066,13 @@ begin
   if (ASTKind[node] = AN_INDEX) and (ASTLeft[node] >= 0) and
      (ASTKind[ASTLeft[node]] = AN_DEREF) then
   begin
+    { `q^[i]`, q a ^PPChar }
+    if IsPascalFrontend and (ASTSOffset[ASTLeft[node]] = 2) and
+       (ASTSLen[ASTLeft[node]] = Ord(tyChar)) then
+    begin
+      Result := True;
+      Exit;
+    end;
     symId := DerefPtrArraySym(ASTLeft[node]);
     if (symId >= 0) and
        (Syms[symId].PtrElemTk = tyPointer) and

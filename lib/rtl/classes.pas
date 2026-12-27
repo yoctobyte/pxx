@@ -49,6 +49,7 @@ type
 
 type
   { the names of Types that Classes has too }
+  THelpContext = -MaxLongInt..MaxLongInt;
   PPoint = ^TPoint;
   TPoint = Types.TPoint;
   PSmallPoint = ^TSmallPoint;
@@ -438,6 +439,8 @@ type
   public
     constructor Create; overload;
     constructor Create(const AString: string); overload;
+    { strings are bytes here: the page is taken as given }
+    constructor Create(const AString: string; ACodePage: Integer); overload;
     { The stream's bytes, as a string. Reading it does not move Position. }
     property DataString: string read GetDataString;
     { FPC convenience: append text at the current position. }
@@ -1417,6 +1420,13 @@ begin
   if Length(AString) > 0 then
     Self.Write(AString[1], Length(AString));
   Position := 0;      { FPC: a string-constructed stream starts at the beginning }
+end;
+
+constructor TStringStream.Create(const AString: string; ACodePage: Integer);
+begin
+  if Length(AString) > 0 then
+    Self.Write(AString[1], Length(AString));
+  Position := 0;
 end;
 
 function TStringStream.GetDataString: string;

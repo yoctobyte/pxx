@@ -120,7 +120,6 @@ function SLHasYield(node: Integer): Boolean; forward;  { the generator for-in de
 { GenSeedArg and the for-in's float-element arm build literals and slot
   addresses above where these are defined (the Int64 overload of GenMakeIntLit;
   the Integer one sits with the stackless transform). }
-function GenMakeIntLit(v: Int64): Integer; forward;
 function GenMakeSlotAddr(i: Integer): Integer; forward;
 function GenMakeCmp(opTok, l, r: Integer): Integer; forward;   { GenSlCloseAndFree calls it ~1800 lines above its body; FPC is single-pass (seed canary) }
 function GenSlGet(selfSym, off: Integer): Integer; forward;   { GenSeedArg likewise, ~2400 lines above }
@@ -10287,47 +10286,7 @@ begin
           as p := <realloc>(p, newsize) (special id -103). p must be a simple
           pointer variable. Guarded like New above. }
         Next; Expect(tkLParen, '(');
-        if CurTok.Kind <> tkIdent then Error('ReallocMem: expected pointer variable');
-        valNode := ParseIntrinsicDestLValue(idx);   { assign target }
-        Expect(tkComma, ',');
-        ParseExpr;                                      { new size -> CurASTNode }
-        Expect(tkRParen, ')');
-
-        { The variable itself only when the destination IS the variable: for
-          `ReallocMem(P[k], n)` idx is P's symbol too, and reading AN_IDENT(P)
-          passed the ARRAY's address as the old block -- the contents were
-          lost and the real old block leaked, on every call.
-          bug-p-reallocmem-of-an-array-element-reads-the-array-not-the-element }
-        if (idx >= 0) and (ASTKind[valNode] = AN_IDENT) then
-        begin
-          exprNode := AllocNode(AN_IDENT);              { old pointer value }
-          ASTIVal[exprNode] := idx; ASTTk[exprNode] := Ord(tyPointer);
-        end
-        else
-          { field/complex lvalue (ReallocMem(FList, ...) in a method): reuse the
-            resolved lvalue node as the read — AN_IDENT(-1) was a load_sym(-1)
-            IR verify error. Double-lowering the node is pure address math. }
-          exprNode := valNode;
-        argSeq := AllocNode(AN_ARG); ASTLeft[argSeq] := exprNode;
-        ASTRight[argSeq] := AllocNode(AN_ARG);
-        ASTLeft[ASTRight[argSeq]] := CurASTNode;        { new size }
-
-        opNode := AllocNode(AN_CALL);
-        ASTIVal[opNode] := -103;
-        ASTLeft[opNode] := argSeq; ASTTk[opNode] := Ord(tyPointer);
-        { Only the x86-64 backend lowers -103 (inline, under the heap lock).
-          Elsewhere call the heap unit's PXXRealloc(p, size, align) instead,
-          which does the same header-sized copy; every other backend refused
-          -103 as an unsupported builtin
-          (bug-a-reallocmem-builds-only-on-x86-64). }
-        if (TargetArch <> TARGET_X86_64) and (FindProc('PXXRealloc') >= 0) then
-        begin
-          ASTRight[ASTRight[argSeq]] := AllocNode(AN_ARG);
-          ASTLeft[ASTRight[ASTRight[argSeq]]] := GenMakeIntLit(8);   { align }
-          ASTIVal[opNode] := FindProc('PXXRealloc');
-        end;
-        node := AllocNode(AN_ASSIGN);
-        ASTLeft[node] := valNode; ASTRight[node] := opNode;
+        node := ParseReallocMem(valNode);
       end
       else if CaseEqual(name, 'ReadStr') and SoftIntrinsicOpen('ReadStr', qUnit) and
               (Tokens[TokPos].Kind = tkLParen) then

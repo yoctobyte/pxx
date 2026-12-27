@@ -1412,7 +1412,9 @@ begin
         (The chain's ordering is wrong in general and should be fixed at the top rather than
         per-name — filed as bug-pascal-builtin-typename-shadows-source-alias.) }
       else if (not tnUserDecl) and (BuiltinPtrNameElemTk(lo) <> tyUnknown) and
-              not (CaseEqual(lo, 'ppchar') or CaseEqual(lo, 'ppansichar')) then   { below }
+              not (CaseEqual(lo, 'ppchar') or CaseEqual(lo, 'ppansichar') or
+                   CaseEqual(lo, 'pppchar') or CaseEqual(lo, 'pppansichar') or
+                   CaseEqual(lo, 'ppwidechar') or CaseEqual(lo, 'ppunicodechar')) then   { below }
       begin
         LastTypePointerElemTk := BuiltinPtrNameElemTk(lo);
         LastTypePointerElemRec := REC_NONE;
@@ -1465,6 +1467,22 @@ begin
       begin
         LastTypePointerElemTk := tyPointer;
         LastTypePointerDepth := 2;
+        LastTypePointerBaseTk := Ord(tyChar);
+        LastTypePointerBaseRec := REC_NONE;
+        Result := tyPointer;
+      end
+      else if (not tnUserDecl) and (CaseEqual(lo, 'ppwidechar') or CaseEqual(lo, 'ppunicodechar')) then
+      begin
+        LastTypePointerElemTk := tyPointer;
+        LastTypePointerDepth := 2;
+        LastTypePointerBaseTk := Ord(tyWideChar);
+        LastTypePointerBaseRec := REC_NONE;
+        Result := tyPointer;
+      end
+      else if (not tnUserDecl) and (CaseEqual(lo, 'pppchar') or CaseEqual(lo, 'pppansichar')) then
+      begin
+        LastTypePointerElemTk := tyPointer;
+        LastTypePointerDepth := 3;
         LastTypePointerBaseTk := Ord(tyChar);
         LastTypePointerBaseRec := REC_NONE;
         Result := tyPointer;
@@ -8583,6 +8601,18 @@ begin
     Next;
     Next;
   end;
+  { `; varargs;`, `; deprecated;` behind it
+    bug-p-varargs-and-hints-behind-a-procedural-type }
+  if PasSourceNow then
+    while (CurTok.Kind = tkSemicolon) and (TokPos + 2 < TokCount) and (Tokens[TokPos].Kind = tkIdent) and
+          ((Tokens[TokPos + 1].Kind = tkSemicolon) or
+           ((Tokens[TokPos + 1].Kind = tkString) and (Tokens[TokPos + 2].Kind = tkSemicolon))) and
+          (TokenCaseEqual(TokPos, 'varargs') or IsHintDirectiveName(GetTokenStr(TokPos))) do
+    begin
+      Next;
+      Next;
+      if CurTok.Kind = tkString then Next;
+    end;
 end;
 
 { A `property` declaration, wherever it appears.

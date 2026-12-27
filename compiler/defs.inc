@@ -5700,6 +5700,9 @@ var
     routine the program declares shadows them; see the const-call refusal in
     ParseFactorCore. }
   SysConstSymTop : Integer;
+  { where the main program's own declarations start in the tables of symbols,
+    routines, string and set constants (DeclVisibleSect); 0 = not there yet }
+  ProgOwnSym, ProgOwnProc, ProgOwnStrConst, ProgOwnSetConst : Integer;
   SymCapacity : Integer;   { allocated length of the dynamic Syms/Sym* parallel arrays (grown by EnsureSymCapacity) }
   FrameSize : Integer;
 
@@ -5773,6 +5776,7 @@ var
   ProcCStaticLink : array of Boolean;   { C `static` on a FUNCTION: internal linkage, so a LOCAL symbol, never exported -- the proc-side twin of SymCStaticLink }
   ProcCModule : array of Integer;   { the C .c MODULE whose text defined this proc's body (KeyStrs[] index, -1 = the main source / not C). Two definitions from different modules are not a same-TU duplicate -- see CModRange* below. bug-c-static-functions-in-different-crtl-modules-collide }
   ProcCaseSensitive : array of Boolean; { match this proc name case-sensitively (C imports, or Pascal in case-sensitive mode) }
+  ProcPasExtern : array of Boolean; { `external` in Pascal source: Pascal's rule for the name, unlike a C header's }
   ProcLibrary  : array of Integer; { Strs[] entry for DT_NEEDED name }
   ProcExtName  : array of Integer; { Strs[] link symbol from `external 'lib' name 'sym'`; -1 = use the Pascal routine name }
   ProcWinCb    : array of Boolean; { --os=nt, a routine declared `stdcall`: a callback Windows calls. Every address taken of it (@R, into a variable or a record field such as lpfnWndProc) is winabi's PxxWinCallback adapter, which takes the Microsoft convention; direct calls stay internal. feature-port-windows-pe }

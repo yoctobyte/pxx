@@ -1,0 +1,2 @@
+{ behind a keyword type }
+{$mode delphi} type TP<K,V> = record A: K; B: V; class function Mk(const x: K; const y: V): TP<K,V>; static; end; TB<K,V> = class F: TP<K,V>; procedure S(y: V); end; class function TP<K,V>.Mk(const x: K; const y: V): TP<K,V>; begin Result.A := x; Result.B := y; end; procedure TB<K,V>.S(y: V); begin F := TP<K,V>.Mk('a', y); end; procedure Q; type R = (r1, r2); TR = TB<string, R>; var b: TR; begin b := TR.Create; b.S(r2); writeln(Ord(b.F.B)); b.Free; end; begin Q; end.

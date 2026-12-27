@@ -33,6 +33,7 @@ type
   HModule = TLibHandle;
 
 const
+  SharedSuffix = 'so';
   NilHandle = 0;   { untyped: it initialises a variable of type TLibHandle }
 
 { Load a shared library by name. Real loader: dlopen; stub: always NilHandle.

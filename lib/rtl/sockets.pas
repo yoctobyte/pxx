@@ -57,6 +57,11 @@ type
   PInetSockAddr = ^TInetSockAddr;
   TSockAddr     = TInetSockAddr;
   PSockAddr     = ^TSockAddr;
+  TUnixSockAddr = packed record
+    family: sa_family_t;
+    path:   array[0..107] of Char;
+  end;
+  PUnixSockAddr = ^TUnixSockAddr;
 
   TInetSockAddr6 = record
     sin6_family:   sa_family_t;
@@ -109,7 +114,10 @@ const
     written against a POSIX manpage will pass. They are translated to the PAL's
     own numbering in the fp* bodies below -- see PalMsgFromPosix. }
   MSG_OOB = 1;  MSG_PEEK = 2;  MSG_DONTWAIT = $40;  MSG_WAITALL = $100;
+  AF_UNIX = 1;  AF_LOCAL = 1;
   MSG_NOSIGNAL = $4000;
+  NoAddress: in_addr = (s_addr: 0);
+  NoNet: in_addr = (s_addr: 0);
 
 { Byte order (LE host -> network big-endian). Shared with our net/http code. }
 function htons(host: Word): Word;

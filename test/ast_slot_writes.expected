@@ -1037,6 +1037,7 @@ AN_COMMA Left GenMakeAssign(GenMakeIdent(acTmp, tyAnsiString), CurASTNode)
 AN_COMMA Left GenMakeAssign(GenMakeIdent(s, Syms[s].TypeKind), valNode)
 AN_COMMA Left GenMakeAssign(GenMakeIdent(t, tk), node)
 AN_COMMA Left IRStrAssignTo(tOld, lhs)
+AN_COMMA Left ParseReallocMem(valNode)
 AN_COMMA Left PyOrdItem[i]
 AN_COMMA Left arm
 AN_COMMA Left asg

@@ -6611,6 +6611,20 @@ begin
         Exit;
       end;
 
+      if PasSourceNow and CaseEqual(name, 'ReallocMem') and
+         ((qUnit = -2) or ((procIdx < 0) and (FindSym(name) < 0))) and
+         (Tokens[TokPos].Kind = tkLParen) then
+      begin
+        Next; Expect(tkLParen, '(');
+        node := AllocNode(AN_COMMA);
+        ASTLeft[node] := ParseReallocMem(valNode);
+        ASTRight[node] := valNode;
+        ASTTk[node] := Ord(tyPointer);
+        CurASTNode := node;
+        LastExprTk := tyPointer;
+        Exit;
+      end;
+
       { GetMem(size): function form, soft keyword (statement form GetMem(p, n)
         lives in ParseStatementAST). }
       if CaseEqual(name, 'GetMem') and
@@ -7857,7 +7871,8 @@ begin
       if (CaseEqual(name, 'SwapEndian') or CaseEqual(name, 'BEtoN') or
           CaseEqual(name, 'NtoBE') or CaseEqual(name, 'LEtoN') or
           CaseEqual(name, 'NtoLE')) and
-         (procIdx < 0) and (idx < 0) and (Tokens[TokPos].Kind = tkLParen) then
+         { ...unless what shadows is a procedure: `overload`ed, of a record, it has no value }
+         ((procIdx < 0) or (PasSourceNow and not Procs[procIdx].IsFunc)) and (idx < 0) and (Tokens[TokPos].Kind = tkLParen) then
       begin
         Next; Expect(tkLParen, '(');
         ParseExpr; node := CurASTNode;
@@ -14430,6 +14445,13 @@ begin
     Result := ConstEnumCastWidth(nm, bytes, signed);
   if not Result then
     Result := ConstIntCastWidth(nm, bytes, signed);
+  { `Pointer(-1)`, as a pointer type with a name of its own already was }
+  if not Result and PasSourceNow then
+    if CaseEqual(nm, 'Pointer') or CaseEqual(nm, 'CodePointer') or CaseEqual(nm, 'PChar') or
+       CaseEqual(nm, 'PAnsiChar') or (BuiltinPtrNameElemTk(nm) <> tyUnknown) then
+    begin
+      bytes := TARGET_PTR_SIZE; signed := True; Result := True;
+    end;
 end;
 
 function ConstApplyCast(r: Int64; bytes: Integer; signed: Boolean): Int64;
