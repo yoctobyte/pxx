@@ -1831,11 +1831,7 @@ begin
       { a member template of a class template's pattern: the instance's own
         (tree<int>::impl, whose bases name tree<int>'s typedefs; std::
         _Rb_tree<...>::_Rb_tree_impl<_Key_compare> : _Header_t) }
-      { ...a partial specialization's too (googlemock's Action<R (Args...)>
-        ::IgnoreArgs in Init's body: the pattern's, mangled under T_ and
-        Args, its operator () returning the pattern's R) }
-      if (CtDKind[i] = cdkTemplate) and (CxtNIDepth = 0) and
-         (CxtNestedInPattern(i) or CxtNestedInPartialSpec(i)) then begin
+      if (CtDKind[i] = cdkTemplate) and (CxtNIDepth = 0) and CxtNestedInPattern(i) then begin
         { not re-entered: instantiating the enclosing class meets its own
           members' template-ids again (std::swap through ADL never ended) }
         Inc(CxtNIDepth);
