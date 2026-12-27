@@ -1510,8 +1510,10 @@ begin
         description *description;`, then the definition): the definition
         completes the hidden class; a second class left the variable'''s type
         incomplete. Qualified too: leveldb's `struct ::stat file_stat;` found
-        the function ::stat and declared a second, empty struct stat }
-      if (d >= 0) and ((CtDKind[d] = cdkVar) or (CtDKind[d] = cdkFunc)) then
+        the function ::stat and declared a second, empty struct stat. A data
+        member too: clang ASTImporter's `struct CXXRecordDecl::DefinitionData
+        &ToData`, beside the member `struct DefinitionData *DefinitionData` }
+      if (d >= 0) and ((CtDKind[d] = cdkVar) or (CtDKind[d] = cdkFunc) or (CtDKind[d] = cdkField)) then
       begin
         k := CtDShadow[d];
         while (k >= 0) and not ((CtDKind[k] = cdkClass) or (CtDKind[k] = cdkUnion)) do k := CtDShadow[k];
