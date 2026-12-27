@@ -1982,6 +1982,28 @@ begin
   if CtDKind[cls] = cdkUnion then begin Result := CxbLayoutUnion(cls); Exit; end;
   c := CxbClass(cls);
   Result := c >= 0;
+  { a base still a concrete template-id though the class was prepared
+    (llvm DWARFDie::iterator's iterator_facade_base<iterator, ...>, the
+    class declared in DWARFDie and defined after it, in DWARFUnit.cpp):
+    the instance it names, and the layout once more. Only on a failure:
+    resolving bases here in general brought back other regressions }
+  if not Result and (CtDKind[cls] = cdkClass) then begin
+    k := 0;
+    for i := 0 to CtListLen(CtDBases[cls]) - 1 do begin
+      b := CtListAt(CtDBases[cls], i);
+      m := CtUnqual(CtBType[b]);
+      if (m >= 0) and (CtTKind[m] = ctkSpecial) and not CtIsDependent(m) then begin
+        m := CxsResolveT(CtBType[b]);
+        if (m >= 0) and (CtTKind[CtUnqual(m)] = ctkClass) then begin CtBType[b] := m; Inc(k); end;
+      end;
+    end;
+    if k > 0 then begin
+      CxbMemoPut(CxbClsMemo, cls, -1);
+      CxbErr := '';
+      c := CxbClass(cls);
+      Result := c >= 0;
+    end;
+  end;
   if not Result then begin
     if CxbErr = '' then CxbErr := 'the class cannot be laid out';
     Exit;
