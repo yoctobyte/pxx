@@ -1323,6 +1323,30 @@ begin
   Result := not CpNestedInPattern(o);
 end;
 
+{ does expression n name a non-type template parameter (a few levels deep)? }
+function CpNodeNamesValueParm(n, depth: Integer): Boolean;
+var k, d: Integer;
+begin
+  Result := False;
+  if (n < 0) or (depth > 6) then Exit;
+  if (CtNKind[n] = cnkName) and (CtNQual[n] = -1) then
+  begin
+    d := CtNDecl[n];
+    if d < 0 then d := CpLookup(CtNStr[n]);
+    if (d >= 0) and (CtDKind[d] = cdkTValueParm) then begin Result := True; Exit; end;
+  end;
+  if CpNodeNamesValueParm(CtNA[n], depth + 1) or CpNodeNamesValueParm(CtNB[n], depth + 1) then
+  begin
+    Result := True; Exit;
+  end;
+  k := CtNKid[n];
+  while k >= 0 do
+  begin
+    if CpNodeNamesValueParm(k, depth + 1) then begin Result := True; Exit; end;
+    k := CtNNext[k];
+  end;
+end;
+
 function CpArgsDependent(args: Integer): Boolean;
 var i, a: Integer;
 begin
@@ -1347,6 +1371,12 @@ begin
       HasAddHashT; HashingTest's hash_value(42) ambiguous, frank) }
     if (CtAKind[a] = 2) and (CpTDepth > 0) and (CtNKind[CtANode[a]] <> cnkIntLit) and
        (CtNKind[CtANode[a]] <> cnkBoolLit) and not CpConcreteEnumeratorArg(CtANode[a]) then Result := True;
+    { a value parameter named in a template parameter's default (`class T =
+      typename PrimConv<Name>::T`, parsed before the depth counts the
+      template): resolved then and there, it took the last explicit
+      specialization declared, every BitCastPrim<Name> a FixedPoint one
+      (clang ByteCode Interp.cpp) }
+    if (CtAKind[a] = 2) and (CtANode[a] >= 0) and CpNodeNamesValueParm(CtANode[a], 0) then Result := True;
   end;
 end;
 
