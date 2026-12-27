@@ -101,7 +101,7 @@ end;
 { C text for the address of the type_info of t as a throw and a catch see
   it: references and top-level cv dropped }
 function CxgEhTi(t: Integer): AnsiString;
-var u, sub, flags: Integer; sym, pti: AnsiString;
+var u, sub, flags: Integer; sym, pti, cls: AnsiString;
 begin
   u := CtUnqual(CtNonRef(t));
   { a handler's type written as a member type of concrete classes
@@ -170,6 +170,23 @@ begin
         CxgStdExtern('extern void *_ZTVN10__cxxabiv120__function_type_infoE[];', 'ti-func');
         AppendString(CxgGlobals, 'static struct { void *vp; char *name; } ' + sym +
           ' = { &_ZTVN10__cxxabiv120__function_type_infoE[2], ' + CxgStrLit(Copy(sym, 5, MaxInt)) + ' };' + #10);
+      end;
+    ctkMemPtr:
+      begin
+        { __pointer_to_member_type_info: __pointer_type_info's fields and
+          the class (std::function's manager asks typeid of a member
+          function pointer functor: llvm-readtapi's
+          &InterfaceFile::extract) }
+        sub := CtTSub[u];
+        flags := 0;
+        if (CtTCv[sub] and CtCvConst) <> 0 then flags := flags or 1;
+        if (CtTCv[sub] and CtCvVolatile) <> 0 then flags := flags or 2;
+        pti := CxgEhTi(sub);
+        cls := CxgEhTi(CtTSub2[u]);
+        CxgStdExtern('extern void *_ZTVN10__cxxabiv129__pointer_to_member_type_infoE[];', 'ti-memptr');
+        AppendString(CxgGlobals, 'static struct { void *vp; char *name; unsigned int flags; void *pointee; void *context; } ' +
+          sym + ' = { &_ZTVN10__cxxabiv129__pointer_to_member_type_infoE[2], ' + CxgStrLit(Copy(sym, 5, MaxInt)) +
+          ', ' + CtIntS(flags) + ', ' + pti + ', ' + cls + ' };' + #10);
       end;
   else
     CxsError(-1, 'C++: no type_info yet for this kind of thrown or caught type');
