@@ -1,0 +1,37 @@
+def f(x): print("f", x, end="; "); return x
+def g(a, b): return a + b
+def show(v): print(v)
+show([f(2) * g(2.0, f(3)) for i in (1,)])
+show([f(2) * 2.0 ** f(3) for i in range(2)])
+show([f(2) * g(2.0, f(i)) for i in range(4) if f(i) - g(1, f(1))])
+show([f(2) * g(2.0, f(i)) for i in (0, 1, 2) if f(i) - g(1, f(1))])
+show({f(1): f(2) + g(1.0, f(3)) for i in (1,)})
+show({f(1): f(2) + g(1.0, f(3)) for i in range(1)})
+show(sorted({f(2) * 2.0 ** f(i) for i in (1, 2)}))
+show(sum(f(2) * 2.0 ** f(i) for i in (1, 2)))
+show(sum(f(2) * g(1.5, f(i)) for i in range(2)))
+show([[f(j) - g(1.0, f(k)) for j in (1, 2)] for k in range(2)])
+show([f(j) - g(1.0, f(k)) for j in (1, 2) if f(9) for k in range(2) if f(8) * g(1.5, f(7))])
+show([(f(1), [f(2)], {f(3): f(4)}, g(1.5, f(5))) for _ in range(2)])
+def gen():
+    for i in (1, 2): yield f(2) * g(2.0, f(i))
+show(list(gen()))
+print(list(map(lambda i: f(2) * g(2.0, f(i)), (1, 2))))
+class O:
+    def __init__(self, v): self.v = v
+    def bump(self): self.v += 1; return [self.v]
+o = O(1)
+show([o.bump() + [o.v] for i in (1, 2)])
+show([o.bump() + [o.v] for i in range(2) if o.bump() + [o.v]])
+show([g(o.bump(), [o.v]) + [x for x in o.bump()] for i in range(2)])
+x = None, 'b', 'h', None, 'i'
+print(x)
+y = None, 1
+def f(): return None, 2
+print(y, f())
+z = True, None
+a, b = None, 3
+print(z, a, b)
+class C:
+    k = None, 4
+print(C.k)

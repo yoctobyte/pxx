@@ -8012,6 +8012,16 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n107_0 | diff -u test/test_nilpy_variables_named_like_a_module.expected -
 	./$(COMPILER) test/test_nilpy_lambdas_without_parameters_on_every_target.npy $(TESTTMP)/test_nilpy_n107_1
 	$(TESTTMP)/test_nilpy_n107_1 | diff -u test/test_nilpy_lambdas_without_parameters_on_every_target.expected -
+	./$(COMPILER) test/test_nilpy_functions_named_like_builtins.npy $(TESTTMP)/test_nilpy_n108_0
+	$(TESTTMP)/test_nilpy_n108_0 | diff -u test/test_nilpy_functions_named_like_builtins.expected -
+	./$(COMPILER) test/test_nilpy_tables_of_methods_in_a_class.npy $(TESTTMP)/test_nilpy_n108_1
+	$(TESTTMP)/test_nilpy_n108_1 | diff -u test/test_nilpy_tables_of_methods_in_a_class.expected -
+	./$(COMPILER) test/test_nilpy_comprehensions_run_left_to_right.npy $(TESTTMP)/test_nilpy_n108_2
+	$(TESTTMP)/test_nilpy_n108_2 | diff -u test/test_nilpy_comprehensions_run_left_to_right.expected -
+	./$(COMPILER) test/test_nilpy_imports_with_a_fallback.npy $(TESTTMP)/test_nilpy_n108_3
+	$(TESTTMP)/test_nilpy_n108_3 | diff -u test/test_nilpy_imports_with_a_fallback.expected -
+	./$(COMPILER) test/test_nilpy_imports_replaced_later.npy $(TESTTMP)/test_nilpy_n109_0
+	$(TESTTMP)/test_nilpy_n109_0 | diff -u test/test_nilpy_imports_replaced_later.expected -
 	./$(COMPILER) test/test_nilpy_a_class_out_of_a_conditional_return.npy $(TESTTMP)/test_nilpy_n89_0
 	$(TESTTMP)/test_nilpy_n89_0 | diff -u test/test_nilpy_a_class_out_of_a_conditional_return.expected -
 	./$(COMPILER) --target=i386 test/test_nilpy_wsgiref_module.npy $(TESTTMP)/test_nilpy_n85_i386

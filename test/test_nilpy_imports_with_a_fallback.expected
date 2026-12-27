@@ -1,0 +1,16 @@
+True
+True False
+None
+[(1, 2)]
+[(1, 2), (None, 3)]
+5
+1
+('own', 'b') startfile
+(('own', 'b'), 2.0, 'b', 2, 6, 'q') [('own', 1)]
+no
+unix
+(2, True, '[1, {"a": null}]', [1], True, 'abc') 3 {"a": [1, 2]} [
+ 1
+]
+a/b True ['y']
+['a']

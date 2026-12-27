@@ -1,0 +1,104 @@
+try:
+    from sys import maxint
+except ImportError:
+    from sys import maxsize as maxint
+print(maxint > 2 ** 30)
+try:
+    from collections import Mapping, MutableMapping
+except ImportError:
+    from collections.abc import Mapping, MutableMapping
+print(isinstance({}, Mapping), isinstance([], MutableMapping))
+try:
+    from collections import OrderedDict, Zork
+except ImportError:
+    OrderedDict = None
+print(OrderedDict)
+try:
+    from itertools import izip, count
+except ImportError:
+    izip = zip
+print(list(izip([1], [2])))
+try:
+    from itertools import izip_longest as zl
+except ImportError:
+    from itertools import zip_longest as zl
+print(list(zl([1], [2, 3])))
+try:
+    from typing import Zork2
+except ImportError:
+    Zork2 = 5
+print(Zork2)
+try: from sys import argv, stdout
+except ImportError: argv = 1
+print(len(argv))
+try:
+    from os import startfile
+except ImportError:
+    def startfile(p):
+        "own doc"
+        return "own", p
+print(startfile("b"), startfile.__name__)
+try:
+    from math import foo, sqrt
+except ImportError:
+    from math import sqrt
+    def foo(p): return "own", p
+try:
+    from os.path import basename
+    from math import gcd
+except ImportError:
+    def basename(p): return "own"
+    def gcd(a, b): return "own"
+import sys
+try: from functools import cached_thing
+except ImportError:
+    def cached_thing(f, *, n=2):
+        def w(*a): return f(*a) * n
+        return w
+@cached_thing
+def tw(x): return x + 1
+if sys.version_info >= (3, 0):
+    from io import StringIO
+else:
+    def StringIO(x): return x
+def use(): return foo("b"), sqrt(4), basename("a/b"), gcd(4, 6), tw(2), StringIO("q").read()
+print(use(), list(map(foo, [1])))
+import sys
+try:
+    from sys import getwindowsversion
+except ImportError:
+    def getwindowsversion(): raise OSError("no")
+def v():
+    try: return getwindowsversion()
+    except OSError as e: return str(e)
+print(v())
+try:
+    import termios
+    termios.tcgetattr
+except (ImportError, AttributeError):
+    try: import msvcrt
+    except ImportError: getp = "fallback"
+    else: getp = "win"
+else: getp = "unix"
+print(getp)
+try:
+    from nomod import floor, pi
+except ImportError:
+    from math import floor, pi
+try:
+    from fastjson import dumps, loads
+except ImportError:
+    from json import dumps, loads
+try: from nomod import getcwd
+except ImportError: from os import getcwd
+try:
+    from nomod.sub import ascii_lowercase
+except (ImportError, AttributeError):
+    from string import ascii_lowercase
+def every(): return floor(2.5), pi > 3, dumps([1, {"a": None}]), loads("[1]"), len(getcwd()) > 0, ascii_lowercase[:3]
+print(every(), floor(3.5), dumps({"a": [1, 2]}), dumps([1], indent=1))
+import os, re
+import posixpath
+p = os.path
+print(p.join("a", "b"), os.path is posixpath, [m.basename("x/y") for m in (os.path,)])
+print(re.findall(r"a\z", "ba"))

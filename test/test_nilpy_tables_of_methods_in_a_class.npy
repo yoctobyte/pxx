@@ -1,0 +1,80 @@
+class Shell:
+    def do_add(self, *a): return sum(map(int, a))
+    def do_echo(self, *a): return " ".join(a)
+    commands = {"add": do_add, "echo": do_echo}
+    order = [do_echo, do_add]
+    pairs = (("a", do_add), ("e", do_echo))
+    default = do_echo
+    named = dict(add=do_add)
+    def run(self, line):
+        n, *a = line.split()
+        f = self.commands.get(n, Shell.default)
+        return f(self, *a)
+s = Shell()
+print(s.run("add 1 2"), s.run("echo x y"), s.run("zz q"), [f(s, "1") for f in s.order], s.default("k"), s.pairs[0][1](s, 4), s.named["add"](s, 5), s.commands["add"].__name__)
+class T:
+    "doc"
+    WIDTH = 4
+    def a(self): return "a"
+    def b(self): return "b" * self.WIDTH
+    ops = {
+        "a": a,   # first
+        WIDTH: b,
+    }; other = [a, 3]
+    n: int = 5
+    rev = {v: k for k, v in {"x": 1}.items()}
+    def go(self): return [f(self) for f in self.ops.values()], self.other[0](self), self.n
+    last = (go,)
+class U(T):
+    ops = {**T.ops, "z": lambda self: "z"}
+print(T().go(), U().go(), T.rev, len(T.last), T.__doc__)
+if __name__ == "__main__":
+    print("end")
+import types
+class Box:
+    def __init__(self, v): self.v = v
+    __class_getitem__ = classmethod(types.GenericAlias)
+class Q:
+    __class_getitem__ = classmethod(lambda cls, k: cls)
+def f(b: Box[int]) -> Box[str]: return Box(str(b.v))
+print(f(Box(3)).v, Q[int] is Q)
+class G:
+    def __init__(self, n): self.n = n
+    def __class_getitem__(cls, k): return (cls.__name__, k)
+    def __format__(self, spec): return "G" + spec
+class H(G):
+    def __format__(self, spec):
+        if not spec: return super().__format__("!")
+        return format(str(self.n), spec)
+print(G[int] == ("G", int), f"{H(1)}", f"{H(1):>4}")
+class P:
+    def __init__(self, n): self.n = n
+    def __str__(self): return f"P{self.n}"
+    def __format__(self, s):
+        if not s or s[-1] == "s": return format(str(self), s)
+        return super().__format__(s)
+print(f"{P(1):>5s}|{P(2)}|{P(3):s}")
+try: print(f"{P(1):d}")
+except TypeError as e: print(e)
+class V:
+    def a(self, n): return n + 1
+    b = c = a
+    d = lambda self, n: -n
+    e = d
+    g = h = 5
+    k = l = [1]
+v = V(); print(v.b(1), v.c(2), v.d(3), v.e(4), v.g, v.h, V.k is V.l)
+class W:
+    d = e = lambda self, n: -n
+w = W(); print(w.d(3), w.e(4))
+
+
+class Visitor:
+    def visit(self, n):
+        return getattr(self, "visit_" + type(n).__name__, self.generic)(n)
+    def generic(self, n): return "generic"
+    def visit_int(self, n): return n + 1
+    def visit_str(self, n): return n.upper()
+    visit_bool = visit_int
+    aliases = visit_float = lambda self, n: -n
+print(Visitor().visit(3), Visitor().visit("a"), Visitor().visit(2.5), Visitor().visit(None), Visitor().visit(True))

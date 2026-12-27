@@ -1442,6 +1442,26 @@ end;
   positional machinery. A name is left alone entirely when any of its defs is
   decorated (the decorator lowering already owns that binding). A generator
   def is fine: its value is its factory (PyGenFactoryFor). }
+function PyNcIs(k: Integer; const nm: AnsiString): Boolean; forward;
+
+{ ...and one conditional def of a name that an import binds as well: `from os
+  import startfile` with a def in the `except ImportError:`. }
+function PyImportsName(lo, hi: Integer; const nm: AnsiString): Boolean;
+var i, u: Integer;
+begin
+  Result := False;
+  u := -1;
+  for i := lo to hi - 2 do
+    if Tokens[i].Kind = tkUses then u := i
+    else if Tokens[i].Kind in [tkNewline, tkSemicolon] then u := -1
+    else if (u >= 0) and PyNcIs(i, nm) and (Tokens[i - 1].Kind <> tkDot) and
+            (Tokens[i + 1].Kind <> tkDot) and not PyNcIs(i + 1, 'as') then
+    begin
+      Result := True;
+      Exit;
+    end;
+end;
+
 procedure PyCondDefRebind(lo, hi: Integer);
 const CDR_MAX = 256;
 var k, m, depth, n, a, b, bdepth, br, insPos, i: Integer;
@@ -1544,6 +1564,7 @@ begin
         if dBad[b] then anyBad := True;
       end;
     dDo[a] := (cnt >= 2) and anyCond and not anyBad;
+    if (cnt = 1) and anyCond and not anyBad then dDo[a] := PyImportsName(lo, hi, dName[a]);
   end;
   { rewrite, LAST def first, so an insertion never moves a def still to do }
   for a := n - 1 downto 0 do

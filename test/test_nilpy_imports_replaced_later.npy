@@ -1,0 +1,14 @@
+# names imported, then replaced
+from os import getcwd
+def f(): return getcwd()
+a_ = f()
+getcwd = lambda: "q"
+print(len(a_) > 1, getcwd(), f())
+from textwrap import dedent, indent as ind
+def gg(): return dedent("  x") + ind("y", "-")
+print(gg())
+real = dedent
+def fake(s): return "fake" + real(s)
+dedent = fake
+ind = lambda a, b: a
+print(gg(), dedent("  z"))

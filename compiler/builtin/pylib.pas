@@ -2647,6 +2647,8 @@ function pysuper_str(const o: Variant): AnsiString;
 function pysuper_hash(const o: Variant): Int64;
 function pysuper_eq(const o, x: Variant): Variant;
 function pysuper_ne(const o, x: Variant): Variant;
+{ object's __format__ }
+function pysuper_format(const o, spec: Variant): Variant;
 function pyiter_drain(it: TPyIter): TPyList;
 { A star OPERAND as a real list. `f(*xs)` where xs is a VARIANT — an
   unannotated parameter, a dict entry, a container element — cannot be decided
@@ -29375,6 +29377,13 @@ end;
 function pysuper_eq(const o, x: Variant): Variant;
 begin
   Result := (pyvartag(o) = pyvartag(x)) and (pyvarobj(o) = pyvarobj(x));
+end;
+
+function pysuper_format(const o, spec: Variant): Variant;
+begin
+  if pystr_of(spec) <> '' then
+    raise TypeError.Create('unsupported format string passed to ' + pytype_name_v(o) + '.__format__');
+  Result := pystr_of(o);
 end;
 
 function pysuper_ne(const o, x: Variant): Variant;

@@ -724,7 +724,7 @@ begin
   if v <> 0 then begin Inc(p.i); Result := CatNode(p, re, flags, v); Exit; end;
   case c of
     'A': begin Inc(p.i); Result := NewNode(p, nAssert, oBos, 0, 0); Exit; end;
-    'Z': begin Inc(p.i); Result := NewNode(p, nAssert, oEos, 0, 0); Exit; end;
+    'Z', 'z': begin Inc(p.i); Result := NewNode(p, nAssert, oEos, 0, 0); Exit; end;
     'b': begin Inc(p.i); Result := NewNode(p, nAssert, oWordB, 0, ascii); Exit; end;
     'B': begin Inc(p.i); Result := NewNode(p, nAssert, oWordB, 1, ascii); Exit; end;
   end;

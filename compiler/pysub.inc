@@ -17003,6 +17003,7 @@ var i, k, d, c, z, n, q, e, first, self: Integer; w, who, msg, full: AnsiString;
   var o: Integer;
   begin
     Result := PyLexTokText(t + 1);
+    if Copy(Result, 1, 11) = '_pxxpd_100_' then Result := Copy(Result, 12, Length(Result) - 11);
     o := PySubOuter(t, first);
     while o >= 0 do
     begin
@@ -18264,8 +18265,41 @@ end;
 { `f(x), g(y)` as a statement is `f(x); g(y)`; `@staticmethod` on a def that is
   in no class says nothing. }
 procedure PySubCommaStmts(lo: Integer);
-var i, k, e, br: Integer; ok: Boolean;
+var i, k, e, br: Integer; ok: Boolean; b: TPyTokBuf;
 begin
+  i := lo;
+  if i < 0 then i := 0;
+  while i < TokCount - 3 do
+  begin
+    { `x = None, 1` is `x = (None, 1)` }
+    if (Tokens[i].Kind = tkAssign) and (Tokens[i + 1].Kind = tkNil) and (Tokens[i + 2].Kind = tkComma) then
+    begin
+      br := 0;
+      k := i - 1;
+      ok := True;
+      while ok and (k >= lo) and (k >= 0) and not (Tokens[k].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) do
+      begin
+        if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(br)
+        else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(br)
+        else if PyNcIs(k, 'lambda') then ok := False;
+        if br > 0 then ok := False;
+        Dec(k);
+      end;
+      if ok then
+      begin
+        e := PySubLineEnd(i);
+        k := PySubTop(i, e, tkSemicolon, '');
+        if k > i then e := k;
+        PyTbInit(b);
+        PyTbAdd(b, tkRParen, '', Tokens[i].Line);
+        PyTbInsert(e, b);
+        PyTbInit(b);
+        PyTbAdd(b, tkLParen, '', Tokens[i].Line);
+        PyTbInsert(i + 1, b);
+      end;
+    end;
+    Inc(i);
+  end;
   i := lo;
   if i < 0 then i := 0;
   while i < TokCount - 3 do
@@ -18734,6 +18768,41 @@ begin
     end;
     i := e;
   end;
+end;
+
+{ `p = os.path`, `if os.path is posixpath:`: the module as a value }
+procedure PySubOsPathValue(lo: Integer);
+var i, at: Integer; b: TPyTokBuf; hit: Boolean;
+
+  function InImport(k: Integer): Boolean;
+  begin
+    while (k > lo) and (Tokens[k].Kind in [tkIdent, tkDot, tkComma]) do Dec(k);
+    Result := Tokens[k].Kind = tkUses;
+  end;
+
+begin
+  if lo < 0 then lo := 0;
+  hit := False;
+  for i := TokCount - 5 downto lo + 1 do
+    if PyNcIs(i, 'os') and (Tokens[i + 1].Kind = tkDot) and PyNcIs(i + 2, 'path') and
+       not (Tokens[i + 3].Kind in [tkDot, tkAssign, tkUses, tkLParen]) and not PyNcIs(i + 3, 'as') and
+       not (Tokens[i - 1].Kind in [tkDot, tkUses]) and not PyNcIs(i - 1, 'from') and
+       not InImport(i) and not PySubBoundIn(i, lo, 'os') then
+    begin
+      RemoveTokens(i + 1, 2);
+      if PyNcIs(i + 1, 'is') and PyNcIs(i + 2, 'posixpath') then
+        PyNcSetName(i, 'posixpath')
+      else
+      begin
+        PyNcSetName(i, '_pxxosp');
+        hit := True;
+      end;
+    end;
+  if not hit then Exit;
+  at := PySubImportSpot(lo);
+  PySubSnippet('import os.path as _pxxosp' + #10, Tokens[at].Line, b);
+  while (b.N > 0) and (b.T[b.N - 1].Kind = tkEOF) do Dec(b.N);
+  PySubInsertTop(at, lo, b);
 end;
 
 { `import os.path as osp`, `from os import path as osp`: the compiler knows
@@ -20039,8 +20108,292 @@ begin
     end;
 end;
 
+{ `commands = {"add": do_add}` in a class body, do_add a method above it: the
+  methods are not values there. The table is made behind the class,
+  `Shell.commands = {"add": Shell.do_add}`. And `__class_getitem__ =
+  classmethod(types.GenericAlias)` is a method that gives the class. }
+procedure PySubBodyTables(lo: Integer);
+var c, e, k, le, r, j: Integer; cls, x, defs, names, w: AnsiString; b, t: TPyTokBuf; uses_, later: Boolean;
+begin
+  if lo < 0 then lo := 0;
+  c := TokCount - 4;
+  while c >= lo do
+  begin
+    if (Tokens[c].Kind = tkClass) and (Tokens[c + 1].Kind = tkIdent) and
+       ((c = lo) or (Tokens[c - 1].Kind in [tkNewline, tkDedent])) and (PySubOuter(c, lo) < 0) and
+       (PySubDecorated(c, lo) = c) then
+    begin
+      cls := PyLexTokText(c + 1);
+      e := PyNcEnd(c);
+      k := c + 2;
+      while (k < e) and (Tokens[k].Kind <> tkIndent) do Inc(k);
+      Inc(k);
+      defs := ':';
+      names := ':';
+      PyTbInit(b);
+      while k < e do
+      begin
+        if Tokens[k].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon] then begin Inc(k); Continue; end;
+        if Tokens[k].Kind in [tkFunction, tkClass] then
+        begin
+          if Tokens[k].Kind = tkFunction then defs := defs + PyLexTokText(k + 1) + ':';
+          names := names + PyLexTokText(k + 1) + ':';
+          le := PyNcEnd(k);
+          if le <= k then le := PySubLineEnd(k);
+          k := le;
+          Continue;
+        end;
+        le := PySubLineEnd(k);
+        j := PySubTop(k, le, tkSemicolon, '');
+        if j > k then le := j;
+        if (Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind in [tkAssign, tkColon]) then
+        begin
+          x := PyLexTokText(k);
+          r := PySubTop(k, le, tkAssign, '');
+          if (x = '__class_getitem__') and (r = k + 1) and PyNcIs(k + 2, 'classmethod') and
+             (Tokens[k + 3].Kind = tkLParen) and not PyNcIs(k + 4, 'lambda') then
+          begin
+            PySubSnippet('def __class_getitem__(cls, _pxxk): return cls'#10, Tokens[k].Line, t);
+            while (t.N > 0) and (t.T[t.N - 1].Kind in [tkNewline, tkEOF]) do Dec(t.N);
+            RemoveTokens(k, le - k);
+            PyTbInsert(k, t);
+            e := e + t.N - (le - k);
+            k := k + t.N;
+            Continue;
+          end;
+          { `b = c = a_method`, `b = c = lambda self: ..`: one line for each }
+          if (r = k + 1) and (Tokens[k + 2].Kind = tkIdent) and (Tokens[k + 3].Kind = tkAssign) then
+          begin
+            r := k + 3;
+            while (Tokens[r + 1].Kind = tkIdent) and (Tokens[r + 2].Kind = tkAssign) do r := r + 2;
+            if PyNcIs(r + 1, 'lambda') or
+               (r + 2 = le) and (Pos(':' + PyLexTokText(r + 1) + ':', defs) > 0) then
+            begin
+              PyTbInit(t);
+              for j := r - 1 to le - 1 do PyTbTok(t, Tokens[j]);
+              j := r - 3;
+              while j >= k do
+              begin
+                PyTbAdd(t, tkNewline, '', Tokens[k].Line);
+                PyTbTok(t, Tokens[j]);
+                PyTbAdd(t, tkAssign, '', Tokens[k].Line);
+                if PyNcIs(r + 1, 'lambda') then PyTbTok(t, Tokens[r - 1]) else PyTbTok(t, Tokens[r + 1]);
+                j := j - 2;
+              end;
+              RemoveTokens(k, le - k);
+              PyTbInsert(k, t);
+              e := e + t.N - (le - k);
+              Continue;
+            end;
+            r := k + 1;
+          end;
+          uses_ := False;
+          if (r > k) and ((Tokens[r + 1].Kind in [tkLParen, tkLBrack, tkBegin]) or
+             (Tokens[r + 2].Kind = tkLParen) and (PyNcIs(r + 1, 'dict') or PyNcIs(r + 1, 'list') or PyNcIs(r + 1, 'tuple') or
+              PyNcIs(r + 1, 'OrderedDict'))) then
+            for j := r + 1 to le - 1 do
+              if (Tokens[j].Kind = tkIdent) and (Tokens[j - 1].Kind <> tkDot) and (Tokens[j + 1].Kind <> tkAssign) and
+                 (Pos(':' + PyLexTokText(j) + ':', defs) > 0) and not PySubBoundIn(j, c, PyLexTokText(j)) then uses_ := True;
+          later := False;
+          if uses_ then
+            for j := le to e - 1 do
+              if PyNcIs(j, x) and (Tokens[j - 1].Kind <> tkDot) and not later then
+                later := PySubOuter(j, lo) = c;
+          if uses_ and not later then
+          begin
+            PyTbAdd(b, tkIdent, cls, Tokens[k].Line);
+            PyTbAdd(b, tkDot, '', Tokens[k].Line);
+            PyTbAdd(b, tkIdent, x, Tokens[k].Line);
+            for j := r to le - 1 do
+            begin
+              if (Tokens[j].Kind = tkIdent) and (Tokens[j - 1].Kind <> tkDot) and (Tokens[j + 1].Kind <> tkAssign) then
+              begin
+                w := PyLexTokText(j);
+                if (Pos(':' + w + ':', names) > 0) and not PySubBoundIn(j, c, w) then
+                begin
+                  PyTbAdd(b, tkIdent, cls, Tokens[j].Line);
+                  PyTbAdd(b, tkDot, '', Tokens[j].Line);
+                end;
+              end;
+              PyTbTok(b, Tokens[j]);
+            end;
+            PyTbAdd(b, tkNewline, '', Tokens[k].Line);
+            if Tokens[le].Kind in [tkNewline, tkSemicolon] then Inc(le);
+            RemoveTokens(k, le - k);
+            e := e - (le - k);
+            Continue;
+          end;
+          names := names + x + ':';
+        end;
+        k := le;
+      end;
+      if b.N > 0 then
+      begin
+        while (e < TokCount - 1) and (Tokens[e].Kind = tkDedent) do Inc(e);
+        PyTbInsert(e, b);
+      end;
+    end;
+    Dec(c);
+  end;
+end;
+
+{ `from os import getcwd` and further on `getcwd = lambda: "q"`: a def calls
+  what the name holds then. The import gets a hidden name and getcwd is a
+  variable from the start. }
+procedure PySubImpRebound(lo: Integer);
+var i, k, e, j, u: Integer; nm, own: AnsiString; b: TPyTokBuf; stored, called: Boolean;
+begin
+  if lo < 0 then lo := 0;
+  i := lo;
+  while i < TokCount - 4 do
+  begin
+    if not (PyNcIs(i, 'from') and PyNcLineStart(i, lo) and (Tokens[i + 1].Kind = tkIdent) and
+            (PySubOuter(i, lo) < 0)) then begin Inc(i); Continue; end;
+    e := PySubLineEnd(i);
+    k := PySubTop(i, e, tkUses, '');
+    if (k < 0) or (Tokens[e].Kind <> tkNewline) then begin i := e; Continue; end;
+    Inc(k);
+    while k < e do
+    begin
+      if (Tokens[k].Kind <> tkIdent) or PyNcIs(k, 'as') then begin Inc(k); Continue; end;
+      u := k;
+      if PyNcIs(k + 1, 'as') then u := k + 2;
+      nm := PyLexTokText(u);
+      stored := False;
+      called := False;
+      if (nm <> '') and (nm[1] in ['a'..'z']) then
+        for j := e + 1 to TokCount - 2 do
+          if PyNcIs(j, nm) and (Tokens[j - 1].Kind <> tkDot) then
+            if (Tokens[j + 1].Kind = tkAssign) and PyNcLineStart(j, lo) and (PySubOuter(j, lo) < 0) then stored := True
+            else if (Tokens[j + 1].Kind = tkLParen) and (PySubOuter(j, lo) >= 0) then called := True;
+      if stored and called then
+      begin
+        own := '_pxxim_' + nm;
+        PyTbInit(b);
+        PyTbAdd(b, tkIdent, nm, Tokens[k].Line);
+        PyTbAdd(b, tkAssign, '', Tokens[k].Line);
+        PyTbAdd(b, tkIdent, own, Tokens[k].Line);
+        PyTbAdd(b, tkNewline, '', Tokens[k].Line);
+        PyTbInsert(e + 1, b);
+        if u > k then PyNcSetName(u, own)
+        else
+        begin
+          PyTbInit(b);
+          PyTbAdd(b, tkIdent, 'as', Tokens[k].Line);
+          PyTbAdd(b, tkIdent, own, Tokens[k].Line);
+          PyTbInsert(k + 1, b);
+          u := k + 2;
+          e := e + 2;
+        end;
+      end;
+      k := u + 1;
+    end;
+    i := e;
+  end;
+end;
+
+{ A module's own `def filter(a, b)`: the parser knows the built-in's name in a
+  dozen places, and a def above it called the built-in. So the def and what
+  reads it are called _pxxpd_100_filter, and other modules find `filter`. }
+procedure PySubOwnBuiltins(lo: Integer);
+const NAMES = ':abs:aiter:all:anext:any:ascii:bin:bool:breakpoint:bytearray:bytes:callable:chr:compile:' +
+              'complex:delattr:dict:dir:divmod:enumerate:eval:exec:filter:float:format:frozenset:getattr:' +
+              'globals:hasattr:hash:hex:id:input:int:isinstance:issubclass:iter:len:list:locals:map:max:' +
+              'memoryview:min:next:oct:open:ord:pow:print:range:repr:reversed:round:set:setattr:slice:' +
+              'sorted:str:sum:tuple:type:vars:zip:';
+var i, k, e, z, body: Integer; nm, own: AnsiString; b: TPyTokBuf;
+
+  { does the module bind w in [a, z)? The attributes of its classes and the
+    locals of its defs are others }
+  function Bound(a, z: Integer; const w: AnsiString): Boolean;
+  var e, j: Integer;
+
+    function Suite(k: Integer): Boolean;
+    begin
+      Result := (Tokens[k].Kind in [tkClass, tkFunction]) and PyNcLineStart(k, lo);
+    end;
+
+  begin
+    Result := False;
+    while (a < z) and not Result do
+    begin
+      if Suite(a) then
+      begin
+        Result := PyNcIs(a + 1, w);
+        e := PyNcEnd(a);
+        if e <= a then e := PySubLineEnd(a);
+        { `global w` }
+        for j := a + 1 to e - 1 do
+          if PyNcIs(j, w) and (Tokens[j - 1].Kind in [tkIdent, tkComma]) and not Result then
+          begin
+            k := j - 1;
+            while (Tokens[k].Kind = tkComma) and (Tokens[k - 1].Kind = tkIdent) do k := k - 2;
+            Result := PyNcIs(k, 'global') and PyNcLineStart(k, lo);
+          end;
+        a := e;
+      end
+      else
+      begin
+        e := a;
+        while (e < z) and not Suite(e) do Inc(e);
+        Result := PyNcBinds(a, e, -1, -1, w);
+        a := e;
+      end;
+    end;
+  end;
+
+begin
+  if lo < 0 then lo := 0;
+  i := TokCount - 4;
+  while i >= lo do
+  begin
+    if (Tokens[i].Kind = tkFunction) and (Tokens[i + 1].Kind = tkIdent) and (Tokens[i + 2].Kind = tkLParen) and
+       ((i = lo) or (Tokens[i - 1].Kind in [tkNewline, tkDedent, tkSemicolon])) then
+    begin
+      nm := PyLexTokText(i + 1);
+      if (Pos(':' + nm + ':', NAMES) > 0) and (PySubOuter(i, lo) < 0) and (PySubDecorated(i, lo) = i) then
+      begin
+        body := i;
+        e := PyDefBlockEnd(i, body);
+        if (e > i) and (Tokens[e].Kind in [tkNewline, tkDedent]) and
+           not Bound(lo, i, nm) and not Bound(e + 1, TokCount - 1, nm) then
+        begin
+          own := '_pxxpd_100_' + nm;
+          for k := lo to TokCount - 2 do
+            if PyNcIs(k, nm) and (k <> i + 1) then
+            begin
+              if (k > lo) and (Tokens[k - 1].Kind in [tkDot, tkFunction, tkClass, tkUses]) then Continue;
+              { a keyword, a parameter }
+              if (Tokens[k + 1].Kind = tkAssign) and (k > lo) and (Tokens[k - 1].Kind in [tkLParen, tkComma]) then
+              begin
+                z := PySubTop(k, TokCount - 1, tkRParen, '');
+                if z < PySubLineEnd(k) then Continue;
+              end;
+              { an attribute that a class body binds }
+              if (Tokens[k + 1].Kind in [tkAssign, tkColon]) and PySubInClassBody(k, lo) then Continue;
+              if (k > lo) and PySubBoundIn(k, lo, nm) then Continue;
+              PyNcSetName(k, own);
+            end;
+          PyNcSetName(i + 1, own);
+          if PyLexAppending then
+          begin
+            PyTbInit(b);
+            PyTbAdd(b, tkIdent, nm, Tokens[e].Line);
+            PyTbAdd(b, tkAssign, '', Tokens[e].Line);
+            PyTbAdd(b, tkIdent, own, Tokens[e].Line);
+            PyTbAdd(b, tkNewline, '', Tokens[e].Line);
+            PyTbInsert(e + 1, b);
+          end;
+        end;
+      end;
+    end;
+    Dec(i);
+  end;
+end;
+
 procedure PySubLower(lo: Integer);
 begin
+  if not PySubBusy then PySubOwnBuiltins(lo);
   if not PySubBusy then PySubRebinds(lo);
   if not PySubBusy then PySubDoctest(lo);
   if not PySubBusy then PySubMockProgram(lo);
@@ -20079,6 +20432,9 @@ begin
   PySubBusy := True;
   PySubMockPatch(lo);
   PySubOneLineSuites(lo);
+  PySubOsPathValue(lo);
+  PySubBodyTables(lo);
+  PySubImpRebound(lo);
   PySubModNamed(lo);
   PySubModValues(lo);
   PySubTargets(lo);

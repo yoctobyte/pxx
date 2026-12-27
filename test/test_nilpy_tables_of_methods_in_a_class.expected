@@ -1,0 +1,10 @@
+3 x y q ['1', 1] k 4 5 do_add
+(['a', 'bbbb'], 'a', 5) (['a', 'bbbb', 'z'], 'a', 5) {1: 'x'} 1 doc
+end
+3 True
+True G!    1
+   P1|P2|P3
+unsupported format string passed to P.__format__
+2 3 -3 -4 5 5 True
+-3 -4
+4 A -2.5 generic 2

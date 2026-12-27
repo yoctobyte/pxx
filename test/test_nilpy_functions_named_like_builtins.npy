@@ -1,0 +1,24 @@
+def main():
+    print(format("x"), filter([1, 2]), hex(9), open("f"), input("q"), isinstance(1, 2, 3))
+    print(sorted("ba"), list(map(str, [1])), max(1, 2)) if 0 else None
+    return C().format(), dict(format=1), "{}".format(2)
+def format(a, b=2): return "own format " + a
+def filter(xs): return [x for x in xs if x > 1]
+def hex(n):
+    "doc"
+    return "own hex" if n else hex(n + 1)
+def open(name, format="r"): return name + format
+def input(prompt, *, format=None): return prompt, format
+def isinstance(a, b, c): return a, b, c
+class C:
+    def format(self): return "method", format("z")
+    hex = 5
+    def h(self): return self.hex, hex(0)
+print(main(), C().h(), hex.__name__, hex.__doc__, open("n", format="w"))
+f = filter; print(f([3]), [g("k") for g in (format,)], (lambda format: format + 1)(1))
+try: hex()
+except TypeError as e: print(e)
+def loc():
+    format = 3
+    return format
+print(loc())

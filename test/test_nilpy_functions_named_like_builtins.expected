@@ -1,0 +1,5 @@
+own format x [2] own hex fr ('q', None) (1, 2, 3)
+(('method', 'own format z'), {'format': 1}, '2') (5, 'own hex') hex doc nw
+[3] ['own format k'] 2
+hex() missing 1 required positional argument: 'n'
+3

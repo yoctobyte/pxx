@@ -3607,6 +3607,91 @@ begin
   Inc(PyOptMissingCount);
 end;
 
+const
+  { what these modules have, on Linux }
+  PY_SYS_NAMES = ':__breakpointhook__:__displayhook__:__doc__:__excepthook__:__loader__:__name__:__package__:' +
+    '__spec__:__stderr__:__stdin__:__stdout__:__unraisablehook__:_base_executable:_baserepl:' +
+    '_clear_internal_caches:_clear_type_cache:_clear_type_descriptors:_current_exceptions:' +
+    '_current_frames:_debugmallocstats:_dump_tracelets:_framework:_get_cpu_count_config:_getframe:' +
+    '_getframemodulename:_git:_home:_is_gil_enabled:_is_immortal:_is_interned:_jit:' +
+    '_setprofileallthreads:_settraceallthreads:_stdlib_dir:_xoptions:abiflags:' +
+    'activate_stack_trampoline:addaudithook:api_version:argv:audit:base_exec_prefix:base_prefix:' +
+    'breakpointhook:builtin_module_names:byteorder:call_tracing:copyright:' +
+    'deactivate_stack_trampoline:displayhook:dont_write_bytecode:exc_info:excepthook:exception:' +
+    'exec_prefix:executable:exit:flags:float_info:float_repr_style:get_asyncgen_hooks:' +
+    'get_coroutine_origin_tracking_depth:get_int_max_str_digits:getallocatedblocks:' +
+    'getdefaultencoding:getdlopenflags:getfilesystemencodeerrors:getfilesystemencoding:getprofile:' +
+    'getrecursionlimit:getrefcount:getsizeof:getswitchinterval:gettrace:getunicodeinternedsize:' +
+    'hash_info:hexversion:implementation:int_info:intern:is_finalizing:is_remote_debug_enabled:' +
+    'is_stack_trampoline_active:last_exc:last_traceback:last_type:last_value:maxsize:maxunicode:' +
+    'meta_path:modules:monitoring:orig_argv:path:path_hooks:path_importer_cache:platform:platlibdir:' +
+    'prefix:ps1:ps2:pycache_prefix:remote_exec:set_asyncgen_hooks:' +
+    'set_coroutine_origin_tracking_depth:set_int_max_str_digits:setdlopenflags:setprofile:' +
+    'setrecursionlimit:setswitchinterval:settrace:stderr:stdin:stdlib_module_names:stdout:' +
+    'thread_info:tracebacklimit:unraisablehook:version:version_info:warnoptions:';
+  PY_COLL_NAMES = ':ChainMap:Counter:OrderedDict:UserDict:UserList:UserString:abc:defaultdict:deque:heapq:' +
+    'namedtuple:';
+  PY_ITER_NAMES = ':accumulate:batched:chain:combinations:combinations_with_replacement:compress:count:cycle:' +
+    'dropwhile:filterfalse:groupby:islice:pairwise:permutations:product:repeat:starmap:takewhile:tee:' +
+    'zip_longest:';
+  PY_TYPING_NAMES = ':ABCMeta:AbstractSet:Annotated:Any:AnyStr:AsyncGenerator:AsyncIterable:AsyncIterator:Awaitable:' +
+    'BinaryIO:ByteString:CT_co:Callable:ChainMap:ClassVar:Collection:Concatenate:Container:Coroutine:' +
+    'Counter:DefaultDict:Deque:Dict:EXCLUDED_ATTRIBUTES:Final:FrozenSet:Generator:Generic:' +
+    'GenericAlias:Hashable:IO:ItemsView:Iterable:Iterator:KT:KeysView:List:Literal:LiteralString:' +
+    'Mapping:MappingView:MutableMapping:MutableSequence:MutableSet:NamedTuple:NamedTupleMeta:Never:' +
+    'NewType:NoDefault:NoReturn:NotRequired:Optional:OrderedDict:ParamSpec:ParamSpecArgs:' +
+    'ParamSpecKwargs:Protocol:ReadOnly:Required:Reversible:Self:Sequence:Set:Sized:SupportsAbs:' +
+    'SupportsBytes:SupportsComplex:SupportsFloat:SupportsIndex:SupportsInt:SupportsRound:T:' +
+    'TYPE_CHECKING:T_co:T_contra:Text:TextIO:Tuple:Type:TypeAlias:TypeAliasType:TypeGuard:TypeIs:' +
+    'TypeVar:TypeVarTuple:TypedDict:Union:Unpack:VT:VT_co:V_co:ValuesView:abstractmethod:' +
+    'assert_never:assert_type:cast:clear_overloads:collections:copyreg:dataclass_transform:' +
+    'defaultdict:evaluate_forward_ref:final:functools:get_args:get_origin:get_overloads:' +
+    'get_protocol_members:get_type_hints:is_protocol:is_typeddict:no_type_check:' +
+    'no_type_check_decorator:operator:overload:override:reveal_type:runtime_checkable:sys:types:';
+
+{ Has Python's module of this name no nm? False for a module not known here. }
+function PyModuleLacks(const module, nm: AnsiString): Boolean;
+begin
+  if module = 'sys' then Result := Pos(':' + nm + ':', PY_SYS_NAMES) = 0
+  else if module = 'collections' then Result := Pos(':' + nm + ':', PY_COLL_NAMES) = 0
+  else if module = 'itertools' then Result := Pos(':' + nm + ':', PY_ITER_NAMES) = 0
+  else if module = 'typing' then Result := Pos(':' + nm + ':', PY_TYPING_NAMES) = 0
+  else Result := False;
+end;
+
+{ In a `try:` whose import failed: does a handler import nm? `from fast import
+  floor` / `except ImportError: from math import floor`: a variable floor, None,
+  would stand in front of what the handler brings. }
+function PyHandlerImports(const nm: AnsiString): Boolean;
+var k, d, e, i, u: Integer;
+begin
+  Result := False;
+  k := TokPos - 1;
+  d := 0;
+  while (d >= 0) and (k < TokCount - 1) do
+  begin
+    if Tokens[k].Kind = tkIndent then Inc(d)
+    else if Tokens[k].Kind = tkDedent then Dec(d);
+    Inc(k);
+  end;
+  while (k < TokCount - 1) and (Tokens[k].Kind = tkNewline) do Inc(k);
+  while (k < TokCount - 1) and (Tokens[k].Kind = tkExcept) do
+  begin
+    e := PyNcEnd(k);
+    if e <= k then Exit;
+    u := -1;
+    for i := k + 1 to e - 1 do
+      if Tokens[i].Kind = tkUses then u := i
+      else if Tokens[i].Kind in [tkNewline, tkSemicolon] then u := -1
+      else if (u >= 0) and PyNcIs(i, nm) and (Tokens[i - 1].Kind <> tkDot) and not PyNcIs(i + 1, 'as') then
+      begin
+        Result := True;
+        Exit;
+      end;
+    k := e;
+  end;
+end;
+
 { Tracked by NAME, not by symbol index: NilPy parses a body more than once
   (the module-local pre-pass trial-parses; def bodies compile from stored token
   positions), and a fresh pass allocates fresh symbols. A name is stable. }
@@ -14847,7 +14932,7 @@ begin
       CurASTNode := PyCallProc1('pysuper_' + Copy(sdName, 3, Length(sdName) - 4),
                                 PyForceVariant(PyMakeIdent(PyProgSym('self'))));
     end
-    else if sdOwn and ((sdName = '__eq__') or (sdName = '__ne__')) then
+    else if sdOwn and ((sdName = '__eq__') or (sdName = '__ne__') or (sdName = '__format__')) then
     begin
       PyParseBoolExpr;
       sdArg := AllocNode(AN_ARG);
@@ -39658,7 +39743,7 @@ var ownTail: Integer;   { the value of a fold in the for header }
     elemNode, lenNode, node, cmpNode, incNode, bodyNode, seq, whileNode: Integer;
     compSaved, keyN, savedHoist, innerHoist: Integer;
     filtIdx, fj, fdepth, filtPair, filtN, closerPos: Integer;  { comprehension `if` filter }
-    elemHoist, thenSeq: Integer;  { the element's own hoists, gated on that filter }
+    thenSeq: Integer;  { the element's own hoists, gated on that filter }
     tailStart, tj, tdepth: Integer;   { where this clause's OWN iterable ends }
     isStr, pairMode, isIter, itemsSaid: Boolean; contTk, tk: TTypeKind;
     elemNode2, pairSym, plistSym, xi, nExtra, cci: Integer;
@@ -40545,17 +40630,9 @@ begin
         that loop belongs inside the arm too -- `[[f(x) for x in g(k)] for k in
         ks if p(k)]` must not build the inner list for a k the filter rejects.
         bug-n-a-hoisted-argument-temp-escapes-a-conditional-that-lives-inside-an-expression }
-      elemHoist := PyHoistHead;
-      PyHoistHead := -1;
+      thenSeq := PyFlushHoistFor(-1, node, TokCount);
       filtN := AllocNode(AN_IF);
       ASTLeft[filtN] := PyParseCompFilter;
-      thenSeq := -1;
-      while elemHoist >= 0 do
-      begin
-        if ASTLeft[elemHoist] >= 0 then
-          thenSeq := PySeqAppend(thenSeq, ASTLeft[elemHoist]);
-        elemHoist := ASTRight[elemHoist];
-      end;
       thenSeq := PySeqAppend(thenSeq, node);
       filtPair := AllocNode(AN_PAIR);
       ASTLeft[filtPair] := thenSeq;
@@ -40565,14 +40642,11 @@ begin
     end;
     end;
     { splice the element's own hoisted setup in FIRST, then restore the
-      enclosing statement's queue }
-    innerHoist := PyHoistHead;
+      enclosing statement's queue. Its operands run left to right, as a
+      statement's do }
+    innerHoist := PyFlushHoistFor(-1, node, TokCount);
     PyHoistHead := savedHoist;
-    while innerHoist >= 0 do
-    begin
-      bodyNode := PySeqAppend(bodyNode, ASTLeft[innerHoist]);
-      innerHoist := ASTRight[innerHoist];
-    end;
+    if innerHoist >= 0 then bodyNode := PySeqAppend(bodyNode, innerHoist);
   end
   else
     node := PyParseSuite;
@@ -42205,7 +42279,7 @@ begin
       list object three times: `[[0,0],[0,0],[0,0]]`, and mutating one row
       mutated all of them
       (bug-nilpy-nested-comprehension-over-range-evaluates-the-inner-one-once). }
-    bodyNode := PySeqAppend(PyFlushHoist(-1), bodyNode);
+    bodyNode := PySeqAppend(PyFlushHoistFor(-1, bodyNode, TokCount), bodyNode);
     TokPos := compSaved; Next;
     { `... if COND]`: gate the append on the filter — the range path sees the
       `if` directly (no ITER expression ahead of it), same wrap as the
@@ -42220,7 +42294,7 @@ begin
       ASTRight[pair1] := -1;
       ASTRight[node] := pair1;
       { a comprehension in the filter is built for every element }
-      bodyNode := PySeqAppend(PyFlushHoist(-1), node);
+      bodyNode := PySeqAppend(PyFlushHoistFor(-1, node, TokCount), node);
     end;
     end;
   end
@@ -66775,6 +66849,13 @@ begin
               Next;
             end;
           end;
+          { `try: from sys import getwindowsversion`, `from collections import Mapping`:
+            another system's, or Python 2's }
+          if SoftUnitResolve and PyModuleLacks(impDotted, impReal) then
+          begin
+            if PyImpMissed = '' then PyImpMissed := impDotted + ':' + impReal;
+            SoftUnitMissed := True;
+          end;
           PyStdAliasRecord(impDotted, impReal, impAlias);
           if impParen then PySkipNewlines;
           if not Eat(tkComma) then Break;
@@ -67375,7 +67456,7 @@ begin
             is the wanted answer). SoftArmDead is what tells the two apart --
             a module this compilation genuinely cannot find still binds None.
             bug-n-a-dead-guarded-import-arm-still-compiles-the-module-it-imports }
-          if SoftUnitMissed and (not SoftArmDead) then
+          if SoftUnitMissed and (not SoftArmDead) and not PyHandlerImports(impAlias) then
           begin
             if PyProgSym(impAlias) < 0 then optSym := AllocVar(impAlias, tyVariant);
             PyNoteOptionalMissingName(impAlias);
@@ -76685,6 +76766,7 @@ begin
          (FindProcExactCase(PyQualifyNested(name)) >= 0) then
       begin
         Next; Next; Next;            { name . __name__ }
+        if Copy(name, 1, 11) = '_pxxpd_100_' then name := Copy(name, 12, Length(name) - 11);
         node := AllocNode(AN_STR_LIT);
         ASTSOffset[node] := StoredName(name); ASTSLen[node] := Length(name);
         ASTTk[node] := Ord(tyString);

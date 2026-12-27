@@ -22997,7 +22997,13 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
             ASTTk[dfltAST] := Ord(tyDouble);
             value := IRLowerCallArg(cpi, pathIdx, dfltAST, False);
           end
-          else if ProcParamDefaultIsNone[cpi * MAX_PROC_PARAMS + pathIdx] then
+          else if ProcParamDefaultIsNone[cpi * MAX_PROC_PARAMS + pathIdx] or
+                  { a library routine's 0 is "not given": see DefaultArgValueNode;
+                    not in pylib, where gcd has 0 for a number }
+                  (isNilPy and (ProcUnitIdx[cpi] >= 0) and (Strs[ProcUnitIdx[cpi]].Text <> 'pylib') and
+                   (ProcParamDefaultVal[cpi * MAX_PROC_PARAMS + pathIdx] = 0) and
+                   not ProcParamDefaultIsStr[cpi * MAX_PROC_PARAMS + pathIdx] and
+                   not UnitIsPyModule(ProcUnitIdx[cpi])) then
             begin
               { `= None` is not the ordinal 0 it is recorded as. pynone()
                 yields the empty variant, and its result needs a slot of its
