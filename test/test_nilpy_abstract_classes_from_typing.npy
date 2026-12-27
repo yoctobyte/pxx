@@ -1,0 +1,46 @@
+# isinstance and issubclass with typing's and collections.abc's classes; a warning class of two parents
+class OwnW(UserWarning): 
+    "mine"
+class DepW(OwnW, DeprecationWarning): pass
+class Q(DepW): pass
+for c in (OwnW, DeprecationWarning, UserWarning, Warning, FutureWarning):
+    for r in (DepW, Q):
+        try: raise r("x", 1)
+        except c as e: print(type(e).__name__, e.args, isinstance(e, DeprecationWarning), issubclass(r, c))
+        except Exception as e: print("other", isinstance(e, c))
+
+"""doc"""
+import typing
+from typing import (Iterable, Sequence, Mapping,
+                    Callable, Hashable, Union)
+x = [1]
+print(isinstance(x, Iterable), isinstance(3, Iterable), isinstance({}, Mapping), isinstance("a", Sequence), isinstance(len, Callable))
+def f(s: Iterable[str], g: Callable[[int], int] = abs) -> Union[int, Sequence[int]]: return g(-1)
+print(isinstance(iter(x), (int, Iterable)), f("a"), isinstance([], Hashable), isinstance((), typing.Hashable))
+print(isinstance(x, typing.Mapping), isinstance({}, (int, typing.Mapping)))
+class It:
+    def __iter__(self): return iter([4, 5])
+print(isinstance(It(), Iterable), issubclass(It, typing.Iterable), [*It()])
+
+from collections.abc import (Iterable, Sized, Hashable, Sequence, Mapping, MutableMapping, Callable, Iterator, Container,
+    Collection, Reversible, Set, MutableSet, MutableSequence)
+import numbers
+class It:
+    def __iter__(self): return iter([4, 5])
+class S2(It):
+    def __len__(self): return 0
+class Eq:
+    def __eq__(self, o): return True
+class Bag(dict): pass
+class L(list):
+    def __call__(self): pass
+class T(str): pass
+class M(Mapping):
+    def __getitem__(self, k): return k
+    def __iter__(self): return iter(())
+    def __len__(self): return 0
+cs = [int, str, list, dict, tuple, set, frozenset, bytes, bytearray, float, bool, object, It, S2, Eq, Bag, L, T, M, Iterable, Mapping]
+for a in (Iterable, Sized, Hashable, Sequence, Mapping, MutableMapping, Callable, Iterator, Container, Collection, Reversible, Set, MutableSet, MutableSequence, numbers.Number, numbers.Integral):
+    print(a.__name__, *[int(issubclass(c, a)) for c in cs])
+print(issubclass(It, Iterable), issubclass(S2, (int, Sized)), issubclass(int, Iterable), issubclass(M, Mapping), issubclass(M, It))
+

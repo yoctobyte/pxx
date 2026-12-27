@@ -1725,6 +1725,8 @@ end;
 function PyNcBinds(a, b, xa, xb: Integer; const nm: AnsiString): Boolean;
 var k, j, e, br, use, ann: Integer; hdr: Boolean;
 begin
+  { the word of `import a as b`, an identifier for the lexer }
+  if nm = 'as' then begin Result := False; Exit; end;
   Result := True;
   k := a;
   while k < b do

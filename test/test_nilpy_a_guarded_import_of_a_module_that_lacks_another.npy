@@ -1,0 +1,13 @@
+# a guarded import of a module that imports something not installed
+from needy.user import picture, show
+print(show([1]))
+try:
+    picture(3)
+except ValueError as e:
+    print(e, type(e.__cause__).__name__, e.__cause__)
+try:
+    from needy.drawing import draw
+except ImportError as e:
+    print("no", e.name)
+    draw = len
+print(draw("abc"))

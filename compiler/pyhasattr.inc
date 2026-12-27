@@ -41,6 +41,8 @@ var
                                          token before, 6: `f(.., x)` up to x }
   PyHaN: Integer = 0;
 
+function PyHaStart(j: Integer): Integer; forward;
+
 procedure PyHaEdit(where, kind: Integer; const t: AnsiString; copyLo, copyHi: Integer);
 var q: Integer;
 begin
@@ -241,6 +243,13 @@ begin
   always := Result and (depth = 0) and PyNcIs(d + 1, '__init__') and
             not (Tokens[j + 1].Kind in [tkPlusEq, tkMinusEq, tkStarEq, tkSlashEq, tkModEq, tkTrueDivEq, tkAmpEq,
                                         tkPipeEq, tkXorEq, tkShlEq, tkShrEq, tkAtEq, tkPowEq]);
+  { a method that __init__ calls above the store sees the object without it }
+  if always then
+    for k := PyHaClose(d + 3) + 1 to PyHaStart(j) - 1 do
+      if PyOwnSame(k, j - 2) and (Tokens[k].Kind = tkIdent) and (Tokens[k - 1].Kind <> tkDot) then
+        if (Tokens[k + 1].Kind = tkDot) and (Tokens[k + 3].Kind = tkLParen) or
+           (Tokens[k + 1].Kind in [tkComma, tkRParen]) and (Tokens[k - 1].Kind in [tkComma, tkLParen]) and
+           not (PyNcIs(k - 2, '__init__') or PyNcIs(k - 4, 'super')) then always := False;
   { `if x: self.n = 0` }
   if always and PyHaInline(j) then
   begin
@@ -732,7 +741,11 @@ begin
     j := hooks[i];
     if j < 0 then Continue;
     c := PyHaClassOf(j);
-    if (Tokens[j - 1].Kind <> tkFunction) and not PyHaIsSelf(j, c, always) then c := -1;
+    { `object.__setattr__(self, k, v)` and `super().__setattr__(k, v)` are about self too }
+    if (PyNcIs(j - 2, 'object') and PyNcIs(j + 2, 'self') and (Tokens[j + 3].Kind = tkComma)) or
+       ((Tokens[j - 1].Kind = tkDot) and (Tokens[j - 2].Kind = tkRParen) and (Tokens[j - 3].Kind = tkLParen) and
+        PyNcIs(j - 4, 'super')) then
+    else if (Tokens[j - 1].Kind <> tkFunction) and not PyHaIsSelf(j, c, always) then c := -1;
     hooks[i] := c;
   end;
   idx := 0;

@@ -525,7 +525,7 @@ end;
   `_pxx_ann_C = "x<tab>int<newline>.."`, by its name no base's. c is the class
   token. }
 procedure PyOwnAnnotations(c: Integer);
-var i, d, q, at: Integer; t, ann: AnsiString; b: TPyTokBuf; q1: AnsiString;
+var i, d, q, at: Integer; t, ann: AnsiString; b: TPyTokBuf;
 begin
   i := c;
   while (i < TokCount) and not (Tokens[i].Kind in [tkNewline, tkIndent, tkEOF]) do Inc(i);
@@ -565,14 +565,12 @@ begin
     while Tokens[at].Kind <> tkNewline do Inc(at);
     Inc(at);
   end;
-  q1 := '';
-  for i := 1 to Length(t) do
-    if t[i] = #9 then q1 := q1 + '\t'
-    else if t[i] = #10 then q1 := q1 + '\n'
-    else if t[i] = '"' then q1 := q1 + '\"'
-    else if t[i] = '\' then q1 := q1 + '\\'
-    else q1 := q1 + t[i];
-  PyLexSnippet('_pxx_ann_' + PyLexTokText(c + 1) + ' = "' + q1 + '"'#10, Tokens[c].Line, b);
+  { a nested class is called P.B here: one token }
+  PyTbInit(b);
+  PyTbAdd(b, tkIdent, '_pxx_ann_' + PyLexTokText(c + 1), Tokens[c].Line);
+  PyTbAdd(b, tkAssign, '', Tokens[c].Line);
+  PyTbAdd(b, tkString, t, Tokens[c].Line);
+  PyTbAdd(b, tkNewline, '', Tokens[c].Line);
   PyTbInsert(at, b);
 end;
 

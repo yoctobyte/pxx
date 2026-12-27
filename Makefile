@@ -6373,6 +6373,30 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_new_over_an_imported_base.npy $(TESTTMP)/test_nilpy_b86_12_1_26
+	$(TESTTMP)/test_nilpy_b86_12_1_26 | diff -u test/test_nilpy_new_over_an_imported_base.expected -
+	./$(COMPILER) test/test_nilpy_hasattr_before_the_constructor_is_done.npy $(TESTTMP)/test_nilpy_b86_11_1_26
+	$(TESTTMP)/test_nilpy_b86_11_1_26 | diff -u test/test_nilpy_hasattr_before_the_constructor_is_done.expected -
+	./$(COMPILER) test/test_nilpy_str_format_asks_the_object.npy $(TESTTMP)/test_nilpy_b86_10_1_26
+	$(TESTTMP)/test_nilpy_b86_10_1_26 | diff -u test/test_nilpy_str_format_asks_the_object.expected -
+	./$(COMPILER) test/test_nilpy_a_variable_named_like_a_class_of_an_imported_module.npy $(TESTTMP)/test_nilpy_b86_9_1_26
+	$(TESTTMP)/test_nilpy_b86_9_1_26 | diff -u test/test_nilpy_a_variable_named_like_a_class_of_an_imported_module.expected -
+	./$(COMPILER) test/test_nilpy_a_base_class_that_is_object_when_an_import_fails.npy $(TESTTMP)/test_nilpy_b86_8_1_26
+	$(TESTTMP)/test_nilpy_b86_8_1_26 | diff -u test/test_nilpy_a_base_class_that_is_object_when_an_import_fails.expected -
+	./$(COMPILER) test/test_nilpy_a_decorated_constructor.npy $(TESTTMP)/test_nilpy_b86_7_1_26
+	$(TESTTMP)/test_nilpy_b86_7_1_26 | diff -u test/test_nilpy_a_decorated_constructor.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_second_base_from_another_module.npy $(TESTTMP)/test_nilpy_b86_6_1_26
+	$(TESTTMP)/test_nilpy_b86_6_1_26 | diff -u test/test_nilpy_a_second_base_from_another_module.expected -
+	./$(COMPILER) test/test_nilpy_the_names_a_module_has_so_far.npy $(TESTTMP)/test_nilpy_b86_3_1_26
+	$(TESTTMP)/test_nilpy_b86_3_1_26 | diff -u test/test_nilpy_the_names_a_module_has_so_far.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_guarded_import_of_a_module_that_lacks_another.npy $(TESTTMP)/test_nilpy_b86_5_1_26
+	$(TESTTMP)/test_nilpy_b86_5_1_26 | diff -u test/test_nilpy_a_guarded_import_of_a_module_that_lacks_another.expected -
+	./$(COMPILER) test/test_nilpy_del_of_a_class_at_the_top.npy $(TESTTMP)/test_nilpy_b86_4_1_26
+	$(TESTTMP)/test_nilpy_b86_4_1_26 | diff -u test/test_nilpy_del_of_a_class_at_the_top.expected -
+	./$(COMPILER) test/test_nilpy_abstract_classes_from_typing.npy $(TESTTMP)/test_nilpy_b86_2_1_26
+	$(TESTTMP)/test_nilpy_b86_2_1_26 | diff -u test/test_nilpy_abstract_classes_from_typing.expected -
+	./$(COMPILER) test/test_nilpy_a_class_body_that_uses_its_own_methods.npy $(TESTTMP)/test_nilpy_b86_1_1_26
+	$(TESTTMP)/test_nilpy_b86_1_1_26 | diff -u test/test_nilpy_a_class_body_that_uses_its_own_methods.expected -
 	./$(COMPILER) test/test_nilpy_classes_in_the_branches_of_a_def.npy $(TESTTMP)/test_nilpy_b85_3_1_26
 	$(TESTTMP)/test_nilpy_b85_3_1_26 | diff -u test/test_nilpy_classes_in_the_branches_of_a_def.expected -
 	./$(COMPILER) test/test_nilpy_a_method_over_a_class_attribute.npy $(TESTTMP)/test_nilpy_b85_2_1_26

@@ -1,0 +1,98 @@
+# static methods, classmethod(lambda), locals() and decorated makers used in a class body; except with a loop's class
+class R:
+    def __init__(self, f): self.f = f; self.name = ""
+    def act(self, *fs): self.fs = fs; return self
+    def run(self, t): return [g(t) for g in self.fs]
+def rename(nm, f):
+    def w(*a): return (nm, f(*a))
+    return w
+class Common:
+    @staticmethod
+    def to_int(t):
+        try: return int(t)
+        except ValueError: return -1
+    integer = R("i").act(to_int)
+    @staticmethod
+    def to_float(t, k=2): return float(t) * k
+    sci = R("f").act(to_float, to_int)
+    n = to_int("12")
+    both = [integer, sci]
+    if n > 3:
+        big = to_float(n)
+    toInt = staticmethod(rename("toInt", to_int))
+print(Common.integer.run("5"), Common.sci.run("7"), Common.n, Common.big, len(Common.both))
+print(Common.to_int("x"), Common().to_float(3), Common.toInt("4"), Common().toInt("5"))
+
+def show(cls, n=1): return (cls.__name__, n)
+class Flags:
+    on = []
+    enable = classmethod(lambda cls, name: cls._set(name, True))
+    disable = classmethod(lambda cls, name="z": cls._set(name, False))
+    who = classmethod(show)
+    @classmethod
+    def _set(cls, n, v): cls.on.append((n, v)); return len(cls.on)
+class Sub(Flags): pass
+print(Flags.enable("a"), Flags.disable(), Sub.disable(name="b"), Flags().enable("c"), Flags.on)
+print(Flags.who(), Sub.who(3), Sub().who(n=4))
+f = Flags.enable
+print(f("q"), Flags.on[-1])
+for c in (KeyError, ValueError):
+    try: raise KeyError(1)
+    except c as e: print("got", e)
+    except Exception as e: print("o")
+def g():
+    for d, c in ((1, KeyError), (2, ValueError)):
+        try: raise KeyError(1)
+        except c: print("got", d)
+        except Exception as e: print("o")
+g()
+
+class Base:
+    names: list = []
+    @classmethod
+    def put(cls, n, v):
+        if n in cls.names: setattr(cls, n, v)
+        else: raise ValueError(n)
+    on = classmethod(lambda cls, n: cls.put(n, True))
+class Flags(Base):
+    "doc"
+    kind = "flags"
+    warn_a = False
+    warn_b: bool = False
+    @staticmethod
+    def helper(): return 1
+    _hid = 3; tail = 1
+    names = [n for n in locals() if not n.startswith("_")]
+    warns = [n for n in names if n.startswith("warn")]
+    every = sorted(n for n in vars() if n[0] == "_")
+print(Flags.names, Flags.warns, Flags.every)
+Flags.on("warn_a")
+print(Flags.warn_a, Flags.warn_b)
+try: Flags.on("zork")
+except ValueError as e: print("no", e)
+
+from functools import wraps
+import inspect
+def rep(nm, fn):
+    fn = getattr(fn, "__func__", fn)
+    if nm == "zz":
+        @wraps(fn)
+        def _inner(self, *args, **kwargs): return fn(self, *args, **kwargs)
+    else:
+        @wraps(fn)
+        def _inner(*args, **kwargs): return fn(*args, **kwargs)
+    _inner.__name__ = nm
+    return _inner
+class P:
+    def set_name(self, n, k=1): self.n = (n, k); return self
+    def _set(self, n): self.m = n; return self
+    @staticmethod
+    def st(a): return a * 2
+    setName = rep("setName", set_name)
+    setM = rep("setM", _set)
+    stt = staticmethod(rep("stt", st))
+class Q(P):
+    def set_name(self, n, k=1): self.n = "Q"; return self
+p = P()
+print(p.setName("a", k=3).n, p.setM(4).m, P.stt(4), Q().setName("z").n)
+

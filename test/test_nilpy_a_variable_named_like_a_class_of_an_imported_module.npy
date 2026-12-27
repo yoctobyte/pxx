@@ -1,0 +1,50 @@
+# A parameter or a local called time or date, in a program that imports datetime
+from datetime import datetime
+def a(f):
+    time = f
+    return time()
+def b(time):
+    return time()
+def c(f):
+    date = f
+    return date()
+def d(f):
+    for time in f: return time()
+def e(f):
+    time = lambda: f
+    return time()
+print(a(lambda: 3)); print(b(lambda: 3)); print(c(lambda: 3)); print(d([lambda: 3])); print(e(3))
+from time import time
+class T:
+    def __init__(self, it):
+        self.iterable = it
+        self.n = 0
+        self._time = time
+        self.show()
+        self.last = self._time()
+        self.start_t = self.last
+        self.disable = False
+    def show(self): print(hasattr(self, "start_t"))
+    def update(self, n): self.start_t += 1
+    def __iter__(self):
+        """x"""
+        iterable = self.iterable
+        if self.disable:
+            for obj in iterable:
+                yield obj
+            return
+        min_start = self.start_t + 1
+        last = self.last
+        n = self.n
+        time = self._time
+        try:
+            for obj in iterable:
+                yield obj
+                n += 1
+                cur = time()
+                dt = cur - last
+                if dt >= 5: last = self.last
+        finally:
+            self.n = n
+t = T(range(3)); print(sum(t), t.n)
+

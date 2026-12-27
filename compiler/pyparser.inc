@@ -499,6 +499,8 @@ var
   { True while a flattened base's body is being REPLAYED against the derived
     class, so the member sites can tell a losing definition from a real one. }
   PyMixReplay: Boolean;
+  PyObjStandIns: AnsiString;    { `:ci:` of a class over `except ImportError: B = object` }
+  PyMixHostUnit: Integer;      { the module of the class a base's body is replayed for }
   PyMixCurBase, PyMixHostS, PyMixHostE: Integer;   { PyMixKeepHidden's inputs }
   { Construct with NO parenthesised argument list at the cursor — `raise
     ValueError`, the bare-CLASS raise, which CPython treats as `raise
@@ -2087,6 +2089,15 @@ begin
   Result := False;
   ci := FindUClassNonRecord(nm);
   if ci < 0 then Exit;
+  { a variable of this scope is the nearer one: `def f(time): return time()`
+    beside an `import datetime`, which has a class of that name }
+  if NilPyUserCode and (UClsUnitIdx[ci] <> CurrentUnitIdx) then
+  begin
+    i := FindSym(nm);
+    if i >= 0 then
+      if (Syms[i].Name = nm) and ((Syms[i].Kind <> skGlobal) or
+         ((SymUnitIdx[i] = CurrentUnitIdx) and not PyUnitImportedName(nm, CurrentUnitIdx, UClsUnitIdx[ci]))) then Exit;
+  end;
   { The routine rule of DeclVisibleBareRoutine, for a construction: a class
     in ANOTHER imported .py module does not ambush a builtin of its name.
     `import m` binds `m`, so where m declares `class Counter`, the importer's
@@ -4381,7 +4392,9 @@ begin
       if UserClassAt(j) < 0 then names := False
       else
       begin
-        if IsClassDescOrSelf(ciA, UserClassAt(j)) then res := True;
+        if IsClassDescOrSelf(ciA, UserClassAt(j)) then res := True
+        { Iterable, Sized: a class that has the methods is one }
+        else if FindUMeth(UserClassAt(j), '__pxxabc__') >= 0 then begin names := False; Break; end;
         Inc(j);
         if Tokens[j].Kind = tkComma then Inc(j);
       end;
@@ -8309,6 +8322,23 @@ begin
   if (s + 1 < e) and (Tokens[s + 1].Kind = tkLParen) then Result := s + 1;
 end;
 
+{ Is the name at token i, that of a class of another module, a variable of a def
+  around it? `def f(time): return time()`, with a class time in datetime. }
+function PyDefHasOwn(i: Integer): Boolean;
+var d, ci: Integer; nm: AnsiString;
+begin
+  Result := False;
+  nm := GetTokenStr(i);
+  ci := FindUClass(nm);
+  if (ci < 0) or (UClsUnitIdx[ci] = CurrentUnitIdx) or not NilPyUserCode then Exit;
+  d := PySubDefOf(i, PyScanLo);
+  while (d >= 0) and not Result do
+  begin
+    Result := (PyNcEnd(d) > 0) and PySubDefOwn(d, PyNcEnd(d), nm);
+    repeat d := PySubOuter(d, PyScanLo) until (d < 0) or (Tokens[d].Kind = tkFunction);
+  end;
+end;
+
 function PyInferExprType(startIdx, endIdx: Integer): TTypeKind;
 var ownPi: Integer;
 var i, ci, si, procIdx, depth, smArgs, fci, fi, k2, rcvCi: Integer; tk: TTypeKind;
@@ -8829,7 +8859,8 @@ begin
   if (startIdx < endIdx) and (Tokens[startIdx].Kind = tkIdent) and
      PyIsClassTypeExact(GetTokenStr(startIdx)) and (startIdx + 1 < endIdx) and
      (Tokens[startIdx + 1].Kind = tkLParen) and
-     (FindUClass(GetTokenStr(startIdx)) >= 0) then
+     (FindUClass(GetTokenStr(startIdx)) >= 0) and
+     not PyDefHasOwn(startIdx) then
   begin
     { ...and only for a class that REALLY exists: `str(x)` / `int(x)` are
       builtin CONVERSIONS whose names IsClassType also answers to, and typing
@@ -10271,6 +10302,17 @@ begin
   Result := '$clsattr.' + PyRawName(UClsNOff[ci], UClsNLen[ci]) + '.' + nm;
 end;
 
+function PyClsAttrSlot(ci: Integer; const nm: AnsiString): Integer;
+{ The symbol of ci's class attribute nm, or -1. It lives in the module of the
+  class, which the module being parsed need not import itself }
+var here: Integer;
+begin
+  here := CurrentUnitIdx;
+  CurrentUnitIdx := UClsUnitIdx[ci];
+  Result := FindSym(PyClsAttrGlobalName(ci, nm));
+  CurrentUnitIdx := here;
+end;
+
 function PyClassDepth(ci: Integer): Integer;
 { How many classes are in ci's chain, ci itself included. }
 begin
@@ -10339,7 +10381,7 @@ function PyClsAttrEnsureGlobal(ci, nOff, nLen: Integer; tk: TTypeKind;
 var nm: AnsiString; i: Integer;
 begin
   nm := PyRawName(nOff, nLen);
-  Result := FindSym(PyClsAttrGlobalName(ci, nm));
+  Result := PyClsAttrSlot(ci, nm);
   if Result < 0 then
   begin
     Result := AllocVar(PyClsAttrGlobalName(ci, nm), tk);
@@ -11549,7 +11591,7 @@ end;
 
 procedure PyEmitClassAttrExpr(ci: Integer; eqAt: Integer);
 var nm, gname: AnsiString; gsym, valNode, asgn, fi: Integer;
-    savedBodyCi, savedBodyUpTo: Integer; scalarKeep: Boolean;
+    savedBodyCi, savedBodyUpTo, textUnit: Integer; scalarKeep: Boolean;
 begin
   nm := CurTok.SVal;
   { jump to the '=' rather than assuming it is the very next token — an
@@ -11573,7 +11615,9 @@ begin
   { the member pre-pass already allocated this slot and registered it as a class
     var (PyClsAttrEnsureGlobal) — RETYPE it here rather than allocating a second
     one, because the pre-pass had only the tokens to go on }
-  gsym := FindSym(gname);
+  gsym := PyClsAttrSlot(ci, nm);
+  textUnit := CurrentUnitIdx;
+  CurrentUnitIdx := UClsUnitIdx[ci];
   { A SCALAR expression initialiser keeps the pre-pass's VARIANT slot, boxed.
     A method ABOVE this line was compiled against that variant, and retyping
     the slot to the scalar under it read None (`def r(self): return self.P`
@@ -11615,6 +11659,7 @@ begin
     Syms[gsym].RecName := ResolveNodeRec(valNode);
     SymSyncTypeRef(gsym);
   end;
+  CurrentUnitIdx := textUnit;
   { RETYPE the field to what the initialiser actually produced. The pre-pass had
     only the tokens to go on and defaulted to a variant; a list or dict literal
     yields a CLASS handle, and storing one into a variant slot left the tag
@@ -13398,6 +13443,26 @@ begin
           if kwFld >= 0 then
             kwFld := kwFld - UClsFBase[ci];   { absolute -> field INDEX }
         end;
+        { written for the library that is not there }
+        if (kwFld < 0) and (Pos(':' + AIntToStr(ci) + ':', PyObjStandIns) > 0) then
+        begin
+          kwI := 0;
+          while (CurTok.Kind <> tkEOF) and ((kwI > 0) or (CurTok.Kind <> tkRParen)) do
+          begin
+            if CurTok.Kind in [tkLParen, tkLBrack, tkBegin] then Inc(kwI)
+            else if CurTok.Kind in [tkRParen, tkRBrack, tkEnd] then Dec(kwI);
+            Next;
+          end;
+          Expect(tkRParen, ')');
+          argNode := AllocNode(AN_STR_LIT);
+          ASTSOffset[argNode] := StoredName(name);
+          ASTSLen[argNode] := Length(name);
+          ASTTk[argNode] := Ord(tyString);
+          Result := PyCallProc1('pyobject_noargs', argNode);
+          LastExprTk := tyVariant;
+          CurASTNode := Result;
+          Exit;
+        end;
         if kwFld < 0 then
           Error('Nil Python: ' + name + ' has no field or constructor parameter named ''' +
                 kwName + '''');
@@ -13955,9 +14020,9 @@ begin
       from the DECLARING class's own field list — the global is named after the
       class that declared the attribute, not after the one being constructed. }
     for attrFi := 0 to PyClsAttrChainFieldCount(attrCur) - 1 do
-      if FindSym(PyClsAttrGlobalName(attrCur,
+      if PyClsAttrSlot(attrCur,
            PyRawName(UFldNOff[PyClsAttrChainField(attrCur, attrFi)],
-                     UFldNLen[PyClsAttrChainField(attrCur, attrFi)]))) >= 0 then
+                     UFldNLen[PyClsAttrChainField(attrCur, attrFi)])) >= 0 then
         attrAny := True;
   end;
   { A class WITH a constructor applies its class attributes at the head of that
@@ -14004,8 +14069,8 @@ begin
       for i := 0 to PyClsAttrChainFieldCount(attrCur) - 1 do
       begin
         attrFi := PyClsAttrChainField(attrCur, i);
-        attrGSym := FindSym(PyClsAttrGlobalName(attrCur,
-                      PyRawName(UFldNOff[attrFi], UFldNLen[attrFi])));
+        attrGSym := PyClsAttrSlot(attrCur,
+                      PyRawName(UFldNOff[attrFi], UFldNLen[attrFi]));
         if attrGSym < 0 then Continue;
         if PyChainAssignsSelfAttr(attrOwner,
              PyRawName(UFldNOff[attrFi], UFldNLen[attrFi])) then Continue;
@@ -14148,7 +14213,7 @@ begin
     for i := 0 to PyClsAttrChainFieldCount(cur) - 1 do
     begin
       fi := PyClsAttrChainField(cur, i);
-      gsym := FindSym(PyClsAttrGlobalName(cur, PyRawName(UFldNOff[fi], UFldNLen[fi])));
+      gsym := PyClsAttrSlot(cur, PyRawName(UFldNOff[fi], UFldNLen[fi]));
       if gsym < 0 then Continue;
       fldNode := AllocNode(AN_FIELD);
       ASTLeft[fldNode] := PyMakeIdent(selfSym);
@@ -22867,10 +22932,11 @@ begin
     if kwNamesSym >= 0 then
     begin
       dispPi := FindProc('pyvar_callv_kw');
-      if (dispPi < 0) or (n > 4) then
+      if n > 4 then dispPi := FindProc('pyvar_callv_kw8');
+      if (dispPi < 0) or (n > 8) then
         Error('Nil Python: .' + fname + '() — a keyword argument through a '
               + 'callable field on a dynamically-typed receiver needs '
-              + 'pyvar_callv_kw (pyeval) and at most 4 positional arguments');
+              + 'pyvar_callv_kw (pyeval) and at most 8 positional arguments');
       dispArg := AllocNode(AN_ARG);
       ASTLeft[dispArg] := fieldNode;
       kwLit := AllocNode(AN_ARG);
@@ -22886,7 +22952,8 @@ begin
         kwTail := kwN;
         kwN := ASTRight[kwN];
       end;
-      for kwPad := n to 3 do
+      if n > 4 then kwPad := 7 else kwPad := 3;
+      for kwPad := n to kwPad do
       begin
         kwNone := AllocNode(AN_CALL);
         ASTIVal[kwNone] := FindProc('pynone');
@@ -33963,6 +34030,19 @@ begin
       begin
         mmi := FindUMeth(ci, '_pxxm_' + PyRawName(UClsNOff[k], UClsNLen[k]) + '_' + name);
         k := UClsParent[k];
+      end;
+    end;
+    { ...or of a further base: this class has it as its own then }
+    if (mmi < 0) and not PyMixReplay and
+       (PyClsBodyS[CurSelfClass - REC_UCLASS_BASE] > 0) then
+    begin
+      k := PyClsBodyS[CurSelfClass - REC_UCLASS_BASE];
+      while (k < PyClsBodyE[CurSelfClass - REC_UCLASS_BASE]) and
+            not ((Tokens[k].Kind = tkFunction) and (GetTokenStr(k + 1) = name)) do Inc(k);
+      if k >= PyClsBodyE[CurSelfClass - REC_UCLASS_BASE] then
+      begin
+        ci := CurSelfClass - REC_UCLASS_BASE;
+        mmi := FindUMeth(ci, PyMethodName(name));
       end;
     end;
     if mmi >= 0 then
@@ -49916,6 +49996,18 @@ begin
           token scanner. }
         bodyIx := i + 2;
         tk := PyAnnTypeAt(bodyIx);
+        if (tk = tyUnknown) and ((i = PyScanLo) or (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon])) then
+        begin
+          { `t: traceback.StackSummary = None`, a type that is not known here:
+            anything, and still a name for the lines below }
+          forJ := i + 2;
+          while not (Tokens[forJ].Kind in [tkAssign, tkNewline, tkEOF]) do Inc(forJ);
+          if (Tokens[forJ].Kind = tkAssign) and (forJ > i + 2) then
+          begin
+            tk := tyVariant;
+            PyAnnLastCi := -1;
+          end;
+        end;
         if tk <> tyUnknown then
         begin
           if PyAnnLastCi >= 0 then
@@ -55952,6 +56044,19 @@ begin
   Result := True;
 end;
 
+{ `class E(OwnWarning, DeprecationWarning)`: is the built-in exception class c
+  nothing but a name (no member of its own), and `first`, the base in front of it,
+  one whose ancestors it does not have? Then E is a c by its row in
+  UClsFlatOwner, and `first` can be the parent. }
+function PyBaseIsMark(c, first: Integer): Boolean;
+begin
+  Result := False;
+  if (c < 0) or (first < 0) or (PyClsBodyS[c] >= 0) or (PyClsBodyS[first] < 0) or (UClsParent[c] < 0) then Exit;
+  if (UClsMCount[c] > 0) or (UClsFCount[c] > 0) then Exit;
+  Result := PyClsHasAncestor(c, FindUClass('Exception')) and PyClsHasAncestor(first, FindUClass('Exception')) and
+            not PyMixAncestryOnChain(first, c);
+end;
+
 { The member name a `def` at token `i` registers under. ONE function, because
   the registration pass and the body pass must agree exactly about which
   definitions a later base loses — a disagreement compiles a proc for a member
@@ -61876,7 +61981,7 @@ begin
 end;
 
 procedure PyParseMethod(ci: Integer);
-var isGenDef: Boolean;
+var isGenDef: Boolean; textUnit: Integer;
     savedGenerator, savedGenStackless, savedGenSeen, savedGenIsVariant: Boolean;
     savedGenStateCtr, savedGenSlotNext, savedGenScopeBase, savedGenElemOff: Integer;
     savedHoist: Integer; clsAttrSeq: Integer;
@@ -62119,7 +62224,11 @@ begin
   PyScanDefGlobals(bodyStart);
   fullName := PyRawName(UClsNOff[ci], UClsNLen[ci]); AppendChar(fullName, '.');
   for i := 1 to Length(name) do AppendChar(fullName, name[i]);
-  procIdx := FindProc(fullName);
+   { a mixed-in body: its method was registered from the class that takes it }
+   textUnit := CurrentUnitIdx;
+   if PyMixReplay then CurrentUnitIdx := PyMixHostUnit;
+   procIdx := FindProc(fullName);
+   CurrentUnitIdx := textUnit;
   { An OVERRIDE's parameters take the BASE method's types — the member pre-pass
     did the same when it registered this signature (see PyRegisterClassMembers),
     and the two passes MUST agree or the frame disagrees with the signature.
@@ -63812,7 +63921,9 @@ var j, depth, pIdx, mmi, mpi, savedTok, dStart, dSym: Integer;
     gname: AnsiString;
     savedHdr, savedCls, mname, pname, seen: AnsiString;
     span: Integer;                 { -1 the class's own body, then its flattened bases }
+    hostUnit: Integer;
 begin
+  hostUnit := CurrentUnitIdx;
   if (ci < 0) or (lo < 0) or (hi <= lo) then Exit;
   savedEval := PyDefaultEvalMode;
   savedHdr := PyHdrName;
@@ -63828,6 +63939,7 @@ begin
   begin
     lo := PyClsBodyS[PyClsEvalMix[span]];
     hi := PyClsBodyE[PyClsEvalMix[span]];
+    CurrentUnitIdx := UClsUnitIdx[PyClsEvalMix[span]];
   end;
   j := lo;
   while j < hi do
@@ -63946,6 +64058,7 @@ begin
   end;
   end;
   TokPos := savedTok;
+  CurrentUnitIdx := hostUnit;
   PyDefaultClsName := savedCls;
   PyDefaultClsCi := savedClsCi;
   PyHdrName := savedHdr;
@@ -63965,10 +64078,24 @@ end;
   ever fires where the alternative was `unknown base class Generic`.
   bug-n-typevar-call-is-an-undefined-variable }
 function PyBaseIsErasedTyping: Boolean;
+var k: Integer;
 begin
   Result := False;
   if CurTok.Kind <> tkIdent then Exit;
-  if (CurTok.SVal <> 'Generic') and (CurTok.SVal <> 'Protocol') then Exit;
+  if (CurTok.SVal <> 'Generic') and (CurTok.SVal <> 'Protocol') then
+  begin
+    { `except ImportError: HBox = object`: the import that failed left no class }
+    if FindUClassNonRecord(CurTok.SVal) >= 0 then Exit;
+    k := TokPos - 5;
+    while (k >= PyScanLo) and (k >= 0) and not Result do
+    begin
+      Result := (Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind = tkAssign) and
+                PyNcIs(k + 2, 'object') and (Tokens[k + 3].Kind in [tkNewline, tkSemicolon]) and
+                (GetTokenStr(k) = CurTok.SVal);
+      Dec(k);
+    end;
+    Exit;
+  end;
   Result := FindUClassNonRecord(CurTok.SVal) < 0;
 end;
 
@@ -63978,7 +64105,7 @@ var ci, bodyStart, bodyEnd, baseCi, k, clsEqAt, propGi, propSi: Integer;
     baseCiList: array[0..6] of Integer;
     baseAtTok: array[0..6] of Integer;
     baseQName: AnsiString;
-    mixK, sharedCi, myMixN, savedTokPos, flatK: Integer;
+    mixK, sharedCi, myMixN, savedTokPos, flatK, hostUnit: Integer;
     myMixCi: array[0..5] of Integer;
     myMixBP: array[0..5] of Boolean;
     propName: AnsiString;
@@ -64048,6 +64175,8 @@ begin
       have to explain. }
     if (CurTok.SVal = 'object') or PyBaseIsErasedTyping then
     begin
+      if (CurTok.SVal <> 'object') and (CurTok.SVal <> 'Generic') and (CurTok.SVal <> 'Protocol') then
+        PyObjStandIns := PyObjStandIns + ':' + AIntToStr(ci) + ':';
       Next;
       { `Generic[T]` / `Protocol[T]` carry a SUBSCRIPT that is part of the base,
         not a separate construct — step over it, balanced, so the comma or `)`
@@ -64173,7 +64302,8 @@ begin
       half-taken — the second one's members would silently go missing. }
     parentIx := -1;
     for k := 0 to realBases - 1 do
-      if (PyClsBodyS[baseCiList[k]] < 0) or (PyClsBodyE[baseCiList[k]] < 0) then
+      if ((PyClsBodyS[baseCiList[k]] < 0) or (PyClsBodyE[baseCiList[k]] < 0)) and
+         not ((k > 0) and PyBaseIsMark(baseCiList[k], baseCiList[0])) then
       begin
         if parentIx >= 0 then
         begin
@@ -64245,9 +64375,12 @@ begin
                 'this class''s own parent instead. Name the intended class''s ' +
                 'method explicitly, or restructure to single inheritance');
         end;
-        PyMixCi[PyMixN] := baseCiList[k];
-        PyMixBeforeParent[PyMixN] := (parentIx >= 0) and (k < parentIx);
-        Inc(PyMixN);
+        if (k = 0) or not PyBaseIsMark(baseCiList[k], baseCiList[0]) then
+        begin
+          PyMixCi[PyMixN] := baseCiList[k];
+          PyMixBeforeParent[PyMixN] := (parentIx >= 0) and (k < parentIx);
+          Inc(PyMixN);
+        end;
         { ...and remembered as a BASE, which PyMixCi (this declaration's
           scratch) is not: is/as/except ask it at compile time and run time
           (UClsFlatOwner in defs.inc). A declaration is visited on more than one
@@ -64648,12 +64781,17 @@ begin
     PyMixBuildSkip(ci, bodyStart, bodyEnd, mixK);
     PyMixReplay := True;
     PyTextUnit2 := UClsUnitIdx[myMixCi[mixK]] + 2;
+    { the body's names are those of the module it is written in }
+    if mixK = 0 then hostUnit := CurrentUnitIdx;
+    PyMixHostUnit := hostUnit;
+    CurrentUnitIdx := UClsUnitIdx[myMixCi[mixK]];
     TokPos := PyClsBodyS[myMixCi[mixK]];
     Next;                { CurTok := the base body's first token }
     Inc(mixK);
     PySkipNewlines;
   end;
   PyTextUnit2 := 0;
+  if mixK > 0 then CurrentUnitIdx := hostUnit;
   if myMixN > 0 then begin PyMixReplay := False; PyMixN := 0; TokPos := savedTokPos - 1; Next; end;
   if isDC then begin PyEmitDataclassCtor(ci); PyEmitDataclassEq(ci); PyEmitDataclassRepr(ci, False); PyEmitDataclassRepr(ci, True); PyEmitDataclassHash(ci); PyEmitDataclassOrder(ci, 0); PyEmitDataclassOrder(ci, 1); PyEmitDataclassOrder(ci, 2); PyEmitDataclassOrder(ci, 3); end;
     PyEmitGeneratorIterCursor(ci);   { a generator __iter__ makes the object iterable }
@@ -68522,6 +68660,7 @@ begin
     PyDcNamesProc[i] := -1;
   end;
   for i := 0 to MAX_UCLASS * 4 - 1 do PyDcCmpProc[i] := -1;
+  PyObjStandIns := '';
   PyMixN := 0; PyMixSkipN := 0; PyMixReplay := False; PyMixCurBase := -1;
   PyRegisterClassShells;
   { ONE prologue for every frontend (compiler/frontend_prologue.inc), in place
@@ -79259,7 +79398,7 @@ begin
         bug-n-the-class-body-scope-is-wired-into-the-wrong-one-of-two-doors }
       if (PyDefaultEvalMode and (PyDefaultClsCi >= 0) and (qUnit < 0)) then
       begin
-        clsScopeSym := FindSym(PyClsAttrGlobalName(PyDefaultClsCi, name));
+        clsScopeSym := PyClsAttrSlot(PyDefaultClsCi, name);
         if clsScopeSym >= 0 then idx := clsScopeSym;
       end;
       { The THIRD door into the same scope: a class attribute's own
@@ -79273,7 +79412,7 @@ begin
       if (PyClsBodyCi >= 0) and (qUnit < 0) and
          PyClsBodyBoundBefore(name, PyClsBodyUpTo) then
       begin
-        clsScopeSym := FindSym(PyClsAttrGlobalName(PyClsBodyCi, name));
+        clsScopeSym := PyClsAttrSlot(PyClsBodyCi, name);
         if clsScopeSym >= 0 then idx := clsScopeSym;
       end;
 

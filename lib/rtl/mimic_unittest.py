@@ -557,11 +557,11 @@ class TestCase:
         if not hasattr(obj, name):
             self._fail(msg, "%r object has no attribute %r" % (type(obj).__name__, name))
 
-    def assertRaises(self, expected, *args, **kwargs):
+    def assertRaises(self, expected_exception, *args, **kwargs):
         msg = None
         if not args:
             msg = kwargs.pop("msg", None)
-        ctx = _RaisesContext(self, expected, None, msg)
+        ctx = _RaisesContext(self, expected_exception, None, msg)
         if not args:
             return ctx
         f = args[0]
@@ -570,11 +570,11 @@ class TestCase:
             f(*args[1:], **kwargs)
         return None
 
-    def assertRaisesRegex(self, expected, regex, *args, **kwargs):
+    def assertRaisesRegex(self, expected_exception, expected_regex, *args, **kwargs):
         msg = None
         if not args:
             msg = kwargs.pop("msg", None)
-        ctx = _RaisesContext(self, expected, regex, msg)
+        ctx = _RaisesContext(self, expected_exception, expected_regex, msg)
         if not args:
             return ctx
         f = args[0]

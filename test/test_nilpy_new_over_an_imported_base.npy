@@ -1,0 +1,6 @@
+# __new__ of a class whose base another module brings
+from newbase import T, N
+class S(T):
+    def q(self): return 1
+t = S(4); print(t.t, t.a, t.z(), t < 1)
+n = N(4); print(n.t, n.a, n.tag)

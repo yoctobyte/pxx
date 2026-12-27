@@ -1,0 +1,13 @@
+[5] [14.0, 7] 12 24.0 2
+-1 6.0 ('toInt', 4) ('toInt', 5)
+1 2 3 4 [('a', True), ('z', False), ('b', False), ('c', True)]
+('Flags', 1) ('Sub', 3) ('Sub', 4)
+5 ('q', True)
+got 1
+o
+got 1
+o
+['kind', 'warn_a', 'warn_b', 'helper', 'tail'] ['warn_a', 'warn_b'] ['__doc__', '__firstlineno__', '__module__', '__qualname__', '_hid']
+True False
+no zork
+('a', 3) 4 8 ('z', 1)

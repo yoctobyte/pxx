@@ -1,0 +1,12 @@
+# del of a class, a def and an import at the top; name in globals()
+from collections import OrderedDict
+class _Base:
+    def f(self): return 7
+def _mk(): return _Base()
+class A(_Base): pass
+x = _mk()
+del _Base
+del _mk
+del OrderedDict
+print(A().f(), x.f(), "_Base" in globals(), "A" in globals())
+

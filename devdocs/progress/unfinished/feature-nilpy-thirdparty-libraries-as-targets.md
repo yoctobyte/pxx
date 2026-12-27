@@ -1203,5 +1203,27 @@ read the def's names, a field whose type cannot be told is dynamic. Left:
 in the package), `class TqdmHBox(HBox)` in notebook.py with HBox a name that an
 `except ImportError` binds, gui.py's matplotlib.
 
+## Batch 109 (2026-12-27)
+
+Also the same output as CPython: oauthlib (its signature base string) and tqdm (a bar
+over an iterable, update/close, format_meter). Older than the library work, and silent:
+- `C().attr` was None for a computed class attribute when C came through its package
+  (`from pkg import C`, pkg/__init__.py with `from .mod import C`).
+- a decorated `__init__` was never called.
+- `__new__` of a class whose base another module brings was never called.
+- `def f(time): return time()` in a program that imports datetime built a
+  datetime.time (same for a local, and for `date`).
+- `hasattr(self, "x")` was True in a method that `__init__` calls before it sets x.
+  Still so when the question is asked in a property that `__init__` reads.
+- `"{x}".format(x=o)` did not call `o.__format__`.
+Refused before: the body of a second base class from another module that uses that
+module's names; `super().m()` with m of a further base; `from .. import CONST, module`;
+a function of over 16 parameters called as a value (32 now); class bodies that call
+their own methods, NamedTuple in a class, `vars()`/`globals()` tests at module top,
+`del Class`, typing's ABCs in isinstance.
+
+Left: pyparsing reads traceback frames at run time (`_trim_arity`), mutagen makes
+classes at run time (`type(name, bases, d)`), attrs needs `types._GenericAlias` and exec.
+
 pygments, inflect and yaml need metaclasses (`class M(type)`), which is the owner's
 to decide.

@@ -329,6 +329,9 @@ function pyvar_callv_kw(const cb: Variant; nPos: Integer;
                        const a0, a1, a2, a3: Variant;
                        kwNames, kwVals: TPyList): Variant;
 function pyvar_callv_kw_star(const cb: Variant; args, kwNames, kwVals: TPyList): Variant;
+function pyvar_callv_kw8(const cb: Variant; nPos: Integer;
+                        const a0, a1, a2, a3, a4, a5, a6, a7: Variant;
+                        kwNames, kwVals: TPyList): Variant;
 function pyvar_callv2(const cb: Variant; const a0, a1: Variant): Variant;
 { The four-argument dispatcher. Past arity 3 the old lowering calls through the
   callee's payload as a code ADDRESS — a segfault for a lambda, whose value is
@@ -8638,6 +8641,24 @@ begin
   end;
   raise TypeError.Create('a keyword argument through this kind of callable '
           + 'value is not supported past 4 positional arguments');
+end;
+
+function pyvar_callv_kw8(const cb: Variant; nPos: Integer;
+                        const a0, a1, a2, a3, a4, a5, a6, a7: Variant;
+                        kwNames, kwVals: TPyList): Variant;
+{ pyvar_callv_kw for five to eight positional arguments }
+var args: TPyList;
+begin
+  args := TPyList.Create;
+  args.append(a0); args.append(a1); args.append(a2); args.append(a3); args.append(a4);
+  if nPos > 5 then args.append(a5);
+  if nPos > 6 then args.append(a6);
+  if nPos > 7 then args.append(a7);
+  try
+    Result := pyvar_callv_kw_star(cb, args, kwNames, kwVals);
+  finally
+    PXXObjRelease(Pointer(args));
+  end;
 end;
 
 function pyvar_callv1(const cb: Variant; const a0: Variant): Variant;

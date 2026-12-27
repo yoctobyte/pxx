@@ -1,0 +1,24 @@
+# The body of a second base class sees the names of the module it is written in;
+# super() finds its methods; a class attribute of a class that its package hands
+# on; `from . import Class, submodule`
+from mixedpk import Web, both
+from mixedpk import AU
+
+w = Web(3)
+print(w.rt(), w.au())
+print(w.w(), w.st(), w.pr, w.au2())
+
+
+class Mine:
+    def me(self):
+        return 1
+
+
+class H(Mine, AU):
+    def z(self):
+        return self.au(1) + str(self.me())
+
+
+print(H(3).z(), AU(1).au())
+print(AU(1).lims, AU.lims)
+print(both())

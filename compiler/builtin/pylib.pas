@@ -3116,6 +3116,7 @@ function pyint_v(const v: Variant): Variant;      { int(v) as a variant }
   rather than a literal type name. See the body.
   bug-n-a-type-name-is-not-a-first-class-value }
 function pyisinstance_v(const x: Variant; const t: Variant): Boolean;
+procedure breakpoint;
 function pyissubclass_v(const c: Variant; const t: Variant): Boolean;
 { A BUILTIN TYPE as a VALUE (`t = str`). The frontend lowers a bare `str` /
   `int` / `list` ... in value position to pybtype(<code>), so a type binds to a
@@ -4011,6 +4012,7 @@ procedure pymeth_attrs(const cls: Variant; const name: AnsiString; const f: Vari
 function pyfn_wraps(const w: Variant; const f: Variant): Variant;
 function pyhas_try(const v: Variant; const name: AnsiString): Boolean;   { hasattr(v, name) of a property: its getter may say no }
 function pyget_try(const v: Variant; const name: AnsiString; const d: Variant): Variant;
+function pyobject_noargs(const name: AnsiString): Variant;   { C(x) of a class with object's constructor }
 function pysuper_missing(const name: AnsiString): Variant;   { super().name() over object }
 function pyhas_marked(const v: Variant; const name: AnsiString): Boolean;   { hasattr(v, name) of a name pyhasattr.inc marks }
 function pyget_marked(const v: Variant; const name: AnsiString; const d: Variant): Variant;
@@ -10529,6 +10531,10 @@ begin
   end;
 end;
 
+function pyobject_noargs(const name: AnsiString): Variant;
+begin
+  raise TypeError.Create(name + '() takes no arguments');
+end;
 function pysuper_missing(const name: AnsiString): Variant;
 begin
   raise AttributeError.Create('''super'' object has no attribute ''' + name + '''');
@@ -32123,6 +32129,38 @@ type
   TPyCbQP15 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14: Pointer);
   TPyCbQP16 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15: Pointer);
   TPyCbQP17 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16: Pointer);
+  TPyCbQ18 = function(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17: Pointer): Variant;
+  TPyCbQP18 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17: Pointer);
+  TPyCbQ19 = function(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18: Pointer): Variant;
+  TPyCbQP19 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18: Pointer);
+  TPyCbQ20 = function(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19: Pointer): Variant;
+  TPyCbQP20 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19: Pointer);
+  TPyCbQ21 = function(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20: Pointer): Variant;
+  TPyCbQP21 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20: Pointer);
+  TPyCbQ22 = function(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21: Pointer): Variant;
+  TPyCbQP22 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21: Pointer);
+  TPyCbQ23 = function(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22: Pointer): Variant;
+  TPyCbQP23 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22: Pointer);
+  TPyCbQ24 = function(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23: Pointer): Variant;
+  TPyCbQP24 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23: Pointer);
+  TPyCbQ25 = function(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23, p24: Pointer): Variant;
+  TPyCbQP25 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23, p24: Pointer);
+  TPyCbQ26 = function(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23, p24, p25: Pointer): Variant;
+  TPyCbQP26 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23, p24, p25: Pointer);
+  TPyCbQ27 = function(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23, p24, p25, p26: Pointer): Variant;
+  TPyCbQP27 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23, p24, p25, p26: Pointer);
+  TPyCbQ28 = function(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23, p24, p25, p26, p27: Pointer): Variant;
+  TPyCbQP28 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23, p24, p25, p26, p27: Pointer);
+  TPyCbQ29 = function(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23, p24, p25, p26, p27, p28: Pointer): Variant;
+  TPyCbQP29 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23, p24, p25, p26, p27, p28: Pointer);
+  TPyCbQ30 = function(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23, p24, p25, p26, p27, p28, p29: Pointer): Variant;
+  TPyCbQP30 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23, p24, p25, p26, p27, p28, p29: Pointer);
+  TPyCbQ31 = function(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23, p24, p25, p26, p27, p28, p29, p30: Pointer): Variant;
+  TPyCbQP31 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23, p24, p25, p26, p27, p28, p29, p30: Pointer);
+  TPyCbQ32 = function(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23, p24, p25, p26, p27, p28, p29, p30, p31: Pointer): Variant;
+  TPyCbQP32 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23, p24, p25, p26, p27, p28, p29, p30, p31: Pointer);
+  TPyCbQ33 = function(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23, p24, p25, p26, p27, p28, p29, p30, p31, p32: Pointer): Variant;
+  TPyCbQP33 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23, p24, p25, p26, p27, p28, p29, p30, p31, p32: Pointer);
 
 { The arity errors of a call through a function value, in CPython's words. The
   function's name is there when the program reads any `__name__`. }
@@ -32245,7 +32283,7 @@ begin
   { those behind a star are told of when nothing else lacks }
   ko := Integer((sr^.Star shr 24) and $FF) - 1;
   if ko < 0 then ko := Integer(sr^.Star and $FF) - 1;
-  if (ko >= 0) and (ko < 16) then
+  if (ko >= 0) and (ko < 32) then
   begin
     front := lacking and ((Int64(1) shl ko) - 1);
     if front <> 0 then begin lacking := front; ko := -1; end;
@@ -32253,7 +32291,7 @@ begin
   else
     ko := -1;
   n := 0;
-  for i := 0 to 15 do if (lacking shr i) and 1 = 1 then Inc(n);
+  for i := 0 to 31 do if (lacking shr i) and 1 = 1 then Inc(n);
   m := PySigWho(sg) + 'missing ' + pystr_of(Int64(n)) + ' required ';
   if ko >= 0 then m := m + 'keyword-only argument' else m := m + 'positional argument';
   if n > 1 then m := m + 's';
@@ -32261,7 +32299,7 @@ begin
   begin
     m := m + ': ';
     left := n;
-    for i := 0 to 15 do
+    for i := 0 to 31 do
       if (lacking shr i) and 1 = 1 then
       begin
         if left < n then
@@ -32298,8 +32336,8 @@ function PyBoundCallStarSig(b: PPyBoundRec; nPos: Integer;
   would hand the body garbage where its dict belongs.
   feature-n-a-kwargs-collecting-callee-through-a-callable-value }
 var sr: PPySigRec; si, ks, ko, n, totN, i, j, hit, m: Integer;
-    slots: array[0..15] of Variant; bnd: array[0..15] of Boolean;
-    ptr: array[0..16] of Pointer;
+    slots: array[0..31] of Variant; bnd: array[0..31] of Boolean;
+    ptr: array[0..32] of Pointer;
     star: TPyList; kwd: TPyDict; kn: AnsiString; dp, code: Pointer; lack: Int64;
     q1: TPyCbQ1; q2: TPyCbQ2; q3: TPyCbQ3; q4: TPyCbQ4; q5: TPyCbQ5;
     q6: TPyCbQ6; q7: TPyCbQ7; q8: TPyCbQ8; q9: TPyCbQ9;
@@ -32313,6 +32351,22 @@ var sr: PPySigRec; si, ks, ko, n, totN, i, j, hit, m: Integer;
     q15: TPyCbQ15; r15: TPyCbQP15;
     q16: TPyCbQ16; r16: TPyCbQP16;
     q17: TPyCbQ17; r17: TPyCbQP17;
+    q18: TPyCbQ18; r18: TPyCbQP18;
+    q19: TPyCbQ19; r19: TPyCbQP19;
+    q20: TPyCbQ20; r20: TPyCbQP20;
+    q21: TPyCbQ21; r21: TPyCbQP21;
+    q22: TPyCbQ22; r22: TPyCbQP22;
+    q23: TPyCbQ23; r23: TPyCbQP23;
+    q24: TPyCbQ24; r24: TPyCbQP24;
+    q25: TPyCbQ25; r25: TPyCbQP25;
+    q26: TPyCbQ26; r26: TPyCbQP26;
+    q27: TPyCbQ27; r27: TPyCbQP27;
+    q28: TPyCbQ28; r28: TPyCbQP28;
+    q29: TPyCbQ29; r29: TPyCbQP29;
+    q30: TPyCbQ30; r30: TPyCbQP30;
+    q31: TPyCbQ31; r31: TPyCbQP31;
+    q32: TPyCbQ32; r32: TPyCbQP32;
+    q33: TPyCbQ33; r33: TPyCbQP33;
 begin
   Result := pynone;
   sr := PPySigRec(b^.Sig);
@@ -32324,10 +32378,10 @@ begin
   n := totN;
   if n < si + 1 then n := si + 1;
   if n < ks + 1 then n := ks + 1;
-  if n > 16 then
+  if n > 32 then
     raise TypeError.Create('a function reached as a value takes at '
-      + 'most 16 declared parameters, got ' + pystr_of(Int64(n)));
-  for i := 0 to 15 do bnd[i] := False;
+      + 'most 32 declared parameters, got ' + pystr_of(Int64(n)));
+  for i := 0 to 31 do bnd[i] := False;
   { positional arguments fill the fixed slots; past them they go to the star
     tuple, or are one too many when there is no star }
   ko := Integer((sr^.Star shr 24) and $FF) - 1;
@@ -32424,6 +32478,22 @@ begin
       15: begin q15 := TPyCbQ15(code); Result := q15(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11], ptr[12], ptr[13], ptr[14]); end;
       16: begin q16 := TPyCbQ16(code); Result := q16(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11], ptr[12], ptr[13], ptr[14], ptr[15]); end;
       17: begin q17 := TPyCbQ17(code); Result := q17(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11], ptr[12], ptr[13], ptr[14], ptr[15], ptr[16]); end;
+      18: begin q18 := TPyCbQ18(code); Result := q18(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11], ptr[12], ptr[13], ptr[14], ptr[15], ptr[16], ptr[17]); end;
+      19: begin q19 := TPyCbQ19(code); Result := q19(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11], ptr[12], ptr[13], ptr[14], ptr[15], ptr[16], ptr[17], ptr[18]); end;
+      20: begin q20 := TPyCbQ20(code); Result := q20(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11], ptr[12], ptr[13], ptr[14], ptr[15], ptr[16], ptr[17], ptr[18], ptr[19]); end;
+      21: begin q21 := TPyCbQ21(code); Result := q21(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11], ptr[12], ptr[13], ptr[14], ptr[15], ptr[16], ptr[17], ptr[18], ptr[19], ptr[20]); end;
+      22: begin q22 := TPyCbQ22(code); Result := q22(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11], ptr[12], ptr[13], ptr[14], ptr[15], ptr[16], ptr[17], ptr[18], ptr[19], ptr[20], ptr[21]); end;
+      23: begin q23 := TPyCbQ23(code); Result := q23(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11], ptr[12], ptr[13], ptr[14], ptr[15], ptr[16], ptr[17], ptr[18], ptr[19], ptr[20], ptr[21], ptr[22]); end;
+      24: begin q24 := TPyCbQ24(code); Result := q24(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11], ptr[12], ptr[13], ptr[14], ptr[15], ptr[16], ptr[17], ptr[18], ptr[19], ptr[20], ptr[21], ptr[22], ptr[23]); end;
+      25: begin q25 := TPyCbQ25(code); Result := q25(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11], ptr[12], ptr[13], ptr[14], ptr[15], ptr[16], ptr[17], ptr[18], ptr[19], ptr[20], ptr[21], ptr[22], ptr[23], ptr[24]); end;
+      26: begin q26 := TPyCbQ26(code); Result := q26(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11], ptr[12], ptr[13], ptr[14], ptr[15], ptr[16], ptr[17], ptr[18], ptr[19], ptr[20], ptr[21], ptr[22], ptr[23], ptr[24], ptr[25]); end;
+      27: begin q27 := TPyCbQ27(code); Result := q27(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11], ptr[12], ptr[13], ptr[14], ptr[15], ptr[16], ptr[17], ptr[18], ptr[19], ptr[20], ptr[21], ptr[22], ptr[23], ptr[24], ptr[25], ptr[26]); end;
+      28: begin q28 := TPyCbQ28(code); Result := q28(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11], ptr[12], ptr[13], ptr[14], ptr[15], ptr[16], ptr[17], ptr[18], ptr[19], ptr[20], ptr[21], ptr[22], ptr[23], ptr[24], ptr[25], ptr[26], ptr[27]); end;
+      29: begin q29 := TPyCbQ29(code); Result := q29(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11], ptr[12], ptr[13], ptr[14], ptr[15], ptr[16], ptr[17], ptr[18], ptr[19], ptr[20], ptr[21], ptr[22], ptr[23], ptr[24], ptr[25], ptr[26], ptr[27], ptr[28]); end;
+      30: begin q30 := TPyCbQ30(code); Result := q30(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11], ptr[12], ptr[13], ptr[14], ptr[15], ptr[16], ptr[17], ptr[18], ptr[19], ptr[20], ptr[21], ptr[22], ptr[23], ptr[24], ptr[25], ptr[26], ptr[27], ptr[28], ptr[29]); end;
+      31: begin q31 := TPyCbQ31(code); Result := q31(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11], ptr[12], ptr[13], ptr[14], ptr[15], ptr[16], ptr[17], ptr[18], ptr[19], ptr[20], ptr[21], ptr[22], ptr[23], ptr[24], ptr[25], ptr[26], ptr[27], ptr[28], ptr[29], ptr[30]); end;
+      32: begin q32 := TPyCbQ32(code); Result := q32(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11], ptr[12], ptr[13], ptr[14], ptr[15], ptr[16], ptr[17], ptr[18], ptr[19], ptr[20], ptr[21], ptr[22], ptr[23], ptr[24], ptr[25], ptr[26], ptr[27], ptr[28], ptr[29], ptr[30], ptr[31]); end;
+      33: begin q33 := TPyCbQ33(code); Result := q33(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11], ptr[12], ptr[13], ptr[14], ptr[15], ptr[16], ptr[17], ptr[18], ptr[19], ptr[20], ptr[21], ptr[22], ptr[23], ptr[24], ptr[25], ptr[26], ptr[27], ptr[28], ptr[29], ptr[30], ptr[31], ptr[32]); end;
     end
   else
     case m of
@@ -32444,6 +32514,22 @@ begin
       15: begin r15 := TPyCbQP15(code); r15(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11], ptr[12], ptr[13], ptr[14]); end;
       16: begin r16 := TPyCbQP16(code); r16(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11], ptr[12], ptr[13], ptr[14], ptr[15]); end;
       17: begin r17 := TPyCbQP17(code); r17(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11], ptr[12], ptr[13], ptr[14], ptr[15], ptr[16]); end;
+      18: begin r18 := TPyCbQP18(code); r18(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11], ptr[12], ptr[13], ptr[14], ptr[15], ptr[16], ptr[17]); end;
+      19: begin r19 := TPyCbQP19(code); r19(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11], ptr[12], ptr[13], ptr[14], ptr[15], ptr[16], ptr[17], ptr[18]); end;
+      20: begin r20 := TPyCbQP20(code); r20(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11], ptr[12], ptr[13], ptr[14], ptr[15], ptr[16], ptr[17], ptr[18], ptr[19]); end;
+      21: begin r21 := TPyCbQP21(code); r21(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11], ptr[12], ptr[13], ptr[14], ptr[15], ptr[16], ptr[17], ptr[18], ptr[19], ptr[20]); end;
+      22: begin r22 := TPyCbQP22(code); r22(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11], ptr[12], ptr[13], ptr[14], ptr[15], ptr[16], ptr[17], ptr[18], ptr[19], ptr[20], ptr[21]); end;
+      23: begin r23 := TPyCbQP23(code); r23(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11], ptr[12], ptr[13], ptr[14], ptr[15], ptr[16], ptr[17], ptr[18], ptr[19], ptr[20], ptr[21], ptr[22]); end;
+      24: begin r24 := TPyCbQP24(code); r24(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11], ptr[12], ptr[13], ptr[14], ptr[15], ptr[16], ptr[17], ptr[18], ptr[19], ptr[20], ptr[21], ptr[22], ptr[23]); end;
+      25: begin r25 := TPyCbQP25(code); r25(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11], ptr[12], ptr[13], ptr[14], ptr[15], ptr[16], ptr[17], ptr[18], ptr[19], ptr[20], ptr[21], ptr[22], ptr[23], ptr[24]); end;
+      26: begin r26 := TPyCbQP26(code); r26(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11], ptr[12], ptr[13], ptr[14], ptr[15], ptr[16], ptr[17], ptr[18], ptr[19], ptr[20], ptr[21], ptr[22], ptr[23], ptr[24], ptr[25]); end;
+      27: begin r27 := TPyCbQP27(code); r27(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11], ptr[12], ptr[13], ptr[14], ptr[15], ptr[16], ptr[17], ptr[18], ptr[19], ptr[20], ptr[21], ptr[22], ptr[23], ptr[24], ptr[25], ptr[26]); end;
+      28: begin r28 := TPyCbQP28(code); r28(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11], ptr[12], ptr[13], ptr[14], ptr[15], ptr[16], ptr[17], ptr[18], ptr[19], ptr[20], ptr[21], ptr[22], ptr[23], ptr[24], ptr[25], ptr[26], ptr[27]); end;
+      29: begin r29 := TPyCbQP29(code); r29(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11], ptr[12], ptr[13], ptr[14], ptr[15], ptr[16], ptr[17], ptr[18], ptr[19], ptr[20], ptr[21], ptr[22], ptr[23], ptr[24], ptr[25], ptr[26], ptr[27], ptr[28]); end;
+      30: begin r30 := TPyCbQP30(code); r30(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11], ptr[12], ptr[13], ptr[14], ptr[15], ptr[16], ptr[17], ptr[18], ptr[19], ptr[20], ptr[21], ptr[22], ptr[23], ptr[24], ptr[25], ptr[26], ptr[27], ptr[28], ptr[29]); end;
+      31: begin r31 := TPyCbQP31(code); r31(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11], ptr[12], ptr[13], ptr[14], ptr[15], ptr[16], ptr[17], ptr[18], ptr[19], ptr[20], ptr[21], ptr[22], ptr[23], ptr[24], ptr[25], ptr[26], ptr[27], ptr[28], ptr[29], ptr[30]); end;
+      32: begin r32 := TPyCbQP32(code); r32(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11], ptr[12], ptr[13], ptr[14], ptr[15], ptr[16], ptr[17], ptr[18], ptr[19], ptr[20], ptr[21], ptr[22], ptr[23], ptr[24], ptr[25], ptr[26], ptr[27], ptr[28], ptr[29], ptr[30], ptr[31]); end;
+      33: begin r33 := TPyCbQP33(code); r33(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11], ptr[12], ptr[13], ptr[14], ptr[15], ptr[16], ptr[17], ptr[18], ptr[19], ptr[20], ptr[21], ptr[22], ptr[23], ptr[24], ptr[25], ptr[26], ptr[27], ptr[28], ptr[29], ptr[30], ptr[31], ptr[32]); end;
     end;
   if star <> nil then PXXObjRelease(Pointer(star));
   if kwd <> nil then PXXObjRelease(Pointer(kwd));
@@ -34099,8 +34185,8 @@ begin
       raise ValueError.Create('Unknown conversion specifier ' + conv);
     { the outer field is numbered before the ones in its spec }
     if Pos(ob, spec) > 0 then spec := PyFormatFields(spec, c, depth - 1);
-    if spec = '' then PyBufAdd(sb, pyvar_print_of(v))
-    else PyBufAdd(sb, pyformat_of(v, spec));
+    if (spec = '') and (pyvartag(v) <> 7) then PyBufAdd(sb, pyvar_print_of(v))
+    else PyBufAdd(sb, pyformat_v(v, spec));
     i := j + 1;
   end;
   Result := PyBufStr(sb);
@@ -41204,6 +41290,73 @@ begin
     Result := PyAbcMember(want^.NamePtr^, x);
 end;
 
+{ There is no debugger in the program to stop in. }
+procedure breakpoint;
+begin
+  raise NotImplementedError.Create('breakpoint(): a compiled program has no pdb');
+end;
+
+{ Is the class c, which does not derive from it, one of what the abstract class
+  nm stands for: a builtin type by its empty value, a class by its methods? }
+function PyAbcSubclass(const nm: AnsiString; const c: Variant): Boolean;
+var curr, up: PClassRTTI; v: Variant; code: Int64;
+
+  function Has(const d: AnsiString): Boolean;
+  begin
+    Result := PyFindDunder(curr, d) <> nil;
+  end;
+
+begin
+  code := 0;
+  curr := nil;
+  if pyvartag(c) = 13 then
+  begin
+    code := pybtype_code(c);
+    if (code = PYBT_OBJECT) or (code = PYBT_NONETYPE) or (code = PYBT_TYPE) then
+    begin
+      Result := (nm = 'Hashable') or ((code = PYBT_TYPE) and (nm = 'Callable'));
+      Exit;
+    end;
+  end
+  else
+  begin
+    curr := PClassRTTI(Pointer(NativeInt(PPyVarRec(@c)^.Payload)));
+    { `class Bag(dict)` }
+    up := curr;
+    while up <> nil do
+    begin
+      if up^.NamePtr^ = 'TPyDict' then code := PYBT_DICT
+      else if up^.NamePtr^ = 'TPyList' then
+        if Has('__pxx_is_tuple__') then code := PYBT_TUPLE
+        else if Has('__pxx_is_set__') then code := PYBT_SET
+        else if Has('__pxx_is_frozenset__') then code := PYBT_FROZENSET
+        else code := PYBT_LIST;
+      up := PClassRTTI(up^.ParentRTTI);
+    end;
+    if code = 0 then
+      if Has('__pxx_is_str__') then code := PYBT_STR
+      else if Has('__pxx_is_int__') then code := PYBT_INT
+      else if Has('__pxx_is_float__') then code := PYBT_FLOAT;
+  end;
+  if code <> 0 then
+  begin
+    pybtype_call0(pybtype_make(code), v);
+    Result := PyAbcMember(nm, v);
+    if Result or (curr = nil) then Exit;
+  end;
+  if curr = nil then begin Result := False; Exit; end;
+  if nm = 'Hashable' then Result := (code = 0) and (Has('__hash__') or not Has('__eq__'))
+  else if nm = 'Callable' then Result := Has('__call__')
+  else if nm = 'Iterable' then Result := Has('__iter__')
+  else if nm = 'PathLike' then Result := Has('__fspath__')
+  else if nm = 'Iterator' then Result := Has('__next__') and Has('__iter__')
+  else if nm = 'Sized' then Result := Has('__len__')
+  else if nm = 'Container' then Result := Has('__contains__')
+  else if nm = 'Collection' then Result := Has('__len__') and Has('__iter__') and Has('__contains__')
+  else if nm = 'Reversible' then Result := Has('__reversed__') and Has('__iter__')
+  else Result := False;
+end;
+
 function pyissubclass_v(const c: Variant; const t: Variant): Boolean;
 { `issubclass(c, t)` with a class held in a value; t may be a tuple. }
 var
@@ -41271,6 +41424,10 @@ begin
   if ct = 11 then
     Result := __pxxInheritsFrom(Pointer(NativeInt(PPyVarRec(@c)^.Payload)),
                                 Pointer(NativeInt(PPyVarRec(@t)^.Payload)));
+  curr := PClassRTTI(Pointer(NativeInt(PPyVarRec(@t)^.Payload)));
+  if (not Result) and (curr <> nil) and (curr^.MethCount > 0) and
+     PyNameEqAt(curr^.MethsPtr^.NamePtr, '__pxxabc__', False) then
+    Result := PyAbcSubclass(curr^.NamePtr^, c);
 end;
 
 constructor slice.Create(const b: Variant); overload;

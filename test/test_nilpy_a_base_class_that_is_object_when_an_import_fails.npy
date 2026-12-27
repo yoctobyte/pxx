@@ -1,0 +1,22 @@
+# A base class bound to object by except ImportError
+if True:
+    try:
+        from nowhere_at_all import HBox
+        from nowhere_at_all import IP
+    except ImportError:
+        try:
+            from nowhere_else import HB as HBox
+        except ImportError:
+            IP = None
+            HBox = object
+class T(HBox):
+    def __repr__(self): return "T!" if IP is None else "?"
+    def base(self): return super().__repr__().startswith("<")
+print(T(), T().base())
+def mk():
+    c = T(children=[1, (2)], x=3)
+    c.children = 4
+    return c
+try: mk()
+except TypeError as e: print(e)
+

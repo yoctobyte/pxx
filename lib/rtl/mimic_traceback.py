@@ -79,6 +79,14 @@ def extract_stack(f=None, limit=None):
     return []
 
 
+def walk_tb(tb):
+    return iter([])
+
+
+def walk_stack(f):
+    return iter([])
+
+
 def format_tb(tb, limit=None):
     return []
 

@@ -1,0 +1,76 @@
+# A decorated __init__ and __call__, what signature() says inside the decorator, and a constructor of 27 parameters behind a __new__
+from functools import wraps, partialmethod
+from inspect import signature
+
+
+def deco(pre):
+    def wrap(f):
+        @wraps(f)
+        def inner(*a, **k):
+            print(pre, len(a), sorted(k))
+            return f(*a, **k)
+        return inner
+    return wrap
+
+
+class A:
+    def __new__(cls, *_, **__):
+        return object.__new__(cls)
+
+    @deco("x")
+    def __init__(self, a=None, total=2, **kw):
+        self.n = 1
+        self.total = total
+
+
+class B:
+    @deco("y")
+    def __init__(self, a=None, total=2):
+        self.n = a
+        self.total = total
+
+    @deco("c")
+    def __call__(self, z, *a, w=1):
+        return z, a, w
+
+
+class Sub(B):
+    @deco("s")
+    def __init__(self, a):
+        super().__init__(a, total=7)
+
+
+print(A(total=4).total, A(1).n)
+print(B(total=4).total, B(1).n)
+print(Sub(5).n, Sub(5).total)
+print(B()(1), B()(1, 2, w=3))
+
+
+def env(ov):
+    def wrap(func):
+        ps = signature(func).parameters
+        print(list(ps))
+        return partialmethod(func, **{k: v for k, v in ov.items() if k in ps})
+    return wrap
+
+
+class E:
+    @env({"total": 8, "zz": 1})
+    def __init__(self, a=None, total=2, *, c=3, **kw):
+        self.got = a, total, c, kw
+
+
+print(E(1).got, E(1, total=4, q=1, c=5).got)
+
+
+class Wide:
+    def __new__(cls, *_, **__):
+        return object.__new__(cls)
+
+    def __init__(self, a, b=1, c=2, d=3, e=4, f=5, g=6, h=7, i=8, j=9, k=10, l=11, m=12, n=13, o=14, p=15,
+                 q=16, r=17, s=18, t=19, u=20, v=21, w=22, x=23, y=24, z=25, **kw):
+        self.got = a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u, v, w, x, y, z, kw
+
+
+print(Wide(0, z="z", q="q", more=1).got)
+

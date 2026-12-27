@@ -1,0 +1,31 @@
+DepW ('x', 1) True True
+Q ('x', 1) True True
+DepW ('x', 1) True True
+Q ('x', 1) True True
+DepW ('x', 1) True True
+Q ('x', 1) True True
+DepW ('x', 1) True True
+Q ('x', 1) True True
+other False
+other False
+True False True True True
+True 1 False True
+False True
+True True [4, 5]
+Iterable 0 1 1 1 1 1 1 1 1 0 0 0 1 1 0 1 1 1 1 1 1
+Sized 0 1 1 1 1 1 1 1 1 0 0 0 0 1 0 1 1 1 1 0 1
+Hashable 1 1 0 0 1 0 1 1 0 1 1 1 1 1 0 0 0 1 0 1 0
+Sequence 0 1 1 0 1 0 0 1 1 0 0 0 0 0 0 0 1 1 0 0 0
+Mapping 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 1 0 0 1 0 1
+MutableMapping 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0
+Callable 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0
+Iterator 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+Container 0 1 1 1 1 1 1 1 1 0 0 0 0 0 0 1 1 1 1 0 1
+Collection 0 1 1 1 1 1 1 1 1 0 0 0 0 0 0 1 1 1 1 0 1
+Reversible 0 1 1 1 1 0 0 1 1 0 0 0 0 0 0 1 1 1 0 0 0
+Set 0 0 0 0 0 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+MutableSet 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+MutableSequence 0 0 1 0 0 0 0 0 1 0 0 0 0 0 0 0 1 0 0 0 0
+Number 1 0 0 0 0 0 0 0 0 1 1 0 0 0 0 0 0 0 0 0 0
+Integral 1 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0
+True True False True False

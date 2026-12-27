@@ -1,0 +1,77 @@
+# vars().values() at the top, an annotation nobody knows, a named tuple in a class, keywords through a field
+import json
+class Rule:
+    def __init__(self, n): self.n = n
+class Sub(Rule): pass
+a = Rule(1)
+b: Rule = Sub(2)
+c, d = Rule(3), 5
+e = "text"
+all_ = [v for v in vars().values() if isinstance(v, Rule)]
+print([r.n for r in all_], [k for k, v in globals().items() if isinstance(v, (Rule, str)) and k[0] != "_"])
+names = {k: v.n for k, v in locals().items() if isinstance(v, Sub)}
+print(names, "a" in globals())
+
+import traceback
+_t: traceback.StackSummary = None
+_n: "Foo" = 3
+_u: Foo2.Bar[int] = "abc" if _n else None
+q = [_t, _n]
+r = _n + 1
+s = _u.upper()
+def f():
+    global _t
+    _t = _t or 5
+    return _t
+if r:
+    _w: "Foo" = q
+print(q, r, s, f(), _t, _w, len(_u))
+class Foo3:
+    def __init__(self): self.v = 1
+_f: "Foo3" = Foo3()
+g = _f.v + 1
+print(g)
+
+class D:
+    def __init__(self, f): self.f = f
+def show(a, b, c, d, e, hit=False, z=0): return (a, b, c, d, e, hit, z)
+def six(a, b, c, d, e, f, *, k): return a + b + c + d + e + f + k
+class P:
+    def __init__(self, d): self.d = d
+    def go(self, n): return self.d.f(n, 2, 3, 4, 5, hit=True)
+def run(o):
+    print(o.f(1, 2, 3, 4, 5, hit=1, z=3))
+for x in (D(show), D(lambda a, b, c, d, e, hit=0, z=1: [a, e, hit, z])):
+    run(x)
+    print(P(x).go(9))
+q = [D(six)]
+for i in range(3): r = q[0].f(1, 2, 3, 4, 5, 6, k=i)
+print(r)
+try: q[0].f(1, 2, 3, 4, 5, 6, j=1)
+except TypeError as e: print("type error")
+
+from typing import NamedTuple, Optional
+class P:
+    class DA(NamedTuple):
+        t: Optional[int]
+        m: int
+        f: int = 3
+    def __init__(self):
+        self.d = self.DA(None, 2)
+    def set(self, a): self.d = self.DA(a or 1, 2, 4); return self
+class Q(P): pass
+p = P()
+print(p.d, p.set(3).d, P.DA(1, 2).f, p.d._replace(m=9), Q().DA(5, 6), isinstance(p.d, P.DA), isinstance(p.d, tuple))
+from collections import namedtuple
+class R:
+    T = namedtuple("T", "a b")
+    class In:
+        class U(NamedTuple):
+            x: int = 1
+print(R.T(1, 2)._replace(b=5), R.T._make([3, 4]), R.In.U()._replace(x=2))
+def g():
+    class V(NamedTuple):
+        x: int = 1
+    return V()._replace(x=7)
+print(g())
+

@@ -1,0 +1,20 @@
+# str.format calls __format__ with an empty spec too
+class FR:
+    def __init__(self, r=''): self.r = r; self.called = 0
+    def __format__(self, _): self.called += 1; return self.r
+class Bar:
+    def __init__(self, f): self.f = f
+    def __format__(self, spec): return "bar<" + spec + ">"
+f = FR("x")
+d = dict(a=1, bar=f)
+print("{a} {bar}|".format(**d), f.called)
+print("{a} {bar}|".format(bar=f, a=2), f.called)
+print("{bar:10}|{a}".format(a=1, bar=Bar(1)))
+def g(fmt, **k):
+    b = FR()
+    n = fmt.format(bar=b, **k)
+    return n, b.called
+print(g("{a}[{bar}]", a=3), g("{a}", a=4))
+def h(fmt, **k): return fmt.format(**k)
+print(h("{b:5} {b}", b=Bar(1)), format(Bar(2), "q"), f"{Bar(2):z}")
+
