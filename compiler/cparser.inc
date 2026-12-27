@@ -22080,6 +22080,11 @@ begin
       function-pointer global needs to be linkable is decided here; nothing
       about it made it invisible except which branch registered it. }
     CRecordGlobalLinkage(idx, name, declSawStatic, declSawExtern, declSymIsNew);
+    if (idx >= 0) and (gAlign > 1) then
+    begin
+      if Length(SymCDeclAlign) <= idx then SetLength(SymCDeclAlign, idx * 2 + 64);
+      if gAlign > SymCDeclAlign[idx] then SymCDeclAlign[idx] := gAlign;
+    end;
     { `extern T x __attribute__((weak));` -- at file scope or hoisted from a
       block -- is an OPTIONAL reference: WEAK undefined, 0 when nothing defines
       it (NetBSD: `__stop_link_set_*`). It was a strong one, and the link failed.
@@ -22666,6 +22671,11 @@ begin
       CGrowGlobalRecord(idx, recId, gAlign);
     if gZeroLen then CMarkZeroLen(idx);
     CRecordGlobalLinkage(idx, name, declSawStatic, declSawExtern, declSymIsNew);
+    if (idx >= 0) and (gAlign > 1) then
+    begin
+      if Length(SymCDeclAlign) <= idx then SetLength(SymCDeclAlign, idx * 2 + 64);
+      if gAlign > SymCDeclAlign[idx] then SymCDeclAlign[idx] := gAlign;
+    end;
     { `extern T x __attribute__((weak));` -- at file scope or hoisted from a
       block -- is an OPTIONAL reference: WEAK undefined, 0 when nothing defines
       it (NetBSD: `__stop_link_set_*`). It was a strong one, and the link failed.

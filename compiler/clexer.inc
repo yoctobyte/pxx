@@ -477,9 +477,24 @@ begin
   i := 1;
   while i <= Length(s) - 6 do
   begin
+    { not inside a string, and only as a word of its own:
+      `section(".bss..page_aligned"), aligned(4096)` (Linux's
+      __page_aligned_bss) read the section name as a bare `aligned`, 16 }
+    if s[i] = '"' then
+    begin
+      Inc(i);
+      while (i <= Length(s)) and (s[i] <> '"') do
+      begin
+        if s[i] = '\' then Inc(i);
+        Inc(i);
+      end;
+      Inc(i);
+      Continue;
+    end;
     if (s[i] = 'a') and (s[i+1] = 'l') and (s[i+2] = 'i') and
        (s[i+3] = 'g') and (s[i+4] = 'n') and (s[i+5] = 'e') and
-       (s[i+6] = 'd') then
+       (s[i+6] = 'd') and
+       ((i = 1) or not (s[i-1] in ['a'..'z', 'A'..'Z', '0'..'9', '.'])) then
     begin
       j := i + 7;
       { `__aligned__(8)`, the reserved spelling glibc's and busybox's headers
@@ -1055,8 +1070,12 @@ begin
             CAttrPacked := True;
           if CStrContains(attrText, 'aligned') then
           begin
-            CAttrAligned := True;
-            CAttrAlignValue := CAttrAlignedValueOf(attrText);
+            alignV := CAttrAlignedValueOf(attrText);
+            if alignV <> 0 then
+            begin
+              CAttrAligned := True;
+              CAttrAlignValue := alignV;
+            end;
           end;
         end;
         idDone := True;

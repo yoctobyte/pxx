@@ -6334,6 +6334,7 @@ var
     there too (ObjRoAdoptDeadTypedConsts), referenced or not.
     bug-c-xtensa-object-data-puts-a-dead-runtime-string-and-const-arrays-ahead-of-user-data }
   SymCConstObj : array of Boolean;
+  SymCDeclAlign : array of Integer;  { a C global's __attribute__((aligned(N))), 0 if none (ObjDCutAlign) }
   { An initialiser store into this global could not be baked and runs as
     code (CTryBakeGlobalInit answered False for it), so its bytes are
     written at start-up and it must stay writable even when const.

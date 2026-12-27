@@ -21846,6 +21846,9 @@ test-core: $(COMPILER)
 	@./$(COMPILER) --emit-obj -ffreestanding test/c_const_object_in_named_section_is_read_only.c $(TESTTMP)/c_coro.o > /dev/null && \
 	  ./$(COMPILER) --emit-obj -ffreestanding -mcmodel=kernel test/c_const_object_in_named_section_is_read_only.c $(TESTTMP)/c_corok.o > /dev/null && \
 	  tools/expect_same.sh c_const_object_in_named_section_is_read_only "$$(readelf -SW $(TESTTMP)/c_coro.o | grep -E ' \.(init\.rodata|init\.ops|init\.names|mydata) ' | sed 's/.*PROGBITS *//' | awk '{printf "%s ", $$5}')$$(readelf -SW $(TESTTMP)/c_corok.o | grep -E ' \.(init\.rodata|init\.ops|init\.names|mydata) ' | sed 's/.*PROGBITS *//' | awk '{printf "%s ", $$5}')" "A WA WA WA A A A WA "
+	@./$(COMPILER) --emit-obj test/c_attr_section_name_with_aligned_is_no_alignment.c $(TESTTMP)/c_asnal.o > /dev/null && \
+	  gcc -o $(TESTTMP)/c_asnal $(TESTTMP)/c_asnal.o && \
+	  tools/expect_same.sh c_attr_section_name_with_aligned_is_no_alignment "$$(readelf -SW $(TESTTMP)/c_asnal.o | grep -E ' \.(bss\.\.page_aligned|data\.aligned_odd) ' | awk '{printf "%s ", $$NF}')$$($(TESTTMP)/c_asnal)" "4096 1 0 1"
 	@./$(COMPILER) test/c_asm_emms.c $(TESTTMP)/c_aemms > /dev/null && \
 	  tools/expect_same.sh c_asm_emms "$$($(TESTTMP)/c_aemms)" "42"
 	@./$(COMPILER) -O2 test/c_asm_immediate_specialised.c $(TESTTMP)/c_ais > /dev/null && \

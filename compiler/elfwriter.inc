@@ -7016,6 +7016,13 @@ begin
   if ODCOff[c] = 0 then a := cap
   else
     while (a < cap) and ((ODCOff[c] mod (a * 2)) = 0) do a := a * 2;
+  { a named section's object asked for more, __attribute__((section(
+    ".bss..page_aligned"), aligned(4096))) (Linux's page tables and stacks):
+    the cut starts at the object, so its own alignment is the section's.
+    It was the natural one, at most 8 }
+  if (ODCFull[c] <> '') and (c < Length(ODCSymI)) and (ODCSymI[c] >= 0) and
+     (ODCSymI[c] < Length(SymCDeclAlign)) and (SymCDeclAlign[ODCSymI[c]] > a) then
+    a := SymCDeclAlign[ODCSymI[c]];
   ObjDCutAlign := a;
 end;
 
