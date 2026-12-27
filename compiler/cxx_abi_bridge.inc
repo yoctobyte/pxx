@@ -1973,6 +1973,27 @@ var c, i, b, m, k: Integer;
 begin
   CxbErr := '';
   if (CtDAlign[cls] > 0) and (CtDIVal[cls] > 0) then begin Result := True; Exit; end;
+  { a class whose body the parser is still in has only the members before
+    this point: laid out now, that layout stayed }
+  for i := 0 to CpOpenN - 1 do
+    if CpOpenCls[i] = cls then
+    begin
+      CxbErr := 'the class is still being defined';
+      Result := False;
+      Exit;
+    end;
+  { ...or only declared yet: laid out as an empty class (size 1), that
+    stayed once its definition came. clang Format's UnwrappedLineNode, the
+    sizeof in std::list<UnwrappedLineNode>'s node storage taken before its
+    definition: one pointer, aligned 1, and the C had "no member named
+    'Children'" (as CxtInstantiateClass0 tells a declared-only pattern) }
+  if ((CtDKind[cls] = cdkClass) or (CtDKind[cls] = cdkUnion)) and ((CtDFlags[cls] and cdfDefined) = 0) and
+     not CpClassIsOpen(cls) and (CtDBases[cls] < 0) and ((CtDInner[cls] < 0) or (CtSFirst[CtDInner[cls]] < 0)) then
+  begin
+    CxbErr := 'the class is incomplete';
+    Result := False;
+    Exit;
+  end;
   { its member and base types resolved first (CxsPrepClass): a class no
     code names the members of (cmGeneratedFileStreamBase, held by value
     in class cmake) kept its std::string members unresolved template-ids,
