@@ -15213,7 +15213,8 @@ var lines: array of AnsiString;
     lineSec: array of Integer;            { 0 = the function's code }
     secName, secFlags: array of AnsiString;
     secCode: array of Boolean;
-    secSym, secLen, secAlign: array of Integer;
+    secSym, secLen, secAlign, secEnt: array of Integer;
+    fargs: AnsiString;
     secBytes: array of array of Byte;
     lNum, lLine, lSec, lOff: array of Integer;
     nl, nsec, nlab, i, j, k, cur, stackN, st, ln, pass, sv0, sv1, sv2, sv3, sv4, mainLab, rs, refs, osec, n, p: Integer;
@@ -15343,6 +15344,7 @@ begin
   SetLength(secCode, CASM_SEC_MAX); SetLength(secSym, CASM_SEC_MAX);
   SetLength(secLen, CASM_SEC_MAX); SetLength(secBytes, CASM_SEC_MAX);
   SetLength(secAlign, CASM_SEC_MAX);
+  SetLength(secEnt, CASM_SEC_MAX);
   secName[0] := '.text'; secCode[0] := True; secLen[0] := 0;
   cur := 0; stackN := 0;
   { 1. which section each line is in; the switch lines themselves are none }
@@ -15374,7 +15376,9 @@ begin
       if k > 0 then begin nm := CFsaTrim(Copy(rest, 1, k - 1)); fl := CFsaTrim(Copy(rest, k + 1, Length(rest))); end
       else begin nm := rest; fl := ''; end;
       if (Length(nm) >= 2) and (nm[1] = '"') and (nm[Length(nm)] = '"') then nm := Copy(nm, 2, Length(nm) - 2);
-      k := Pos(',', fl); if k > 0 then fl := Copy(fl, 1, k - 1);
+      k := Pos(',', fl);
+      fargs := '';
+      if k > 0 then begin fargs := Copy(fl, k + 1, Length(fl)); fl := Copy(fl, 1, k - 1); end;
       fl := CFsaTrim(fl);
       if (Length(fl) >= 2) and (fl[1] = '"') then fl := Copy(fl, 2, Length(fl) - 2);
       if (nm = '.text') or (Copy(nm, 1, 6) = '.text.') then
@@ -15387,6 +15391,26 @@ begin
         secName[j] := nm; secFlags[j] := fl; secCode[j] := Pos('x', fl) > 0; secLen[j] := 0;
         secSym[j] := -1;
         secAlign[j] := 1;
+        { "M",@progbits,8: a merge section of 8-byte entries, as gas
+          writes it (SHF_MERGE, sh_entsize 8). Linux's
+          .discard.annotate_insn: ld -r kept pxx's (WA, entsize 0) apart
+          from gas's, objtool read gas's alone, and pxx's
+          ANNOTATE_INTRA_FUNCTION_CALLs and the like were lost }
+        secEnt[j] := 0;
+        if Pos('M', fl) > 0 then
+        begin
+          k := Pos(',', fargs);
+          if k > 0 then
+          begin
+            t := CFsaTrim(Copy(fargs, k + 1, Length(fargs)));
+            k := Pos(',', t); if k > 0 then t := CFsaTrim(Copy(t, 1, k - 1));
+            for k := 1 to Length(t) do
+              if (t[k] >= '0') and (t[k] <= '9') and (secEnt[j] >= 0) then
+                secEnt[j] := secEnt[j] * 10 + Ord(t[k]) - Ord('0')
+              else secEnt[j] := -1;
+            if (secEnt[j] < 0) or (secEnt[j] > 4096) then secEnt[j] := 0;
+          end;
+        end;
         SetLength(secBytes[j], 64);
       end;
       if w = '.pushsection' then
@@ -15723,6 +15747,8 @@ begin
         ".altinstructions size not a multiple of 14") }
       if Length(CAsmSecSymAlign) <= secSym[j] then SetLength(CAsmSecSymAlign, secSym[j] * 2 + 64);
       CAsmSecSymAlign[secSym[j]] := secAlign[j];
+      if Length(CAsmSecSymEntSize) <= secSym[j] then SetLength(CAsmSecSymEntSize, secSym[j] * 2 + 64);
+      CAsmSecSymEntSize[secSym[j]] := secEnt[j];
       if Length(CAsmSecSymFlags) <= secSym[j] then SetLength(CAsmSecSymFlags, secSym[j] * 2 + 64);
       CAsmSecSymFlags[secSym[j]] := 0;
       if secFlags[j] <> '' then
@@ -15731,7 +15757,8 @@ begin
         if Pos('a', secFlags[j]) > 0 then k := k or 2;
         if Pos('w', secFlags[j]) > 0 then k := k or 1;
         if Pos('x', secFlags[j]) > 0 then k := k or 4;
-        if (k and 2) <> 0 then CAsmSecSymFlags[secSym[j]] := k;
+        if secEnt[j] > 0 then k := k or $10;           { SHF_MERGE }
+        if k <> 0 then CAsmSecSymFlags[secSym[j]] := k;   { "M" alone: not allocated, as gas }
       end;
       if not CPlaceGlobalInData(secSym[j], secAlign[j]) then
         Error('C: inline asm: the data for section ' + secName[j] + ' could not be placed in .data');
@@ -27033,10 +27060,43 @@ end;
   section attribute already gets. x86-64 objects only. Anything outside the
   directive set answers False, and the caller's refusal speaks as before.
   goal-compile-linux-tinyconfig }
+{ The ELF flags and sh_entsize a section directive's arguments after the
+  name give, as gas's: `"aM",@progbits,8` is ALLOC+MERGE and 8. flags 0 =
+  no flag string (the writer's default, WA). }
+procedure CAsmSecArgs(const args: AnsiString; var flags, ent: Integer);
+var k: Integer; fl, t: AnsiString;
+begin
+  flags := 0; ent := 0;
+  fl := args; t := '';
+  k := Pos(',', fl);
+  if k > 0 then begin t := Copy(fl, k + 1, Length(fl)); fl := Copy(fl, 1, k - 1); end;
+  fl := CFsaTrim(fl);
+  if (Length(fl) >= 2) and (fl[1] = '"') then fl := Copy(fl, 2, Length(fl) - 2);
+  if Pos('a', fl) > 0 then flags := flags or 2;
+  if Pos('w', fl) > 0 then flags := flags or 1;
+  if Pos('x', fl) > 0 then flags := flags or 4;
+  if Pos('M', fl) > 0 then
+  begin
+    k := Pos(',', t);
+    if k > 0 then
+    begin
+      t := CFsaTrim(Copy(t, k + 1, Length(t)));
+      k := Pos(',', t); if k > 0 then t := CFsaTrim(Copy(t, 1, k - 1));
+      for k := 1 to Length(t) do
+        if (t[k] >= '0') and (t[k] <= '9') and (ent >= 0) then
+          ent := ent * 10 + Ord(t[k]) - Ord('0')
+        else ent := -1;
+      if (ent < 0) or (ent > 4096) then ent := 0;
+    end;
+    if ent > 0 then flags := flags or $10;
+  end;
+end;
+
 function CFsaEmitData(const text: AnsiString): Boolean;
 var lines: array of AnsiString;
     nl, i, j, k, p, align, n, sym, pi: Integer;
-    line, w, rest, sec, lbl, item, nm: AnsiString;
+    line, w, rest, sec, lbl, item, nm, secArgs: AnsiString;
+    secFl, secEn: Integer;
     buf: array of Byte;
     blen: Integer;
     relPos: array of Integer;
@@ -27141,7 +27201,8 @@ begin
   w := Copy(line, 1, k - 1);
   if (w <> '.section') and (w <> '.pushsection') then Exit;
   sec := CFsaTrim(Copy(line, k, Length(line)));
-  k := Pos(',', sec); if k > 0 then sec := Copy(sec, 1, k - 1);
+  secArgs := '';
+  k := Pos(',', sec); if k > 0 then begin secArgs := Copy(sec, k + 1, Length(sec)); sec := Copy(sec, 1, k - 1); end;
   sec := CFsaTrim(sec);
   if (Length(sec) >= 2) and (sec[1] = '"') and (sec[Length(sec)] = '"') then
     sec := Copy(sec, 2, Length(sec) - 2);
@@ -27255,6 +27316,14 @@ begin
   if Length(SymObjDataScope) > sym then SymObjDataScope[sym] := True;
   if Length(SymCStaticLink) > sym then SymCStaticLink[sym] := not isGlobl;
   CApplyGlobalSection(sym, sec, False);
+  { its flags and entry size, as an inline asm section's (CAsmSecSymFlags):
+    Linux's ASM_ANNOTATE in early_printk.c's file-scope asm made a WA
+    .discard.annotate_insn that a link kept apart from gas's "M" one }
+  CAsmSecArgs(secArgs, secFl, secEn);
+  if Length(CAsmSecSymFlags) <= sym then SetLength(CAsmSecSymFlags, sym * 2 + 64);
+  if Length(CAsmSecSymEntSize) <= sym then SetLength(CAsmSecSymEntSize, sym * 2 + 64);
+  CAsmSecSymFlags[sym] := secFl;
+  CAsmSecSymEntSize[sym] := secEn;
   if not CPlaceGlobalInData(sym, align) then
     Error('C: file-scope asm: the data for section "' + sec + '" could not be placed in .data');
   p := Syms[sym].Offset - DATA_SYM_BIAS;

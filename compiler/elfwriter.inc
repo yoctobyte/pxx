@@ -6864,6 +6864,7 @@ var
   ODCOff   : array of Integer;     { start: .data offset, or REMAPPED .bss offset }
   ODCEndT  : array of Integer;     { the global's own end (planning only) }
   ODCName  : array of AnsiString;
+  ODCSymI  : array of Integer;   { the Syms index the cut was made for, -1 if none }
   ODCFull  : array of AnsiString;  { a C section("name") global: the section's whole name; '' = .data.<ODCName> }
   { a const C object whose bytes are all baked: .rodata.<ODCName>, SHF_ALLOC
     only. A candidate at planning; ObjNumberDataCuts keeps it only when the
@@ -6923,15 +6924,24 @@ end;
 { An inline asm section's cut (__pxx_asmsec_N): N, its data symbol; -1 if
   the cut is not one. Digits by hand, as the name is ours. }
 function ObjDCutAsmSecSym(c: Integer): Integer;
-var a: Integer;
 begin
+  { the symbol the cut was made for (a file-scope asm's data has its own
+    label, so the name says nothing); the CAsmSec* arrays are 0 for
+    anything that is no asm section }
   Result := -1;
-  if (Length(ODCName[c]) < 14) or (Copy(ODCName[c], 1, 13) <> '__pxx_asmsec_') then Exit;
+  if c < Length(ODCSymI) then Result := ODCSymI[c];
+end;
+
+{ ...its sh_entsize ("M",@progbits,N), 0 if none or if the section is no
+  whole number of entries (an empty one is a placeholder byte) }
+function ObjDCutAsmSecEnt(c: Integer): Integer;
+var n: Integer;
+begin
   Result := 0;
-  for a := 14 to Length(ODCName[c]) do
-    if (ODCName[c][a] >= '0') and (ODCName[c][a] <= '9') and (Result >= 0) then
-      Result := Result * 10 + Ord(ODCName[c][a]) - Ord('0')
-    else Result := -1;
+  if (ODCFull[c] = '') or (ODCFull[c] = '.discard.pxx.deadasm') then Exit;
+  n := ObjDCutAsmSecSym(c);
+  if (n >= 0) and (n < Length(CAsmSecSymEntSize)) then Result := CAsmSecSymEntSize[n];
+  if (Result > 0) and ((ObjDCutEnd(c) - ODCOff[c]) mod Result <> 0) then Result := 0;
 end;
 
 { ...and the ELF flags its asm gave it; 0 = none given (WA, as .data) }
@@ -6946,6 +6956,8 @@ begin
   if (ODCFull[c] = '') or (ODCFull[c] = '.discard.pxx.deadasm') then Exit;
   n := ObjDCutAsmSecSym(c);
   if (n >= 0) and (n < Length(CAsmSecSymFlags)) then Result := CAsmSecSymFlags[n];
+  { SHF_MERGE only with an entry size the section is a whole number of }
+  if ((Result and $10) <> 0) and (ObjDCutAsmSecEnt(c) = 0) then Result := Result and not $10;
 end;
 
 { The alignment the cut's start had inside its section, up to the section's
@@ -7032,6 +7044,7 @@ begin
     if n < 64 then n := 64;
     SetLength(ODCSec, n); SetLength(ODCOff, n); SetLength(ODCEndT, n);
     SetLength(ODCName, n); SetLength(ODCFull, n); SetLength(ODCRo, n);
+    SetLength(ODCSymI, n);
   end;
   ODCSec[ODCCount] := sec;
   ODCOff[ODCCount] := off;
@@ -7039,6 +7052,7 @@ begin
   ODCName[ODCCount] := nm;
   ODCFull[ODCCount] := '';
   ODCRo[ODCCount] := False;
+  ODCSymI[ODCCount] := -1;
   Inc(ODCCount);
 end;
 
@@ -7058,6 +7072,7 @@ begin
   s := ODCName[a]; ODCName[a] := ODCName[b]; ODCName[b] := s;
   s := ODCFull[a]; ODCFull[a] := ODCFull[b]; ODCFull[b] := s;
   bo := ODCRo[a]; ODCRo[a] := ODCRo[b]; ODCRo[b] := bo;
+  t := ODCSymI[a]; ODCSymI[a] := ODCSymI[b]; ODCSymI[b] := t;
 end;
 
 { The data cuts and their symbol indices; section indices come later
@@ -7106,6 +7121,7 @@ begin
       if (off >= 0) and (en <= ObjDSecEnd(sec)) then
       begin
         ObjDCutAdd(sec, off, en, Syms[i].Name);
+        ODCSymI[ODCCount - 1] := i;
         { __attribute__((section("link_set_x"))): the cut IS that section,
           under its own name (NetBSD's link sets, rump's evcnts and domains;
           the linker makes __start_/__stop_ for a C-identifier name).
@@ -7160,7 +7176,7 @@ begin
     begin
       ODCSec[k] := ODCSec[i]; ODCOff[k] := ODCOff[i];
       ODCEndT[k] := ODCEndT[i]; ODCName[k] := ODCName[i]; ODCFull[k] := ODCFull[i];
-      ODCRo[k] := ODCRo[i];
+      ODCRo[k] := ODCRo[i]; ODCSymI[k] := ODCSymI[i];
     end;
     prevSec := ODCSec[k];
     prevEnd := ODCEndT[k];
@@ -7206,7 +7222,7 @@ begin
       j := i - ODCFirstBss;
       ODCSec[j] := ODCSec[i]; ODCOff[j] := ODCOff[i];
       ODCEndT[j] := ODCEndT[i]; ODCName[j] := ODCName[i]; ODCFull[j] := ODCFull[i];
-      ODCRo[j] := ODCRo[i];
+      ODCRo[j] := ODCRo[i]; ODCSymI[j] := ODCSymI[i];
     end;
     ODCCount := ODCCount - ODCFirstBss;
     ODCFirstBss := 0;
@@ -9134,7 +9150,7 @@ begin
         writeShdrA64(f, ODCNm[c] + 5, 1, ObjDCutAsmSecFlags(c), dataOff + ODCOff[c], ObjDCutEnd(c) - ODCOff[c])
       else
       writeShdrA64(f, ODCNm[c] + 5, 1, 3, dataOff + ODCOff[c], ObjDCutEnd(c) - ODCOff[c]);
-      writeShdrB64(f, 0, 0, ObjDCutAlign(c), 0);
+      writeShdrB64(f, 0, 0, ObjDCutAlign(c), ObjDCutAsmSecEnt(c));
       if ODCRelN[c] > 0 then
       begin
         writeShdrA64(f, ODCNm[c], 4, $40,

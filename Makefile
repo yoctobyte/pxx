@@ -21841,6 +21841,8 @@ test-core: $(COMPILER)
 	@./$(COMPILER) test/c_cleanup_named_destructor_is_not_a_destructor.c $(TESTTMP)/c_cndd > /dev/null && \
 	  ./$(COMPILER) --emit-obj -ffreestanding test/c_cleanup_named_destructor_is_not_a_destructor.c $(TESTTMP)/c_cndd.o > /dev/null && \
 	  tools/expect_same.sh c_cleanup_named_destructor_is_not_a_destructor "$$($(TESTTMP)/c_cndd) $$(readelf -rW $(TESTTMP)/c_cndd.o | sed -n "/rela.text.__pxx_fini_thunk'/,/^$$/p" | grep R_X86 | awk '{print $$5}' | tr '\n' ' ')" "alloc 7 body cleanup 1 at-exit bye "
+	@./$(COMPILER) --emit-obj -ffreestanding test/c_asm_merge_section_has_its_entry_size.c $(TESTTMP)/c_amse.o > /dev/null && \
+	  tools/expect_same.sh c_asm_merge_section_has_its_entry_size "$$(readelf -SW $(TESTTMP)/c_amse.o | grep ' \.discard\.annotate_insn ' | sed 's/.*PROGBITS *//' | awk '{printf "%s %s ", $$4, $$5}')" "08 M 08 M "
 	@./$(COMPILER) test/c_asm_emms.c $(TESTTMP)/c_aemms > /dev/null && \
 	  tools/expect_same.sh c_asm_emms "$$($(TESTTMP)/c_aemms)" "42"
 	@./$(COMPILER) -O2 test/c_asm_immediate_specialised.c $(TESTTMP)/c_ais > /dev/null && \

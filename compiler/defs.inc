@@ -8606,6 +8606,8 @@ var
     objtool decodes only executable sections: Linux's .altinstr_replacement
     as WA was "special: can't find new instruction" on vmlinux.o }
   CAsmSecSymFlags : array of Integer;
+  { ...and its sh_entsize ("M",@progbits,N), 0 = none }
+  CAsmSecSymEntSize : array of Integer;
   { __attribute__((alias("target"))) on a declaration, as the LEXER finds it
     (name = the declarator just before the attribute). ParseCProgram files
     them as file-scope asm aliases after it resets those, since lexing runs
