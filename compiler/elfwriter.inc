@@ -11381,236 +11381,6 @@ begin
   p := res;
 end;
 
-procedure ExpandPasMacros(var src: AnsiString);
-{ FPC MACRO-ON text macros: a dollar-define directive of the form
-  "define name := replacement" splices the replacement wherever the bare
-  identifier later appears (rtl-generics' generics.hashes builds its Jenkins
-  mixers this way). Textual pre-pass, run AFTER ExpandIncludes on a unit's
-  full source:
-
-  - A macro BODY is flattened to one line (newlines -> spaces; Pascal is
-    newline-insensitive) and the directive itself is blanked to spaces with
-    its newlines kept, so LINE NUMBERS downstream are exactly preserved.
-  - Strings, line comments, paren-star and (nested) brace comments are copied
-    verbatim; plain dollar-directives pass through for the real lexer.
-  - Macros are unit-scoped (the table resets per call, includes are already
-    spliced in). No parameters, no recursive expansion — FPC's plain form.
-  - The whole pass runs ONLY when the source contains a value-define (a
-    dollar-define whose directive text has a := before it closes), so every
-    other unit — including the self-host — passes through untouched.
-  NOTE the doc comment avoids literal brace characters on purpose: see the
-  nested-comment-brace self-host landmine. }
-var
-  mNames, mBodies: array[0..31] of AnsiString;
-  mCount, i, j, k, n, mi, depth: Integer;
-  res, w, cmd, body: AnsiString;
-  c: Char;
-  found, seen, nest: Boolean;
-begin
-  { cheap guard: any dollar-define whose directive text contains := ? }
-  n := Length(src);
-  seen := False;
-  i := 1;
-  while (i + 8 <= n) and (not seen) do
-  begin
-    if (src[i] = '{') and (src[i+1] = '$') and
-       ((src[i+2] = 'd') or (src[i+2] = 'D')) then
-    begin
-      j := i + 2;
-      w := '';
-      while (j <= n) and (((src[j] >= 'a') and (src[j] <= 'z')) or
-                          ((src[j] >= 'A') and (src[j] <= 'Z'))) do
-      begin
-        AppendChar(w, src[j]);
-        Inc(j);
-      end;
-      if CaseEqual(w, 'define') then
-        while (j <= n) and (src[j] <> '}') do
-        begin
-          if (src[j] = ':') and (j < n) and (src[j+1] = '=') then
-          begin
-            seen := True;
-            Break;
-          end;
-          Inc(j);
-        end;
-    end;
-    Inc(i);
-  end;
-  if not seen then Exit;
-
-  mCount := 0;
-  { Comment nesting is MODE-dependent and this pass runs before the lexer, so it
-    must track the two directives that set it or it scans the wrong text as
-    comment. Seeded from the ambient state the caller just set (pasparser_*.inc resets
-    it per unit); the unit's own {$MODE} / {$NESTEDCOMMENTS} then apply below. }
-  nest := NestedComments;
-  res := '';
-  i := 1;
-  while i <= n do
-  begin
-    c := src[i];
-    if c = '''' then
-    begin
-      { string literal ('it''s' scans as two adjacent strings — fine here) }
-      AppendChar(res, c); Inc(i);
-      while i <= n do
-      begin
-        AppendChar(res, src[i]);
-        if src[i] = '''' then begin Inc(i); Break; end;
-        Inc(i);
-      end;
-    end
-    else if (c = '/') and (i < n) and (src[i+1] = '/') then
-    begin
-      while (i <= n) and (src[i] <> #10) do begin AppendChar(res, src[i]); Inc(i); end;
-    end
-    else if (c = '(') and (i < n) and (src[i+1] = '*') then
-    begin
-      AppendChar(res, src[i]); AppendChar(res, src[i+1]); i := i + 2;
-      while i <= n do
-      begin
-        AppendChar(res, src[i]);
-        if (src[i] = ')') and (src[i-1] = '*') then begin Inc(i); Break; end;
-        Inc(i);
-      end;
-    end
-    else if c = '{' then
-    begin
-      if (i < n) and (src[i+1] = '$') then
-      begin
-        j := i + 2;
-        while (j <= n) and (src[j] = ' ') do Inc(j);
-        w := '';
-        while (j <= n) and (((src[j] >= 'a') and (src[j] <= 'z')) or
-                            ((src[j] >= 'A') and (src[j] <= 'Z'))) do
-        begin
-          AppendChar(w, src[j]);
-          Inc(j);
-        end;
-        cmd := w;
-        found := False;
-        if CaseEqual(w, 'define') then
-        begin
-          while (j <= n) and ((src[j] = ' ') or (src[j] = #9)) do Inc(j);
-          w := '';
-          while (j <= n) and (((src[j] >= 'a') and (src[j] <= 'z')) or
-                              ((src[j] >= 'A') and (src[j] <= 'Z')) or
-                              ((src[j] >= '0') and (src[j] <= '9')) or
-                              (src[j] = '_')) do
-          begin
-            AppendChar(w, src[j]);
-            Inc(j);
-          end;
-          while (j <= n) and ((src[j] = ' ') or (src[j] = #9) or (src[j] = #10) or (src[j] = #13)) do Inc(j);
-          if (j < n) and (src[j] = ':') and (src[j+1] = '=') then
-          begin
-            j := j + 2;
-            body := '';
-            while (j <= n) and (src[j] <> '}') do
-            begin
-              if (src[j] = #10) or (src[j] = #13) then AppendChar(body, ' ')
-              else AppendChar(body, src[j]);
-              Inc(j);
-            end;
-            if j > n then ErrorNoPos('unterminated text-macro define directive');
-            if mCount >= 32 then ErrorNoPos('too many text macros in one unit');
-            mNames[mCount] := w;
-            mBodies[mCount] := body;
-            Inc(mCount);
-            { blank the directive; keep its newlines so line numbers hold }
-            for k := i to j do
-              if (src[k] = #10) then AppendChar(res, #10) else AppendChar(res, ' ');
-            i := j + 1;
-            found := True;
-          end;
-        end;
-        if not found then
-        begin
-          { {$MODE DELPHI} turns comment nesting OFF for the rest of the unit and
-            {$NESTEDCOMMENTS} sets it directly -- the same two the lexer reads.
-            rtl-generics is {$MODE DELPHI} and banners its sections with a brace
-            comment whose SECOND line opens another brace, so under forced
-            nesting every banner left the scanner "inside a comment" and no
-            macro was expanded after the first one: HASH_FACTORY reached the
-            parser as an undefined variable. }
-          if CaseEqual(cmd, 'mode') or CaseEqual(cmd, 'nestedcomments') then
-          begin
-            while (j <= n) and ((src[j] = ' ') or (src[j] = #9)) do Inc(j);
-            w := '';
-            while (j <= n) and (((src[j] >= 'a') and (src[j] <= 'z')) or
-                                ((src[j] >= 'A') and (src[j] <= 'Z'))) do
-            begin
-              AppendChar(w, src[j]);
-              Inc(j);
-            end;
-            if CaseEqual(cmd, 'mode') then nest := not ModeReadsAsDelphi(w)
-            else if CaseEqual(w, 'off') then nest := False
-            else if CaseEqual(w, 'on') then nest := True;
-          end;
-          { any other directive: copy verbatim through its closing brace }
-          while (i <= n) and (src[i] <> '}') do begin AppendChar(res, src[i]); Inc(i); end;
-          if i <= n then begin AppendChar(res, src[i]); Inc(i); end;
-        end;
-      end
-      else
-      begin
-        { Comment. Exactly the lexer's rule (lexer.inc, the brace arm): nest on
-          an inner open-brace under NESTEDCOMMENTS, and ALWAYS on a
-          directive-looking open-brace-dollar so prose quoting a directive keeps
-          its close-brace from ending the comment early. Getting this wrong
-          costs no text -- the comment is copied verbatim either way -- but it
-          silently moves where macro expansion stops. }
-        depth := 1;
-        AppendChar(res, src[i]);
-        Inc(i);
-        while i <= n do
-        begin
-          AppendChar(res, src[i]);
-          if (src[i] = '{') and (nest or ((i < n) and (src[i+1] = '$'))) then
-            Inc(depth)
-          else if src[i] = '}' then
-          begin
-            Dec(depth);
-            if depth = 0 then begin Inc(i); Break; end;
-          end;
-          Inc(i);
-        end;
-      end;
-    end
-    else if ((c >= 'a') and (c <= 'z')) or ((c >= 'A') and (c <= 'Z')) or (c = '_') then
-    begin
-      w := '';
-      while (i <= n) and (((src[i] >= 'a') and (src[i] <= 'z')) or
-                          ((src[i] >= 'A') and (src[i] <= 'Z')) or
-                          ((src[i] >= '0') and (src[i] <= '9')) or
-                          (src[i] = '_')) do
-      begin
-        AppendChar(w, src[i]);
-        Inc(i);
-      end;
-      found := False;
-      mi := 0;
-      while (mi < mCount) and (not found) do
-      begin
-        if CaseEqual(w, mNames[mi]) then
-        begin
-          AppendString(res, mBodies[mi]);
-          found := True;
-        end;
-        Inc(mi);
-      end;
-      if not found then AppendString(res, w);
-    end
-    else
-    begin
-      AppendChar(res, c);
-      Inc(i);
-    end;
-  end;
-  src := res;
-end;
-
 { ===== -g line markers (Pascal include splice) ================================
   ExpandIncludes splices every `{$I}` into ONE buffer and the lexer numbers
   lines in that buffer, so `info line IRDump` answered "line 61871 of
@@ -11832,7 +11602,7 @@ procedure ExpandIncludes(var src: AnsiString; const baseDir, selfPath: AnsiStrin
   left out of the line table (see the DbgMarkTokFile note in dbg_filetable.inc — the
   RTL would swamp it), and a marker is exactly what would opt it back in. }
 var
-  i, j, k, incDi, closePos, condCount, savedDefineCount, savedDefineCharLen: Integer;
+  i, j, k, incDi, closePos, macEnd, savedMacroCount, condCount, savedDefineCount, savedDefineCharLen: Integer;
   markLine, markPos: Integer;   { -g: line of src at markPos, both advance forward only }
   wantMarkers: Boolean;
   fname, command, name, exprSource: AnsiString;
@@ -11883,6 +11653,7 @@ begin
   outermost := IncExpandDepth = 0;
   savedNestedComments := NestedComments;
   savedDefineCount := PasDefineCount;
+  savedMacroCount := PasMacroCount;
   savedDefineCharLen := PasDefineCharLen;
   for k := 0 to MAX_PAS_DEFINES - 1 do
   begin
@@ -11942,6 +11713,22 @@ begin
       end;
       closePos := j;
       while (closePos <= Length(src)) and (src[closePos] <> '}') do Inc(closePos);
+      if CaseEqual(command, 'define') then
+      begin
+        macEnd := PasMacroEndAt(src, k);
+        if macEnd > closePos then
+        begin
+          { the directives in a macro's text are the macro's }
+          if active then
+          begin
+            PasDefine(name);
+            PasSetDefineText(name, PasMacroTextAt(src, k));
+          end;
+          AppendRange(IncExpanded, src, i, macEnd);
+          i := macEnd + 1;
+          Continue;
+        end;
+      end;
       if closePos > Length(src) then ErrorNoPos('unterminated Pascal directive during include expansion');
 
       if CaseEqual(command, 'ifdef') or CaseEqual(command, 'ifndef') or
@@ -12048,7 +11835,10 @@ begin
         else active := condActive[condCount - 1];
       end
       else if active and CaseEqual(command, 'define') then
-        PasDefine(name)
+      begin
+        PasDefine(name);
+        PasSetDefineText(name, PasMacroTextAt(src, k));   { of a text on one line: see macEnd }
+      end
       else if active and CaseEqual(command, 'claim') then
         { PasDefine, NOT PasClaim — deliberately, and it is the whole reason this
           arm exists rather than being left out. Every source file is walked
@@ -12311,6 +12101,7 @@ begin
   begin
     NestedComments := savedNestedComments;
     PasDefineCount := savedDefineCount;
+    PasMacroCount := savedMacroCount;
     PasDefineCharLen := savedDefineCharLen;
     for k := 0 to MAX_PAS_DEFINES - 1 do
     begin

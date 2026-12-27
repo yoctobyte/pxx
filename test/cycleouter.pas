@@ -1,0 +1,1 @@
+unit cycleouter; {$mode objfpc}{$H+} interface uses cyclemiddle; type TA = class(TB) function N: string; override; end; const KA = KB + 1; implementation function TA.N: string; begin Result := 'A' + inherited N; end; initialization WriteLn('init a'); end.

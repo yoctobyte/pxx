@@ -50,7 +50,6 @@ function PySourceExists(const path: AnsiString): Boolean; forward;
 function PyQualClassName(const name: AnsiString; u: Integer): AnsiString; forward;
 procedure ExpandIncludes(var src: AnsiString; const baseDir, selfPath: AnsiString); forward;
 function IRRangeChkStrIdx(baseNode, idx: Integer): Integer; forward;
-procedure ExpandPasMacros(var src: AnsiString); forward;
 {$ifndef PXX_NO_CFRONT}
 { cpreproc.inc is included AFTER cparser.inc, so a cparser call into it needs
   the signature stated up here. CDeclIsFromCrtl asks whether a declaration's
@@ -142,6 +141,7 @@ procedure NestTok(var buf: array of TRawToken; var n: Integer; k: TTokenKind; co
 function MemberBeatsIntrinsic(var node: Integer; var tk: TTypeKind): Boolean; forward;
 function RecPropByteSize(rec: Integer; const nm: AnsiString): Integer; forward;
 function SelfMemberTakesName(const nm: AnsiString; qUnit: Integer): Boolean; forward;
+procedure ExpandUnitProperty(asTarget: Boolean); forward;
 function CastTargetBytes(node: Integer): Integer; forward;
 function ArrayBitsNode(n: Integer; castTk: TTypeKind): Integer; forward;
 function OpenArrayCtorRowLen(procIdx, argNo: Integer): Integer; forward;

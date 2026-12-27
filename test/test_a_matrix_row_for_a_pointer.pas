@@ -1,0 +1,2 @@
+{ argument and assignment }
+type PL = ^LongInt; var q: array[0..2] of LongInt = (1, 2, 3); r: PL; m: array[0..1, 0..1] of LongInt = ((5, 6), (7, 8)); procedure C(t: PL); begin WriteLn(t[1]); end; begin C(m[1]); r := q; WriteLn(r[2]); r := m[1]; WriteLn(r[1]); end.

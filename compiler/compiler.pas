@@ -4367,7 +4367,6 @@ begin
   if IsPascalFrontend then
   begin
     ExpandIncludes(Source, SourceFileDir, DbgSrcName);
-    ExpandPasMacros(Source);
   end;
   if DebugTrace then writeln('After include expansion: ', Length(Source));
 

@@ -1014,9 +1014,16 @@ function LexAppend(const srcText: AnsiString): Integer;
 var
   savedSrcPos, savedSrcLine: Integer;
   len, i, unitStart, tokStart: Integer;
-  savedMarkDbg, savedLexing: Boolean;
+  savedMarkDbg, savedLexing, savedMacroOn: Boolean;
+  savedMacroBase, savedMacroEnd: Integer;
   sval: AnsiString;
 begin
+  savedMacroOn := PasMacroOn;
+  savedMacroBase := PasMacroBase;
+  savedMacroEnd := PasMacroEnd;
+  PasMacroOn := False;
+  PasMacroBase := PasMacroCount;
+  PasMacroEnd := 0;
   SavedLexSource := Source;
   savedSrcPos := SrcPos;
   savedSrcLine := SrcLine;
@@ -1085,6 +1092,10 @@ begin
   DemoteDeclaredTypeNames(unitStart);
 
   Source := SavedLexSource;
+  PasMacroOn := savedMacroOn;
+  PasMacroCount := PasMacroBase;
+  PasMacroBase := savedMacroBase;
+  PasMacroEnd := savedMacroEnd;
   SrcPos := savedSrcPos;
   SrcLine := savedSrcLine;
   LexMarkDbgLines := savedMarkDbg;

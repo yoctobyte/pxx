@@ -8584,6 +8584,11 @@ begin
       IRDiscardValue(ASTLeft[argAST], IRLowerForEffect(ASTLeft[argAST]));
       argAST := ASTRight[argAST];
     end;
+  if IsPascalFrontend and (cpi >= 0) and (pathIdx >= 0) and (pathIdx < Procs[cpi].ParamCount) then
+    if (Procs[cpi].Params[pathIdx].TypeKind = tyPointer) and (not Procs[cpi].Params[pathIdx].IsArray) and
+       (not Procs[cpi].Params[pathIdx].IsRef) and
+       (not ProcParamUntyped[cpi * MAX_PROC_PARAMS + pathIdx]) then
+      argAST := PasRowAsPtr(argAST);
   { one value for an open array, ahead of every conversion to the element type }
   if IsPascalFrontend and (cpi >= 0) and (pathIdx >= 0) and (pathIdx < Procs[cpi].ParamCount) and
      Procs[cpi].Params[pathIdx].IsArray and (not Procs[cpi].Params[pathIdx].IsRef) then
@@ -19641,6 +19646,8 @@ begin
         else if (IntToTypeKind(ASTTk[ASTRight[node]]) = tyVariant) and (ASTKind[ASTLeft[node]] <> AN_IDENT) and
                 TypeIsFrozenString(IntToTypeKind(ASTTk[ASTLeft[node]])) then
           ASTRight[node] := IRAnsiTempOf(ASTRight[node]);
+      if IsPascalFrontend and (IntToTypeKind(ASTTk[ASTLeft[node]]) = tyPointer) then
+        if not IsNodeArray(ASTLeft[node]) then ASTRight[node] := PasRowAsPtr(ASTRight[node]);
       if ASTStrLenByte(ASTLeft[node]) then
       begin
         { s[0] := Chr(n): SetLength(s, n) }

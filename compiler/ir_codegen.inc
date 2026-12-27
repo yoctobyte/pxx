@@ -1974,7 +1974,7 @@ begin
     reservation and into two immediates, and __pxxTlsBlockSize folds to a
     literal, so the size has to be final before anything is emitted. What IS
     available is `Source`, and by this point it is the main file WITH ITS
-    INCLUDES ALREADY EXPANDED (compiler.pas: ExpandIncludes then ExpandPasMacros,
+    INCLUDES ALREADY EXPANDED (compiler.pas: ExpandIncludes,
     both under IsPascalFrontend) -- which is why this is restricted to the Pascal
     frontend and is not merely caution. A C program's `#include`s are expanded
     LATER, so a `__thread` in a header would be invisible here; NilPy resolves

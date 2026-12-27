@@ -24,6 +24,7 @@ begin
   if ASTCapacity = 0 then n := 65536 else n := ASTCapacity;
   while n < need do n := n * 2;
   SetLength(ASTKind, n);       SetLength(ASTIVal, n);      SetLength(ASTSOffset, n);
+  SetLength(ASTProcCast, n);
   SetLength(ASTSLen, n);       SetLength(ASTCLongRank, n); SetLength(ASTLeft, n);
   SetLength(ASTRight, n);      SetLength(ASTTk, n);        SetLength(ASTLiftedVar, n);
   SetLength(ASTCallParenless, n);
@@ -60,6 +61,7 @@ begin
   ASTKind[ASTNodeCount]    := kind;
   ASTIVal[ASTNodeCount]    := 0;
   ASTSOffset[ASTNodeCount] := 0;
+  ASTProcCast[ASTNodeCount] := 0;
   ASTSLen[ASTNodeCount]    := 0;
   ASTCLongRank[ASTNodeCount] := 0;
   ASTLeft[ASTNodeCount]    := -1;

@@ -1,0 +1,2 @@
+{ TPid, TMode, TTimeVal }
+uses unixtype, ctypes, baseunix, unix; var p: TPid; m: TMode; t: TTimeVal; begin p := fpGetPid; m := 8; fpgettimeofday(@t, nil); WriteLn(p > 0, m, t.tv_sec > 0, SizeOf(clong)); end.

@@ -75,3 +75,6 @@ procedure PyApplyDefSignature(procIdx: Integer); forward;
 function PyPrependResultZero(procIdx, bodyNode: Integer): Integer; forward;
 function ArrTypesDiffer(a, b: Integer): Boolean; forward;
 function RegisterLineEndingConst: Integer; forward;
+
+procedure AddUnitInitProc(procIdx: Integer); forward;   { pasparser_proc.inc }
+procedure AddUnitFiniProc(procIdx: Integer); forward;   { pasparser_proc.inc }

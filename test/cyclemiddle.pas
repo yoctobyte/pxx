@@ -1,0 +1,1 @@
+unit cyclemiddle; {$mode objfpc}{$H+} interface type TB = class function N: string; virtual; class function Make: TB; end; const KB = 5; implementation uses cycleinner; function TB.N: string; begin Result := 'B'; end; class function TB.Make: TB; begin Result := MakeC; end; initialization WriteLn('init b'); end.

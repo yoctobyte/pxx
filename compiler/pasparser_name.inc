@@ -884,7 +884,6 @@ function NodeSemIdOf(node: Integer): Integer; forward;
   and statement parsers that call them. Forwarded for FPC's single pass; pxx
   prescans and does not need it, which is exactly why only the seed canary
   catches a missing one. feature-p-packenum-and-h-minus-for-the-fpc-compiler-corpus }
-function EnumStorageTypeKind(etid: Integer): TTypeKind; forward;
 { EnumKindMatches's forward MOVED to symtab.inc's block beside
   TypeIsFrozenString: RegisterGeneralAlias now asks it too, and symtab.inc is
   included first. One forward, not two -- a duplicate forward across two .inc

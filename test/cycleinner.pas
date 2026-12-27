@@ -1,0 +1,1 @@
+unit cycleinner; {$mode objfpc}{$H+} interface uses cycleouter, cyclemiddle; type TC = class(TA) function N: string; override; end; const KC = KA * 2; function MakeC: TB; implementation function TC.N: string; begin Result := 'C' + inherited N; end; function MakeC: TB; begin Result := TC.Create; end; initialization WriteLn('init c'); end.

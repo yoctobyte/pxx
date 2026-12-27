@@ -1648,8 +1648,8 @@ var
   { a pointer parameter's pointee: its ArrType row or -1, its string capacity.
     AllocParam runs behind the whole list, when LastType* is the last one's.
     bug-p-a-pointer-to-an-array-parameter-takes-the-last-parameters-shape }
-  ptypesPtrArr, ptypesPtrStr : array[0..MAX_PROC_PARAMS-1] of Integer;
-  retPtrArrAi, retPtrStrCap : Integer;
+  ptypesPtrArr, ptypesPtrStr, ptypesPtrLink : array[0..MAX_PROC_PARAMS-1] of Integer;
+  retPtrArrAi, retPtrStrCap, retPtrLink : Integer;
   ptypesStrCap : array[0..MAX_PROC_PARAMS-1] of Integer;  { frozen-string param: the declared capacity N of a `string[N]`, or of an open array's ELEMENT; 0 = not a frozen string. The FOURTH member of the return-channel family above, and the one that was missing: AllocParam read LastTypeStrCap itself, in the ALLOCATION loop, which runs after every parameter's type has been parsed -- so a `string[N]` param got whatever capacity the LAST parameter's type left behind. bug-p-a-string-n-element-loses-its-capacity-in-three-container-shapes }
   ptypesFileRecSize : array[0..MAX_PROC_PARAMS-1] of Integer;  { `file of T` param: T's width in bytes; 0 = not a file. Staged here for EXACTLY the reason ptypesStrCap above is: the allocation loop runs after every parameter's type has been parsed, so LastTypeFileRecSize describes the LAST one. feature-pascal-typed-and-untyped-files }
   ptypesFileElemTk : array[0..MAX_PROC_PARAMS-1] of Integer;   { …and T's kind, same window, same reason }
@@ -2097,7 +2097,7 @@ begin
       ptypesPtrBaseRec[nparams] := REC_NONE;
       ptypesProcSig[nparams] := -1;
       parr[nparams] := False; pbyref[nparams] := False; pconst[nparams] := False;
-      ptypesPtrArr[nparams] := -1; ptypesPtrStr[nparams] := 0;
+      ptypesPtrArr[nparams] := -1; ptypesPtrStr[nparams] := 0; ptypesPtrLink[nparams] := -1;
       ptypesStrCap[nparams] := 0;   { synthesized param: no declared capacity }
       pout[nparams] := False;
       pNDims[nparams] := 0; pDynDepth[nparams] := 0;
@@ -2122,7 +2122,7 @@ begin
       ptypesPtrBaseRec[nparams] := LiftCapPtrBaseRec[lcb + i];
       ptypesProcSig[nparams] := LiftCapProcSig[lcb + i];
       parr[nparams] := LiftCapArr[lcb + i];
-      ptypesPtrArr[nparams] := LiftCapPtrArr[lcb + i]; ptypesPtrStr[nparams] := 0;
+      ptypesPtrArr[nparams] := LiftCapPtrArr[lcb + i]; ptypesPtrStr[nparams] := 0; ptypesPtrLink[nparams] := LiftCapPtrLink[lcb + i];
       ptypesStrCap[nparams] := 0;   { a lifted capture carries no declared capacity }
       pbyref[nparams] := True;            { captured by reference }
       pconst[nparams] := False;
@@ -2157,7 +2157,7 @@ begin
       ptypesPtrDepth[0] := 2;
       ptypesPtrBaseTk[0] := Ord(tyUnknown); ptypesPtrBaseRec[0] := REC_NONE;
       ptypesProcSig[0] := -1;
-      ptypesPtrArr[0] := -1; ptypesPtrStr[0] := 0;
+      ptypesPtrArr[0] := -1; ptypesPtrStr[0] := 0; ptypesPtrLink[0] := -1;
       ptypesStrCap[0] := 0;
       parr[0] := False; pbyref[0] := False; pconst[0] := False; pout[0] := False;
       pNDims[0] := 0; pDynDepth[0] := 0; pFixedLen[0] := 0; pFixedLo[0] := 0;
@@ -2401,10 +2401,12 @@ begin
           The following parameter's type decided the preceding one's layout. }
         ptypesPtrArr[i] := -1;
         ptypesPtrStr[i] := 0;
+        ptypesPtrLink[i] := -1;
         if tk = tyPointer then
         begin
           ptypesPtrArr[i] := LastTypePointerElemArrAi;
           ptypesPtrStr[i] := LastTypePointerStrCap;
+          ptypesPtrLink[i] := LastTypePointerElemAlias;
         end;
         if TypeIsFrozenString(tk) then ptypesStrCap[i] := LastTypeStrCap
         else ptypesStrCap[i] := 0;
@@ -2893,7 +2895,7 @@ begin
       ptypesSetElemHi[i] := ptypesSetElemHi[i-1];
       ptypesSem[i] := ptypesSem[i-1];
       ptypesStrElemTk[i] := ptypesStrElemTk[i-1];
-      ptypesPtrArr[i] := ptypesPtrArr[i-1]; ptypesPtrStr[i] := ptypesPtrStr[i-1];
+      ptypesPtrArr[i] := ptypesPtrArr[i-1]; ptypesPtrStr[i] := ptypesPtrStr[i-1]; ptypesPtrLink[i] := ptypesPtrLink[i-1];
       ptypesStrCap[i] := ptypesStrCap[i-1];   { shifts like every other per-param column -- pconst's note above is about the one time this was forgotten }
       ptypesPtrElemTk[i] := ptypesPtrElemTk[i-1];
       ptypesPtrElemRec[i] := ptypesPtrElemRec[i-1];
@@ -3200,7 +3202,7 @@ begin
       pFixedLo[i] := pFixedLo[i-1];
       ptypesFileRecSize[i] := ptypesFileRecSize[i-1];
       ptypesFileElemTk[i] := ptypesFileElemTk[i-1];
-      ptypesPtrArr[i] := ptypesPtrArr[i-1]; ptypesPtrStr[i] := ptypesPtrStr[i-1];
+      ptypesPtrArr[i] := ptypesPtrArr[i-1]; ptypesPtrStr[i] := ptypesPtrStr[i-1]; ptypesPtrLink[i] := ptypesPtrLink[i-1];
       ptypesStrCap[i] := ptypesStrCap[i-1];
       pdefault[i] := pdefault[i-1];
       pdefaultval[i] := pdefaultval[i-1];
@@ -3240,7 +3242,7 @@ begin
     pFixedLo[0] := 0;
     ptypesFileRecSize[0] := 0;
     ptypesFileElemTk[0] := 0;
-    ptypesPtrArr[0] := -1; ptypesPtrStr[0] := 0;
+    ptypesPtrArr[0] := -1; ptypesPtrStr[0] := 0; ptypesPtrLink[0] := -1;
     ptypesStrCap[0] := 0;
     pdefaultisstr[0] := False;
     pdefaultisfloat[0] := False;
@@ -3733,12 +3735,14 @@ begin
   { Allocate param slots }
   { these two still describe the result type, for AllocVar('Result') below }
   retPtrArrAi := LastTypePointerElemArrAi; retPtrStrCap := LastTypePointerStrCap;
+  retPtrLink := LastTypePointerElemAlias;
   if nparams > capAt then Error('nested routine: too many parameters and captured variables');
   for i := 0 to MAX_PROC_PARAMS-1 do
   if (i < nparams) or (i >= capAt) then
   begin
     LastTypePointerElemArrAi := ptypesPtrArr[i];
     LastTypePointerStrCap := ptypesPtrStr[i];
+    LastTypePointerElemAlias := ptypesPtrLink[i];
     idx := AllocParam(pnames[i], ptypes[i], pbyref[i], parr[i]);
     Procs[procIdx].Params[i].SymIdx := idx;
     { AllocParam set SymStrCap from LastTypeStrCap, which by now describes the
@@ -4102,6 +4106,7 @@ begin
     SymSyncTypeRef(idx);
   end;
   LastTypePointerElemArrAi := retPtrArrAi; LastTypePointerStrCap := retPtrStrCap;
+  LastTypePointerElemAlias := retPtrLink;
   { Wire Self's RecName so field lookups resolve against the owner class — or,
     in a HELPER's method, against the EXTENDED type, which is what Self really
     is there. Without the fork a class helper's `Self.Value` searched the helper
@@ -4740,19 +4745,11 @@ begin
     bug-p-a-class-constructor-is-accepted-and-never-runs }
   if isClassCtorImpl and (procIdx >= 0) then
   begin
-    if InitProcCount < 256 then
-    begin
-      InitProcs[InitProcCount] := procIdx;
-      Inc(InitProcCount);
-    end;
+    AddUnitInitProc(procIdx);
   end
   else if isClassDtorImpl and (procIdx >= 0) then
   begin
-    if FiniProcCount < 256 then
-    begin
-      FiniProcs[FiniProcCount] := procIdx;
-      Inc(FiniProcCount);
-    end;
+    AddUnitFiniProc(procIdx);
   end;
   { DWARF -g: this proc is in the main source file iff we are still parsing main-
     file tokens (units lex past DbgMainTokEnd). Drives DW_TAG_subprogram emission.
@@ -7831,6 +7828,164 @@ begin
   end;
 end;
 
+function UnitIfaceUsesOf(const unm: AnsiString): AnsiString;
+{ The units the interface of `unm` names, each lowercase and followed by a
+  space, read from its text: a word scan that skips comments and strings and
+  takes both sides of a conditional. '' for what is no Pascal unit. }
+var rPath, rEmsg, s, w: AnsiString;
+    rIsC, rIsH, rIsPy, inUses: Boolean;
+    p, q: Integer;
+begin
+  Result := '';
+  UnitContent := '';
+  rIsC := False; rIsH := False; rIsPy := False;
+  rPath := ''; rEmsg := '';
+  ResolveUsesUnitSource(unm, LowerCase(unm), unm, False, False, 0, '',
+                        True, False, '', '', False, 0,
+                        rPath, rIsC, rIsH, rIsPy, rEmsg);
+  s := UnitContent;
+  UnitContent := '';
+  if (Length(s) = 0) or rIsC or rIsPy then Exit;
+  p := 1;
+  inUses := False;
+  while p <= Length(s) do
+  begin
+    if s[p] = '{' then
+      while (p <= Length(s)) and (s[p] <> '}') do Inc(p)
+    else if (s[p] = '(') and (p < Length(s)) and (s[p + 1] = '*') then
+    begin
+      Inc(p, 2);
+      while (p < Length(s)) and not ((s[p] = '*') and (s[p + 1] = ')')) do Inc(p);
+      Inc(p);
+    end
+    else if (s[p] = '/') and (p < Length(s)) and (s[p + 1] = '/') then
+      while (p <= Length(s)) and (s[p] <> #10) do Inc(p)
+    else if s[p] = '''' then
+    begin
+      Inc(p);
+      while (p <= Length(s)) and (s[p] <> '''') do Inc(p);
+    end
+    else if s[p] = ';' then
+    begin
+      { the clause comes first in an interface }
+      if inUses then Exit;
+    end
+    else if s[p] in ['A'..'Z', 'a'..'z', '_'] then
+    begin
+      q := p;
+      while (q <= Length(s)) and (s[q] in ['A'..'Z', 'a'..'z', '_', '0'..'9', '.']) do Inc(q);
+      w := LowerCase(Copy(s, p, q - p));
+      p := q - 1;
+      if inUses then
+      begin
+        if w <> 'in' then Result := Result + w + ' ';
+      end
+      else if w = 'uses' then inUses := True
+      else if (w = 'implementation') or (w = 'type') or (w = 'const') or (w = 'var') or
+              (w = 'procedure') or (w = 'function') then Exit;
+    end;
+    Inc(p);
+  end;
+end;
+
+function UsesReachOpenUnit: Integer;
+{ CurTok is the `uses` of an implementation section. A unit it names that is not
+  loaded yet may itself need, in its INTERFACE, a unit whose interface is still
+  being read: loading it now fails there. The outermost such unit, or -1. Only
+  what would be loaded is followed; the direct case is ParseUsesUnitBody's.
+  bug-p-a-unit-cycle-through-a-third-units-interface }
+var todo, seen, w, savedContent: AnsiString;
+    k, p, u, slot, best: Integer;
+    anyOpen: Boolean;
+begin
+  Result := -1;
+  anyOpen := False;
+  for k := 0 to UnitLoadCount - 1 do
+    if not UnitLoadIfaceDone[k] then anyOpen := True;
+  if not anyOpen then Exit;
+  todo := '';
+  k := TokPos;
+  while (k < TokCount) and (Tokens[k].Kind <> tkSemicolon) do
+  begin
+    if Tokens[k].Kind = tkIdent then
+    begin
+      w := LowerCase(GetTokenStrFromRaw(Tokens[k].SOffset, Tokens[k].SLen));
+      { a dotted name is one unit }
+      while (k + 2 < TokCount) and (Tokens[k + 1].Kind = tkDot) and (Tokens[k + 2].Kind = tkIdent) do
+      begin
+        Inc(k, 2);
+        w := w + '.' + LowerCase(GetTokenStrFromRaw(Tokens[k].SOffset, Tokens[k].SLen));
+      end;
+      if (w <> 'in') and (FindCompiledUnit(w) < 0) then todo := todo + w + ' ';
+    end;
+    Inc(k);
+  end;
+  savedContent := UnitContent;
+  seen := ' ' + todo;
+  best := MAX_UNIT_LOAD_DEPTH;
+  while todo <> '' do
+  begin
+    p := Pos(' ', todo);
+    w := Copy(todo, 1, p - 1);
+    Delete(todo, 1, p);
+    w := UnitIfaceUsesOf(w);
+    while w <> '' do
+    begin
+      p := Pos(' ', w);
+      u := FindCompiledUnit(Copy(w, 1, p - 1));
+      if u >= 0 then
+      begin
+        slot := UnitLoadSlot(u);
+        if (slot >= 0) and (not UnitLoadIfaceDone[slot]) and (slot < best) then best := slot;
+      end
+      else if Pos(' ' + Copy(w, 1, p), seen) = 0 then
+      begin
+        seen := seen + Copy(w, 1, p);
+        todo := todo + Copy(w, 1, p);
+      end;
+      Delete(w, 1, p);
+    end;
+  end;
+  UnitContent := savedContent;
+  if best < MAX_UNIT_LOAD_DEPTH then Result := UnitLoadIdx[best];
+end;
+
+procedure AddUnitInitProc(procIdx: Integer);
+{ A parked unit's goes where the unit stood in the order, before the units that
+  came after it: they may use it. }
+var k, at: Integer;
+begin
+  if InitProcCount >= 256 then Exit;
+  at := InitProcCount;
+  if (DefImplReplaying > 0) and (DefImplUnitIdx[DefImplReplaying - 1] = CurrentUnitIdx) and
+     (DefImplInitAt[DefImplReplaying - 1] >= 0) then
+  begin
+    at := DefImplInitAt[DefImplReplaying - 1];
+    for k := 0 to DefImplCount - 1 do
+      if DefImplInitAt[k] >= at then Inc(DefImplInitAt[k]);
+  end;
+  for k := InitProcCount downto at + 1 do InitProcs[k] := InitProcs[k - 1];
+  InitProcs[at] := procIdx;
+  Inc(InitProcCount);
+end;
+
+procedure AddUnitFiniProc(procIdx: Integer);
+var k, at: Integer;
+begin
+  if FiniProcCount >= 256 then Exit;
+  at := FiniProcCount;
+  if (DefImplReplaying > 0) and (DefImplUnitIdx[DefImplReplaying - 1] = CurrentUnitIdx) and
+     (DefImplFiniAt[DefImplReplaying - 1] >= 0) then
+  begin
+    at := DefImplFiniAt[DefImplReplaying - 1];
+    for k := 0 to DefImplCount - 1 do
+      if DefImplFiniAt[k] >= at then Inc(DefImplFiniAt[k]);
+  end;
+  for k := FiniProcCount downto at + 1 do FiniProcs[k] := FiniProcs[k - 1];
+  FiniProcs[at] := procIdx;
+  Inc(FiniProcCount);
+end;
+
 function DefImplPark(const uname: AnsiString; waitOn, pendPtrMark, rewindTok: Integer): Boolean;
 { Park the implementation section that starts at CurTok, to be replayed when
   `waitOn`'s interface completes. False means the table is full and the caller
@@ -7853,6 +8008,8 @@ begin
   DefImplSrcBase[slot] := CurSrcBaseName;
   DefImplUnitDir[slot] := CurUnitDir;
   DefImplDone[slot]    := False;
+  DefImplInitAt[slot]  := InitProcCount;
+  DefImplFiniAt[slot]  := FiniProcCount;
   DefImplSaveModes(slot);
   Inc(DefImplCount);
   DefImplPark := True;
@@ -9049,7 +9206,6 @@ begin
       markers also suppressed correct LINE NUMBERS for every include the unit
       pulls. bug-a-a-parse-error-in-a-used-unit-reports-a-line-in-no-file }
     ExpandIncludes(UnitContent, GetFilePath(path), path);
-    ExpandPasMacros(UnitContent);
 
     { This unit's name resolves the `*` in its own $R *.lfm (processed during
       LexAppend below). Restored after, so a nested `uses` doesn't leak its base. }
@@ -9526,17 +9682,9 @@ begin
 
   if isFini then
   begin
-    if FiniProcCount < 256 then
-    begin
-      FiniProcs[FiniProcCount] := procIdx;
-      Inc(FiniProcCount);
-    end;
+    AddUnitFiniProc(procIdx);
   end
-  else if InitProcCount < 256 then
-  begin
-    InitProcs[InitProcCount] := procIdx;
-    Inc(InitProcCount);
-  end;
+  else AddUnitInitProc(procIdx);
 end;
 
 { Emit the __pxx_run_finalizers body: the registered unit finalizers in
@@ -9786,6 +9934,7 @@ function ParseUnitImplSection(const uname: AnsiString; pendPtrMark: Integer): Bo
   bug-p-a-unit-cycle-closed-through-an-implementation-uses-cannot-see-the-other-interface }
 var
   doneImp, savedPass2Active, parked: Boolean;
+  viaThird: Integer;
   savedBase, afterImpTok, ii, savedPass2BodyTok, sectionStartTok: Integer;
   savedCycleWait: Integer;
 begin
@@ -9883,8 +10032,9 @@ begin
           { THE PARKING SITE. CycleWaitUnit is cleared first so a stale answer
             from an earlier clause cannot park this one; ParseUsesUnitBody sets
             it only for an implementation-side cycle. }
-          CycleWaitUnit := -1;
-          ParseUsesClause;
+          viaThird := UsesReachOpenUnit;
+          CycleWaitUnit := viaThird;
+          if viaThird < 0 then ParseUsesClause;
           if CycleWaitUnit >= 0 then
           begin
             { The rest of this section cannot be read yet -- the unit we are
@@ -9896,6 +10046,13 @@ begin
               the declarations that supply them have not been parsed. }
             parked := DefImplPark(uname, CycleWaitUnit, pendPtrMark, sectionStartTok);
             CycleWaitUnit := -1;
+            if parked and (viaThird >= 0) then
+            begin
+              { what it uses is still to come, and starts before it }
+              DefImplInitAt[DefImplCount - 1] := -1;
+              DefImplFiniAt[DefImplCount - 1] := -1;
+            end;
+            if (not parked) and (viaThird >= 0) then ParseUsesClause;
             if parked then
             begin
               SkipToUnitTerminator;
@@ -10020,7 +10177,8 @@ begin
           else
             UnitSectionStrayToken('implementation')
         else
-          UnitSectionStrayToken('implementation');
+          if PasSourceNow and (CurTok.Kind = tkProperty) then ParseUnitPropertySection
+          else UnitSectionStrayToken('implementation');
       end;
     end;
   end;
@@ -10076,7 +10234,7 @@ procedure DrainDeferredImpls(unitIdx: Integer);
   which re-reads DefImplCount each turn, deliberately, because the table grows
   under it -- will not spin on the old one. }
 var
-  k: Integer;
+  k, savedReplaying: Integer;
   savedTokPos, savedUnitIdx, savedPendPtrDummy: Integer;
   savedCurTokKind: TTokenKind;
   savedCurTokSVal: AnsiString;
@@ -10128,11 +10286,14 @@ begin
       TokPos := DefImplTokPos[k];
       Next;
 
+      savedReplaying := DefImplReplaying;
+      DefImplReplaying := k + 1;
       savedPendPtrDummy := DefImplPendPtr[k];
       if not ParseUnitImplSection(DefImplName[k], savedPendPtrDummy) then
         { the twin of ParseUnit's own call: the parked section's `^T` mark
           travelled with it, and this is where it finally gets answered }
         DrainPendingPtrTargets(savedPendPtrDummy);
+      DefImplReplaying := savedReplaying;
 
       InterfacesComMode := savedIntf;
       IChecksVal := savedICh;
@@ -10427,7 +10588,8 @@ begin
         else
           UnitSectionStrayToken('interface')
       else
-        UnitSectionStrayToken('interface');
+        if PasSourceNow and (CurTok.Kind = tkProperty) then ParseUnitPropertySection
+        else UnitSectionStrayToken('interface');
     end;
   end;
 

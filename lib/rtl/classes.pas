@@ -56,6 +56,24 @@ type
   PRect = ^TRect;
   TRect = Types.TRect;
 
+const
+  SGUIDObserved = '{663C603C-3F3C-4CC5-823C-AC8079F979E5}';
+  SGUIDObserver = '{BC7376EA-199C-4C2A-8684-F4805F0691CA}';
+
+type
+  { who is told of a change, and by whom }
+  TFPObservedOperation = (ooChange, ooFree, ooAddItem, ooDeleteItem, ooCustom);
+  {$interfaces corba}
+  IFPObserved = interface ['{663C603C-3F3C-4CC5-823C-AC8079F979E5}']
+    procedure FPOAttachObserver(AObserver: TObject);
+    procedure FPODetachObserver(AObserver: TObject);
+    procedure FPONotifyObservers(ASender: TObject; AOperation: TFPObservedOperation; Data: Pointer);
+  end;
+  IFPObserver = interface ['{BC7376EA-199C-4C2A-8684-F4805F0691CA}']
+    procedure FPOObservedChanged(ASender: TObject; Operation: TFPObservedOperation; Data: Pointer);
+  end;
+  {$interfaces com}
+
   { FPC declares these in Classes. Real classes, not aliases: code catches them by type and
     `is`/`as` must distinguish them. fcl-json's scanner derives EScannerError from EParserError. }
   EParserError    = class(Exception) end;

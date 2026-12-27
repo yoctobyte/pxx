@@ -130,6 +130,188 @@ end;
   Called when CurTok = tkIdent('operator') at top level }
 procedure DeclareClassOperatorsAhead; forward;
 
+function PasOneRow(node: Integer): Boolean;
+{ node is a one-dimensional fixed array of plain elements, or a row that is one;
+  the NDInfoElem* columns then have its element }
+var subs, arr: Integer;
+begin
+  Result := False;
+  if node < 0 then Exit;
+  subs := 0;
+  arr := node;
+  if ASTKind[node] = AN_INDEX then
+  begin
+    subs := ASTNDRowSubs[node];
+    if subs <= 0 then Exit;
+    arr := ASTLeft[node];
+  end;
+  if (arr < 0) or not (ASTKind[arr] in [AN_IDENT, AN_FIELD, AN_DEREF]) then Exit;
+  if not NodeArrShape(arr) then Exit;
+  Result := (NDInfoNDims - subs = 1) and (NodeArrElemDynDepth(arr) = 0);
+end;
+
+function PasRowAsPtr(node: Integer): Integer;
+{ a row, or an array in a record, where a pointer to its element is wanted is its address, as a whole
+  array is: the row's first element was passed as one
+  bug-p-a-matrix-row-passed-as-a-pointer-passes-its-first-element }
+begin
+  Result := node;
+  if not PasSourceNow or (node < 0) then Exit;
+  if not (ASTKind[node] in [AN_INDEX, AN_FIELD, AN_DEREF]) then Exit;
+  if not PasOneRow(node) then Exit;
+  Result := AllocNode(AN_ADDR);
+  ASTLeft[Result] := node;
+  ASTTk[Result] := Ord(tyPointer);
+end;
+
+procedure ParseUnitPropertySection;
+{ `property P: T read G write S;` outside a class: a name for the two accessors.
+  bug-p-a-property-declared-in-a-unit-is-refused }
+var depth: Integer; nm, rd, wr: AnsiString;
+begin
+  Next;
+  { `implementation` is an identifier too }
+  while (CurTok.Kind = tkIdent) and (TokPos < TokCount) and (Tokens[TokPos].Kind in [tkColon, tkLBrack]) do
+  begin
+    nm := CurTok.SVal;
+    rd := '';
+    wr := '';
+    Next;
+    depth := 0;
+    while (CurTok.Kind <> tkEOF) and ((depth > 0) or (CurTok.Kind <> tkSemicolon)) do
+    begin
+      if CurTok.Kind in [tkLParen, tkLBrack] then Inc(depth)
+      else if CurTok.Kind in [tkRParen, tkRBrack] then Dec(depth)
+      else if (depth = 0) and (CurTok.Kind = tkRead) then
+      begin
+        Next;
+        rd := CurTok.SVal;
+      end
+      else if (depth = 0) and (CurTok.Kind = tkwrite) then
+      begin
+        Next;
+        wr := CurTok.SVal;
+      end
+      else if (depth = 0) and CaseEqual(CurTok.SVal, 'index') then
+        Error('property ' + nm + ': `index` is not supported for a property of a unit');
+      Next;
+    end;
+    Expect(tkSemicolon, ';');
+    if (rd = '') and (wr = '') then Error('property ' + nm + ' has neither read nor write');
+    if UnitPropCount >= Length(UnitPropName) then
+    begin
+      depth := UnitPropCount * 2 + 16;
+      SetLength(UnitPropName, depth);
+      SetLength(UnitPropRead, depth);
+      SetLength(UnitPropWrite, depth);
+      SetLength(UnitPropUnit, depth);
+    end;
+    UnitPropName[UnitPropCount] := nm;
+    UnitPropRead[UnitPropCount] := rd;
+    UnitPropWrite[UnitPropCount] := wr;
+    UnitPropUnit[UnitPropCount] := CurrentUnitIdx;
+    Inc(UnitPropCount);
+  end;
+end;
+
+procedure ExpandUnitProperty(asTarget: Boolean);
+{ CurTok names a property of a unit: write its accessor there instead. As the
+  target of an assignment, `P := e` is `S(e)` and `P[i] := e` is `S(i, e)`. }
+var i, at, k, depth, close, assign: Integer; acc: AnsiString; toks: array[0..1] of TRawToken;
+begin
+  if not PasSourceNow or (CurTok.Kind <> tkIdent) then Exit;
+  at := TokPos - 1;                  { the token of the name itself }
+  i := UnitPropCount - 1;
+  while (i >= 0) and not CaseEqual(UnitPropName[i], CurTok.SVal) do Dec(i);
+  if i >= 0 then
+  begin
+    if (at > 0) and (Tokens[at - 1].Kind = tkDot) then Exit;
+    if (FindSym(CurTok.SVal) >= 0) or (FindProc(CurTok.SVal) >= 0) or
+       SelfMemberTakesName(CurTok.SVal, -1) or WithScopeTakesName(CurTok.SVal) then Exit;
+  end
+  else
+  begin
+    { `Unit.P` }
+    if (TokPos + 1 >= TokCount) or (Tokens[TokPos].Kind <> tkDot) or (Tokens[TokPos + 1].Kind <> tkIdent) then Exit;
+    acc := GetTokenStr(TokPos + 1);
+    i := UnitPropCount - 1;
+    while (i >= 0) and not CaseEqual(UnitPropName[i], acc) do Dec(i);
+    if i < 0 then Exit;
+    if FindSym(CurTok.SVal) >= 0 then Exit;
+    if FindUnitOrAlias(CurTok.SVal) <> UnitPropUnit[i] then Exit;
+    at := TokPos + 1;
+  end;
+  close := -1;                       { `P[...]`: its bracket's end }
+  k := at + 1;
+  if (k < TokCount) and (Tokens[k].Kind = tkLBrack) then
+  begin
+    depth := 0;
+    while k < TokCount do
+    begin
+      if Tokens[k].Kind in [tkLParen, tkLBrack] then Inc(depth)
+      else if Tokens[k].Kind in [tkRParen, tkRBrack] then Dec(depth);
+      if depth = 0 then Break;
+      Inc(k);
+    end;
+    close := k;
+    k := close + 1;
+  end;
+  assign := -1;
+  if asTarget and (k < TokCount) and (Tokens[k].Kind = tkAssign) then assign := k;
+  if assign >= 0 then acc := UnitPropWrite[i] else acc := UnitPropRead[i];
+  if acc = '' then
+    if assign >= 0 then Error('property ' + UnitPropName[i] + ' is read-only')
+    else Error('property ' + UnitPropName[i] + ' is write-only');
+  if FindProc(acc) >= 0 then
+  begin
+    if assign >= 0 then
+    begin
+      depth := 0;
+      k := assign + 1;
+      while k < TokCount do
+      begin
+        if Tokens[k].Kind in [tkLParen, tkLBrack] then Inc(depth)
+        else if Tokens[k].Kind in [tkRParen, tkRBrack] then Dec(depth)
+        else if (depth = 0) and (Tokens[k].Kind in [tkSemicolon, tkEnd, tkElse, tkUntil, tkExcept, tkFinally, tkEOF]) then Break;
+        Inc(k);
+      end;
+      depth := 0;
+      NestTok(toks, depth, tkRParen, ')', 0, Tokens[k - 1].Line);
+      InsertTokens(k, toks, 1);
+      if close >= 0 then
+      begin
+        Tokens[close].Kind := tkComma;
+        RemoveTokens(assign, 1);
+      end
+      else
+        Tokens[assign].Kind := tkLParen;
+    end
+    else if close >= 0 then
+      Tokens[close].Kind := tkRParen;
+    if close >= 0 then Tokens[at + 1].Kind := tkLParen;
+  end;
+  depth := 0;
+  k := Tokens[at].Line;
+  NestTok(toks, depth, tkIdent, acc, 0, k);
+  Tokens[at] := toks[0];
+  if (at = TokPos - 1) and (UnitPropUnit[i] <> CurrentUnitIdx) and (UnitPropUnit[i] >= 0) then
+  begin
+    depth := 0;
+    NestTok(toks, depth, tkIdent, Strs[UnitPropUnit[i]].Text, 0, k);
+    NestTok(toks, depth, tkDot, '.', 0, k);
+    InsertTokens(at, toks, 2);
+  end;
+  Dec(TokPos);
+  Next;
+end;
+
+function OpConvTwinName(const nm: AnsiString): Boolean;
+{ a type that is another one of fpc's under a second name here }
+begin
+  Result := CaseEqual(nm, 'currency') or CaseEqual(nm, 'comp') or CaseEqual(nm, 'extended') or
+            CaseEqual(nm, 'string') or CaseEqual(nm, 'ansistring');
+end;
+
 procedure ParseOperatorDef;
 var
   headerSeen: Boolean;   { a pass over the headers has put in `function __op__...` }
@@ -775,7 +957,13 @@ begin
     dupPi := FindOpConvDeclDup(opKey, opTypeKind, recId,
                                Ord(Procs[procIdx].RetType), ProcRetRecId[procIdx],
                                ProcRetStrCap[procIdx]);
-    if dupPi >= 0 then
+    { Currency is Double here, Comp is Int64 and a plain string may be AnsiString:
+      the two conversions are one, and the first serves
+      bug-p-a-conversion-operator-for-currency-beside-one-for-double }
+    if (dupPi >= 0) and PasSourceNow and
+       (OpConvTwinName(typeName) or OpConvTwinName(resultName)) then
+      opAlreadyReg := True
+    else if dupPi >= 0 then
       Error('duplicate conversion operator: this source type already converts to this result type');
   end;
   { `class operator TFoo.GreaterThan(i, j: TBar): Boolean` -- a qualified
@@ -1935,7 +2123,9 @@ var baseRec, fIdx, bi, base: Integer;
 begin
   Result := -1;
   if (node < 0) or (node >= ASTNodeCount) then Exit;
-  if ASTKind[node] = AN_IDENT then
+  if ASTProcCast[node] > 0 then
+    Result := AliasProcSig[ASTProcCast[node] - 1]
+  else if ASTKind[node] = AN_IDENT then
   begin
     bi := Integer(ASTIVal[node]);
     if (bi >= 0) and (bi < SymCount) then Result := SymProcSig[bi];
@@ -4608,6 +4798,13 @@ begin
       MatchArgFlatTk[i] := IntToTypeKind(NDInfoElemTk);
       MatchArgFlatRec[i] := NDInfoElemRec;
       MatchArgFlatDyn[i] := NodeArrElemDynDepth(mElem);
+    end;
+  MatchArgRowTk[i] := tyUnknown;
+  if PasSourceNow then
+    if PasOneRow(node) then
+    begin
+      MatchArgRowTk[i] := IntToTypeKind(NDInfoElemTk);
+      MatchArgRowRec[i] := NDInfoElemRec;
     end;
   MatchArgOpenCtor[i] := (ASTKind[node] = AN_ARRAY_CTOR) and
                          (ASTCtorDynDepth[node] = 0);

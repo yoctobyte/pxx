@@ -3476,7 +3476,7 @@ const
     one, and naming it is what makes it askable.
     refactor-p-one-prerequisite-emitter-not-four-doors-into-nspecins }
   PREREQ_CAP = MAX_NESTED_SPECS * (8 + 2 * MAX_TEMPLATE_PARAMS);
-  MAX_OP_OVERLOADS = 64;
+  MAX_OP_OVERLOADS = 1024;   { FmtBCD alone declares 50 }
 
 type
   TTemplate = record
@@ -3963,6 +3963,7 @@ var
   LiftCapPtrDepth    : array[0..MAX_LIFT_CAPS-1] of Integer;
   LiftCapPtrBaseTk   : array[0..MAX_LIFT_CAPS-1] of Integer;
   LiftCapPtrBaseRec  : array[0..MAX_LIFT_CAPS-1] of Integer;
+  LiftCapPtrLink     : array[0..MAX_LIFT_CAPS-1] of Integer;  { SymPtrElemAlias }
   LiftCapPtrArr      : array[0..MAX_LIFT_CAPS-1] of Integer;  { SymPtrElemArrAi: what `p^[i]` indexes }
   LiftCapNDims       : array[0..MAX_LIFT_CAPS-1] of Integer;  { >= 2: a fixed array of that many dimensions }
   LiftCapDimLo       : array[0..MAX_LIFT_CAPS * MAX_ARR_DIMS - 1] of Integer;
@@ -4823,6 +4824,13 @@ var
   MatchArgOneVal : array[0..MAX_PROC_PARAMS-1] of Boolean;
   MatchArgCharLit : array[0..MAX_PROC_PARAMS-1] of Boolean;   { `'ab'`, for an `array of Char` }
   MatchArgFlatTk : array[0..MAX_PROC_PARAMS-1] of TTypeKind;
+  { the element of a one-dimensional fixed array or of a row; tyUnknown = neither }
+  MatchArgRowTk  : array[0..MAX_PROC_PARAMS-1] of TTypeKind;
+  MatchArgRowRec : array[0..MAX_PROC_PARAMS-1] of Integer;
+  { `property P: T read G write S;` at the top level of a unit }
+  UnitPropCount : Integer;
+  UnitPropName, UnitPropRead, UnitPropWrite : array of AnsiString;
+  UnitPropUnit : array of Integer;      { the declaring unit, as in CurrentUnitIdx }
   { For an anonymous element list (`[...]`), whether its ELEMENTS are dynamic
     arrays: +1 certainly (the first element is a dyn-array value), -1 certainly
     not (the first element is a number, string or boolean literal), 2 a nested
@@ -4959,6 +4967,15 @@ var
   PasDefineActive  : array[0..MAX_PAS_DEFINES-1] of Boolean;
   PasDefineValue   : array[0..MAX_PAS_DEFINES-1] of Int64;
   PasDefineHasValue: array[0..MAX_PAS_DEFINES-1] of Boolean;
+  { {$MACRO ON} {$DEFINE X:=text}: a define without a number keeps 1 + the index
+    of its text in PasDefineValue, 0 = none, so that whatever saves and restores
+    the defines does so for the texts }
+  PasMacroOn       : Boolean;
+  PasMacroCount    : Integer;
+  PasMacroBase     : Integer;   { a file sees the texts from here on: its own }
+  PasMacroEnd      : Integer;   { the end of the text a macro put in the source, }
+  PasMacroDepth    : Integer;   { and how many deep }
+  PasMacroText     : array[0..1023] of AnsiString;
   PasDefineCharLen : Integer;
   PasDefineCount   : Integer;
   { THE COMMAND-LINE BASELINE: the define table exactly as it stood when the
@@ -5656,6 +5673,7 @@ var
   SymArrDimSpan: array of Integer;
   SymRTTIOff  : array of Integer; { Data[] offset of layout RTTI descriptor, -1 if none }
   SymStaticLocal     : array of Boolean; { routine-LOCAL typed const: BSS storage (FPC's local typed consts are static and persist across calls) while staying block-scoped for lookup; exempt from the decl-order gate, which only makes sense for file-scope globals }
+  SymIsOverlay       : array of Boolean; { declared `absolute`: the storage is another symbol's, which sets it up and releases it }
   SymAbsAliased      : array of Boolean; { this symbol's STORAGE is named by a second symbol index -- set on BOTH sides of an `absolute` overlay. The only alias in the language that takes no address, so the IR_LEA/IR_SLOTADDR scan every residency/inlining guard runs cannot see it; SymSlotEscapes is the one predicate that asks both halves (bug-a-an-absolute-overlay-of-a-by-value-parameter-is-lost). Slots are RECYCLED by SymRollbackTo, so every Alloc* clears it. }
   SymNestedWrites : array of Boolean; { Nil Python: a nested def writes this local through a by-ref `nonlocal` capture, so any call may change it (PyOrdNote) }
   SymIsHiddenArgTemp : array of Boolean; { compiler-synthesised owning managed local created during IR lowering (materialised managed-string call argument, or an `array of const` TVarRec dyn-array temp); allocated after the parser's prologue zero-init pass, so codegen nil-inits it before the body }
@@ -7258,6 +7276,11 @@ var
   DefImplSrcBase    : array[0..MAX_DEFERRED_IMPLS - 1] of AnsiString;
   DefImplUnitDir    : array[0..MAX_DEFERRED_IMPLS - 1] of AnsiString;
   DefImplDone       : array[0..MAX_DEFERRED_IMPLS - 1] of Boolean;
+  { where the parked unit's own initialization and finalization go in InitProcs
+    and FiniProcs: the place it had when it parked; -1 = at the end }
+  DefImplInitAt     : array[0..MAX_DEFERRED_IMPLS - 1] of Integer;
+  DefImplFiniAt     : array[0..MAX_DEFERRED_IMPLS - 1] of Integer;
+  DefImplReplaying  : Integer;   { the slot being replayed + 1, 0 = none }
   { the rows past MAX_DEFERRED_IMPLS are the LazyUnits' }
   DefImplMode       : array[0..(MAX_DEFERRED_IMPLS + LAZY_UNIT_MAX) * DEFIMPL_MODE_STRIDE - 1] of Integer;
   DefImplCount      : Integer;
@@ -9072,6 +9095,7 @@ var
   ASTKind    : array of Integer;
   ASTIVal    : array of Int64;
   ASTSOffset : array of Integer;
+  ASTProcCast : array of Integer;  { the procedural type (alias + 1) an lvalue was cast to; 0 = none }
   ASTSLen    : array of Integer;
   { C integer LITERAL's long rank (0/1/2), from the l/L suffix the lexer already
     counted into CAttrFlags. Same reason as SymCLongRank: `17L` on ILP32 and

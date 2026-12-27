@@ -575,6 +575,54 @@ begin
   end;
 end;
 
+procedure PasSetDefineText(const name, text: AnsiString);
+{ the text of a macro; '' = none }
+var i, k: Integer;
+begin
+  k := 0;
+  if text <> '' then
+  begin
+    k := PasMacroBase;
+    while (k < PasMacroCount) and (PasMacroText[k] <> text) do Inc(k);
+    if k >= 1024 then Error('too many macros');
+    if k = PasMacroCount then
+    begin
+      PasMacroText[k] := text;
+      Inc(PasMacroCount);
+    end;
+    Inc(k);
+  end;
+  for i := 0 to PasDefineCount - 1 do
+    if PasDefineActive[i] and PasDefineMatches(i, name) then
+    begin
+      PasDefineValue[i] := k;
+      PasDefineHasValue[i] := False;
+    end;
+end;
+
+function PasMacroLookup(const name: AnsiString; var text: AnsiString): Boolean;
+var i: Integer;
+begin
+  Result := False;
+  if PasMacroCount = PasMacroBase then Exit;
+  for i := 0 to PasDefineCount - 1 do
+    if PasDefineActive[i] and (PasDefineValue[i] > PasMacroBase) and not PasDefineHasValue[i] then
+      if PasDefineMatches(i, name) then
+      begin
+        text := PasMacroText[PasDefineValue[i] - 1];
+        Result := True;
+        Exit;
+      end;
+end;
+
+function PasMacroIsWord(const text: AnsiString): Boolean;
+var i: Integer;
+begin
+  Result := (Length(text) > 0) and (text[1] in ['A'..'Z', 'a'..'z', '_']);
+  for i := 2 to Length(text) do
+    if not (text[i] in ['A'..'Z', 'a'..'z', '_', '0'..'9']) then Result := False;
+end;
+
 { Attach (or update) an integer value on a define. v1 callers are compiler
   presets / mimic init only; there is no {$DEFINE X:=value} source syntax yet. }
 procedure PasSetDefineValue(const name: AnsiString; value: Int64);
@@ -1494,6 +1542,63 @@ begin
     AppendChar(word, Source[SrcPos]);
     Inc(SrcPos);
   end;
+end;
+
+function PasMacroEndAt(const s: AnsiString; p: Integer): Integer;
+{ A {$DEFINE} whose name ends before s[p]: the position of its closing brace
+  when a `:= text` follows, 0 when none does. The text may hold directives and
+  comments of its own. }
+var depth: Integer;
+begin
+  Result := 0;
+  while (p <= Length(s)) and (s[p] in [' ', #9, #10, #13]) do Inc(p);
+  if (p + 1 > Length(s)) or (s[p] <> ':') or (s[p + 1] <> '=') then Exit;
+  depth := 1;
+  while p <= Length(s) do
+  begin
+    if s[p] = '{' then Inc(depth)
+    else if s[p] = '}' then
+    begin
+      Dec(depth);
+      if depth = 0 then begin Result := p; Exit; end;
+    end;
+    Inc(p);
+  end;
+end;
+
+function PasMacroTextAt(const s: AnsiString; p: Integer): AnsiString;
+{ That text, on one line and without its `//` comments; '' without a `:=`.
+  bug-p-a-macro-cannot-be-redefined }
+var q, k, a: Integer; inStr: Boolean;
+begin
+  Result := '';
+  q := PasMacroEndAt(s, p);
+  if q = 0 then Exit;
+  while s[p] <> '=' do Inc(p);
+  Inc(p);
+  k := p;
+  inStr := False;
+  while k < q do
+  begin
+    a := k;
+    while (k < q) and not (s[k] in [#10, #13]) and
+          not ((not inStr) and (s[k] = '/') and (s[k + 1] = '/')) do
+    begin
+      if s[k] = #39 then inStr := not inStr;
+      Inc(k);
+    end;
+    AppendRange(Result, s, a, k - 1);
+    AppendChar(Result, ' ');
+    while (k < q) and (s[k] <> #10) do Inc(k);
+    Inc(k);
+    inStr := False;
+  end;
+  k := Length(Result);
+  while (k > 0) and (Result[k] in [' ', #9]) do Dec(k);
+  a := 1;
+  while (a < k) and (Result[a] in [' ', #9]) do Inc(a);
+  if k = 0 then Result := ' '   { a name that stands for nothing }
+  else Result := Copy(Result, a, k - a + 1);
 end;
 
 procedure ReadPasDirectiveFile(var word: AnsiString);
@@ -2916,6 +3021,17 @@ begin
     { relational: =  #(<>)  l(<)  L(<=)  g(>)  G(>=) }
     if PasCondValueCount < 2 then PasCondError('conditional directive: missing operand');
     Dec(PasCondValueCount);
+    if ((op = '=') or (op = '#')) and
+       (PasCondValKind[PasCondValueCount] = 0) and (PasCondValKind[PasCondValueCount - 1] = 0) and
+       (PasCondValName[PasCondValueCount] <> '') and (PasCondValName[PasCondValueCount - 1] <> '') then
+    begin
+      { two names without a value, a type's among them, are compared as text
+        bug-p-a-conditional-cannot-compare-two-names }
+      PasCondValues[PasCondValueCount - 1] :=
+        CaseEqual(PasCondValName[PasCondValueCount], PasCondValName[PasCondValueCount - 1]) = (op = '=');
+      PasCondValName[PasCondValueCount - 1] := '';
+      Exit;
+    end;
     if (PasCondValKind[PasCondValueCount] <> 1) or
        (PasCondValKind[PasCondValueCount - 1] <> 1) then
     begin
@@ -2982,6 +3098,7 @@ function EvalPasCondExprText(const text: AnsiString): Boolean;
 var word, name: AnsiString;
   op, c: Char;
   intval: Int64;
+  macroText: AnsiString; macroLeft: Integer;
   declArity: Integer;   { `declared(TFoo<,>)`: parameter slots, 0 for a bare name }
   wmask: array[0..31] of Byte;   { a set operand, built before it is pushed }
   expectValue, done: Boolean;
@@ -3055,6 +3172,14 @@ begin
     begin
       word := ReadPasCondExprIdent;
       if word = '' then PasCondError('conditional directive: unexpected character');
+      { a macro stands for its text }
+      macroLeft := 16;
+      while (macroLeft > 0) and PasMacroLookup(word, macroText) do
+      begin
+        Dec(macroLeft);
+        if not (PasMacroIsWord(macroText) or PasCondWordIsDigits(macroText)) then Break;
+        word := macroText;
+      end;
       if CaseEqual(word, 'not') then
       begin
         if not expectValue then PasCondError('conditional directive: expected operator');
@@ -3687,6 +3812,7 @@ end;
 procedure ProcessPasDirective;
 var command, name, fname, messageText: AnsiString; parent, cond, optOn: Boolean;
     idx, msgSev: Integer; dsign, asign: Char;
+    nameEnd: Integer;   { behind `name` }
     listPos, listLine: Integer;   { the next switch of a list, `R-,I-`; 0 = none }
 begin
   Inc(SrcPos); { dollar sign }
@@ -3709,6 +3835,7 @@ begin
   end
   else
     ReadPasDirectiveWord(name);
+  nameEnd := SrcPos;
   { The +/- of a switch directive, read BEFORE the Q/R/I blocks and the
     skip-to-close-brace loop below consume it. Only the terminal
     unknown-directive `else` uses it, to
@@ -3799,7 +3926,9 @@ begin
     else if listPos > 0 then
       listPos := idx;
   end;
-  while (SrcPos <= Length(Source)) and (Source[SrcPos] <> '}') do
+  idx := 0;
+  if CaseEqual(command, 'define') then idx := PasMacroEndAt(Source, nameEnd);
+  while (SrcPos <= Length(Source)) and ((Source[SrcPos] <> '}') or (SrcPos < idx)) do
   begin
     if Source[SrcPos] = #10 then Inc(SrcLine);
     Inc(SrcPos);
@@ -3851,7 +3980,16 @@ begin
   end
   else if PasDirectiveActive then
   begin
-    if CaseEqual(command, 'define') then PasDefine(name)
+    if CaseEqual(command, 'define') then
+    begin
+      PasDefine(name);
+      if PasMacroOn or (PasMacroCount > 0) then
+      begin
+        if PasMacroOn then PasSetDefineText(name, PasMacroTextAt(Source, nameEnd))
+        else PasSetDefineText(name, '');
+      end;
+    end
+    else if CaseEqual(command, 'macro') then PasMacroOn := (dsign = '+') or CaseEqual(name, 'on')
     else if CaseEqual(command, 'claim') then PasClaim(name)
     else if CaseEqual(command, 'undef') then PasUndefine(name)
     else if CaseEqual(command, 'strict_overload') then
@@ -5059,6 +5197,28 @@ begin
     while (SrcPos <= Length(Source)) and
           (Source[SrcPos] in ['a'..'z','A'..'Z','0'..'9','_']) do Inc(SrcPos);
     AppendRange(s, Source, fpos, SrcPos - 1);
+    if PasMacroCount > PasMacroBase then
+    begin
+      { a word goes in the name's place; another text goes in the source, where
+        the name was, and is read from there }
+      n := 0;
+      while (n < 16) and PasMacroLookup(s, decDigits) do
+      begin
+        Inc(n);
+        if not PasMacroIsWord(decDigits) then
+        begin
+          if fpos < PasMacroEnd then Inc(PasMacroDepth) else PasMacroDepth := 0;
+          if PasMacroDepth > 100 then Error('macro ' + s + ' stands for itself');
+          Source := Copy(Source, 1, fpos - 1) + decDigits + Copy(Source, SrcPos, Length(Source) - SrcPos + 1);
+          if fpos < PasMacroEnd then PasMacroEnd := PasMacroEnd + Length(decDigits) - (SrcPos - fpos)
+          else PasMacroEnd := fpos + Length(decDigits);
+          SrcPos := fpos;
+          LexOne(tokStart);
+          Exit;
+        end;
+        s := decDigits;
+      end;
+    end;
     if DebugTrace then writeln('Scanned token s: ', s, ' len: ', Length(s));
     CurTok.Kind := Keyword(s);
     if (CurTok.Kind = tkIdent) and (Length(s) = 7) and not CaseSensitiveMode then

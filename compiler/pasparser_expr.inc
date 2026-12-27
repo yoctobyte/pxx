@@ -441,6 +441,7 @@ end;
 function ManagedLocalZeroBytes(i: Integer): Integer;
 var zeroBytes, elemCount: Integer;
 begin
+  if SymIsOverlay[i] then begin Result := 0; Exit; end;
   { ASK IsArray ONCE. Every arm below answers PER ELEMENT and the count is
     applied at the end, because nine arms each remembering to multiply is how
     three of them shipped without it -- interfaces, then Variants, then promo
@@ -8684,6 +8685,11 @@ begin
             LastExprTk := IntToTypeKind(ASTTk[CurASTNode]);
             Exit;
           end;
+          { the cast is a retype of the operand itself, which keeps the type it was
+            declared with: `TA(b)` was refused where an overload took a TA
+            bug-p-a-method-pointer-cast-keeps-the-signature-of-its-operand }
+          if (AliasProcSig[aliasIdx] >= 0) and (AliasTk[aliasIdx] = Ord(tyRecord)) then
+            ASTProcCast[CurASTNode] := aliasIdx + 1;
           if PasStorageCast(IntToTypeKind(AliasTk[aliasIdx]), AliasStrCap[aliasIdx]) then Exit;
           strAliasCast := (AliasTk[aliasIdx] = Ord(tyAnsiString)) or
                           (AliasTk[aliasIdx] = Ord(tyString));
@@ -11008,6 +11014,7 @@ begin
     Exit;
   end;
   pfSavedQTO := QualTypeOwnerCi;
+  if UnitPropCount > 0 then ExpandUnitProperty(False);
   ParseFactorInner;
   QualTypeOwnerCi := pfSavedQTO;
 end;
@@ -13282,6 +13289,28 @@ begin
         end;
       end;
     end;
+    if (Result = SEM_NONE) and PasSourceNow then Result := SemOfPtrLink(NodePtrAlias(node));
+    if Result = SEM_NONE then Result := ASTSemId[node];
+    Exit;
+  end;
+  if (ASTKind[node] = AN_DEREF) and PasSourceNow then
+  begin
+    if not IsNodeArray(node) then Result := SemOfPtrLink(NodePtrAlias(node));
+    neBase := ASTLeft[node];
+    if (Result = SEM_NONE) and (neBase >= 0) then
+      if (ASTKind[neBase] = AN_BINOP) and (IntToTypeKind(ASTTk[neBase]) = tyPointer) then   { (p + 1)^ }
+      begin
+        neBase := ASTLeft[neBase];
+        if ASTKind[neBase] = AN_IDENT then
+        begin
+          if not Syms[ASTIVal[neBase]].IsArray then Result := SemOfPtrLink(SymPtrElemAlias[ASTIVal[neBase]]);
+        end
+        else
+        begin
+          neBase := NodePtrAlias(neBase);
+          if neBase >= 0 then Result := SemOfPtrLink(AliasPtrElemAlias[neBase]);
+        end;
+      end;
     if Result = SEM_NONE then Result := ASTSemId[node];
     Exit;
   end;
@@ -14742,7 +14771,10 @@ begin
   end;
   if CurTok.Kind = tkNil   then begin Next; Result := 0; Exit; end;   { `= nil` default params (FPC RTL) }
   hasConstCast := False;
-  if (TokPos < TokCount) and (Tokens[TokPos].Kind = tkLParen) then
+  { a type's name before the parenthesis, and not another parenthesis: a type
+    without a name answered to `((5 + 3) * 2)`
+    bug-p-a-constant-that-starts-with-two-parentheses }
+  if (CurTok.Kind <> tkLParen) and (TokPos < TokCount) and (Tokens[TokPos].Kind = tkLParen) then
   begin
     { ONE door, and it owns the alias-before-builtin ORDER internally rather
       than leaving it to be spelled here -- see ConstCastWidth for the cast this

@@ -8494,6 +8494,7 @@ begin
     here rather than at that site because the arm that CONSUMES it sits in the
     generic call path, which every call reaches. }
   assertPosNode := -1;
+  if UnitPropCount > 0 then ExpandUnitProperty(True);
   { `System.WriteLn(x)`: these four are keywords to the lexer, which the
     qualifier strip of ordinary names (EatSystemQualifier) does not take }
   if (CurTok.Kind = tkIdent) and (TokPos + 1 < TokCount) and (Tokens[TokPos].Kind = tkDot) and

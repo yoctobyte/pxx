@@ -90,6 +90,8 @@ type
   compatibility and ignored (CLOCK_REALTIME carries no zone). Returns 0 on
   success, -1 on failure. }
 function fpgettimeofday(tp: ptimeval; tzp: ptimezone): cint;
+{ The value of an environment variable, nil when it is not set }
+function fpgetenv(name: PChar): PChar;
 function fpsettimeofday(tp: ptimeval; tzp: ptimezone): cint;
 
 const
@@ -253,7 +255,7 @@ const
 
 implementation
 
-uses platform, platform_types;   { PalClockGetTime / PalClockSetTime -- see the note below }
+uses platform, platform_types, sysutils;   { PalClockGetTime / PalClockSetTime -- see the note below }
 
 { THE SEVENTH PRIVATE CLOCK TABLE, and it is gone. baseunix carried its own
   `SysClockGettime` for four targets and, for the SETTER, a bare
@@ -728,6 +730,22 @@ end;
 function wStopSig(status: cint): cint;
 begin
   Result := (status shr 8) and $FF;
+end;
+
+
+function fpgetenv(name: PChar): PChar;
+var e: ^PChar; i: Integer;
+begin
+  Result := nil;
+  if name = nil then Exit;
+  e := EnvironmentBlock;
+  while e^ <> nil do
+  begin
+    i := 0;
+    while (name[i] <> #0) and (name[i] = e^[i]) do Inc(i);
+    if (name[i] = #0) and (e^[i] = '=') then Exit(e^ + i + 1);
+    Inc(e);
+  end;
 end;
 
 end.

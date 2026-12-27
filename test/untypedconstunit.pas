@@ -1,0 +1,1 @@
+unit untypedconstunit; interface const AllFiles = '*'; Lim = 7; type TK = Integer; implementation end.

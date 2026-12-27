@@ -973,6 +973,8 @@ begin
         TP -- it segfaulted for three element kinds and silently wrote the
         wrong slot for the fourth. }
       childPtrAlias := LastTypePointerAlias;
+      if (childPtrAlias < 0) and (elemTk <> tyPointer) then
+        childPtrAlias := PtrLinkOfSem(elemTk, LastTypeSemId);
       if (LastTypeProcSig >= 0) and (elemTk = tyRecord) then childPtrAlias := LastTypeAlias;
       LastTypeProcSig := -1;       { the pointer itself is not callable }
       LastTypePointerElemTk := elemTk;
@@ -2760,6 +2762,13 @@ var
   fTk: TTypeKind;
   fIsArr: Boolean;
 begin
+  { `const F: IThing = nil`: the storage is zero already
+    bug-p-an-interface-constant-cannot-be-nil }
+  if PasSourceNow and (CurTok.Kind = tkNil) and (recId >= REC_UCLASS_BASE) and UClsIsInterface[recId - REC_UCLASS_BASE] then
+  begin
+    Next;
+    Exit;
+  end;
   { `const F: TMethodType = nil`
     bug-p-a-method-pointer-constant-cannot-be-nil }
   if PasSourceNow and (CurTok.Kind = tkNil) and (recId <> REC_NONE) and (recId = MethodPtrRecId) then
@@ -3542,8 +3551,12 @@ begin
         Error('absolute: a local cannot overlay a global');
       if (CurProc < 0) and (Syms[absTarget].Kind <> skGlobal) then
         Error('absolute: a global can only overlay a global');
-      if VDIsDyn then
-        Error('absolute: a dynamic array cannot overlay a variable');
+      { a dynamic array is a handle, and so must be what it overlays
+        bug-p-a-dynamic-array-cannot-overlay-a-variable }
+      if VDIsDyn and not (PasSourceNow and
+         ((Syms[absTarget].IsArray and (Syms[absTarget].ArrLen = -1)) or
+          (not Syms[absTarget].IsArray and (Syms[absTarget].TypeKind in [tyAnsiString, tyPointer])))) then
+        Error('absolute: a dynamic array can only overlay a dynamic array, a string or a pointer');
       Next;
       { `c: Char absolute d.f.g` -- a field's storage. FPC's SysUtils declares
         DecimalSeparator so, over DefaultFormatSettings. }
@@ -3610,7 +3623,7 @@ begin
 	        handle, so overlaying it would reinterpret the target's bytes as a pointer
 	        and free them.
 	        bug-a-an-absolute-array-overlay-is-silently-ignored }
-	      if (absTarget >= 0) and (not isDyn) then
+	      if absTarget >= 0 then
 	      begin
 	        { Storage is OFFSET **plus ADDRESSING MODE**, and taking only the
 	          first is what made the by-ref case unrepresentable. A by-ref
@@ -3644,6 +3657,7 @@ begin
 	          a residency candidate, and read by SymSlotEscapes.
 	          bug-a-an-absolute-overlay-of-a-by-value-parameter-is-lost }
 	        SymAbsAliased[idx]       := True;
+	        SymIsOverlay[idx]        := True;
 	        SymAbsAliased[absTarget] := True;
 	        { a local over a global: the storage is the global's
 	          bug-p-a-local-cannot-overlay-a-global-by-absolute }
@@ -4661,6 +4675,50 @@ begin
   Inc(PendingInitCount);
 end;
 
+procedure FoldChrInConcat;
+{ `const M = Chr($7F) + 'ELF'`: from the name of a constant to its `;`, a
+  Chr(...) beside a `+` becomes the character's own token.
+  bug-p-chr-in-a-constant-string-concatenation }
+var k, p, d, savedPos: Integer; v: Int64; savedTok: TToken;
+begin
+  k := TokPos;
+  while (k + 2 < TokCount) and (Tokens[k].Kind <> tkSemicolon) and (Tokens[k].Kind <> tkEOF) do
+  begin
+    if (Tokens[k].Kind = tkIdent) and (Tokens[k].SLen = 3) and (Tokens[k + 1].Kind = tkLParen) and
+       CaseEqual(GetTokenStrFromRaw(Tokens[k].SOffset, 3), 'chr') and (FindProc('Chr') < 0) then
+    begin
+      p := k + 2;
+      d := 1;
+      while (p < TokCount) and (d > 0) and (Tokens[p].Kind <> tkSemicolon) do
+      begin
+        if Tokens[p].Kind = tkLParen then Inc(d) else if Tokens[p].Kind = tkRParen then Dec(d);
+        Inc(p);
+      end;
+      if (d = 0) and ((Tokens[p].Kind = tkPlus) or (Tokens[k - 1].Kind = tkPlus)) then
+      begin
+        savedPos := TokPos;
+        savedTok := CurTok;
+        TokPos := k + 2;
+        Next;
+        v := ConstEval;
+        TokPos := savedPos;
+        CurTok := savedTok;
+        if (v < 0) or (v > 255) then Error('Chr: the value of a character constant must be 0..255');
+        if TokCharLen >= TOKCHAR_CAP then Error('string constant buffer overflow');
+        ReserveLineBreak;
+        Tokens[k].Kind := tkString;
+        Tokens[k].SOffset := TokCharLen;
+        Tokens[k].SLen := 1;
+        Tokens[k].IVal := v;
+        TokChars[TokCharLen] := Chr(v);
+        Inc(TokCharLen);
+        RemoveTokens(k + 1, p - k - 1);
+      end;
+    end;
+    Inc(k);
+  end;
+end;
+
 procedure ParseConstSection(clsCi, clsVis: Integer; isResStr: Boolean);
 { clsCi >= 0 (the owning UClass) when this is a class-body `const` section, else
   -1 for a unit/program/record const section. The class context is held in the
@@ -4737,6 +4795,7 @@ begin
         (not CaseEqual(CurTok.SVal, 'label')) and
         (not CaseEqual(CurTok.SVal, 'finalization')) do
   begin
+    if PasSourceNow then FoldChrInConcat;
     { A TYPED CONST OF A DYNAMIC ARRAY -- `ce: array of LongInt = nil`,
       `= (1, 2, 3)`, or through a named dyn type / `specialize TArray<T>` --
       is, in FPC, an initialised writable variable, and pxx already has that:
@@ -5024,7 +5083,9 @@ begin
             bug-p-a-table-of-records-of-two-dimensions-cannot-be-a-constant }
           if (cElemTk = tyRecord) and (CurTok.Kind = tkLParen) and
              (TokPos + 1 < TokCount) and (Tokens[TokPos].Kind = tkIdent) and
-             (Tokens[TokPos+1].Kind = tkColon) then
+             (Tokens[TokPos+1].Kind = tkColon) or
+             (cElemTk = tyRecord) and (CurTok.Kind = tkNil) and
+             (Syms[cIdx].ElemRecName >= REC_UCLASS_BASE) and UClsIsInterface[Syms[cIdx].ElemRecName - REC_UCLASS_BASE] then
           begin
             { Array-of-RECORD element with NAMED-field initializers —
               `(name: 'AND'; c: CSTII_and)` (Pascal Script's keyword table).
@@ -11410,6 +11471,8 @@ begin
           which is what the alias arm in ParseTypeKind wants and this arm does
           not. Two spellings of `^`, two different right answers. }
         LastTypePointerElemAlias := LastTypePointerAlias;
+        if (aPtrArrAi < 0) and (LastTypePointerElemAlias < 0) and (fTk <> tyPointer) then
+          LastTypePointerElemAlias := PtrLinkOfSem(fTk, LastTypeSemId);
         if (aPtrArrAi < 0) and (LastTypeProcSig >= 0) and (fTk = tyRecord) then
           LastTypePointerElemAlias := LastTypeAlias;      { ^TMethodPointerType }
         { `PCell = ^TCell` inside a class body, where TCell is declared BELOW it
@@ -12402,7 +12465,7 @@ var
   capTk: array[0..MAX_NEST_CAPS-1] of TTypeKind;
   capRec, capDyn, capPtrRec, capProcSig: array[0..MAX_NEST_CAPS-1] of Integer;
   capPtrDepth, capPtrBaseTk, capPtrBaseRec: array[0..MAX_NEST_CAPS-1] of Integer;
-  capPtrArr, capNDims: array[0..MAX_NEST_CAPS-1] of Integer;
+  capPtrArr, capPtrLink, capNDims: array[0..MAX_NEST_CAPS-1] of Integer;
   capDimLo, capDimSpan: array[0..MAX_NEST_CAPS * MAX_ARR_DIMS - 1] of Integer;
   capD: Integer;
   capPtrTk: array[0..MAX_NEST_CAPS-1] of TTypeKind;
@@ -12778,7 +12841,7 @@ begin
               capPtrDepth[capCount]   := SymPtrDepth[sidx];
               capPtrBaseTk[capCount]  := SymPtrBaseTk[sidx];
               capPtrBaseRec[capCount] := SymPtrBaseRec[sidx];
-              capPtrArr[capCount] := SymPtrElemArrAi[sidx]; capNDims[capCount] := 0;
+              capPtrArr[capCount] := SymPtrElemArrAi[sidx]; capPtrLink[capCount] := SymPtrElemAlias[sidx]; capNDims[capCount] := 0;
               capProcSig[capCount]    := SymProcSig[sidx];
               Inc(capCount);
             end;
@@ -12892,7 +12955,7 @@ begin
             capPtrDepth[capCount] := SymPtrDepth[sidx];
             capPtrBaseTk[capCount] := SymPtrBaseTk[sidx];
             capPtrBaseRec[capCount] := SymPtrBaseRec[sidx];
-            capPtrArr[capCount] := SymPtrElemArrAi[sidx];
+            capPtrArr[capCount] := SymPtrElemArrAi[sidx]; capPtrLink[capCount] := SymPtrElemAlias[sidx];
             capNDims[capCount] := 0;
             if Syms[sidx].IsArray and (SymDynDepth[sidx] = 0) and (SymArrNDims[sidx] >= 2) then
             begin
@@ -13094,6 +13157,7 @@ begin
     LiftCapPtrBaseTk[LiftCapTot]  := capPtrBaseTk[k];
     LiftCapPtrBaseRec[LiftCapTot] := capPtrBaseRec[k];
     LiftCapPtrArr[LiftCapTot] := capPtrArr[k];
+    LiftCapPtrLink[LiftCapTot] := capPtrLink[k];
     LiftCapNDims[LiftCapTot] := capNDims[k];
     for capD := 0 to capNDims[k] - 1 do
     begin

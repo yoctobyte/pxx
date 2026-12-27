@@ -12,6 +12,10 @@ interface
 const
   SArgumentOutOfRange     = 'Argument out of range';
   SAssignError            = 'Cannot assign a %s to a %s.';
+  SConvIncompatibleTypes2 = 'Incompatible conversion types (%s, %s)';
+  SConvIncompatibleTypes4 = 'Incompatible conversion types (%s - %s, %s - %s)';
+  SConvUnknownFamily      = 'Unknown conversion family: "%s"';
+  SConvUnknownType        = 'Unknown conversion type: "%s"';
   SDuplicateItem          = 'Duplicates not allowed in this list ($0%x)';
   SErrFindNeedsSortedList = 'Cannot use find on unsorted list';
   SFCreateError           = 'Unable to create file "%s"';

@@ -756,6 +756,26 @@ function EnumKindMatches(tk: TTypeKind; etid: Integer): Boolean; forward;
   pasparser_decl.inc beside EnumKindMatches, which it delegates to. }
 function SemKindMatches(tk: TTypeKind; sem: Integer): Boolean; forward;
 
+function EnumStorageTypeKind(etid: Integer): TTypeKind; forward;
+
+const
+  PTR_SEM_BASE = -100000;   { SymPtrElemAlias / AliasPtrElemAlias: no alias but an identity }
+
+function PtrLinkOfSem(tk: TTypeKind; sem: Integer): Integer;
+{ The pointee's identity in the slot that says which pointer type the pointee is:
+  it is one or the other. -1 = neither.
+  bug-p-a-dereferenced-pointer-to-an-enumeration-prints-its-number }
+begin
+  Result := -1;
+  if not PasSourceNow or (sem = SEM_NONE) then Exit;
+  if SemKindMatches(tk, sem) then Result := PTR_SEM_BASE + sem;
+end;
+
+function SemOfPtrLink(link: Integer): Integer;
+begin
+  if link < PTR_SEM_BASE div 2 then Result := link - PTR_SEM_BASE else Result := SEM_NONE;
+end;
+
 procedure RegisterGeneralAlias(noff, nlen, tk, rec: Integer);
 begin
   if AliasCount >= MAX_TYPEALIAS then Error('too many type aliases');
@@ -4014,9 +4034,12 @@ begin
     { A declared type of the name wins over the builtin unless it IS the
       builtin's shape. A CLASS named TProc is not a record at all (SizeOf
       1344 where fpc says 8), and neither is an ENUM named TSymbol (104 for 4). }
+    { And of the builtin's shape too: a copy of a record with a builtin id takes
+      no reference to its strings (RecordHasManagedFields knows declared
+      records only), so `saved := CurTok` was a use after free.
+      bug-a-a-record-named-as-one-of-the-compilers-own-copies-no-references }
     if not UClsIsRecord[ci] then Result := REC_NONE
-    else if (Result = REC_NONE) or not UserRecordIsBuiltinShape(ci, Result) then
-      Result := REC_UCLASS_BASE + ci;
+    else Result := REC_UCLASS_BASE + ci;
   end
   else
     { NO declaration of the name is visible: the builtin id is not the user's
@@ -5602,6 +5625,7 @@ end;
 
 function SymNeedsZeroing(i: Integer; var zeroBytes: Integer): Boolean;
 begin
+  if SymIsOverlay[i] then begin Result := False; Exit; end;
   Result := False;
   zeroBytes := 0;
   if Syms[i].IsArray and (Syms[i].ArrLen = -1) then
@@ -7685,7 +7709,7 @@ begin
   SetLength(SymSubHi, n);          SetLength(SymPtrDepth, n);       SetLength(SymPtrBaseTk, n);
   SetLength(SymPtrBaseRec, n);     SetLength(SymPtrElemArrLen, n);  SetLength(SymPtrElemNDims, n);  SetLength(SymPtrElemArrAi, n);  SetLength(SymPtrElemAlias, n);  SetLength(SymPtrElemStrCap, n);  SetLength(SymPtrArrElemPteTk, n);  SetLength(SymPtrElemDynDepth, n);  SetLength(SymArrNDims, n);
   SetLength(SymRTTIOff, n);        SetLength(SymIsHiddenArgTemp, n); SetLength(SymNestedWrites, n); SetLength(SymIsCtorResultTemp, n); SetLength(SymHeldBox, n); SetLength(SymBlockId, n);
-  SetLength(SymStaticLocal, n);   SetLength(SymAbsAliased, n);
+  SetLength(SymStaticLocal, n);   SetLength(SymAbsAliased, n);   SetLength(SymIsOverlay, n);
   SetLength(SymDeclTok, n);        SetLength(SymHashPrev, n);       SetLength(SymPtrPointeeConst, n); SetLength(SymCConstObj, n); SetLength(SymCInitByCode, n); SetLength(SymCVis, n);
   SetLength(SymHashBkt, n);
   SetLength(SymCLongRank, n);      SetLength(SymTR, n);
@@ -8101,6 +8125,7 @@ begin
     end;
   end;
   SymSyncTypeRef(SymCount);
+  SymIsOverlay[SymCount] := False;
   SymAbsAliased[SymCount] := False;   { recycled slot: an earlier scope's `absolute` must not leak in }
   DbgReportSymPtr(SymCount, name);
   Result := SymCount; SymHashInsert(Result); Inc(SymCount); StampDeclSeq(Result);
@@ -8400,6 +8425,7 @@ begin
   FrameSize := AlignTo(FrameSize + sz, align);
   Syms[SymCount].Offset := -FrameSize;
   SymSyncTypeRef(SymCount);
+  SymIsOverlay[SymCount] := False;
   SymAbsAliased[SymCount] := False;   { recycled slot: an earlier scope's `absolute` must not leak in }
   DbgReportSymPtr(SymCount, name);
   { slots are recycled (SymRollbackTo): what an earlier routine left here
@@ -9101,6 +9127,7 @@ begin
   end;
   LastTypeElemDynDepth := 0;   { consumed }
   SymSyncTypeRef(SymCount);
+  SymIsOverlay[SymCount] := False;
   SymAbsAliased[SymCount] := False;   { recycled slot: an earlier scope's `absolute` must not leak in }
   DbgReportSymPtr(SymCount, name);
   Result := SymCount; SymHashInsert(Result); Inc(SymCount); StampDeclSeq(Result);
@@ -9253,6 +9280,7 @@ begin
     Syms[SymCount].Offset := -FrameSize;
   end;
   SymSyncTypeRef(SymCount);
+  SymIsOverlay[SymCount] := False;
   SymAbsAliased[SymCount] := False;   { recycled slot: an earlier scope's `absolute` must not leak in }
   DbgReportSymPtr(SymCount, name);
   Result := SymCount; SymHashInsert(Result); Inc(SymCount); StampDeclSeq(Result);
@@ -9299,6 +9327,7 @@ begin
   SymCaseSensitive[SymCount] := DeclCaseSensitive;
   SymUnitIdx[SymCount] := CurrentUnitIdx; SymDeclImpl[SymCount] := DeclInImplNow;
   SymSyncTypeRef(SymCount);
+  SymIsOverlay[SymCount] := False;
   SymAbsAliased[SymCount] := False;   { recycled slot: an earlier scope's `absolute` must not leak in }
   { A recycled slot could have been an `except .. as e` binder. AddConst is the
     ONE allocator that does not reset the parallel arrays -- SymGenSlot is not
@@ -14212,6 +14241,24 @@ begin
             (MatchArgFlat[j] = UFldArrLen[fi] * MatchArgSpan[j]);
 end;
 
+function MatchArgArrToPtr(i, j: Integer): Boolean;
+{ An array for a pointer to its element type is a pointer to its first element,
+  as fpc has it for one that starts at 0. The kinds alone say so for an array of
+  numbers and not for one of records, strings or classes.
+  bug-p-an-array-of-records-is-refused-for-a-pointer-to-the-record }
+var k: Integer; tk: TTypeKind;
+begin
+  Result := False;
+  if not PasSourceNow or not MatchArgArrayValid or (j < 0) or (j >= MAX_PROC_PARAMS) then Exit;
+  k := i * MAX_PROC_PARAMS + j;
+  if (MatchArgRowTk[j] = tyUnknown) or
+     (Procs[i].Params[j].TypeKind <> tyPointer) or Procs[i].Params[j].IsArray or
+     ProcParamUntyped[k] or ByRefArgNeedsLvalue(i, j) then Exit;
+  tk := IntToTypeKind(ProcParamPtrElemTk[k]);
+  Result := (tk = MatchArgRowTk[j]) and (tk in [tyRecord, tyAnsiString, tyClass]) and
+            ((tk = tyAnsiString) or (ProcParamPtrElemRec[k] = MatchArgRowRec[j]));
+end;
+
 function ParamTakesOneValue(i, j: Integer; aTk: TTypeKind): Boolean;
 { Parameter j of routine i is an open array of the type aTk, so a single value
   of that type is an array of one, as in fpc.
@@ -14339,7 +14386,7 @@ function MatchParamCompatible(i, j: Integer; aTk: TTypeKind): Boolean;
   differently from the others. normalise-dont-special-case.md. }
 var si, pe: Integer;
 begin
-  if MatchArgRowsOk(i, j) or MatchArgCharsOk(i, j, aTk) then begin Result := True; Exit; end;
+  if MatchArgRowsOk(i, j) or MatchArgCharsOk(i, j, aTk) or MatchArgArrToPtr(i, j) then begin Result := True; Exit; end;
   if MatchArgRecValid and (j < MAX_PROC_PARAMS) then
     if RoutineFitsParam(MatchArgBareCall[j], i, j) then begin Result := True; Exit; end;
   Result := TypesCompatible(Procs[i].Params[j].TypeKind, aTk) or MatchArgNilOk(i, j) or
@@ -19311,6 +19358,7 @@ end;
 
 function SymNeedsManagedCleanup(i: Integer): Boolean;
 begin
+  if SymIsOverlay[i] then begin Result := False; Exit; end;
   Result := False;
   if Syms[i].TypeKind = tyAnsiString then
     Result := True
@@ -19501,7 +19549,7 @@ end;
   ONE predicate for the seven copies of the sweep loop. }
 function SymReleasedAtScopeExit(i: Integer): Boolean;
 begin
-  SymReleasedAtScopeExit := (Syms[i].Kind = skLocal) or SymOwnedValueParam(i);
+  SymReleasedAtScopeExit := ((Syms[i].Kind = skLocal) or SymOwnedValueParam(i)) and not SymIsOverlay[i];
 end;
 
 function ProcHasManagedLocalCleanup(procIdx, retSymIdx: Integer): Boolean;
@@ -25513,6 +25561,18 @@ begin
         else
         begin
           targetAlias := FindTypeAlias(targetName);
+          { an enumeration declared below: its width, which need not be 4, and
+            which one it is }
+          if PasSourceNow and (targetAlias < 0) then
+          begin
+            a := FindEnumType(targetName);
+            if a >= 0 then
+            begin
+              AliasElemTk[i] := Ord(EnumStorageTypeKind(a));
+              AliasPtrElemAlias[i] := PtrLinkOfSem(EnumStorageTypeKind(a), a);
+              if AliasPtrDepth[i] = 1 then AliasPtrBaseTk[i] := AliasElemTk[i];
+            end;
+          end;
           if (targetAlias >= 0) and (AliasTk[targetAlias] = Ord(tyPointer)) and
              (AliasPtrDepth[targetAlias] > 0) then
           begin
@@ -25621,6 +25681,8 @@ begin
               AliasPtrStrCap[i] := AliasStrCap[targetAlias];
             if AliasStrElemTk[targetAlias] <> 0 then
               AliasPtrStrElemTk[i] := AliasStrElemTk[targetAlias];
+            if AliasSemId[targetAlias] > 0 then
+              AliasPtrElemAlias[i] := PtrLinkOfSem(IntToTypeKind(AliasElemTk[i]), AliasSemId[targetAlias] - 1);
             if AliasPtrDepth[i] = 1 then
             begin
               AliasPtrBaseTk[i] := AliasElemTk[i];
