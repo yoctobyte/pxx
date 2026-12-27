@@ -1,0 +1,30 @@
+from dataclasses import dataclass
+def f(a, until: float = 10): return until / 4, 5.5 <= until
+class S:
+    def f(self, a, until: float = 10): return until / 4, 5.5 <= until, until > 1
+    def g(self, until: float = 10, *b, k: float = 3): return until / 4, k / 2
+    @staticmethod
+    def h(x: float = 2): return x * 1.5
+    @classmethod
+    def c(cls, x: float = 2): return x * 1.5
+    def i(self, x: float = -7): return x * 1.5
+    def j(self, x: "float" = 7, y: float = 2, z: float = 2 ** 3): return x * 1.5, y / 2, z / 3
+    def __call__(self, x: float = 9): return x / 2
+class T(S):
+    def __init__(self, scale: float = 100): self.scale = scale
+    def f(self, a, until: float = 20): return super().f(a), until / 4
+@dataclass
+class D:
+    a: float = 5
+    b: float = -1
+    def m(self, k: float = 4): return self.a / 2, self.b / 4, k / 8
+print(f(1), S().f(1), S().g(), S.h(), S().i(), S().j(), f(1, 6), S().f(1, until=6), S().g(k=5), S.c(), S()())
+print(T().f(1), T().scale / 8, D().m(), D(b=7).m(1), T(3).scale / 2)
+g = f; print(g(1)); s = S(); h = s.f; print(h(1), s.g(1, 2)); q = [f, S().i]; print(q[0](1), q[1](), (lambda *a: f(*a))(3), f(**{"a": 1}))
+def outer(z):
+    def inner(x: float = 3): return x / z
+    return inner(), inner
+r, inn = outer(2); print(r, inn(), inn(9)); print(getattr(s, "f")(1), D(*[3]).m())
+def gen(n: float = 3):
+    while n > 0: yield n / 2; n -= 1.5
+print(list(gen()))

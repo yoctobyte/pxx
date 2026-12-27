@@ -1,0 +1,17 @@
+True False 1 1 (True, False, True, False, 3, 6) 2 (True, True, 't') 2
+False True 2 2 (False, True, False, True, 4, 5) 0 (False, False, 'f') 1
+True False 1 1 (True, False, True, False, 3, 6) 2 (True, True, 't') 2
+False True 2 2 (False, True, False, True, 4, 5) 0 (False, False, 'f') 1
+True False 1 1 (True, False, True, False, 3, 6) 2 (True, True, 't') 2
+False False 1 1 (True, False, True, False, 3, 6) 2 (True, True, 't') 2
+True False 1 1 (True, False, True, False, 3, 6) 2 (True, True, 't') 2
+1 a 1.25
+(0, 2, True) (2, False, True, 0, True, 4)
+(2, 2, True) (1, True, False, 5, False, 3)
+(2, 2, True) (1, True, False, 5, False, 3)
+(2, 2, True) (1, True, False, 5, False, 3)
+(2, 2, True) (1, True, False, 5, False, 3)
+(2, 2, True) (1, True, False, 5, False, 3)
+(1, 1, 0, 1, False, False, True)
+ok
+3 1 1 1

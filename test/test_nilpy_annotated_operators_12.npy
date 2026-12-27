@@ -1,0 +1,906 @@
+from typing import *
+from dataclasses import dataclass
+def sh(f):
+    try: r = f()
+    except Exception as e: return type(e).__name__
+    return repr(r)
+def p0(a: float, b: float): return (hash(a) == hash(b), len({a, b}))
+class C0:
+    a: float = 1e18
+    def __init__(self, b: float): self.b: float = b; self.l: List[float] = [1e18]; self.d: Dict[str, float] = {"k": b}
+    def go(self): return (hash(self.a) == hash(self.b), len({self.a, self.b}))
+    def go2(self): return (hash(self.l[0]) == hash(self.d[chr(107)]), len({self.l[0], self.d[chr(107)]}))
+def l0():
+    a: float = 1e18; b: float = 0.1
+    r = (hash(a) == hash(b), len({a, b}))
+    if (hash(a) == hash(b), len({a, b})): q = 1
+    else: q = 0
+    return r, q, [(hash(i) == hash(j), len({i, j})) for i, j in [(a, b)]]
+def ra0() -> float: return 1e18
+def rb0() -> float: return 0.1
+print("0 hash float float 1e18 0.1", sh(lambda: p0(1e18, 0.1)), sh(lambda: C0(0.1).go()), sh(lambda: C0(0.1).go2()), sh(l0), sh(lambda: (hash(ra0()) == hash(rb0()), len({ra0(), rb0()}))))
+def p1(a: float, b: int): return (-a + -b)
+class C1:
+    a: float = 0.0
+    def __init__(self, b: int): self.b: int = b; self.l: List[float] = [0.0]; self.d: Dict[str, int] = {"k": b}
+    def go(self): return (-self.a + -self.b)
+    def go2(self): return (-self.l[0] + -self.d[chr(107)])
+def l1():
+    a: float = 0.0; b: int = -3
+    r = (-a + -b)
+    if (-a + -b): q = 1
+    else: q = 0
+    return r, q, [(-i + -j) for i, j in [(a, b)]]
+def ra1() -> float: return 0.0
+def rb1() -> int: return -3
+print("1 neg float int 0.0 -3", sh(lambda: p1(0.0, -3)), sh(lambda: C1(-3).go()), sh(lambda: C1(-3).go2()), sh(l1), sh(lambda: (-ra1() + -rb1())))
+def p2(a: float, b: float): return (sum([a, b]), sum([b], a), sorted([a, b]))
+class C2:
+    a: float = 8.0
+    def __init__(self, b: float): self.b: float = b; self.l: List[float] = [8.0]; self.d: Dict[str, float] = {"k": b}
+    def go(self): return (sum([self.a, self.b]), sum([self.b], self.a), sorted([self.a, self.b]))
+    def go2(self): return (sum([self.l[0], self.d[chr(107)]]), sum([self.d[chr(107)]], self.l[0]), sorted([self.l[0], self.d[chr(107)]]))
+def l2():
+    a: float = 8.0; b: float = 0.1
+    r = (sum([a, b]), sum([b], a), sorted([a, b]))
+    if (sum([a, b]), sum([b], a), sorted([a, b])): q = 1
+    else: q = 0
+    return r, q, [(sum([i, j]), sum([j], i), sorted([i, j])) for i, j in [(a, b)]]
+def ra2() -> float: return 8.0
+def rb2() -> float: return 0.1
+print("2 sum float float 8.0 0.1", sh(lambda: p2(8.0, 0.1)), sh(lambda: C2(0.1).go()), sh(lambda: C2(0.1).go2()), sh(l2), sh(lambda: (sum([ra2(), rb2()]), sum([rb2()], ra2()), sorted([ra2(), rb2()]))))
+def p3(a: bool, b: int):
+    a *= b
+    return a
+@dataclass
+class C3:
+    a: bool
+    b: int
+    def go(self):
+        self.a *= self.b
+        return self.a
+def l3():
+    a: bool = True; b: int = 1; x: List[bool] = [a]; d: Dict[str, bool] = {"k": a}
+    a *= b; x[0] *= b; d["k"] *= b
+    return a, x, d
+print("3 aug* bool int True 1", sh(lambda: p3(True, 1)), sh(lambda: C3(True, 1).go()), sh(l3))
+def p4(a: bool, b: int): return (int(a), int(b))
+class C4:
+    a: bool = False
+    def __init__(self, b: int): self.b: int = b; self.l: List[bool] = [False]; self.d: Dict[str, int] = {"k": b}
+    def go(self): return (int(self.a), int(self.b))
+    def go2(self): return (int(self.l[0]), int(self.d[chr(107)]))
+def l4():
+    a: bool = False; b: int = 7
+    r = (int(a), int(b))
+    if (int(a), int(b)): q = 1
+    else: q = 0
+    return r, q, [(int(i), int(j)) for i, j in [(a, b)]]
+def ra4() -> bool: return False
+def rb4() -> int: return 7
+print("4 int bool int False 7", sh(lambda: p4(False, 7)), sh(lambda: C4(7).go()), sh(lambda: C4(7).go2()), sh(l4), sh(lambda: (int(ra4()), int(rb4()))))
+def p5(a: float, b: int): return (a / b)
+class C5:
+    a: float = 1e18
+    def __init__(self, b: int): self.b: int = b; self.l: List[float] = [1e18]; self.d: Dict[str, int] = {"k": b}
+    def go(self): return (self.a / self.b)
+    def go2(self): return (self.l[0] / self.d[chr(107)])
+def l5():
+    a: float = 1e18; b: int = 7
+    r = (a / b)
+    if (a / b): q = 1
+    else: q = 0
+    return r, q, [(i / j) for i, j in [(a, b)]]
+def ra5() -> float: return 1e18
+def rb5() -> int: return 7
+print("5 / float int 1e18 7", sh(lambda: p5(1e18, 7)), sh(lambda: C5(7).go()), sh(lambda: C5(7).go2()), sh(l5), sh(lambda: (ra5() / rb5())))
+def p6(a: int, b: bool): return (a is None, b is not None, type(a).__name__, isinstance(b, int), isinstance(a, (float, str)))
+class C6:
+    a: int = -3
+    def __init__(self, b: bool): self.b: bool = b; self.l: List[int] = [-3]; self.d: Dict[str, bool] = {"k": b}
+    def go(self): return (self.a is None, self.b is not None, type(self.a).__name__, isinstance(self.b, int), isinstance(self.a, (float, str)))
+    def go2(self): return (self.l[0] is None, self.d[chr(107)] is not None, type(self.l[0]).__name__, isinstance(self.d[chr(107)], int), isinstance(self.l[0], (float, str)))
+def l6():
+    a: int = -3; b: bool = False
+    r = (a is None, b is not None, type(a).__name__, isinstance(b, int), isinstance(a, (float, str)))
+    if (a is None, b is not None, type(a).__name__, isinstance(b, int), isinstance(a, (float, str))): q = 1
+    else: q = 0
+    return r, q, [(i is None, j is not None, type(i).__name__, isinstance(j, int), isinstance(i, (float, str))) for i, j in [(a, b)]]
+def ra6() -> int: return -3
+def rb6() -> bool: return False
+print("6 is int bool -3 False", sh(lambda: p6(-3, False)), sh(lambda: C6(False).go()), sh(lambda: C6(False).go2()), sh(l6), sh(lambda: (ra6() is None, rb6() is not None, type(ra6()).__name__, isinstance(rb6(), int), isinstance(ra6(), (float, str)))))
+def p7(a: int, b: int): return (a / b)
+class C7:
+    a: int = 1
+    def __init__(self, b: int): self.b: int = b; self.l: List[int] = [1]; self.d: Dict[str, int] = {"k": b}
+    def go(self): return (self.a / self.b)
+    def go2(self): return (self.l[0] / self.d[chr(107)])
+def l7():
+    a: int = 1; b: int = 255
+    r = (a / b)
+    if (a / b): q = 1
+    else: q = 0
+    return r, q, [(i / j) for i, j in [(a, b)]]
+def ra7() -> int: return 1
+def rb7() -> int: return 255
+print("7 / int int 1 255", sh(lambda: p7(1, 255)), sh(lambda: C7(255).go()), sh(lambda: C7(255).go2()), sh(l7), sh(lambda: (ra7() / rb7())))
+def p8(a: int, b: int): return (round(a), round(b))
+class C8:
+    a: int = 2 ** 33
+    def __init__(self, b: int): self.b: int = b; self.l: List[int] = [2 ** 33]; self.d: Dict[str, int] = {"k": b}
+    def go(self): return (round(self.a), round(self.b))
+    def go2(self): return (round(self.l[0]), round(self.d[chr(107)]))
+def l8():
+    a: int = 2 ** 33; b: int = 0
+    r = (round(a), round(b))
+    if (round(a), round(b)): q = 1
+    else: q = 0
+    return r, q, [(round(i), round(j)) for i, j in [(a, b)]]
+def ra8() -> int: return 2 ** 33
+def rb8() -> int: return 0
+print("8 round int int 2 ** 33 0", sh(lambda: p8(2 ** 33, 0)), sh(lambda: C8(0).go()), sh(lambda: C8(0).go2()), sh(l8), sh(lambda: (round(ra8()), round(rb8()))))
+def p9(a: bool, b: float): return (a <= b)
+class C9:
+    a: bool = False
+    def __init__(self, b: float): self.b: float = b; self.l: List[bool] = [False]; self.d: Dict[str, float] = {"k": b}
+    def go(self): return (self.a <= self.b)
+    def go2(self): return (self.l[0] <= self.d[chr(107)])
+def l9():
+    a: bool = False; b: float = 1e18
+    r = (a <= b)
+    if (a <= b): q = 1
+    else: q = 0
+    return r, q, [(i <= j) for i, j in [(a, b)]]
+def ra9() -> bool: return False
+def rb9() -> float: return 1e18
+print("9 <= bool float False 1e18", sh(lambda: p9(False, 1e18)), sh(lambda: C9(1e18).go()), sh(lambda: C9(1e18).go2()), sh(l9), sh(lambda: (ra9() <= rb9())))
+def p10(a: bool, b: int): return (a / b)
+class C10:
+    a: bool = True
+    def __init__(self, b: int): self.b: int = b; self.l: List[bool] = [True]; self.d: Dict[str, int] = {"k": b}
+    def go(self): return (self.a / self.b)
+    def go2(self): return (self.l[0] / self.d[chr(107)])
+def l10():
+    a: bool = True; b: int = 255
+    r = (a / b)
+    if (a / b): q = 1
+    else: q = 0
+    return r, q, [(i / j) for i, j in [(a, b)]]
+def ra10() -> bool: return True
+def rb10() -> int: return 255
+print("10 / bool int True 255", sh(lambda: p10(True, 255)), sh(lambda: C10(255).go()), sh(lambda: C10(255).go2()), sh(l10), sh(lambda: (ra10() / rb10())))
+def p11(a: int, b: float):
+    a %= b
+    return a
+@dataclass
+class C11:
+    a: int
+    b: float
+    def go(self):
+        self.a %= self.b
+        return self.a
+def l11():
+    a: int = 2 ** 33; b: float = 0.1; x: List[int] = [a]; d: Dict[str, int] = {"k": a}
+    a %= b; x[0] %= b; d["k"] %= b
+    return a, x, d
+print("11 aug% int float 2 ** 33 0.1", sh(lambda: p11(2 ** 33, 0.1)), sh(lambda: C11(2 ** 33, 0.1).go()), sh(l11))
+def p12(a: bool, b: float): return (bool(a), bool(b))
+class C12:
+    a: bool = False
+    def __init__(self, b: float): self.b: float = b; self.l: List[bool] = [False]; self.d: Dict[str, float] = {"k": b}
+    def go(self): return (bool(self.a), bool(self.b))
+    def go2(self): return (bool(self.l[0]), bool(self.d[chr(107)]))
+def l12():
+    a: bool = False; b: float = 1e18
+    r = (bool(a), bool(b))
+    if (bool(a), bool(b)): q = 1
+    else: q = 0
+    return r, q, [(bool(i), bool(j)) for i, j in [(a, b)]]
+def ra12() -> bool: return False
+def rb12() -> float: return 1e18
+print("12 bool bool float False 1e18", sh(lambda: p12(False, 1e18)), sh(lambda: C12(1e18).go()), sh(lambda: C12(1e18).go2()), sh(l12), sh(lambda: (bool(ra12()), bool(rb12()))))
+def p13(a: int, b: bool): return (a % b)
+class C13:
+    a: int = 7
+    def __init__(self, b: bool): self.b: bool = b; self.l: List[int] = [7]; self.d: Dict[str, bool] = {"k": b}
+    def go(self): return (self.a % self.b)
+    def go2(self): return (self.l[0] % self.d[chr(107)])
+def l13():
+    a: int = 7; b: bool = False
+    r = (a % b)
+    if (a % b): q = 1
+    else: q = 0
+    return r, q, [(i % j) for i, j in [(a, b)]]
+def ra13() -> int: return 7
+def rb13() -> bool: return False
+print("13 % int bool 7 False", sh(lambda: p13(7, False)), sh(lambda: C13(False).go()), sh(lambda: C13(False).go2()), sh(l13), sh(lambda: (ra13() % rb13())))
+def p14(a: float, b: float): return (-a + -b)
+class C14:
+    a: float = 0.1
+    def __init__(self, b: float): self.b: float = b; self.l: List[float] = [0.1]; self.d: Dict[str, float] = {"k": b}
+    def go(self): return (-self.a + -self.b)
+    def go2(self): return (-self.l[0] + -self.d[chr(107)])
+def l14():
+    a: float = 0.1; b: float = -1.25
+    r = (-a + -b)
+    if (-a + -b): q = 1
+    else: q = 0
+    return r, q, [(-i + -j) for i, j in [(a, b)]]
+def ra14() -> float: return 0.1
+def rb14() -> float: return -1.25
+print("14 neg float float 0.1 -1.25", sh(lambda: p14(0.1, -1.25)), sh(lambda: C14(-1.25).go()), sh(lambda: C14(-1.25).go2()), sh(l14), sh(lambda: (-ra14() + -rb14())))
+def p15(a: int, b: float): return (a & b)
+class C15:
+    a: int = -3
+    def __init__(self, b: float): self.b: float = b; self.l: List[int] = [-3]; self.d: Dict[str, float] = {"k": b}
+    def go(self): return (self.a & self.b)
+    def go2(self): return (self.l[0] & self.d[chr(107)])
+def l15():
+    a: int = -3; b: float = -1.25
+    r = (a & b)
+    if (a & b): q = 1
+    else: q = 0
+    return r, q, [(i & j) for i, j in [(a, b)]]
+def ra15() -> int: return -3
+def rb15() -> float: return -1.25
+print("15 & int float -3 -1.25", sh(lambda: p15(-3, -1.25)), sh(lambda: C15(-1.25).go()), sh(lambda: C15(-1.25).go2()), sh(l15), sh(lambda: (ra15() & rb15())))
+def p16(a: float, b: bool):
+    a /= b
+    return a
+@dataclass
+class C16:
+    a: float
+    b: bool
+    def go(self):
+        self.a /= self.b
+        return self.a
+def l16():
+    a: float = 1e18; b: bool = True; x: List[float] = [a]; d: Dict[str, float] = {"k": a}
+    a /= b; x[0] /= b; d["k"] /= b
+    return a, x, d
+print("16 aug/ float bool 1e18 True", sh(lambda: p16(1e18, True)), sh(lambda: C16(1e18, True).go()), sh(l16))
+def p17(a: int, b: float): return (round(a), round(b))
+class C17:
+    a: int = 0
+    def __init__(self, b: float): self.b: float = b; self.l: List[int] = [0]; self.d: Dict[str, float] = {"k": b}
+    def go(self): return (round(self.a), round(self.b))
+    def go2(self): return (round(self.l[0]), round(self.d[chr(107)]))
+def l17():
+    a: int = 0; b: float = 1e18
+    r = (round(a), round(b))
+    if (round(a), round(b)): q = 1
+    else: q = 0
+    return r, q, [(round(i), round(j)) for i, j in [(a, b)]]
+def ra17() -> int: return 0
+def rb17() -> float: return 1e18
+print("17 round int float 0 1e18", sh(lambda: p17(0, 1e18)), sh(lambda: C17(1e18).go()), sh(lambda: C17(1e18).go2()), sh(l17), sh(lambda: (round(ra17()), round(rb17()))))
+def p18(a: int, b: int): return (a is None, b is not None, type(a).__name__, isinstance(b, int), isinstance(a, (float, str)))
+class C18:
+    a: int = 2 ** 33
+    def __init__(self, b: int): self.b: int = b; self.l: List[int] = [2 ** 33]; self.d: Dict[str, int] = {"k": b}
+    def go(self): return (self.a is None, self.b is not None, type(self.a).__name__, isinstance(self.b, int), isinstance(self.a, (float, str)))
+    def go2(self): return (self.l[0] is None, self.d[chr(107)] is not None, type(self.l[0]).__name__, isinstance(self.d[chr(107)], int), isinstance(self.l[0], (float, str)))
+def l18():
+    a: int = 2 ** 33; b: int = 0
+    r = (a is None, b is not None, type(a).__name__, isinstance(b, int), isinstance(a, (float, str)))
+    if (a is None, b is not None, type(a).__name__, isinstance(b, int), isinstance(a, (float, str))): q = 1
+    else: q = 0
+    return r, q, [(i is None, j is not None, type(i).__name__, isinstance(j, int), isinstance(i, (float, str))) for i, j in [(a, b)]]
+def ra18() -> int: return 2 ** 33
+def rb18() -> int: return 0
+print("18 is int int 2 ** 33 0", sh(lambda: p18(2 ** 33, 0)), sh(lambda: C18(0).go()), sh(lambda: C18(0).go2()), sh(l18), sh(lambda: (ra18() is None, rb18() is not None, type(ra18()).__name__, isinstance(rb18(), int), isinstance(ra18(), (float, str)))))
+def p19(a: float, b: int):
+    a %= b
+    return a
+@dataclass
+class C19:
+    a: float
+    b: int
+    def go(self):
+        self.a %= self.b
+        return self.a
+def l19():
+    a: float = 0.0; b: int = 255; x: List[float] = [a]; d: Dict[str, float] = {"k": a}
+    a %= b; x[0] %= b; d["k"] %= b
+    return a, x, d
+print("19 aug% float int 0.0 255", sh(lambda: p19(0.0, 255)), sh(lambda: C19(0.0, 255).go()), sh(l19))
+def p20(a: int, b: int): return (a // b)
+class C20:
+    a: int = 1
+    def __init__(self, b: int): self.b: int = b; self.l: List[int] = [1]; self.d: Dict[str, int] = {"k": b}
+    def go(self): return (self.a // self.b)
+    def go2(self): return (self.l[0] // self.d[chr(107)])
+def l20():
+    a: int = 1; b: int = -3
+    r = (a // b)
+    if (a // b): q = 1
+    else: q = 0
+    return r, q, [(i // j) for i, j in [(a, b)]]
+def ra20() -> int: return 1
+def rb20() -> int: return -3
+print("20 // int int 1 -3", sh(lambda: p20(1, -3)), sh(lambda: C20(-3).go()), sh(lambda: C20(-3).go2()), sh(l20), sh(lambda: (ra20() // rb20())))
+def p21(a: int, b: float): return (a ^ b)
+class C21:
+    a: int = 2 ** 33
+    def __init__(self, b: float): self.b: float = b; self.l: List[int] = [2 ** 33]; self.d: Dict[str, float] = {"k": b}
+    def go(self): return (self.a ^ self.b)
+    def go2(self): return (self.l[0] ^ self.d[chr(107)])
+def l21():
+    a: int = 2 ** 33; b: float = -1.25
+    r = (a ^ b)
+    if (a ^ b): q = 1
+    else: q = 0
+    return r, q, [(i ^ j) for i, j in [(a, b)]]
+def ra21() -> int: return 2 ** 33
+def rb21() -> float: return -1.25
+print("21 ^ int float 2 ** 33 -1.25", sh(lambda: p21(2 ** 33, -1.25)), sh(lambda: C21(-1.25).go()), sh(lambda: C21(-1.25).go2()), sh(l21), sh(lambda: (ra21() ^ rb21())))
+def p22(a: bool, b: bool): return (a / b)
+class C22:
+    a: bool = False
+    def __init__(self, b: bool): self.b: bool = b; self.l: List[bool] = [False]; self.d: Dict[str, bool] = {"k": b}
+    def go(self): return (self.a / self.b)
+    def go2(self): return (self.l[0] / self.d[chr(107)])
+def l22():
+    a: bool = False; b: bool = False
+    r = (a / b)
+    if (a / b): q = 1
+    else: q = 0
+    return r, q, [(i / j) for i, j in [(a, b)]]
+def ra22() -> bool: return False
+def rb22() -> bool: return False
+print("22 / bool bool False False", sh(lambda: p22(False, False)), sh(lambda: C22(False).go()), sh(lambda: C22(False).go2()), sh(l22), sh(lambda: (ra22() / rb22())))
+def p23(a: int, b: float): return (a) << (abs(b) % 40)
+class C23:
+    a: int = 2 ** 33
+    def __init__(self, b: float): self.b: float = b; self.l: List[int] = [2 ** 33]; self.d: Dict[str, float] = {"k": b}
+    def go(self): return (self.a) << (abs(self.b) % 40)
+    def go2(self): return (self.l[0]) << (abs(self.d[chr(107)]) % 40)
+def l23():
+    a: int = 2 ** 33; b: float = 8.0
+    r = (a) << (abs(b) % 40)
+    if (a) << (abs(b) % 40): q = 1
+    else: q = 0
+    return r, q, [(i) << (abs(j) % 40) for i, j in [(a, b)]]
+def ra23() -> int: return 2 ** 33
+def rb23() -> float: return 8.0
+print("23 << int float 2 ** 33 8.0", sh(lambda: p23(2 ** 33, 8.0)), sh(lambda: C23(8.0).go()), sh(lambda: C23(8.0).go2()), sh(l23), sh(lambda: (ra23()) << (abs(rb23()) % 40)))
+def p24(a: bool, b: float): return (a & b)
+class C24:
+    a: bool = True
+    def __init__(self, b: float): self.b: float = b; self.l: List[bool] = [True]; self.d: Dict[str, float] = {"k": b}
+    def go(self): return (self.a & self.b)
+    def go2(self): return (self.l[0] & self.d[chr(107)])
+def l24():
+    a: bool = True; b: float = 8.0
+    r = (a & b)
+    if (a & b): q = 1
+    else: q = 0
+    return r, q, [(i & j) for i, j in [(a, b)]]
+def ra24() -> bool: return True
+def rb24() -> float: return 8.0
+print("24 & bool float True 8.0", sh(lambda: p24(True, 8.0)), sh(lambda: C24(8.0).go()), sh(lambda: C24(8.0).go2()), sh(l24), sh(lambda: (ra24() & rb24())))
+def p25(a: bool, b: float): return (a > b)
+class C25:
+    a: bool = True
+    def __init__(self, b: float): self.b: float = b; self.l: List[bool] = [True]; self.d: Dict[str, float] = {"k": b}
+    def go(self): return (self.a > self.b)
+    def go2(self): return (self.l[0] > self.d[chr(107)])
+def l25():
+    a: bool = True; b: float = 0.1
+    r = (a > b)
+    if (a > b): q = 1
+    else: q = 0
+    return r, q, [(i > j) for i, j in [(a, b)]]
+def ra25() -> bool: return True
+def rb25() -> float: return 0.1
+print("25 > bool float True 0.1", sh(lambda: p25(True, 0.1)), sh(lambda: C25(0.1).go()), sh(lambda: C25(0.1).go2()), sh(l25), sh(lambda: (ra25() > rb25())))
+def p26(a: int, b: bool): return (a + b)
+class C26:
+    a: int = -3
+    def __init__(self, b: bool): self.b: bool = b; self.l: List[int] = [-3]; self.d: Dict[str, bool] = {"k": b}
+    def go(self): return (self.a + self.b)
+    def go2(self): return (self.l[0] + self.d[chr(107)])
+def l26():
+    a: int = -3; b: bool = False
+    r = (a + b)
+    if (a + b): q = 1
+    else: q = 0
+    return r, q, [(i + j) for i, j in [(a, b)]]
+def ra26() -> int: return -3
+def rb26() -> bool: return False
+print("26 + int bool -3 False", sh(lambda: p26(-3, False)), sh(lambda: C26(False).go()), sh(lambda: C26(False).go2()), sh(l26), sh(lambda: (ra26() + rb26())))
+def p27(a: int, b: int): return (a + b)
+class C27:
+    a: int = 255
+    def __init__(self, b: int): self.b: int = b; self.l: List[int] = [255]; self.d: Dict[str, int] = {"k": b}
+    def go(self): return (self.a + self.b)
+    def go2(self): return (self.l[0] + self.d[chr(107)])
+def l27():
+    a: int = 255; b: int = 0
+    r = (a + b)
+    if (a + b): q = 1
+    else: q = 0
+    return r, q, [(i + j) for i, j in [(a, b)]]
+def ra27() -> int: return 255
+def rb27() -> int: return 0
+print("27 + int int 255 0", sh(lambda: p27(255, 0)), sh(lambda: C27(0).go()), sh(lambda: C27(0).go2()), sh(l27), sh(lambda: (ra27() + rb27())))
+def p28(a: int, b: bool): return (a < b)
+class C28:
+    a: int = -3
+    def __init__(self, b: bool): self.b: bool = b; self.l: List[int] = [-3]; self.d: Dict[str, bool] = {"k": b}
+    def go(self): return (self.a < self.b)
+    def go2(self): return (self.l[0] < self.d[chr(107)])
+def l28():
+    a: int = -3; b: bool = True
+    r = (a < b)
+    if (a < b): q = 1
+    else: q = 0
+    return r, q, [(i < j) for i, j in [(a, b)]]
+def ra28() -> int: return -3
+def rb28() -> bool: return True
+print("28 < int bool -3 True", sh(lambda: p28(-3, True)), sh(lambda: C28(True).go()), sh(lambda: C28(True).go2()), sh(l28), sh(lambda: (ra28() < rb28())))
+def p29(a: int, b: float): return (hash(a) == hash(b), len({a, b}))
+class C29:
+    a: int = -3
+    def __init__(self, b: float): self.b: float = b; self.l: List[int] = [-3]; self.d: Dict[str, float] = {"k": b}
+    def go(self): return (hash(self.a) == hash(self.b), len({self.a, self.b}))
+    def go2(self): return (hash(self.l[0]) == hash(self.d[chr(107)]), len({self.l[0], self.d[chr(107)]}))
+def l29():
+    a: int = -3; b: float = 0.1
+    r = (hash(a) == hash(b), len({a, b}))
+    if (hash(a) == hash(b), len({a, b})): q = 1
+    else: q = 0
+    return r, q, [(hash(i) == hash(j), len({i, j})) for i, j in [(a, b)]]
+def ra29() -> int: return -3
+def rb29() -> float: return 0.1
+print("29 hash int float -3 0.1", sh(lambda: p29(-3, 0.1)), sh(lambda: C29(0.1).go()), sh(lambda: C29(0.1).go2()), sh(l29), sh(lambda: (hash(ra29()) == hash(rb29()), len({ra29(), rb29()}))))
+def p30(a: int, b: int):
+    a += b
+    return a
+@dataclass
+class C30:
+    a: int
+    b: int
+    def go(self):
+        self.a += self.b
+        return self.a
+def l30():
+    a: int = 255; b: int = 2 ** 33; x: List[int] = [a]; d: Dict[str, int] = {"k": a}
+    a += b; x[0] += b; d["k"] += b
+    return a, x, d
+print("30 aug+ int int 255 2 ** 33", sh(lambda: p30(255, 2 ** 33)), sh(lambda: C30(255, 2 ** 33).go()), sh(l30))
+def p31(a: float, b: bool): return divmod(a, b)
+class C31:
+    a: float = -1.25
+    def __init__(self, b: bool): self.b: bool = b; self.l: List[float] = [-1.25]; self.d: Dict[str, bool] = {"k": b}
+    def go(self): return divmod(self.a, self.b)
+    def go2(self): return divmod(self.l[0], self.d[chr(107)])
+def l31():
+    a: float = -1.25; b: bool = False
+    r = divmod(a, b)
+    if divmod(a, b): q = 1
+    else: q = 0
+    return r, q, [divmod(i, j) for i, j in [(a, b)]]
+def ra31() -> float: return -1.25
+def rb31() -> bool: return False
+print("31 divmod float bool -1.25 False", sh(lambda: p31(-1.25, False)), sh(lambda: C31(False).go()), sh(lambda: C31(False).go2()), sh(l31), sh(lambda: divmod(ra31(), rb31())))
+def p32(a: bool, b: int): return (int(a), int(b))
+class C32:
+    a: bool = False
+    def __init__(self, b: int): self.b: int = b; self.l: List[bool] = [False]; self.d: Dict[str, int] = {"k": b}
+    def go(self): return (int(self.a), int(self.b))
+    def go2(self): return (int(self.l[0]), int(self.d[chr(107)]))
+def l32():
+    a: bool = False; b: int = 255
+    r = (int(a), int(b))
+    if (int(a), int(b)): q = 1
+    else: q = 0
+    return r, q, [(int(i), int(j)) for i, j in [(a, b)]]
+def ra32() -> bool: return False
+def rb32() -> int: return 255
+print("32 int bool int False 255", sh(lambda: p32(False, 255)), sh(lambda: C32(255).go()), sh(lambda: C32(255).go2()), sh(l32), sh(lambda: (int(ra32()), int(rb32()))))
+def p33(a: int, b: float): return max(a, b)
+class C33:
+    a: int = 255
+    def __init__(self, b: float): self.b: float = b; self.l: List[int] = [255]; self.d: Dict[str, float] = {"k": b}
+    def go(self): return max(self.a, self.b)
+    def go2(self): return max(self.l[0], self.d[chr(107)])
+def l33():
+    a: int = 255; b: float = 0.1
+    r = max(a, b)
+    if max(a, b): q = 1
+    else: q = 0
+    return r, q, [max(i, j) for i, j in [(a, b)]]
+def ra33() -> int: return 255
+def rb33() -> float: return 0.1
+print("33 max int float 255 0.1", sh(lambda: p33(255, 0.1)), sh(lambda: C33(0.1).go()), sh(lambda: C33(0.1).go2()), sh(l33), sh(lambda: max(ra33(), rb33())))
+def p34(a: bool, b: float): return (a and b)
+class C34:
+    a: bool = False
+    def __init__(self, b: float): self.b: float = b; self.l: List[bool] = [False]; self.d: Dict[str, float] = {"k": b}
+    def go(self): return (self.a and self.b)
+    def go2(self): return (self.l[0] and self.d[chr(107)])
+def l34():
+    a: bool = False; b: float = 1e18
+    r = (a and b)
+    if (a and b): q = 1
+    else: q = 0
+    return r, q, [(i and j) for i, j in [(a, b)]]
+def ra34() -> bool: return False
+def rb34() -> float: return 1e18
+print("34 and bool float False 1e18", sh(lambda: p34(False, 1e18)), sh(lambda: C34(1e18).go()), sh(lambda: C34(1e18).go2()), sh(l34), sh(lambda: (ra34() and rb34())))
+def p35(a: float, b: int): return (a is None, b is not None, type(a).__name__, isinstance(b, int), isinstance(a, (float, str)))
+class C35:
+    a: float = 0.0
+    def __init__(self, b: int): self.b: int = b; self.l: List[float] = [0.0]; self.d: Dict[str, int] = {"k": b}
+    def go(self): return (self.a is None, self.b is not None, type(self.a).__name__, isinstance(self.b, int), isinstance(self.a, (float, str)))
+    def go2(self): return (self.l[0] is None, self.d[chr(107)] is not None, type(self.l[0]).__name__, isinstance(self.d[chr(107)], int), isinstance(self.l[0], (float, str)))
+def l35():
+    a: float = 0.0; b: int = 1
+    r = (a is None, b is not None, type(a).__name__, isinstance(b, int), isinstance(a, (float, str)))
+    if (a is None, b is not None, type(a).__name__, isinstance(b, int), isinstance(a, (float, str))): q = 1
+    else: q = 0
+    return r, q, [(i is None, j is not None, type(i).__name__, isinstance(j, int), isinstance(i, (float, str))) for i, j in [(a, b)]]
+def ra35() -> float: return 0.0
+def rb35() -> int: return 1
+print("35 is float int 0.0 1", sh(lambda: p35(0.0, 1)), sh(lambda: C35(1).go()), sh(lambda: C35(1).go2()), sh(l35), sh(lambda: (ra35() is None, rb35() is not None, type(ra35()).__name__, isinstance(rb35(), int), isinstance(ra35(), (float, str)))))
+def p36(a: int, b: int):
+    a *= b
+    return a
+@dataclass
+class C36:
+    a: int
+    b: int
+    def go(self):
+        self.a *= self.b
+        return self.a
+def l36():
+    a: int = -3; b: int = 2 ** 33; x: List[int] = [a]; d: Dict[str, int] = {"k": a}
+    a *= b; x[0] *= b; d["k"] *= b
+    return a, x, d
+print("36 aug* int int -3 2 ** 33", sh(lambda: p36(-3, 2 ** 33)), sh(lambda: C36(-3, 2 ** 33).go()), sh(l36))
+def p37(a: int, b: int): return (a >= b)
+class C37:
+    a: int = 2 ** 33
+    def __init__(self, b: int): self.b: int = b; self.l: List[int] = [2 ** 33]; self.d: Dict[str, int] = {"k": b}
+    def go(self): return (self.a >= self.b)
+    def go2(self): return (self.l[0] >= self.d[chr(107)])
+def l37():
+    a: int = 2 ** 33; b: int = 2 ** 33
+    r = (a >= b)
+    if (a >= b): q = 1
+    else: q = 0
+    return r, q, [(i >= j) for i, j in [(a, b)]]
+def ra37() -> int: return 2 ** 33
+def rb37() -> int: return 2 ** 33
+print("37 >= int int 2 ** 33 2 ** 33", sh(lambda: p37(2 ** 33, 2 ** 33)), sh(lambda: C37(2 ** 33).go()), sh(lambda: C37(2 ** 33).go2()), sh(l37), sh(lambda: (ra37() >= rb37())))
+def p38(a: int, b: bool):
+    a /= b
+    return a
+@dataclass
+class C38:
+    a: int
+    b: bool
+    def go(self):
+        self.a /= self.b
+        return self.a
+def l38():
+    a: int = 255; b: bool = False; x: List[int] = [a]; d: Dict[str, int] = {"k": a}
+    a /= b; x[0] /= b; d["k"] /= b
+    return a, x, d
+print("38 aug/ int bool 255 False", sh(lambda: p38(255, False)), sh(lambda: C38(255, False).go()), sh(l38))
+def p39(a: int, b: float): return (round(a), round(b))
+class C39:
+    a: int = 255
+    def __init__(self, b: float): self.b: float = b; self.l: List[int] = [255]; self.d: Dict[str, float] = {"k": b}
+    def go(self): return (round(self.a), round(self.b))
+    def go2(self): return (round(self.l[0]), round(self.d[chr(107)]))
+def l39():
+    a: int = 255; b: float = 0.0
+    r = (round(a), round(b))
+    if (round(a), round(b)): q = 1
+    else: q = 0
+    return r, q, [(round(i), round(j)) for i, j in [(a, b)]]
+def ra39() -> int: return 255
+def rb39() -> float: return 0.0
+print("39 round int float 255 0.0", sh(lambda: p39(255, 0.0)), sh(lambda: C39(0.0).go()), sh(lambda: C39(0.0).go2()), sh(l39), sh(lambda: (round(ra39()), round(rb39()))))
+def p40(a: float, b: int):
+    a //= b
+    return a
+@dataclass
+class C40:
+    a: float
+    b: int
+    def go(self):
+        self.a //= self.b
+        return self.a
+def l40():
+    a: float = 1e18; b: int = -3; x: List[float] = [a]; d: Dict[str, float] = {"k": a}
+    a //= b; x[0] //= b; d["k"] //= b
+    return a, x, d
+print("40 aug// float int 1e18 -3", sh(lambda: p40(1e18, -3)), sh(lambda: C40(1e18, -3).go()), sh(l40))
+def p41(a: float, b: bool): return (-a + -b)
+class C41:
+    a: float = 1e18
+    def __init__(self, b: bool): self.b: bool = b; self.l: List[float] = [1e18]; self.d: Dict[str, bool] = {"k": b}
+    def go(self): return (-self.a + -self.b)
+    def go2(self): return (-self.l[0] + -self.d[chr(107)])
+def l41():
+    a: float = 1e18; b: bool = True
+    r = (-a + -b)
+    if (-a + -b): q = 1
+    else: q = 0
+    return r, q, [(-i + -j) for i, j in [(a, b)]]
+def ra41() -> float: return 1e18
+def rb41() -> bool: return True
+print("41 neg float bool 1e18 True", sh(lambda: p41(1e18, True)), sh(lambda: C41(True).go()), sh(lambda: C41(True).go2()), sh(l41), sh(lambda: (-ra41() + -rb41())))
+def p42(a: int, b: bool): return (a == b)
+class C42:
+    a: int = 0
+    def __init__(self, b: bool): self.b: bool = b; self.l: List[int] = [0]; self.d: Dict[str, bool] = {"k": b}
+    def go(self): return (self.a == self.b)
+    def go2(self): return (self.l[0] == self.d[chr(107)])
+def l42():
+    a: int = 0; b: bool = True
+    r = (a == b)
+    if (a == b): q = 1
+    else: q = 0
+    return r, q, [(i == j) for i, j in [(a, b)]]
+def ra42() -> int: return 0
+def rb42() -> bool: return True
+print("42 == int bool 0 True", sh(lambda: p42(0, True)), sh(lambda: C42(True).go()), sh(lambda: C42(True).go2()), sh(l42), sh(lambda: (ra42() == rb42())))
+def p43(a: int, b: float):
+    a -= b
+    return a
+@dataclass
+class C43:
+    a: int
+    b: float
+    def go(self):
+        self.a -= self.b
+        return self.a
+def l43():
+    a: int = 7; b: float = 8.0; x: List[int] = [a]; d: Dict[str, int] = {"k": a}
+    a -= b; x[0] -= b; d["k"] -= b
+    return a, x, d
+print("43 aug- int float 7 8.0", sh(lambda: p43(7, 8.0)), sh(lambda: C43(7, 8.0).go()), sh(l43))
+def p44(a: int, b: bool): return divmod(a, b)
+class C44:
+    a: int = 7
+    def __init__(self, b: bool): self.b: bool = b; self.l: List[int] = [7]; self.d: Dict[str, bool] = {"k": b}
+    def go(self): return divmod(self.a, self.b)
+    def go2(self): return divmod(self.l[0], self.d[chr(107)])
+def l44():
+    a: int = 7; b: bool = False
+    r = divmod(a, b)
+    if divmod(a, b): q = 1
+    else: q = 0
+    return r, q, [divmod(i, j) for i, j in [(a, b)]]
+def ra44() -> int: return 7
+def rb44() -> bool: return False
+print("44 divmod int bool 7 False", sh(lambda: p44(7, False)), sh(lambda: C44(False).go()), sh(lambda: C44(False).go2()), sh(l44), sh(lambda: divmod(ra44(), rb44())))
+def p45(a: float, b: bool): return (a is None, b is not None, type(a).__name__, isinstance(b, int), isinstance(a, (float, str)))
+class C45:
+    a: float = 1e18
+    def __init__(self, b: bool): self.b: bool = b; self.l: List[float] = [1e18]; self.d: Dict[str, bool] = {"k": b}
+    def go(self): return (self.a is None, self.b is not None, type(self.a).__name__, isinstance(self.b, int), isinstance(self.a, (float, str)))
+    def go2(self): return (self.l[0] is None, self.d[chr(107)] is not None, type(self.l[0]).__name__, isinstance(self.d[chr(107)], int), isinstance(self.l[0], (float, str)))
+def l45():
+    a: float = 1e18; b: bool = False
+    r = (a is None, b is not None, type(a).__name__, isinstance(b, int), isinstance(a, (float, str)))
+    if (a is None, b is not None, type(a).__name__, isinstance(b, int), isinstance(a, (float, str))): q = 1
+    else: q = 0
+    return r, q, [(i is None, j is not None, type(i).__name__, isinstance(j, int), isinstance(i, (float, str))) for i, j in [(a, b)]]
+def ra45() -> float: return 1e18
+def rb45() -> bool: return False
+print("45 is float bool 1e18 False", sh(lambda: p45(1e18, False)), sh(lambda: C45(False).go()), sh(lambda: C45(False).go2()), sh(l45), sh(lambda: (ra45() is None, rb45() is not None, type(ra45()).__name__, isinstance(rb45(), int), isinstance(ra45(), (float, str)))))
+def p46(a: bool, b: bool): return (a < b)
+class C46:
+    a: bool = True
+    def __init__(self, b: bool): self.b: bool = b; self.l: List[bool] = [True]; self.d: Dict[str, bool] = {"k": b}
+    def go(self): return (self.a < self.b)
+    def go2(self): return (self.l[0] < self.d[chr(107)])
+def l46():
+    a: bool = True; b: bool = False
+    r = (a < b)
+    if (a < b): q = 1
+    else: q = 0
+    return r, q, [(i < j) for i, j in [(a, b)]]
+def ra46() -> bool: return True
+def rb46() -> bool: return False
+print("46 < bool bool True False", sh(lambda: p46(True, False)), sh(lambda: C46(False).go()), sh(lambda: C46(False).go2()), sh(l46), sh(lambda: (ra46() < rb46())))
+def p47(a: bool, b: int): return (a // b)
+class C47:
+    a: bool = False
+    def __init__(self, b: int): self.b: int = b; self.l: List[bool] = [False]; self.d: Dict[str, int] = {"k": b}
+    def go(self): return (self.a // self.b)
+    def go2(self): return (self.l[0] // self.d[chr(107)])
+def l47():
+    a: bool = False; b: int = -3
+    r = (a // b)
+    if (a // b): q = 1
+    else: q = 0
+    return r, q, [(i // j) for i, j in [(a, b)]]
+def ra47() -> bool: return False
+def rb47() -> int: return -3
+print("47 // bool int False -3", sh(lambda: p47(False, -3)), sh(lambda: C47(-3).go()), sh(lambda: C47(-3).go2()), sh(l47), sh(lambda: (ra47() // rb47())))
+def p48(a: float, b: int): return (a is None, b is not None, type(a).__name__, isinstance(b, int), isinstance(a, (float, str)))
+class C48:
+    a: float = -1.25
+    def __init__(self, b: int): self.b: int = b; self.l: List[float] = [-1.25]; self.d: Dict[str, int] = {"k": b}
+    def go(self): return (self.a is None, self.b is not None, type(self.a).__name__, isinstance(self.b, int), isinstance(self.a, (float, str)))
+    def go2(self): return (self.l[0] is None, self.d[chr(107)] is not None, type(self.l[0]).__name__, isinstance(self.d[chr(107)], int), isinstance(self.l[0], (float, str)))
+def l48():
+    a: float = -1.25; b: int = 7
+    r = (a is None, b is not None, type(a).__name__, isinstance(b, int), isinstance(a, (float, str)))
+    if (a is None, b is not None, type(a).__name__, isinstance(b, int), isinstance(a, (float, str))): q = 1
+    else: q = 0
+    return r, q, [(i is None, j is not None, type(i).__name__, isinstance(j, int), isinstance(i, (float, str))) for i, j in [(a, b)]]
+def ra48() -> float: return -1.25
+def rb48() -> int: return 7
+print("48 is float int -1.25 7", sh(lambda: p48(-1.25, 7)), sh(lambda: C48(7).go()), sh(lambda: C48(7).go2()), sh(l48), sh(lambda: (ra48() is None, rb48() is not None, type(ra48()).__name__, isinstance(rb48(), int), isinstance(ra48(), (float, str)))))
+def p49(a: bool, b: int): return (a) >> (abs(b) % 40)
+class C49:
+    a: bool = False
+    def __init__(self, b: int): self.b: int = b; self.l: List[bool] = [False]; self.d: Dict[str, int] = {"k": b}
+    def go(self): return (self.a) >> (abs(self.b) % 40)
+    def go2(self): return (self.l[0]) >> (abs(self.d[chr(107)]) % 40)
+def l49():
+    a: bool = False; b: int = 1
+    r = (a) >> (abs(b) % 40)
+    if (a) >> (abs(b) % 40): q = 1
+    else: q = 0
+    return r, q, [(i) >> (abs(j) % 40) for i, j in [(a, b)]]
+def ra49() -> bool: return False
+def rb49() -> int: return 1
+print("49 >> bool int False 1", sh(lambda: p49(False, 1)), sh(lambda: C49(1).go()), sh(lambda: C49(1).go2()), sh(l49), sh(lambda: (ra49()) >> (abs(rb49()) % 40)))
+def p50(a: int, b: bool): return (hash(a) == hash(b), len({a, b}))
+class C50:
+    a: int = 1
+    def __init__(self, b: bool): self.b: bool = b; self.l: List[int] = [1]; self.d: Dict[str, bool] = {"k": b}
+    def go(self): return (hash(self.a) == hash(self.b), len({self.a, self.b}))
+    def go2(self): return (hash(self.l[0]) == hash(self.d[chr(107)]), len({self.l[0], self.d[chr(107)]}))
+def l50():
+    a: int = 1; b: bool = False
+    r = (hash(a) == hash(b), len({a, b}))
+    if (hash(a) == hash(b), len({a, b})): q = 1
+    else: q = 0
+    return r, q, [(hash(i) == hash(j), len({i, j})) for i, j in [(a, b)]]
+def ra50() -> int: return 1
+def rb50() -> bool: return False
+print("50 hash int bool 1 False", sh(lambda: p50(1, False)), sh(lambda: C50(False).go()), sh(lambda: C50(False).go2()), sh(l50), sh(lambda: (hash(ra50()) == hash(rb50()), len({ra50(), rb50()}))))
+def p51(a: float, b: int): return (a - b)
+class C51:
+    a: float = 2.5
+    def __init__(self, b: int): self.b: int = b; self.l: List[float] = [2.5]; self.d: Dict[str, int] = {"k": b}
+    def go(self): return (self.a - self.b)
+    def go2(self): return (self.l[0] - self.d[chr(107)])
+def l51():
+    a: float = 2.5; b: int = 2 ** 33
+    r = (a - b)
+    if (a - b): q = 1
+    else: q = 0
+    return r, q, [(i - j) for i, j in [(a, b)]]
+def ra51() -> float: return 2.5
+def rb51() -> int: return 2 ** 33
+print("51 - float int 2.5 2 ** 33", sh(lambda: p51(2.5, 2 ** 33)), sh(lambda: C51(2 ** 33).go()), sh(lambda: C51(2 ** 33).go2()), sh(l51), sh(lambda: (ra51() - rb51())))
+def p52(a: bool, b: float): return (str(a), str(b))
+class C52:
+    a: bool = True
+    def __init__(self, b: float): self.b: float = b; self.l: List[bool] = [True]; self.d: Dict[str, float] = {"k": b}
+    def go(self): return (str(self.a), str(self.b))
+    def go2(self): return (str(self.l[0]), str(self.d[chr(107)]))
+def l52():
+    a: bool = True; b: float = 0.0
+    r = (str(a), str(b))
+    if (str(a), str(b)): q = 1
+    else: q = 0
+    return r, q, [(str(i), str(j)) for i, j in [(a, b)]]
+def ra52() -> bool: return True
+def rb52() -> float: return 0.0
+print("52 str bool float True 0.0", sh(lambda: p52(True, 0.0)), sh(lambda: C52(0.0).go()), sh(lambda: C52(0.0).go2()), sh(l52), sh(lambda: (str(ra52()), str(rb52()))))
+def p53(a: bool, b: bool): return max(a, b)
+class C53:
+    a: bool = False
+    def __init__(self, b: bool): self.b: bool = b; self.l: List[bool] = [False]; self.d: Dict[str, bool] = {"k": b}
+    def go(self): return max(self.a, self.b)
+    def go2(self): return max(self.l[0], self.d[chr(107)])
+def l53():
+    a: bool = False; b: bool = True
+    r = max(a, b)
+    if max(a, b): q = 1
+    else: q = 0
+    return r, q, [max(i, j) for i, j in [(a, b)]]
+def ra53() -> bool: return False
+def rb53() -> bool: return True
+print("53 max bool bool False True", sh(lambda: p53(False, True)), sh(lambda: C53(True).go()), sh(lambda: C53(True).go2()), sh(l53), sh(lambda: max(ra53(), rb53())))
+def p54(a: float, b: int): return (a or b)
+class C54:
+    a: float = 0.0
+    def __init__(self, b: int): self.b: int = b; self.l: List[float] = [0.0]; self.d: Dict[str, int] = {"k": b}
+    def go(self): return (self.a or self.b)
+    def go2(self): return (self.l[0] or self.d[chr(107)])
+def l54():
+    a: float = 0.0; b: int = -3
+    r = (a or b)
+    if (a or b): q = 1
+    else: q = 0
+    return r, q, [(i or j) for i, j in [(a, b)]]
+def ra54() -> float: return 0.0
+def rb54() -> int: return -3
+print("54 or float int 0.0 -3", sh(lambda: p54(0.0, -3)), sh(lambda: C54(-3).go()), sh(lambda: C54(-3).go2()), sh(l54), sh(lambda: (ra54() or rb54())))
+def p55(a: float, b: float): return (a >= b)
+class C55:
+    a: float = 0.1
+    def __init__(self, b: float): self.b: float = b; self.l: List[float] = [0.1]; self.d: Dict[str, float] = {"k": b}
+    def go(self): return (self.a >= self.b)
+    def go2(self): return (self.l[0] >= self.d[chr(107)])
+def l55():
+    a: float = 0.1; b: float = 8.0
+    r = (a >= b)
+    if (a >= b): q = 1
+    else: q = 0
+    return r, q, [(i >= j) for i, j in [(a, b)]]
+def ra55() -> float: return 0.1
+def rb55() -> float: return 8.0
+print("55 >= float float 0.1 8.0", sh(lambda: p55(0.1, 8.0)), sh(lambda: C55(8.0).go()), sh(lambda: C55(8.0).go2()), sh(l55), sh(lambda: (ra55() >= rb55())))
+def p56(a: float, b: int):
+    a += b
+    return a
+@dataclass
+class C56:
+    a: float
+    b: int
+    def go(self):
+        self.a += self.b
+        return self.a
+def l56():
+    a: float = 2.5; b: int = 255; x: List[float] = [a]; d: Dict[str, float] = {"k": a}
+    a += b; x[0] += b; d["k"] += b
+    return a, x, d
+print("56 aug+ float int 2.5 255", sh(lambda: p56(2.5, 255)), sh(lambda: C56(2.5, 255).go()), sh(l56))
+def p57(a: bool, b: float): return (a != b)
+class C57:
+    a: bool = False
+    def __init__(self, b: float): self.b: float = b; self.l: List[bool] = [False]; self.d: Dict[str, float] = {"k": b}
+    def go(self): return (self.a != self.b)
+    def go2(self): return (self.l[0] != self.d[chr(107)])
+def l57():
+    a: bool = False; b: float = 8.0
+    r = (a != b)
+    if (a != b): q = 1
+    else: q = 0
+    return r, q, [(i != j) for i, j in [(a, b)]]
+def ra57() -> bool: return False
+def rb57() -> float: return 8.0
+print("57 != bool float False 8.0", sh(lambda: p57(False, 8.0)), sh(lambda: C57(8.0).go()), sh(lambda: C57(8.0).go2()), sh(l57), sh(lambda: (ra57() != rb57())))
+def p58(a: bool, b: bool): return (a & b)
+class C58:
+    a: bool = False
+    def __init__(self, b: bool): self.b: bool = b; self.l: List[bool] = [False]; self.d: Dict[str, bool] = {"k": b}
+    def go(self): return (self.a & self.b)
+    def go2(self): return (self.l[0] & self.d[chr(107)])
+def l58():
+    a: bool = False; b: bool = False
+    r = (a & b)
+    if (a & b): q = 1
+    else: q = 0
+    return r, q, [(i & j) for i, j in [(a, b)]]
+def ra58() -> bool: return False
+def rb58() -> bool: return False
+print("58 & bool bool False False", sh(lambda: p58(False, False)), sh(lambda: C58(False).go()), sh(lambda: C58(False).go2()), sh(l58), sh(lambda: (ra58() & rb58())))
+def p59(a: int, b: int): return (abs(a), abs(b))
+class C59:
+    a: int = 255
+    def __init__(self, b: int): self.b: int = b; self.l: List[int] = [255]; self.d: Dict[str, int] = {"k": b}
+    def go(self): return (abs(self.a), abs(self.b))
+    def go2(self): return (abs(self.l[0]), abs(self.d[chr(107)]))
+def l59():
+    a: int = 255; b: int = 1
+    r = (abs(a), abs(b))
+    if (abs(a), abs(b)): q = 1
+    else: q = 0
+    return r, q, [(abs(i), abs(j)) for i, j in [(a, b)]]
+def ra59() -> int: return 255
+def rb59() -> int: return 1
+print("59 abs int int 255 1", sh(lambda: p59(255, 1)), sh(lambda: C59(1).go()), sh(lambda: C59(1).go2()), sh(l59), sh(lambda: (abs(ra59()), abs(rb59()))))

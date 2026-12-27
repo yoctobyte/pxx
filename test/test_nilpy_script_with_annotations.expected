@@ -1,0 +1,7 @@
+['push 0', 'store i', 'load i', 'push 4', 'lt'] True True
+['0', '1', '4', '9'] 58 {'i': 4} VM(code=[Ins(op=<Op.PUSH: 1>, arg=0), Ins(op=<Op.STORE: 7>, arg='i'), Ins(op=<Op.LOAD: 6>, arg='i'), Ins(op=<Op.PUSH: 1>, arg=4), Ins(op=<Op.LT: 9>, arg=None), Ins(op=<Op.JZ: 4>, arg=15), Ins(op=<Op.LOAD: 6>, arg='i'), Ins(op=<Op.LOAD: 6>, arg='i'), Ins(op=<Op.MUL: 3>, arg=None), Ins(op=<Op.OUT: 8>, arg=None), Ins(op=<Op.LOAD: 6>, arg='i'), Ins(op=<Op.PUSH: 1>, arg=1), Ins(op=<Op.ADD: 2>, arg=None), Ins(op=<Op.STORE: 7>, arg='i'), Ins(op=<Op.JMP: 5>, arg=2)], stack=[], env={'i': 4}, pc=15)
+FrozenInstanceError cannot assign to field 'arg'
+7 [1, 2, 3] [(0.0, 'arrive'), (0.0, 'noop'), (1.5, 'serve'), (2.0, 'arrive'), (3.5, 'serve'), (4.0, 'arrive'), (5.5, 'serve')] 5.5
+{'at': 6.5, 'seq': 8, 'name': 'y', 'data': {'k': [1]}} True
+[None, None, ('a', 0), ('b', 1)] None 3 ['c', 'a']
+2 9 None 3

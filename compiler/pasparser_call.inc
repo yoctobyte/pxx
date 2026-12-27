@@ -3019,6 +3019,8 @@ begin
   d := 0;
   while i < TokCount do
   begin
+    { `d.get(k, lambda a, b: a)`: a comma of the lambda's own }
+    if PyExprMode then i := PyLambdaColon(i);
     { tkBegin/tkEnd count as a nesting level too. In Pascal they are the
       begin/end KEYWORDS — an opening brace is a comment there, so it never
       reaches the token stream — and only an anonymous-method argument brings

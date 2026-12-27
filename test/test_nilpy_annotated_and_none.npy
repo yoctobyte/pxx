@@ -1,0 +1,50 @@
+from dataclasses import dataclass, field
+from collections import deque
+import datetime
+def f():
+    x: int = 5
+    print(x); x = None; print(x)
+f()
+x: int = 5; y: float = 1; z: str = "s"; w: bool = True
+print(x, y + 0.5, z, w); x = None; print(x)
+def clear():
+    global y, z
+    y = None; z = None
+clear(); print(y, z, w)
+def g(k):
+    b: float
+    if k: b = 1.5
+    else: b = None
+    return b
+print(g(1), g(0))
+class C:
+    n: int = 3
+    s: str = None
+    def __init__(self): self.a: str = None; self.b: int = None; self.c: float = None; self.d: str = "x"
+    def go(self): self.n = None; self.d = None; return self.n, self.a, self.b, self.c, self.d, self.s
+print(C().go(), C.s, C.n)
+def find(xs, v) -> int:
+    for i, x in enumerate(xs):
+        if x == v: return i
+    return None
+print(find("abc", "b"), find("abc", "z"), find("abc", "z") is None)
+def name(k) -> str:
+    if k: return "n" * k
+    return None
+def ok(k) -> bool:
+    if k > 1: return True
+    if k: return None
+    return False
+def half(x: float) -> float: return x / 2 if x else None
+def half2(x: float) -> float:
+    if not x: return None
+    return x / 2
+print(name(2), name(0), name(0) is None, [ok(k) for k in range(3)], half(3), half2(3), half2(0))
+@dataclass(order=True)
+class D:
+    raw: bytes
+    q: deque = None
+    d: datetime.date = None
+    t: tuple = ()
+a, b = D(b"xy", deque([1]), datetime.date(2024, 1, 2), (1, [2])), D(b"xy", deque([1]), datetime.date(2024, 1, 2), (1, [2]))
+print(a == b, a != b, a <= b, a < b, D(b"xy") == D(b"xz"), D(b"xy") < D(b"xz"), D(b"a", d=datetime.date(2024, 1, 1)) == D(b"a", d=datetime.date(2024, 1, 2)))

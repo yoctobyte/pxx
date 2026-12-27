@@ -1,0 +1,14 @@
+from dataclasses import dataclass
+@dataclass
+class B:
+    n: int = 7
+    on: bool = True
+@dataclass
+class D(B):
+    f: float = 2.5
+    c: int = 0
+    def go(self): self.n *= self.f; return self.n
+    def g2(self): self.c += 1; self.c -= 3; return self.c
+    def g3(self): return self.on + self.on, self.on * self.on, self.on - True, -self.on, self.on % self.on
+print(D().go(), D().g2(), D().g3(), D(), B(3), D(c=4))
+d = D(); d.n /= 4; print(d.n, d); b = B(2); b.n **= -1; print(b.n)

@@ -1,0 +1,74 @@
+int 10 n10.00 n10.00 n10.00 n10.00
+int True n1.00 n1.00 n1.00 n1.00
+int None None None None None
+int -3 n-3.00 n-3.00 n-3.00 n-3.00
+float 10 n10.00 n10.00 n10.00 n10.00
+float 2.5 n2.50 n2.50 n2.50 n2.50
+float True n1.00 n1.00 n1.00 n1.00
+float None None None None None
+float -3 n-3.00 n-3.00 n-3.00 n-3.00
+float 2 ** 70 big big big big
+str "ab" 'ab' 'ab' 'ab' 'ab'
+str None None None None None
+bool True n1.00 n1.00 n1.00 n1.00
+bool None None None None None
+Any 10 n10.00 n10.00 n10.00 n10.00
+Any 2.5 n2.50 n2.50 n2.50 n2.50
+Any "ab" 'ab' 'ab' 'ab' 'ab'
+Any True n1.00 n1.00 n1.00 n1.00
+Any None None None None None
+Any [1, 2] [1, 2] [1, 2] [1, 2] [1, 2]
+Any (3, 4) (3, 4) (3, 4) (3, 4) (3, 4)
+Any b"xy" b'xy' b'xy' b'xy' b'xy'
+Any -3 n-3.00 n-3.00 n-3.00 n-3.00
+Any 2 ** 70 big big big big
+Any {"k": 1} {'k': 1} {'k': 1} {'k': 1} {'k': 1}
+Optional[float] 10 n10.00 n10.00 n10.00 n10.00
+Optional[float] 2.5 n2.50 n2.50 n2.50 n2.50
+Optional[float] True n1.00 n1.00 n1.00 n1.00
+Optional[float] None None None None None
+Optional[float] -3 n-3.00 n-3.00 n-3.00 n-3.00
+Optional[float] 2 ** 70 big big big big
+Optional[int] 10 n10.00 n10.00 n10.00 n10.00
+Optional[int] True n1.00 n1.00 n1.00 n1.00
+Optional[int] None None None None None
+Optional[int] -3 n-3.00 n-3.00 n-3.00 n-3.00
+Union[int, str] 10 n10.00 n10.00 n10.00 n10.00
+Union[int, str] "ab" 'ab' 'ab' 'ab' 'ab'
+Union[int, str] True n1.00 n1.00 n1.00 n1.00
+Union[int, str] None None None None None
+Union[int, str] -3 n-3.00 n-3.00 n-3.00 n-3.00
+Union[int, str] 2 ** 70 big big big big
+object 10 n10.00 n10.00 n10.00 n10.00
+object 2.5 n2.50 n2.50 n2.50 n2.50
+object "ab" 'ab' 'ab' 'ab' 'ab'
+object True n1.00 n1.00 n1.00 n1.00
+object None None None None None
+object [1, 2] [1, 2] [1, 2] [1, 2] [1, 2]
+object (3, 4) (3, 4) (3, 4) (3, 4) (3, 4)
+object b"xy" b'xy' b'xy' b'xy' b'xy'
+object -3 n-3.00 n-3.00 n-3.00 n-3.00
+object 2 ** 70 big big big big
+object {"k": 1} {'k': 1} {'k': 1} {'k': 1} {'k': 1}
+list None None None None None
+list [1, 2] [1, 2] [1, 2] [1, 2] [1, 2]
+Number 10 n10.00 n10.00 n10.00 n10.00
+Number 2.5 n2.50 n2.50 n2.50 n2.50
+Number True n1.00 n1.00 n1.00 n1.00
+Number None None None None None
+Number -3 n-3.00 n-3.00 n-3.00 n-3.00
+Number 2 ** 70 big big big big
+complex 10 n10.00 n10.00 n10.00 n10.00
+complex 2.5 n2.50 n2.50 n2.50 n2.50
+complex True n1.00 n1.00 n1.00 n1.00
+complex None None None None None
+complex -3 n-3.00 n-3.00 n-3.00 n-3.00
+complex 2 ** 70 big big big big
+Optional[str] "ab" 'ab' 'ab' 'ab' 'ab'
+Optional[str] None None None None None
+Sequence "ab" 'ab' 'ab' 'ab' 'ab'
+Sequence None None None None None
+Sequence [1, 2] [1, 2] [1, 2] [1, 2] [1, 2]
+Sequence (3, 4) (3, 4) (3, 4) (3, 4) (3, 4)
+bytes None None None None None
+bytes b"xy" b'xy' b'xy' b'xy' b'xy'

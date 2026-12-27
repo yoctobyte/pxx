@@ -1,0 +1,302 @@
+from typing import *
+from dataclasses import dataclass, field
+Number = Union[int, float]
+def sh(x):
+    if isinstance(x, (int, float)): return "n%.2f" % x if abs(x) < 1e18 else "big"
+    return repr(x)
+class F1:
+    a: int = 10
+    def __init__(self): self.b: int = 10; self.c: int = 10; self.c = 10
+o = F1(); print("int", '10', sh(o.a), sh(o.b), sh(o.c), sh(F1.a))
+class F2:
+    a: int = True
+    def __init__(self): self.b: int = True; self.c: int = True; self.c = True
+o = F2(); print("int", 'True', sh(o.a), sh(o.b), sh(o.c), sh(F2.a))
+class F3:
+    a: int = None
+    def __init__(self): self.b: int = None; self.c: int = None; self.c = None
+o = F3(); print("int", 'None', sh(o.a), sh(o.b), sh(o.c), sh(F3.a))
+class F4:
+    a: int = -3
+    def __init__(self): self.b: int = -3; self.c: int = -3; self.c = -3
+o = F4(); print("int", '-3', sh(o.a), sh(o.b), sh(o.c), sh(F4.a))
+class F5:
+    a: float = 10
+    def __init__(self): self.b: float = 10; self.c: float = 10; self.c = 10
+o = F5(); print("float", '10', sh(o.a), sh(o.b), sh(o.c), sh(F5.a))
+class F6:
+    a: float = 2.5
+    def __init__(self): self.b: float = 2.5; self.c: float = 2.5; self.c = 2.5
+o = F6(); print("float", '2.5', sh(o.a), sh(o.b), sh(o.c), sh(F6.a))
+class F7:
+    a: float = True
+    def __init__(self): self.b: float = True; self.c: float = True; self.c = True
+o = F7(); print("float", 'True', sh(o.a), sh(o.b), sh(o.c), sh(F7.a))
+class F8:
+    a: float = None
+    def __init__(self): self.b: float = None; self.c: float = None; self.c = None
+o = F8(); print("float", 'None', sh(o.a), sh(o.b), sh(o.c), sh(F8.a))
+class F9:
+    a: float = -3
+    def __init__(self): self.b: float = -3; self.c: float = -3; self.c = -3
+o = F9(); print("float", '-3', sh(o.a), sh(o.b), sh(o.c), sh(F9.a))
+class F10:
+    a: float = 2 ** 70
+    def __init__(self): self.b: float = 2 ** 70; self.c: float = 2 ** 70; self.c = 2 ** 70
+o = F10(); print("float", '2 ** 70', sh(o.a), sh(o.b), sh(o.c), sh(F10.a))
+class F11:
+    a: str = "ab"
+    def __init__(self): self.b: str = "ab"; self.c: str = "ab"; self.c = "ab"
+o = F11(); print("str", '"ab"', sh(o.a), sh(o.b), sh(o.c), sh(F11.a))
+class F12:
+    a: str = None
+    def __init__(self): self.b: str = None; self.c: str = None; self.c = None
+o = F12(); print("str", 'None', sh(o.a), sh(o.b), sh(o.c), sh(F12.a))
+class F13:
+    a: bool = True
+    def __init__(self): self.b: bool = True; self.c: bool = True; self.c = True
+o = F13(); print("bool", 'True', sh(o.a), sh(o.b), sh(o.c), sh(F13.a))
+class F14:
+    a: bool = None
+    def __init__(self): self.b: bool = None; self.c: bool = None; self.c = None
+o = F14(); print("bool", 'None', sh(o.a), sh(o.b), sh(o.c), sh(F14.a))
+class F15:
+    a: Any = 10
+    def __init__(self): self.b: Any = 10; self.c: Any = 10; self.c = 10
+o = F15(); print("Any", '10', sh(o.a), sh(o.b), sh(o.c), sh(F15.a))
+class F16:
+    a: Any = 2.5
+    def __init__(self): self.b: Any = 2.5; self.c: Any = 2.5; self.c = 2.5
+o = F16(); print("Any", '2.5', sh(o.a), sh(o.b), sh(o.c), sh(F16.a))
+class F17:
+    a: Any = "ab"
+    def __init__(self): self.b: Any = "ab"; self.c: Any = "ab"; self.c = "ab"
+o = F17(); print("Any", '"ab"', sh(o.a), sh(o.b), sh(o.c), sh(F17.a))
+class F18:
+    a: Any = True
+    def __init__(self): self.b: Any = True; self.c: Any = True; self.c = True
+o = F18(); print("Any", 'True', sh(o.a), sh(o.b), sh(o.c), sh(F18.a))
+class F19:
+    a: Any = None
+    def __init__(self): self.b: Any = None; self.c: Any = None; self.c = None
+o = F19(); print("Any", 'None', sh(o.a), sh(o.b), sh(o.c), sh(F19.a))
+class F20:
+    a: Any = [1, 2]
+    def __init__(self): self.b: Any = [1, 2]; self.c: Any = [1, 2]; self.c = [1, 2]
+o = F20(); print("Any", '[1, 2]', sh(o.a), sh(o.b), sh(o.c), sh(F20.a))
+class F21:
+    a: Any = (3, 4)
+    def __init__(self): self.b: Any = (3, 4); self.c: Any = (3, 4); self.c = (3, 4)
+o = F21(); print("Any", '(3, 4)', sh(o.a), sh(o.b), sh(o.c), sh(F21.a))
+class F22:
+    a: Any = b"xy"
+    def __init__(self): self.b: Any = b"xy"; self.c: Any = b"xy"; self.c = b"xy"
+o = F22(); print("Any", 'b"xy"', sh(o.a), sh(o.b), sh(o.c), sh(F22.a))
+class F23:
+    a: Any = -3
+    def __init__(self): self.b: Any = -3; self.c: Any = -3; self.c = -3
+o = F23(); print("Any", '-3', sh(o.a), sh(o.b), sh(o.c), sh(F23.a))
+class F24:
+    a: Any = 2 ** 70
+    def __init__(self): self.b: Any = 2 ** 70; self.c: Any = 2 ** 70; self.c = 2 ** 70
+o = F24(); print("Any", '2 ** 70', sh(o.a), sh(o.b), sh(o.c), sh(F24.a))
+class F25:
+    a: Any = {"k": 1}
+    def __init__(self): self.b: Any = {"k": 1}; self.c: Any = {"k": 1}; self.c = {"k": 1}
+o = F25(); print("Any", '{"k": 1}', sh(o.a), sh(o.b), sh(o.c), sh(F25.a))
+class F26:
+    a: Optional[float] = 10
+    def __init__(self): self.b: Optional[float] = 10; self.c: Optional[float] = 10; self.c = 10
+o = F26(); print("Optional[float]", '10', sh(o.a), sh(o.b), sh(o.c), sh(F26.a))
+class F27:
+    a: Optional[float] = 2.5
+    def __init__(self): self.b: Optional[float] = 2.5; self.c: Optional[float] = 2.5; self.c = 2.5
+o = F27(); print("Optional[float]", '2.5', sh(o.a), sh(o.b), sh(o.c), sh(F27.a))
+class F28:
+    a: Optional[float] = True
+    def __init__(self): self.b: Optional[float] = True; self.c: Optional[float] = True; self.c = True
+o = F28(); print("Optional[float]", 'True', sh(o.a), sh(o.b), sh(o.c), sh(F28.a))
+class F29:
+    a: Optional[float] = None
+    def __init__(self): self.b: Optional[float] = None; self.c: Optional[float] = None; self.c = None
+o = F29(); print("Optional[float]", 'None', sh(o.a), sh(o.b), sh(o.c), sh(F29.a))
+class F30:
+    a: Optional[float] = -3
+    def __init__(self): self.b: Optional[float] = -3; self.c: Optional[float] = -3; self.c = -3
+o = F30(); print("Optional[float]", '-3', sh(o.a), sh(o.b), sh(o.c), sh(F30.a))
+class F31:
+    a: Optional[float] = 2 ** 70
+    def __init__(self): self.b: Optional[float] = 2 ** 70; self.c: Optional[float] = 2 ** 70; self.c = 2 ** 70
+o = F31(); print("Optional[float]", '2 ** 70', sh(o.a), sh(o.b), sh(o.c), sh(F31.a))
+class F32:
+    a: Optional[int] = 10
+    def __init__(self): self.b: Optional[int] = 10; self.c: Optional[int] = 10; self.c = 10
+o = F32(); print("Optional[int]", '10', sh(o.a), sh(o.b), sh(o.c), sh(F32.a))
+class F33:
+    a: Optional[int] = True
+    def __init__(self): self.b: Optional[int] = True; self.c: Optional[int] = True; self.c = True
+o = F33(); print("Optional[int]", 'True', sh(o.a), sh(o.b), sh(o.c), sh(F33.a))
+class F34:
+    a: Optional[int] = None
+    def __init__(self): self.b: Optional[int] = None; self.c: Optional[int] = None; self.c = None
+o = F34(); print("Optional[int]", 'None', sh(o.a), sh(o.b), sh(o.c), sh(F34.a))
+class F35:
+    a: Optional[int] = -3
+    def __init__(self): self.b: Optional[int] = -3; self.c: Optional[int] = -3; self.c = -3
+o = F35(); print("Optional[int]", '-3', sh(o.a), sh(o.b), sh(o.c), sh(F35.a))
+class F36:
+    a: Union[int, str] = 10
+    def __init__(self): self.b: Union[int, str] = 10; self.c: Union[int, str] = 10; self.c = 10
+o = F36(); print("Union[int, str]", '10', sh(o.a), sh(o.b), sh(o.c), sh(F36.a))
+class F37:
+    a: Union[int, str] = "ab"
+    def __init__(self): self.b: Union[int, str] = "ab"; self.c: Union[int, str] = "ab"; self.c = "ab"
+o = F37(); print("Union[int, str]", '"ab"', sh(o.a), sh(o.b), sh(o.c), sh(F37.a))
+class F38:
+    a: Union[int, str] = True
+    def __init__(self): self.b: Union[int, str] = True; self.c: Union[int, str] = True; self.c = True
+o = F38(); print("Union[int, str]", 'True', sh(o.a), sh(o.b), sh(o.c), sh(F38.a))
+class F39:
+    a: Union[int, str] = None
+    def __init__(self): self.b: Union[int, str] = None; self.c: Union[int, str] = None; self.c = None
+o = F39(); print("Union[int, str]", 'None', sh(o.a), sh(o.b), sh(o.c), sh(F39.a))
+class F40:
+    a: Union[int, str] = -3
+    def __init__(self): self.b: Union[int, str] = -3; self.c: Union[int, str] = -3; self.c = -3
+o = F40(); print("Union[int, str]", '-3', sh(o.a), sh(o.b), sh(o.c), sh(F40.a))
+class F41:
+    a: Union[int, str] = 2 ** 70
+    def __init__(self): self.b: Union[int, str] = 2 ** 70; self.c: Union[int, str] = 2 ** 70; self.c = 2 ** 70
+o = F41(); print("Union[int, str]", '2 ** 70', sh(o.a), sh(o.b), sh(o.c), sh(F41.a))
+class F42:
+    a: object = 10
+    def __init__(self): self.b: object = 10; self.c: object = 10; self.c = 10
+o = F42(); print("object", '10', sh(o.a), sh(o.b), sh(o.c), sh(F42.a))
+class F43:
+    a: object = 2.5
+    def __init__(self): self.b: object = 2.5; self.c: object = 2.5; self.c = 2.5
+o = F43(); print("object", '2.5', sh(o.a), sh(o.b), sh(o.c), sh(F43.a))
+class F44:
+    a: object = "ab"
+    def __init__(self): self.b: object = "ab"; self.c: object = "ab"; self.c = "ab"
+o = F44(); print("object", '"ab"', sh(o.a), sh(o.b), sh(o.c), sh(F44.a))
+class F45:
+    a: object = True
+    def __init__(self): self.b: object = True; self.c: object = True; self.c = True
+o = F45(); print("object", 'True', sh(o.a), sh(o.b), sh(o.c), sh(F45.a))
+class F46:
+    a: object = None
+    def __init__(self): self.b: object = None; self.c: object = None; self.c = None
+o = F46(); print("object", 'None', sh(o.a), sh(o.b), sh(o.c), sh(F46.a))
+class F47:
+    a: object = [1, 2]
+    def __init__(self): self.b: object = [1, 2]; self.c: object = [1, 2]; self.c = [1, 2]
+o = F47(); print("object", '[1, 2]', sh(o.a), sh(o.b), sh(o.c), sh(F47.a))
+class F48:
+    a: object = (3, 4)
+    def __init__(self): self.b: object = (3, 4); self.c: object = (3, 4); self.c = (3, 4)
+o = F48(); print("object", '(3, 4)', sh(o.a), sh(o.b), sh(o.c), sh(F48.a))
+class F49:
+    a: object = b"xy"
+    def __init__(self): self.b: object = b"xy"; self.c: object = b"xy"; self.c = b"xy"
+o = F49(); print("object", 'b"xy"', sh(o.a), sh(o.b), sh(o.c), sh(F49.a))
+class F50:
+    a: object = -3
+    def __init__(self): self.b: object = -3; self.c: object = -3; self.c = -3
+o = F50(); print("object", '-3', sh(o.a), sh(o.b), sh(o.c), sh(F50.a))
+class F51:
+    a: object = 2 ** 70
+    def __init__(self): self.b: object = 2 ** 70; self.c: object = 2 ** 70; self.c = 2 ** 70
+o = F51(); print("object", '2 ** 70', sh(o.a), sh(o.b), sh(o.c), sh(F51.a))
+class F52:
+    a: object = {"k": 1}
+    def __init__(self): self.b: object = {"k": 1}; self.c: object = {"k": 1}; self.c = {"k": 1}
+o = F52(); print("object", '{"k": 1}', sh(o.a), sh(o.b), sh(o.c), sh(F52.a))
+class F53:
+    a: list = None
+    def __init__(self): self.b: list = None; self.c: list = None; self.c = None
+o = F53(); print("list", 'None', sh(o.a), sh(o.b), sh(o.c), sh(F53.a))
+class F54:
+    a: list = [1, 2]
+    def __init__(self): self.b: list = [1, 2]; self.c: list = [1, 2]; self.c = [1, 2]
+o = F54(); print("list", '[1, 2]', sh(o.a), sh(o.b), sh(o.c), sh(F54.a))
+class F55:
+    a: Number = 10
+    def __init__(self): self.b: Number = 10; self.c: Number = 10; self.c = 10
+o = F55(); print("Number", '10', sh(o.a), sh(o.b), sh(o.c), sh(F55.a))
+class F56:
+    a: Number = 2.5
+    def __init__(self): self.b: Number = 2.5; self.c: Number = 2.5; self.c = 2.5
+o = F56(); print("Number", '2.5', sh(o.a), sh(o.b), sh(o.c), sh(F56.a))
+class F57:
+    a: Number = True
+    def __init__(self): self.b: Number = True; self.c: Number = True; self.c = True
+o = F57(); print("Number", 'True', sh(o.a), sh(o.b), sh(o.c), sh(F57.a))
+class F58:
+    a: Number = None
+    def __init__(self): self.b: Number = None; self.c: Number = None; self.c = None
+o = F58(); print("Number", 'None', sh(o.a), sh(o.b), sh(o.c), sh(F58.a))
+class F59:
+    a: Number = -3
+    def __init__(self): self.b: Number = -3; self.c: Number = -3; self.c = -3
+o = F59(); print("Number", '-3', sh(o.a), sh(o.b), sh(o.c), sh(F59.a))
+class F60:
+    a: Number = 2 ** 70
+    def __init__(self): self.b: Number = 2 ** 70; self.c: Number = 2 ** 70; self.c = 2 ** 70
+o = F60(); print("Number", '2 ** 70', sh(o.a), sh(o.b), sh(o.c), sh(F60.a))
+class F61:
+    a: complex = 10
+    def __init__(self): self.b: complex = 10; self.c: complex = 10; self.c = 10
+o = F61(); print("complex", '10', sh(o.a), sh(o.b), sh(o.c), sh(F61.a))
+class F62:
+    a: complex = 2.5
+    def __init__(self): self.b: complex = 2.5; self.c: complex = 2.5; self.c = 2.5
+o = F62(); print("complex", '2.5', sh(o.a), sh(o.b), sh(o.c), sh(F62.a))
+class F63:
+    a: complex = True
+    def __init__(self): self.b: complex = True; self.c: complex = True; self.c = True
+o = F63(); print("complex", 'True', sh(o.a), sh(o.b), sh(o.c), sh(F63.a))
+class F64:
+    a: complex = None
+    def __init__(self): self.b: complex = None; self.c: complex = None; self.c = None
+o = F64(); print("complex", 'None', sh(o.a), sh(o.b), sh(o.c), sh(F64.a))
+class F65:
+    a: complex = -3
+    def __init__(self): self.b: complex = -3; self.c: complex = -3; self.c = -3
+o = F65(); print("complex", '-3', sh(o.a), sh(o.b), sh(o.c), sh(F65.a))
+class F66:
+    a: complex = 2 ** 70
+    def __init__(self): self.b: complex = 2 ** 70; self.c: complex = 2 ** 70; self.c = 2 ** 70
+o = F66(); print("complex", '2 ** 70', sh(o.a), sh(o.b), sh(o.c), sh(F66.a))
+class F67:
+    a: Optional[str] = "ab"
+    def __init__(self): self.b: Optional[str] = "ab"; self.c: Optional[str] = "ab"; self.c = "ab"
+o = F67(); print("Optional[str]", '"ab"', sh(o.a), sh(o.b), sh(o.c), sh(F67.a))
+class F68:
+    a: Optional[str] = None
+    def __init__(self): self.b: Optional[str] = None; self.c: Optional[str] = None; self.c = None
+o = F68(); print("Optional[str]", 'None', sh(o.a), sh(o.b), sh(o.c), sh(F68.a))
+class F69:
+    a: Sequence = "ab"
+    def __init__(self): self.b: Sequence = "ab"; self.c: Sequence = "ab"; self.c = "ab"
+o = F69(); print("Sequence", '"ab"', sh(o.a), sh(o.b), sh(o.c), sh(F69.a))
+class F70:
+    a: Sequence = None
+    def __init__(self): self.b: Sequence = None; self.c: Sequence = None; self.c = None
+o = F70(); print("Sequence", 'None', sh(o.a), sh(o.b), sh(o.c), sh(F70.a))
+class F71:
+    a: Sequence = [1, 2]
+    def __init__(self): self.b: Sequence = [1, 2]; self.c: Sequence = [1, 2]; self.c = [1, 2]
+o = F71(); print("Sequence", '[1, 2]', sh(o.a), sh(o.b), sh(o.c), sh(F71.a))
+class F72:
+    a: Sequence = (3, 4)
+    def __init__(self): self.b: Sequence = (3, 4); self.c: Sequence = (3, 4); self.c = (3, 4)
+o = F72(); print("Sequence", '(3, 4)', sh(o.a), sh(o.b), sh(o.c), sh(F72.a))
+class F73:
+    a: bytes = None
+    def __init__(self): self.b: bytes = None; self.c: bytes = None; self.c = None
+o = F73(); print("bytes", 'None', sh(o.a), sh(o.b), sh(o.c), sh(F73.a))
+class F74:
+    a: bytes = b"xy"
+    def __init__(self): self.b: bytes = b"xy"; self.c: bytes = b"xy"; self.c = b"xy"
+o = F74(); print("bytes", 'b"xy"', sh(o.a), sh(o.b), sh(o.c), sh(F74.a))

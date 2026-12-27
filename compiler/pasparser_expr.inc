@@ -14271,7 +14271,9 @@ begin
     if caRhs >= 0 then
       CurASTNode := caRhs
     else if NilPyUserCode and ((IntToTypeKind(ASTTk[left]) = tyVariant) or
-                               (IntToTypeKind(ASTTk[right]) = tyVariant)) then
+                               (IntToTypeKind(ASTTk[right]) = tyVariant) or
+                               { `self.a //= b`: the node below knows no floor }
+                               (op = tkSlashEq)) then
     begin
       node := AllocNode(AN_BINOP);
       ASTIVal[node] := caOp;

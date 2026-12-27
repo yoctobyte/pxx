@@ -1,0 +1,24 @@
+XX.
+OO.
+...
+(9, 2) (-9, 5) [2, 5, 6, 7, 8] None
+X X O
+['XXX', 'OO.', '...']
+[Rect(1.0, 1.0), Circle(1.0,), Rect(2.0, 3.0)] Rect(2.0, 3.0) Rect(1.0, 1.0)
+10.142
+['tea', 'ten'] [] ['in', 'inn', 'tea', 'ten', 'to']
+['n']
+2880067194370816120 [[2, 1], [1, 1]] 2 Matrix
+int 3 list int 1,obj,list int 2 obj
+[1.2.3, 1.9, 1.10] False True 1
+deque([2, 3, 4], maxlen=3) 9
+2.0
+name | n   
+------+------
+ab   |    1
+c    | 22.5
+rollback a short 2.00
+{'a': 6, 'b': 4.0} [('a', 'b', 4)]
+6
+x
+  y {"a":[1,{"b":null}],"c":1.0} 1-z s| 2.35|7   |

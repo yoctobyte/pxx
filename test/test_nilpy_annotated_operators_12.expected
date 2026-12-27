@@ -1,0 +1,60 @@
+0 hash float float 1e18 0.1 (False, 2) (False, 2) (False, 2) ((False, 2), 1, [(False, 2)]) (False, 2)
+1 neg float int 0.0 -3 3.0 3.0 3.0 (3.0, 1, [3.0]) 3.0
+2 sum float float 8.0 0.1 (8.1, 8.1, [0.1, 8.0]) (8.1, 8.1, [0.1, 8.0]) (8.1, 8.1, [0.1, 8.0]) ((8.1, 8.1, [0.1, 8.0]), 1, [(8.1, 8.1, [0.1, 8.0])]) (8.1, 8.1, [0.1, 8.0])
+3 aug* bool int True 1 1 1 (1, [1], {'k': 1})
+4 int bool int False 7 (0, 7) (0, 7) (0, 7) ((0, 7), 1, [(0, 7)]) (0, 7)
+5 / float int 1e18 7 1.4285714285714286e+17 1.4285714285714286e+17 1.4285714285714286e+17 (1.4285714285714286e+17, 1, [1.4285714285714286e+17]) 1.4285714285714286e+17
+6 is int bool -3 False (False, True, 'int', True, False) (False, True, 'int', True, False) (False, True, 'int', True, False) ((False, True, 'int', True, False), 1, [(False, True, 'int', True, False)]) (False, True, 'int', True, False)
+7 / int int 1 255 0.00392156862745098 0.00392156862745098 0.00392156862745098 (0.00392156862745098, 1, [0.00392156862745098]) 0.00392156862745098
+8 round int int 2 ** 33 0 (8589934592, 0) (8589934592, 0) (8589934592, 0) ((8589934592, 0), 1, [(8589934592, 0)]) (8589934592, 0)
+9 <= bool float False 1e18 True True True (True, 1, [True]) True
+10 / bool int True 255 0.00392156862745098 0.00392156862745098 0.00392156862745098 (0.00392156862745098, 1, [0.00392156862745098]) 0.00392156862745098
+11 aug% int float 2 ** 33 0.1 0.0999995231628418 0.0999995231628418 (0.0999995231628418, [0.0999995231628418], {'k': 0.0999995231628418})
+12 bool bool float False 1e18 (False, True) (False, True) (False, True) ((False, True), 1, [(False, True)]) (False, True)
+13 % int bool 7 False ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+14 neg float float 0.1 -1.25 1.15 1.15 1.15 (1.15, 1, [1.15]) 1.15
+15 & int float -3 -1.25 TypeError TypeError TypeError TypeError TypeError
+16 aug/ float bool 1e18 True 1e+18 1e+18 (1e+18, [1e+18], {'k': 1e+18})
+17 round int float 0 1e18 (0, 1000000000000000000) (0, 1000000000000000000) (0, 1000000000000000000) ((0, 1000000000000000000), 1, [(0, 1000000000000000000)]) (0, 1000000000000000000)
+18 is int int 2 ** 33 0 (False, True, 'int', True, False) (False, True, 'int', True, False) (False, True, 'int', True, False) ((False, True, 'int', True, False), 1, [(False, True, 'int', True, False)]) (False, True, 'int', True, False)
+19 aug% float int 0.0 255 0.0 0.0 (0.0, [0.0], {'k': 0.0})
+20 // int int 1 -3 -1 -1 -1 (-1, 1, [-1]) -1
+21 ^ int float 2 ** 33 -1.25 TypeError TypeError TypeError TypeError TypeError
+22 / bool bool False False ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+23 << int float 2 ** 33 8.0 TypeError TypeError TypeError TypeError TypeError
+24 & bool float True 8.0 TypeError TypeError TypeError TypeError TypeError
+25 > bool float True 0.1 True True True (True, 1, [True]) True
+26 + int bool -3 False -3 -3 -3 (-3, 1, [-3]) -3
+27 + int int 255 0 255 255 255 (255, 1, [255]) 255
+28 < int bool -3 True True True True (True, 1, [True]) True
+29 hash int float -3 0.1 (False, 2) (False, 2) (False, 2) ((False, 2), 1, [(False, 2)]) (False, 2)
+30 aug+ int int 255 2 ** 33 8589934847 8589934847 (8589934847, [8589934847], {'k': 8589934847})
+31 divmod float bool -1.25 False ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+32 int bool int False 255 (0, 255) (0, 255) (0, 255) ((0, 255), 1, [(0, 255)]) (0, 255)
+33 max int float 255 0.1 255 255 255 (255, 1, [255]) 255
+34 and bool float False 1e18 False False False (False, 0, [False]) False
+35 is float int 0.0 1 (False, True, 'float', True, True) (False, True, 'float', True, True) (False, True, 'float', True, True) ((False, True, 'float', True, True), 1, [(False, True, 'float', True, True)]) (False, True, 'float', True, True)
+36 aug* int int -3 2 ** 33 -25769803776 -25769803776 (-25769803776, [-25769803776], {'k': -25769803776})
+37 >= int int 2 ** 33 2 ** 33 True True True (True, 1, [True]) True
+38 aug/ int bool 255 False ZeroDivisionError ZeroDivisionError ZeroDivisionError
+39 round int float 255 0.0 (255, 0) (255, 0) (255, 0) ((255, 0), 1, [(255, 0)]) (255, 0)
+40 aug// float int 1e18 -3 -3.333333333333333e+17 -3.333333333333333e+17 (-3.333333333333333e+17, [-3.333333333333333e+17], {'k': -3.333333333333333e+17})
+41 neg float bool 1e18 True -1e+18 -1e+18 -1e+18 (-1e+18, 1, [-1e+18]) -1e+18
+42 == int bool 0 True False False False (False, 0, [False]) False
+43 aug- int float 7 8.0 -1.0 -1.0 (-1.0, [-1.0], {'k': -1.0})
+44 divmod int bool 7 False ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+45 is float bool 1e18 False (False, True, 'float', True, True) (False, True, 'float', True, True) (False, True, 'float', True, True) ((False, True, 'float', True, True), 1, [(False, True, 'float', True, True)]) (False, True, 'float', True, True)
+46 < bool bool True False False False False (False, 0, [False]) False
+47 // bool int False -3 0 0 0 (0, 0, [0]) 0
+48 is float int -1.25 7 (False, True, 'float', True, True) (False, True, 'float', True, True) (False, True, 'float', True, True) ((False, True, 'float', True, True), 1, [(False, True, 'float', True, True)]) (False, True, 'float', True, True)
+49 >> bool int False 1 0 0 0 (0, 0, [0]) 0
+50 hash int bool 1 False (False, 2) (False, 2) (False, 2) ((False, 2), 1, [(False, 2)]) (False, 2)
+51 - float int 2.5 2 ** 33 -8589934589.5 -8589934589.5 -8589934589.5 (-8589934589.5, 1, [-8589934589.5]) -8589934589.5
+52 str bool float True 0.0 ('True', '0.0') ('True', '0.0') ('True', '0.0') (('True', '0.0'), 1, [('True', '0.0')]) ('True', '0.0')
+53 max bool bool False True True True True (True, 1, [True]) True
+54 or float int 0.0 -3 -3 -3 -3 (-3, 1, [-3]) -3
+55 >= float float 0.1 8.0 False False False (False, 0, [False]) False
+56 aug+ float int 2.5 255 257.5 257.5 (257.5, [257.5], {'k': 257.5})
+57 != bool float False 8.0 True True True (True, 1, [True]) True
+58 & bool bool False False False False False (False, 0, [False]) False
+59 abs int int 255 1 (255, 1) (255, 1) (255, 1) ((255, 1), 1, [(255, 1)]) (255, 1)

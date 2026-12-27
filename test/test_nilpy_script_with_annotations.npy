@@ -1,0 +1,103 @@
+from __future__ import annotations
+import heapq, random, sys, enum, collections
+from dataclasses import dataclass, field, asdict, replace
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple, Union, ClassVar
+class Op(enum.Enum):
+    PUSH = enum.auto(); ADD = enum.auto(); MUL = enum.auto(); JZ = enum.auto(); JMP = enum.auto(); LOAD = enum.auto(); STORE = enum.auto(); OUT = enum.auto(); LT = enum.auto()
+@dataclass(frozen=True)
+class Ins:
+    op: Op
+    arg: Optional[Union[int, str]] = None
+    def __str__(self) -> str: return self.op.name.lower() + ("" if self.arg is None else f" {self.arg}")
+@dataclass
+class VM:
+    code: List[Ins]
+    stack: List[float] = field(default_factory=list)
+    env: Dict[str, float] = field(default_factory=dict)
+    out: List[str] = field(default_factory=list, repr=False)
+    pc: int = 0
+    steps: ClassVar[int] = 0
+    def run(self, limit: int = 1000) -> List[str]:
+        table: Dict[Op, Callable[[Any], None]] = {Op.PUSH: self.stack.append, Op.LOAD: lambda a: self.stack.append(self.env[a]), Op.STORE: lambda a: self.env.__setitem__(a, self.stack.pop()),
+            Op.OUT: lambda a: self.out.append(str(self.stack.pop())), Op.ADD: lambda a: self.bin(lambda x, y: x + y), Op.MUL: lambda a: self.bin(lambda x, y: x * y), Op.LT: lambda a: self.bin(lambda x, y: x < y)}
+        while self.pc < len(self.code):
+            ins = self.code[self.pc]; self.pc += 1; VM.steps += 1
+            if VM.steps > limit: raise RuntimeError("limit")
+            if ins.op is Op.JMP: self.pc = ins.arg
+            elif ins.op is Op.JZ:
+                if not self.stack.pop(): self.pc = ins.arg
+            else: table[ins.op](ins.arg)
+        return self.out
+    def bin(self, f: Callable[[float, float], float]) -> None:
+        b, a = self.stack.pop(), self.stack.pop(); self.stack.append(f(a, b))
+def asm(src: str) -> List[Ins]:
+    labels: Dict[str, int] = {}; raw: List[Tuple[str, Optional[str]]] = []
+    for line in src.strip().splitlines():
+        line = line.split(";")[0].strip()
+        if not line: continue
+        if line.endswith(":"): labels[line[:-1]] = len(raw); continue
+        op, _, arg = line.partition(" "); raw.append((op, arg or None))
+    res: List[Ins] = []
+    for op, arg in raw:
+        val: Union[int, str, None] = arg
+        if arg is not None:
+            if arg in labels: val = labels[arg]
+            else:
+                try: val = int(arg)
+                except ValueError: pass
+        res.append(Ins(Op[op.upper()], val))
+    return res
+prog = asm("""push 0
+store i        ; i = 0
+loop:
+load i
+push 4
+lt
+jz end
+load i
+load i
+mul
+out
+load i
+push 1
+add
+store i
+jmp loop
+end:
+""")
+print([str(i) for i in prog][:5], prog[0] == Ins(Op.PUSH, 0), hash(prog[0]) == hash(Ins(Op.PUSH, 0)))
+vm = VM(prog); print(vm.run(), VM.steps, vm.env, vm)
+try: prog[0].arg = 3
+except Exception as e: print(type(e).__name__, e)
+@dataclass(order=True)
+class Event:
+    at: float
+    seq: int
+    name: str = field(compare=False)
+    data: dict[str, Any] = field(default_factory=dict, compare=False)
+class Sim:
+    def __init__(self) -> None: self.now = 0.0; self.q: list[Event] = []; self.seq = 0; self.log: list[tuple[float, str]] = []
+    def at(self, dt: float, name: str, **data: Any) -> Event:
+        self.seq += 1; ev = Event(self.now + dt, self.seq, name, data); heapq.heappush(self.q, ev); return ev
+    def run(self, handlers: dict[str, Callable[[Sim, Event], None]], until: float = 10) -> int:
+        n = 0
+        while self.q and self.q[0].at <= until:
+            ev = heapq.heappop(self.q); self.now = ev.at; self.log.append((ev.at, ev.name)); handlers.get(ev.name, lambda s, e: None)(self, ev); n += 1
+        return n
+def arrive(s: Sim, e: Event) -> None:
+    s.at(1.5, "serve", who=e.data["who"])
+    if e.data["who"] < 3: s.at(2, "arrive", who=e.data["who"] + 1)
+served: List[int] = []
+s = Sim(); s.at(0, "arrive", who=1); s.at(0, "noop"); print(s.run({"arrive": arrive, "serve": lambda s, e: served.append(e.data["who"])}), served, s.log, s.now)
+print(asdict(replace(s.at(1, "x", k=[1]), name="y")), s.q[0] < Event(99.0, 0, "z"))
+class LRU:
+    def __init__(self, cap: int) -> None: self.cap, self.d = cap, collections.OrderedDict()
+    def get(self, k: Any, default: Any = None) -> Any:
+        if k not in self.d: return default
+        self.d.move_to_end(k); return self.d[k]
+    def put(self, k: Any, v: Any) -> Optional[Any]:
+        self.d[k] = v; self.d.move_to_end(k)
+        return self.d.popitem(last=False) if len(self.d) > self.cap else None
+c = LRU(2); print([c.put(k, v) for k, v in zip("abca", range(4))], c.get("b"), c.get("a"), list(c.d))
+def first(xs: Iterable[int], pred: Callable[[int], bool] = lambda x: x > 1, default: Optional[int] = None) -> Optional[int]: return next((x for x in xs if pred(x)), default)
+print(first([1, 2, 3]), first([], default=9), first({1}), first(range(5), lambda x: x * x > 5))

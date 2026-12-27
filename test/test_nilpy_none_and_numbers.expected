@@ -1,0 +1,12 @@
+go (3.0, 1.0)
+g2 -4
+g3 3.5
+g6 3.0
+g7 3.5
+g8 0.14285714285714285
+g9 1.5
+h2 (False, False, False, True, False)
+h3 (False, 0)
+h4 2.0
+7.5 7.5 9
+(False, False, False, True, False, False, True, True) (False, False, False, True, False, False, True, True) False False

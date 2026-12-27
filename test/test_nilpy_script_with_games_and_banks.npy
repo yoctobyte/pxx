@@ -1,0 +1,114 @@
+import abc, bisect, collections, contextlib, copy, enum, functools, itertools, json, math, operator, random, re, string, sys, textwrap, time
+class Cell(enum.Enum):
+    EMPTY = "."; X = "X"; O = "O"
+    @property
+    def other(self): return {Cell.X: Cell.O, Cell.O: Cell.X}.get(self, self)
+    def __str__(self): return self.value
+class Board:
+    LINES = [(0, 1, 2), (3, 4, 5), (6, 7, 8), (0, 3, 6), (1, 4, 7), (2, 5, 8), (0, 4, 8), (2, 4, 6)]
+    def __init__(self, cells=None): self.c = list(cells) if cells else [Cell.EMPTY] * 9
+    def __str__(self): return "\n".join("".join(map(str, self.c[i:i + 3])) for i in range(0, 9, 3))
+    def winner(self):
+        for a, b, c in self.LINES:
+            if self.c[a] is self.c[b] is self.c[c] is not Cell.EMPTY: return self.c[a]
+        return None
+    def moves(self): return [i for i, x in enumerate(self.c) if x is Cell.EMPTY]
+    @contextlib.contextmanager
+    def play(self, i, who):
+        self.c[i] = who
+        try: yield self
+        finally: self.c[i] = Cell.EMPTY
+def minimax(b, who, me, depth=0):
+    if (w := b.winner()): return (10 - depth if w is me else depth - 10), None
+    ms = b.moves()
+    if not ms: return 0, None
+    best = None
+    for m in ms:
+        with b.play(m, who): score, _ = minimax(b, who.other, me, depth + 1)
+        if best is None or (score > best[0] if who is me else score < best[0]): best = score, m
+    return best
+b = Board([Cell(x) for x in "XX.OO...."]); print(b); print(minimax(b, Cell.X, Cell.X), minimax(b, Cell.O, Cell.X), b.moves(), b.winner())
+b.c[2] = Cell.X; print(b.winner(), b.winner().name, b.winner().other); b = str(b); print(b.splitlines())
+class Shape(abc.ABC):
+    reg = {}
+    def __init_subclass__(cls, **k): super().__init_subclass__(**k); Shape.reg[cls.__name__.lower()] = cls
+    @abc.abstractmethod
+    def area(self): ...
+    @classmethod
+    def parse(cls, s): n, *a = s.split(); return cls.reg[n](*map(float, a))
+    def __lt__(self, o): return self.area() < o.area()
+    def __repr__(self): return f"{type(self).__name__}{tuple(vars(self).values())}"
+class Rect(Shape):
+    def __init__(self, w, h): self.w, self.h = w, h
+    def area(self): return self.w * self.h
+class Circle(Shape):
+    def __init__(self, r): self.r = r
+    def area(self): return math.pi * self.r ** 2
+s = [Shape.parse(x) for x in ["rect 2 3", "circle 1", "rect 1 1"]]; print(sorted(s), max(s), min(s, key=lambda x: x.area())); s = sum(x.area() for x in s); print(round(s, 3))
+class Trie:
+    def __init__(self): self.kids = {}; self.end = False
+    def add(self, w):
+        n = self
+        for ch in w: n = n.kids.setdefault(ch, Trie())
+        n.end = True; return self
+    def walk(self, pre=""):
+        if self.end: yield pre
+        for ch in sorted(self.kids): yield from self.kids[ch].walk(pre + ch)
+    def find(self, pre):
+        n = self
+        for ch in pre:
+            if ch not in n.kids: return []
+            n = n.kids[ch]
+        return list(n.walk(pre))
+t = Trie()
+for w in "tea ten to inn in".split(): t.add(w)
+print(t.find("te"), t.find("x"), list(t.walk())); t = t.kids["i"].kids; print(list(t))
+class Matrix(list):
+    def __mul__(self, o): return Matrix([[sum(a * b for a, b in zip(r, c)) for c in zip(*o)] for r in self])
+    def __pow__(self, n):
+        r = Matrix([[int(i == j) for j in range(len(self))] for i in range(len(self))]); b = self
+        while n:
+            if n & 1: r = r * b
+            b = b * b; n >>= 1
+        return r
+m = Matrix([[1, 1], [1, 0]]); print((m ** 90)[0][1], m * m, len(m), type(m * m).__name__)
+@functools.singledispatch
+def show(x): return "obj"
+@show.register
+def _(x: int): return f"int {x}"
+@show.register(list)
+def _(x): return "list " + ",".join(map(show, x))
+print(show(3), show([1, "a", [2]]), show(None))
+@functools.total_ordering
+class Ver:
+    def __init__(self, s): self.p = tuple(int(x) if x.isdigit() else x for x in re.split(r"[.-]", s))
+    def __eq__(self, o): return self.p == o.p
+    def __lt__(self, o): return self.p < o.p
+    def __hash__(self): return hash(self.p)
+    def __repr__(self): return ".".join(map(str, self.p))
+v = sorted(map(Ver, ["1.10", "1.9", "1.2.3"])); print(v, v[0] >= v[1], Ver("1.0") in {Ver("1.0")}, bisect.bisect(v, Ver("1.5")))
+q = collections.deque(maxlen=3); [q.append(i) for i in range(5)]; print(q, sum(q)); q = q.pop() / 2; print(q)
+def table(rows, head):
+    ws = [max(len(str(r[i])) for r in [head, *rows]) for i in range(len(head))]
+    line = "+".join("-" * (w + 2) for w in ws)
+    yield " | ".join(str(h).ljust(w) for h, w in zip(head, ws)); yield line
+    for r in rows: yield " | ".join(f"{c:>{w}}" if isinstance(c, (int, float)) else f"{c:<{w}}" for c, w in zip(r, ws))
+print("\n".join(table([("ab", 1), ("c", 22.5)], ("name", "n"))))
+class Bank:
+    def __init__(self): self.acc = collections.defaultdict(float); self.log = []
+    @contextlib.contextmanager
+    def tx(self):
+        old, n = copy.copy(self.acc), len(self.log)
+        try: yield self
+        except ValueError as e: self.acc = old; del self.log[n:]; print("rollback", e)
+    def move(self, a, b, x):
+        self.acc[a] -= x; self.acc[b] += x; self.log.append((a, b, x))
+        if self.acc[a] < 0: raise ValueError(f"{a} short {-self.acc[a]:.2f}")
+k = Bank(); k.acc["a"] = 10
+with k.tx(): k.move("a", "b", 4)
+with k.tx() as z: z.move("a", "c", 3); z.move("a", "b", 5)
+print(dict(k.acc), k.log); k = k.acc["a"]; print(k)
+print(textwrap.dedent("""
+    x
+      y
+""").strip(), json.dumps({"a": [1, {"b": None}], "c": 1.0}, separators=(",", ":")), string.Template("$a-${b}").substitute(a=1, b="z"), "%s|%5.2f|%-4d|" % ("s", 2.345, 7))

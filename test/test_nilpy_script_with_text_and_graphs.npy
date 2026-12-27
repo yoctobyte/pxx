@@ -1,0 +1,76 @@
+import re, collections, itertools, json, math, os, time, functools
+text = """# Title
+Some *bold* and `code` text.
+- item 1
+- item 2
+
+> quote
+1. one
+2. two
+"""
+out = []; mode = None; lines = text.split("\n")
+for n, line in enumerate(lines, 1):
+    line = line.rstrip()
+    if m := re.match(r"(#+) (.*)", line): out.append(f"<h{len(m[1])}>{m[2]}</h{len(m[1])}>"); mode = None; continue
+    if line.startswith("- "):
+        if mode != "ul": out.append("<ul>"); mode = "ul"
+        out.append(f"<li>{line[2:]}</li>"); continue
+    elif mode == "ul": out.append("</ul>"); mode = None
+    if (m := re.match(r"\d+\. (.*)", line)): line = m.group(1); mode = "ol"
+    line = re.sub(r"\*(.+?)\*", r"<b>\1</b>", line); line = re.sub("`(.+?)`", lambda m: "<c>" + m.group(1).upper() + "</c>", line)
+    if line: out.append((n, line) if line[0] == ">" else line)
+print(out, mode); out = "|".join(str(o) for o in out); print(len(out)); m = None; print(m)
+n = 12; bits = ""
+while n: n, r = divmod(n, 2); bits = str(r) + bits
+print(bits, int(bits, 2)); bits = [int(b) for b in bits]; print(sum(bits), bits)
+def primes(n):
+    s = bytearray([1]) * (n + 1); s[0:2] = b"\0\0"
+    for i in range(2, int(math.sqrt(n)) + 1):
+        if s[i]: s[i * i::i] = bytes(len(range(i * i, n + 1, i)))
+    return [i for i, x in enumerate(s) if x]
+p = primes(60); print(p); p = p[-1]; print(p); p /= 2; print(p)
+g = {"a": ["b", "c"], "b": ["d"], "c": ["d"], "d": []}
+order = []; state = {}
+def visit(k):
+    if state.get(k) == 1: raise ValueError("cycle at " + k)
+    if k in state: return
+    state[k] = 1
+    for d in g[k]: visit(d)
+    state[k] = 2; order.insert(0, k)
+for k in g: visit(k)
+print(order); g["d"].append("a"); state.clear()
+try: visit("a")
+except ValueError as e: print("err:", e); order = str(e)
+print(order[-1]); k = 0; d = 1.5; print(k + d)
+s = "aaabccdddd"; r = [(k, len(list(v))) for k, v in itertools.groupby(s)]; print(r); s = "".join(k + str(v) for k, v in r); print(s)
+r = "".join(c * int(n) for c, n in re.findall(r"(\w)(\d+)", s)); print(r); r = r[::-1]; r = r.index("b"); print(r)
+def lev(a, b):
+    p = list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        c = [i]
+        for j, y in enumerate(b, 1): c.append(min(p[j] + 1, c[-1] + 1, p[j - 1] + (x != y)))
+        p = c
+    return p[-1]
+print(lev("kitten", "sitting"), lev("", "ab")); a, b = "x", 2; print(a * b)
+class Money:
+    def __init__(self, v, c="EUR"): self.v, self.c = round(v, 2), c
+    def __add__(self, o):
+        if isinstance(o, Money):
+            if o.c != self.c: raise ValueError(f"{self.c} + {o.c}")
+            o = o.v
+        return Money(self.v + o, self.c)
+    __radd__ = __add__
+    def __mul__(self, k): return Money(self.v * k, self.c)
+    def __format__(self, s): return format(self.v, s or ".2f") + " " + self.c
+    def __bool__(self): return self.v != 0
+    def __repr__(self): return f"Money({self.v!r}, {self.c!r})"
+t = sum([Money(1.5), Money(2)]); print(t, f"{t:>8.1f}|{t}", bool(t * 0)); t = t.v; print(t); t = int(t); print(t << 2)
+try: Money(1) + Money(1, "USD")
+except ValueError as t: print("no", t)
+else: print("yes")
+a = [[0] * 3 for _ in range(2)]; a[1][2] = 5; print(a); a = [x for r in a for x in r]; print(a); a = tuple(a); print(a.count(0)); a = {*a}; print(a)
+c = collections.ChainMap({"x": 1}, {"x": 2, "y": 3}); print(c["x"], c["y"], len(c)); c = dict(c); print(sorted(c)); c = c.pop("x"); print(c)
+x = 5; x = x if x > 9 else None; print(x); x = x or [1]; print(x); x = x and x[0]; print(x); x = -x ** 2; print(x); x = str(x).zfill(4); print(x)
+i = 3
+for i in range(i): pass
+print(i); i = [j for j in range(i)]; print(i); i = iter(i); print(next(i)); i = next(i); print(i)

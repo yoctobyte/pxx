@@ -1,0 +1,60 @@
+0 tern float bool -1.25 True -1.25 -1.25 -1.25 (-1.25, 1, [-1.25]) -1.25
+1 + int bool -3 False -3 -3 -3 (-3, 1, [-3]) -3
+2 max bool int True 1 True True True (True, 1, [True]) True
+3 int float int 0.1 2 ** 33 (0, 8589934592) (0, 8589934592) (0, 8589934592) ((0, 8589934592), 1, [(0, 8589934592)]) (0, 8589934592)
+4 & int int 0 0 0 0 0 (0, 0, [0]) 0
+5 aug// int bool 0 False ZeroDivisionError ZeroDivisionError ZeroDivisionError
+6 << bool int True 1 2 2 2 (2, 1, [2]) 2
+7 abs int bool 0 False (0, 0) (0, 0) (0, 0) ((0, 0), 1, [(0, 0)]) (0, 0)
+8 ^ int float -3 0.0 TypeError TypeError TypeError TypeError TypeError
+9 + int bool 2 ** 33 True 8589934593 8589934593 8589934593 (8589934593, 1, [8589934593]) 8589934593
+10 <= float float 0.0 2.5 True True True (True, 1, [True]) True
+11 < float bool 1e18 True False False False (False, 0, [False]) False
+12 >= int bool 7 False True True True (True, 1, [True]) True
+13 <= int int 255 0 False False False (False, 0, [False]) False
+14 aug/ bool int False 255 0.0 0.0 (0.0, [0.0], {'k': 0.0})
+15 // int float 2 ** 33 2.5 3435973836.0 3435973836.0 3435973836.0 (3435973836.0, 1, [3435973836.0]) 3435973836.0
+16 aug// bool int True 7 0 0 (0, [0], {'k': 0})
+17 * bool bool True False 0 0 0 (0, 0, [0]) 0
+18 aug% bool bool True False ZeroDivisionError ZeroDivisionError ZeroDivisionError
+19 * bool bool True False 0 0 0 (0, 0, [0]) 0
+20 chain int int 255 0 (False, True, False) (False, True, False) (False, True, False) ((False, True, False), 1, [(False, True, False)]) (False, True, False)
+21 is bool float True -1.25 (False, True, 'bool', False, False) (False, True, 'bool', False, False) (False, True, 'bool', False, False) ((False, True, 'bool', False, False), 1, [(False, True, 'bool', False, False)]) (False, True, 'bool', False, False)
+22 tern int bool 2 ** 33 True 8589934592 8589934592 8589934592 (8589934592, 1, [8589934592]) 8589934592
+23 aug/ float int 0.1 0 ZeroDivisionError ZeroDivisionError ZeroDivisionError
+24 max float bool 0.0 False 0.0 0.0 0.0 (0.0, 0, [0.0]) 0.0
+25 or int int 2 ** 33 -3 8589934592 8589934592 8589934592 (8589934592, 1, [8589934592]) 8589934592
+26 >> float int 0.1 -3 TypeError TypeError TypeError TypeError TypeError
+27 / int bool 0 False ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+28 str bool float False 0.1 ('False', '0.1') ('False', '0.1') ('False', '0.1') (('False', '0.1'), 1, [('False', '0.1')]) ('False', '0.1')
+29 // int bool 2 ** 33 True 8589934592 8589934592 8589934592 (8589934592, 1, [8589934592]) 8589934592
+30 in int float -3 1e18 (False, False, False) (False, False, False) (False, False, False) ((False, False, False), 1, [(False, False, False)]) (False, False, False)
+31 hash float int -1.25 7 (False, 2) (False, 2) (False, 2) ((False, 2), 1, [(False, 2)]) (False, 2)
+32 - bool float True 2.5 -1.5 -1.5 -1.5 (-1.5, 1, [-1.5]) -1.5
+33 < float int 1e18 7 False False False (False, 0, [False]) False
+34 / int int 2 ** 33 7 1227133513.142857 1227133513.142857 1227133513.142857 (1227133513.142857, 1, [1227133513.142857]) 1227133513.142857
+35 chain float float 0.0 -1.25 (False, True, False) (False, True, False) (False, True, False) ((False, True, False), 1, [(False, True, False)]) (False, True, False)
+36 bool float int 1e18 -3 (True, True) (True, True) (True, True) ((True, True), 1, [(True, True)]) (True, True)
+37 aug* int int -3 1 -3 -3 (-3, [-3], {'k': -3})
+38 abs int int 2 ** 33 7 (8589934592, 7) (8589934592, 7) (8589934592, 7) ((8589934592, 7), 1, [(8589934592, 7)]) (8589934592, 7)
+39 neg bool bool True False -1 -1 -1 (-1, 1, [-1]) -1
+40 str bool bool False True ('False', 'True') ('False', 'True') ('False', 'True') (('False', 'True'), 1, [('False', 'True')]) ('False', 'True')
+41 aug+ int float 7 2.5 9.5 9.5 (9.5, [9.5], {'k': 9.5})
+42 != bool int True 0 True True True (True, 1, [True]) True
+43 bool int int 2 ** 33 255 (True, True) (True, True) (True, True) ((True, True), 1, [(True, True)]) (True, True)
+44 neg bool bool True True -2 -2 -2 (-2, 1, [-2]) -2
+45 aug// bool float False 1e18 0.0 0.0 (0.0, [0.0], {'k': 0.0})
+46 - int bool 255 False 255 255 255 (255, 1, [255]) 255
+47 aug+ bool float True 0.1 1.1 1.1 (1.1, [1.1], {'k': 1.1})
+48 >> bool bool True True 0 0 0 (0, 0, [0]) 0
+49 ** bool int True 1 1 1 1 (1, 1, [1]) 1
+50 / float float 8.0 0.1 80.0 80.0 80.0 (80.0, 1, [80.0]) 80.0
+51 is bool int True -3 (False, True, 'bool', True, False) (False, True, 'bool', True, False) (False, True, 'bool', True, False) ((False, True, 'bool', True, False), 1, [(False, True, 'bool', True, False)]) (False, True, 'bool', True, False)
+52 or int float -3 0.1 -3 -3 -3 (-3, 1, [-3]) -3
+53 str bool bool True True ('True', 'True') ('True', 'True') ('True', 'True') (('True', 'True'), 1, [('True', 'True')]) ('True', 'True')
+54 % bool bool True False ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError ZeroDivisionError
+55 // float bool 0.0 True 0.0 0.0 0.0 (0.0, 0, [0.0]) 0.0
+56 > int bool 0 True False False False (False, 0, [False]) False
+57 chain int float 2 ** 33 1e18 (False, True, False) (False, True, False) (False, True, False) ((False, True, False), 1, [(False, True, False)]) (False, True, False)
+58 - bool float True -1.25 2.25 2.25 2.25 (2.25, 1, [2.25]) 2.25
+59 + int float 2 ** 33 8.0 8589934600.0 8589934600.0 8589934600.0 (8589934600.0, 1, [8589934600.0]) 8589934600.0

@@ -8098,6 +8098,40 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n112_19 | diff -u test/test_nilpy_local_first_another_type_then_dict.expected -
 	./$(COMPILER) test/test_nilpy_os_path_of_an_untyped_result.npy $(TESTTMP)/test_nilpy_n112b_0
 	$(TESTTMP)/test_nilpy_n112b_0 | diff -u test/test_nilpy_os_path_of_an_untyped_result.expected -
+	./$(COMPILER) test/test_nilpy_float_parameter_with_a_whole_default.npy $(TESTTMP)/test_nilpy_n113_0
+	$(TESTTMP)/test_nilpy_n113_0 | diff -u test/test_nilpy_float_parameter_with_a_whole_default.expected -
+	./$(COMPILER) test/test_nilpy_lambda_commas.npy $(TESTTMP)/test_nilpy_n113_1
+	$(TESTTMP)/test_nilpy_n113_1 | diff -u test/test_nilpy_lambda_commas.expected -
+	./$(COMPILER) test/test_nilpy_annotated_and_none.npy $(TESTTMP)/test_nilpy_n113_2
+	$(TESTTMP)/test_nilpy_n113_2 | diff -u test/test_nilpy_annotated_and_none.expected -
+	./$(COMPILER) test/test_nilpy_script_with_annotations.npy $(TESTTMP)/test_nilpy_n113_3
+	$(TESTTMP)/test_nilpy_n113_3 | diff -u test/test_nilpy_script_with_annotations.expected -
+	./$(COMPILER) test/test_nilpy_script_with_text_and_graphs.npy $(TESTTMP)/test_nilpy_n113_4
+	$(TESTTMP)/test_nilpy_n113_4 | diff -u test/test_nilpy_script_with_text_and_graphs.expected -
+	./$(COMPILER) test/test_nilpy_text_and_graphs_in_a_method.npy $(TESTTMP)/test_nilpy_n113_5
+	$(TESTTMP)/test_nilpy_n113_5 | diff -u test/test_nilpy_text_and_graphs_in_a_method.expected -
+	./$(COMPILER) test/test_nilpy_annotated_parameters_and_values.npy $(TESTTMP)/test_nilpy_n113_6
+	$(TESTTMP)/test_nilpy_n113_6 | diff -u test/test_nilpy_annotated_parameters_and_values.expected -
+	./$(COMPILER) test/test_nilpy_annotated_results_and_values.npy $(TESTTMP)/test_nilpy_n113_7
+	$(TESTTMP)/test_nilpy_n113_7 | diff -u test/test_nilpy_annotated_results_and_values.expected -
+	./$(COMPILER) test/test_nilpy_annotated_locals_and_values.npy $(TESTTMP)/test_nilpy_n113_8
+	$(TESTTMP)/test_nilpy_n113_8 | diff -u test/test_nilpy_annotated_locals_and_values.expected -
+	./$(COMPILER) test/test_nilpy_annotated_fields_and_values.npy $(TESTTMP)/test_nilpy_n113_9
+	$(TESTTMP)/test_nilpy_n113_9 | diff -u test/test_nilpy_annotated_fields_and_values.expected -
+	./$(COMPILER) test/test_nilpy_none_and_numbers.npy $(TESTTMP)/test_nilpy_n113_10
+	$(TESTTMP)/test_nilpy_n113_10 | diff -u test/test_nilpy_none_and_numbers.expected -
+	./$(COMPILER) test/test_nilpy_dataclass_int_fields_outgrown.npy $(TESTTMP)/test_nilpy_n113_11
+	$(TESTTMP)/test_nilpy_n113_11 | diff -u test/test_nilpy_dataclass_int_fields_outgrown.expected -
+	./$(COMPILER) test/test_nilpy_truth_of_numbers.npy $(TESTTMP)/test_nilpy_n113_12
+	$(TESTTMP)/test_nilpy_n113_12 | diff -u test/test_nilpy_truth_of_numbers.expected -
+	./$(COMPILER) test/test_nilpy_script_with_games_and_tables.npy $(TESTTMP)/test_nilpy_n113_13
+	$(TESTTMP)/test_nilpy_n113_13 | diff -u test/test_nilpy_script_with_games_and_tables.expected -
+	./$(COMPILER) test/test_nilpy_annotated_operators_9.npy $(TESTTMP)/test_nilpy_n113_14
+	$(TESTTMP)/test_nilpy_n113_14 | diff -u test/test_nilpy_annotated_operators_9.expected -
+	./$(COMPILER) test/test_nilpy_annotated_operators_12.npy $(TESTTMP)/test_nilpy_n113_15
+	$(TESTTMP)/test_nilpy_n113_15 | diff -u test/test_nilpy_annotated_operators_12.expected -
+	./$(COMPILER) test/test_nilpy_script_with_games_and_banks.npy $(TESTTMP)/test_nilpy_n113_16
+	$(TESTTMP)/test_nilpy_n113_16 | diff -u test/test_nilpy_script_with_games_and_banks.expected -
 	./$(COMPILER) test/test_nilpy_a_class_out_of_a_conditional_return.npy $(TESTTMP)/test_nilpy_n89_0
 	$(TESTTMP)/test_nilpy_n89_0 | diff -u test/test_nilpy_a_class_out_of_a_conditional_return.expected -
 	./$(COMPILER) --target=i386 test/test_nilpy_wsgiref_module.npy $(TESTTMP)/test_nilpy_n85_i386

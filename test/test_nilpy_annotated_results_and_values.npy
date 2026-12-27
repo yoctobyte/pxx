@@ -1,0 +1,376 @@
+from typing import *
+from dataclasses import dataclass, field
+Number = Union[int, float]
+def sh(x):
+    if isinstance(x, (int, float)): return "n%.2f" % x if abs(x) < 1e18 else "big"
+    return repr(x)
+def r1() -> int: return 10
+def s1(z=1) -> int:
+    if z: return 10
+    return 10
+print("int", '10', sh(r1()), sh(s1()))
+def r2() -> int: return True
+def s2(z=1) -> int:
+    if z: return True
+    return True
+print("int", 'True', sh(r2()), sh(s2()))
+def r3() -> int: return None
+def s3(z=1) -> int:
+    if z: return None
+    return None
+print("int", 'None', sh(r3()), sh(s3()))
+def r4() -> int: return -3
+def s4(z=1) -> int:
+    if z: return -3
+    return -3
+print("int", '-3', sh(r4()), sh(s4()))
+def r5() -> float: return 10
+def s5(z=1) -> float:
+    if z: return 10
+    return 10
+print("float", '10', sh(r5()), sh(s5()))
+def r6() -> float: return 2.5
+def s6(z=1) -> float:
+    if z: return 2.5
+    return 2.5
+print("float", '2.5', sh(r6()), sh(s6()))
+def r7() -> float: return True
+def s7(z=1) -> float:
+    if z: return True
+    return True
+print("float", 'True', sh(r7()), sh(s7()))
+def r8() -> float: return None
+def s8(z=1) -> float:
+    if z: return None
+    return None
+print("float", 'None', sh(r8()), sh(s8()))
+def r9() -> float: return -3
+def s9(z=1) -> float:
+    if z: return -3
+    return -3
+print("float", '-3', sh(r9()), sh(s9()))
+def r10() -> float: return 2 ** 70
+def s10(z=1) -> float:
+    if z: return 2 ** 70
+    return 2 ** 70
+print("float", '2 ** 70', sh(r10()), sh(s10()))
+def r11() -> str: return "ab"
+def s11(z=1) -> str:
+    if z: return "ab"
+    return "ab"
+print("str", '"ab"', sh(r11()), sh(s11()))
+def r12() -> str: return None
+def s12(z=1) -> str:
+    if z: return None
+    return None
+print("str", 'None', sh(r12()), sh(s12()))
+def r13() -> bool: return True
+def s13(z=1) -> bool:
+    if z: return True
+    return True
+print("bool", 'True', sh(r13()), sh(s13()))
+def r14() -> bool: return None
+def s14(z=1) -> bool:
+    if z: return None
+    return None
+print("bool", 'None', sh(r14()), sh(s14()))
+def r15() -> Any: return 10
+def s15(z=1) -> Any:
+    if z: return 10
+    return 10
+print("Any", '10', sh(r15()), sh(s15()))
+def r16() -> Any: return 2.5
+def s16(z=1) -> Any:
+    if z: return 2.5
+    return 2.5
+print("Any", '2.5', sh(r16()), sh(s16()))
+def r17() -> Any: return "ab"
+def s17(z=1) -> Any:
+    if z: return "ab"
+    return "ab"
+print("Any", '"ab"', sh(r17()), sh(s17()))
+def r18() -> Any: return True
+def s18(z=1) -> Any:
+    if z: return True
+    return True
+print("Any", 'True', sh(r18()), sh(s18()))
+def r19() -> Any: return None
+def s19(z=1) -> Any:
+    if z: return None
+    return None
+print("Any", 'None', sh(r19()), sh(s19()))
+def r20() -> Any: return [1, 2]
+def s20(z=1) -> Any:
+    if z: return [1, 2]
+    return [1, 2]
+print("Any", '[1, 2]', sh(r20()), sh(s20()))
+def r21() -> Any: return (3, 4)
+def s21(z=1) -> Any:
+    if z: return (3, 4)
+    return (3, 4)
+print("Any", '(3, 4)', sh(r21()), sh(s21()))
+def r22() -> Any: return b"xy"
+def s22(z=1) -> Any:
+    if z: return b"xy"
+    return b"xy"
+print("Any", 'b"xy"', sh(r22()), sh(s22()))
+def r23() -> Any: return -3
+def s23(z=1) -> Any:
+    if z: return -3
+    return -3
+print("Any", '-3', sh(r23()), sh(s23()))
+def r24() -> Any: return 2 ** 70
+def s24(z=1) -> Any:
+    if z: return 2 ** 70
+    return 2 ** 70
+print("Any", '2 ** 70', sh(r24()), sh(s24()))
+def r25() -> Any: return {"k": 1}
+def s25(z=1) -> Any:
+    if z: return {"k": 1}
+    return {"k": 1}
+print("Any", '{"k": 1}', sh(r25()), sh(s25()))
+def r26() -> Optional[float]: return 10
+def s26(z=1) -> Optional[float]:
+    if z: return 10
+    return 10
+print("Optional[float]", '10', sh(r26()), sh(s26()))
+def r27() -> Optional[float]: return 2.5
+def s27(z=1) -> Optional[float]:
+    if z: return 2.5
+    return 2.5
+print("Optional[float]", '2.5', sh(r27()), sh(s27()))
+def r28() -> Optional[float]: return True
+def s28(z=1) -> Optional[float]:
+    if z: return True
+    return True
+print("Optional[float]", 'True', sh(r28()), sh(s28()))
+def r29() -> Optional[float]: return None
+def s29(z=1) -> Optional[float]:
+    if z: return None
+    return None
+print("Optional[float]", 'None', sh(r29()), sh(s29()))
+def r30() -> Optional[float]: return -3
+def s30(z=1) -> Optional[float]:
+    if z: return -3
+    return -3
+print("Optional[float]", '-3', sh(r30()), sh(s30()))
+def r31() -> Optional[float]: return 2 ** 70
+def s31(z=1) -> Optional[float]:
+    if z: return 2 ** 70
+    return 2 ** 70
+print("Optional[float]", '2 ** 70', sh(r31()), sh(s31()))
+def r32() -> Optional[int]: return 10
+def s32(z=1) -> Optional[int]:
+    if z: return 10
+    return 10
+print("Optional[int]", '10', sh(r32()), sh(s32()))
+def r33() -> Optional[int]: return True
+def s33(z=1) -> Optional[int]:
+    if z: return True
+    return True
+print("Optional[int]", 'True', sh(r33()), sh(s33()))
+def r34() -> Optional[int]: return None
+def s34(z=1) -> Optional[int]:
+    if z: return None
+    return None
+print("Optional[int]", 'None', sh(r34()), sh(s34()))
+def r35() -> Optional[int]: return -3
+def s35(z=1) -> Optional[int]:
+    if z: return -3
+    return -3
+print("Optional[int]", '-3', sh(r35()), sh(s35()))
+def r36() -> Union[int, str]: return 10
+def s36(z=1) -> Union[int, str]:
+    if z: return 10
+    return 10
+print("Union[int, str]", '10', sh(r36()), sh(s36()))
+def r37() -> Union[int, str]: return "ab"
+def s37(z=1) -> Union[int, str]:
+    if z: return "ab"
+    return "ab"
+print("Union[int, str]", '"ab"', sh(r37()), sh(s37()))
+def r38() -> Union[int, str]: return True
+def s38(z=1) -> Union[int, str]:
+    if z: return True
+    return True
+print("Union[int, str]", 'True', sh(r38()), sh(s38()))
+def r39() -> Union[int, str]: return None
+def s39(z=1) -> Union[int, str]:
+    if z: return None
+    return None
+print("Union[int, str]", 'None', sh(r39()), sh(s39()))
+def r40() -> Union[int, str]: return -3
+def s40(z=1) -> Union[int, str]:
+    if z: return -3
+    return -3
+print("Union[int, str]", '-3', sh(r40()), sh(s40()))
+def r41() -> Union[int, str]: return 2 ** 70
+def s41(z=1) -> Union[int, str]:
+    if z: return 2 ** 70
+    return 2 ** 70
+print("Union[int, str]", '2 ** 70', sh(r41()), sh(s41()))
+def r42() -> object: return 10
+def s42(z=1) -> object:
+    if z: return 10
+    return 10
+print("object", '10', sh(r42()), sh(s42()))
+def r43() -> object: return 2.5
+def s43(z=1) -> object:
+    if z: return 2.5
+    return 2.5
+print("object", '2.5', sh(r43()), sh(s43()))
+def r44() -> object: return "ab"
+def s44(z=1) -> object:
+    if z: return "ab"
+    return "ab"
+print("object", '"ab"', sh(r44()), sh(s44()))
+def r45() -> object: return True
+def s45(z=1) -> object:
+    if z: return True
+    return True
+print("object", 'True', sh(r45()), sh(s45()))
+def r46() -> object: return None
+def s46(z=1) -> object:
+    if z: return None
+    return None
+print("object", 'None', sh(r46()), sh(s46()))
+def r47() -> object: return [1, 2]
+def s47(z=1) -> object:
+    if z: return [1, 2]
+    return [1, 2]
+print("object", '[1, 2]', sh(r47()), sh(s47()))
+def r48() -> object: return (3, 4)
+def s48(z=1) -> object:
+    if z: return (3, 4)
+    return (3, 4)
+print("object", '(3, 4)', sh(r48()), sh(s48()))
+def r49() -> object: return b"xy"
+def s49(z=1) -> object:
+    if z: return b"xy"
+    return b"xy"
+print("object", 'b"xy"', sh(r49()), sh(s49()))
+def r50() -> object: return -3
+def s50(z=1) -> object:
+    if z: return -3
+    return -3
+print("object", '-3', sh(r50()), sh(s50()))
+def r51() -> object: return 2 ** 70
+def s51(z=1) -> object:
+    if z: return 2 ** 70
+    return 2 ** 70
+print("object", '2 ** 70', sh(r51()), sh(s51()))
+def r52() -> object: return {"k": 1}
+def s52(z=1) -> object:
+    if z: return {"k": 1}
+    return {"k": 1}
+print("object", '{"k": 1}', sh(r52()), sh(s52()))
+def r53() -> list: return None
+def s53(z=1) -> list:
+    if z: return None
+    return None
+print("list", 'None', sh(r53()), sh(s53()))
+def r54() -> list: return [1, 2]
+def s54(z=1) -> list:
+    if z: return [1, 2]
+    return [1, 2]
+print("list", '[1, 2]', sh(r54()), sh(s54()))
+def r55() -> Number: return 10
+def s55(z=1) -> Number:
+    if z: return 10
+    return 10
+print("Number", '10', sh(r55()), sh(s55()))
+def r56() -> Number: return 2.5
+def s56(z=1) -> Number:
+    if z: return 2.5
+    return 2.5
+print("Number", '2.5', sh(r56()), sh(s56()))
+def r57() -> Number: return True
+def s57(z=1) -> Number:
+    if z: return True
+    return True
+print("Number", 'True', sh(r57()), sh(s57()))
+def r58() -> Number: return None
+def s58(z=1) -> Number:
+    if z: return None
+    return None
+print("Number", 'None', sh(r58()), sh(s58()))
+def r59() -> Number: return -3
+def s59(z=1) -> Number:
+    if z: return -3
+    return -3
+print("Number", '-3', sh(r59()), sh(s59()))
+def r60() -> Number: return 2 ** 70
+def s60(z=1) -> Number:
+    if z: return 2 ** 70
+    return 2 ** 70
+print("Number", '2 ** 70', sh(r60()), sh(s60()))
+def r61() -> complex: return 10
+def s61(z=1) -> complex:
+    if z: return 10
+    return 10
+print("complex", '10', sh(r61()), sh(s61()))
+def r62() -> complex: return 2.5
+def s62(z=1) -> complex:
+    if z: return 2.5
+    return 2.5
+print("complex", '2.5', sh(r62()), sh(s62()))
+def r63() -> complex: return True
+def s63(z=1) -> complex:
+    if z: return True
+    return True
+print("complex", 'True', sh(r63()), sh(s63()))
+def r64() -> complex: return None
+def s64(z=1) -> complex:
+    if z: return None
+    return None
+print("complex", 'None', sh(r64()), sh(s64()))
+def r65() -> complex: return -3
+def s65(z=1) -> complex:
+    if z: return -3
+    return -3
+print("complex", '-3', sh(r65()), sh(s65()))
+def r66() -> complex: return 2 ** 70
+def s66(z=1) -> complex:
+    if z: return 2 ** 70
+    return 2 ** 70
+print("complex", '2 ** 70', sh(r66()), sh(s66()))
+def r67() -> Optional[str]: return "ab"
+def s67(z=1) -> Optional[str]:
+    if z: return "ab"
+    return "ab"
+print("Optional[str]", '"ab"', sh(r67()), sh(s67()))
+def r68() -> Optional[str]: return None
+def s68(z=1) -> Optional[str]:
+    if z: return None
+    return None
+print("Optional[str]", 'None', sh(r68()), sh(s68()))
+def r69() -> Sequence: return "ab"
+def s69(z=1) -> Sequence:
+    if z: return "ab"
+    return "ab"
+print("Sequence", '"ab"', sh(r69()), sh(s69()))
+def r70() -> Sequence: return None
+def s70(z=1) -> Sequence:
+    if z: return None
+    return None
+print("Sequence", 'None', sh(r70()), sh(s70()))
+def r71() -> Sequence: return [1, 2]
+def s71(z=1) -> Sequence:
+    if z: return [1, 2]
+    return [1, 2]
+print("Sequence", '[1, 2]', sh(r71()), sh(s71()))
+def r72() -> Sequence: return (3, 4)
+def s72(z=1) -> Sequence:
+    if z: return (3, 4)
+    return (3, 4)
+print("Sequence", '(3, 4)', sh(r72()), sh(s72()))
+def r73() -> bytes: return None
+def s73(z=1) -> bytes:
+    if z: return None
+    return None
+print("bytes", 'None', sh(r73()), sh(s73()))
+def r74() -> bytes: return b"xy"
+def s74(z=1) -> bytes:
+    if z: return b"xy"
+    return b"xy"
+print("bytes", 'b"xy"', sh(r74()), sh(s74()))

@@ -1,0 +1,148 @@
+int 10 ('n10.00', 'n10.00', True)
+n10.00
+int True ('n1.00', 'n1.00', True)
+n1.00
+int None ('None', 'None', True)
+None
+int -3 ('n-3.00', 'n-3.00', True)
+n-3.00
+float 10 ('n10.00', 'n10.00', True)
+n10.00
+float 2.5 ('n2.50', 'n2.50', True)
+n2.50
+float True ('n1.00', 'n1.00', True)
+n1.00
+float None ('None', 'None', True)
+None
+float -3 ('n-3.00', 'n-3.00', True)
+n-3.00
+float 2 ** 70 ('big', 'big', True)
+big
+str "ab" ("'ab'", "'ab'", True)
+'ab'
+str None ('None', 'None', True)
+None
+bool True ('n1.00', 'n1.00', True)
+n1.00
+bool None ('None', 'None', True)
+None
+Any 10 ('n10.00', 'n10.00', True)
+n10.00
+Any 2.5 ('n2.50', 'n2.50', True)
+n2.50
+Any "ab" ("'ab'", "'ab'", True)
+'ab'
+Any True ('n1.00', 'n1.00', True)
+n1.00
+Any None ('None', 'None', True)
+None
+Any [1, 2] ('[1, 2]', '[1, 2]', True)
+[1, 2]
+Any (3, 4) ('(3, 4)', '(3, 4)', True)
+(3, 4)
+Any b"xy" ("b'xy'", "b'xy'", True)
+b'xy'
+Any -3 ('n-3.00', 'n-3.00', True)
+n-3.00
+Any 2 ** 70 ('big', 'big', True)
+big
+Any {"k": 1} ("{'k': 1}", "{'k': 1}", True)
+{'k': 1}
+Optional[float] 10 ('n10.00', 'n10.00', True)
+n10.00
+Optional[float] 2.5 ('n2.50', 'n2.50', True)
+n2.50
+Optional[float] True ('n1.00', 'n1.00', True)
+n1.00
+Optional[float] None ('None', 'None', True)
+None
+Optional[float] -3 ('n-3.00', 'n-3.00', True)
+n-3.00
+Optional[float] 2 ** 70 ('big', 'big', True)
+big
+Optional[int] 10 ('n10.00', 'n10.00', True)
+n10.00
+Optional[int] True ('n1.00', 'n1.00', True)
+n1.00
+Optional[int] None ('None', 'None', True)
+None
+Optional[int] -3 ('n-3.00', 'n-3.00', True)
+n-3.00
+Union[int, str] 10 ('n10.00', 'n10.00', True)
+n10.00
+Union[int, str] "ab" ("'ab'", "'ab'", True)
+'ab'
+Union[int, str] True ('n1.00', 'n1.00', True)
+n1.00
+Union[int, str] None ('None', 'None', True)
+None
+Union[int, str] -3 ('n-3.00', 'n-3.00', True)
+n-3.00
+Union[int, str] 2 ** 70 ('big', 'big', True)
+big
+object 10 ('n10.00', 'n10.00', True)
+n10.00
+object 2.5 ('n2.50', 'n2.50', True)
+n2.50
+object "ab" ("'ab'", "'ab'", True)
+'ab'
+object True ('n1.00', 'n1.00', True)
+n1.00
+object None ('None', 'None', True)
+None
+object [1, 2] ('[1, 2]', '[1, 2]', True)
+[1, 2]
+object (3, 4) ('(3, 4)', '(3, 4)', True)
+(3, 4)
+object b"xy" ("b'xy'", "b'xy'", True)
+b'xy'
+object -3 ('n-3.00', 'n-3.00', True)
+n-3.00
+object 2 ** 70 ('big', 'big', True)
+big
+object {"k": 1} ("{'k': 1}", "{'k': 1}", True)
+{'k': 1}
+list None ('None', 'None', True)
+None
+list [1, 2] ('[1, 2]', '[1, 2]', True)
+[1, 2]
+Number 10 ('n10.00', 'n10.00', True)
+n10.00
+Number 2.5 ('n2.50', 'n2.50', True)
+n2.50
+Number True ('n1.00', 'n1.00', True)
+n1.00
+Number None ('None', 'None', True)
+None
+Number -3 ('n-3.00', 'n-3.00', True)
+n-3.00
+Number 2 ** 70 ('big', 'big', True)
+big
+complex 10 ('n10.00', 'n10.00', True)
+n10.00
+complex 2.5 ('n2.50', 'n2.50', True)
+n2.50
+complex True ('n1.00', 'n1.00', True)
+n1.00
+complex None ('None', 'None', True)
+None
+complex -3 ('n-3.00', 'n-3.00', True)
+n-3.00
+complex 2 ** 70 ('big', 'big', True)
+big
+Optional[str] "ab" ("'ab'", "'ab'", True)
+'ab'
+Optional[str] None ('None', 'None', True)
+None
+Sequence "ab" ("'ab'", "'ab'", True)
+'ab'
+Sequence None ('None', 'None', True)
+None
+Sequence [1, 2] ('[1, 2]', '[1, 2]', True)
+[1, 2]
+Sequence (3, 4) ('(3, 4)', '(3, 4)', True)
+(3, 4)
+bytes None ('None', 'None', True)
+None
+bytes b"xy" ("b'xy'", "b'xy'", True)
+b'xy'

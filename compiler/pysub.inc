@@ -12618,6 +12618,62 @@ end;
 
 { `@dataclass(init=False)` over a class that has its own __init__: a dataclass
   never writes over one, so the word changes nothing. }
+{ `x: int = None`, `self.x: str = None`, or `x: int = 5` whose scope has an
+  `x = None` too: annotated with what it is not always. It is an Any. }
+procedure PySubNoneAnn(lo: Integer);
+const MAXN = 256;
+var i, k, n, d, e, q, st: Integer; at: array[0..MAXN - 1] of Integer; hit: Boolean; nm: AnsiString;
+begin
+  n := 0;
+  for i := lo + 1 to TokCount - 4 do
+    if (Tokens[i].Kind = tkNil) and (Tokens[i - 1].Kind = tkAssign) and (Tokens[i - 2].Kind = tkIdent) and
+       (Tokens[i + 1].Kind in [tkNewline, tkSemicolon, tkEOF, tkDedent]) and (n < MAXN) then
+      if (i = lo + 2) or (Tokens[i - 3].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon, tkColon]) then
+      begin
+        at[n] := i - 2;
+        Inc(n);
+      end;
+  for i := lo + 1 to TokCount - 4 do
+    if (Tokens[i].Kind = tkColon) and (Tokens[i - 1].Kind = tkIdent) and (Tokens[i + 1].Kind = tkIdent) and
+       (Tokens[i + 2].Kind in [tkAssign, tkNewline]) then
+      if PyNcIs(i + 1, 'int') or PyNcIs(i + 1, 'float') or PyNcIs(i + 1, 'bool') or PyNcIs(i + 1, 'str') then
+      begin
+        st := i - 1;
+        if (i > lo + 3) and (Tokens[i - 2].Kind = tkDot) and PyNcIs(i - 3, 'self') then st := i - 3;
+        if (st > lo) and not (Tokens[st - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) then Continue;
+        hit := (Tokens[i + 2].Kind = tkAssign) and (Tokens[i + 3].Kind = tkNil) and
+               (Tokens[i + 4].Kind in [tkNewline, tkSemicolon, tkEOF, tkDedent]);
+        if not hit and (st = i - 1) then
+        begin
+          nm := PyLexTokText(st);
+          for k := 0 to n - 1 do
+            if not hit and PyNcIs(at[k], nm) then
+            begin
+              if PySubInClassBody(st, lo) then Break;
+              d := PySubDefOf(at[k], lo);
+              if d = PySubDefOf(st, lo) then hit := not PySubInClassBody(at[k], lo)
+              else if (d >= 0) and (PySubDefOf(st, lo) < 0) then
+              begin
+                { `global x` in that def }
+                e := PyNcEnd(d);
+                for q := d to e - 1 do
+                  if PyNcIs(q, 'global') and PyNcLineStart(q, lo) then
+                  begin
+                    st := q + 1;
+                    while Tokens[st].Kind in [tkIdent, tkComma] do
+                    begin
+                      if PyNcIs(st, nm) then hit := True;
+                      Inc(st);
+                    end;
+                    st := i - 1;
+                  end;
+              end;
+            end;
+        end;
+        if hit then PyNcSetName(i + 1, 'object');
+      end;
+end;
+
 procedure PySubDcNoInit(lo: Integer);
 var i, z, k, c: Integer; b: TPyTokBuf;
 begin
@@ -20937,6 +20993,7 @@ begin
   if PxxDbgEnabled('n.misfit.only') then Halt(0);
   PySubOverloads(lo);
   PySubDcAlias(lo);
+  PySubNoneAnn(lo);
   PySubDcNoInit(lo);
   PySubHints(lo);
   PySubBaseAccessors(lo);

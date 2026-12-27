@@ -1,0 +1,22 @@
+class C:
+    a: float
+    n: int = 7
+    t: bool = False
+    def __init__(self, a: float = 7.5, b: float = 2.0): self.a = a; self.b = b
+    def go(self): self.a //= self.b; self.b //= 2; return self.a, self.b
+    def g2(self): self.n //= -2; return self.n
+    def g3(self): self.n /= 2; return self.n
+    def g4(self, x: float): self.n += x; return self.n
+    def g5(self, x): self.n += x; return self.n
+    def g6(self): self.n //= 2.0; return self.n
+    def g7(self): self.n *= 0.5; return self.n
+    def g8(self): self.n **= -1; return self.n
+    def g9(self): self.n = 1.5; return self.n
+    def h1(self): self.t += 3; return self.t
+    def h2(self): return self.t is None, self.n is None, self.a is None, self.b is not None, C(0.0).a is None
+    def h3(self): self.n -= 7; return self.n is None, self.n
+    def h4(self): self.n %= 2.5; return self.n
+for f in "go g2 g3 g6 g7 g8 g9 h2 h3 h4".split(): print(f, getattr(C(), f)())
+print(C().g4(0.5), C().g5(0.5), C().g5(2))
+def p(a: bool, n: int, f: float): return a is None, n is None, f is None, a is not None, a == None, None is a, not (a is None), n != None
+print(p(False, 0, 0.0), p(True, 1, 1.0), len("") is None, (1 - 1) is None)

@@ -467,6 +467,11 @@ begin
   Error('internal: PyMakeTupleFrom reached in a build without the NilPy frontend');
 end;
 
+function PyLambdaColon(i: Integer): Integer;
+begin
+  Result := i;
+end;
+
 procedure PySubLower(lo: Integer);
 begin
   Error('internal: PySubLower reached in a build without the NilPy frontend');

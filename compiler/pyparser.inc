@@ -977,6 +977,19 @@ function PyNameBoundInDef(hdrFrom, hdrTo, bodyFrom, bodyTo: Integer;
                           const nm: AnsiString): Boolean; forward;
 function PyRetNameType(scanFrom, scanTo: Integer; const nm: AnsiString): TTypeKind; forward;
 function PyBodyOwnDef(a, b: Integer; const nm: AnsiString): Boolean; forward;
+
+{ `x: float = 10`: the default of a float parameter at this index is stored as
+  the bits of 10.0; those of the integer were read as a tiny number }
+procedure PyDefaultToFloat(ix: Integer);
+var d: Double;
+begin
+  if ProcParamDefaultIsFloat[ix] or ProcParamDefaultIsStr[ix] or ProcParamDefaultIsNone[ix] then Exit;
+  d := ProcParamDefaultVal[ix];
+  ProcParamDefaultVal[ix] := ExDecDoubleToBits(d);
+  ProcParamDefaultIsFloat[ix] := True;
+  ProcParamDefaultIsBool[ix] := False;
+end;
+
 function PyBodyBindsLocal(bodyStart, bodyEnd: Integer; const nm: AnsiString): Boolean; forward;
 function PyChaseBareLocalClass(startIdx, endIdx: Integer;
                                var tk: TTypeKind; var ci: Integer): Boolean; forward;
@@ -5378,10 +5391,20 @@ begin
             node := i;
           end;
         end
+        else if TypeIsPromoInt(rTk) or TypeIsFloat(rTk) or (rTk = tyBoolean) or TypeIsOrdinal(rTk) then
+        begin
+          { a number that is no variant is never None: 0 and False said they were }
+          if (ASTKind[left] = AN_IDENT) or (ASTKind[left] = AN_INT_LIT) or (ASTKind[left] = AN_FLOAT_LIT) then
+          begin
+            node := AllocNode(AN_BOOL_LIT);
+            ASTIVal[node] := Ord(neg);
+            ASTTk[node] := Ord(tyBoolean);
+          end
+          else node := PyMakeTagTest(PyForceVariant(left), 0, neg);
+        end
         else
         begin
-          { numeric (Optional[int]'s None sentinel is 0) and object/pointer (nil
-            is None) both compare the value to 0. }
+          { object/pointer (nil is None): compare the value to 0. }
           node := AllocNode(AN_BINOP);
           if neg then ASTIVal[node] := Ord(tkNeq) else ASTIVal[node] := Ord(tkEq);
           ASTLeft[node] := left;
@@ -6107,6 +6130,21 @@ begin
     zeroNode := AllocNode(AN_INT_LIT);
     ASTIVal[zeroNode] := 0;
     ASTTk[zeroNode] := Ord(tyInt64);
+    node := AllocNode(AN_BINOP);
+    ASTIVal[node] := Ord(tkNeq);
+    ASTLeft[node] := n;
+    ASTRight[node] := zeroNode;
+    ASTTk[node] := Ord(tyBoolean);
+    Result := node;
+    Exit;
+  end;
+  { A FLOAT against 0.0: raw, its bits were the condition, and those of -0.0 are
+    not zero; a 32-bit target looked at the low half, which 3.0 has empty }
+  if TypeIsFloat(IntToTypeKind(ASTTk[n])) then
+  begin
+    zeroNode := AllocNode(AN_FLOAT_LIT);
+    ASTIVal[zeroNode] := 0;
+    ASTTk[zeroNode] := Ord(tyDouble);
     node := AllocNode(AN_BINOP);
     ASTIVal[node] := Ord(tkNeq);
     ASTLeft[node] := n;
@@ -52599,6 +52637,7 @@ begin
       ProcParamDefaultIsBool[procIdx * MAX_PROC_PARAMS + i] := PyHdrDefIsBool[i];
       ProcParamDefaultSOff[procIdx * MAX_PROC_PARAMS + i] := PyHdrDefSOff[i];
       ProcParamDefaultSLen[procIdx * MAX_PROC_PARAMS + i] := PyHdrDefSLen[i];
+      if (PyHdrPTypes[i] = tyDouble) and (PyHdrDefSym[i] < 0) then PyDefaultToFloat(procIdx * MAX_PROC_PARAMS + i);
       { -1 unless the default was non-constant and actually evaluated — a
         pre-pass leaves it -1, and the REAL parse must not be left holding the
         pre-pass's answer, so this is written unconditionally with the rest. }
@@ -55106,6 +55145,21 @@ begin
   end;
 end;
 
+{ `self.a + self.b` of two bools is an int: arithmetic, and nothing in it that
+  answers a bool }
+function PyBoolsAdded(a, b: Integer): Boolean;
+var k: Integer;
+begin
+  Result := False;
+  for k := a to b - 1 do
+    if Tokens[k].Kind in [tkPlus, tkMinus, tkStar, tkDiv, tkMod, tkShl, tkShr] then Result := True
+    else if Tokens[k].Kind in [tkIdent, tkDot, tkLParen, tkRParen, tkTrue, tkFalse, tkInteger] then
+    begin
+      if PyNcIs(k, 'is') or PyNcIs(k, 'lambda') then begin Result := False; Exit; end;
+    end
+    else begin Result := False; Exit; end;
+end;
+
 function PyInferDefRetTypeScanInner(methodStart: Integer; var retRec: Integer;
                                var sawNone: Boolean): TTypeKind;
 var j, pdepth, bdepth, e, k, e2, rec2, bodyScanStart, curRec: Integer;
@@ -55277,6 +55331,7 @@ begin
         cur := tyVariant
       else
         cur := PyInferExprType(j + 1, e);
+      if (cur = tyBoolean) and PyBoolsAdded(j + 1, e) then cur := tyInt64;
       { A BARE parameter nobody has typed, read in the expression -- `return
         q * 3` -- makes the result whatever the CALLER passed; the literal
         beside it does not get to decide. The token walk joined q (unknown,
@@ -56595,11 +56650,49 @@ end;
   in a register — and PyMethodRetType decides the signature while
   PyParseDefHeader decides the frame, so a difference between them is a silent
   ABI mismatch, not a typing nit. }
+{ Has the def at defIdx a `return None` of its own? }
+function PyDefSaysReturnNone(defIdx: Integer): Boolean;
+var j, e, bodyAt, q: Integer;
+begin
+  Result := False;
+  bodyAt := defIdx;
+  e := PyDefBlockEnd(defIdx, bodyAt);
+  j := bodyAt;
+  if j <= defIdx then Exit;
+  while j < e do
+  begin
+    if (Tokens[j].Kind = tkFunction) and (Tokens[j + 1].Kind = tkIdent) then
+    begin
+      bodyAt := j;
+      q := PyDefBlockEnd(j, bodyAt);
+      if q > j then begin j := q; Continue; end;
+    end;
+    if (Tokens[j].Kind = tkExit) and (Tokens[j + 1].Kind = tkNil) and
+       (Tokens[j + 2].Kind in [tkNewline, tkDedent, tkSemicolon, tkEOF]) then begin Result := True; Exit; end;
+    if Tokens[j].Kind = tkExit then
+    begin
+      { `return x / 2 if x else None`, `return None if .. else ..` }
+      if (Tokens[j + 1].Kind = tkNil) and (Tokens[j + 2].Kind = tkIf) then begin Result := True; Exit; end;
+      q := j + 1;
+      while not (Tokens[q].Kind in [tkNewline, tkDedent, tkSemicolon, tkEOF]) do Inc(q);
+      if (Tokens[q - 1].Kind = tkNil) and (Tokens[q - 2].Kind = tkElse) then begin Result := True; Exit; end;
+    end;
+    Inc(j);
+  end;
+end;
+
 function PyJoinRetAnnotation(annTk: TTypeKind; methodStart: Integer;
                              var annRec: Integer): TTypeKind;
 var infTk: TTypeKind; infRec: Integer;
 begin
   PyJoinRetAnnotation := annTk;
+  { `def f() -> int: .. return None`: 0 is not None }
+  if (PyNumeric(annTk) or (annTk = tyBoolean) or PyIsStrBaseTk(annTk)) and PyDefSaysReturnNone(methodStart) then
+  begin
+    PyJoinRetAnnotation := tyVariant;
+    annRec := REC_NONE;
+    Exit;
+  end;
   infRec := REC_NONE;
   infTk := PyInferDefRetType(methodStart, infRec);
   if not PyInferRetSeenAny then Exit;
@@ -61066,10 +61159,11 @@ procedure PyFJJoinAugStores;
   double. A str or a float field keeps its type under its own operators. }
 var k, j, e, ci, best, ent, st, memoN: Integer; op: TTokenKind; vt: TTypeKind; nm: AnsiString;
 
-  procedure Join(n: Integer);
-  var ft, nt: TTypeKind;
+  { what a field of type ft holds after `f op= <vt>` }
+  function After(ft: TTypeKind): TTypeKind;
+  var nt: TTypeKind;
   begin
-    ft := IntToTypeKind(PyFJTk[n]);
+    After := ft;
     if not (PyIsMachineIntTk(ft) or (ft = tyBoolean)) then Exit;
     nt := ft;
     if op in [tkTrueDivEq, tkPowEq] then
@@ -61088,14 +61182,57 @@ var k, j, e, ci, best, ent, st, memoN: Integer; op: TTokenKind; vt: TTypeKind; n
       if not PyIsMachineIntTk(vt) then nt := tyVariant;
     end
     else if not (PyIsMachineIntTk(vt) or (vt = tyBoolean)) then nt := tyVariant;
+    After := nt;
+  end;
+
+  procedure Join(n: Integer);
+  var ft, nt: TTypeKind;
+  begin
+    ft := IntToTypeKind(PyFJTk[n]);
+    nt := After(ft);
     if nt = ft then Exit;
     PyInferName := 'field ' + nm;
     PyFJTk[n] := Ord(PyWidenBinding(ft, nt));
     PyInferName := '';
   end;
 
+  { a @dataclass has its fields from their annotations, `n: int`, and no entry
+    yet: the class arm widens the annotation by the one made here }
+  procedure JoinDc(c: Integer);
+  var x, dd, guard: Integer; ft: TTypeKind;
+  begin
+    guard := 0;
+    while (c >= 0) and (guard < 32) do
+    begin
+      if PyDcIs[c] then
+      begin
+        dd := 0;
+        x := PyDcBodyLo[c];
+        if (x < PyDcBodyHi[c]) and (Tokens[x].Kind = tkIndent) then Inc(x);
+        while x < PyDcBodyHi[c] do
+        begin
+          if Tokens[x].Kind = tkIndent then Inc(dd)
+          else if Tokens[x].Kind = tkDedent then Dec(dd)
+          else if (dd = 0) and (Tokens[x].Kind = tkIdent) and (Tokens[x + 1].Kind = tkColon) and
+                  (Tokens[x + 2].Kind = tkIdent) and (Tokens[x + 3].Kind in [tkNewline, tkAssign]) and
+                  (Tokens[x - 1].Kind in [tkNewline, tkIndent, tkDedent]) then
+            if GetTokenStr(x) = nm then
+            begin
+              if GetTokenStr(x + 2) = 'int' then ft := tyInt64
+              else if GetTokenStr(x + 2) = 'bool' then ft := tyBoolean
+              else Exit;
+              if After(ft) <> ft then PyFJNote(c, nm, tyVariant, REC_NONE);
+              Exit;
+            end;
+          Inc(x);
+        end;
+      end;
+      c := PyFJParent[c];
+      Inc(guard);
+    end;
+  end;
+
 begin
-  if PyFJCount = 0 then Exit;
   PyIndexAttrStores;
   memoN := PyPSMemoN;
   for k := 0 to PyAttrStoreCount - 1 do
@@ -61126,7 +61263,7 @@ begin
     if ci >= 0 then
     begin
       ent := PyFJDeclaringEntry(ci, nm);
-      if ent >= 0 then Join(ent);
+      if ent >= 0 then Join(ent) else JoinDc(ci);
     end
     else
       for ent := 0 to PyFJCount - 1 do
@@ -62560,6 +62697,7 @@ begin
             ProcParamDefaultIsBool[procIdx * MAX_PROC_PARAMS + k] := pdefIsBool[k];
             ProcParamDefaultSOff[procIdx * MAX_PROC_PARAMS + k] := pdefSOff[k];
             ProcParamDefaultSLen[procIdx * MAX_PROC_PARAMS + k] := pdefSLen[k];
+            if Procs[procIdx].Params[k].TypeKind = tyDouble then PyDefaultToFloat(procIdx * MAX_PROC_PARAMS + k);
           end;
       end;
       if fieldsOnly then
@@ -63997,6 +64135,8 @@ begin
     end;
     if cmp < 0 then
     begin
+      { a bytes, a deque, a date: as values, not by handle }
+      if fieldTk = tyClass then begin lhs := PyForceVariant(lhs); rhs := PyForceVariant(rhs); end;
       cmp := AllocNode(AN_BINOP);
       ASTIVal[cmp] := Ord(tkEq);
       ASTLeft[cmp] := lhs; ASTRight[cmp] := rhs;
@@ -64089,6 +64229,7 @@ begin
     ASTLeft[rhs] := otherNode;
     ASTSOffset[rhs] := UFldNOff[k]; ASTSLen[rhs] := UFldNLen[k];
     ASTTk[rhs] := UFldTk[k]; ASTRight[rhs] := UFldRec_[k];
+    if IntToTypeKind(UFldTk[k]) = tyClass then begin lhs := PyForceVariant(lhs); rhs := PyForceVariant(rhs); end;
     cmp := AllocNode(AN_BINOP);
     ASTIVal[cmp] := opTok;
     ASTLeft[cmp] := lhs; ASTRight[cmp] := rhs;
@@ -64106,6 +64247,7 @@ begin
     ASTLeft[rhs] := otherNode;
     ASTSOffset[rhs] := UFldNOff[k]; ASTSLen[rhs] := UFldNLen[k];
     ASTTk[rhs] := UFldTk[k]; ASTRight[rhs] := UFldRec_[k];
+    if IntToTypeKind(UFldTk[k]) = tyClass then begin lhs := PyForceVariant(lhs); rhs := PyForceVariant(rhs); end;
     eqN := AllocNode(AN_BINOP);
     ASTIVal[eqN] := Ord(tkEq);
     ASTLeft[eqN] := lhs; ASTRight[eqN] := rhs;

@@ -1,0 +1,524 @@
+from typing import *
+from dataclasses import dataclass, field
+Number = Union[int, float]
+def sh(x):
+    if isinstance(x, (int, float)): return "n%.2f" % x if abs(x) < 1e18 else "big"
+    return repr(x)
+def l1():
+    a: int = 10
+    b: int
+    b = 10
+    c = [a, b]
+    return sh(a), sh(b), c == [10, 10]
+print("int", '10', l1()); g1: int = 10; print(sh(g1))
+def l2():
+    a: int = True
+    b: int
+    b = True
+    c = [a, b]
+    return sh(a), sh(b), c == [True, True]
+print("int", 'True', l2()); g2: int = True; print(sh(g2))
+def l3():
+    a: int = None
+    b: int
+    b = None
+    c = [a, b]
+    return sh(a), sh(b), c == [None, None]
+print("int", 'None', l3()); g3: int = None; print(sh(g3))
+def l4():
+    a: int = -3
+    b: int
+    b = -3
+    c = [a, b]
+    return sh(a), sh(b), c == [-3, -3]
+print("int", '-3', l4()); g4: int = -3; print(sh(g4))
+def l5():
+    a: float = 10
+    b: float
+    b = 10
+    c = [a, b]
+    return sh(a), sh(b), c == [10, 10]
+print("float", '10', l5()); g5: float = 10; print(sh(g5))
+def l6():
+    a: float = 2.5
+    b: float
+    b = 2.5
+    c = [a, b]
+    return sh(a), sh(b), c == [2.5, 2.5]
+print("float", '2.5', l6()); g6: float = 2.5; print(sh(g6))
+def l7():
+    a: float = True
+    b: float
+    b = True
+    c = [a, b]
+    return sh(a), sh(b), c == [True, True]
+print("float", 'True', l7()); g7: float = True; print(sh(g7))
+def l8():
+    a: float = None
+    b: float
+    b = None
+    c = [a, b]
+    return sh(a), sh(b), c == [None, None]
+print("float", 'None', l8()); g8: float = None; print(sh(g8))
+def l9():
+    a: float = -3
+    b: float
+    b = -3
+    c = [a, b]
+    return sh(a), sh(b), c == [-3, -3]
+print("float", '-3', l9()); g9: float = -3; print(sh(g9))
+def l10():
+    a: float = 2 ** 70
+    b: float
+    b = 2 ** 70
+    c = [a, b]
+    return sh(a), sh(b), c == [2 ** 70, 2 ** 70]
+print("float", '2 ** 70', l10()); g10: float = 2 ** 70; print(sh(g10))
+def l11():
+    a: str = "ab"
+    b: str
+    b = "ab"
+    c = [a, b]
+    return sh(a), sh(b), c == ["ab", "ab"]
+print("str", '"ab"', l11()); g11: str = "ab"; print(sh(g11))
+def l12():
+    a: str = None
+    b: str
+    b = None
+    c = [a, b]
+    return sh(a), sh(b), c == [None, None]
+print("str", 'None', l12()); g12: str = None; print(sh(g12))
+def l13():
+    a: bool = True
+    b: bool
+    b = True
+    c = [a, b]
+    return sh(a), sh(b), c == [True, True]
+print("bool", 'True', l13()); g13: bool = True; print(sh(g13))
+def l14():
+    a: bool = None
+    b: bool
+    b = None
+    c = [a, b]
+    return sh(a), sh(b), c == [None, None]
+print("bool", 'None', l14()); g14: bool = None; print(sh(g14))
+def l15():
+    a: Any = 10
+    b: Any
+    b = 10
+    c = [a, b]
+    return sh(a), sh(b), c == [10, 10]
+print("Any", '10', l15()); g15: Any = 10; print(sh(g15))
+def l16():
+    a: Any = 2.5
+    b: Any
+    b = 2.5
+    c = [a, b]
+    return sh(a), sh(b), c == [2.5, 2.5]
+print("Any", '2.5', l16()); g16: Any = 2.5; print(sh(g16))
+def l17():
+    a: Any = "ab"
+    b: Any
+    b = "ab"
+    c = [a, b]
+    return sh(a), sh(b), c == ["ab", "ab"]
+print("Any", '"ab"', l17()); g17: Any = "ab"; print(sh(g17))
+def l18():
+    a: Any = True
+    b: Any
+    b = True
+    c = [a, b]
+    return sh(a), sh(b), c == [True, True]
+print("Any", 'True', l18()); g18: Any = True; print(sh(g18))
+def l19():
+    a: Any = None
+    b: Any
+    b = None
+    c = [a, b]
+    return sh(a), sh(b), c == [None, None]
+print("Any", 'None', l19()); g19: Any = None; print(sh(g19))
+def l20():
+    a: Any = [1, 2]
+    b: Any
+    b = [1, 2]
+    c = [a, b]
+    return sh(a), sh(b), c == [[1, 2], [1, 2]]
+print("Any", '[1, 2]', l20()); g20: Any = [1, 2]; print(sh(g20))
+def l21():
+    a: Any = (3, 4)
+    b: Any
+    b = (3, 4)
+    c = [a, b]
+    return sh(a), sh(b), c == [(3, 4), (3, 4)]
+print("Any", '(3, 4)', l21()); g21: Any = (3, 4); print(sh(g21))
+def l22():
+    a: Any = b"xy"
+    b: Any
+    b = b"xy"
+    c = [a, b]
+    return sh(a), sh(b), c == [b"xy", b"xy"]
+print("Any", 'b"xy"', l22()); g22: Any = b"xy"; print(sh(g22))
+def l23():
+    a: Any = -3
+    b: Any
+    b = -3
+    c = [a, b]
+    return sh(a), sh(b), c == [-3, -3]
+print("Any", '-3', l23()); g23: Any = -3; print(sh(g23))
+def l24():
+    a: Any = 2 ** 70
+    b: Any
+    b = 2 ** 70
+    c = [a, b]
+    return sh(a), sh(b), c == [2 ** 70, 2 ** 70]
+print("Any", '2 ** 70', l24()); g24: Any = 2 ** 70; print(sh(g24))
+def l25():
+    a: Any = {"k": 1}
+    b: Any
+    b = {"k": 1}
+    c = [a, b]
+    return sh(a), sh(b), c == [{"k": 1}, {"k": 1}]
+print("Any", '{"k": 1}', l25()); g25: Any = {"k": 1}; print(sh(g25))
+def l26():
+    a: Optional[float] = 10
+    b: Optional[float]
+    b = 10
+    c = [a, b]
+    return sh(a), sh(b), c == [10, 10]
+print("Optional[float]", '10', l26()); g26: Optional[float] = 10; print(sh(g26))
+def l27():
+    a: Optional[float] = 2.5
+    b: Optional[float]
+    b = 2.5
+    c = [a, b]
+    return sh(a), sh(b), c == [2.5, 2.5]
+print("Optional[float]", '2.5', l27()); g27: Optional[float] = 2.5; print(sh(g27))
+def l28():
+    a: Optional[float] = True
+    b: Optional[float]
+    b = True
+    c = [a, b]
+    return sh(a), sh(b), c == [True, True]
+print("Optional[float]", 'True', l28()); g28: Optional[float] = True; print(sh(g28))
+def l29():
+    a: Optional[float] = None
+    b: Optional[float]
+    b = None
+    c = [a, b]
+    return sh(a), sh(b), c == [None, None]
+print("Optional[float]", 'None', l29()); g29: Optional[float] = None; print(sh(g29))
+def l30():
+    a: Optional[float] = -3
+    b: Optional[float]
+    b = -3
+    c = [a, b]
+    return sh(a), sh(b), c == [-3, -3]
+print("Optional[float]", '-3', l30()); g30: Optional[float] = -3; print(sh(g30))
+def l31():
+    a: Optional[float] = 2 ** 70
+    b: Optional[float]
+    b = 2 ** 70
+    c = [a, b]
+    return sh(a), sh(b), c == [2 ** 70, 2 ** 70]
+print("Optional[float]", '2 ** 70', l31()); g31: Optional[float] = 2 ** 70; print(sh(g31))
+def l32():
+    a: Optional[int] = 10
+    b: Optional[int]
+    b = 10
+    c = [a, b]
+    return sh(a), sh(b), c == [10, 10]
+print("Optional[int]", '10', l32()); g32: Optional[int] = 10; print(sh(g32))
+def l33():
+    a: Optional[int] = True
+    b: Optional[int]
+    b = True
+    c = [a, b]
+    return sh(a), sh(b), c == [True, True]
+print("Optional[int]", 'True', l33()); g33: Optional[int] = True; print(sh(g33))
+def l34():
+    a: Optional[int] = None
+    b: Optional[int]
+    b = None
+    c = [a, b]
+    return sh(a), sh(b), c == [None, None]
+print("Optional[int]", 'None', l34()); g34: Optional[int] = None; print(sh(g34))
+def l35():
+    a: Optional[int] = -3
+    b: Optional[int]
+    b = -3
+    c = [a, b]
+    return sh(a), sh(b), c == [-3, -3]
+print("Optional[int]", '-3', l35()); g35: Optional[int] = -3; print(sh(g35))
+def l36():
+    a: Union[int, str] = 10
+    b: Union[int, str]
+    b = 10
+    c = [a, b]
+    return sh(a), sh(b), c == [10, 10]
+print("Union[int, str]", '10', l36()); g36: Union[int, str] = 10; print(sh(g36))
+def l37():
+    a: Union[int, str] = "ab"
+    b: Union[int, str]
+    b = "ab"
+    c = [a, b]
+    return sh(a), sh(b), c == ["ab", "ab"]
+print("Union[int, str]", '"ab"', l37()); g37: Union[int, str] = "ab"; print(sh(g37))
+def l38():
+    a: Union[int, str] = True
+    b: Union[int, str]
+    b = True
+    c = [a, b]
+    return sh(a), sh(b), c == [True, True]
+print("Union[int, str]", 'True', l38()); g38: Union[int, str] = True; print(sh(g38))
+def l39():
+    a: Union[int, str] = None
+    b: Union[int, str]
+    b = None
+    c = [a, b]
+    return sh(a), sh(b), c == [None, None]
+print("Union[int, str]", 'None', l39()); g39: Union[int, str] = None; print(sh(g39))
+def l40():
+    a: Union[int, str] = -3
+    b: Union[int, str]
+    b = -3
+    c = [a, b]
+    return sh(a), sh(b), c == [-3, -3]
+print("Union[int, str]", '-3', l40()); g40: Union[int, str] = -3; print(sh(g40))
+def l41():
+    a: Union[int, str] = 2 ** 70
+    b: Union[int, str]
+    b = 2 ** 70
+    c = [a, b]
+    return sh(a), sh(b), c == [2 ** 70, 2 ** 70]
+print("Union[int, str]", '2 ** 70', l41()); g41: Union[int, str] = 2 ** 70; print(sh(g41))
+def l42():
+    a: object = 10
+    b: object
+    b = 10
+    c = [a, b]
+    return sh(a), sh(b), c == [10, 10]
+print("object", '10', l42()); g42: object = 10; print(sh(g42))
+def l43():
+    a: object = 2.5
+    b: object
+    b = 2.5
+    c = [a, b]
+    return sh(a), sh(b), c == [2.5, 2.5]
+print("object", '2.5', l43()); g43: object = 2.5; print(sh(g43))
+def l44():
+    a: object = "ab"
+    b: object
+    b = "ab"
+    c = [a, b]
+    return sh(a), sh(b), c == ["ab", "ab"]
+print("object", '"ab"', l44()); g44: object = "ab"; print(sh(g44))
+def l45():
+    a: object = True
+    b: object
+    b = True
+    c = [a, b]
+    return sh(a), sh(b), c == [True, True]
+print("object", 'True', l45()); g45: object = True; print(sh(g45))
+def l46():
+    a: object = None
+    b: object
+    b = None
+    c = [a, b]
+    return sh(a), sh(b), c == [None, None]
+print("object", 'None', l46()); g46: object = None; print(sh(g46))
+def l47():
+    a: object = [1, 2]
+    b: object
+    b = [1, 2]
+    c = [a, b]
+    return sh(a), sh(b), c == [[1, 2], [1, 2]]
+print("object", '[1, 2]', l47()); g47: object = [1, 2]; print(sh(g47))
+def l48():
+    a: object = (3, 4)
+    b: object
+    b = (3, 4)
+    c = [a, b]
+    return sh(a), sh(b), c == [(3, 4), (3, 4)]
+print("object", '(3, 4)', l48()); g48: object = (3, 4); print(sh(g48))
+def l49():
+    a: object = b"xy"
+    b: object
+    b = b"xy"
+    c = [a, b]
+    return sh(a), sh(b), c == [b"xy", b"xy"]
+print("object", 'b"xy"', l49()); g49: object = b"xy"; print(sh(g49))
+def l50():
+    a: object = -3
+    b: object
+    b = -3
+    c = [a, b]
+    return sh(a), sh(b), c == [-3, -3]
+print("object", '-3', l50()); g50: object = -3; print(sh(g50))
+def l51():
+    a: object = 2 ** 70
+    b: object
+    b = 2 ** 70
+    c = [a, b]
+    return sh(a), sh(b), c == [2 ** 70, 2 ** 70]
+print("object", '2 ** 70', l51()); g51: object = 2 ** 70; print(sh(g51))
+def l52():
+    a: object = {"k": 1}
+    b: object
+    b = {"k": 1}
+    c = [a, b]
+    return sh(a), sh(b), c == [{"k": 1}, {"k": 1}]
+print("object", '{"k": 1}', l52()); g52: object = {"k": 1}; print(sh(g52))
+def l53():
+    a: list = None
+    b: list
+    b = None
+    c = [a, b]
+    return sh(a), sh(b), c == [None, None]
+print("list", 'None', l53()); g53: list = None; print(sh(g53))
+def l54():
+    a: list = [1, 2]
+    b: list
+    b = [1, 2]
+    c = [a, b]
+    return sh(a), sh(b), c == [[1, 2], [1, 2]]
+print("list", '[1, 2]', l54()); g54: list = [1, 2]; print(sh(g54))
+def l55():
+    a: Number = 10
+    b: Number
+    b = 10
+    c = [a, b]
+    return sh(a), sh(b), c == [10, 10]
+print("Number", '10', l55()); g55: Number = 10; print(sh(g55))
+def l56():
+    a: Number = 2.5
+    b: Number
+    b = 2.5
+    c = [a, b]
+    return sh(a), sh(b), c == [2.5, 2.5]
+print("Number", '2.5', l56()); g56: Number = 2.5; print(sh(g56))
+def l57():
+    a: Number = True
+    b: Number
+    b = True
+    c = [a, b]
+    return sh(a), sh(b), c == [True, True]
+print("Number", 'True', l57()); g57: Number = True; print(sh(g57))
+def l58():
+    a: Number = None
+    b: Number
+    b = None
+    c = [a, b]
+    return sh(a), sh(b), c == [None, None]
+print("Number", 'None', l58()); g58: Number = None; print(sh(g58))
+def l59():
+    a: Number = -3
+    b: Number
+    b = -3
+    c = [a, b]
+    return sh(a), sh(b), c == [-3, -3]
+print("Number", '-3', l59()); g59: Number = -3; print(sh(g59))
+def l60():
+    a: Number = 2 ** 70
+    b: Number
+    b = 2 ** 70
+    c = [a, b]
+    return sh(a), sh(b), c == [2 ** 70, 2 ** 70]
+print("Number", '2 ** 70', l60()); g60: Number = 2 ** 70; print(sh(g60))
+def l61():
+    a: complex = 10
+    b: complex
+    b = 10
+    c = [a, b]
+    return sh(a), sh(b), c == [10, 10]
+print("complex", '10', l61()); g61: complex = 10; print(sh(g61))
+def l62():
+    a: complex = 2.5
+    b: complex
+    b = 2.5
+    c = [a, b]
+    return sh(a), sh(b), c == [2.5, 2.5]
+print("complex", '2.5', l62()); g62: complex = 2.5; print(sh(g62))
+def l63():
+    a: complex = True
+    b: complex
+    b = True
+    c = [a, b]
+    return sh(a), sh(b), c == [True, True]
+print("complex", 'True', l63()); g63: complex = True; print(sh(g63))
+def l64():
+    a: complex = None
+    b: complex
+    b = None
+    c = [a, b]
+    return sh(a), sh(b), c == [None, None]
+print("complex", 'None', l64()); g64: complex = None; print(sh(g64))
+def l65():
+    a: complex = -3
+    b: complex
+    b = -3
+    c = [a, b]
+    return sh(a), sh(b), c == [-3, -3]
+print("complex", '-3', l65()); g65: complex = -3; print(sh(g65))
+def l66():
+    a: complex = 2 ** 70
+    b: complex
+    b = 2 ** 70
+    c = [a, b]
+    return sh(a), sh(b), c == [2 ** 70, 2 ** 70]
+print("complex", '2 ** 70', l66()); g66: complex = 2 ** 70; print(sh(g66))
+def l67():
+    a: Optional[str] = "ab"
+    b: Optional[str]
+    b = "ab"
+    c = [a, b]
+    return sh(a), sh(b), c == ["ab", "ab"]
+print("Optional[str]", '"ab"', l67()); g67: Optional[str] = "ab"; print(sh(g67))
+def l68():
+    a: Optional[str] = None
+    b: Optional[str]
+    b = None
+    c = [a, b]
+    return sh(a), sh(b), c == [None, None]
+print("Optional[str]", 'None', l68()); g68: Optional[str] = None; print(sh(g68))
+def l69():
+    a: Sequence = "ab"
+    b: Sequence
+    b = "ab"
+    c = [a, b]
+    return sh(a), sh(b), c == ["ab", "ab"]
+print("Sequence", '"ab"', l69()); g69: Sequence = "ab"; print(sh(g69))
+def l70():
+    a: Sequence = None
+    b: Sequence
+    b = None
+    c = [a, b]
+    return sh(a), sh(b), c == [None, None]
+print("Sequence", 'None', l70()); g70: Sequence = None; print(sh(g70))
+def l71():
+    a: Sequence = [1, 2]
+    b: Sequence
+    b = [1, 2]
+    c = [a, b]
+    return sh(a), sh(b), c == [[1, 2], [1, 2]]
+print("Sequence", '[1, 2]', l71()); g71: Sequence = [1, 2]; print(sh(g71))
+def l72():
+    a: Sequence = (3, 4)
+    b: Sequence
+    b = (3, 4)
+    c = [a, b]
+    return sh(a), sh(b), c == [(3, 4), (3, 4)]
+print("Sequence", '(3, 4)', l72()); g72: Sequence = (3, 4); print(sh(g72))
+def l73():
+    a: bytes = None
+    b: bytes
+    b = None
+    c = [a, b]
+    return sh(a), sh(b), c == [None, None]
+print("bytes", 'None', l73()); g73: bytes = None; print(sh(g73))
+def l74():
+    a: bytes = b"xy"
+    b: bytes
+    b = b"xy"
+    c = [a, b]
+    return sh(a), sh(b), c == [b"xy", b"xy"]
+print("bytes", 'b"xy"', l74()); g74: bytes = b"xy"; print(sh(g74))

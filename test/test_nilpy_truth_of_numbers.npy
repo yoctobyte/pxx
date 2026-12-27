@@ -1,0 +1,35 @@
+def a(x: float): return x / 2 if x else None
+def b(x: float):
+    r = x / 2 if x else None
+    return r
+def c(x: float): return 1 if x else 2
+def d(x: float):
+    if x: return 1
+    return 2
+def f(x: float): return bool(x), not x, (x and 1) == 1, (x or 2) == 2, (3 if x and x else 4), (5 if not x else 6)
+def g(x: float):
+    n = 0
+    while x: x -= 1; n += 1
+    return n
+def nn(x: float):
+    assert x or x == 0, "nan"
+    return [y for y in (x, 1.0) if y], all([x, x]), any([x]), x and "t" or "f"
+for v in (3, 0, 0.5, -0.0, 1e-300, float("nan"), 1048576): print(a(v) == v / 2, b(v) is None, c(v), d(v), f(v), g(2.0 * bool(v)), nn(v)[1:], len(nn(v)[0]))
+y = 2.5; print(1 if y else 0, "a" if y else None, y / 2 if y else None)
+def h(n: int):
+    if n: r = 1
+    else: r = 0
+    while n: n = 0; r += 1
+    return r, 1 if n else 2, not n
+def h2(n: int): return 1 if n else 2, bool(n), not n, n and 5, (n or 7) == 7, 3 if n and n else 4
+for v in (0, 1, 2 ** 32, -2 ** 33, 2 ** 62, 3 * 2 ** 32): print(h(v), h2(v))
+class C:
+    def __init__(self): self.f = 3.0; self.i = 2 ** 32; self.z = -0.0; self.l = [3.0]
+    def t(self): return 1 if self.f else 0, 1 if self.i else 0, 1 if self.z else 0, 1 if self.l[0] else 0, not self.f, not self.i, not self.z
+print(C().t()); o = C()
+if o.f and o.i and not o.z: print("ok")
+if not (o.f and o.i): print("bad")
+if o.f - 3.0 or o.i - 2 ** 32: print("bad")
+k = 0
+while o.f: o.f -= 1.0; k += 1
+print(k, 1 if 4.0 else 0, 0 if -0.0 else 1, 1 if 2 ** 40 else 0)

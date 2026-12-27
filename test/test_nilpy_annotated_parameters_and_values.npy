@@ -1,0 +1,376 @@
+from typing import *
+from dataclasses import dataclass, field
+Number = Union[int, float]
+def sh(x):
+    if isinstance(x, (int, float)): return "n%.2f" % x if abs(x) < 1e18 else "big"
+    return repr(x)
+def p1(x: int = 10, *, y: int = 10): return sh(x), sh(y)
+print("int", '10', p1(), p1(10), p1(y=10))
+class P1:
+    def m(self, x: int = 10): return sh(x)
+print(P1().m(), P1().m(10), P1().m(x=10))
+def p2(x: int = True, *, y: int = True): return sh(x), sh(y)
+print("int", 'True', p2(), p2(True), p2(y=True))
+class P2:
+    def m(self, x: int = True): return sh(x)
+print(P2().m(), P2().m(True), P2().m(x=True))
+def p3(x: int = None, *, y: int = None): return sh(x), sh(y)
+print("int", 'None', p3(), p3(None), p3(y=None))
+class P3:
+    def m(self, x: int = None): return sh(x)
+print(P3().m(), P3().m(None), P3().m(x=None))
+def p4(x: int = -3, *, y: int = -3): return sh(x), sh(y)
+print("int", '-3', p4(), p4(-3), p4(y=-3))
+class P4:
+    def m(self, x: int = -3): return sh(x)
+print(P4().m(), P4().m(-3), P4().m(x=-3))
+def p5(x: float = 10, *, y: float = 10): return sh(x), sh(y)
+print("float", '10', p5(), p5(10), p5(y=10))
+class P5:
+    def m(self, x: float = 10): return sh(x)
+print(P5().m(), P5().m(10), P5().m(x=10))
+def p6(x: float = 2.5, *, y: float = 2.5): return sh(x), sh(y)
+print("float", '2.5', p6(), p6(2.5), p6(y=2.5))
+class P6:
+    def m(self, x: float = 2.5): return sh(x)
+print(P6().m(), P6().m(2.5), P6().m(x=2.5))
+def p7(x: float = True, *, y: float = True): return sh(x), sh(y)
+print("float", 'True', p7(), p7(True), p7(y=True))
+class P7:
+    def m(self, x: float = True): return sh(x)
+print(P7().m(), P7().m(True), P7().m(x=True))
+def p8(x: float = None, *, y: float = None): return sh(x), sh(y)
+print("float", 'None', p8(), p8(None), p8(y=None))
+class P8:
+    def m(self, x: float = None): return sh(x)
+print(P8().m(), P8().m(None), P8().m(x=None))
+def p9(x: float = -3, *, y: float = -3): return sh(x), sh(y)
+print("float", '-3', p9(), p9(-3), p9(y=-3))
+class P9:
+    def m(self, x: float = -3): return sh(x)
+print(P9().m(), P9().m(-3), P9().m(x=-3))
+def p10(x: float = 2 ** 70, *, y: float = 2 ** 70): return sh(x), sh(y)
+print("float", '2 ** 70', p10(), p10(2 ** 70), p10(y=2 ** 70))
+class P10:
+    def m(self, x: float = 2 ** 70): return sh(x)
+print(P10().m(), P10().m(2 ** 70), P10().m(x=2 ** 70))
+def p11(x: str = "ab", *, y: str = "ab"): return sh(x), sh(y)
+print("str", '"ab"', p11(), p11("ab"), p11(y="ab"))
+class P11:
+    def m(self, x: str = "ab"): return sh(x)
+print(P11().m(), P11().m("ab"), P11().m(x="ab"))
+def p12(x: str = None, *, y: str = None): return sh(x), sh(y)
+print("str", 'None', p12(), p12(None), p12(y=None))
+class P12:
+    def m(self, x: str = None): return sh(x)
+print(P12().m(), P12().m(None), P12().m(x=None))
+def p13(x: bool = True, *, y: bool = True): return sh(x), sh(y)
+print("bool", 'True', p13(), p13(True), p13(y=True))
+class P13:
+    def m(self, x: bool = True): return sh(x)
+print(P13().m(), P13().m(True), P13().m(x=True))
+def p14(x: bool = None, *, y: bool = None): return sh(x), sh(y)
+print("bool", 'None', p14(), p14(None), p14(y=None))
+class P14:
+    def m(self, x: bool = None): return sh(x)
+print(P14().m(), P14().m(None), P14().m(x=None))
+def p15(x: Any = 10, *, y: Any = 10): return sh(x), sh(y)
+print("Any", '10', p15(), p15(10), p15(y=10))
+class P15:
+    def m(self, x: Any = 10): return sh(x)
+print(P15().m(), P15().m(10), P15().m(x=10))
+def p16(x: Any = 2.5, *, y: Any = 2.5): return sh(x), sh(y)
+print("Any", '2.5', p16(), p16(2.5), p16(y=2.5))
+class P16:
+    def m(self, x: Any = 2.5): return sh(x)
+print(P16().m(), P16().m(2.5), P16().m(x=2.5))
+def p17(x: Any = "ab", *, y: Any = "ab"): return sh(x), sh(y)
+print("Any", '"ab"', p17(), p17("ab"), p17(y="ab"))
+class P17:
+    def m(self, x: Any = "ab"): return sh(x)
+print(P17().m(), P17().m("ab"), P17().m(x="ab"))
+def p18(x: Any = True, *, y: Any = True): return sh(x), sh(y)
+print("Any", 'True', p18(), p18(True), p18(y=True))
+class P18:
+    def m(self, x: Any = True): return sh(x)
+print(P18().m(), P18().m(True), P18().m(x=True))
+def p19(x: Any = None, *, y: Any = None): return sh(x), sh(y)
+print("Any", 'None', p19(), p19(None), p19(y=None))
+class P19:
+    def m(self, x: Any = None): return sh(x)
+print(P19().m(), P19().m(None), P19().m(x=None))
+def p20(x: Any = [1, 2], *, y: Any = [1, 2]): return sh(x), sh(y)
+print("Any", '[1, 2]', p20(), p20([1, 2]), p20(y=[1, 2]))
+class P20:
+    def m(self, x: Any = [1, 2]): return sh(x)
+print(P20().m(), P20().m([1, 2]), P20().m(x=[1, 2]))
+def p21(x: Any = (3, 4), *, y: Any = (3, 4)): return sh(x), sh(y)
+print("Any", '(3, 4)', p21(), p21((3, 4)), p21(y=(3, 4)))
+class P21:
+    def m(self, x: Any = (3, 4)): return sh(x)
+print(P21().m(), P21().m((3, 4)), P21().m(x=(3, 4)))
+def p22(x: Any = b"xy", *, y: Any = b"xy"): return sh(x), sh(y)
+print("Any", 'b"xy"', p22(), p22(b"xy"), p22(y=b"xy"))
+class P22:
+    def m(self, x: Any = b"xy"): return sh(x)
+print(P22().m(), P22().m(b"xy"), P22().m(x=b"xy"))
+def p23(x: Any = -3, *, y: Any = -3): return sh(x), sh(y)
+print("Any", '-3', p23(), p23(-3), p23(y=-3))
+class P23:
+    def m(self, x: Any = -3): return sh(x)
+print(P23().m(), P23().m(-3), P23().m(x=-3))
+def p24(x: Any = 2 ** 70, *, y: Any = 2 ** 70): return sh(x), sh(y)
+print("Any", '2 ** 70', p24(), p24(2 ** 70), p24(y=2 ** 70))
+class P24:
+    def m(self, x: Any = 2 ** 70): return sh(x)
+print(P24().m(), P24().m(2 ** 70), P24().m(x=2 ** 70))
+def p25(x: Any = {"k": 1}, *, y: Any = {"k": 1}): return sh(x), sh(y)
+print("Any", '{"k": 1}', p25(), p25({"k": 1}), p25(y={"k": 1}))
+class P25:
+    def m(self, x: Any = {"k": 1}): return sh(x)
+print(P25().m(), P25().m({"k": 1}), P25().m(x={"k": 1}))
+def p26(x: Optional[float] = 10, *, y: Optional[float] = 10): return sh(x), sh(y)
+print("Optional[float]", '10', p26(), p26(10), p26(y=10))
+class P26:
+    def m(self, x: Optional[float] = 10): return sh(x)
+print(P26().m(), P26().m(10), P26().m(x=10))
+def p27(x: Optional[float] = 2.5, *, y: Optional[float] = 2.5): return sh(x), sh(y)
+print("Optional[float]", '2.5', p27(), p27(2.5), p27(y=2.5))
+class P27:
+    def m(self, x: Optional[float] = 2.5): return sh(x)
+print(P27().m(), P27().m(2.5), P27().m(x=2.5))
+def p28(x: Optional[float] = True, *, y: Optional[float] = True): return sh(x), sh(y)
+print("Optional[float]", 'True', p28(), p28(True), p28(y=True))
+class P28:
+    def m(self, x: Optional[float] = True): return sh(x)
+print(P28().m(), P28().m(True), P28().m(x=True))
+def p29(x: Optional[float] = None, *, y: Optional[float] = None): return sh(x), sh(y)
+print("Optional[float]", 'None', p29(), p29(None), p29(y=None))
+class P29:
+    def m(self, x: Optional[float] = None): return sh(x)
+print(P29().m(), P29().m(None), P29().m(x=None))
+def p30(x: Optional[float] = -3, *, y: Optional[float] = -3): return sh(x), sh(y)
+print("Optional[float]", '-3', p30(), p30(-3), p30(y=-3))
+class P30:
+    def m(self, x: Optional[float] = -3): return sh(x)
+print(P30().m(), P30().m(-3), P30().m(x=-3))
+def p31(x: Optional[float] = 2 ** 70, *, y: Optional[float] = 2 ** 70): return sh(x), sh(y)
+print("Optional[float]", '2 ** 70', p31(), p31(2 ** 70), p31(y=2 ** 70))
+class P31:
+    def m(self, x: Optional[float] = 2 ** 70): return sh(x)
+print(P31().m(), P31().m(2 ** 70), P31().m(x=2 ** 70))
+def p32(x: Optional[int] = 10, *, y: Optional[int] = 10): return sh(x), sh(y)
+print("Optional[int]", '10', p32(), p32(10), p32(y=10))
+class P32:
+    def m(self, x: Optional[int] = 10): return sh(x)
+print(P32().m(), P32().m(10), P32().m(x=10))
+def p33(x: Optional[int] = True, *, y: Optional[int] = True): return sh(x), sh(y)
+print("Optional[int]", 'True', p33(), p33(True), p33(y=True))
+class P33:
+    def m(self, x: Optional[int] = True): return sh(x)
+print(P33().m(), P33().m(True), P33().m(x=True))
+def p34(x: Optional[int] = None, *, y: Optional[int] = None): return sh(x), sh(y)
+print("Optional[int]", 'None', p34(), p34(None), p34(y=None))
+class P34:
+    def m(self, x: Optional[int] = None): return sh(x)
+print(P34().m(), P34().m(None), P34().m(x=None))
+def p35(x: Optional[int] = -3, *, y: Optional[int] = -3): return sh(x), sh(y)
+print("Optional[int]", '-3', p35(), p35(-3), p35(y=-3))
+class P35:
+    def m(self, x: Optional[int] = -3): return sh(x)
+print(P35().m(), P35().m(-3), P35().m(x=-3))
+def p36(x: Union[int, str] = 10, *, y: Union[int, str] = 10): return sh(x), sh(y)
+print("Union[int, str]", '10', p36(), p36(10), p36(y=10))
+class P36:
+    def m(self, x: Union[int, str] = 10): return sh(x)
+print(P36().m(), P36().m(10), P36().m(x=10))
+def p37(x: Union[int, str] = "ab", *, y: Union[int, str] = "ab"): return sh(x), sh(y)
+print("Union[int, str]", '"ab"', p37(), p37("ab"), p37(y="ab"))
+class P37:
+    def m(self, x: Union[int, str] = "ab"): return sh(x)
+print(P37().m(), P37().m("ab"), P37().m(x="ab"))
+def p38(x: Union[int, str] = True, *, y: Union[int, str] = True): return sh(x), sh(y)
+print("Union[int, str]", 'True', p38(), p38(True), p38(y=True))
+class P38:
+    def m(self, x: Union[int, str] = True): return sh(x)
+print(P38().m(), P38().m(True), P38().m(x=True))
+def p39(x: Union[int, str] = None, *, y: Union[int, str] = None): return sh(x), sh(y)
+print("Union[int, str]", 'None', p39(), p39(None), p39(y=None))
+class P39:
+    def m(self, x: Union[int, str] = None): return sh(x)
+print(P39().m(), P39().m(None), P39().m(x=None))
+def p40(x: Union[int, str] = -3, *, y: Union[int, str] = -3): return sh(x), sh(y)
+print("Union[int, str]", '-3', p40(), p40(-3), p40(y=-3))
+class P40:
+    def m(self, x: Union[int, str] = -3): return sh(x)
+print(P40().m(), P40().m(-3), P40().m(x=-3))
+def p41(x: Union[int, str] = 2 ** 70, *, y: Union[int, str] = 2 ** 70): return sh(x), sh(y)
+print("Union[int, str]", '2 ** 70', p41(), p41(2 ** 70), p41(y=2 ** 70))
+class P41:
+    def m(self, x: Union[int, str] = 2 ** 70): return sh(x)
+print(P41().m(), P41().m(2 ** 70), P41().m(x=2 ** 70))
+def p42(x: object = 10, *, y: object = 10): return sh(x), sh(y)
+print("object", '10', p42(), p42(10), p42(y=10))
+class P42:
+    def m(self, x: object = 10): return sh(x)
+print(P42().m(), P42().m(10), P42().m(x=10))
+def p43(x: object = 2.5, *, y: object = 2.5): return sh(x), sh(y)
+print("object", '2.5', p43(), p43(2.5), p43(y=2.5))
+class P43:
+    def m(self, x: object = 2.5): return sh(x)
+print(P43().m(), P43().m(2.5), P43().m(x=2.5))
+def p44(x: object = "ab", *, y: object = "ab"): return sh(x), sh(y)
+print("object", '"ab"', p44(), p44("ab"), p44(y="ab"))
+class P44:
+    def m(self, x: object = "ab"): return sh(x)
+print(P44().m(), P44().m("ab"), P44().m(x="ab"))
+def p45(x: object = True, *, y: object = True): return sh(x), sh(y)
+print("object", 'True', p45(), p45(True), p45(y=True))
+class P45:
+    def m(self, x: object = True): return sh(x)
+print(P45().m(), P45().m(True), P45().m(x=True))
+def p46(x: object = None, *, y: object = None): return sh(x), sh(y)
+print("object", 'None', p46(), p46(None), p46(y=None))
+class P46:
+    def m(self, x: object = None): return sh(x)
+print(P46().m(), P46().m(None), P46().m(x=None))
+def p47(x: object = [1, 2], *, y: object = [1, 2]): return sh(x), sh(y)
+print("object", '[1, 2]', p47(), p47([1, 2]), p47(y=[1, 2]))
+class P47:
+    def m(self, x: object = [1, 2]): return sh(x)
+print(P47().m(), P47().m([1, 2]), P47().m(x=[1, 2]))
+def p48(x: object = (3, 4), *, y: object = (3, 4)): return sh(x), sh(y)
+print("object", '(3, 4)', p48(), p48((3, 4)), p48(y=(3, 4)))
+class P48:
+    def m(self, x: object = (3, 4)): return sh(x)
+print(P48().m(), P48().m((3, 4)), P48().m(x=(3, 4)))
+def p49(x: object = b"xy", *, y: object = b"xy"): return sh(x), sh(y)
+print("object", 'b"xy"', p49(), p49(b"xy"), p49(y=b"xy"))
+class P49:
+    def m(self, x: object = b"xy"): return sh(x)
+print(P49().m(), P49().m(b"xy"), P49().m(x=b"xy"))
+def p50(x: object = -3, *, y: object = -3): return sh(x), sh(y)
+print("object", '-3', p50(), p50(-3), p50(y=-3))
+class P50:
+    def m(self, x: object = -3): return sh(x)
+print(P50().m(), P50().m(-3), P50().m(x=-3))
+def p51(x: object = 2 ** 70, *, y: object = 2 ** 70): return sh(x), sh(y)
+print("object", '2 ** 70', p51(), p51(2 ** 70), p51(y=2 ** 70))
+class P51:
+    def m(self, x: object = 2 ** 70): return sh(x)
+print(P51().m(), P51().m(2 ** 70), P51().m(x=2 ** 70))
+def p52(x: object = {"k": 1}, *, y: object = {"k": 1}): return sh(x), sh(y)
+print("object", '{"k": 1}', p52(), p52({"k": 1}), p52(y={"k": 1}))
+class P52:
+    def m(self, x: object = {"k": 1}): return sh(x)
+print(P52().m(), P52().m({"k": 1}), P52().m(x={"k": 1}))
+def p53(x: list = None, *, y: list = None): return sh(x), sh(y)
+print("list", 'None', p53(), p53(None), p53(y=None))
+class P53:
+    def m(self, x: list = None): return sh(x)
+print(P53().m(), P53().m(None), P53().m(x=None))
+def p54(x: list = [1, 2], *, y: list = [1, 2]): return sh(x), sh(y)
+print("list", '[1, 2]', p54(), p54([1, 2]), p54(y=[1, 2]))
+class P54:
+    def m(self, x: list = [1, 2]): return sh(x)
+print(P54().m(), P54().m([1, 2]), P54().m(x=[1, 2]))
+def p55(x: Number = 10, *, y: Number = 10): return sh(x), sh(y)
+print("Number", '10', p55(), p55(10), p55(y=10))
+class P55:
+    def m(self, x: Number = 10): return sh(x)
+print(P55().m(), P55().m(10), P55().m(x=10))
+def p56(x: Number = 2.5, *, y: Number = 2.5): return sh(x), sh(y)
+print("Number", '2.5', p56(), p56(2.5), p56(y=2.5))
+class P56:
+    def m(self, x: Number = 2.5): return sh(x)
+print(P56().m(), P56().m(2.5), P56().m(x=2.5))
+def p57(x: Number = True, *, y: Number = True): return sh(x), sh(y)
+print("Number", 'True', p57(), p57(True), p57(y=True))
+class P57:
+    def m(self, x: Number = True): return sh(x)
+print(P57().m(), P57().m(True), P57().m(x=True))
+def p58(x: Number = None, *, y: Number = None): return sh(x), sh(y)
+print("Number", 'None', p58(), p58(None), p58(y=None))
+class P58:
+    def m(self, x: Number = None): return sh(x)
+print(P58().m(), P58().m(None), P58().m(x=None))
+def p59(x: Number = -3, *, y: Number = -3): return sh(x), sh(y)
+print("Number", '-3', p59(), p59(-3), p59(y=-3))
+class P59:
+    def m(self, x: Number = -3): return sh(x)
+print(P59().m(), P59().m(-3), P59().m(x=-3))
+def p60(x: Number = 2 ** 70, *, y: Number = 2 ** 70): return sh(x), sh(y)
+print("Number", '2 ** 70', p60(), p60(2 ** 70), p60(y=2 ** 70))
+class P60:
+    def m(self, x: Number = 2 ** 70): return sh(x)
+print(P60().m(), P60().m(2 ** 70), P60().m(x=2 ** 70))
+def p61(x: complex = 10, *, y: complex = 10): return sh(x), sh(y)
+print("complex", '10', p61(), p61(10), p61(y=10))
+class P61:
+    def m(self, x: complex = 10): return sh(x)
+print(P61().m(), P61().m(10), P61().m(x=10))
+def p62(x: complex = 2.5, *, y: complex = 2.5): return sh(x), sh(y)
+print("complex", '2.5', p62(), p62(2.5), p62(y=2.5))
+class P62:
+    def m(self, x: complex = 2.5): return sh(x)
+print(P62().m(), P62().m(2.5), P62().m(x=2.5))
+def p63(x: complex = True, *, y: complex = True): return sh(x), sh(y)
+print("complex", 'True', p63(), p63(True), p63(y=True))
+class P63:
+    def m(self, x: complex = True): return sh(x)
+print(P63().m(), P63().m(True), P63().m(x=True))
+def p64(x: complex = None, *, y: complex = None): return sh(x), sh(y)
+print("complex", 'None', p64(), p64(None), p64(y=None))
+class P64:
+    def m(self, x: complex = None): return sh(x)
+print(P64().m(), P64().m(None), P64().m(x=None))
+def p65(x: complex = -3, *, y: complex = -3): return sh(x), sh(y)
+print("complex", '-3', p65(), p65(-3), p65(y=-3))
+class P65:
+    def m(self, x: complex = -3): return sh(x)
+print(P65().m(), P65().m(-3), P65().m(x=-3))
+def p66(x: complex = 2 ** 70, *, y: complex = 2 ** 70): return sh(x), sh(y)
+print("complex", '2 ** 70', p66(), p66(2 ** 70), p66(y=2 ** 70))
+class P66:
+    def m(self, x: complex = 2 ** 70): return sh(x)
+print(P66().m(), P66().m(2 ** 70), P66().m(x=2 ** 70))
+def p67(x: Optional[str] = "ab", *, y: Optional[str] = "ab"): return sh(x), sh(y)
+print("Optional[str]", '"ab"', p67(), p67("ab"), p67(y="ab"))
+class P67:
+    def m(self, x: Optional[str] = "ab"): return sh(x)
+print(P67().m(), P67().m("ab"), P67().m(x="ab"))
+def p68(x: Optional[str] = None, *, y: Optional[str] = None): return sh(x), sh(y)
+print("Optional[str]", 'None', p68(), p68(None), p68(y=None))
+class P68:
+    def m(self, x: Optional[str] = None): return sh(x)
+print(P68().m(), P68().m(None), P68().m(x=None))
+def p69(x: Sequence = "ab", *, y: Sequence = "ab"): return sh(x), sh(y)
+print("Sequence", '"ab"', p69(), p69("ab"), p69(y="ab"))
+class P69:
+    def m(self, x: Sequence = "ab"): return sh(x)
+print(P69().m(), P69().m("ab"), P69().m(x="ab"))
+def p70(x: Sequence = None, *, y: Sequence = None): return sh(x), sh(y)
+print("Sequence", 'None', p70(), p70(None), p70(y=None))
+class P70:
+    def m(self, x: Sequence = None): return sh(x)
+print(P70().m(), P70().m(None), P70().m(x=None))
+def p71(x: Sequence = [1, 2], *, y: Sequence = [1, 2]): return sh(x), sh(y)
+print("Sequence", '[1, 2]', p71(), p71([1, 2]), p71(y=[1, 2]))
+class P71:
+    def m(self, x: Sequence = [1, 2]): return sh(x)
+print(P71().m(), P71().m([1, 2]), P71().m(x=[1, 2]))
+def p72(x: Sequence = (3, 4), *, y: Sequence = (3, 4)): return sh(x), sh(y)
+print("Sequence", '(3, 4)', p72(), p72((3, 4)), p72(y=(3, 4)))
+class P72:
+    def m(self, x: Sequence = (3, 4)): return sh(x)
+print(P72().m(), P72().m((3, 4)), P72().m(x=(3, 4)))
+def p73(x: bytes = None, *, y: bytes = None): return sh(x), sh(y)
+print("bytes", 'None', p73(), p73(None), p73(y=None))
+class P73:
+    def m(self, x: bytes = None): return sh(x)
+print(P73().m(), P73().m(None), P73().m(x=None))
+def p74(x: bytes = b"xy", *, y: bytes = b"xy"): return sh(x), sh(y)
+print("bytes", 'b"xy"', p74(), p74(b"xy"), p74(y=b"xy"))
+class P74:
+    def m(self, x: bytes = b"xy"): return sh(x)
+print(P74().m(), P74().m(b"xy"), P74().m(x=b"xy"))
