@@ -6891,7 +6891,7 @@ end;
 { field f's default member initializer, analysed (a class template
   instance's from its pattern's), or -1 }
 function CxsFieldInit(f: Integer): Integer;
-var saveScope, saveFn, saveThis, saveCv, sBase: Integer;
+var saveScope, saveFn, saveThis, saveCv, sBase, sProbe: Integer; sPF, sSF: Boolean;
 begin
   Result := -1;
   if (CtDBody[f] < 0) and (CtDPattern[f] >= 0) and (CtDKind[CtDPattern[f]] = cdkField) and
@@ -6911,7 +6911,14 @@ begin
       CxsThisCv := 0;
     end;
     sBase := CxsHoldBase; CxsHoldBase := CxsHoldN;
+    { analysed once and for good, so not as part of a probe: met first
+      in one (variant's converting-constructor decltype over an aggregate
+      `S {...}`), whose failure elsewhere left every name in it unbound
+      (llvm HLSLRootSignatureDumpTest, StaticSampler's initializers) }
+    sProbe := CxtProbe; sPF := CxtProbeFailed; sSF := CxtSubstFailed;
+    CxtProbe := 0; CxtProbeFailed := False; CxtSubstFailed := False;
     CtDBody[f] := CxsInit(f, 1, CtDBody[f], CtDTok[f]);
+    CxtProbe := sProbe; CxtProbeFailed := sPF; CxtSubstFailed := sSF;
     CxsHoldBase := sBase;
     CxsScope := saveScope; CxsFn := saveFn; CxsThisCls := saveThis; CxsThisCv := saveCv;
   end;
