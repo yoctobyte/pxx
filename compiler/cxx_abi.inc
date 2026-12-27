@@ -502,11 +502,29 @@ var
   CxaSubHashGen: array of Integer;
   CxaRawTGen, CxaRawPGen: array of Integer;
   CxaRawTStr, CxaRawPStr: array of AnsiString;
+  { the slots filled this generation (type t as t, prefix n as -n - 1),
+    emptied at the next: kept, every node's string stayed alive for the
+    whole unit, and OpenMPDecompositionTest grew past 80 GB }
+  CxaRawUsed: array of Integer;
+  CxaRawUsedN: Integer = 0;
 
 procedure CxaSubReset;
+var i, k: Integer;
 begin
   CxaSubN := 0;
   Inc(CxaGen);
+  for i := 0 to CxaRawUsedN - 1 do begin
+    k := CxaRawUsed[i];
+    if k >= 0 then CxaRawTStr[k] := '' else CxaRawPStr[-k - 1] := '';
+  end;
+  CxaRawUsedN := 0;
+end;
+
+procedure CxaRawNoteUsed(k: Integer);
+begin
+  if CxaRawUsedN >= Length(CxaRawUsed) then SetLength(CxaRawUsed, CxaRawUsedN * 2 + 64);
+  CxaRawUsed[CxaRawUsedN] := k;
+  Inc(CxaRawUsedN);
 end;
 
 function CxaSubHashOf(const key: AnsiString): Integer;
@@ -608,6 +626,7 @@ begin
       while i < Length(CxaRawTGen) do begin CxaRawTGen[i] := 0; Inc(i); end;
     end;
     CxaRawTGen[t] := CxaRawGen; CxaRawTStr[t] := Result;
+    CxaRawNoteUsed(t);
   end;
 end;
 
@@ -627,6 +646,7 @@ begin
       while i < Length(CxaRawPGen) do begin CxaRawPGen[i] := 0; Inc(i); end;
     end;
     CxaRawPGen[n] := CxaRawGen; CxaRawPStr[n] := Result;
+    CxaRawNoteUsed(-n - 1);
   end;
 end;
 
