@@ -1926,6 +1926,15 @@ begin
   end;
 end;
 
+{ does class cls declare neither a copy nor a move assignment (its own,
+  not a template)? }
+function CxsNoCopyMoveAssign(cls: Integer): Boolean;
+var declared: array[0..7] of Boolean;
+begin
+  CxrDeclared(cls, declared);
+  Result := not declared[4] and not declared[5];
+end;
+
 { ---------------------------------------------------------------- this }
 
 function CxsThisNode(tok: Integer): Integer;
@@ -4593,8 +4602,13 @@ begin
     end
     else cls := CtSOwner[CtNQual[callee]];
     if (cls >= 0) and ((CtDKind[cls] = cdkClass) or (CtDKind[cls] = cdkUnion)) then CxsPrepClass(cls);
+    { or Base declares assignments but no copy or move assignment: the
+      implicit ones are still there, and `static_cast<Base &> (*this) = x`
+      chooses among all of them (llvm cl::opt_storage's
+      `DataType::operator= (V)` with DataType std::optional<unsigned long>,
+      whose copy assignment is implicit beside its operator= templates) }
     if (cls >= 0) and ((CtDKind[cls] = cdkClass) or (CtDKind[cls] = cdkUnion)) and
-       (CtDInner[cls] >= 0) and (CpLookupIn(CtDInner[cls], 'operator=') < 0) then
+       (CtDInner[cls] >= 0) and ((CpLookupIn(CtDInner[cls], 'operator=') < 0) or CxsNoCopyMoveAssign(cls)) then
     begin
       k := CtNode(cnkThis, CtNTok[callee]);
       m := CtNode(cnkUnary, CtNTok[callee]);

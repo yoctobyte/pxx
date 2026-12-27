@@ -872,6 +872,10 @@ begin
   CxrAnyAccess := False;
   t := CxrResolveOperand(t);
   u := CxrResolveOperand(u);
+  { an operand with no type (one that did not resolve): not assignable;
+    CtTKind[t] read past the array (llvm LTOCodeGenerator, a subobject of
+    cl::opt_storage<std::optional<...>> asked about) }
+  if (t < 0) or (u < 0) then Exit;
   lt := CtNonRef(t);
   d := CxrClass(lt);
   if d < 0 then begin
