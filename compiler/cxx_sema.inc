@@ -3597,6 +3597,11 @@ begin
   { a pointer to member function (`&state::add_equal_cond` to a
     `void (state::*)(value *, value *)` parameter, gcc sym-exec-state.cc):
     the non-static members of that function type }
+  { ...through a reference to one first (std::pair's `const T &` with T a
+    pointer to member function: clang ContainerModeling's CallDescriptionMap
+    entries `{{...}, &ContainerModeling::handleErase}`, handleErase
+    overloaded) }
+  if CtIsRef(CtUnqual(ft)) then ft := CtTSub[CtUnqual(ft)];
   ft := CxsResolveT(CtUnqual(ft));
   mem := (CtTKind[ft] = ctkMemPtr) and (CtTSub[ft] >= 0);
   mcls := -1;
