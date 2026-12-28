@@ -2165,7 +2165,8 @@ begin
   if UnitIsPyModule(UClsUnitIdx[ci]) and (UClsUnitIdx[ci] <> CurrentUnitIdx) and
      NilPyUserCode and (not QualNameLookup) and
      PythonSideDeclaresRoutine(nm, UClsUnitIdx[ci]) and
-     (not PyUnitImportedName(nm, CurrentUnitIdx, UClsUnitIdx[ci])) then Exit;
+     (not PyUnitImportedName(nm, CurrentUnitIdx, UClsUnitIdx[ci])) and
+     not ((PyRawName(UClsNOff[ci], UClsNLen[ci]) = nm) and PyImportedThrough(nm, CurrentUnitIdx, UClsUnitIdx[ci], 0)) then Exit;
   if PyRawName(UClsNOff[ci], UClsNLen[ci]) = nm then
   begin
     Result := True;
@@ -12704,6 +12705,19 @@ begin
         if (PyImpName[j] = ni) and (PyImpNameUnit[j] = unitIdx) then Result := False;
       Exit;
     end;
+end;
+
+{ `from pkg import All`, where pkg says `from pkg.checks import *` }
+function PyImportedThrough(const nm: AnsiString; unitIdx, srcUnit, depth: Integer): Boolean;
+var i, ni: Integer;
+begin
+  Result := False;
+  if (depth > 4) or (nm = '') then Exit;
+  ni := InternStr(LowerCase(nm));
+  for i := 0 to PyImpNameCount - 1 do
+    if (PyImpName[i] = ni) and (PyImpNameUnit[i] = unitIdx) and (PyImpNameSrc[i] >= 0) and (PyImpNameSrc[i] <> unitIdx) then
+      if PyUnitImportedName(nm, PyImpNameSrc[i], srcUnit) or
+         PyImportedThrough(nm, PyImpNameSrc[i], srcUnit, depth + 1) then begin Result := True; Exit; end;
 end;
 
 { `from M import name`, or `from M import *`, in this module, where M has a def

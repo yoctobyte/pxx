@@ -6375,6 +6375,10 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_class_through_a_starred_package.npy $(TESTTMP)/test_nilpy_b88_86_1_26
+	$(TESTTMP)/test_nilpy_b88_86_1_26 | diff -u test/test_nilpy_a_class_through_a_starred_package.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_more_forms_of_libraries.npy $(TESTTMP)/test_nilpy_b88_85_1_26
+	$(TESTTMP)/test_nilpy_b88_85_1_26 | diff -u test/test_nilpy_more_forms_of_libraries.expected -
 	./$(COMPILER) test/test_nilpy_small_forms_of_libraries.npy $(TESTTMP)/test_nilpy_b88_84_1_26
 	$(TESTTMP)/test_nilpy_b88_84_1_26 | diff -u test/test_nilpy_small_forms_of_libraries.expected -
 	./$(COMPILER) test/test_nilpy_dict_subclass_update_aliases.npy $(TESTTMP)/test_nilpy_b88_83_1_26

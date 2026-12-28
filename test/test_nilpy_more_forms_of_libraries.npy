@@ -1,0 +1,71 @@
+# More small forms that library modules use
+import sys
+import os
+import typing
+from typing import Dict, TypeVar, Generic
+from collections import defaultdict
+from typing import Dict, TypeVar
+from _thread import get_ident
+def f_141(*fs):
+    ex = list(fs)
+    return lambda *a, **kw: (g(*a, **kw) for g in ex)
+print(list(f_141(len, str)("ab")))
+def mk_143(name="_M", var=""):
+    class S:
+        def __init__(self): self.name = name; self.var = var
+        def __repr__(self):
+            if self.var: return self.var
+            return f"{self.__class__.__name__}({self.name!r})"
+    if var:
+        S.__module__ = "mm"
+    return S()
+print(mk_143("b", "c"), mk_143("q"))
+if hasattr(sys, "pypy_version_info"):
+    class BytesIO:
+        def __init__(self, s=b""): self.b = s
+        def getvalue(self): return self.b
+else:
+    from io import BytesIO
+class P_152:
+    def __init__(self): self._b = BytesIO()
+    def gb(self): return bytes(self._b.getbuffer())
+print(P_152().gb())
+def f_168():
+    from html.parser import HTMLParser
+    class T(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.n = []
+        def handle_starttag(self, tag, attrs): self.n.append(tag)
+    t = T(); t.feed("<a><b>"); return t.n
+print(f_168())
+def f_169(a, t): return isinstance(a, t)
+print(f_169(1, (int, str)), f_169("a", int), f_169([], list), f_169({}, (list, dict)))
+Seqs: typing.TypeAlias = typing.Sequence[str]
+Call: typing.TypeAlias = typing.Callable[[typing.Any], typing.Any]
+print(3)
+K_174 = TypeVar("K")
+V_174 = TypeVar("V")
+class SD_174(Dict[K_174, V_174]):
+    def __init__(self, default): self.default = default
+    def __missing__(self, k): return self.default
+d_174 = SD_174[int, str]("x")
+print(d_174[3], len(d_174))
+K_175 = TypeVar("K")
+V_175 = TypeVar("V")
+class SD_175(Dict[K_175, V_175]):
+    def __init__(self, default): self.default = default
+    def __missing__(self, k): return self.default
+d_175 = defaultdict(lambda: SD_175[int, str](default="x"))
+print(d_175[3][4], len(d_175))
+print(get_ident() == get_ident())
+def isa(*types): return lambda x: isinstance(x, types)
+iterable = isa(list, tuple, type(range(0)))
+print(iterable(range(3)), iterable(3))
+try:
+    xrange
+except NameError:
+    xrange = range
+class A_204: pass
+def f_204(n): return [i for i in xrange(n)]
+print(f_204(3))

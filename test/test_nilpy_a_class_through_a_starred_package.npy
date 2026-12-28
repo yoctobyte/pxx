@@ -1,0 +1,12 @@
+# A class named like a builtin through a package's star, imports only a type checker follows, dict's methods as values
+from py_starred import All
+from py_starred.dels import S, W, twice
+print(All(str, 3).go(), all([1, 0]))
+x = {1: 2, 3: 4, 5: 6, 7: 8}
+w = W(x)
+del w[3]
+del w[[5]]
+print(x, twice([1, 2]))
+s = S({1: 2, 3: 4})
+del s[1]
+print(s)

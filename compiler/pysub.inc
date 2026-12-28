@@ -3307,6 +3307,10 @@ begin
     if (dEnd < 0) or (e < 0) or (PySubBody(c) < 0) then Continue;
     nm := PyLexTokText(c + 1);
     PySubRunsHow(d, lo, once, fresh);
+    { `C.__module__ = caller`: no more than a text about the class }
+    for k := d to dEnd - 1 do
+      if (Tokens[k].Kind = tkDot) and PyNcIs(k - 1, nm) and (Tokens[k + 2].Kind = tkAssign) and (Tokens[k - 2].Kind <> tkDot) then
+        if PyNcIs(k + 1, '__module__') or PyNcIs(k + 1, '__qualname__') or PyNcIs(k + 1, '__doc__') then Tokens[k].IVal := NC_RESET;
     if not once and not fresh then Continue;
     isBase := False;
     for k := d to dEnd - 1 do
@@ -9059,6 +9063,13 @@ begin
   end;
   if (z = a + 3) and PyNcIs(a, 'typing') and (Tokens[a + 1].Kind = tkDot) and PyNcIs(a + 2, 'TYPE_CHECKING') then
     Result := 0
+  else if (z = a + 5) and PyNcIs(a, 'sys') and (Tokens[a + 1].Kind = tkDot) and PyNcIs(a + 2, 'hexversion') and
+          (Tokens[a + 4].Kind = tkInteger) then
+  begin
+    { 3.9.0: $030900F0 }
+    if Tokens[a + 3].Kind in [tkLt, tkLe] then Result := Ord($030900F0 < Tokens[a + 4].IVal)
+    else if Tokens[a + 3].Kind in [tkGt, tkGe] then Result := Ord($030900F0 > Tokens[a + 4].IVal);
+  end
   else if (z = a + 9) and PyNcIs(a, 'sys') and (Tokens[a + 1].Kind = tkDot) and PyNcIs(a + 2, 'version_info') and
           (Tokens[a + 4].Kind = tkLParen) and (Tokens[a + 5].Kind = tkInteger) and (Tokens[a + 6].Kind = tkComma) and
           (Tokens[a + 7].Kind = tkInteger) and (Tokens[a + 8].Kind = tkRParen) then
@@ -9283,7 +9294,77 @@ end;
 procedure PySubKnownIfs(lo: Integer);
 { `if PY3:` where the module says `PY3 = sys.version_info[0] == 3`, and an `if
   TYPE_CHECKING:` that has an else, are the arm that runs. }
-var i, k, n, v, p, e, line: Integer; yes, no, w, ofSys: AnsiString; b: TPyTokBuf; mine: Boolean;
+var i, k, n, v, p, e, line, cycN: Integer; yes, no, w, ofSys: AnsiString; b: TPyTokBuf; mine: Boolean;
+
+  { does the module with this text, in dir, come back to the one that says
+    `line`, by the from-imports at its top? }
+  function ComesBack(const dir, text, line: AnsiString; depth: Integer): Boolean;
+  var p, q, lev: Integer; path, where, t, d: AnsiString;
+  begin
+    Result := False;
+    if text = '' then Exit;
+    if Pos(line, text) > 0 then begin Result := True; Exit; end;
+    p := 1;
+    while (depth < 5) and (cycN < 60) and (p < Length(text) - 8) do
+    begin
+      if ((p = 1) or (text[p - 1] = #10)) and (Copy(text, p, 6) = 'from .') then
+      begin
+        q := p + 5;
+        lev := 0;
+        while text[q] = '.' do begin Inc(lev); Inc(q); end;
+        path := '';
+        while text[q] in ['a'..'z', 'A'..'Z', '0'..'9', '_', '.'] do
+        begin
+          if text[q] = '.' then path := path + '/' else path := path + text[q];
+          Inc(q);
+        end;
+        if path <> '' then
+        begin
+          t := '';
+          where := '';
+          PyTryPackageSource(PyRelativeDir(dir, lev), path, True, where, t);
+          d := where;
+          while (d <> '') and (d[Length(d)] <> '/') do Delete(d, Length(d), 1);
+          Inc(cycN);
+          if ComesBack(d, t, line, depth + 1) then begin Result := True; Exit; end;
+        end;
+        p := q;
+      end;
+      Inc(p);
+    end;
+  end;
+
+  { `if TYPE_CHECKING:` at i, up to e, imports a module that imports this one }
+  function TypeCycle(i, e: Integer): Boolean;
+  var k, lev: Integer; path, d, dots, where, t: AnsiString;
+  begin
+    Result := False;
+    for k := i + 1 to e - 3 do
+      if PyNcIs(k, 'from') and PyNcLineStart(k, lo) and (Tokens[k + 1].Kind = tkDot) then
+      begin
+        lev := 0;
+        dots := '';
+        while Tokens[k + 1 + lev].Kind = tkDot do begin Inc(lev); dots := dots + '.'; end;
+        path := '';
+        d := dots;
+        lev := k + 1 + lev;
+        while Tokens[lev].Kind in [tkIdent, tkDot] do
+        begin
+          if Tokens[lev].Kind = tkDot then begin path := path + '/'; d := d + '.'; end
+          else begin path := path + PyLexTokText(lev); d := d + PyLexTokText(lev); end;
+          Inc(lev);
+        end;
+        if path = '' then Continue;
+        t := '';
+        where := '';
+        cycN := 0;
+        PyTryPackageSource(PyRelativeDir(CurUnitDir, Length(dots)), path, True, where, t);
+        d := '    from ' + d + ' import ';
+        while (where <> '') and (where[Length(where)] <> '/') do Delete(where, Length(where), 1);
+        if ComesBack(where, t, d, 0) then begin Result := True; Exit; end;
+      end;
+  end;
+
 begin
   ofSys := ':';
   i := lo;
@@ -9340,18 +9421,25 @@ begin
           else if (Pos(w, no) > 0) or (w = ':TYPE_CHECKING:') then v := 0;
           { what only the type checker imports is the text of annotations }
           if (w = ':TYPE_CHECKING:') and not ((Tokens[e].Kind = tkElse) or PyNcIs(e, 'elif')) then
-          begin
-            if k = i + 1 then PySubCheckOnly(i, e);
-            { a block without an import, or what is left of one, goes }
-            if Tokens[i].Kind = tkIf then e := PyNcEnd(i) else v := -1;
-            if (v >= 0) and (e > 0) then
-              for n := i to e - 1 do if Tokens[n].Kind = tkUses then v := -1;
-            if e < 0 then v := -1;
-          end;
+            if (k = i + 1) and TypeCycle(i, e) then v := 0
+            else
+            begin
+              if k = i + 1 then PySubCheckOnly(i, e);
+              { a block without an import, or what is left of one, goes }
+              if Tokens[i].Kind = tkIf then e := PyNcEnd(i) else v := -1;
+              if (v >= 0) and (e > 0) then
+                for n := i to e - 1 do if Tokens[n].Kind = tkUses then v := -1;
+              if e < 0 then v := -1;
+            end;
           if (v >= 0) and (k > i + 1) then v := 1 - v;
         end
+        else if (p = k + 6) and PyNcIs(k, 'hasattr') and PyNcIs(k + 2, 'sys') and (Tokens[k + 4].Kind = tkString) then
+        begin
+          { PyPy's own, and the text type of Python 2 }
+          if (PyLexTokText(k + 4) = 'pypy_version_info') or (PyLexTokText(k + 4) = 'pypy_translation_info') then v := Ord(k > i + 1);
+        end
         else if PyNcIs(k, 'sys') or PyNcIs(k, 'os') then v := PySubStatic(i + 1, p, lo)
-        else if (PyNcIs(k, 'version_info') or PyNcIs(k, 'platform')) and (Pos(':' + PyLexTokText(k) + ':', ofSys) > 0) then
+        else if (PyNcIs(k, 'version_info') or PyNcIs(k, 'hexversion') or PyNcIs(k, 'platform')) and (Pos(':' + PyLexTokText(k) + ':', ofSys) > 0) then
         begin
           { `from sys import version_info` }
           PyTbInit(b);
@@ -10540,7 +10628,7 @@ begin
       if (pre = 'collections.') or (q in [16..19]) then Continue;
       { an annotation, an import, a class's base }
       k := PyNcLineStartOf(i, lo);
-      if (Tokens[k].Kind = tkUses) or ((Tokens[k].Kind = tkFunction) and not star and ((q < 13) or (q in [20..23]) or (Tokens[a - 1].Kind <> tkAssign))) or PyNcIs(k, 'from') or PyNcIs(k, 'class') or
+      if (Tokens[k].Kind = tkUses) or ((Tokens[k].Kind = tkFunction) and not star and not ((q < 2) and (Tokens[a - 1].Kind = tkAssign)) and ((q < 13) or (q in [20..23]) or (Tokens[a - 1].Kind <> tkAssign))) or PyNcIs(k, 'from') or PyNcIs(k, 'class') or
          PyNcIs(k, 'global') or PyNcIs(k, 'nonlocal') then Continue;
       if (Tokens[a - 1].Kind = tkColon) and not star and not PyNcIs(k, 'return') and (PySubOpenBefore(i, k) < 0) then Continue;
       if not star and (q >= 8) and (q <> 10) and not (q in [11..15]) and (q < 20) then
@@ -25661,6 +25749,83 @@ var i, k, p, c, e, d, n, line: Integer; w, t: AnsiString; b, v: TPyTokBuf;
       if (Tokens[k].Kind = tkClass) and PyNcIs(k + 1, 'Union') then begin Result := True; Exit; end;
   end;
 
+  { `return lambda *a, **kw: [f(*a, **kw) for f in fs]`: a def }
+  function LambdaDef(i: Integer): Boolean;
+  var p, e, k: Integer; kw, comp: Boolean; q: TPyTokBuf; nm: AnsiString;
+  begin
+    Result := False;
+    e := PySubLineEnd(i);
+    p := PySubTop(i + 2, e, tkColon, '');
+    if (p < 0) or (Tokens[e].Kind <> tkNewline) then Exit;
+    kw := False;
+    for k := i + 2 to p - 1 do
+      if (Tokens[k].Kind = tkPow) or (Tokens[k].Kind = tkStar) and (Tokens[k + 1].Kind = tkStar) then kw := True;
+    comp := False;
+    for k := p + 1 to e - 1 do if PyNcIs(k, 'for') then comp := True;
+    if not kw or not comp then Exit;
+    Result := True;
+    line := Tokens[i].Line;
+    nm := '_pxxlamd_' + AIntToStr(line);
+    PyTbInit(q);
+    PyTbAdd(q, tkFunction, 'def', line);
+    PyTbAdd(q, tkIdent, nm, line);
+    PyTbAdd(q, tkLParen, '', line);
+    for k := i + 2 to p - 1 do PyTbTok(q, Tokens[k]);
+    PyTbAdd(q, tkRParen, '', line);
+    PyTbAdd(q, tkColon, '', line);
+    PyTbAdd(q, tkNewline, '', line);
+    PyTbAdd(q, tkIndent, '', line);
+    PyTbAdd(q, tkExit, 'return', line);
+    for k := p + 1 to e do PyTbTok(q, Tokens[k]);
+    PyTbAdd(q, tkDedent, '', line);
+    PyTbAdd(q, tkExit, 'return', line);
+    PyTbAdd(q, tkIdent, nm, line);
+    RemoveTokens(i, e - i);
+    PyTbInsert(i, q);
+  end;
+
+  { `C[int, str]` ends at i, C a class of the file over a subscripted base: at
+    is the bracket }
+  function GenericCall(i: Integer; var at: Integer): Boolean;
+  var k, e: Integer;
+  begin
+    Result := False;
+    at := PyNcOpenOf(i);
+    if at < lo + 1 then Exit;
+    if (Tokens[at - 1].Kind <> tkIdent) or (Tokens[at - 2].Kind = tkDot) then Exit;
+    for k := lo to TokCount - 5 do
+      if (Tokens[k].Kind = tkClass) and PyNcIs(k + 1, PyLexTokText(at - 1)) and (Tokens[k + 2].Kind = tkLParen) and PyNcLineStart(k, lo) then
+      begin
+        for e := k + 3 to PySubClose(k + 2) - 1 do if Tokens[e].Kind = tkLBrack then Result := True;
+        if PySubBody(k) > 0 then
+          if PySubOwnDef(k, '__class_getitem__', lo) >= 0 then Result := False;
+        Exit;
+      end;
+  end;
+
+  procedure BaseImport(c: Integer);
+  { `def f():` with `from m import B` and `class C(B):` in it: the import goes
+    to the top of the file, where a class can be made }
+  var d, k, e: Integer; w: AnsiString; q: TPyTokBuf;
+  begin
+    if (Tokens[c + 2].Kind <> tkLParen) or (Tokens[c + 3].Kind <> tkIdent) or (Tokens[c + 4].Kind <> tkRParen) then Exit;
+    d := PySubDefOf(c, lo);
+    if d < 0 then Exit;
+    w := PyLexTokText(c + 3);
+    for k := PySubBody(d) to c - 4 do
+      if PyNcIs(k, 'from') and PyNcLineStart(k, lo) and (PySubDefOf(k, lo) = d) then
+      begin
+        e := PySubLineEnd(k);
+        if not PyNcIs(e - 1, w) or (Tokens[e - 2].Kind <> tkUses) or (Tokens[e].Kind <> tkNewline) then Continue;
+        if PyNcBinds(lo, TokCount, k, e, w) then Exit;
+        PyTbInit(q);
+        for d := k to e do PyTbTok(q, Tokens[d]);
+        RemoveTokens(k, e + 1 - k);
+        PySubInsertTop(PySubTopLine(lo), lo, q);
+        Exit;
+      end;
+  end;
+
   procedure HintBase(c: Integer);
   { `Base: Type[T] = hint(T)` where hint ends in `return object`, and `class
     D(Base)`: D has no base }
@@ -25976,6 +26141,22 @@ begin
       Put(i, PySubClose(i + 1) + 1 - i, 'str')            { type(''.encode('ascii').decode('ascii')) }
     else if (Tokens[i].Kind = tkFunction) and PyNcIs(i + 1, '__new__') and (Tokens[i + 2].Kind = tkLParen) and PlainNew(i) then
       RemoveTokens(i, PyNcEnd(i) - i)
+    else if (Tokens[i].Kind = tkExit) and PyNcIs(i + 1, 'lambda') and PyNcLineStart(i, lo) and LambdaDef(i) then
+    begin
+    end
+    else if PyNcIs(i, 'range') and (Tokens[i - 1].Kind = tkComma) and (Tokens[i + 1].Kind in [tkComma, tkRParen]) and
+            (PyNcIs(i - 2, 'tuple') or PyNcIs(i - 2, 'list') or PyNcIs(i - 2, 'set') or PyNcIs(i - 2, 'Iterator')) and
+            (Tokens[i - 3].Kind in [tkComma, tkLParen]) then
+      Put(i, 1, 'type(range(0))')                      { among types: `isa(list, tuple, range)` }
+    else if PyNcIs(i, 'TypeAlias') and (Tokens[i + 1].Kind = tkAssign) and
+            ((Tokens[i - 1].Kind = tkColon) or (Tokens[i - 1].Kind = tkDot) and PyNcIs(i - 2, 'typing') and (Tokens[i - 3].Kind = tkColon)) then
+    begin
+      { `V: typing.TypeAlias = typing.Callable[..]` }
+      if Tokens[i - 1].Kind = tkColon then begin RemoveTokens(i - 1, 2); Dec(i); end
+      else begin RemoveTokens(i - 3, 4); i := i - 3; end;
+    end
+    else if (Tokens[i].Kind = tkRBrack) and (Tokens[i + 1].Kind = tkLParen) and GenericCall(i, p) then
+      RemoveTokens(p, i + 1 - p)                       { `Table[int, str](x)` }
     else if PyNcIs(i, 'Union') and (Tokens[i - 1].Kind = tkDot) and PyNcIs(i - 2, 'typing') and (Tokens[i + 1].Kind = tkLBrack) and
             OwnUnion then
       Put(i - 2, PySubClose(i + 1) + 3 - i, 'object')     { an annotation; the file has a class Union of its own }
@@ -26075,6 +26256,7 @@ begin
     begin
       if PyNcEnd(i) > 0 then DictAlias(i);
       HintBase(i);
+      BaseImport(i);
       if Tokens[i + 2].Kind <> tkLParen then begin Dec(i); Continue; end;
       c := PySubClose(i + 2);
       if (Pos(':' + PyLexTokText(c - 1) + ':', ':Enum:IntEnum:Flag:IntFlag:StrEnum:') > 0) and (PyNcEnd(i) > 0) then EnumLines(i);
