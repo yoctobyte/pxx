@@ -814,7 +814,7 @@ begin
   cls := GetClass('T' + d.KindName(d.NodeKind(idx)));
   if cls <> nil then
   begin
-    cnt := GetPropList(cls, @plist);
+    cnt := GetPropList(cls, plist);
     for j := 0 to cnt - 1 do
     begin
       nm := PropName(plist[j]);

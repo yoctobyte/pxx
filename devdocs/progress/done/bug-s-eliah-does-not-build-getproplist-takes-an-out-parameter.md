@@ -2,8 +2,8 @@
 track: S
 prio: 55
 type: bug
-status: backlog
-owner: ""
+status: done
+owner: "claude-cxx"
 created: 2026-12-28
 found-by: docs review
 blocked-by: []
