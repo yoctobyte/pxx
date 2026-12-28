@@ -35,7 +35,7 @@ const
     again, the question to ask first is what the old value was preventing from
     running — not whether the table itself is big enough.
     bug-n-the-module-locals-cap-hides-a-compiler-stack-overflow }
-  PY_MAX_LOCALS = 4096;
+  PY_MAX_LOCALS = 16384;
 
 type
   TPyLocalConstraint = record
@@ -3505,7 +3505,8 @@ function PyRetIsIntDefault(tk: TTypeKind): Boolean; forward;
 function PyRetSureKind(lo, hi: Integer): Integer; forward;
 function PyWidenAug(a, b: TTypeKind): TTypeKind;
 begin
-  if (TypeIsFloat(a) and (b = tyBoolean)) or ((a = tyBoolean) and TypeIsFloat(b)) then
+  if (TypeIsFloat(a) and ((b = tyBoolean) or TypeIsPromoInt(b))) or
+     (((a = tyBoolean) or TypeIsPromoInt(a)) and TypeIsFloat(b)) then
     PyWidenAug := tyDouble
   else if (PyRetIsIntDefault(a) and (b = tyBoolean)) or ((a = tyBoolean) and PyRetIsIntDefault(b)) then
     PyWidenAug := tyInt64
@@ -15286,7 +15287,7 @@ begin
     { a mixin's `super().save()`: object has no such method. PySubMro gives the
       call its class where the mixin is used }
     if (CurASTNode < 0) and (CurSelfClass >= REC_UCLASS_BASE) then
-      if UClsParent[CurSelfClass - REC_UCLASS_BASE] < 0 then
+      if (UClsParent[CurSelfClass - REC_UCLASS_BASE] < 0) or (sdName = '__getattr__') then
       begin
         sdArg := AllocNode(AN_STR_LIT);
         ASTSOffset[sdArg] := StoredName(sdName);
@@ -49323,7 +49324,7 @@ begin
         else
           rhsNode := PyMakeNone;
       end
-      else if PyIsEmptySetCall then
+      else if PyIsEmptySetCall and (Tokens[TokPos + 2].Kind in [tkNewline, tkSemicolon, tkDedent, tkEOF]) then
         rhsNode := PyParseEmptySet
       else if PyIsCountCall then
         rhsNode := PyParseCountCreate
@@ -49562,6 +49563,8 @@ begin
                                                IntToTypeKind(ASTTk[CurASTNode])), REC_NONE);
     PyNoteOptionalTaint(symIdx, CurASTNode);
     PyCoerceAssignmentRHS(Syms[symIdx].TypeKind, CurASTNode);
+    if TypeIsFloat(Syms[symIdx].TypeKind) and TypeIsPromoInt(IntToTypeKind(ASTTk[CurASTNode])) then
+      CurASTNode := PyCallProc1('pyvar_to_float', PyForceVariant(CurASTNode));
     node := AllocNode(AN_BINOP); ASTIVal[node] := Ord(augTk);
     ASTLeft[node] := PyMakeIdent(symIdx); ASTRight[node] := CurASTNode;
     { see the twin lhs-expression site's note: a variant target's augmented op
@@ -49854,7 +49857,7 @@ begin
         factor path builds the construction and then applies the method suffix
         (bug-nilpy-method-call-on-fresh-construction). }
       rhsNode := PyClassCreate
-    else if PyIsEmptySetCall then
+    else if PyIsEmptySetCall and (Tokens[TokPos + 2].Kind in [tkNewline, tkSemicolon, tkDedent, tkEOF]) then
       rhsNode := PyParseEmptySet
     else if PyIsCountCall then
       rhsNode := PyParseCountCreate
@@ -73659,7 +73662,7 @@ begin
               `TMid.InheritsFrom(TBase)`, `TFoo.ClassName`. The class as a value IS
               its RTTI blob pointer (AN_CLASSREF), which is exactly the blob these
               operations walk. }
-            if IsClassRefOpName(fieldName) or CaseEqual(fieldName, '__module__') then
+            if IsClassRefOpName(fieldName) or CaseEqual(fieldName, '__module__') and (CurTok.Kind <> tkAssign) then
             begin
               mcallNode := AllocNode(AN_CLASSREF);
               ASTIVal[mcallNode] := ci;

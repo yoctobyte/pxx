@@ -1,0 +1,54 @@
+# Names of Python 2 under try/except, isinstance with typing's names, enum members on one line
+import re
+from typing import List, Dict, Tuple
+import enum
+from enum import IntEnum
+import io
+from typing import Generic, TypeVar, TYPE_CHECKING
+def f_3(*args): return dict.fromkeys(*args)
+print(f_3("ab", 1), f_3([1]))
+def f_5(p: re.Pattern): return isinstance(p, re.Pattern), isinstance("a", re.Pattern)
+print(f_5(re.compile("a")))
+print(isinstance([1], List), isinstance({}, Dict), isinstance((1,), (List, Tuple)))
+class N_7(enum.IntEnum):
+    """doc"""
+    A = B = 1
+    C = 2
+print(N_7.A, N_7.B is N_7.A, list(N_7), N_7["B"])
+class N_8(IntEnum):
+    """
+    doc"""
+    A = 0b1
+    C = D = 0b10
+    E, F = 4, 8
+print(list(N_8), N_8.F)
+b_9 = io.BytesIO(b"abc"); print(bytes(b_9.getbuffer()), b_9.getbuffer()[1], len(b_9.getbuffer()))
+try:
+    xrange
+except Exception:
+    xrange = range
+print(list(xrange(3)))
+class U_13(UnicodeError):
+    def __init__(self, a, e):
+        UnicodeError.__init__(self, *e.args)
+        self.a = a
+try: raise U_13(1, ValueError("q", 2))
+except UnicodeError as x: print(x.args, x.a)
+def enc(o, isinstance=isinstance, list=list, str=str, int=int):
+    if isinstance(o, str): return "s" + o
+    if isinstance(o, list): return [enc(x) for x in o]
+    return int(o)
+print(enc(["a", 5]))
+def c_3(*fs):
+    pair = lambda f, g: lambda *a, **kw: f(g(*a, **kw))
+    return pair(*fs)
+print(c_3(str, abs)(-3))
+def f_4():
+    p = __spec__ and __spec__.parent
+    return p
+print(f_4() is None)
+def f_23(b):
+    if TYPE_CHECKING:
+        return b
+    return 5
+print(f_23(1))

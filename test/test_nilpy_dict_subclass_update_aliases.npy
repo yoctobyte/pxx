@@ -1,0 +1,86 @@
+# update and _update of a class over dict, super(B, self), dict's methods as values
+class D_1(dict):
+    def __init__(self, *args, **kw):
+        dict.__init__(self)
+        self._update(*args, **kw)
+    def update(self, *args, **kw):
+        if not self:
+            dict.update(self, *args, **kw)
+            return
+    _update = update
+d_1 = D_1([("a", 1)], z=2); print(d_1)
+class A_2:
+    def f(self, x): return ("A", x)
+class B_2(A_2):
+    def f(self, x): return ("B", super().f(x))
+class C_2(B_2):
+    def f(self, x): return ("C", super(B_2, self).f(x))
+print(C_2().f(1))
+class D_21(dict):
+    def __init__(self, *args, **kw):
+        dict.__init__(self)
+        self.update(*args, **kw)
+    def update(self, *args, **kw):
+        super().update(*args, **kw)
+d_21 = D_21([("a", 1)], z=2); print(d_21)
+class D_22(dict):
+    def __init__(self, *args, **kw):
+        dict.__init__(self)
+        self.up2(*args, **kw)
+    def up2(self, *args, **kw):
+        dict.update(self, *args, **kw)
+d_22 = D_22([("a", 1)], z=2); print(d_22)
+class A_34:
+    def update(self, *a, **k): print(a, k)
+    _u = update
+A_34()._u(1, z=2)
+class B_35:
+    def update(self, *a, **k): print(a, k)
+class A_35(B_35):
+    def update(self, *a, **k): super().update(*a, **k)
+    _u = update
+A_35()._u(1, z=2)
+class D_91(dict):
+    def update(self, *args, **kw):
+        if not self:
+            super().update(*args, **kw)
+            return
+d_91 = D_91(); d_91.update([("a", 1)], z=2); print(d_91)
+class F_103(dict):
+    @classmethod
+    def fromkeys(cls, *args, **kwargs):
+        return cls(dict.fromkeys(*args, **kwargs))
+print(F_103.fromkeys([1, 2], 3), F_103.fromkeys("ab"))
+class S_108(dict):
+    def __delitem__(self, key): dict.__delitem__(self, key)
+    def pop2(self, k):
+        x = dict.__delitem__
+        x(self, k)
+        dd = dict.__setitem__
+        dd(self, 7, 8)
+s_108 = S_108(); s_108[1] = 2; s_108[3] = 4; del s_108[1]; s_108.pop2(3); print(s_108)
+class S_111(dict):
+    def __delitem__(self, key): print("own"); dict.__delitem__(self, key)
+def f_111(s_111, k): dict.__delitem__(s_111, k)
+s_111 = S_111({1: 2, 3: 4}); f_111(s_111, 1); print(s_111); f_111({3: 1}, 3)
+class S_112(dict):
+    def __setitem__(self, key, v): print("own"); dict.__setitem__(self, key, v)
+def f_112(s_112, k): dict.__setitem__(s_112, k, 5); return dict.__getitem__(s_112, k), dict.get(s_112, 9, 8), dict.__len__(s_112), dict.__contains__(s_112, k)
+s_112 = S_112({1: 2, 3: 4}); print(f_112(s_112, 1)); print(s_112)
+class P_113:
+    def go(self): return 1
+class A_113(P_113):
+    def __getattr__(self, n):
+        if n == "q": return super().__getattr__(n)
+        return n
+print(A_113().z)
+try: A_113().q
+except AttributeError as e: print(e)
+class L_114(list):
+    def app(self, x):
+        f = list.append
+        f(self, x)
+        list.append(self, 3)
+        g = list.__len__
+        return g(self)
+l_114 = L_114(); print(l_114.app(2), l_114)

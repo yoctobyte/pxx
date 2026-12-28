@@ -6375,6 +6375,14 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_small_forms_of_libraries.npy $(TESTTMP)/test_nilpy_b88_84_1_26
+	$(TESTTMP)/test_nilpy_b88_84_1_26 | diff -u test/test_nilpy_small_forms_of_libraries.expected -
+	./$(COMPILER) test/test_nilpy_dict_subclass_update_aliases.npy $(TESTTMP)/test_nilpy_b88_83_1_26
+	$(TESTTMP)/test_nilpy_b88_83_1_26 | diff -u test/test_nilpy_dict_subclass_update_aliases.expected -
+	./$(COMPILER) test/test_nilpy_class_in_a_def_that_is_stored_to.npy $(TESTTMP)/test_nilpy_b88_82_1_26
+	$(TESTTMP)/test_nilpy_b88_82_1_26 | diff -u test/test_nilpy_class_in_a_def_that_is_stored_to.expected -
+	./$(COMPILER) test/test_nilpy_py2_names_and_typing_checks.npy $(TESTTMP)/test_nilpy_b88_81_1_26
+	$(TESTTMP)/test_nilpy_b88_81_1_26 | diff -u test/test_nilpy_py2_names_and_typing_checks.expected -
 	./$(COMPILER) test/test_nilpy_names_sorted_in_setattr.npy $(TESTTMP)/test_nilpy_b88_80_1_26
 	$(TESTTMP)/test_nilpy_b88_80_1_26 | diff -u test/test_nilpy_names_sorted_in_setattr.expected -
 	./$(COMPILER) test/test_nilpy_a_builtin_defined_in_an_if.npy $(TESTTMP)/test_nilpy_b88_79_1_26

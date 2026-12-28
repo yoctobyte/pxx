@@ -118,6 +118,8 @@ type
     procedure writelines(const lines: Variant);
     { The whole buffer regardless of position. }
     function getvalue: TPyBytes;
+    { a copy: a store into it does not reach the stream }
+    function getbuffer: TPyBytes;
     { `read()` = the rest; `read(n)` = at most n. }
     function read(const size: Variant = -1): TPyBytes;
     function read1(const size: Variant = -1): TPyBytes;
@@ -646,6 +648,11 @@ function BytesIO.getvalue: TPyBytes;
 begin
   Check;
   Result := bytes(Copy(FBuf, 1, FLen));
+end;
+
+function BytesIO.getbuffer: TPyBytes;
+begin
+  Result := memoryview(getvalue);
 end;
 
 function BytesIO.read(const size: Variant): TPyBytes;

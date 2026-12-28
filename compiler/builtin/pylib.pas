@@ -9508,9 +9508,23 @@ end;
 
 { A class's `__module__`, from the unit its record names: a library module is
   the unit mimic_<module>, a package's with `_` for the dot. }
+{ `C.__module__ = "m"`, of C itself and no class below it }
+function PyClsOwnModule(rtti: Pointer; var nm: AnsiString): Boolean;
+var a: Pointer; k, k2: Int64;
+begin
+  Result := False;
+  if rtti = nil then Exit;
+  a := PyClsAttrSlotOf(rtti, '__module__', k);
+  if a = nil then Exit;
+  if PClassRTTI(rtti)^.ParentRTTI <> nil then
+    if PyClsAttrSlotOf(PClassRTTI(rtti)^.ParentRTTI, '__module__', k2) = a then Exit;
+  nm := pystr_of(PyBoxByKind(a, k, Result));
+end;
+
 function PyClsModule(rtti: Pointer): AnsiString;
 var i: Integer; p: AnsiString;
 begin
+  if PyClsOwnModule(rtti, Result) then Exit;
   Result := __pxxUnitName(rtti);
   if Result = '' then Result := '__main__'
   else if (Result = 'pylib') or (Result = 'pyeval') or (Copy(Result, 1, 7) = 'builtin') then

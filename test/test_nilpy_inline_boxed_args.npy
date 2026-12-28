@@ -10,7 +10,7 @@ import time
 from time import ticks_diff
 
 w = 7 - 1                  # tyPromoInt64
-big = (1 << 64) + 300      # past 64 bits: narrowed mod 2**64, as the call path does
+big = (1 << 63) + 300      # 64 bits, unsigned: the same bits signed, as the call path does
 xs = [205, "x"]
 v = xs[0]                  # Variant
 print("int64", u.id64(w), "int32", u.id32(w), "byte", u.idb(w), "word", u.idw(w))
@@ -19,6 +19,8 @@ print("bool", u.idbool(bl[0]), u.idbool(bl[1]), "double", u.idd(w))
 print("second arg", u.sub2(100, w), "first arg", u.sub2(w, 100), "both", u.sub2(w * 3, w))
 print("inline expr", u.id64(7 * 11 - 2), u.id64(w + 1))
 print("wraps", u.id64(big))
+try: print("too big", u.id64(big * 2))
+except OverflowError: print("too big: OverflowError")
 print("variant", u.id64(v), u.id32(v), u.idb(v), u.sub2(1000, v))
 
 def inside():

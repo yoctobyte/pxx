@@ -1,0 +1,86 @@
+# A class in a def, with stores to it under an if; __module__ stored on a class
+def make_13(n):
+    class S:
+        def __init__(self, a=None):
+            self.a = a
+    S.__doc__ = n
+    return S("q")
+print(make_13("b").a)
+def make_14(n):
+    class S:
+        def __init__(self, a=None):
+            self.a = a
+    if n:
+        S.x = n
+    return S("q")
+print(make_14("b").x)
+def make_15(n):
+    class S:
+        def __init__(self, a=None):
+            self.a = a
+        if n:
+            def z(self): return n
+    return S("q")
+print(make_15("b").z())
+def mk_31(name="_M", var=""):
+    class S:
+        def __init__(self):
+            self.name = name
+        if var:
+            def __reduce__(self): return self.var
+        def __bool__(self): return False
+    return S()
+print(bool(mk_31("b", "c")))
+def mk_32(name="_M", var=""):
+    class S:
+        def __init__(self):
+            self.name = name
+            self.var = var
+        def __bool__(self): return False
+    if var:
+        S.__module__ = "mm"
+    return S()
+print(bool(mk_32("b", "c")))
+def mk_33(name="_M", var=""):
+    class S:
+        def __init__(self):
+            self.name = name
+        def __repr__(self):
+            return f"{self.__class__.__name__}({self.name!r})"
+    return S()
+print(mk_33("b", "c"))
+class S_41: pass
+S_41.__module__ = "mm"
+print(S_41.__module__, S_41().__module__)
+class S_42:
+    def __init__(self, a): self.a = a
+def f_42(): S_42.__module__ = "mm"
+f_42()
+print(S_42.__module__, S_42(1).a)
+def mk_44(name="_M", var=""):
+    class S:
+        def __init__(self):
+            self.var = name
+        if var:
+            def __reduce__(self): return self.var
+        def __bool__(self): return False
+    return S()
+print(mk_44("b", "c").var)
+class S_51: pass
+setattr(S_51, "__module__", "mm")
+print(S_51.__module__, S_51().__module__, S_51)
+class S_52: pass
+T_52 = S_52
+def f_52(c): c.__module__ = "mm"
+f_52(S_52)
+print(T_52.__module__, S_52().__module__)
+def mk_61(name="_M", var=""):
+    class S:
+        def __init__(self): self.var = var
+        def r(self): return 1
+        if var:
+            def z(self): return self.var
+    if var:
+        S.q = 3
+    return S()
+print(mk_61("a").r())

@@ -1,0 +1,12 @@
+{'a': 1, 'b': 1} {1: None}
+(True, False)
+True True True
+1 True [<N_7.A: 1>, <N_7.C: 2>] 1
+[<N_8.A: 1>, <N_8.C: 2>, <N_8.E: 4>, <N_8.F: 8>] 8
+b'abc' 98 3
+[0, 1, 2]
+('q', 2) 1
+['sa', 5]
+3
+True
+5

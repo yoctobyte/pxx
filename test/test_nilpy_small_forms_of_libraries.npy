@@ -1,0 +1,123 @@
+# Small forms that library modules use
+import math
+from operator import __not__, __add__
+from typing import cast, Dict
+import re, typing
+import typing
+from typing import Any
+from abc import abstractmethod, abstractproperty
+import sys
+def f_71(x):
+    r = math.fmod(x, 360) if math.isfinite(x) else math.nan
+    q = 0 if math.isnan(r) else int(round(r / 90))
+    r -= 90 * q; r = math.radians(r)
+    s = math.sin(r)
+    q = q % 4
+    if q == 1: s = -s
+    return round(s, 6), q
+print(f_71(100.0), f_71(-500))
+def f_74(s1, s2):
+    rows = len(s1) + 1; cols = len(s2) + 1
+    prev = None
+    cur = range(cols)
+    for r in range(1, rows):
+        prev, cur = cur, [r] + [0] * (cols - 1)
+        for c in range(1, cols):
+            cur[c] = min(prev[c] + 1, cur[c - 1] + 1, prev[c - 1] + (s1[r - 1] != s2[c - 1]))
+    return cur[-1]
+print(f_74("kitten", "sitting"))
+class I_75(Exception):
+    def __init__(self, m, p=None):
+        Exception.__init__(self, m); self.p = p
+class J_75(I_75):
+    def __str__(self):
+        o = Exception.__str__(self)
+        return "<" + o + ">"
+print(J_75("a"), J_75("b", 2).p)
+def f_82():
+    cur = range(3)
+    p, cur = cur, [1, 2]
+    cur[0] = 5
+    return cur
+print(f_82())
+def f_84(x):
+    r = x * 1.5
+    q = int(round(r / 90))
+    r -= 90 * q
+    return r
+print(f_84(100))
+def f_86(x):
+    r = 1.5
+    r -= 90 * 2 ** x
+    r *= 2 ** x
+    r /= 2 ** x; r += 2 ** x; r //= 2 ** x; r %= 2 ** x
+    return r
+print(f_86(100))
+def c_101(f, x): return f(x)
+print(c_101(__not__, 0), __add__(1, 2))
+b_102 = ()
+fb_102 = (1, 2),
+for n in (1, 2):
+    if n == 1:
+        b_102 += (n, 3),
+    else:
+        b_102 += fb_102
+    b_102 += n,
+print(b_102)
+class S_104:
+    def __init__(self): self.name = "q"
+def f_104(s):
+    r = {}
+    r["a"] = "#/" + cast(str, s.name)
+    return r
+print(f_104(S_104()))
+class Union:
+    def __init__(self, *a): self.a = a
+class M_106(object):
+    def __init__(self, pattern: typing.Union[re.Pattern, str], msg=None):
+        if isinstance(pattern, str): pattern = re.compile(pattern)
+        self.pattern = pattern
+    def go(self, v):
+        m = self.pattern.match(v)
+        return bool(m), self.pattern.pattern
+print(M_106("a+").go("aab"), M_106(re.compile("b")).go("a"))
+us_121 = type(''.encode('ascii').decode('ascii'))
+class F_121(us_121):
+    def up(self): return self.upper()
+print(F_121("ab").up())
+class G_122:
+    def g(self, n):
+        a = b = S12 = math.nan
+        if n:
+            S12 = 3.0
+        if n > 1: a = S12 * 2
+        return a, b, S12
+print(G_122().g(0), G_122().g(2))
+V: typing.TypeAlias = typing.Callable[[typing.Any], typing.Any]
+P_123 = typing.Callable[[int], int]
+def f_123(v: V, x) -> P_123: return v(x)
+print(f_123(len, "abc"))
+class A_124:
+    @abstractproperty
+    def z(self): raise NotImplementedError
+class B_124(A_124):
+    @property
+    def z(self): return 4
+print(B_124().z)
+def f_125(s):
+    allowed = frozenset() if s else {1, 2}
+    b = set() if s else {3}
+    return len(allowed), len(b)
+print(f_125(0), f_125(1))
+class M_127(list):
+    __slots__ = ("p", "q")
+    def __new__(cls, path):
+        return super().__new__(cls)
+    def __init__(self, p):
+        self.p = p
+        self.q = None
+    def z(self): return self.p
+m_127 = M_127("x"); m_127.append(3); print(m_127, m_127.z(), len(m_127))
+M_128 = sys.maxsize
+del sys
+print(M_128 > 5)
