@@ -109,6 +109,12 @@ var
   CpSplitN: Integer;    { parsing a declarator's qualifier: `X<T>::f` names the template's own scope }
   CpTDepth: Integer;      { template nesting depth (for template parameter numbering) }
   CpInTParams: Integer = 0;   { template parameter lists being parsed (CpParseTemplateParams) }
+  { `friend class X;` and `template <...> friend class X;`: the class that
+    grants it and X's name (an instance of a class template X has its name),
+    for the access of special members (CxrSubobjectsOk) }
+  CpFriendCls: array of Integer;
+  CpFriendName: array of AnsiString;
+  CpFriendN: Integer = 0;
   CpDeferN: Integer;      { class member bodies parsed when the class is complete }
   CpDeferTok, CpDeferDecl, CpDeferScope: array of Integer;
   { the template depth each deferred body was written at: a member

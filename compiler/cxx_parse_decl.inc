@@ -1511,6 +1511,19 @@ begin
       { `friend class X;` names an existing X found by ordinary lookup }
       else if ((sp.Store and cpsFriend) <> 0) and not isDef then
       begin
+        tm := CpScope;
+        while (tm >= 0) and (CtSKind[tm] = cskTemplate) do tm := CtSParent[tm];
+        if (tm >= 0) and (CpClassOfScope(tm) >= 0) and (name <> '') then
+        begin
+          if CpFriendN >= Length(CpFriendCls) then
+          begin
+            SetLength(CpFriendCls, CpFriendN * 2 + 16);
+            SetLength(CpFriendName, CpFriendN * 2 + 16);
+          end;
+          CpFriendCls[CpFriendN] := CpClassOfScope(tm);
+          CpFriendName[CpFriendN] := name;
+          Inc(CpFriendN);
+        end;
         d := CpLookup(name);
         { an elaborated name skips non-type names ([basic.lookup.elab]):
           llvm json::Value's `friend class Array;` beside its enumerator

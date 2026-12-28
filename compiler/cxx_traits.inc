@@ -572,6 +572,24 @@ begin
   end;
 end;
 
+{ does class b befriend class d (`friend class D;`, or `template <unsigned
+  N> friend class D;` for an instance of D): clang UnresolvedSetImpl's
+  private constructors, which UnresolvedSet<N> reaches; its implicit
+  default constructor was deleted (SemaOpenMP's `UnresolvedSet<8> ()`) }
+function CxrBefriends(b, d: Integer): Boolean;
+var i, p: Integer;
+begin
+  Result := False;
+  if (b < 0) or (d < 0) then Exit;
+  p := CtDPattern[b];
+  for i := 0 to CpFriendN - 1 do
+    if ((CpFriendCls[i] = b) or ((p >= 0) and (CpFriendCls[i] = p))) and (CpFriendName[i] = CtDName[d]) then
+    begin
+      Result := True;
+      Exit;
+    end;
+end;
+
 { is every subobject (base or member) of d OK for special member kind k
   with mode (0 well-formed, 1 trivial, 2 nothrow)? }
 function CxrSubobjectsOk(d, k, mode: Integer): Boolean;
@@ -611,7 +629,7 @@ begin
     { std::pair's private base __pair_base, whose friend it is: the
       defaulted member is there, so it can reach its subobjects' }
     svAny := CxrAnyAccess;
-    CxrAnyAccess := mode = 2;
+    CxrAnyAccess := (mode = 2) or ((i < nb) and CxrBefriends(CxrClass(t), d));
     ok := True;
     case k of
       1: if (CxrClass(t) >= 0) and not CxrConstructible(t, CtList(0), mode) then ok := False;
