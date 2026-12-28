@@ -9618,6 +9618,13 @@ begin
     begin
       a := CtDAlignReq[i];
       if CxsNodeDependent(a, 0) or not CxeArgClosed(a, 0) then Continue;   { a pattern's }
+      { ...or of an instance partial ordering made, for a type it
+        synthesized (SmallVectorStorage<__synth135, N>, its `alignas (T)`
+        the size of an incomplete type: clang Format and Frontend units) }
+      if (CtDKind[i] = cdkClass) or (CtDKind[i] = cdkUnion) then c := i
+      else if (CtDScope[i] >= 0) and (CtSKind[CtDScope[i]] = cskClass) then c := CtSOwner[CtDScope[i]]
+      else c := -1;
+      if (c >= 0) and (CtDTArgs[c] >= 0) and CxsArgsNamePatternValues(CtDTArgs[c], 0) then Continue;
       { ...also a local of a function whose signature is dependent: a
         generic lambda's operator () pattern, whose `alignas (XTy)`, with
         `using XTy = decltype (X)` of its auto parameter, has no value
@@ -9637,6 +9644,12 @@ begin
       f := Ord(CxeEval(a, v));
       CxeScope := sc;
       { an instance named with its arguments: which one failed is the clue }
+      { an instance whose argument is not complete yet here (MapVector's
+        default SmallVector<std::pair<KeyT, ValueT>, 0>, ValueT only
+        declared; clang Frontend units): named, never needed complete. A
+        use that lays it out reports its own error }
+      if (f = 0) and (c >= 0) and ((CtDFlags[c] and cdfInstantiated) <> 0) and
+         (Pos('incomplete', CxeWhy) > 0) then Continue;
       if f = 0 then CxsError(a, 'the alignment of `' + CtTypeStr(CtTyClass(i)) + '` is not a constant pxx can evaluate: ' + CxeWhy);
     end;
 end;
