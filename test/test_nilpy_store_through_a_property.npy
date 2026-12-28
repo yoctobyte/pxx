@@ -1,0 +1,94 @@
+# r.prop.field = x: a store through a property that returns an object
+class S:
+    kind = "S"
+    def __init__(self): self.o = 1; self.n = 3; self.l = [1, 2]; self.d = {}
+    def inc(self, k=1): self.n += k; return self
+    @property
+    def dbl(self): return self.n * 2
+    @dbl.setter
+    def dbl(self, v): self.n = v // 2
+class P:
+    def __init__(self): self.s = S(); self.calls = 0
+    @property
+    def st(self) -> S: self.calls += 1; return self.s
+    @property
+    def un(self): self.calls += 1; return self.s
+    @property
+    def none(self): return None
+def t():
+    r = P()
+    r.st.n = 7; r.un.n += 1; r.st.n *= 2; r.un.o = r.st.n
+    r.un.l[0] = 5; r.st.l[1] += 6; r.un.d["a"] = 1; r.st.d["b"] = 2; r.un.l.append(3)
+    print(r.s.n, r.s.o, r.s.l, r.s.d, r.un.inc(2).n, r.st.inc().inc(3).n, r.un.dbl, r.calls)
+    r.un.dbl = 50; r.st.dbl += 10; print(r.s.n, r.un.kind, r.un.l[0])
+    r.un.new = 4; r.un.new += 1; print(r.un.new, r.un.l[1:], len(r.un.l), r.un.d.get("a"))
+    r.un.o, r.st.n = 1, 2; print(r.s.o, r.s.n)
+    del r.un.new; print(hasattr(r.s, "new"))
+    for f in (lambda: r.none.x, lambda: r.un.zz):
+        try: f()
+        except AttributeError as e: print(e)
+    try: r.none.x = 1
+    except AttributeError as e: print("no store")
+t()
+class V:
+    def __init__(self, x): self.x = x
+class S1:
+    def __init__(self): self.o = V(1); self.n = 3
+class Body1:
+    def __init__(self): self.state = S1()
+class P1:
+    def __init__(self): self.body = Body1()
+    @property
+    def st(self): return self.body.state
+class P2:
+    def __init__(self): self.s = S1()
+    @property
+    def st(self): return self.s
+def tt(c):
+    r = c()
+    r.st.o = V(5); a = r.st.o.x
+    r.st.n = 7; r.st.n += 1
+    r.st.o.x = 9
+    return a, r.st.n, r.st.o.x
+def t1():
+    r = P1()
+    r.st.o = V(5); a = r.st.o.x
+    r.st.n = 7; b = r.st.n; r.st.n += 1
+    r.st.o.x = 9
+    return a, b, r.st.n, r.st.o.x
+def t2():
+    r = P2()
+    r.st.o = V(5); a = r.st.o.x
+    r.st.n = 7; b = r.st.n; r.st.n += 1
+    r.st.o.x = 9
+    return a, b, r.st.n, r.st.o.x
+print(t2())
+print(t1())
+print(tt(P1), tt(P2))
+class V2:
+    __slots__ = ("x",)
+    def __init__(self, x): self.x = x
+    @staticmethod
+    def mk(x): return V2(x)
+class S2:
+    __slots__ = ("o", "w")
+    def __init__(self, o=None):
+        self.o = o or V2(1)
+        self.w = V2(2)
+class Body2:
+    def __init__(self): self.state = S2()
+class Ship:
+    def __init__(self): self.body = Body2(); self.rig = None
+    @property
+    def state(self): return self.body.state
+    def a(self):
+        self.state.o = V2.mk(5)
+        return self.state.o.x
+    def b(self):
+        h = 1.0 if self.rig is None else 0.0
+        self.state.o = V2.mk(-h)
+        self.state.w = V2(8)
+        return self.state.o.x, self.state.w.x
+s = Ship(); print(s.a(), s.b(), s.body.state.o.x)
+s.state.o = V2(11); print(s.state.o.x)
+s.state.o.x = 12; s.state.o.x += 1; print(s.state.o.x)

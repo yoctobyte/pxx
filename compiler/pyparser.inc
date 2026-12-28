@@ -75574,6 +75574,14 @@ begin
             tk := Procs[mpi].RetType;
             recName := ProcRetRecId[mpi];
             if (tk <> tyClass) and (tk <> tyRecord) then recName := REC_NONE;
+            { a store may follow as well, `self.state.angle = x` with `state` a
+              property: this loop's variant arm has it, the selectors do not and
+              wrote the value over the variant's own tag }
+            if (tk = tyVariant) and (CurTok.Kind = tkDot) then
+            begin
+              node := PyEvalOnce(node);
+              Continue;
+            end;
             if (CurTok.Kind = tkDot) or (CurTok.Kind = tkLBrack) then
               node := ParseClassRecordSelectors(node, recName, tk);
 
