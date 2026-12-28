@@ -7178,7 +7178,6 @@ begin
 end;
 
 function PySubFindModule(const path: AnsiString; level: Integer): Boolean; forward;
-function PyNcOpenOf(i: Integer): Integer; forward;
 function PySubBasesIn(const t, nm: AnsiString; var bases: AnsiString): Boolean; forward;
 
 var PyExcNames: AnsiString;   { `:A:B:`, classes over an exception }
@@ -12769,7 +12768,7 @@ var i, o: Integer; b: TPyTokBuf;
 begin
   for i := lo + 1 to TokCount - 3 do
     if (Tokens[i].Kind = tkFunction) and PyNcIs(i + 1, '__getattribute__') then
-      WarnAt(Tokens[i].Line, 'Nil Python: __getattribute__ is not asked for an attribute the object has; __getattr__ is, for one it has not');
+      PyWarnLine(Tokens[i].Line, 'Nil Python: __getattribute__ is not asked for an attribute the object has; __getattr__ is, for one it has not');
   { a weak reference shows as well when an object goes }
   for i := lo + 1 to TokCount - 3 do
     if PyNcIs(i, 'weakref') and ((Tokens[i - 1].Kind in [tkUses, tkComma]) or PyNcIs(i - 1, 'from')) then PyHasDel := True;
@@ -20738,7 +20737,7 @@ begin
       Dec(i, 2);
     end;
     if PxxDbgEnabled('n.misfit') then WriteLn('PXXDBG n.misfit line ', Tokens[i].Line, ': ', msg);
-    WarnAt(Tokens[i].Line, 'Nil Python: ' + msg + ' (a TypeError when the call runs)');
+    PyWarnLine(Tokens[i].Line, 'Nil Python: ' + msg + ' (a TypeError when the call runs)');
     { NAME(a, k=b) is pycall_misfit_l("..", [a, b]) }
     z := i + 1;
     while Tokens[z].Kind <> tkLParen do Inc(z);
@@ -26143,6 +26142,19 @@ begin
       RemoveTokens(i, PyNcEnd(i) - i)
     else if (Tokens[i].Kind = tkExit) and PyNcIs(i + 1, 'lambda') and PyNcLineStart(i, lo) and LambdaDef(i) then
     begin
+    end
+    else if PyNcIs(i, '__hash__') and (Tokens[i + 1].Kind = tkAssign) and (Tokens[i - 1].Kind = tkDot) and PyNcIs(i - 2, 'self') and
+            PyNcLineStart(i - 2, lo) and (ClsOf(i) >= 0) then
+    begin
+      { `self.__hash__ = f`, with a slot of that name }
+      c := ClsOf(i);
+      if (PySubOwnDef(c, '__hash__', lo) < 0) and (PyNcEnd(c) > 0) then
+      begin
+        PyNcSetName(i, '_pxxhashf');
+        PySubSnippet('class X:'#10'    def __hash__(self):'#10'        return self._pxxhashf()'#10, Tokens[i].Line, b);
+        PySubSuiteOnly(b);
+        PyTbInsert(PyNcEnd(c) - 1, b);
+      end;
     end
     else if PyNcIs(i, 'range') and (Tokens[i - 1].Kind = tkComma) and (Tokens[i + 1].Kind in [tkComma, tkRParen]) and
             (PyNcIs(i - 2, 'tuple') or PyNcIs(i - 2, 'list') or PyNcIs(i - 2, 'set') or PyNcIs(i - 2, 'Iterator')) and

@@ -1,0 +1,25 @@
+# An int parameter that its def cuts to 64 bits itself takes a larger number
+M = 0xFFFFFFFFFFFFFFFF
+def crossed(old: int, new: int, lim: int, step: int) -> bool:
+    a = (old - lim) & 0xFFFFFFFFFFFFFFFF
+    b = (new - lim) & 0xFFFFFFFFFFFFFFFF
+    return a > b if step >= 0 else a < b
+def cell(n: int) -> int:
+    n = n & 0xFFFFFFFFFFFFFFFF
+    if n >= 0x8000000000000000:
+        n -= 0x10000000000000000
+    return n
+def cell2(n: int) -> int:
+    n &= 0xFFFFFFFFFFFFFFFF
+    return n
+big = 5 + M
+print(cell(big + 7), crossed(big, 3, big * 2, 1), cell2(big * 3), cell(-3), cell(M))
+M64 = (1 << 64) - 1
+def mix(h: int) -> int:
+    h ^= h >> 33
+    h = (h * 3) & M
+    return h
+def mix2(h: int) -> int:
+    h = h & M64
+    return h >> 1
+print(mix2(big * 6), mix(77))

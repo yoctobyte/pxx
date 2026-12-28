@@ -1,0 +1,44 @@
+# A class Object beside bases object, a bare annotation of an unknown type, a hash stored on the object
+import re
+from typing import Pattern
+def g_211(lines):
+    cont = ""
+    endprog: Pattern
+    for l in lines:
+        if cont:
+            m = endprog.match(l)
+            if m: yield m.group(0); cont = ""
+        else:
+            endprog = re.compile("a+")
+            cont = l
+print(list(g_211(["x", "aab", "y", "a"])))
+def g_214(lines):
+    cont = ""
+    st: "Foo"
+    for l in lines:
+        if cont:
+            yield st; cont = ""
+        else:
+            st = 3
+            cont = l
+print(list(g_214(["x", "aab", "y", "a"])))
+class U_215(object):
+    def z(self): return 1
+u_215 = U_215()
+class Object(dict):
+    def __init__(self, s, c=u_215):
+        self.c = c
+        super().__init__(s)
+class W_215(object):
+    def __init__(self, a): self.a = a
+print(u_215.z(), Object({1: 2}), W_215(3).a, isinstance(u_215, Object), isinstance(3, object))
+class M_216(object):
+    __slots__ = ("s", "__hash__")
+    def __init__(self, s):
+        self.s = s
+        self.__hash__ = lambda: hash(s)
+    def __eq__(self, o): return self.s == o
+class R_216(M_216):
+    def q(self): return self.s
+d_216 = {R_216("a"): 1}
+print(d_216["a"], "a" in d_216)

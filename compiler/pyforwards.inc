@@ -344,6 +344,9 @@ function PyTakeKwTailWithMapping(mpi, firstSlot: Integer; var headArg, lastArg: 
 procedure PyStarUnpackMethodArgs(mpi, mcallNode: Integer; var mlastArg, mai: Integer); forward; { Nil Python `obj.m(*xs)` call-site unpack (pyparser.inc) }
 procedure PyStarUnpackProcArgs(procIdx: Integer; var argsHead, lastArg, nArgs: Integer); forward; { Nil Python `f(1, *xs)` call-site unpack (pyparser.inc) }
 function PyImportedThrough(const nm: AnsiString; unitIdx, srcUnit, depth: Integer): Boolean; forward;
+function PyNcOpenOf(i: Integer): Integer; forward;
+procedure PyWarnLine(line: Integer; const msg: AnsiString); forward;
+function PyPathIsLibrary(const path: AnsiString): Boolean; forward;
 function PyIsSetCall: Boolean; forward;   { Nil Python `set(...)` builtin, user definition permitting (pyparser.inc) }
 function PyParseEmptySet: Integer; forward; { Nil Python set() / set(iterable) (pyparser.inc) }
 

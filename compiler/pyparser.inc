@@ -646,6 +646,34 @@ var
   PyScanClsAttrVisits, PyScanDynAttrVisits: Int64;
 {$ENDIF}
 
+var
+  PyWarnSaid: AnsiString;        { what was said, `:line file message` }
+  PyWarnRtl: AnsiString;         { pxx's own library, '' not asked yet }
+
+{ Is path a file of pxx's own library? }
+function PyPathIsLibrary(const path: AnsiString): Boolean;
+var cdir, bdir, lcldir, asmdir: AnsiString;
+begin
+  if PyWarnRtl = '' then ResolveToolchainDirs(cdir, bdir, PyWarnRtl, lcldir, asmdir);
+  Result := (PyWarnRtl <> '') and (Copy(path, 1, Length(PyWarnRtl)) = PyWarnRtl);
+end;
+
+{ A warning of the Python frontend. It names the file when that is not the main
+  one, is said once, and is not said at all of pxx's own library, where it tells
+  the user nothing (PXXDBG=n.libwarn shows those). }
+procedure PyWarnLine(line: Integer; const msg: AnsiString);
+var path, key: AnsiString;
+begin
+  path := PasSrcOfTok(TokPos - 1);
+  if path = DbgSrcName then path := '';
+  if path <> '' then
+    if PyPathIsLibrary(path) and not PxxDbgEnabled('n.libwarn') then Exit;
+  key := #10 + AIntToStr(line) + ' ' + path + ' ' + msg + #10;
+  if Pos(key, PyWarnSaid) > 0 then Exit;
+  PyWarnSaid := PyWarnSaid + key;
+  if path <> '' then WarnAt(line, msg + ' (in ' + path + ')') else WarnAt(line, msg);
+end;
+
 { A parameter annotation NilPy could not read. CPython does not enforce
   annotations at all, so refusing the program over one breaks the
   upward-compatibility rule for a construct that carries no run-time meaning;
@@ -665,7 +693,7 @@ begin
     registering pass will read, and a doubled warning is the whole of what the
     user would notice about a pass that is meant to be invisible }
   if PyFJDetecting then Exit;
-  WarnAt(line, 'Nil Python: ' + what + ' has a type annotation this '
+  PyWarnLine(line, 'Nil Python: ' + what + ' has a type annotation this '
          + 'frontend cannot read; treating it as Any');
 end;
 
@@ -4524,7 +4552,7 @@ begin
       runtime test with `object` as the type value, unless the program declares
       its own class of that name.
       bug-n-object-is-the-one-builtin-type-name-that-is-not-a-value }
-    else if (CurTok.SVal = 'object') and (FindUClass('object') < 0) and
+    else if (CurTok.SVal = 'object') and not PyIsClassTypeExact('object') and
             (FindSym('object') < 0) then
     begin
       rtArg := AllocNode(AN_ARG);
@@ -14977,7 +15005,7 @@ begin
       begin
         dupMsg := Procs[mpi].Name + '() got multiple values for argument '''
                   + Procs[mpi].Params[k].Name + '''';
-        Warn('Nil Python: ' + dupMsg + ' -- a TypeError when this call runs');
+        PyWarnLine(CurTok.Line, 'Nil Python: ' + dupMsg + ' -- a TypeError when this call runs');
       end;
       if dupSide < 0 then dupSide := ASTLeft[n]
       else
@@ -17530,7 +17558,7 @@ procedure PyWarnUnbindableClosure(procIdx: Integer; const why: AnsiString);
 begin
   if PyTypingPass then Exit;               { the types are not settled; the real parse says it }
   if PyCapCount[procIdx] <= 0 then Exit;   { nothing to bind: the address IS the value }
-  WarnAt(CurTok.Line,
+  PyWarnLine(CurTok.Line,
          'Nil Python: the nested def ' + Procs[procIdx].Name +
          ' captures enclosing names but cannot carry them as a value because ' +
          why + ' — calling it after the enclosing call returns will read garbage');
@@ -30307,7 +30335,7 @@ begin
       still worth saying — it is how a typo on a dynamic receiver is caught —
       but it is now a WARNING beside a runtime lookup rather than a refusal.
       See PyMakeDynMethCall for the whole argument. }
-    Warn('Nil Python: no class declares a method or callable field .'
+    PyWarnLine(CurTok.Line, 'Nil Python: no class declares a method or callable field .'
          + mname + '() — dispatching on the receiver at run time');
     Result := PyMakeDynMethCall(baseNode, mname);
     Exit;
@@ -30591,7 +30619,7 @@ begin
     if kwMissName <> '' then
     begin
       if not dictKwMaybe then
-        Warn('Nil Python: no class here declares a .' + mname + '() with a '
+        PyWarnLine(CurTok.Line, 'Nil Python: no class here declares a .' + mname + '() with a '
              + 'parameter named ''' + kwMissName + ''' — dispatching on the '
              + 'receiver at run time');
       Result := PyMakeDynMethCall(baseNode, mname);
@@ -30689,7 +30717,7 @@ begin
        and (smArgs <> -4) and PyStrMethodArityOk(mname, smArgN) then arFits := True;
     if (not arFits) and (smArgN >= 0) and (smArgN <= 4) then
     begin
-      Warn('Nil Python: no class here declares a .' + mname + '() taking '
+      PyWarnLine(CurTok.Line, 'Nil Python: no class here declares a .' + mname + '() taking '
            + AIntToStr(smArgN) + ' argument(s) — dispatching on the receiver '
            + 'at run time');
       Result := PyMakeDynMethCall(baseNode, mname);
@@ -39309,7 +39337,7 @@ begin
           A warning and not a refusal, deliberately: a program that stores such
           a value and never calls it runs correctly today, and this arm cannot
           tell that program from the one that crashes. }
-        Warn('Nil Python: ' + Procs[code].Name + ' does not have the signature '
+        PyWarnLine(CurTok.Line, 'Nil Python: ' + Procs[code].Name + ' does not have the signature '
              + 'of procedural parameter ''' + Procs[procIdx].Params[i].Name
              + ''', so the callable object is stored rather than a code '
              + 'address — calling through that slot will crash. Only a '
@@ -48099,7 +48127,7 @@ begin
     end;
   end
   else
-    WarnAt(CurTok.Line, 'Nil Python: ' + GetTokenStr(i) + '.register has no effect here: isinstance asks for the methods');
+    PyWarnLine(CurTok.Line, 'Nil Python: ' + GetTokenStr(i) + '.register has no effect here: isinstance asks for the methods');
   while TokPos - 1 < i + 6 do Next;
   Result := True;
 end;
@@ -49434,13 +49462,13 @@ begin
             today's registration code, not a property of this branch. The message
             is deliberately NOT the sibling's -- that one says the signature does
             not fit, and here it did. }
-          Warn('Nil Python: ' + Procs[cbCode].Name + ' fits the procedural slot '
+          PyWarnLine(CurTok.Line, 'Nil Python: ' + Procs[cbCode].Name + ' fits the procedural slot '
                + 'it is being stored into, but no native-ABI thunk could be '
                + 'created for it, so the callable object is stored rather than a '
                + 'code address — calling through that slot will crash.');
       end
       else if (cbCode >= 0) and (not PyTypingPass) then
-        Warn('Nil Python: ' + Procs[cbCode].Name + ' does not have the signature '
+        PyWarnLine(CurTok.Line, 'Nil Python: ' + Procs[cbCode].Name + ' does not have the signature '
              + 'of the procedural slot it is being stored into, so the callable '
              + 'object is stored rather than a code address — calling through '
              + 'that slot will crash. Only a top-level def of matching arity '
@@ -49678,10 +49706,17 @@ begin
       Next;                      { CurTok = the statement end }
       Exit;
     end;
-    { ...and of a type it does not know, `KW: Mapping[str, Any]`: nothing }
+    { ...and of a type it does not know, `KW: Mapping[str, Any]`: nothing; in a
+      def the name can be read above the line that gives it a value }
     if (tk = tyUnknown) and (annIdx < TokCount) and
        (Tokens[annIdx].Kind in [tkNewline, tkDedent, tkEOF, tkSemicolon]) then
     begin
+      if (CurProc >= 0) and (PyProgSym(CurTok.SVal) < 0) then
+      begin
+        name := CurTok.SVal;
+        if PyTypingPass then PyNoteLocalType(name, tyVariant, REC_NONE);
+        if PyAssignTargetSym(name) < 0 then SymSyncTypeRef(AllocVar(name, tyVariant));
+      end;
       TokPos := annIdx;
       Next;
       Exit;
@@ -65846,6 +65881,8 @@ begin
               baseCi := FindUClassNonRecord(GetTokenStr(i + 3));
             if (Tokens[i + 4].Kind <> tkDot) and PyBaseNamesBuiltin(GetTokenStr(i + 3), baseCi) then
               baseCi := -1;
+            { a `class Object` of the program is another name }
+            if GetTokenStr(i + 3) = 'object' then baseCi := -1;
             if (baseCi < 0) and (i + 4 < MainProgramTokCount) and
                (Tokens[i + 4].Kind in [tkComma, tkRParen]) then
               baseCi := PyBuiltinBaseCi(GetTokenStr(i + 3));
@@ -74012,7 +74049,7 @@ begin
               asks whether the module has it, and it has not }
             if PyTryCatchesAttr(prevTok) or PyModuleSaysElsewhere(qualRecv, fieldName) then
             begin
-              WarnAt(CurTok.Line, qualRecv + ' has no ' + fieldName + ' here: this code raises AttributeError');
+              PyWarnLine(CurTok.Line, qualRecv + ' has no ' + fieldName + ' here: this code raises AttributeError');
               node := PyMakeImportMissingCall('.module ''' + qualRecv + ''' has no attribute ''' + fieldName + '''');
               while CurTok.Kind = tkLParen do
               begin
@@ -74040,7 +74077,7 @@ begin
             begin
               { once, though a body is parsed again }
               if Pos(':' + AIntToStr(prevTok) + ':', PyUnboundSaid) = 0 then
-                WarnAt(CurTok.Line, 'nothing binds ' + fieldName + ': this code raises NameError (' + PasSrcOfTok(prevTok) + ')');
+                PyWarnLine(CurTok.Line, 'nothing binds ' + fieldName + ': this code raises NameError (' + PasSrcOfTok(prevTok) + ')');
               PyUnboundSaid := PyUnboundSaid + ':' + AIntToStr(prevTok) + ':';
               node := AllocNode(AN_STR_LIT);
               ASTSOffset[node] := StoredName(fieldName);
@@ -75291,7 +75328,7 @@ begin
           recName := REC_UCLASS_BASE + propRecvCi;
         end
         else if propRecvAmbig then
-          Warn('Nil Python: several unrelated classes declare a .' + fieldName
+          PyWarnLine(CurTok.Line, 'Nil Python: several unrelated classes declare a .' + fieldName
                + ' property — reading it through the receiver at run time');
       end;
 
@@ -83097,7 +83134,7 @@ begin
         (`_MISSING = object()`). Only when nothing the program binds is
         called `object`. bug-n-object-is-the-one-builtin-type-name-that-is-not-a-value }
       if (name = 'object') and (procIdx < 0) and (idx < 0) and
-         (FindUClass('object') < 0) and
+         not PyIsClassTypeExact('object') and
          (Tokens[TokPos].Kind = tkLParen) and (TokPos + 1 < TokCount) and
          (Tokens[TokPos + 1].Kind = tkRParen) and (FindProc('pyobject_new') >= 0) then
       begin

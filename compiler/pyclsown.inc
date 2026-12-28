@@ -741,6 +741,39 @@ var idx, lo, hi, k, e, x, c: Integer; big, seen: Boolean;
     PyNcSetName(i, 'object');
   end;
 
+  { `M64 = 0xFFFFFFFFFFFFFFFF` or `M64 = (1 << 64) - 1` at the top }
+  function BigMask(n: Integer): Boolean;
+  var x: Integer;
+  begin
+    Result := False;
+    for x := lo to hi - 6 do
+      if (Tokens[x + 1].Kind = tkAssign) and PyNcSameTok(x, n) and PyNcLineStart(x, lo) then
+        if Tokens[x + 2].Kind = tkInteger then
+          Result := (Tokens[x + 2].IVal < 0) or (Tokens[x + 2].IVal > $FFFFFFFF) or (Length(PyLexTokText(x + 2)) > 18)
+        else
+          Result := (Tokens[x + 2].Kind = tkLParen) and (Tokens[x + 3].Kind = tkInteger) and (Tokens[x + 4].Kind = tkShl) and
+                    (Tokens[x + 5].Kind = tkInteger) and (Tokens[x + 5].IVal > 32);
+  end;
+
+  { `(old - lim) & 0xFFFFFFFFFFFFFFFF`, `n &= 0xFF..FF` in the def at c, of its
+    parameter at p: it cuts to 64 bits itself what does not fit them }
+  function CutTo64(c, p: Integer): Boolean;
+  var x, j, a: Integer;
+  begin
+    Result := False;
+    for x := PySubClose(c + 2) + 2 to PyNcEnd(c) - 2 do
+      if (Tokens[x].Kind in [tkAmp, tkAmpEq]) and (Tokens[x + 1].Kind = tkIdent) and BigMask(x + 1) or
+         (Tokens[x].Kind in [tkAmp, tkAmpEq]) and (Tokens[x + 1].Kind = tkInteger) then
+        if (Tokens[x + 1].Kind = tkIdent) or (Tokens[x + 1].IVal < 0) or (Tokens[x + 1].IVal > $FFFFFFFF) or (Length(PyLexTokText(x + 1)) > 18) then
+        begin
+          a := x - 1;
+          if Tokens[a].Kind = tkRParen then a := PyNcOpenOf(a);
+          if a < 0 then Continue;
+          for j := a to x - 1 do
+            if PyNcSameTok(j, p) and (Tokens[j - 1].Kind <> tkDot) then begin Result := True; Exit; end;
+        end;
+  end;
+
 begin
   idx := 0;
   while PyPyRangeAt(idx, lo, hi) do
@@ -797,6 +830,7 @@ begin
                      (Tokens[x + 1].Kind = tkDiv) and (Tokens[x + 2].Kind = tkAssign) or
                      PyNcIs(x - 2, 'divmod') and (Tokens[x - 1].Kind = tkLParen) or
                      (Tokens[x - 1].Kind = tkAssign) and PyNcSameTok(x - 2, k - 2) and (Tokens[x + 1].Kind in [tkDiv, tkShr]) then big := True;
+            if not big then big := CutTo64(c, k - 2);
             if big then Drop(k);
           end;
         end;

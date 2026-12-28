@@ -6375,6 +6375,13 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_class_named_object_and_bare_annotations.npy $(TESTTMP)/test_nilpy_b88_88_1_26
+	$(TESTTMP)/test_nilpy_b88_88_1_26 | diff -u test/test_nilpy_class_named_object_and_bare_annotations.expected -
+	@out=$$(./$(COMPILER) test/test_nilpy_library_warnings_are_quiet.npy $(TESTTMP)/test_nilpy_b88_89_1_26 2>&1); \
+	  tools/expect_same.sh library_warnings_are_quiet "$$(printf '%s\n' "$$out" | grep 'warning:')" "pascal26:5: warning: Nil Python: parameter x has a type annotation this frontend cannot read; treating it as Any"
+	tools/expect_same.sh library_warnings_run "$$($(TESTTMP)/test_nilpy_b88_89_1_26)" "1"
+	./$(COMPILER) test/test_nilpy_int_parameters_cut_to_64_bits.npy $(TESTTMP)/test_nilpy_b88_87_1_26
+	$(TESTTMP)/test_nilpy_b88_87_1_26 | diff -u test/test_nilpy_int_parameters_cut_to_64_bits.expected -
 	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_class_through_a_starred_package.npy $(TESTTMP)/test_nilpy_b88_86_1_26
 	$(TESTTMP)/test_nilpy_b88_86_1_26 | diff -u test/test_nilpy_a_class_through_a_starred_package.expected -
 	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_more_forms_of_libraries.npy $(TESTTMP)/test_nilpy_b88_85_1_26
