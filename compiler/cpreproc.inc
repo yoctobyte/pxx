@@ -6021,6 +6021,10 @@ var k, p, e: Integer; s: AnsiString;
 begin
   Result := '';
   if (b = '') or (Pos(' ', b) > 0) then Exit;
+  { freestanding: no library to call; the ctype ones are static bodies
+    (CStaticBltBody). Linux's ctype.h takes __builtin_isdigit once
+    __has_builtin says yes, and vmlinux had no isdigit (boot attempt 30). }
+  if FreestandingMode and (CStaticBltBody(b) <> '') then Exit;
   if (b = 'fprintf') or (b = 'vfprintf') or (b = 'fputs') or (b = 'fputc') or (b = 'putc') or
      (b = 'fwrite') or (b = 'vprintf') or (b = 'vsprintf') or (b = 'vscanf') or (b = 'vsscanf') or
      (b = 'fscanf') or (b = 'vfscanf') or (b = 'strftime') then
@@ -6045,9 +6049,36 @@ end;
 { `__builtin_` + b as a function of its own: a static body for the unit that
   names it, '' when there is none. }
 function CStaticBltBody(const b: AnsiString): AnsiString;
-var t, u, n: AnsiString;
+var t, u, n, e: AnsiString;
 begin
   Result := '';
+  { the C locale's classes, for a freestanding unit (see CLibBltProto) }
+  if FreestandingMode then
+  begin
+    e := '';
+    if b = 'isdigit' then e := '(unsigned)c - 48u < 10u'
+    else if b = 'isalpha' then e := '((unsigned)c | 32u) - 97u < 26u'
+    else if b = 'isupper' then e := '(unsigned)c - 65u < 26u'
+    else if b = 'islower' then e := '(unsigned)c - 97u < 26u'
+    else if b = 'isalnum' then e := '((unsigned)c | 32u) - 97u < 26u || (unsigned)c - 48u < 10u'
+    else if b = 'isxdigit' then e := '((unsigned)c | 32u) - 97u < 6u || (unsigned)c - 48u < 10u'
+    else if b = 'isspace' then e := 'c == 32 || (unsigned)c - 9u < 5u'
+    else if b = 'isblank' then e := 'c == 32 || c == 9'
+    else if b = 'isprint' then e := '(unsigned)c - 32u < 95u'
+    else if b = 'isgraph' then e := '(unsigned)c - 33u < 94u'
+    else if b = 'iscntrl' then e := '(unsigned)c < 32u || c == 127'
+    else if b = 'ispunct' then
+      e := '(unsigned)c - 33u < 94u && !(((unsigned)c | 32u) - 97u < 26u || (unsigned)c - 48u < 10u)'
+    else if b = 'isascii' then e := '(unsigned)c < 128u'
+    else if b = 'toascii' then e := 'c & 127'
+    else if b = 'toupper' then e := '(unsigned)c - 97u < 26u ? c - 32 : c'
+    else if b = 'tolower' then e := '(unsigned)c - 65u < 26u ? c + 32 : c';
+    if e <> '' then
+    begin
+      Result := 'int __builtin_' + b + '(int c) { return ' + e + '; }';
+      Exit;
+    end;
+  end;
   if b = '__clear_cache' then
   begin
     { written code must reach the instruction side: gcc's libgcc does the same.
