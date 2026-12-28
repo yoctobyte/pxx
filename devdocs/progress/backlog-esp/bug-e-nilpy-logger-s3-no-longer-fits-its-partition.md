@@ -11,7 +11,7 @@ tags: [esp32, nilpy, size]
 summary: "examples/esp32/nilpy-logger-s3 at cbad90b45d gives an image of 0x452e40 bytes for a factory partition of 0x3c0000: 0x92e40 too large, and ESP-IDF stops the build. v456 cannot compile it either, so today no compiler builds this example."
 ---
 
-# `nilpy-logger-s3` no longer fits its partition
+# `nilpy-logger-s3` and `nilpy-station-s3` no longer fit their partition
 
 ```
 cd examples/esp32/nilpy-logger-s3
@@ -19,6 +19,9 @@ PXX=<repo>/compiler/pascal26 ./build.sh
 Error: app partition is too small for binary pxx_nilpy_logger_s3.bin size 0x452e40:
   - Part 'factory' 0/0 @ 0x10000 size 0x3c0000 (overflow 0x92e40)
 ```
+
+`nilpy-station-s3` does not fit either: 0x3e5400 bytes for 0x3c0000. `monitor-s3`
+fits, with 21% free (0x2f6dc0).
 
 ESP-IDF v6.0.1. v456 stops earlier, at "cannot override ToString:
 --compact-classes reserves no root VMT slots".
