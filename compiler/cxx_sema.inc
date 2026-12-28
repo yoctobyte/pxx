@@ -2862,7 +2862,8 @@ begin
         end;
         { a single function has its type; an overload set has none until a
           call or a target type picks one ([over.over]) }
-        if (CtDKind[d] = cdkFunc) and (CtListLen(CtNList[n]) <= 1) then CtNType[n] := CtDType[d];
+        if (CtDKind[d] = cdkFunc) and (CtListLen(CtNList[n]) <= 1) then
+          CtNType[n] := CxsResolveTQuiet(CtDType[d]);   { as `&f` (CxsUnary) }
         CtNCat[n] := ccLvalue;
       end;
   else
@@ -5425,7 +5426,11 @@ begin
   else if op = '&' then
   begin
     if (CtNKind[a] = cnkName) and (CtNDecl[a] >= 0) and CxsIsFuncLike(CtNDecl[a]) then
-      CtNType[n] := CtTyPtr(CtNType[a])
+      { resolved: `&f` with f returning std::function<Expected<T> (int)>
+        kept that template-id unresolved, and deducing a forwarding
+        reference from it failed (clang Transformer Parsing.cpp's
+        StringMap<RangeSelectorOp<...>> M = {{"name", name}, ...}) }
+      CtNType[n] := CtTyPtr(CxsResolveTQuiet(CtNType[a]))
     else
     begin
       if CtNCat[a] = ccPrvalue then begin CxsError(n, 'taking the address of a temporary'); Exit; end;
