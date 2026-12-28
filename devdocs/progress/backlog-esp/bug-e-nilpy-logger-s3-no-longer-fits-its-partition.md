@@ -1,0 +1,37 @@
+---
+track: E
+prio: 60
+type: bug
+status: backlog
+owner: ""
+created: 2026-12-28
+found-by: docs review
+blocked-by: []
+tags: [esp32, nilpy, size]
+summary: "examples/esp32/nilpy-logger-s3 at cbad90b45d gives an image of 0x452e40 bytes for a factory partition of 0x3c0000: 0x92e40 too large, and ESP-IDF stops the build. v456 cannot compile it either, so today no compiler builds this example."
+---
+
+# `nilpy-logger-s3` no longer fits its partition
+
+```
+cd examples/esp32/nilpy-logger-s3
+PXX=<repo>/compiler/pascal26 ./build.sh
+Error: app partition is too small for binary pxx_nilpy_logger_s3.bin size 0x452e40:
+  - Part 'factory' 0/0 @ 0x10000 size 0x3c0000 (overflow 0x92e40)
+```
+
+ESP-IDF v6.0.1. v456 stops earlier, at "cannot override ToString:
+--compact-classes reserves no root VMT slots".
+
+The Python examples grew between v456 and this commit (code in the object):
+
+| example | v456 | cbad90b45d |
+| --- | ---: | ---: |
+| nilpy-s3 | 1.05 MB | 2.60 MB |
+| nilpy-c3 | 0.67 MB | 1.52 MB |
+| nilpy-hw-s3 | 1.13 MB | 1.85 MB |
+
+`PXX_EXTRA_FLAGS=--dce` gives the same size.
+
+Related: `backlog-umbrella/umbrella-an-esp32-image-is-as-small-as-it-can-be.md`,
+`unfinished/feature-a-unreferenced-class-rtti-keeps-every-method-alive.md`.
