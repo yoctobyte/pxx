@@ -6021,6 +6021,13 @@ begin
   ObjCutOff[ObjCutCount] := off;
   ObjCutName[ObjCutCount] := ObjCutSecSuffix(nm);
   ObjCutFull[ObjCutCount] := '.text.' + ObjCutName[ObjCutCount];
+  { Freestanding (kernel) code: every cut is named plain .text, one section
+    per function still. A kernel's linker script gathers .text, not
+    .text.<fn> (Linux's TEXT_MAIN outside LD_DEAD_CODE_DATA_ELIMINATION), so
+    each .text.<fn> was an orphan placed after _etext, in the gap that
+    mark_rodata_ro makes non-executable: the next call into one, a page
+    fault, faulted again forever (boot attempt 25). }
+  if FreestandingMode then ObjCutFull[ObjCutCount] := '.text';
   Inc(ObjCutCount);
 end;
 

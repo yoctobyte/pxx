@@ -22054,13 +22054,13 @@ test-core: $(COMPILER)
 	@./$(COMPILER) --emit-obj -ffreestanding test/c_freestanding_unused_runtime_head_is_discarded.c $(TESTTMP)/c_furh.o > /dev/null && \
 	  printf '#include <stdio.h>\nint twice(int);\nint main(void) { printf("%%d\\n", twice(20)); return 0; }\n' > $(TESTTMP)/c_furh_main.c && \
 	  gcc -w -o $(TESTTMP)/c_furh $(TESTTMP)/c_furh_main.c $(TESTTMP)/c_furh.o 2>/dev/null && \
-	  tools/expect_same.sh c_freestanding_unused_runtime_head_is_discarded "$$(readelf -SW $(TESTTMP)/c_furh.o | grep '\[ *1\]' | sed 's/^.*\] *//' | awk '{print $$1, NF}') $$(readelf -SW $(TESTTMP)/c_furh.o | grep -c ' \.text .* AX ') $$($(TESTTMP)/c_furh)" ".discard.pxx.head 9 0 40"
+	  tools/expect_same.sh c_freestanding_unused_runtime_head_is_discarded "$$(readelf -SW $(TESTTMP)/c_furh.o | grep '\[ *1\]' | sed 's/^.*\] *//' | awk '{print $$1, NF}') $$(readelf -SW $(TESTTMP)/c_furh.o | grep -c ' \.text\.[^ ]* .* AX ') $$($(TESTTMP)/c_furh)" ".discard.pxx.head 9 0 40"
 	@./$(COMPILER) --target=i386 --emit-obj test/c_object_extern_variable_i386_and_large.c $(TESTTMP)/c_oevi.o > /dev/null && \
 	  ./$(COMPILER) -mcmodel=large --emit-obj test/c_object_extern_variable_i386_and_large.c $(TESTTMP)/c_oevl.o > /dev/null && \
 	  tools/expect_same.sh c_object_extern_variable_i386_and_large "$$(readelf -rW $(TESTTMP)/c_oevi.o | grep -c ' x$$') $$(readelf -rW $(TESTTMP)/c_oevl.o | grep -c ' x + 0$$')" "1 1"
 	@./$(COMPILER) test/c_cleanup_named_destructor_is_not_a_destructor.c $(TESTTMP)/c_cndd > /dev/null && \
-	  ./$(COMPILER) --emit-obj -ffreestanding test/c_cleanup_named_destructor_is_not_a_destructor.c $(TESTTMP)/c_cndd.o > /dev/null && \
-	  tools/expect_same.sh c_cleanup_named_destructor_is_not_a_destructor "$$($(TESTTMP)/c_cndd) $$(readelf -rW $(TESTTMP)/c_cndd.o | sed -n "/rela.text.__pxx_fini_thunk'/,/^$$/p" | grep R_X86 | awk '{print $$5}' | tr '\n' ' ')" "alloc 7 body cleanup 1 at-exit bye "
+	  ./$(COMPILER) --emit-obj --function-sections test/c_cleanup_named_destructor_is_not_a_destructor.c $(TESTTMP)/c_cndd.o > /dev/null && \
+	  tools/expect_same.sh c_cleanup_named_destructor_is_not_a_destructor "$$($(TESTTMP)/c_cndd) $$(readelf -rW $(TESTTMP)/c_cndd.o | sed -n "/rela.text.__pxx_fini_thunk'/,/^$$/p" | grep R_X86 | awk '{print $$5}' | tr '\n' ' ')" "alloc 7 body cleanup 1 at-exit bye __pxx_run_finalizers "
 	@./$(COMPILER) --emit-obj -ffreestanding test/c_asm_merge_section_has_its_entry_size.c $(TESTTMP)/c_amse.o > /dev/null && \
 	  tools/expect_same.sh c_asm_merge_section_has_its_entry_size "$$(readelf -SW $(TESTTMP)/c_amse.o | grep ' \.discard\.annotate_insn ' | sed 's/.*PROGBITS *//' | awk '{printf "%s %s ", $$4, $$5}')" "08 M 08 M "
 	@./$(COMPILER) --emit-obj -ffreestanding test/c_const_object_in_named_section_is_read_only.c $(TESTTMP)/c_coro.o > /dev/null && \
@@ -22075,13 +22075,13 @@ test-core: $(COMPILER)
 	  gcc -o $(TESTTMP)/c_fasb $(TESTTMP)/c_fasb.o && \
 	  tools/expect_same.sh c_frame_align_stub_body_has_its_own_symbol "$$(readelf -sW $(TESTTMP)/c_fasb.o | awk '$$8 == "sum.pxx_body" {printf "%s %s %s ", $$8, $$4, $$5} $$8 == "sum" {printf "%s %s %s ", $$8, $$4, $$3}')$$($(TESTTMP)/c_fasb)" "sum.pxx_body FUNC LOCAL sum FUNC 25 240"
 	@./$(COMPILER) --emit-obj --function-sections -ffreestanding test/c_asm_section_jump_names_the_code_section.c $(TESTTMP)/c_asjc.o > /dev/null && \
-	  tools/expect_same.sh c_asm_section_jump_names_the_code_section "$$(readelf -rW $(TESTTMP)/c_asjc.o | sed -n '/rela.altinstr_replacement/,/^$$/p' | grep R_X86 | awk '{print $$5}' | sort | tr '\n' ' ')" "helper .text.pick "
+	  tools/expect_same.sh c_asm_section_jump_names_the_code_section "$$(readelf -rW $(TESTTMP)/c_asjc.o | sed -n '/rela.altinstr_replacement/,/^$$/p' | grep R_X86 | awk '{print $$5}' | sort | tr '\n' ' ')" "helper .text "
 	@./$(COMPILER) --emit-obj --function-sections test/c_function_section_attribute_is_its_section.c $(TESTTMP)/c_fsai.o > /dev/null && \
 	  gcc -o $(TESTTMP)/c_fsai $(TESTTMP)/c_fsai.o && \
 	  ./$(COMPILER) --link -o $(TESTTMP)/c_fsai_p $(TESTTMP)/c_fsai.o > /dev/null && \
 	  tools/expect_same.sh c_function_section_attribute_is_its_section "$$(for s in parse setup plain; do n=$$(readelf -sW $(TESTTMP)/c_fsai.o | awk -v s=$$s '$$8==s {print $$7}'); readelf -SW $(TESTTMP)/c_fsai.o | sed 's/^ *\[ *\([0-9]*\)\] /\1 /' | awk -v n=$$n '$$1==n {printf "%s ", $$2}'; done)$$($(TESTTMP)/c_fsai) $$($(TESTTMP)/c_fsai_p)" ".init.text .init.text .text.plain 7 2 7 2"
 	@./$(COMPILER) -O2 --emit-obj --function-sections -ffreestanding -mcmodel=kernel test/c_local_helper_follows_its_callers_section.c $(TESTTMP)/c_lhfc.o > /dev/null && \
-	  tools/expect_same.sh c_local_helper_follows_its_callers_section "$$(for s in alloc_node alloc_inner alloc_both alloc_plain alloc_taken; do n=$$(readelf -sW $(TESTTMP)/c_lhfc.o | awk -v s=$$s '$$8==s {print $$7}'); readelf -SW $(TESTTMP)/c_lhfc.o | sed 's/^ *\[ *\([0-9]*\)\] /\1 /' | awk -v n=$$n '$$1==n {printf "%s ", $$2}'; done)" ".init.text .init.text .ref.text .text.alloc_plain .text.alloc_taken "
+	  tools/expect_same.sh c_local_helper_follows_its_callers_section "$$(for s in alloc_node alloc_inner alloc_both alloc_plain alloc_taken; do n=$$(readelf -sW $(TESTTMP)/c_lhfc.o | awk -v s=$$s '$$8==s {print $$7}'); readelf -SW $(TESTTMP)/c_lhfc.o | sed 's/^ *\[ *\([0-9]*\)\] /\1 /' | awk -v n=$$n '$$1==n {printf "%s ", $$2}'; done)" ".init.text .init.text .ref.text .text .text "
 	@./$(COMPILER) test/c_constant_condition_drops_a_call_to_a_missing_function.c $(TESTTMP)/c_ccdm > /dev/null && \
 	  tools/expect_same.sh c_constant_condition_drops_a_call_to_a_missing_function "$$($(TESTTMP)/c_ccdm 2>&1)" "12 3 0 0 2"
 	@./$(COMPILER) test/c_local_always_one_constant_reads_as_it.c $(TESTTMP)/c_laoc > /dev/null && \
