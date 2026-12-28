@@ -1883,7 +1883,14 @@ begin
         0x7d8 (cmake's configure crashed in cmNinjaNormalTargetGenerator) }
       if (CtDType[m] >= 0) and (CtTKind[CtUnqual(CtDType[m])] = ctkSpecial) and Assigned(CxtResolveHook) then
         CtDType[m] := CxtResolveHook(CtDType[m]);
-      if not CxbSizeAlign(CtDType[m], sz, al) then begin
+      { a flexible array member (`char name[]` ending glibc's struct
+        inotify_event): no size, its element's alignment, as g++ lays it
+        out. alignas (struct inotify_event) in clang's
+        DirectoryWatcher-linux.cpp was "not a constant" }
+      ft := CtUnqual(CtDType[m]);
+      if (ft >= 0) and (CtTKind[ft] = ctkArray) and (CtTN[ft] = -1) and
+         CxbSizeAlign(CtTSub[ft], sz, al) then sz := 0
+      else if not CxbSizeAlign(CtDType[m], sz, al) then begin
         { a member still naming a template-id (std::map<std::string,
           std::string> DisplayName, its class not prepped yet): not
           resolved yet, not unresolvable, so not memoized. cmCPackIFWPackage,
