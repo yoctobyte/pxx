@@ -929,6 +929,8 @@ type
   ([[bug-b-floattostr-of-a-single-prints-15-digits-where-fpc-prints-10]]) }
 function FloatToStr(value: Double): AnsiString; overload;
 function FloatToStr(value: Single): AnsiString; overload;
+{ an integer argument would take the Single one }
+function FloatToStr(value: Int64): AnsiString; overload;
 function FloatToStr(value: Double; const fs: TFormatSettings): AnsiString; overload;
 { FloatToStr with an explicit significant-digit count (1..15). Format's `%.Ng`
   is the caller that needs it; FloatToStr is this with FPC's fifteen. }
@@ -3243,6 +3245,13 @@ begin
   Result := FmtSep(FloatToStrSig(value, 10), DefaultFormatSettings);
 end;
 
+function FloatToStr(value: Int64): AnsiString;
+var d: Double;
+begin
+  d := value;
+  Result := FloatToStr(d);
+end;
+
 function CurrToStr(C: Currency; const fs: TFormatSettings): AnsiString;
 begin
   if Abs(C) < 1e14 then C := Round(C * 10000) / 10000;
@@ -3942,6 +3951,7 @@ end;
 { `sig` significant digits, in the general form: fixed when the decimal point
   lands inside [-3, sig], exponential otherwise, exactly as FloatToStr. }
 function FmtGeneral(v: Double; sig: Integer): AnsiString;
+var ds: AnsiString; e10: Integer;
 begin
   { FPC's precision for %g and %e counts SIGNIFICANT DIGITS, not decimals, and
     clamps at a minimum of two — `%.1g` of 1/3 is `0.33`, not `0.3`. Measured
@@ -3951,6 +3961,13 @@ begin
     so the digits above 15 are correctly rounded rather than scaled -- the
     thing compat-pascal-format-g-and-e-specifiers was waiting for. }
   if sig > 17 then sig := 17;
+  { a tie goes away from zero, as fpc rounds it }
+  if (sig < 15) and (v = v) and (v <> 0.0) and (Abs(v) < 1e300) then
+  begin
+    ExDecDigits(Abs(v), ds, e10);
+    if (Length(ds) > sig) and (ds[sig + 1] = '5') then
+      if sig < 11 then v := v * 1.000000000001 else v := v * 1.0000000000000009;
+  end;
   FmtGeneral := FloatToStrSig(v, sig);
 end;
 
@@ -3991,6 +4008,8 @@ begin
       conversion in exact integer arithmetic and round half-to-even on a
       genuine remainder. }
     ExDecDigits(v, ds, e10);
+    { a tie goes away from zero, as fpc rounds it }
+    if (Length(ds) > sig) and (ds[sig + 1] = '5') then ds[sig + 1] := '6';
     ExDecRound(ds, e10, sig);
   end;
   { the exponent form is fixed-width, so a short expansion pads out }
@@ -6477,12 +6496,35 @@ begin
   raise ERangeError.Create('Range check error');
 end;
 
+function IoErrorText(code: Integer): string;
+begin
+  case code of
+    2: Result := 'File not found';
+    3: Result := 'Invalid filename';
+    4: Result := 'Too many open files';
+    5: Result := 'Access denied';
+    6: Result := 'Invalid file handle';
+    15: Result := 'Invalid drive specified';
+    100: Result := 'Read past end of file';
+    101: Result := 'Disk Full';
+    102: Result := 'File not assigned';
+    103: Result := 'File not open';
+    104: Result := 'File not open for input';
+    105: Result := 'File not open for output';
+    106: Result := 'Invalid input';
+  else
+    Str(code, Result);
+    while Length(Result) < 3 do Result := '0' + Result;
+    Result := 'Unknown Run-Time error : ' + Result;
+  end;
+end;
+
 procedure SysRaiseIoError;
 var e: EInOutError;
 begin
   { {$I+} Text-I/O failure upgraded to a catchable exception
     (feature-pascal-io-checks-i-plus). }
-  e := EInOutError.Create('I/O error');
+  e := EInOutError.Create(IoErrorText(PXXIoErrorCode));
   e.ErrorCode := PXXIoErrorCode;
   raise e;
 end;

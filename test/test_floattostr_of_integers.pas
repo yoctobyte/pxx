@@ -1,0 +1,2 @@
+{ FloatToStr of an integer has 15 digits }
+uses SysUtils; const L = 123456789012345678; var i: Int64; d: Double; e: Extended; begin i := L; d := i; WriteLn(FloatToStr(d)); WriteLn(FloatToStr(L)); WriteLn(FloatToStr(i)); e := i; WriteLn(FloatToStr(e)); d := 1234567890123456; WriteLn(FloatToStr(d)); d := 0.1234567890123456789; WriteLn(FloatToStr(d)); d:= 12345678901234567890.0; WriteLn(FloatToStr(d)); end.

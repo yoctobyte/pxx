@@ -23939,6 +23939,40 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_real_constants_through_casts26 | diff test/test_real_constants_through_casts.expected -
 	./$(COMPILER) test/test_zstream_unit.pas $(TESTTMP)/test_zstream_unit26 > /dev/null
 	$(TESTTMP)/test_zstream_unit26 | diff test/test_zstream_unit.expected -
+	./$(COMPILER) test/test_exit_procedures_after_an_unhandled_exception.pas $(TESTTMP)/test_exit_procedures_after_an_unhandled_exception26 > /dev/null
+	{ $(TESTTMP)/test_exit_procedures_after_an_unhandled_exception26 2>/dev/null; echo "rc $$?"; } | diff test/test_exit_procedures_after_an_unhandled_exception.expected -
+	./$(COMPILER) test/test_commatext_with_strict_delimiter.pas $(TESTTMP)/test_commatext_with_strict_delimiter26 > /dev/null
+	$(TESTTMP)/test_commatext_with_strict_delimiter26 | diff test/test_commatext_with_strict_delimiter.expected -
+	./$(COMPILER) test/test_range_checks_of_nested_dynamic_arrays.pas $(TESTTMP)/test_range_checks_of_nested_dynamic_arrays26 > /dev/null
+	$(TESTTMP)/test_range_checks_of_nested_dynamic_arrays26 | diff test/test_range_checks_of_nested_dynamic_arrays.expected -
+	./$(COMPILER) test/test_range_checks_of_rows_and_pointers_to_arrays.pas $(TESTTMP)/test_range_checks_of_rows_and_pointers_to_arrays26 > /dev/null
+	$(TESTTMP)/test_range_checks_of_rows_and_pointers_to_arrays26 | diff test/test_range_checks_of_rows_and_pointers_to_arrays.expected -
+	./$(COMPILER) test/test_text_file_of_the_empty_name.pas $(TESTTMP)/test_text_file_of_the_empty_name26 > /dev/null
+	$(TESTTMP)/test_text_file_of_the_empty_name26 < test/test_text_file_of_the_empty_name.in | diff test/test_text_file_of_the_empty_name.expected -
+	./$(COMPILER) test/test_console_reads_go_on_to_the_next_line.pas $(TESTTMP)/test_console_reads_go_on_to_the_next_line26 > /dev/null
+	$(TESTTMP)/test_console_reads_go_on_to_the_next_line26 < test/test_console_reads_go_on_to_the_next_line.in | diff test/test_console_reads_go_on_to_the_next_line.expected -
+	./$(COMPILER) test/test_console_reads_report_numbers_that_are_none.pas $(TESTTMP)/test_console_reads_report_numbers_that_are_none26 > /dev/null
+	$(TESTTMP)/test_console_reads_report_numbers_that_are_none26 < test/test_console_reads_report_numbers_that_are_none.in | diff test/test_console_reads_report_numbers_that_are_none.expected -
+	./$(COMPILER) test/test_console_eoln_and_eof.pas $(TESTTMP)/test_console_eoln_and_eof26 > /dev/null
+	$(TESTTMP)/test_console_eoln_and_eof26 < test/test_console_eoln_and_eof.in | diff test/test_console_eoln_and_eof.expected -
+	./$(COMPILER) test/test_io_errors_raise_with_their_texts.pas $(TESTTMP)/test_io_errors_raise_with_their_texts26 > /dev/null
+	$(TESTTMP)/test_io_errors_raise_with_their_texts26 | diff test/test_io_errors_raise_with_their_texts.expected -
+	./$(COMPILER) test/test_low_and_high_of_an_enumeration_subrange.pas $(TESTTMP)/test_low_and_high_of_an_enumeration_subrange26 > /dev/null
+	$(TESTTMP)/test_low_and_high_of_an_enumeration_subrange26 | diff test/test_low_and_high_of_an_enumeration_subrange.expected -
+	./$(COMPILER) test/test_succ_and_pred_wrap_and_untyped_pointer_differences.pas $(TESTTMP)/test_succ_and_pred_wrap_and_untyped_pointer_differences26 > /dev/null
+	$(TESTTMP)/test_succ_and_pred_wrap_and_untyped_pointer_differences26 | diff test/test_succ_and_pred_wrap_and_untyped_pointer_differences.expected -
+	./$(COMPILER) test/test_typed_address_differences.pas $(TESTTMP)/test_typed_address_differences26 > /dev/null
+	$(TESTTMP)/test_typed_address_differences26 | diff test/test_typed_address_differences.expected -
+	./$(COMPILER) test/test_floattostr_of_integers.pas $(TESTTMP)/test_floattostr_of_integers26 > /dev/null
+	$(TESTTMP)/test_floattostr_of_integers26 | diff test/test_floattostr_of_integers.expected -
+	./$(COMPILER) test/test_float_formats_round_ties_away.pas $(TESTTMP)/test_float_formats_round_ties_away26 > /dev/null
+	$(TESTTMP)/test_float_formats_round_ties_away26 | diff test/test_float_formats_round_ties_away.expected -
+	./$(COMPILER) test/test_variable_initialisers_in_parentheses.pas $(TESTTMP)/test_variable_initialisers_in_parentheses26 > /dev/null
+	$(TESTTMP)/test_variable_initialisers_in_parentheses26 | diff test/test_variable_initialisers_in_parentheses.expected -
+	./$(COMPILER) test/test_typed_constants_in_parentheses.pas $(TESTTMP)/test_typed_constants_in_parentheses26 > /dev/null
+	$(TESTTMP)/test_typed_constants_in_parentheses26 | diff test/test_typed_constants_in_parentheses.expected -
+	./$(COMPILER) test/test_for_in_over_a_record_constructor.pas $(TESTTMP)/test_for_in_over_a_record_constructor26 > /dev/null
+	$(TESTTMP)/test_for_in_over_a_record_constructor26 | diff test/test_for_in_over_a_record_constructor.expected -
 	./$(COMPILER) test/test_heaptrc_cmem_lineinfo_units.pas $(TESTTMP)/test_heaptrc_cmem_lineinfo_units26 > /dev/null
 	$(TESTTMP)/test_heaptrc_cmem_lineinfo_units26 | diff test/test_heaptrc_cmem_lineinfo_units.expected -
 	./$(COMPILER) test/test_unit_qualified_array_types.pas $(TESTTMP)/test_unit_qualified_array_types26 > /dev/null

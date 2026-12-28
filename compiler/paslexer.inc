@@ -1060,6 +1060,9 @@ begin
     reason, same retirement. bug-c-crtl-stdin-and-pascal-input-do-not-share-a-peeked-byte }
   name := 'PXX_BUILTIN_STDIN_UNGET';
   PasDefine(name);
+  { ...and PXXStdinNextByte, the chunk textfile reads Input through; same }
+  name := 'PXX_BUILTIN_STDIN_CHUNK';
+  PasDefine(name);
   { The __pxxSigInfo intrinsic (the parked siginfo_t pointer), which pxxcio's
     C signal trampoline passes to SA_SIGINFO handlers. Same reason as the two
     above: the pin builds live lib/rtl and does not know the intrinsic. Retire
@@ -3915,6 +3918,8 @@ begin
     if Source[SrcPos] = '+' then QChecksVal := True
     else if Source[SrcPos] = '-' then QChecksVal := False;
   end;
+  if CaseEqual(command, 'T') and PasDirectiveActive and (SrcPos <= Length(Source)) and
+     (Source[SrcPos] = '+') then PasTypedAddrSeen := True;
   { {$R+} / {$R-}: range-check switch (the resource-include form was already
     excluded above on the leading +/-) — feature-pascal-range-checks-r-plus. }
   if CaseEqual(command, 'R') and PasDirectiveActive and (SrcPos <= Length(Source)) then

@@ -3578,22 +3578,20 @@ begin
       baseAddr := IRAppend(IR_DYNUNIQUE, slotAddrNode, baseDynDepth, dynBaseRec,
                            elemSize, Ord(dynBaseTk));
       indexNode := IRLowerAST(ASTRight[node]);
-      { {$R+}: bound a depth-1 dyn FIELD's index against the runtime count at
-        [data-8] — the handle is re-read from the field slot for the arg
-        (pure for an ident.field base; deeper shapes stay unchecked)
-        (feature-pascal-range-checks-r-plus). }
-      if ASTRChk[node] and (baseDynDepth = 1) and
-         (ASTKind[baseNode] = AN_FIELD) and
-         (ASTKind[ASTLeft[baseNode]] = AN_IDENT) then
+      { {$R+}: bound the index against the runtime count at [data-8]. The base
+        may hold a call, so the helper takes it and gives the element's address.
+        bug-p-range-checks-skip-nested-dynamic-arrays }
+      if ASTRChk[node] then
       begin
-        rcPi := FindProc('PXXDynIdxChkI64');
+        rcPi := FindProc('PXXDynElemChk');
         if rcPi >= 0 then
         begin
-          rcArg := IRAppend(IR_ARG,
-                     IRAppend(IR_LOAD_MEM, IRLowerAddress(baseNode), -1, -1, 0, Ord(tyPointer)),
-                     -1, -1, 0, Ord(tyPointer));
-          IRB[rcArg] := IRAppend(IR_ARG, indexNode, -1, -1, 0, Ord(tyInt64));
-          indexNode := IRAppendCall(rcPi, rcArg, -1, Ord(tyInt64));
+          rcArg := IRAppend(IR_ARG, baseAddr, -1, -1, 0, Ord(tyPointer));
+          rcArg2 := IRAppend(IR_ARG, indexNode, -1, -1, 0, Ord(tyInt64));
+          IRB[rcArg] := rcArg2;
+          IRB[rcArg2] := IRAppend(IR_ARG, IRAppend(IR_CONST_INT, -1, -1, -1, elemSize, Ord(tyInt64)), -1, -1, 0, Ord(tyInt64));
+          baseAddr := IRAppendCall(rcPi, rcArg, -1, Ord(tyPointer));
+          indexNode := IRAppend(IR_CONST_INT, -1, -1, -1, 0, Ord(tyInt64));
         end;
       end;
       if baseDynDepth >= 2 then
@@ -3652,7 +3650,7 @@ begin
         runtime-checked branch below, not fake static bounds. }
       if Syms[rcSym].IsArray and (Syms[rcSym].ArrLen >= 0) and
          not ((Syms[rcSym].Kind = skParam) and (Syms[rcSym].ArrLen = 1000)) and
-         (SymArrNDims[rcSym] <= 1) and (SymElemDynDepth[rcSym] = 0) then
+         (SymArrNDims[rcSym] <= 1) then
         indexNode := IRWrapChkBounds(indexNode,
                        Syms[rcSym].ConstVal,
                        Syms[rcSym].ConstVal + Syms[rcSym].ArrLen - 1)
@@ -3670,6 +3668,16 @@ begin
           indexNode := IRAppendCall(rcPi, rcArg, -1, Ord(tyInt64));
         end;
       end;
+    end
+    else if ASTRChk[node] and (ASTKind[baseNode] = AN_DEREF) and DerefPtrArrayInfo(baseNode, rcArg, rcArg2, rcPi) then
+    begin
+      if NDInfoNDims = 1 then indexNode := IRWrapChkBounds(indexNode, rcArg2, rcArg2 + rcArg - 1);
+    end
+    else if ASTRChk[node] and (ASTKind[baseNode] = AN_INDEX) and NodeFixedRowInfo(baseNode, rcArg, rcArg2) then
+    begin
+      { a fixed row of a dynamic or open array; a multi-dimensional one is not looked at }
+      if SymDynElemRowAi[ASTIVal[ASTLeft[baseNode]]] <= 0 then
+        indexNode := IRWrapChkBounds(indexNode, rcArg2, rcArg2 + rcArg - 1);
     end
     else if ASTRChk[node] and (ASTKind[baseNode] = AN_FIELD) then
     begin
@@ -11978,6 +11986,14 @@ function IRIoCheckedCallee(pi: Integer): Boolean;
 begin
   Result := False;
   if (pi < 0) or (pi >= ProcCount) then Exit;
+  { these take no file }
+  if (ProcUnitIdx[pi] >= 0) and
+     (CaseEqual(Procs[pi].Name, 'MkDir') or CaseEqual(Procs[pi].Name, 'RmDir') or
+      CaseEqual(Procs[pi].Name, 'ChDir') or CaseEqual(Procs[pi].Name, 'TextReadNumDone')) then
+  begin
+    Result := CaseEqual(Strs[ProcUnitIdx[pi]].Text, 'textfile');
+    Exit;
+  end;
   if not ((Procs[pi].ParamCount >= 1) and
           (Procs[pi].Params[0].TypeKind = tyRecord)) then Exit;
   if CaseEqual(Procs[pi].Name, 'Reset') or
@@ -11988,6 +12004,8 @@ begin
      CaseEqual(Procs[pi].Name, 'Erase') or
      CaseEqual(Procs[pi].Name, 'TextWrite') or
      CaseEqual(Procs[pi].Name, 'TextWriteLn') or
+     CaseEqual(Procs[pi].Name, 'TextReadChar') or
+     CaseEqual(Procs[pi].Name, 'TextReadStrTo') or
      CaseEqual(Procs[pi].Name, 'TextReadLn') then
     Result := True;
   { The RECORD-FILE half. Reset/Rewrite/Close/CloseFile/Erase above already
@@ -19630,6 +19648,16 @@ begin
           right := IRLowerAST(ASTRight[node]);
           Result := IRAppend(IR_BINOP, left, right, Ord(tkMinus), 0, Ord(tyNativeInt));
           elemSize := IRPointerStride(ASTLeft[node]);
+          { Pascal: `@x` is an untyped pointer without T+. `p - @x` counts
+            bytes, `@x - p` the elements of p. }
+          if IsPascalFrontend and not PyExprMode then
+          begin
+            item := IRPointerStride(ASTRight[node]);
+            if (ASTKind[ASTRight[node]] = AN_ADDR) and not PasTypedAddrSeen then item := 1;
+            if (ASTKind[ASTLeft[node]] = AN_ADDR) and not PasTypedAddrSeen then elemSize := item;
+            if elemSize = 1 then elemSize := item;
+            if item = 1 then elemSize := 1;
+          end;
           if elemSize > 1 then
           begin
             item := IRAppend(IR_CONST_INT, -1, -1, -1, elemSize, Ord(tyNativeInt));

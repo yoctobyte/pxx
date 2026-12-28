@@ -1,0 +1,14 @@
+1 2 File not found
+2 5 Access denied
+3 103 File not open
+4 100 Read past end of file
+5 103 File not open
+6 103 File not open
+7 5 Access denied
+8 2 File not found
+9 3 Invalid filename
+10 105 File not open for output
+11 2 File not found
+12 2 File not found
+13 104 File not open for input
+14 ok

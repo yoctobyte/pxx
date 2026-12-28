@@ -2882,6 +2882,48 @@ begin
   Expect(tkRParen, ')');
 end;
 
+procedure DropInitParens;
+{ `= (value);` is `= value;` }
+var k, depth: Integer; text: Boolean;
+begin
+  { `('a' + 'b') + C`: text only, so no parenthesis means anything }
+  k := TokPos - 1; text := False;
+  while (k < TokCount) and (Tokens[k].Kind in [tkString, tkPlus, tkLParen, tkRParen, tkIdent]) and
+        not ((Tokens[k].Kind = tkLParen) and (k >= TokPos) and (Tokens[k - 1].Kind = tkIdent)) do
+  begin
+    if Tokens[k].Kind = tkString then text := True;
+    Inc(k);
+  end;
+  if PasSourceNow and text and (k < TokCount) and (Tokens[k].Kind = tkSemicolon) then
+  begin
+    depth := k - 1;
+    while depth >= TokPos - 1 do
+    begin
+      if Tokens[depth].Kind in [tkLParen, tkRParen] then RemoveTokens(depth, 1);
+      Dec(depth);
+    end;
+    Dec(TokPos);
+    Next;
+    Exit;
+  end;
+  while PasSourceNow and (CurTok.Kind = tkLParen) do
+  begin
+    k := TokPos; depth := 1;
+    while (k < TokCount) and (depth > 0) do
+    begin
+      if Tokens[k].Kind = tkLParen then Inc(depth)
+      else if Tokens[k].Kind = tkRParen then Dec(depth)
+      else if Tokens[k].Kind = tkSemicolon then Exit;
+      Inc(k);
+    end;
+    if (depth > 0) or (Tokens[k].Kind <> tkSemicolon) then Exit;
+    RemoveTokens(k - 1, 1);
+    RemoveTokens(TokPos - 1, 1);
+    Dec(TokPos);
+    Next;
+  end;
+end;
+
 function ParenIsList(k: Integer): Boolean;
 { k: the token after a `(`. Is the group a list, `(1, 2)` or `((1, 2))`, and not
   the start of an expression? The rows of a dynamic array may have more
@@ -3816,6 +3858,7 @@ begin
 	        (was silently discarded → globals read 0). Constants only; globals
 	        only — a local section initializer should use inline `var x := v`. }
 	      if n <> 1 then Error('initializer requires a single variable');
+	      if (not isArr) and (not isDyn) and (tk <> tyRecord) then DropInitParens;
 	      if CurProc >= 0 then
 	      begin
 	        { LOCAL var-section initializer `var a: UInt32 = 1;` — FPC-legal (an
@@ -3857,7 +3900,17 @@ begin
 	        LocalInitSym[LocalInitCount]  := idx;
 	        LocalInitElem[LocalInitCount] := PI_ELEM_NONE;
 	        LocalInitFOff[LocalInitCount] := -1;
-	        if CurTok.Kind = tkString then
+	        if (((CurTok.Kind = tkString) and (Tokens[TokPos].Kind = tkPlus)) or
+	            ((CurTok.Kind = tkIdent) and (Tokens[TokPos].Kind = tkPlus) and
+	             (tk in [tyString, tyAnsiString, tyFixedString, tyShortString]))) and
+	           TakeStrInitSpan(scOff, scLen) then
+	        begin
+	          LocalInitKind[LocalInitCount]   := 1;
+	          LocalInitVal[LocalInitCount]    := scOff;
+	          LocalInitValAux[LocalInitCount] := scLen;
+	          LocalInitTk[LocalInitCount]     := Ord(tk);
+	        end
+	        else if CurTok.Kind = tkString then
 	        begin
 	          LocalInitKind[LocalInitCount] := 1;
 	          LocalInitVal[LocalInitCount]  := Tokens[TokPos - 1].SOffset;
@@ -3976,7 +4029,7 @@ begin
 	        single Char, and the bare-literal arm to refuse an N-D array. }
 	      vNDims := SymArrNDims[idx];
 	      if vNDims < 2 then vNDims := 1;
-	      if CurTok.Kind = tkLParen then
+	      if (CurTok.Kind = tkLParen) and (isArr or (tk = tyRecord) or not PasSourceNow) then
 	      begin
 	        { …or a RECORD var: `var R: TRec = (n: 7; s: 'seven')`. FPC treats a
 	          var initialiser as a writable typed const, and the const spelling
@@ -4195,6 +4248,16 @@ begin
 	          Next;
 	          PendingInitKind[PendingInitCount] := 5;
 	          PendingInitTk[PendingInitCount]   := Ord(tyPointer);
+	        end
+	        else if (((CurTok.Kind = tkString) and (Tokens[TokPos].Kind = tkPlus)) or
+	                 ((CurTok.Kind = tkIdent) and (Tokens[TokPos].Kind = tkPlus) and
+	                  (tk in [tyString, tyAnsiString, tyFixedString, tyShortString]))) and
+	                TakeStrInitSpan(scOff, scLen) then
+	        begin
+	          initVal := scOff;
+	          PendingInitValAux[PendingInitCount] := scLen;
+	          PendingInitKind[PendingInitCount] := 1;
+	          PendingInitTk[PendingInitCount]   := Ord(tk);
 	        end
 	        else if (CurTok.Kind = tkString) and not InitIsGuidText(tk) then
 	        begin
@@ -5476,6 +5539,7 @@ begin
             a phantom var would shadow a same-named variable case-insensitively
             (bug-set-of-char-const-corrupts-char-codegen). }
           Expect(tkEq, '=');
+          if cTk <> tyRecord then DropInitParens;
           if SetConstCount >= MAX_TYPEALIAS then Error('too many set constants');
           SetConstName[SetConstCount]   := name;
         SetConstOwner[SetConstCount]  := CurProc;   { routine scope; see FindSetConst }
@@ -5538,6 +5602,7 @@ begin
             StrConst registration, untouched, in the arm further down.
             bug-p-a-typed-string-constant-cannot-be-assigned }
           Expect(tkEq, '=');
+          if cTk <> tyRecord then DropInitParens;
           { NO PRE-GUARD HERE. There was one, and it restated the acceptance
             test of the two helpers below -- `tkString, or an ident that
             FindStrConst knows` -- which is the shape that cannot stay correct:
@@ -5606,6 +5671,7 @@ begin
         else if PasSourceNow and (cTk = tyRecord) and (Syms[cIdx].RecName = MethodPtrRecId) then
           SymProcSig[cIdx] := LastTypeProcSig;
         Expect(tkEq, '=');
+        if cTk <> tyRecord then DropInitParens;
         if (cTk = tyPointer) and (CurTok.Kind = tkIdent) and
            IsClassType(CurTok.SVal) and (FindSym(CurTok.SVal) < 0) and
            ((TokPos >= TokCount) or (Tokens[TokPos].Kind <> tkDot)) then

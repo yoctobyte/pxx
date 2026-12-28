@@ -2709,7 +2709,7 @@ end;
 
 procedure TStrings.SetCommaText(const Value: string);
 begin
-  ParseDelimited(Value, ',', '"', False);
+  ParseDelimited(Value, ',', '"', StrictDelimiter);
 end;
 
 { FPC's own rule, measured against an FPC build rather than assumed: the

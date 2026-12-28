@@ -1060,6 +1060,7 @@ begin
   for i := 0 to InitProcCount - 1 do WasmDceMarkProc(InitProcs[i]);
   for i := 0 to FiniProcCount - 1 do WasmDceMarkProc(FiniProcs[i]);
   WasmDceMarkProc(FiniRunnerProc);
+  if ExceptionUsed then WasmDceMarkProc(FindProc('PXXUnhandledExit'));
   for i := 0 to EntryRootCount - 1 do WasmDceMarkProc(EntryRootProc[i]);
   for p := 0 to ProcCount - 1 do
     if ProcIsInterrupt[p] then WasmDceMarkProc(p);

@@ -11223,6 +11223,7 @@ begin
   if SymIsSub[symIdx] then
   begin
     if wantHigh then v := SymSubHi[symIdx] else v := SymSubLo[symIdx];
+    if SymSemId[symIdx] >= 0 then eidOut := SymSemId[symIdx];
     Result := True;
     Exit;
   end;
@@ -11292,6 +11293,8 @@ begin
                        GetASTIdentName(node), sLo, sHi) then
   begin
     if wantHigh then v := sHi else v := sLo;
+    if NodeSemIdOf(node) < EnumTypeCount then eidOut := NodeSemIdOf(node);
+    if eidOut < 0 then eidOut := -1;
     Result := True;
     Exit;
   end;
@@ -11541,6 +11544,7 @@ begin
         if wantHigh then v := AliasSubHi[aliasIdx] else v := AliasSubLo[aliasIdx];
         btk := IntToTypeKind(AliasTk[aliasIdx]);
         if (btk = tyBoolean) or (btk = tyChar) or TkIsUnsigned64(btk) then CEOrdTk := btk;
+        if AliasSemId[aliasIdx] > 0 then CEEnumId := AliasSemId[aliasIdx] - 1;
         Next;
         Result := True; Exit;
       end;
@@ -11741,6 +11745,7 @@ begin
         if wantHigh then bv := AliasSubHi[aliasIdx] else bv := AliasSubLo[aliasIdx];
         Next; outNode := AllocNode(AN_INT_LIT); ASTIVal[outNode] := bv;
         ASTTk[outNode] := Ord(IntToTypeKind(AliasTk[aliasIdx]));
+        if AliasSemId[aliasIdx] > 0 then ASTSemId[outNode] := AliasSemId[aliasIdx] - 1;
         Result := True; Exit;
       end;
       { the same ENUM-alias rule as TryConstHighLowValue, and for the same

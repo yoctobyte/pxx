@@ -6499,6 +6499,14 @@ function PasSysNameTok(i, lo: Integer): Integer;
 var hit: Boolean;
 begin
   Result := 0;
+  { Read( and ReadLn: see StdRedirSym }
+  if (Tokens[i].Kind in [tkRead, tkReadln]) and (TargetPlatform <> PLATFORM_ESP) and (i > 0) and
+     ((Tokens[i].Kind = tkReadln) or (Tokens[i + 1].Kind = tkLParen)) and
+     (Tokens[i - 1].Kind in [tkSemicolon, tkBegin, tkThen, tkElse, tkDo, tkColon, tkRepeat, tkTry, tkFinally, tkExcept, tkOf]) then
+  begin
+    Result := 2;
+    Exit;
+  end;
   if Tokens[i].Kind <> tkIdent then Exit;
   if (i > 0) and (Tokens[i - 1].Kind = tkDot) then Exit;
   if (not StdRedirect) and (Tokens[i].SLen in [5, 6]) and (i > 1) and

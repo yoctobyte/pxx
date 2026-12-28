@@ -6542,7 +6542,7 @@ begin
         the source opens Input as something else
         bug-p-a-redirected-input-or-output-is-not-used-without-its-name }
       if PasSourceNow and (idx < 0) and
-         ((StdRedirect and CaseEqual(name, 'Eof')) or CaseEqual(name, 'Eoln') or
+         (((StdRedirect or (TargetPlatform <> PLATFORM_ESP)) and CaseEqual(name, 'Eof')) or CaseEqual(name, 'Eoln') or
           CaseEqual(name, 'SeekEof') or CaseEqual(name, 'SeekEoln')) and
          (FindProc('__pxx' + name + 'Input') >= 0) and
          not OwnRoutineHidesIntrinsic(name, qUnit) and not SelfMemberTakesName(name, qUnit) and
@@ -7715,6 +7715,16 @@ begin
         { {$Q+}: FPC checks Succ/Pred too — the desugar IS a +/- binop, so
           tag it like one (feature-overflow-checks-cross-and-intrinsics). }
         if TokQChecks[TokPos - 1] then ASTQChk[op] := True;
+        { the answer has the operand's type, so Pred of a Byte 0 is 255 }
+        if PasSourceNow and (ASTSemId[op] < 0) and
+           (IntToTypeKind(ASTTk[node]) in [tyInt8, tyUInt8, tyInt16, tyUInt16,
+            tyInteger, tyInt32, tyUInt32, tyChar]) and
+           (ASTKind[node] <> AN_INT_LIT) and not IsNodeArray(node) then
+        begin
+          left := AllocNode(AN_PTR_CAST); ASTIVal[left] := -1;
+          ASTLeft[left] := op; ASTTk[left] := ASTTk[node];
+          op := left;
+        end;
         CurASTNode := op; LastExprTk := IntToTypeKind(ASTTk[node]);
         Exit;
       end;

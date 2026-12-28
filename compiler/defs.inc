@@ -8252,6 +8252,7 @@ var
     LEAKS; so it is for hot leaf routines that cannot raise once one does
     (pylib's TPyList.at). Default off = frames as always. }
   ImplicitExcOffVal, DirBaseImplicitExcOff, ProbeSaveImplicitExcOff: Boolean;
+  PasTypedAddrSeen : Boolean; { a T+ switch was read: @x is a typed pointer }
   QChecksVal : Boolean;      { current {$Q±} / {$OVERFLOWCHECKS} lexer state (default off) }
   AssertionsVal : Boolean;   { current {$C±} / {$ASSERTIONS} lexer state. DEFAULT ON, which is NOT FPC's default: FPC compiles Assert out unless -Sa, and flipping ours to match would turn every existing pxx assertion into dead code silently. -Sa is accepted and is a no-op for that reason (feature-p-assertions-directive-and-position). }
   RChecksVal : Boolean;      { current {$R±} / {$RANGECHECKS} lexer state (default off) }

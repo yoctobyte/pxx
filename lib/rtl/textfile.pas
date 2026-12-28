@@ -228,6 +228,8 @@ procedure TextReadChar(var f: Text; var c: Char);
   project's "language compliance, not error-handling compliance" rule the
   silent 0 stays until I/O checking covers it. Every VALID numeric input agrees. }
 procedure TextReadNumTok(var f: Text; var s: AnsiString);
+{ after the conversion of s, code being what Val said: 106 for no number }
+procedure TextReadNumDone(const s: AnsiString; code: Integer);
 
 { Everything up to but NOT over the line terminator — FPC's `read(f, s)` for a
   string, which is a different procedure from `readln(f, s)` however much the
@@ -443,7 +445,10 @@ const
     renaming an OPEN handle answers 102 on fpc 3.2.2. }
   TF_ERR_NOT_ASSIGNED = 102;
   TF_ERR_WRITE = 101;
+  TF_ERR_NUMBER = 106;
   TF_ERR_NOT_OPEN     = 103;
+  TF_ERR_NOT_INPUT    = 104;
+  TF_ERR_NOT_OUTPUT   = 105;
 
 { A POSITIVE errno -> the code FPC's IOResult reports. MEASURED against fpc
   3.2.2 by producing each condition and reading IOResult back, because FPC does
@@ -652,8 +657,13 @@ begin
     Result := False;
     Exit;
   end;
+  if (f.Mode = TF_OUTPUT) and (f.Handle >= 0) then
+  begin
+    SetIO(TF_ERR_NOT_INPUT);
+    Result := False;
+    Exit;
+  end;
 {$ifdef TF_DEVICES}
-  if (f.Mode = TF_OUTPUT) and (f.BufPos > 0) then TFDrain(f);
   if f.InOutFunc <> nil then
   begin
     TFResetBuf(f);
@@ -690,14 +700,22 @@ begin
     holds before reading past it (PXXStdinTakeHook in builtinheap is the other
     half). bug-p-eof-of-input-on-a-pipe-loses-the-first-line-and-never-ends }
   n := -1;
+  {$ifdef PXX_BUILTIN_STDIN_CHUNK}
+  {$ifndef PXX_ESP}
+  if (f.Handle = 0) and (not f.Buffered) then n := PXXStdinNextByte;
+  {$endif}
+  {$else}
   {$ifdef PXX_BUILTIN_STDIN_HOOK}
   if (f.Handle = 0) and (not f.Buffered) then n := PXXStdinTakeConsole;
+  {$endif}
   {$endif}
   if n >= 0 then
   begin
     f.BufPtr[0] := Byte(n);
     n := 1;
   end
+  else if n = -2 then
+    n := 0
   else
     n := PalRead(f.Handle, f.BufPtr, want);
   if n > 0 then
@@ -835,7 +853,8 @@ begin
 {$ifdef TF_DEVICES}
   if TFOpenDevice(f, TF_INPUT) then Exit;
 {$endif}
-  f.Handle := PalOpen(PChar(f.Name), PAL_OPEN_READ, 0);
+  if f.Name = '' then f.Handle := 0
+  else f.Handle := PalOpen(PChar(f.Name), PAL_OPEN_READ, 0);
   f.HitEof := False;
   TFOpened(f);
   if f.Handle < 0 then SetIO(f.Handle) else begin f.Mode := TF_INPUT; SetIO(TF_OK); end;
@@ -846,7 +865,8 @@ begin
 {$ifdef TF_DEVICES}
   if TFOpenDevice(f, TF_OUTPUT) then Exit;
 {$endif}
-  f.Handle := PalOpen(PChar(f.Name),
+  if f.Name = '' then f.Handle := 1    { the empty name is the console }
+  else f.Handle := PalOpen(PChar(f.Name),
     PAL_OPEN_WRITE or PAL_OPEN_CREATE or PAL_OPEN_TRUNC, 438);
   f.HitEof := False;
   TFOpened(f);
@@ -858,7 +878,8 @@ begin
 {$ifdef TF_DEVICES}
   if TFOpenDevice(f, TF_APPEND) then Exit;
 {$endif}
-  f.Handle := PalOpen(PChar(f.Name),
+  if f.Name = '' then f.Handle := 1    { the empty name is the console }
+  else f.Handle := PalOpen(PChar(f.Name),
     PAL_OPEN_WRITE or PAL_OPEN_CREATE or PAL_OPEN_APPEND, 438);
   f.HitEof := False;
   TFOpened(f);
@@ -894,7 +915,8 @@ begin
     unread := f.BufEnd - f.BufPos;
     if f.Buffered and (unread > 0) then
       PalSeek(f.Handle, -Int64(unread), PAL_SEEK_CUR);
-    rc := PalClose(f.Handle);
+    rc := 0;
+    if f.Name <> '' then rc := PalClose(f.Handle);
     if rc < 0 then SetIO(rc);      { or what writing the rest gave }
   end
   else
@@ -1145,6 +1167,11 @@ begin
     SetIO(TF_ERR_NOT_OPEN);
     Exit;
   end;
+  if f.Mode = TF_INPUT then
+  begin
+    SetIO(TF_ERR_NOT_OUTPUT);
+    Exit;
+  end;
 {$ifdef TF_DEVICES}
   if TFHeld(f, s, False) then Exit;
 {$endif}
@@ -1176,6 +1203,7 @@ procedure TextReadLn(var f: Text; var s: AnsiString);
 var n: Int64; c: Byte; done: Boolean;
 begin
   s := '';
+  if InOutRes = TF_ERR_NUMBER then Exit;
   done := False;
   while not done do
   begin
@@ -1218,16 +1246,26 @@ const
   TF_EOF_CHAR = 26;   { FPC yields ^Z at and past end of file, with no I/O error }
 var b: Byte;
 begin
+  c := #0;
+  if InOutRes = TF_ERR_NUMBER then Exit;
   if TFNextByte(f, b) then
     c := Chr(b)
   else
     c := Chr(TF_EOF_CHAR);
 end;
 
+procedure TextReadNumDone(const s: AnsiString; code: Integer);
+{ Nothing is read any more until IOResult has been asked, as in fpc: the four
+  readers here leave at once while the error stands. }
+begin
+  if (code <> 0) and (s <> '') then InOutRes := TF_ERR_NUMBER;
+end;
+
 procedure TextReadNumTok(var f: Text; var s: AnsiString);
 var c: Byte; done: Boolean;
 begin
   s := '';
+  if InOutRes = TF_ERR_NUMBER then Exit;
   { Whitespace first, line breaks included, to end of file. Running out here is
     FPC's `read(t, n)` on a file with nothing left in it: the token is empty,
     the caller's Val fails, and the destination stays 0 — which is what FPC
@@ -1257,6 +1295,7 @@ procedure TextReadStrTo(var f: Text; var s: AnsiString);
 var c: Byte; done: Boolean;
 begin
   s := '';
+  if InOutRes = TF_ERR_NUMBER then Exit;
   done := False;
   while not done do
   begin
@@ -1618,13 +1657,9 @@ begin
 end;
 
 initialization
-  { Input and Output are deliberately NEVER buffered, even when stdin happens to
-    be a redirected regular file and would pass the seekability test. Read-ahead
-    on a shared descriptor is not ours to do: a program that reads a line and
-    then execs a child sharing fd 0 would hand it a position it never asked for,
-    and there is no Close on stdin at which to rewind. So the interactive path
-    keeps exactly today's one-byte reads — this change buys file I/O, and buys
-    it without touching the case where read-ahead is observable. }
+  { Input is not buffered HERE: every reader of fd 0 in the program (the console
+    reader, crt, C's stdio) shares the chunk in builtinheap (PXXStdinNextByte).
+    A child that inherits fd 0 does not see what the chunk holds, as with FPC. }
   Input.Handle := 0;
   Input.Mode := TF_INPUT;
   Input.Name := '';

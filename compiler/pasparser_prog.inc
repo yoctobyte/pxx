@@ -409,6 +409,26 @@ begin
       predates it on five. }
     if (Tokens[i].Kind = tkRead) or (Tokens[i].Kind = tkReadln) then
       needsHeap := True;
+    { an exception nobody handles ends through PXXUnhandledExit, which runs the
+      finalizations. The tokens are those that emit the exception stubs: a try,
+      a raise, a for-in, `operator Finalize` }
+    if TargetPlatform <> PLATFORM_ESP then
+    begin
+      if Tokens[i].Kind in [tkTry, tkRaise] then needsHeap := True;
+      if (Tokens[i].Kind = tkIdent) and (i > 0) and (Tokens[i - 1].Kind = tkIdent) and
+         TokenCaseEqual(i, 'finalize') and TokenCaseEqual(i - 1, 'operator') then
+        needsHeap := True;
+      if Tokens[i].Kind = tkFor then
+      begin
+        j := i + 1;
+        while (j < TokCount) and
+              not (Tokens[j].Kind in [tkDo, tkSemicolon, tkEOF]) do
+        begin
+          if Tokens[j].Kind = tkIn then begin needsHeap := True; Break; end;
+          Inc(j);
+        end;
+      end;
+    end;
     { EVERY target writes floats through the builtinheap Pascal helpers
       (PXXWriteFloat*), so any float-producing token pulls the unit.
       tkSlash counts: integer / integer yields a float.
@@ -1994,6 +2014,9 @@ begin
     dummyNames[2] := 'expdigits';  dummyTypes[2] := tyNativeInt;
     i := RegisterProc('PXXWriteFloatSci', False, tyPointer, 3, dummyNames, dummyTypes);
   end;
+    { the exception stubs are emitted before the unit is read }
+    if TargetPlatform <> PLATFORM_ESP then
+      i := RegisterProc('PXXUnhandledExit', False, tyPointer, 0, dummyNames, dummyTypes);
 
     CurrentUnitIdx := savedUnitIdx;
   end;

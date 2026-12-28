@@ -1510,6 +1510,7 @@ AN_PTR_CAST Left e
 AN_PTR_CAST Left left
 AN_PTR_CAST Left lit
 AN_PTR_CAST Left node
+AN_PTR_CAST Left op
 AN_PTR_CAST Left operand
 AN_PTR_CAST Left right
 AN_PTR_CAST Left valNode

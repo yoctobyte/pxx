@@ -1406,6 +1406,17 @@ end;
     try while __e.MoveNext do begin X := __e.Current; BODY end;
     finally __e.Free end;       { __e.Free only when the enumerator has one }
   Duck-typed on the three names; no base class required. }
+function ForInRecTypeAhead: Boolean;
+{ `for i in TRange.Create(3, 6)`: the record is a temporary of the call, so the
+  source is an expression, not a place }
+var ci: Integer;
+begin
+  Result := False;
+  if (Tokens[TokPos].Kind <> tkDot) or (NamedSym(CurTok.SVal) >= 0) then Exit;
+  ci := FindUClass(CurTok.SVal);
+  Result := (ci >= 0) and UClsIsRecord[ci];
+end;
+
 function ForInHolder(rec: Integer): Integer;
 { a hidden variable for a container that is no variable: an object, a record or
   an interface
@@ -4671,7 +4682,8 @@ begin
         bare name — parse it as a general lvalue node and drive the node-based
         loop. Must come before the bare-name lookups: a local object var would
         otherwise match FindSym and then choke on the trailing `.`. }
-      if (TokPos < TokCount) and (Tokens[TokPos].Kind in [tkDot, tkLBrack]) then
+      if (TokPos < TokCount) and (Tokens[TokPos].Kind in [tkDot, tkLBrack]) and
+         not ForInRecTypeAhead then
       begin
         srcIdx := NamedSym(CurTok.SVal);
         { …unless the name is a PROC rather than a variable: `for i in MakeMat[1]`.
@@ -5485,11 +5497,15 @@ end;
 
 function StdRedirSym(const lo: AnsiString): Integer;
 { Input or Output of textfile, when the source opens it as something else and a
-  Read or Write names no file; -1 to go by the console. }
+  Read or Write names no file; -1 to go by the console. A Read goes by textfile
+  wherever there is an operating system: the console reader knows no reals, does
+  not look for a number on the next line and takes garbage for 0.
+  bug-p-console-reads-stop-at-the-end-of-the-line }
 var i: Integer;
 begin
   Result := -1;
-  if (not StdRedirect) or (not PasSourceNow) then Exit;
+  if not PasSourceNow then Exit;
+  if (not StdRedirect) and ((TargetPlatform = PLATFORM_ESP) or (lo <> 'input')) then Exit;
   if FindProc('TextWriteLn') < 0 then Exit;
   for i := 0 to SymCount - 1 do
     if (Syms[i].Kind = skGlobal) and (SymUnitIdx[i] >= 0) and CaseEqual(Syms[i].Name, lo) then
@@ -5651,6 +5667,13 @@ begin
                                  GenMakeIdent(trCodeSym, tyInteger), -1, -1, -1);
       newSeq := GenMakeSeq(callNode, -1);
       ASTRight[tailSeq] := newSeq; tailSeq := newSeq;
+      procVal := FindProc('TextReadNumDone');
+      if procVal >= 0 then
+      begin
+        newSeq := GenMakeSeq(GenMakeCall6(procVal, tyUnknown, GenMakeIdent(trTmpSym, tyAnsiString),
+                                          GenMakeIdent(trCodeSym, tyInteger), -1, -1, -1, -1), -1);
+        ASTRight[tailSeq] := newSeq; tailSeq := newSeq;
+      end;
       if trValTmp >= 0 then
       begin
         trIdent := AllocNode(AN_IDENT);

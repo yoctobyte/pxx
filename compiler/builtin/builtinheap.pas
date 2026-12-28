@@ -699,6 +699,7 @@ procedure PxxSciDigits17(value: Double; var mant17: Int64; var decExp: Integer);
   run-once guarded, so a Halt reached from inside a finalization does not
   re-enter it; it simply exits with the newer code, which is what FPC does. }
 procedure PXXExitProcess;
+procedure PXXUnhandledExit;
 { TObject.Destroy's DEFAULT body: nothing to do. It exists so slot
   ROOT_VMT_DESTROY is never nil, which is what lets `Free` dispatch Destroy
   VIRTUALLY for every class instead of deciding at parse time from the
@@ -803,6 +804,7 @@ function PXXMulOvfU64(a, b: QWord): QWord;
 procedure PXXNilRef;
 function PXXRangeChkI64(v, lo, hi: Int64): Int64;
 function PXXDynIdxChkI64(dataPtr: Pointer; idx: Int64): Int64;
+function PXXDynElemChk(dataPtr: Pointer; idx, size: Int64): Pointer;
 function PXXStrIdxChkI64(dataPtr: Pointer; idx: Int64): Int64;
 function PXXDynLen(srcData: Pointer): NativeInt;
 function PXXDynDelNewLen(srcData: Pointer; index: NativeInt; count: NativeInt): NativeInt;
@@ -3663,8 +3665,18 @@ var
     bug-p-eof-of-input-on-a-pipe-loses-the-first-line-and-never-ends }
   PXXStdinTakeHook: TPXXStdinTake;
 
+const
+  PXX_IN_BUF_SIZE = 4096;
+var
+  { Bytes read from fd 0 and seen by nobody, the newest of all that are held.
+    Only PXXStdinNextByte, that is textfile's Input, reads more than one byte at
+    a time, as FPC's Input does; everybody else takes from here first. }
+  PXXInBuf: Pointer;
+  PXXInPos: Int64;
+  PXXInEnd: Int64;
+
 { One byte of stdin for the console reader: textfile's held byte first, then
-  fd 0. Same answer shape as PXXSysRead(0, @b, 1). }
+  the chunk, then fd 0. Same answer shape as PXXSysRead(0, @b, 1). }
 function PXXStdinReadByte(var b: Byte): Int64;
 var v: Int64;
 begin
@@ -3677,6 +3689,13 @@ begin
       Result := 1;
       Exit;
     end;
+  end;
+  if PXXInPos < PXXInEnd then
+  begin
+    b := PByte(Int64(PXXInBuf) + PXXInPos)^;
+    PXXInPos := PXXInPos + 1;
+    Result := 1;
+    Exit;
   end;
   Result := PXXSysRead(0, Int64(@b), 1);
 end;
@@ -3696,9 +3715,41 @@ begin
     Result := PXXPeekByte;
     PXXPeekValid := 0;
   end
+  else if PXXInPos < PXXInEnd then
+  begin
+    Result := PByte(Int64(PXXInBuf) + PXXInPos)^;
+    PXXInPos := PXXInPos + 1;
+  end
   else
     Result := -1;
 end;
+
+{$ifndef PXX_ESP}
+{ The next byte of stdin for textfile: what is held, else a new chunk. -2 at the
+  end of the input, -1 when it cannot be read. }
+function PXXStdinNextByte: Int64;
+begin
+  Result := PXXStdinTakeConsole;
+  if Result >= 0 then Exit;
+  { a hook may hold keys, or has to give the terminal its line editor back }
+  if PXXStdinTakeHook <> nil then
+  begin
+    Result := PXXStdinTakeHook();
+    if Result >= 0 then Exit;
+  end;
+  if PXXInBuf = nil then PXXInBuf := PXXAlloc(PXX_IN_BUF_SIZE, 8);
+  PXXInPos := 0;
+  PXXInEnd := PXXSysRead(0, Int64(PXXInBuf), PXX_IN_BUF_SIZE);
+  if PXXInEnd <= 0 then
+  begin
+    if PXXInEnd = 0 then Result := -2;
+    PXXInEnd := 0;
+    Exit;
+  end;
+  Result := PByte(PXXInBuf)^;
+  PXXInPos := 1;
+end;
+{$endif}
 
 { Take back the byte textfile holds BEFORE reading our own pending bytes. That
   byte is always the OLDEST unread one: textfile only holds a byte it took from
@@ -7445,6 +7496,12 @@ begin
   Halt(ExitCode);
 end;
 
+{ the end of a raise nobody handles, called by the exception runtime }
+procedure PXXUnhandledExit;
+begin
+  Halt(217);
+end;
+
 procedure PXXNilRef;
 begin
   if PXXNilRefHook <> nil then PXXNilRefHook();
@@ -7463,6 +7520,12 @@ end;
 
 { {$R+} dynamic-array index guard: count lives at [data-8] (the dyn-array
   header), nil = length 0. Returns the index unchanged when in range. }
+{ the address of an element, checked: for a base that may be computed only once }
+function PXXDynElemChk(dataPtr: Pointer; idx, size: Int64): Pointer;
+begin
+  Result := Pointer(NativeInt(dataPtr) + NativeInt(PXXDynIdxChkI64(dataPtr, idx) * size));
+end;
+
 function PXXDynIdxChkI64(dataPtr: Pointer; idx: Int64): Int64;
 var cnt: Int64;
 begin

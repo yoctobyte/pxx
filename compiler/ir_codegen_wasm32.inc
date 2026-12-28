@@ -8527,6 +8527,14 @@ begin
         WasmOp($6A, 'i32.add');              { where fd_write reports nwritten }
         WasmCallImport(fdw, 'fd_write');
         WasmOp($1A, 'drop');
+        { Halt(217): the finalizations run, as after any other end }
+        j := FindProc('PXXUnhandledExit');
+        if j >= 0 then
+        begin
+          WasmI32Const(0);
+          WasmGlobalSet(WasmExcPendGlobal);
+          WasmCall(WasmSlotForProc(j), Procs[j].Name);
+        end;
         WasmI32Const(EXITCODE_UNHANDLED_EXCEPTION);
         WasmCallImport(WasmHostImport('wasi_snapshot_preview1', 'proc_exit',
                                       [WT_I32], []), 'proc_exit');
