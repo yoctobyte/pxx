@@ -1,0 +1,5 @@
+/dev/null (False, 'r')
+c (1, 2)
+(1, 2, None) (0, 3, 1)
+(5, 0) (2.5, 0.0) (0.0, 1.0)
+2 No such file or directory /nonesuch (2, 'No such file or directory')

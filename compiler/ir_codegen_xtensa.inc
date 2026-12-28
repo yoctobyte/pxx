@@ -117,6 +117,58 @@ begin
   XtLitNote(2, bssOff, litPos);
 end;
 
+function EmitXtensaCallByAddr(procIdx: Integer): Boolean;
+{ A call CALL8/CALL0 may not reach: its address from a literal, which the
+  other calls of that routine in this body load too. Six bytes a call, where
+  EmitXtensaLongCallSlot needs some 27 for its pc-relative one: 1.2 of the
+  3.3 MB of examples/esp32/nilpy-logger-s3. The site goes in ProcAddrFix, like
+  @proc: every image and object writer fills those in, and an address in a body
+  is an edge of the call graph to DCE. False where that list cannot say it:
+  - pyeval's two hooks, which are aimed at a stand-in when only their address
+    is taken (DceCondRoots, LazyDrain);
+  - a body that is already there, in C: a later one of the same name takes the
+    proc row over, and only CallFixTarget remembers which one was meant;
+  - a list nearly full.
+  a8 is the hidden result address under Call0, see EmitXtensaLongCallSlot. }
+var rd, litPos: Integer;
+begin
+  Result := False;
+  if ProcAddrFixCount >= MAX_CALLFIX - 16384 then Exit;
+  if (Procs[procIdx].BodyAddr >= 0) and not IsNilPyFrontend then Exit;
+  if IsNilPyFrontend then
+    if (Procs[procIdx].Name = 'PyCallKey1') or (Procs[procIdx].Name = 'pyvar_callv0') then Exit;
+  rd := reg_xtensa_a8;
+  if XtensaABI <> XTENSA_ABI_WINDOWED then rd := reg_xtensa_a9;
+  if not XtLitReuse(rd, 3, procIdx) then
+  begin
+    XtensaEmitLitHeader;
+    litPos := CodeLen;
+    ProcAddrFix[ProcAddrFixCount].CodePos := CodeLen;
+    ProcAddrFix[ProcAddrFixCount].ProcIdx := procIdx;
+    Inc(ProcAddrFixCount);
+    EmitI32(0);
+    xtensa_l32r(rd, $FFFF);
+    XtLitNote(3, procIdx, litPos);
+  end;
+  if XtensaABI = XTENSA_ABI_WINDOWED then xtensa_callx8(rd) else xtensa_callx0(rd);
+  Result := True;
+end;
+
+procedure XtLoadVmtSlot(rd, slot: Integer);
+{ rd = the code address in slot `slot` of the VMT rd points at. L32I reaches
+  1020 bytes, 128 slots: a virtual call on a class with more methods than that
+  (Python's Decimal) was refused as "l32i offset displacement 1024". }
+var off: Integer;
+begin
+  off := slot * 8;
+  if off > 1020 then
+  begin
+    xtensa_addmi(rd, rd, (off div 256) * 256);
+    off := off mod 256;
+  end;
+  xtensa_l32i(rd, rd, off);
+end;
+
 function XtRegName(r: Integer): AnsiString;
 { 'a<n>' for the text assembler, so a register CHOSEN by ABI can still be
   spelled into an EmitAsmXtensa block. }
@@ -6199,7 +6251,7 @@ begin
             xtensa_l32i(reg_xtensa_a8, reg_xtensa_a11, 0)             { VMT ptr from [Self] }
           else
             xtensa_l32i(reg_xtensa_a8, reg_xtensa_a10, 0);            { VMT ptr from [Self] }
-          xtensa_l32i(reg_xtensa_a8, reg_xtensa_a8, Integer(IRIVal[node]) * 8);
+          XtLoadVmtSlot(reg_xtensa_a8, Integer(IRIVal[node]));
           xtensa_callx8(reg_xtensa_a8);
           XtensaCallDoneWindowed;
           xtensa_mov(reg_xtensa_a2, reg_xtensa_a10);
@@ -6221,7 +6273,7 @@ begin
               XtensaAddSp(nArgs * 4);
           end;
           xtensa_l32i(reg_xtensa_a9, reg_xtensa_a2, 0);               { VMT ptr from [Self] }
-          xtensa_l32i(reg_xtensa_a9, reg_xtensa_a9, Integer(IRIVal[node]) * 8);
+          XtLoadVmtSlot(reg_xtensa_a9, Integer(IRIVal[node]));
           xtensa_callx0(reg_xtensa_a9);
           { Overflow words are the callee's incoming stack args: free after. }
           if nArgs > 6 then

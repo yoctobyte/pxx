@@ -477,6 +477,15 @@ begin
   Error('internal: PySubLower reached in a build without the NilPy frontend');
 end;
 
+procedure PyDynNamesSettle;
+begin
+end;
+
+function PyDynAttrStore(asgNode: Integer): Integer;
+begin
+  Result := -1;
+end;
+
 function PyPyRangeAt(idx: Integer; var lo, hi: Integer): Boolean;
 begin
   { REACHED outside NilPy: the real body tests isNilPy / PyExprMode first;

@@ -27,6 +27,8 @@ AN_ALLOCA Left ASTLeft[argHead]
 AN_ALLOCA Left idn
 AN_ARG Left -1
 AN_ARG Left ASTLeft[ASTLeft[callNode]]
+AN_ARG Left ASTLeft[ASTLeft[tgt]]
+AN_ARG Left ASTLeft[ASTRight[ASTLeft[tgt]]]
 AN_ARG Left ASTLeft[clsSrcArg]
 AN_ARG Left ASTLeft[currArg]
 AN_ARG Left ASTLeft[excFoldN]
@@ -86,6 +88,7 @@ AN_ARG Left PyForceVariant(ASTLeft[elemArg])
 AN_ARG Left PyForceVariant(ASTLeft[excFoldN])
 AN_ARG Left PyForceVariant(ASTLeft[lhs])
 AN_ARG Left PyForceVariant(ASTLeft[node])
+AN_ARG Left PyForceVariant(ASTRight[asgNode])
 AN_ARG Left PyForceVariant(ASTRight[node])
 AN_ARG Left PyForceVariant(CurASTNode)
 AN_ARG Left PyForceVariant(PyBoxCallableValue(CurASTNode))

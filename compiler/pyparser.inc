@@ -17858,6 +17858,73 @@ begin
   ASTLeft[Result] := argNode;
 end;
 
+var
+  PyDynNames: AnsiString;     { 'a:b:', the names read off untyped values }
+
+{ The program is read: can one of those names be a callable value -- a method of
+  any class, a class, or whatever a __getattr__ or a descriptor makes? If so,
+  the reads go to pydynattr_get_v, which keeps the whole dispatch of calls; for
+  `for b in boats: print(b.name)` it was 500 KB. }
+procedure PyDynNamesSettle;
+const DATA = ':name:closed:mode:encoding:errors:args:maxlen:start:stop:step:real:imag:errno:strerror:filename:value:';
+  SCALAR = ':bit_length:bit_count:to_bytes:from_bytes:conjugate:is_integer:as_integer_ratio:hex:fromhex:' +
+  'capitalize:casefold:center:count:encode:endswith:expandtabs:find:format:format_map:index:isalnum:isalpha:' +
+  'isascii:isdecimal:isdigit:isidentifier:islower:isnumeric:isprintable:isspace:istitle:isupper:join:ljust:' +
+  'lower:lstrip:maketrans:partition:removeprefix:removesuffix:replace:rfind:rindex:rjust:rpartition:rsplit:' +
+  'rstrip:split:splitlines:startswith:strip:swapcase:title:translate:upper:zfill:tobytes:tolist:release:cast:';
+var i, k, full, plain: Integer; nm, exact: AnsiString; hit: Boolean;
+
+  function Has(const w: AnsiString): Boolean;
+  begin
+    Result := Pos(':' + LowerCase(w) + ':', PyDynNames) > 0;
+  end;
+
+begin
+  if PyDynNames = '' then Exit;
+  exact := ':' + PyDynNames;
+  PyDynNames := ':' + LowerCase(PyDynNames);
+  hit := Pos(':__', PyDynNames) > 0;
+  nm := '';
+  for i := 1 to Length(PyDynNames) do
+    if PyDynNames[i] <> ':' then nm := nm + PyDynNames[i]
+    else
+    begin
+      if (nm <> '') and (Pos(':' + nm + ':', SCALAR) > 0) then hit := True;
+      nm := '';
+    end;
+  for i := 0 to UMthCount - 1 do
+    if not hit then
+    begin
+      nm := TokSliceStr(UMthNOff[i], UMthNLen[i]);
+      if Copy(nm, 1, 11) = '__prop_get_' then Continue;
+      hit := Has(nm);
+      { a Pascal unit's own spelling, `Name`, is none a Python program writes }
+      if hit and (Pos(':' + nm + ':', exact) = 0) and (UMthProc_[i] >= 0) then
+        if (ProcUnitIdx[UMthProc_[i]] >= 0) and (Copy(Strs[ProcUnitIdx[UMthProc_[i]]].Text, 1, 6) <> 'mimic_') then hit := False;
+      { data in Python, a function of a class of pylib: `f.name` }
+      if hit and (Pos(':' + LowerCase(nm) + ':', DATA) > 0) and (UMthProc_[i] >= 0) then
+        if (ProcUnitIdx[UMthProc_[i]] >= 0) and (Strs[ProcUnitIdx[UMthProc_[i]]].Text = 'pylib') then hit := False;
+      if (nm = '__getattr__') or (nm = '__getattribute__') or (nm = '__get__') then hit := True;
+    end;
+  for i := 0 to UClsCount - 1 do
+    if not hit then
+    begin
+      nm := TokSliceStr(UClsNOff[i], UClsNLen[i]);
+      k := Length(nm);
+      while (k > 0) and (nm[k] <> '.') do Dec(k);
+      hit := Has(Copy(nm, k + 1, Length(nm)));
+    end;
+  if PxxDbgEnabled('n.dynnames') then WriteLn('PXXDBG n.dynnames ', PyDynNames, ' callable ', hit, ' ', nm);
+  if not hit then Exit;
+  plain := FindProc('pydynattr_get_n');
+  full := FindProc('pydynattr_get_v');
+  if (plain < 0) or (full < 0) then Exit;
+  for i := 0 to CallFixCount - 1 do
+    if CallFix[i].ProcIdx = plain then CallFix[i].ProcIdx := full;
+  for i := 0 to ProcAddrFixCount - 1 do      { EmitXtensaCallByAddr }
+    if ProcAddrFix[i].ProcIdx = plain then ProcAddrFix[i].ProcIdx := full;
+end;
+
 { `obj.name` (dynamic attribute read) -> pydynattr_get(obj, "name") for a
   receiver STATICALLY known to be a class (obj is a genuine object pointer,
   or nil), else pydynattr_get_v(v, "name") for a VARIANT receiver — its
@@ -17901,8 +17968,11 @@ begin
   if useObjRoute then
     procIdx := FindProc('pydynattr_get')
   else
-    procIdx := FindProc('pydynattr_get_v');
-  if procIdx < 0 then Error('Nil Python: pylib (pydynattr_get/_v) not loaded');
+  begin
+    procIdx := FindProc('pydynattr_get_n');
+    if Pos(':' + fname + ':', PyDynNames) = 0 then PyDynNames := PyDynNames + fname + ':';
+  end;
+  if procIdx < 0 then Error('Nil Python: pylib (pydynattr_get/_n) not loaded');
   nameNode := AllocNode(AN_STR_LIT);
   ASTSOffset[nameNode] := StoredName(fname);
   ASTSLen[nameNode] := Length(fname);
@@ -17950,6 +18020,39 @@ begin
   ASTRight[a0] := a1; ASTRight[a1] := a2; ASTRight[a2] := -1;
   Result := AllocNode(AN_CALL);
   ASTIVal[Result] := procIdx;
+  ASTTk[Result] := Ord(tyUnknown);
+  ASTLeft[Result] := a0;
+end;
+
+{ An assignment whose target is the READ of an attribute off a value of unknown
+  class: `C.lo.n = 9`, C.lo starting as None. It stored in the temporary the
+  read answers in, and nothing happened. The store it means, or -1. }
+function PyDynAttrStore(asgNode: Integer): Integer;
+var tgt, a0, a1, a2, p: Integer; nm: AnsiString; v: Boolean;
+begin
+  Result := -1;
+  tgt := ASTLeft[asgNode];
+  if ASTKind[tgt] <> AN_CALL then Exit;
+  p := ASTIVal[tgt];
+  if p < 0 then Exit;
+  nm := Procs[p].Name;
+  v := (nm = 'pydynattr_get_v') or (nm = 'pydynattr_get_n');
+  if not v and (nm <> 'pydynattr_get') then Exit;
+  if PySetattrNames <> '' then nm := 'pyuser_setattr' else nm := 'pydynattr_set';
+  if v then nm := nm + '_v';
+  p := FindProc(nm);
+  if p < 0 then Exit;
+  a2 := AllocNode(AN_ARG);
+  ASTLeft[a2] := PyForceVariant(ASTRight[asgNode]);
+  ASTRight[a2] := -1;
+  a1 := AllocNode(AN_ARG);
+  ASTLeft[a1] := ASTLeft[ASTRight[ASTLeft[tgt]]];
+  ASTRight[a1] := a2;
+  a0 := AllocNode(AN_ARG);
+  ASTLeft[a0] := ASTLeft[ASTLeft[tgt]];
+  ASTRight[a0] := a1;
+  Result := AllocNode(AN_CALL);
+  ASTIVal[Result] := p;
   ASTTk[Result] := Ord(tyUnknown);
   ASTLeft[Result] := a0;
 end;
@@ -21699,7 +21802,7 @@ end;
 function PyMakeVariantPropRecv(baseNode: Integer; const pname: AnsiString;
                                var ci: Integer; forStore: Boolean;
                                var ambig: Boolean): Integer;
-var c, root, unboxArg, unboxCall, noArg, noArg2, pairN: Integer;
+var c, p, root, unboxArg, unboxCall, noArg, noArg2, pairN: Integer;
 begin
   Result := -1;
   ci := -1;
@@ -21716,7 +21819,10 @@ begin
   for c := 0 to UClsCount - 1 do
   begin
     if UClsIsRecord[c] then Continue;
-    if FindUProp(c, pname) < 0 then Continue;
+    p := FindUProp(c, pname);
+    if p < 0 then Continue;
+    { TEncoding.UTF8 belongs to no object }
+    if UPropIsClass[p] then Continue;
     if PyIsPascalExcProp(c, pname) then Continue;
     { nothing stores to a dict's `items`: `cls.items = v` is another class's }
     if forStore and PyRecIsPylibOwnClass(REC_UCLASS_BASE + c) then Continue;
@@ -34360,9 +34466,10 @@ begin
   if CurSelfClass >= REC_UCLASS_BASE then
     ownCls := PyRawName(UClsNOff[CurSelfClass - REC_UCLASS_BASE],
                         UClsNLen[CurSelfClass - REC_UCLASS_BASE]);
-  if not CaseEqual(argRcv, 'self') then
+  if not CaseEqual(argRcv, 'self') and
+     not ((CurProc >= 0) and (CurProc = PyClsMethProc) and (PyClsMethLocal >= 0) and (Syms[PyClsMethLocal].Name = argRcv)) then
     Error('Nil Python: super(' + argCls + ', ' + argRcv + ') — only `self` is supported ' +
-          'as the second argument (a classmethod super is not)');
+          'as the second argument, or `cls` in a @classmethod');
   if (ownCls <> '') and (not CaseEqual(argCls, ownCls)) then
     Error('Nil Python: super(' + argCls + ', self) inside class ' + ownCls +
           ' — starting the lookup above the enclosing class is not supported; ' +
@@ -34463,6 +34570,13 @@ begin
   symIdx := PyProgSym('self');
   ci := -1;
   if CurSelfClass >= REC_UCLASS_BASE then ci := UClsParent[CurSelfClass - REC_UCLASS_BASE];
+  { in a @classmethod: the base's, with the class this one was called for }
+  if (ci >= 0) and (CurProc >= 0) and (CurProc = PyClsMethProc) and (PyClsMethLocal >= 0) then
+  begin
+    mmi := FindUMeth(ci, PyMethodName(name));
+    if mmi >= 0 then
+      if UMthIsStatic[mmi] then symIdx := Procs[CurProc].Params[0].SymIdx;
+  end;
   { `super().name`, a property of the base: its getter }
   if (ci >= 0) and (symIdx >= 0) then
   begin
@@ -37222,6 +37336,16 @@ begin
   end;
 end;
 
+{ Is this name what an `import` in the program binds? }
+function PyImportedName(const nm: AnsiString): Boolean;
+var k: Integer;
+begin
+  Result := False;
+  for k := 1 to TokCount - 2 do
+    if (Tokens[k].Kind = tkIdent) and (Tokens[k - 1].Kind = tkUses) then
+      if GetTokenStr(k) = nm then begin Result := True; Exit; end;
+end;
+
 function PyConsumeExceptClassName(var ci: Integer): AnsiString;
 var qual, joined, owner: AnsiString; qualOk: Boolean; qualUnit, ownUnit, oc: Integer;
 begin
@@ -37281,6 +37405,13 @@ begin
         oc := Syms[NamedSym(owner)].RecName - REC_UCLASS_BASE;
     end;
     ci := PyNestedClassOf(oc, Result);
+    if ci >= 0 then Exit;
+  end;
+  if (qual <> '') and not qualOk and (PyOptionalMissingNamed(qual) or PyImportedName(qual)) then
+  begin
+    { `except ImportError: requests = None`, and here `except requests.X:` }
+    Result := 'TPyNeverRaised';
+    ci := FindUClass(Result);
     if ci >= 0 then Exit;
   end;
   if (qual <> '') and (not qualOk) then
@@ -48420,7 +48551,7 @@ begin
       one, and its twin deletes (AttributeError when it is not there) }
     if ASTKind[delBase] = AN_CALL then
     begin
-      if ASTIVal[delBase] = FindProc('pydynattr_get_v') then
+      if (ASTIVal[delBase] = FindProc('pydynattr_get_v')) or (ASTIVal[delBase] = FindProc('pydynattr_get_n')) then
         delTwin := FindProc('pydynattr_del_v')
       else if ASTIVal[delBase] = FindProc('pydynattr_get') then
         delTwin := FindProc('pydynattr_del')
@@ -64946,6 +65077,46 @@ end;
 
 procedure PyEvalMethodDefaults(ci, lo, hi: Integer; declareOnly: Boolean); forward;
 
+procedure PyParseClassBases(ci: Integer); forward;
+
+var
+  { what the header sweep has read so far: the body of a class, and whether its
+    base list is settled }
+  PySwBodyS, PySwBodyE: array[0..MAX_UCLASS-1] of Integer;
+  PySwBases: array[0..MAX_UCLASS-1] of Boolean;
+
+{ Can the class at token i take its base list in the sweep: is every base from
+  this file one the sweep has already done? }
+function PySweepBasesReady(i, ci: Integer): Boolean;
+var j, depth, c: Integer;
+begin
+  Result := False;
+  j := i + 2;
+  depth := 0;
+  while j < MainProgramTokCount do
+  begin
+    if Tokens[j].Kind in [tkLParen, tkLBrack] then Inc(depth)
+    else if Tokens[j].Kind in [tkRParen, tkRBrack] then
+    begin
+      Dec(depth);
+      if depth = 0 then begin Result := True; Exit; end;
+    end
+    else if Tokens[j].Kind in [tkNewline, tkEOF] then Exit
+    else if (depth = 1) and (Tokens[j].Kind = tkIdent) and (Tokens[j - 1].Kind in [tkLParen, tkComma]) then
+    begin
+      if Tokens[j + 1].Kind in [tkComma, tkRParen] then
+      begin
+        c := FindUClassNonRecord(GetTokenStr(j));
+        if (c = ci) or (c < 0) and (GetTokenStr(j) <> 'object') and (PyBuiltinBaseCi(GetTokenStr(j)) < 0) then Exit;
+        if (c >= 0) and (UClsUnitIdx[c] = CurrentUnitIdx) and not PySwBases[c] then Exit;
+      end
+      { `mod.Base` and `Generic[T]` are for the class statement }
+      else Exit;
+    end;
+    Inc(j);
+  end;
+end;
+
 procedure PyClassHeaderSweep(phase: Integer);
 { One walk over every `class` header in the token stream. Run TWICE, and the
   two runs are not the same job:
@@ -64967,10 +65138,17 @@ procedure PyClassHeaderSweep(phase: Integer);
   PyFJParent are assignments of the same value, and PyMembersHoisted is set in
   phase 1 only.
   bug-n-a-field-declared-in-an-ancestor-is-not-widened-by-a-descendants-rebind }
-var mixN: Integer;
+var mixN, saved: Integer;
     i, j, k, ci, bs, be, depth, baseCi: Integer;
-    isDC, hoist, multiBase, erasedBase: Boolean;
+    isDC, hoist, multiBase, erasedBase, late, spans, lost: Boolean;
 begin
+  if phase = 1 then
+    for i := 0 to MAX_UCLASS - 1 do
+    begin
+      PySwBodyS[i] := -1;
+      PySwBodyE[i] := -1;
+      PySwBases[i] := False;
+    end;
   i := PyScanLo;
   while i < MainProgramTokCount - 2 do
   begin
@@ -65055,6 +65233,9 @@ begin
         { a class that exists to be flattened registers FIELDS only — its
           methods are compiled into each host, never into itself }
         if PyClsUsedAsMixin[ci] and not PyClsMixinAlone[ci] then hoist := False;
+        late := False;                 { its bases are to be flattened }
+        spans := False;
+        lost := False;
         if Tokens[i + 2].Kind = tkLParen then
         begin
           baseCi := -1;
@@ -65141,6 +65322,7 @@ begin
             begin
               multiBase := True;
               hoist := False;
+              late := True;
               Break;
             end
             else if Tokens[j].Kind in [tkNewline, tkEOF] then Break;
@@ -65161,9 +65343,16 @@ begin
                     (not PyClsUsedAsMixin[baseCi] or PyClsMixinAlone[baseCi]) then
               UClsParent[ci] := baseCi
             else
+            begin
               hoist := False;
+              late := baseCi >= 0;
+              lost := not late;
+            end;
             if (baseCi >= 0) and PyLayoutDeferred[baseCi] then
+            begin
               hoist := False;
+              late := True;
+            end;
           end;
         end;
         { Skip the header to the COLON that ends it, honouring a parenthesised
@@ -65215,6 +65404,37 @@ begin
           bs := j + 1;
           be := bs;
         end;
+        PyMixN := 0;
+        if (phase = 1) and late and (be > bs) and PySweepBasesReady(i, ci) then
+        begin
+          { Several bases, or one that lives on in its hosts only: read the list
+            as the class statement will. A def or a class above it saw no
+            constructor and no methods: `N(a, 5)` dropped its arguments. }
+          spans := True;
+          for k := 0 to UClsCount - 1 do
+            if PySwBodyS[k] >= 0 then
+            begin
+              PyClsBodyS[k] := PySwBodyS[k];
+              PyClsBodyE[k] := PySwBodyE[k];
+            end;
+          saved := TokPos;
+          TokPos := i + 3;
+          Next;
+          PyParseClassBases(ci);
+          TokPos := saved - 1;
+          Next;
+          PySwBases[ci] := True;
+          if PyClsUsedAsMixin[ci] and not PyClsMixinAlone[ci] then PyMixN := 0
+          else hoist := True;
+        end
+        { a base only the class statement finds, `class I(m.I)`: a class below laid
+          out now would have its fields on top of this one's }
+        else if (phase = 1) and not late and not lost then PySwBases[ci] := True;
+        if (phase = 1) and (be > bs) then
+        begin
+          PySwBodyS[ci] := bs;
+          PySwBodyE[ci] := be;
+        end;
         if not hoist then PyLayoutDeferred[ci] := True;
         if bs < MainProgramTokCount then
         begin
@@ -65239,11 +65459,20 @@ begin
             if hoist then PyMembersHoisted[ci] := True;
             { a def above the class constructs it with these defaults, too }
             mixN := PyClsEvalMixN;
-            PyClsEvalMixN := 0;
+            PyClsEvalMixN := PyMixN;
+            for k := 0 to PyMixN - 1 do PyClsEvalMix[k] := PyMixCi[k];
             PyEvalMethodDefaults(ci, bs, be, True);
             PyClsEvalMixN := mixN;
           end;
         end;
+        PyMixN := 0;
+        if spans then
+          for k := 0 to UClsCount - 1 do
+            if PySwBodyS[k] >= 0 then
+            begin
+              PyClsBodyS[k] := -1;
+              PyClsBodyE[k] := -1;
+            end;
       end;
     end;
     Inc(i);
@@ -65757,42 +65986,14 @@ begin
   Result := FindUClassNonRecord(CurTok.SVal) < 0;
 end;
 
-procedure PyParseClass(isDC: Boolean);
-var ci, bodyStart, bodyEnd, baseCi, k, clsEqAt, propGi, propSi: Integer;
-    realBases, baseDepth, baseQUnit, parentIx: Integer;
+{ The base list of class ci, up to its `)`: sets the parent and the bases to be
+  flattened (PyMixCi). The header sweep reads it before PyParseClass does. }
+procedure PyParseClassBases(ci: Integer);
+var baseCi, k, realBases, baseDepth, baseQUnit, parentIx, mixK, sharedCi, flatK: Integer;
     baseCiList: array[0..6] of Integer;
     baseAtTok: array[0..6] of Integer;
     baseQName: AnsiString;
-    mixK, sharedCi, myMixN, savedTokPos, flatK, hostUnit: Integer;
-    myMixCi: array[0..5] of Integer;
-    myMixBP: array[0..5] of Boolean;
-    propName: AnsiString;
 begin
-  Expect(tkClass, 'class');
-  { the flattened-base handshake is per class statement, and a class NESTED in
-    this body reaches PyParseClass again — so the header fills the globals, and
-    the two consumers below re-publish from this frame's own copy }
-  PyMixN := 0;
-  { This unit's own row first — the shell pre-pass now registers one per unit,
-    and a flat lookup would still hand an imported module's declaration the
-    PROGRAM's same-named row and merge the two. The flat fallback stays for the
-    rows that pre-pass does not cover (a class NESTED in a body, and the
-    compiler-minted shells). Same rule the shell test above states. }
-  ci := FindUClassInUnit(CurTok.SVal, CurrentUnitIdx);
-  if ci < 0 then ci := FindUClass(CurTok.SVal);
-  Next;
-  if CurTok.Kind = tkLParen then
-  begin
-    { base class: class Name(Base): — Exception is auto-registered as an
-      empty shell (the try/except semantics rung is its own ticket) }
-    Next;
-    { A base LIST, not a single base. `class Bus(Service, Generic[T])` is
-      ordinary in typed code, and the erasable entries — `object`, `Generic[T]`,
-      `Protocol[T]` — must not count toward the multiple-inheritance refusal
-      below: erasing them is what makes such a header single-inheritance, which
-      it genuinely is. Before this the header was one base plus a hard error on
-      the comma, so a `Generic[T]` in second position refused a class that names
-      exactly one real parent. bug-n-typevar-call-is-an-undefined-variable }
     realBases := 0;
     repeat
     if CurTok.Kind <> tkIdent then Error('Nil Python: expected a base class name');
@@ -66130,6 +66331,41 @@ begin
       end;
       Inc(mixK);
     end;
+end;
+
+procedure PyParseClass(isDC: Boolean);
+var ci, bodyStart, bodyEnd, k, clsEqAt, propGi, propSi: Integer;
+    mixK, myMixN, savedTokPos, hostUnit: Integer;
+    myMixCi: array[0..5] of Integer;
+    myMixBP: array[0..5] of Boolean;
+    propName: AnsiString;
+begin
+  Expect(tkClass, 'class');
+  { the flattened-base handshake is per class statement, and a class NESTED in
+    this body reaches PyParseClass again — so the header fills the globals, and
+    the two consumers below re-publish from this frame's own copy }
+  PyMixN := 0;
+  { This unit's own row first — the shell pre-pass now registers one per unit,
+    and a flat lookup would still hand an imported module's declaration the
+    PROGRAM's same-named row and merge the two. The flat fallback stays for the
+    rows that pre-pass does not cover (a class NESTED in a body, and the
+    compiler-minted shells). Same rule the shell test above states. }
+  ci := FindUClassInUnit(CurTok.SVal, CurrentUnitIdx);
+  if ci < 0 then ci := FindUClass(CurTok.SVal);
+  Next;
+  if CurTok.Kind = tkLParen then
+  begin
+    { base class: class Name(Base): — Exception is auto-registered as an
+      empty shell (the try/except semantics rung is its own ticket) }
+    Next;
+    { A base LIST, not a single base. `class Bus(Service, Generic[T])` is
+      ordinary in typed code, and the erasable entries — `object`, `Generic[T]`,
+      `Protocol[T]` — must not count toward the multiple-inheritance refusal
+      below: erasing them is what makes such a header single-inheritance, which
+      it genuinely is. Before this the header was one base plus a hard error on
+      the comma, so a `Generic[T]` in second position refused a class that names
+      exactly one real parent. bug-n-typevar-call-is-an-undefined-variable }
+    PyParseClassBases(ci);
     Expect(tkRParen, ')');
   end;
   { a copy PySubMro made of a class is that class to isinstance }
@@ -70147,6 +70383,10 @@ begin
   Procs[procIdx].ScopeBase := SymCount;
   patchPos := EmitProcPrologue;
   Procs[procIdx].FramePatch := patchPos;
+  { no parameters, but the windowed Xtensa ABI sets its frame pointer here: a
+    module's import-time code wrote its temporaries to an address left over in
+    a7 (an ESP32-S3 crash, or worse, at start-up) }
+  EmitParamSpillsForTarget(procIdx, 0);
   CompileAST(seqNode);
   EmitProcEpilog(-1);
   { DWARF -g: the module's import-time body is a real proc, so give it a
@@ -70399,6 +70639,7 @@ begin
   PyStarOfCount := 0;
   PyStdStarCount := 0;
   PyOptMissingCount := 0;
+  PyDynNames := '';
   PyInferSelfCi := -1;
   PyExprHadOptionalMissing := False;
   PyAnyFrozen := PyNtFrozen;

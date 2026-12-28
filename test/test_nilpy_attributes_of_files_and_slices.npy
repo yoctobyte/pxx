@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: 0BSD
+import io
+def f(x): return x.name
+def g(x): return x.closed, x.mode
+class C:
+    def __init__(self): self.name = "c"; self.closed = 1; self.mode = 2
+o = open("/dev/null")
+for v in (o, C()): print(f(v), g(v))
+def r(x): return x.start, x.stop, x.step
+print(r(slice(1, 2)), r(range(3)))
+def z(x): return x.real, x.imag
+print(z(5), z(2.5), z(1j))
+try: open("/nonesuch")
+except OSError as e:
+    for q in [e]: print(q.errno, q.strerror, q.filename, q.args)

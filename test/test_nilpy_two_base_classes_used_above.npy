@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: 0BSD
+def g(n: N): return n.m(1), n.q, n.hosts(), n.pr, n.lim
+def h(n): return n.m(1), n.q, n.hosts(), n.pr, n.lim
+def w(a):
+    n = N(a, 5)
+    n.a += 1
+    n.z = 3
+    return n.a, n.q, n.z, n.m(1), str(n.pr)
+def v(a):
+    n: N = N(a, 5)
+    r = [n]
+    for x in r: a += x.a
+    return a, r[0].pr
+def f(a):
+    return [t(lambda: v(a))]
+def t(z):
+    try: return z()
+    except Exception as e: return type(e).__name__ + ": " + str(e)
+
+class Base:
+    kind = "base"
+    def __init__(self, a=1, s=2):
+        self.a = a; self.s = s
+    def who(self): return "Base.who"
+class B2:
+    y = 7
+    def hosts(self, k=3): return k + self.y
+class N(Base, B2):
+    lim = 9
+    def __init__(self, a, s=True, *, kw=0):
+        super().__init__(a, s)
+        self.q = [s, kw]
+    def m(self, x): return (self.a, x)
+    @staticmethod
+    def st(x, y=1): return x + y
+    @classmethod
+    def mk(cls, a): return cls(a, 8)
+    @property
+    def pr(self): return self.a * 2
+    def __len__(self): return 4
+    def __eq__(self, o): return self.a == o.a
+class M(Base, B2):
+    pass
+class K(N):
+    def m(self, x): return "K" + str(x)
+print(f(4))

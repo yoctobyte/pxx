@@ -23857,6 +23857,7 @@ begin
         The immediate Patch32 is kept so the slot is correct even for a driver
         that never reaches ApplyCallFixups; that call rewrites the same value
         from the (possibly remapped) proc row. }
+      if EmitXtensaCallByAddr(procIdx) then Exit;
       EmitXtensaLongCallSlot(litPos, anchorPc);
       RecordInternalCallAt(procIdx, litPos, anchorPc);
       Patch32(litPos, Procs[procIdx].BodyAddr - anchorPc);
@@ -23890,6 +23891,7 @@ begin
         two ordinary procs more than 512 KiB apart still refuses, and still
         names --xtensa-long-calls. What is gone is the case every real program
         meets first. feature-a-xtensa-should-not-need-a-flag-to-build-a-large-image }
+      if EmitXtensaCallByAddr(procIdx) then Exit;
       EmitXtensaLongCallSlot(litPos, anchorPc);
       RecordInternalCallAt(procIdx, litPos, anchorPc);
       Exit;

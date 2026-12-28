@@ -479,12 +479,13 @@ const
   PK_BIGINT = 9;   { integer/hex literal that overflows Int64; TkText = its text }
 
 { Targets whose reflected host calls go through the WORD family (see the TPW*
-  types): those whose word layout was measured. xtensa and wasm32 were not, and
-  keep the older route with its refusals in PyHostCall.
+  types): those whose word layout was measured. wasm32 was not, and
+  keeps the older route with its refusals in PyHostCall.
   bug-a-pyeval-host-calls-pass-int64-words-to-one-word-params-on-32-bit-targets }
 {$ifdef CPUI386}{$define PY_HOST_WORDS}{$define PY_HOST_WORDS_HIFIRST}{$endif}
 {$ifdef CPUARM}{$define PY_HOST_WORDS}{$endif}
 {$ifdef CPURISCV32}{$define PY_HOST_WORDS}{$endif}
+{$ifdef CPUXTENSA}{$define PY_HOST_WORDS}{$endif}
 {$ifdef CPUX86_64}{$define PY_HOST_WORDS}{$endif}
 {$ifdef CPUAARCH64}{$define PY_HOST_WORDS}{$endif}
 type
@@ -676,7 +677,7 @@ type
   { THE WORD FAMILY. pxx's own convention passes every parameter as consecutive
     machine WORDS in declaration order. On x86-64 and aarch64 that is one word
     each, a Double's bits included (measured 2026-12-26). On i386, arm32 and
-    riscv32 it is one per pointer-sized kind, two per Int64 AND per Double, packed --
+    riscv32 (xtensa: see PyHostPut64) it is one per pointer-sized kind, two per Int64 AND per Double, packed --
     no even-pair padding, no separate float file. The two halves of an 8-byte
     value go lo-first on arm32 and riscv32 and HI-first on i386, whose
     left-to-right pushes put the first word highest. Measured with a probe
@@ -1581,8 +1582,24 @@ end;
 type TPyHostWords = array[0..16] of NativeInt;
 
 { One 8-byte value as this target passes it. }
-procedure PyHostPut64(v: Int64; var w: TPyHostWords; var nw: Integer);
+procedure PyHostPut64(v: Int64; var w: TPyHostWords; var nw: Integer; hidden: Boolean);
+{$ifdef CPUXTENSA}var slot: Integer;{$endif}
 begin
+{$ifdef CPUXTENSA}
+  { it starts at an even slot everywhere, registers and stack. Self is slot 0;
+    the address of a Variant result comes before it in the windowed ABI, and
+    in a register of its own under Call0. (Measured 2026-12-28, 27 shapes for
+    each kind of result.) }
+  slot := nw + 1;
+{$ifdef PXX_XTENSA_WINDOWED}
+  if hidden then Inc(slot);
+{$endif}
+  if Odd(slot) and (nw < 17) then
+  begin
+    w[nw] := 0;
+    Inc(nw);
+  end;
+{$endif}
 {$ifdef CPURISCV32}
   { on the stack (self and seven words are in registers) it starts at an even
     slot: Rv32PadStackPair }
@@ -1749,13 +1766,13 @@ begin
       d := 0;
       if i <= nargs then d := pyvar_to_float(a);
       Move(d, q, 8);
-      PyHostPut64(q, w, nw);
+      PyHostPut64(q, w, nw, rk = TK_VARIANT);
     end
     else if kind = 13 then
     begin
       q := 0;
       if i <= nargs then q := pyvar_to_int(a);
-      PyHostPut64(q, w, nw);
+      PyHostPut64(q, w, nw, rk = TK_VARIANT);
     end
     else
     begin

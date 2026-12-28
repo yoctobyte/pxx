@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: 0BSD
+import json as j
+def f():
+    j = [1, 2]
+    return j
+print(f(), j.dumps([1]))
+k = 5
+print(k)
+import json as k
+print(k.dumps({"a": 1}))
+def g():
+    p = "text"
+    n = len(p)
+    import os.path as p
+    return n, p.basename("a/b")
+print(g())
+def h(t):
+    x = t.upper()
+    import textwrap as t
+    return x, t.dedent("  a")
+print(h("q"))
+import string as st
+print(st.digits)
+st = "now text"
+print(st.upper())
+for m in ("a", "b"): print(m)
+import math as m
+print(m.floor(2.5))
+with open("/dev/null") as fh: pass
+import io as fh
+print(fh.StringIO("a").read())

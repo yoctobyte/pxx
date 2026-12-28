@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: 0BSD
+class T:
+    lo = None
+    def __init__(self, n): self.n = n
+T.lo = T.hi = T(3)
+A = T.lo = T(4)
+x = T.cc = 5
+print(T.lo.n, T.hi.n, A.n, T.cc, x)
+def f():
+    r = T.q = T(6)
+    return r.n
+print(f(), T.q.n)
+T.lo.n = T.hi.n = 9
+print(T.lo.n)
+class T2:
+    def __init__(self, n): self.n = n
+class C2:
+    lo = None
+    hi = T2(1)
+C2.lo = T2(4)
+C2.lo.n = 9
+C2.hi.n = 5
+print(C2.lo.n, C2.hi.n)
+C2.lo.n += 1
+C2.hi.n += 1
+print(C2.lo.n, C2.hi.n)
+C2.lo.z = 3
+print(C2.lo.z)
+class T3:
+    lo = None
+    def __init__(self, n): self.n = n
+T3.lo = T3(4)
+T3.lo.n = 9
+print(T3.lo.n)
+a = T3.lo
+a.n = 10
+print(T3.lo.n)
+def f3():
+    T3.lo.n = 11
+    print(T3.lo.n)
+f3()
+class U:
+    lo = T3(1)
+    def g(self):
+        self.lo.n = 7
+        U.lo.n += 1
+        return U.lo.n
+print(U().g())
+class tz:
+    __slots__ = ("o",)
+    def __new__(cls, o=0):
+        return cls._create(o)
+    @classmethod
+    def _create(cls, o):
+        self = object.__new__(cls)
+        self.o = o
+        return self
+    def __repr__(self): return "tz(%d)" % self.o
+UTC = tz.utc = tz._create(0)
+tz.min = tz._create(-1)
+print(UTC, tz.utc is UTC, tz.min, tz(5))

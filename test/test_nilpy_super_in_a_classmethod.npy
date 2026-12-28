@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: 0BSD
+class A:
+    made = 0
+    def __init__(self, v=1): self.v = v
+    @classmethod
+    def make(cls, v, *rest, scale=1, **kw):
+        cls.made += 1
+        o = cls(v * scale)
+        o.rest = rest
+        o.kw = sorted(kw)
+        return o
+    @classmethod
+    def name(cls): return "A:" + cls.__name__
+    @staticmethod
+    def st(x): return x + 1
+class B(A):
+    @classmethod
+    def make(cls, v, *rest, scale=2, **kw):
+        o = super().make(v, *rest, scale=scale, **kw)
+        o.b = True
+        return o
+    @classmethod
+    def name(cls): return "B(" + super(B, cls).name() + ")"
+class C(B):
+    @classmethod
+    def name(cls):
+        s = super()
+        return "C" + s.name() + str(super().st(4))
+class D(C): pass
+o = B.make(3, 4, 5, z=1)
+print(type(o).__name__, o.v, o.rest, o.kw, o.b, A.made, B.made)
+print(A.name(), B.name(), C.name(), D.name(), D().name())
+d = D.make(2, scale=10)
+print(type(d).__name__, d.v)
+for k in (A, B, C, D): print(k.name())
+class PA:
+    x = 1
+    def m(self): return "Am"
+    @classmethod
+    def c(cls): return "Ac" + cls.__name__
+class PB(PA):
+    def m(self):
+        parent = super()
+        if parent.m() == "Am":
+            r = parent.m() + "!"
+        return r
+    @classmethod
+    def c(cls):
+        base = super()
+        return "B" + base.c()
+print(PB().m(), PB.c())

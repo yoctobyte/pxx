@@ -4828,7 +4828,7 @@ begin
           equality blocked it. }
         if (vaNvw <> Procs[procIdx].ParamCount) and not ProcVariadic[procIdx] and
            not ProcIsStackless[procIdx] then
-          Error('target i386: call argument count mismatch (defaults not supported yet)');
+          Error('target i386: call argument count mismatch (defaults not supported yet): ' + Procs[procIdx].Name);
         if ABIRetViaHiddenDestProc(procIdx) then
         begin
           { Aggregate result: pass the caller's hidden destination buffer in ecx

@@ -1044,6 +1044,7 @@ begin
             DataPutB(Ord(TokChars[ProcParamDefaultSOff[pi * MAX_PROC_PARAMS + k] + textK]));
           PatchDataU64(slot, PYSIG_DFLT_TEXT);
           AddDataPtrFix(slot + 8, textAt);
+          while (DataLen mod 8) <> 0 do DataPutB(0);   { the name table comes next: a bus error on xtensa }
           Continue;
         end;
         if ProcParamDefaultIsSet[pi * MAX_PROC_PARAMS + k] then Continue;
@@ -1459,12 +1460,80 @@ begin
   for ci := 0 to MAX_UCLASS - 1 do UClsRttiBodyS[ci] := -1;
 end;
 
+{ Does a NilPy program make names at run time, so that any method of a built-in
+  class may be asked for: eval and exec, getattr with a name that is no literal? }
+function PyProgramMakesNames: Boolean;
+var rIdx, lo, hi, j, k, d: Integer; nm: AnsiString;
+begin
+  Result := False;
+{$ifndef PXX_NO_NILPY}
+  rIdx := 0;
+  while PyPyRangeAt(rIdx, lo, hi) do
+  begin
+    Inc(rIdx);
+    for j := lo to hi - 3 do
+      { `exec(..)` is `_pxxexec.run_exec(..)` by now (PySubExec), and other
+        modules call the interpreter themselves }
+      if (Tokens[j].Kind = tkIdent) and (Tokens[j + 1].Kind = tkDot) and (GetTokenStr(j) = '_pxxexec') then
+      begin
+        Result := True;
+        Exit;
+      end
+      else if (Tokens[j].Kind = tkIdent) and (Tokens[j + 1].Kind = tkLParen) then
+      begin
+        nm := GetTokenStr(j);
+        if (nm = 'eval') or (nm = 'exec') then begin Result := True; Exit; end;
+        if (nm = 'getattr') or (nm = 'methodcaller') then
+        begin
+          k := j + 2;
+          if nm = 'getattr' then
+          begin
+            d := 0;
+            while (k < hi) and ((d > 0) or (Tokens[k].Kind <> tkComma)) and (d >= 0) do
+            begin
+              if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+              else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d);
+              Inc(k);
+            end;
+            Inc(k);
+          end;
+          if (k + 1 < hi) and not ((Tokens[k].Kind = tkString) and (Tokens[k + 1].Kind in [tkComma, tkRParen])) then
+          begin
+            if PxxDbgEnabled('a.rttirows') then WriteLn('PXXDBG a.rttirows computed name, line ', Tokens[j].Line, ' range ', rIdx - 1);
+            Result := True;
+            Exit;
+          end;
+        end;
+      end;
+  end;
+{$endif}
+end;
+
+{ Can a by-name lookup ask for method row mi of a built-in class? Every such
+  lookup has the name as a string, the program's and the runtime's own: the
+  code of `x.rotate(1)` carries 'rotate'. A row kept its body, and with 280 of
+  them `print("hi")` had most of the runtime. }
+const
+  { what pylib and pyeval call by name themselves, on a file or a mapping of any class }
+  PY_RUNTIME_ASKS = ':close:items:keys:read:readline:seek:write:fileno:index:format:';
+
+function PyMethRowNamed(mi: Integer): Boolean;
+var nm: AnsiString;
+begin
+  nm := TokSliceStr(UMthNOff[mi], UMthNLen[mi]);
+  if (Copy(nm, 1, 11) = '__prop_get_') or (Copy(nm, 1, 11) = '__prop_set_') then nm := Copy(nm, 12, Length(nm))
+  else if (Copy(nm, 1, 2) = '__') or UMthIsCtor[mi] then begin Result := True; Exit; end;
+  Result := StrIsNamed(nm) or StrIsNamed(LowerCase(nm)) or
+            (Pos(':' + LowerCase(nm) + ':', PY_RUNTIME_ASKS) > 0);
+end;
+
 procedure EmitRTTI;
 var ci, i, j, k, base, cnt, hdr, strIdx, etid, dtorPi: Integer;
     propCount, methCount, fieldCount, ifaceCount, firstOff, entryOff: Integer;
     regEntries, entryPos, tobjCi: Integer;
     flatFlags: Int64;
-    pubOnly: Boolean;
+    pubOnly, namedOnly: Boolean;
+    rowOut: array of Boolean;      { method rows left out }
     nm: AnsiString;
 begin
   { Rows for methods and fields that are not published serve the by-name lookups
@@ -1475,6 +1544,20 @@ begin
   pubOnly := not EmitObjMode;
   for i := 0 to ProcCount - 1 do
     if pubOnly and CaseEqual(Procs[i].Name, 'GetMethInfoByName') then pubOnly := False;
+  { asked before the rows put their own names in the string table }
+  SetLength(rowOut, UMthCount + 1);
+  for i := 0 to UMthCount do rowOut[i] := False;
+  namedOnly := isNilPy and not pubOnly;
+  if namedOnly then namedOnly := not PyProgramMakesNames;
+  if namedOnly then
+    for ci := 0 to UClsCount - 1 do
+      if PyRecIsPylibOwnClass(REC_UCLASS_BASE + ci) then
+        for i := UClsMBase[ci] to UClsMBase[ci] + UClsMCount[ci] - 1 do
+        begin
+          rowOut[i] := not PyMethRowNamed(i);
+          if PxxDbgEnabled('a.rttirows') then
+            WriteLn('PXXDBG a.rttirows ', TokSliceStr(UClsNOff[ci], UClsNLen[ci]), '.', TokSliceStr(UMthNOff[i], UMthNLen[i]), ' ', not rowOut[i]);
+        end;
   RTTIRegistryOff := -1;
   RTTIRegistryCount := 0;
   MethSigFixCount := 0;
@@ -1631,11 +1714,11 @@ begin
         trampoline gets each method's signature (feature-lib-pyexec host bridge). }
       base := UClsMBase[ci]; cnt := UClsMCount[ci];
       methCount := cnt;
-      if pubOnly then
+      if pubOnly or namedOnly then
       begin
         methCount := 0;
         for i := 0 to cnt - 1 do
-          if UMthPub[base + i] = 1 then Inc(methCount);
+          if ((not pubOnly) or (UMthPub[base + i] = 1)) and not rowOut[base + i] then Inc(methCount);
       end;
       firstOff := -1;
       if methCount > 0 then
@@ -1646,7 +1729,7 @@ begin
         Inc(DataMapRttiArr, methCount * RTTI_METH_SIZE);   { a.datamap }
         k := 0;
         for i := 0 to cnt - 1 do
-          if (not pubOnly) or (UMthPub[base + i] = 1) then
+          if ((not pubOnly) or (UMthPub[base + i] = 1)) and not rowOut[base + i] then
           begin
             EmitMethInfo(base + i, firstOff + k * RTTI_METH_SIZE);
             Inc(k);

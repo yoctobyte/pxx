@@ -19880,6 +19880,15 @@ begin
           if (ASTKind[ASTLeft[ASTRight[node]]] = AN_IDENT) and
              (ASTIVal[ASTLeft[ASTRight[node]]] = ASTIVal[ASTLeft[node]]) then
             ASTSLen[ASTRight[node]] := PY_BINOP_SELFADD;
+      if isNilPy and (ASTKind[ASTLeft[node]] = AN_CALL) then
+      begin
+        cpi := PyDynAttrStore(node);
+        if cpi >= 0 then
+        begin
+          Result := IRLowerAST(cpi);
+          Exit;
+        end;
+      end;
       if PyProgramMode and (PySetattrNames <> '') and (ASTKind[ASTLeft[node]] = AN_FIELD) then
       begin
         cpi := IRPySetattrStore(node);

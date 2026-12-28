@@ -1,0 +1,28 @@
+# a class named like its base in another module: what is below it is laid out after it
+from typing import Any
+import shapes
+class I(shapes.I):
+    def extra(self): return 1
+class A:
+    def __init__(self): self.a = 1
+    def both(self): return "A"
+class St(I):
+    def __init__(self, command: Any, n: int):
+        self.command: Any = command
+        self.process: Any = None
+        self.n = n
+        I.__init__(self)
+    def open(self, host: Any = None, port: Any = None):
+        self.host = None
+        self.process = self.command
+class Two(St, A):
+    def __init__(self, c):
+        St.__init__(self, c, 7)
+        A.__init__(self)
+        self.last = c + "!"
+def show(): 
+    t = Two("two")
+    print(t.process, t.n, t.a, t.last, t.both(), t.extra(), t.host)
+show()
+s = St("x", 3)
+print(s.process, s.n, s.command, s.extra())

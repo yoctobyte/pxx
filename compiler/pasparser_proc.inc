@@ -10679,6 +10679,7 @@ var
   savedSrc, savedDir: AnsiString;
   savedIface, savedImpl, savedExpr, savedProg, savedP2: Boolean;
 begin
+  if isNilPy then PyDynNamesSettle;
   if LazyCount = 0 then Exit;
   nProc := ProcCount;
   nSym := SymCount;

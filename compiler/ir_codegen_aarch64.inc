@@ -4637,7 +4637,7 @@ begin
           push-all/pop-into-x[i] path below is already correct for them. Only the
           strict equality guard blocked it. }
         if (nArgs <> Procs[procIdx].ParamCount) and not ProcVariadic[procIdx] then
-          Error('target aarch64: call argument count mismatch');
+          Error('target aarch64: call argument count mismatch: ' + Procs[procIdx].Name);
 
         { AAPCS64: x0..x7 then an outgoing stack block, one helper for every
           call kind -- see EmitCallArgRegsA64. The hidden indirect-result

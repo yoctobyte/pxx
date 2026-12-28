@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: 0BSD
+# The logging.py beside this file is the one it imports.
+import logging
+from logging import getLogger
+log = logging.getLogger("x")
+log.info("n=%d", 3)
+logging.info("a")
+log2 = getLogger("x")
+def f():
+    log2.info("n=%d", 4)
+f()

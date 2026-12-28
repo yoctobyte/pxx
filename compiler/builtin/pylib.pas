@@ -773,6 +773,9 @@ type
   KeyboardInterrupt = class(BaseException) end;
   RuntimeError      = class(Exception) end;
   NotImplementedError = class(RuntimeError) end;
+  { stands for a class of a module that is not there: `except h.Error` }
+  TPyNeverRaised = class(Exception)
+  end;
   StopIteration     = class(Exception)
     value: Variant;   { what the generator returned }
     constructor Create(const m: Variant);
@@ -4013,6 +4016,7 @@ procedure pyvar_setitem(const v: Variant; const key: Variant; const val: Variant
 function pydynattr_get(obj: Pointer; const name: AnsiString): Variant;
 function pydynattr_look(const v: Variant; const name: AnsiString): Variant;   { the same, for a value only written out or tested }
 function pydynattr_get_v(const v: Variant; const name: AnsiString): Variant;
+function pydynattr_get_n(const v: Variant; const name: AnsiString): Variant;   { ...of names that no method or class has: see PyDynNamesSettle }
 { `__getattr__` — the LAST step of CPython's attribute lookup, after the
   instance dict and the declared members have both missed. Declared here rather
   than forward-declared in the implementation because all three attribute-miss
@@ -10511,6 +10515,11 @@ end;
 function pydynattr_get_v(const v: Variant; const name: AnsiString): Variant;
 begin
   PyEvalDispatchWitness := @PyEvalDispatchMark;   { a callable value exists (see PyEvalDispatchMark) }
+  Result := pydynattr_look(v, name);
+end;
+
+function pydynattr_get_n(const v: Variant; const name: AnsiString): Variant;
+begin
   Result := pydynattr_look(v, name);
 end;
 

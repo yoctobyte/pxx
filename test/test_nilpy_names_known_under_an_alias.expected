@@ -1,0 +1,12 @@
+OrderedDict({'a': 1}) deque([1], maxlen=2) defaultdict(<class 'int'>, {}) Counter({'a': 2, 'b': 1}) ChainMap({1: 2})
+3 3
+1 CacheInfo(hits=0, misses=1, maxsize=None, currsize=1)
+P(a=1, b=[])
+E.A
+N(x=1, y=None)
+Can't instantiate abstract class Q without an implementation for abstract method 'z'
+5
+[1, 2] 3
+[(1, 2), (0, 3)]
+[1, [2]]
+namespace(a=1)

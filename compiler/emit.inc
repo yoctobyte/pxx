@@ -10,6 +10,7 @@ procedure xtensa_movi(t, imm12: Integer); forward;
 procedure xtensa_mov(dst, src: Integer); forward;
 procedure xtensa_syscall; forward;
 procedure XtensaEmitLitHeader; forward;
+function EmitXtensaCallByAddr(procIdx: Integer): Boolean; forward;
 
 { Kept out of EmitB so the hot inline path stays a compare and a store. The
   message names the limit because 'code overflow' alone cost a Track T bench
@@ -2371,6 +2372,7 @@ end;
 procedure StrHashClear;
 var i: Integer;
 begin
+  StrNoteUnit := -2;
   if Length(StrHashHead) = 0 then
   begin
     SetLength(StrHashHead, 4096);
@@ -2448,6 +2450,33 @@ begin
   Result := CStrOff[CStrCount - 1];
 end;
 
+{ Is s a string of a NilPy program's own code, or of a library module's --
+  anything but its runtime, which has whole lists of method names? }
+function StrIsNamed(const s: AnsiString): Boolean;
+var i: Integer;
+begin
+  Result := False;
+  if Length(StrHashHead) = 0 then Exit;
+  i := StrHashHead[StrHashOf(s) and StrHashMask];
+  while (i >= 0) and not Result do
+  begin
+    Result := (Strs[i].Len = Length(s)) and (Strs[i].Text = s) and StrNamed[i];
+    i := StrHashNext[i];
+  end;
+end;
+
+procedure StrNote(i: Integer);
+begin
+  if CurrentUnitIdx <> StrNoteUnit then
+  begin
+    StrNoteUnit := CurrentUnitIdx;
+    StrNoteOn := (StrNoteUnit < 0) or
+                 (Strs[StrNoteUnit].Text <> 'pylib') and (Strs[StrNoteUnit].Text <> 'pyeval') and
+                 (Strs[StrNoteUnit].Text <> 'promocore');
+  end;
+  if StrNoteOn then StrNamed[i] := True;
+end;
+
 function InternStr(const s: AnsiString): Integer;
 var i, j, h, entryStart: Integer; len, orAll, meta: Int64; match: Boolean;
 begin
@@ -2465,7 +2494,7 @@ begin
         if Strs[i].Text[j] <> s[j] then match := False;
         Inc(j);
       end;
-      if match then begin Result := i; Exit; end;
+      if match then begin if isNilPy then StrNote(i); Result := i; Exit; end;
     end;
     i := StrHashNext[i];
   end;
@@ -2474,6 +2503,7 @@ begin
     if StrCap = 0 then StrCap := 1024 else StrCap := StrCap * 2;
     SetLength(Strs, StrCap);
     SetLength(StrHashNext, StrCap);
+    SetLength(StrNamed, StrCap);
   end;
   if StrCount >= StrHashMask + 1 then
   begin
@@ -2483,6 +2513,8 @@ begin
   StrHashNext[StrCount] := StrHashHead[h];
   StrHashHead[h] := StrCount;
   Strs[StrCount].Text   := s;
+  StrNamed[StrCount] := False;
+  if isNilPy then StrNote(StrCount);
 
   { ---- the static managed-string header, laid down BEFORE Offset is taken ----
     Three words go in front of the length prefix, so that the char data at

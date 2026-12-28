@@ -1290,6 +1290,11 @@ begin
     PasDefine(name);
     name := 'CPU_XTENSA';
     PasDefine(name);
+    if XtensaABI = XTENSA_ABI_WINDOWED then
+    begin
+      name := 'PXX_XTENSA_WINDOWED';
+      PasDefine(name);
+    end;
   end
   else if TargetArch = TARGET_RISCV32 then
   begin

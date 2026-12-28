@@ -8254,6 +8254,37 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n118_0 | diff -u test/test_nilpy_library_calls_by_keyword_wide.expected -
 	./$(COMPILER) test/test_nilpy_library_calls_by_keyword_rest.npy $(TESTTMP)/test_nilpy_n118_1
 	$(TESTTMP)/test_nilpy_n118_1 | diff -u test/test_nilpy_library_calls_by_keyword_rest.expected -
+	./$(COMPILER) test/test_nilpy_names_known_under_an_alias.npy $(TESTTMP)/test_nilpy_n119_0
+	$(TESTTMP)/test_nilpy_n119_0 | diff -u test/test_nilpy_names_known_under_an_alias.expected -
+	./$(COMPILER) test/test_nilpy_super_in_a_classmethod.npy $(TESTTMP)/test_nilpy_n119_1
+	$(TESTTMP)/test_nilpy_n119_1 | diff -u test/test_nilpy_super_in_a_classmethod.expected -
+	./$(COMPILER) test/test_nilpy_stores_through_a_class_attribute.npy $(TESTTMP)/test_nilpy_n119_2
+	$(TESTTMP)/test_nilpy_n119_2 | diff -u test/test_nilpy_stores_through_a_class_attribute.expected -
+	./$(COMPILER) test/test_nilpy_del_of_defs_and_names_not_there.npy $(TESTTMP)/test_nilpy_n119_3
+	$(TESTTMP)/test_nilpy_n119_3 | diff -u test/test_nilpy_del_of_defs_and_names_not_there.expected -
+	./$(COMPILER) test/test_nilpy_annotated_tuples_and_inverts.npy $(TESTTMP)/test_nilpy_n119_4
+	$(TESTTMP)/test_nilpy_n119_4 | diff -u test/test_nilpy_annotated_tuples_and_inverts.expected -
+	./$(COMPILER) test/test_nilpy_a_name_that_becomes_a_module.npy $(TESTTMP)/test_nilpy_n119_5
+	$(TESTTMP)/test_nilpy_n119_5 | diff -u test/test_nilpy_a_name_that_becomes_a_module.expected -
+	./$(COMPILER) test/test_nilpy_two_base_classes_used_above.npy $(TESTTMP)/test_nilpy_n119_6
+	$(TESTTMP)/test_nilpy_n119_6 | diff -u test/test_nilpy_two_base_classes_used_above.expected -
+	./$(COMPILER) test/test_nilpy_attributes_of_files_and_slices.npy $(TESTTMP)/test_nilpy_n119_7
+	$(TESTTMP)/test_nilpy_n119_7 | diff -u test/test_nilpy_attributes_of_files_and_slices.expected -
+	# a program's own logging.py
+	./$(COMPILER) test/nilpy_ownlog/own_logging.npy $(TESTTMP)/test_nilpy_ownlog
+	$(TESTTMP)/test_nilpy_ownlog | diff -u test/nilpy_ownlog/own_logging.expected -
+	./$(COMPILER) test/nilpy_samename/same_name.npy $(TESTTMP)/test_nilpy_samename
+	$(TESTTMP)/test_nilpy_samename | diff -u test/nilpy_samename/same_name.expected -
+	# xtensa, both ABIs: the import-time code of a module has its frame (any
+	# exec), host calls by words, calls through a literal address, and a class
+	# with more than 127 methods (Decimal)
+	@if ! command -v qemu-xtensa >/dev/null 2>&1; then echo "  nilpy xtensa: qemu-xtensa absent, NOT verified"; else \
+	for a in windowed call0; do \
+	  ./$(COMPILER) --target=xtensa --platform=posix --xtensa-soft-mulhigh --xtensa-long-calls --xtensa-abi=$$a test/test_nilpy_reflected_host_call_shapes.npy $(TESTTMP)/hostshape_xt_$$a >/dev/null || { echo "hostshape xtensa $$a compile FAIL"; exit 1; }; \
+	  tools/expect_same.sh hostshape/xtensa-$$a "$$(tools/run_target.sh xtensa $(TESTTMP)/hostshape_xt_$$a 2>/dev/null)" "$$(printf 'HOSTSHAPE-MODE words\nHOSTSHAPE-CHECK failures=0')" || exit 1; \
+	  ./$(COMPILER) --target=xtensa --platform=posix --xtensa-soft-mulhigh --xtensa-long-calls --xtensa-abi=$$a test/test_nilpy_powers_with_fractions.npy $(TESTTMP)/fracpow_xt_$$a >/dev/null || { echo "powers_with_fractions xtensa $$a compile FAIL"; exit 1; }; \
+	  tools/expect_same.sh powers_with_fractions/xtensa-$$a "$$(tools/run_target.sh xtensa $(TESTTMP)/fracpow_xt_$$a 2>/dev/null)" "$$(cat test/test_nilpy_powers_with_fractions.expected)" || exit 1; \
+	done; fi
 	./$(COMPILER) test/test_nilpy_a_class_out_of_a_conditional_return.npy $(TESTTMP)/test_nilpy_n89_0
 	$(TESTTMP)/test_nilpy_n89_0 | diff -u test/test_nilpy_a_class_out_of_a_conditional_return.expected -
 	./$(COMPILER) --target=i386 test/test_nilpy_wsgiref_module.npy $(TESTTMP)/test_nilpy_n85_i386

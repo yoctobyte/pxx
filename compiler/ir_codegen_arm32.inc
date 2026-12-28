@@ -3538,7 +3538,7 @@ begin
           the actual args pushed, so the register/stack marshalling below is
           correct). Only strict equality blocked it. }
         if (nArgs <> Procs[procIdx].ParamCount) and not ProcVariadic[procIdx] then
-          Error('target arm32: call argument count mismatch');
+          Error('target arm32: call argument count mismatch: ' + Procs[procIdx].Name);
 
         { Variadic stack tail (words 4..j-1) was pushed in index order, so it lands
           REVERSED in memory (word j-1 lowest = [fp+8], word 4 highest). The callee

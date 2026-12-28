@@ -5248,6 +5248,9 @@ var
     feature-dynamic-compiler-tables }
   StrHashHead : array of Integer;
   StrHashNext : array of Integer;
+  StrNamed    : array of Boolean;   { StrIsNamed }
+  StrNoteUnit : Integer;            { the unit StrNoteOn is for }
+  StrNoteOn   : Boolean;
   StrHashMask : Integer;
   { C string literals as C has them: the bytes and a NUL, unaligned, one copy
     per distinct text (InternCStr). A Strs entry is a static managed-string

@@ -2,7 +2,7 @@
 track: N
 prio: 60
 type: bug
-status: backlog
+status: done
 owner: ""
 created: 2026-12-28
 found-by: docs review (tools/mpy_driver_census.sh, ina219)
@@ -43,3 +43,11 @@ then, or the helper should come from a module the program cannot shadow.
 
 This is also why `tools/mpy_driver_census.sh` gives 14 of 16 and not 15: ina219
 comes with micropython-lib's `logging.py`.
+
+## Log
+- 2026-12-28 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+
+## Resolution (2026-12-28)
+
+The passes for the standard module leave a program's own `logging.py` alone.
+Test: test/nilpy_ownlog.

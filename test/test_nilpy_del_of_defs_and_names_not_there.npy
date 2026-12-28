@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: 0BSD
+def register(*kinds):
+    def deco(f):
+        for k in kinds: T[k] = f
+        return f
+    return deco
+T = {}
+@register("n", "g")
+def nk(x):
+    return x + 1
+@register("z")
+def zk(x):
+    return x * 2
+del register, nk
+del zk
+print(T["n"](1), T["z"](4), sorted(T))
+class A: pass
+def f(): return 1
+class B(A): pass
+b = B()
+del A, B
+print(b.__class__.__name__, isinstance(b, type(b)))
+del f
+x, y = 1, 2
+del x, y
+print("ok")
+try:
+    import requests_nope
+except ImportError:
+    requests_nope = None
+def g(x):
+    try:
+        if requests_nope: return requests_nope.get(x)
+        return x + 1
+    except requests_nope.RequestException as e: return "bad"
+print(g(1))
+import os
+import stat
+def same(src, dst):
+    if isinstance(src, os.DirEntry) and hasattr(os.path, 'samestat'):
+        return 1
+    if hasattr(os.path, 'samefile'):
+        return os.path.samefile(src, dst)
+    return 0
+print(same("/", "/."))
+def z():
+    import os
+    return hasattr(os.path, "samestat"), os.path.join("a", "b")
+print(z())

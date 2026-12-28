@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: 0BSD
+from collections import OrderedDict as _OD, deque as _dq, defaultdict as _dd, Counter as _C, ChainMap as _CM
+print(_OD(a=1), _dq([1], 2), _dd(int), _C("aab"), _CM({1: 2}))
+from functools import partial as _partial, wraps as _wraps, lru_cache as _lc, reduce as _rd
+print(_partial(int, base=2)("11"), _rd(lambda a, b: a + b, [1, 2]))
+@_lc(maxsize=None)
+def f(x): return x
+print(f(1), f.cache_info())
+from dataclasses import dataclass as _dc, field as _f
+@_dc
+class P:
+    a: int
+    b: list = _f(default_factory=list)
+print(P(1))
+from enum import Enum as _E, auto as _auto
+class E(_E):
+    A = _auto()
+print(E.A)
+from typing import NamedTuple as _NT, Optional as _O
+class N(_NT):
+    x: int
+    y: _O[int] = None
+print(N(1))
+from abc import ABC as _ABC, abstractmethod as _am
+class Q(_ABC):
+    @_am
+    def z(self): ...
+try: Q()
+except TypeError as e: print(e)
+from contextlib import contextmanager as _cm
+@_cm
+def cc(): yield 5
+with cc() as v: print(v)
+from itertools import chain as _ch, count as _ct
+print(list(_ch([1], [2])), next(_ct(3)))
+from operator import itemgetter as _ig
+print(sorted([(1, 2), (0, 3)], key=_ig(1)))
+from copy import deepcopy as _dcp
+print(_dcp([1, [2]]))
+from types import SimpleNamespace as _SN
+print(_SN(a=1))

@@ -2,7 +2,7 @@
 track: E
 prio: 60
 type: bug
-status: backlog
+status: done
 owner: ""
 created: 2026-12-28
 found-by: docs review
@@ -38,3 +38,14 @@ The Python examples grew between v456 and this commit (code in the object):
 
 Related: `backlog-umbrella/umbrella-an-esp32-image-is-as-small-as-it-can-be.md`,
 `unfinished/feature-a-unreferenced-class-rtti-keeps-every-method-alive.md`.
+
+## Log
+- 2026-12-28 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+
+## Resolution (2026-12-28)
+
+What nobody names leaves the program: the method rows of the run-time library's
+own classes, and the attribute lookup that reached all of them for an untyped
+`x.name`. Long calls on xtensa share the literal with the callee's address.
+ESP-IDF v6.0.1: logger image 0x33e1d0 (14% free), station 0x2ee000 (22% free),
+nilpy-s3 0x14a740 (66% free, runs in QEMU).
