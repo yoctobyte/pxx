@@ -18388,6 +18388,7 @@ var node, exprNode, seq, seq2, blk, labOff, labLen: Integer;
     localSawThread: Boolean;   { a block-scope `__thread`/`_Thread_local`, likewise. Recorded ONLY to warn: see CWarnFuncScopeThreadLocal }
     bsMark: Integer;   { SymCount before a block-scope static declaration: CNoteBlockStatics }
     localSawExtern: Boolean;   { a block-scope `extern`, likewise -- the declaration is parsed and DISCARDED; see the arm below }
+    externIdx: Integer;   { a name the block-scope extern declares }
     externDepth: Integer;      { nesting while discarding that declaration }
 begin
   Result := -1;
@@ -18555,6 +18556,17 @@ begin
       begin
         Next;
         Break;
+      end
+      else if CurTok.Kind = tkIdent then
+      begin
+        { the name is DECLARED from here: `extern char **environ;` in
+          libiberty's xmalloc_failed, before the file-scope declaration a
+          later include gives it, was refused by the use-before-declaration
+          check (CUseBeforeDecl) at its `&environ` }
+        externIdx := FindSym(CurTok.SVal);
+        if (externIdx >= 0) and (externIdx < Length(CSymFirstTok)) and
+           (CSymFirstTok[externIdx] > TokPos) then
+          CSymFirstTok[externIdx] := TokPos;
       end;
       Next;
     end;

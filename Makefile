@@ -22017,6 +22017,8 @@ test-core: $(COMPILER)
 	  tools/expect_same.sh c_typeof_deref_of_address_of_array_is_the_array "$$($(TESTTMP)/c_tdaa 2>&1)" "80 80 1 2 15"
 	@./$(COMPILER) test/c_constant_return_is_converted_to_the_return_type.c $(TESTTMP)/c_crct > /dev/null && \
 	  tools/expect_same.sh c_constant_return_is_converted_to_the_return_type "$$($(TESTTMP)/c_crct 2>&1)" "44 -56 4464 1 65535 4294967294"
+	@./$(COMPILER) test/c_block_scope_extern_declares_the_name.c $(TESTTMP)/c_bsed > /dev/null && \
+	  tools/expect_same.sh c_block_scope_extern_declares_the_name "$$($(TESTTMP)/c_bsed 2>&1)" "1 libx.so"
 	@./$(COMPILER) test/c_asm_emms.c $(TESTTMP)/c_aemms > /dev/null && \
 	  tools/expect_same.sh c_asm_emms "$$($(TESTTMP)/c_aemms)" "42"
 	@./$(COMPILER) -O2 test/c_asm_immediate_specialised.c $(TESTTMP)/c_ais > /dev/null && \
