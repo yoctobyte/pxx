@@ -35052,6 +35052,13 @@ begin
             into subci. }
           if (subci >= 0) and (declStars = 0) then
           begin
+            { a packed struct packs its anonymous members too, and #pragma
+              pack caps them, as for a named member: the anonymous union in
+              Linux's packed struct alt_instr made it 16 bytes, not 14, and
+              apply_alternatives walked the table at the wrong stride (boot
+              attempt 24) }
+            if structPacked then subAl := 1;
+            if (CPackAlign > 0) and (subAl > CPackAlign) then subAl := CPackAlign;
             if isUnion then thisOff := 0 else thisOff := AlignTo(curOff, subAl);
             for k := 0 to UClsFCount[subci] - 1 do
               if bfCount < bfCap then

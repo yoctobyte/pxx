@@ -22031,6 +22031,8 @@ test-core: $(COMPILER)
 	  tools/expect_same.sh c_cleanup_in_a_for_init_runs_when_the_loop_ends "$$($(TESTTMP)/c_cfir 2>&1)" "1 11 111 1111 311111"
 	@./$(COMPILER) test/c_braced_scalar_initializer.c $(TESTTMP)/c_bsi > /dev/null && \
 	  tools/expect_same.sh c_braced_scalar_initializer "$$($(TESTTMP)/c_bsi 2>&1 | tr '\n' '|')" "7 5 -6 str 4 3 5|9 11 5 2 6 8|"
+	@./$(COMPILER) test/c_packed_struct_packs_its_anonymous_members.c $(TESTTMP)/c_psam > /dev/null && \
+	  tools/expect_same.sh c_packed_struct_packs_its_anonymous_members "$$($(TESTTMP)/c_psam 2>&1 | tr '\n' '|')" "14 42 96 16|6 1 5|8 2|12 4|"
 	@./$(COMPILER) test/c_asm_emms.c $(TESTTMP)/c_aemms > /dev/null && \
 	  tools/expect_same.sh c_asm_emms "$$($(TESTTMP)/c_aemms)" "42"
 	@./$(COMPILER) -O2 test/c_asm_immediate_specialised.c $(TESTTMP)/c_ais > /dev/null && \
