@@ -5134,8 +5134,13 @@ begin
           { a call to a static function that only returns a constant, with
             arguments free of side effects, is the constant (see
             ProcConstRetSet) }
+          { Not a NULL-returning one: the literal has no pointee, so
+            `stub(x)->f` became the address of an integer literal (refused
+            by the IR: fs/splice.c no longer compiled) and `stub(x) + 2`
+            added 2, not 2 elements. That call stays; CFoldConstLocals'
+            KillFold reads `p = stub(x)` as `p = 0` (CNullStubCall). }
           if (node < 0) and (procIdx < Length(ProcConstRetSet)) and ProcConstRetSet[procIdx] and
-             not SourceOneToOne then
+             not SourceOneToOne and (Procs[procIdx].RetType <> tyPointer) then
           begin
             { an argument with side effects is still evaluated, in order:
               `(a1, (a2, CONST))`, which the IR's constant branch still
@@ -30497,6 +30502,26 @@ var i, n, k, sym, par, nn, nStmts: Integer;
     Result := (node >= 0) and (node < ASTNodeCount) and (ASTKind[node] = AN_INT_LIT);
     if Result then v := ASTIVal[node];
   end;
+  { a call of a static stub whose body is `return NULL;`, every argument
+    free of side effects: the pointer it stores is 0 (drivers/pci/remove.c's
+    `pdev = of_find_device_by_node(np)`, !CONFIG_OF) }
+  function NullCall(node: Integer): Boolean;
+  var cpi, a: Integer;
+  begin
+    Result := False;
+    if (node < 0) or (node >= ASTNodeCount) or (ASTKind[node] <> AN_CALL) then Exit;
+    cpi := Integer(ASTIVal[node]);
+    if (cpi < 0) or (cpi >= ProcCount) or (cpi >= Length(ProcConstRetSet)) or
+       not ProcConstRetSet[cpi] or (Procs[cpi].RetType <> tyPointer) or
+       (ProcConstRetVal[cpi] <> 0) then Exit;
+    a := ASTLeft[node];
+    while a >= 0 do
+    begin
+      if not CAsmExprIsPure(ASTLeft[a]) then Exit;
+      a := ASTRight[a];
+    end;
+    Result := True;
+  end;
   function AsStored(v: Int64; tk: TTypeKind): Int64;
   { what a variable of the type holds after `= v`: `signed char s = 200` is -56 }
   var bits: Integer;
@@ -30652,6 +30677,7 @@ var i, n, k, sym, par, nn, nStmts: Integer;
           if (ASTKind[par] = AN_INCDEC) or (ASTKind[par] = AN_COMPOUND_ASSIGN) then Exit;
           if (ASTKind[par] = AN_ASSIGN) and (ASTLeft[par] = t) then
           begin
+            if isPtr and NullCall(ASTRight[par]) then Continue;
             if not Lit(ASTRight[par], cv) or (AsStored(cv, Syms[sym].TypeKind) <> 0) then Exit;
             Continue;
           end;
@@ -30695,7 +30721,8 @@ var i, n, k, sym, par, nn, nStmts: Integer;
       if st < 0 then Continue;
       if HasKind(st, AN_GOTO, AN_GOTO_INDIRECT, AN_LABEL, AN_LABELADDR) then jumpSeen := True;
       if jumpSeen then Break;
-      if (ASTKind[st] = AN_ASSIGN) and Lit(ASTRight[st], cv) and (cv = 0) then
+      if (ASTKind[st] = AN_ASSIGN) and
+         ((Lit(ASTRight[st], cv) and (cv = 0)) or NullCall(ASTRight[st])) then
       begin
         KillAt(st, j);
         { the reads it folded leave nodes the folds below may now close }
