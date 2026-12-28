@@ -3346,12 +3346,18 @@ begin
       d := CtDNextInScope[d];
     end;
   end;
-  if Result >= 0 then Exit;
+  { one giving a class, where the target is none: a base's may give a
+    scalar. clang CanProxy<RecordType>'s operator CanQual<T> was taken for
+    `const RecordType *RT = T->getAs<RecordType> ()` over CanProxyBase's
+    operator const T *, and the C cast a struct to a pointer (SemaAccess) }
+  if (Result >= 0) and not ((want >= 0) and not CxsIsClassT(CtUnqual(want)) and
+     CxsIsClassT(CtUnqual(CtNonRef(CtTSub[CtDType[Result]])))) then Exit;
   bl := CtDBases[cls];
   for i := 0 to CtListLen(bl) - 1 do
   begin
     r := CxsConvFn(CtTDecl[CtUnqual(CtBType[CtListAt(bl, i)])], want, depth + 1);
-    if r >= 0 then begin Result := r; Exit; end;
+    if (r >= 0) and not CxsIsClassT(CtUnqual(CtNonRef(CtTSub[CtDType[r]]))) then begin Result := r; Exit; end;
+    if (r >= 0) and (Result < 0) then Result := r;
   end;
 end;
 
