@@ -22022,6 +22022,8 @@ test-core: $(COMPILER)
 	@./$(COMPILER) --emit-obj test/c_asm_address_inside_an_extern.c $(TESTTMP)/c_aaie.o > /dev/null && \
 	  gcc -no-pie -o $(TESTTMP)/c_aaie $(TESTTMP)/c_aaie.o test/c_asm_address_inside_an_extern_def.c && \
 	  tools/expect_same.sh c_asm_address_inside_an_extern "$$($(TESTTMP)/c_aaie 2>&1)" "1 0 1 0"
+	@./$(COMPILER) test/c_aligned_attribute_takes_an_enum_constant.c $(TESTTMP)/c_aate > /dev/null && \
+	  tools/expect_same.sh c_aligned_attribute_takes_an_enum_constant "$$($(TESTTMP)/c_aate 2>&1)" "256 256 64 64"
 	@./$(COMPILER) test/c_asm_emms.c $(TESTTMP)/c_aemms > /dev/null && \
 	  tools/expect_same.sh c_asm_emms "$$($(TESTTMP)/c_aemms)" "42"
 	@./$(COMPILER) -O2 test/c_asm_immediate_specialised.c $(TESTTMP)/c_ais > /dev/null && \

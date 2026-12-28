@@ -107,8 +107,10 @@ var
   CAttrPendVal: array of Integer;
   CAttrPendCount: Integer;
   CAttrAtParseTime: Boolean;   { CAttrAlignExprAt may ask the parser about a type }
+  CAttrAlignNeedsParser: Boolean;   { the expression names something only the parser knows (an enum constant) }
 
 function CAttrParserTypeSize(const ty: AnsiString; isAlign: Boolean): Integer; forward;
+function CAttrParserConst(const nm: AnsiString; var v: Integer): Boolean; forward;
 function CAttrAlignExprAt(const s: AnsiString; var j: Integer): Integer; forward;
 
 function CAttrPendResolve(id: Integer): Integer;
@@ -290,7 +292,24 @@ var f, k: Integer; w, ty: AnsiString; ptrSz, depth: Integer; isAlign: Boolean;
       Inc(j);
     end;
     if (w <> 'sizeof') and (w <> '_alignof') and (w <> '__alignof__') and (w <> '__alignof') then
+    begin
+      { a NAME: an enum constant, `aligned(1 << WORK_STRUCT_PWQ_SHIFT)` on
+        Linux's struct pool_workqueue. Read as 0 it made the shift 1, and the
+        struct kept its natural alignment 8 where gcc's is 256: init_pwq's
+        BUG_ON on the low pointer bits fired at boot. The lexer cannot know
+        it, so the expression goes to the parser (CAttrAlignNeedsParser);
+        there the name is looked up, case folded as the text is }
+      if (w <> '') and CAttrAtParseTime then
+      begin
+        if CAttrParserConst(w, k) then
+        begin
+          Result := k;
+          Exit;
+        end;
+      end;
+      if w <> '' then CAttrAlignNeedsParser := True;
       Exit;
+    end;
     isAlign := w <> 'sizeof';
     SkipWs;
     if (j > Length(s)) or (s[j] <> '(') then Exit;
@@ -506,10 +525,12 @@ begin
       begin
         Inc(j);
         argStart := j;
+        CAttrAlignNeedsParser := False;
         v := CAttrAlignExprAt(s, j);
         while (j <= Length(s)) and (s[j] in [' ', #9, #10, #13]) do Inc(j);
-        if ((v <= 0) or (j > Length(s)) or (s[j] <> ')')) and (CAttrPendCount < 30000) and
-           ((Pos('struct', s) > 0) or (Pos('union', s) > 0)) then
+        if (((v <= 0) or (j > Length(s)) or (s[j] <> ')')) and
+            ((Pos('struct', s) > 0) or (Pos('union', s) > 0)) or CAttrAlignNeedsParser) and
+           (CAttrPendCount < 30000) then
         begin
           { names a struct: the parser evaluates it (CAttrPendResolve) }
           j := argStart; depthA := 1;

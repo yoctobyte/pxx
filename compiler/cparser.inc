@@ -10237,6 +10237,23 @@ end;
 
 { for an aligned(...) argument the lexer kept (CAttrPendResolve): the size
   or alignment of `struct X` / `union X` as declared so far, else 0 }
+function CAttrParserConst(const nm: AnsiString; var v: Integer): Boolean;
+{ An integer constant (an enum member) named in an aligned(...) argument,
+  for clexer's evaluator. The attribute text is LOWERCASED and FindSym is
+  case-sensitive for C names, so the constants are scanned case-folded, the
+  newest first (an attribute argument is rare; this is not a hot path). }
+var k: Integer;
+begin
+  Result := False;
+  for k := SymCount - 1 downto 0 do
+    if (Syms[k].Kind = skConst) and CaseEqual(Syms[k].Name, nm) then
+    begin
+      v := Integer(Syms[k].ConstVal);
+      Result := True;
+      Exit;
+    end;
+end;
+
 function CAttrParserTypeSize(const ty: AnsiString; isAlign: Boolean): Integer;
 var w: AnsiString; rec: Integer;
 begin
