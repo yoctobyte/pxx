@@ -2572,6 +2572,18 @@ var CCastPointeeConst: array of Boolean;
   struct builder and ParseCSubroutine, read only by CExprCG. }
     CFldBaseConst: array of Boolean;
     CProcRetBaseConst: array of Boolean;
+{ A struct member that points at an array of ZERO elements, `unsigned char
+  (*rectype)[0]` (by UFld row). Its UFldPtrElemArrLen is 0, which reads as
+  "not an array", so sizeof(*x->rectype) answered the element's 1, where gcc
+  says 0. Linux's kfifo_in picks the record variant when that sizeof is
+  non-zero: the serial console took __kfifo_in_r and printed one byte of
+  each write (boot attempt 27). Read only by the sizeof arm. }
+    CFldPaZero: array of Boolean;
+{ the type parser's twin: the last `elem (*name)[0]` declarator's pointee had
+  zero elements (CTypePtrElemArrLen is 0 for it) }
+    CTypePtrElemZero: Boolean;
+{ ...and a C variable declared that way, by symbol }
+    CSymPaZero: array of Boolean;
 { ...and for every C VARIABLE, by symbol: its declaration's base type is
   const. What an ARRAY decays to needs it (`const char b[2]` is `const char *`,
   `const char *a[2]` an array of `const char *`); SymCConstObj is set for
@@ -7033,6 +7045,7 @@ function ParseCSizeofOperand: Integer;
 var szK, szN: Integer; szWide, szWide16: Boolean;
     node, sz, si, depth, recId, arrLen, savedPos, procIdx, cRec, cPtrRec, cArrLen, starCount: Integer;
     cNDims, cDim, cSpanSym, cRest, cD: Integer;
+    pzFi: Integer;    { a member pointing at a zero-length array (CFldPaZero) }
     szTdI: Integer;   { walks an array typedef's inherent dims for a type-name operand }
     cFldRec: Integer; cFldName: AnsiString;   { the record field the descriptor walk is inside, for its dim spans }
     vlaSz: Integer;   { VLA operand: its `$vlasz$` companion local, else -1 }
@@ -7294,6 +7307,12 @@ begin
               element type gave, so both had to be fixed to move the row. }
             if RecFieldPtrElemArrLen(recId, fieldName) > 0 then
               sz := sz * RecFieldPtrElemArrLen(recId, fieldName);
+            { ...of zero elements: 0 (CFldPaZero) }
+            if recId >= REC_UCLASS_BASE then
+            begin
+              pzFi := FindUField(recId - REC_UCLASS_BASE, fieldName);
+              if (pzFi >= 0) and (pzFi < Length(CFldPaZero)) and CFldPaZero[pzFi] then sz := 0;
+            end;
           end;
         end
         else if (si >= 0) and (Syms[si].TypeKind = tyPointer) then
@@ -7313,6 +7332,7 @@ begin
             bug-c-sizeof-of-a-dereferenced-pointer-to-array-answers-the-element-size }
           if (SymPtrElemArrLen[si] > 0) and (SymPtrDepth[si] <= 1) then
             sz := sz * SymPtrElemArrLen[si];
+          if (si < Length(CSymPaZero)) and CSymPaZero[si] and (SymPtrDepth[si] <= 1) then sz := 0;
         end;
       end;
     end
@@ -11355,6 +11375,7 @@ begin
   CTypeFnPtrArrLen := -2;
   CTypeFnPtrNDims := 0;
   CTypePtrElemArrLen := 0;
+  CTypePtrElemZero := False;
   CTypePtrArrElemPteTk := 0;
   CTypePtrElemNDims := 0;
   CTypeFnRetIsFunc := False;
@@ -12234,6 +12255,7 @@ begin
     CTypePtrBaseTk := Ord(fpRet);
     CTypePtrBaseRec := baseRec;
     CTypePtrElemArrLen := paArrLen;  { flattened product for the p+1 stride }
+    CTypePtrElemZero := paArrLen = 0;
     CTypeIsVoid := False;
   end
   { Function-pointer declarator: ret (*name)(params) — e.g. sqlite3_exec's
@@ -12643,6 +12665,7 @@ begin
   begin
     if Length(CSymBaseConst) <= Result then SetLength(CSymBaseConst, Result + 4096);
     CSymBaseConst[Result] := CTypeBaseConst;
+    if Result < Length(CSymPaZero) then CSymPaZero[Result] := False;
   end;
   { ...and the long RANK, which TTypeKind cannot carry: on ILP32 `long` is the same
     tyInt32 as `int`, so without this _Generic silently picks the `int` association
@@ -12918,6 +12941,7 @@ var baseTk, declTk, scalarTk: TTypeKind;
     ptrElemSig, declPtrElemSig: Integer;  { pointee fn-ptr sig for `ft *pf` (SymElemProcSig channel) }
     sibFnSig: Integer;  { the base fn-pointer type's sig for a sibling declarator (`ft *a, *b, c`), else -1 }
     paLen, sibPaLen: Integer;
+    paZero: Boolean;   { `elem (*name)[0]`: the pointee has zero elements (CSymPaZero) }
     lclPaNDims: Integer; lclPaDims: array[0..MAX_ARR_DIMS-1] of Integer;
     specTkOrd: Integer;      { the specifiers' type kind, before the first declarator's stars }
     paDepth: Integer;        { 1 for `elem (*name)[N]`, 2 for `elem (**name)[N]` }
@@ -12998,6 +13022,7 @@ begin
   procSig := CTypeProcSig;    { fn-pointer typedef signature, if any }
   ptrElemSig := CTypePtrElemProcSig;  { pointee sig if this is `ft *` (mutually exclusive with procSig) }
   paLen := CTypePtrElemArrLen; { pointer-to-array `(*name)[N]` row length, else 0 }
+  paZero := CTypePtrElemZero;
   paDepth := CTypePtrDepth;
   paPteTk := CTypePtrArrElemPteTk;
   lclPaNDims := CTypePtrElemNDims;   { ...and its dims, for a pointer-to-array typedef base (`rowp q`) }
@@ -13186,6 +13211,11 @@ begin
       `p[i][j]` flattens and the pointer strides by the element size. }
     name := CTypeFnPtrName;
     idx := CAllocDeclVar(name, tyPointer);
+    if paZero then
+    begin
+      if Length(CSymPaZero) <= idx then SetLength(CSymPaZero, idx + 4096);
+      CSymPaZero[idx] := True;
+    end;
     if paLen > 0 then
     begin
       SymPtrElemArrLen[idx] := paLen;
@@ -35093,6 +35123,7 @@ var
   fldBaseConst: Boolean; { the member type's base is const (CTypeBaseConst) }
   fldLongRank: Integer;  { ...and its C long rank (CDeclLongRank) }
   bfBaseConst: array of Boolean;
+  bfPaZero: array of Boolean;   { points at an array of zero elements (CFldPaZero) }
   bfLongRank: array of Byte;
   fldTdDims: array[0..MAX_ARR_DIMS - 1] of Integer;
   fldPaNDims: Integer; fldPaDims: array[0..MAX_ARR_DIMS - 1] of Integer;   { a pointer-to-array typedef base's row (`rowp r;`) }
@@ -35158,6 +35189,8 @@ begin
   SetLength(bfPtrDepth, bfCap); SetLength(bfPtrBaseTk, bfCap); SetLength(bfPtrBaseRec, bfCap); SetLength(bfPtrPteConst, bfCap);  SetLength(bfPtrElemDim, bfCap * MAX_ARR_DIMS);
   SetLength(bfBaseConst, bfCap);  SetLength(bfPtrElemDim, bfCap * MAX_ARR_DIMS);
   SetLength(bfLongRank, bfCap);
+  SetLength(bfPaZero, bfCap);
+  for k := 0 to bfCap - 1 do bfPaZero[k] := False;
   for k := 0 to bfCap - 1 do bfAnonRec[k] := REC_NONE;
   bitUnitOff := -1; bitUnitUsed := 0; bitUnitSize := 0; bitUnitAlign := 1;
   bitPos := 0;
@@ -35282,6 +35315,8 @@ begin
                 bfPtrPteConst[bfCount] := UFldPtrPointeeConst[UClsFBase[subci] + k];
                 bfBaseConst[bfCount] := (UClsFBase[subci] + k < Length(CFldBaseConst)) and
                                         CFldBaseConst[UClsFBase[subci] + k];
+                bfPaZero[bfCount] := (UClsFBase[subci] + k < Length(CFldPaZero)) and
+                                     CFldPaZero[UClsFBase[subci] + k];
                 bfLongRank[bfCount] := CFieldLongRank(UClsFBase[subci] + k);
                 Inc(bfCount);
               end;
@@ -35440,6 +35475,7 @@ begin
             Record the real pointee and its extent instead. Same arm, same
             omission, one scope down from ParseCGlobalVarDecl's.
             bug-c-sizeof-of-a-pointer-to-array-struct-field-answers-the-pointer-size }
+          bfPaZero[bfCount] := CTypePtrElemZero;
           if CTypePtrElemArrLen > 0 then
           begin
             bfElemTk[bfCount] := CTypeElemTk; bfElemRec[bfCount] := CTypeElemRec;
@@ -35899,6 +35935,7 @@ begin
               bfPtrElemDim[bfCount * MAX_ARR_DIMS + fldTdK] := fldPaDims[fldTdK];
             end;
             if fldPaNDims > 1 then bfPtrElemNDims[bfCount] := fldPaNDims;
+            bfPaZero[bfCount] := bfPtrElemArrLen[bfCount] = 0;
           end;
           bfIsArr[bfCount] := isArr; bfArrLen[bfCount] := arrLen;
           bfNDims[bfCount] := fldNDims;
@@ -36068,6 +36105,8 @@ begin
     UFldPtrDepth[UFldCount-1] := bfPtrDepth[k];
     if Length(CFldBaseConst) < UFldCount then SetLength(CFldBaseConst, UFldCount + 4096);
     CFldBaseConst[UFldCount-1] := bfBaseConst[k];
+    if Length(CFldPaZero) < UFldCount then SetLength(CFldPaZero, UFldCount + 4096);
+    CFldPaZero[UFldCount-1] := bfPaZero[k];
     if Length(CFldLongRank) < UFldCount then SetLength(CFldLongRank, UFldCount + 4096);
     CFldLongRank[UFldCount-1] := bfLongRank[k];
     UFldPtrBaseTk[UFldCount-1] := bfPtrBaseTk[k];

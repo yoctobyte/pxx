@@ -22119,6 +22119,8 @@ test-core: $(COMPILER)
 	  tools/expect_same.sh c_asm_operand_holding_an_asm_keeps_its_block "$$($(TESTTMP)/c_aohk 2>&1)" "7ffd1234 7ffffffff000 7ffd1239"
 	@./$(COMPILER) test/c_asm_constant_operand_inside_an_expression.c $(TESTTMP)/c_acoe > /dev/null && \
 	  tools/expect_same.sh c_asm_constant_operand_inside_an_expression "$$($(TESTTMP)/c_acoe 2>&1)" "24 28 10"
+	@./$(COMPILER) test/c_sizeof_pointee_of_a_zero_length_array_is_zero.c $(TESTTMP)/c_spza > /dev/null && \
+	  tools/expect_same.sh c_sizeof_pointee_of_a_zero_length_array_is_zero "$$($(TESTTMP)/c_spza 2>&1)" "0 2 0 12 plain record"
 	@./$(COMPILER) test/c_asm_emms.c $(TESTTMP)/c_aemms > /dev/null && \
 	  tools/expect_same.sh c_asm_emms "$$($(TESTTMP)/c_aemms)" "42"
 	@./$(COMPILER) -O2 test/c_asm_immediate_specialised.c $(TESTTMP)/c_ais > /dev/null && \
