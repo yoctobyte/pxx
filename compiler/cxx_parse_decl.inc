@@ -2453,7 +2453,14 @@ begin
   begin
     CpNext;
     sc := CpParseQualifier(dep);
+    { only namespace names count ([namespace.udir]/1): glibc's function
+      index () at the global scope hid clang::index under `using namespace
+      clang; using namespace index;` (clang lib/Index: IndexingContext
+      "is not a namespace or class") }
+    isType := CpWantTypeOrNs;
+    CpWantTypeOrNs := True;
     if sc >= 0 then d := CpLookupIn(sc, CpTok) else d := CpLookup(CpTok);
+    CpWantTypeOrNs := isType;
     if (d < 0) then CpError('unknown namespace `' + CpTok + '`');
     if CtDKind[d] = cdkNsAlias then d := CtDTarget[d];
     CpNext;
