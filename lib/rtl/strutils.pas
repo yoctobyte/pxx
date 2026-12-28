@@ -973,7 +973,7 @@ function PadCenter(const S: AnsiString; Len: SizeInt): AnsiString;
 begin
   Result := S;
   if Length(S) < Len then
-    Result := AddCharR(' ', StringOfChar(' ', (Len - Length(S)) div 2) + S, Len);
+    Result := AddCharR(' ', StringOfChar(' ', Len div 2 - Length(S) div 2) + S, Len);   { the odd one goes left when S is odd }
 end;
 
 function Copy2Symb(const S: AnsiString; Symb: Char): AnsiString;

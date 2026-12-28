@@ -1,0 +1,157 @@
+ok v=1.0 enc= in= sa=FALSE
+9 #document []
+  1 a []
+ok v=1.0 enc=UTF-8 in= sa=TRUE
+9 #document []
+  8 #comment [ c ]
+  1 zz [] b=[3] zz=[2] abc=[1]
+    1 b []
+    3 #text [\n  text <&>"'AB ]
+    4 #cdata-section [<raw>&]
+    3 #text [ tail \n]
+    7 pi [some data ]
+  8 #comment [end]
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<!-- c -->
+<zz b="3" zz="2" abc="1">
+  <b/>
+  text &lt;&amp;&gt;"'AB 
+  <![CDATA[<raw>&]]> tail 
+
+  <?pi some data ?>
+</zz>
+<!--end-->
+ok v=1.0 enc= in= sa=FALSE
+9 #document []
+  1 a [] x=[1  2 3 4 \n5 <]
+    1 b []
+    1 c []
+      3 #text [x  ]
+<?xml version="1.0" encoding="utf-8"?>
+<a x="1  2 3 4 &#xA;5 &lt;">
+  <b/>
+  <c>x  </c>
+</a>
+ok v=1.0 enc= in= sa=FALSE
+9 #document []
+  1 p:a [] r=[2] p:q=[1] xmlns=[urn:d] xmlns:p=[urn:p]
+    1 b []
+    1 p:c []
+<?xml version="1.0" encoding="utf-8"?>
+<p:a r="2" p:q="1" xmlns="urn:d" xmlns:p="urn:p">
+  <b/>
+  <p:c/>
+</p:a>
+ok v=1.0 enc= in= sa=FALSE
+9 #document []
+  10 html []
+  1 html [] lang=[en]
+    5 me []
+      3 #text [My ]
+      1 b []
+        3 #text [Ent]
+    3 #text [-]
+    5 s []
+      3 #text [x]
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE html [<!ENTITY me "My <b>Ent</b>"><!ENTITY s 'x'><!ELEMENT html ANY><!ATTLIST html lang CDATA "en">]>
+<html>&me;-&s;
+</html>
+ok v=1.0 enc= in= sa=FALSE
+9 #document []
+  10 a []
+  1 a []
+ok v=1.0 enc= in= sa=FALSE
+9 #document []
+  10 a []
+  1 a []
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE a SYSTEM "nofile.dtd">
+<a/>
+EXMLReadError sev=2 1:1 {Root element is missing} In 'stream:' (line 1 pos 1): Root element is missing
+EXMLReadError sev=2 1:4 {Root element is missing} In 'stream:' (line 1 pos 4): Root element is missing
+EXMLReadError sev=2 1:1 {Illegal at document level} In 'stream:' (line 1 pos 1): Illegal at document level
+EXMLReadError sev=2 1:4 {End-tag is missing for 'a'} In 'stream:' (line 1 pos 4): End-tag is missing for 'a'
+EXMLReadError sev=2 1:6 {Unmatching element end tag (expected "</a>")} In 'stream:' (line 1 pos 6): Unmatching element end tag (expected "</a>")
+EXMLReadError sev=2 1:9 {Unmatching element end tag (expected "</b>")} In 'stream:' (line 1 pos 9): Unmatching element end tag (expected "</b>")
+EXMLReadError sev=2 1:6 {Expected single or double quote} In 'stream:' (line 1 pos 6): Expected single or double quote
+EXMLReadError sev=2 1:10 {Duplicate attribute} In 'stream:' (line 1 pos 10): Duplicate attribute
+EXMLReadError sev=2 1:9 {Expected whitespace} In 'stream:' (line 1 pos 9): Expected whitespace
+EXMLReadError sev=2 1:4 {Reference to undefined entity 'nope'} In 'stream:' (line 1 pos 4): Reference to undefined entity 'nope'
+EXMLReadError sev=2 1:5 {Whitespace is not allowed here} In 'stream:' (line 1 pos 5): Whitespace is not allowed here
+EXMLReadError sev=2 1:6 {Only one top-level element allowed} In 'stream:' (line 1 pos 6): Only one top-level element allowed
+EXMLReadError sev=2 1:5 {Illegal at document level} In 'stream:' (line 1 pos 5): Illegal at document level
+EXMLReadError sev=2 1:5 {Expected "="} In 'stream:' (line 1 pos 5): Expected "="
+EXMLReadError sev=2 1:7 {Character '<' is not allowed in attribute value} In 'stream:' (line 1 pos 7): Character '<' is not allowed in attribute value
+EXMLReadError sev=2 1:13 {Expected ">"} In 'stream:' (line 1 pos 13): Expected ">"
+EXMLReadError sev=2 1:4 {Literal ']]>' is not allowed in text} In 'stream:' (line 1 pos 4): Literal ']]>' is not allowed in text
+EXMLReadError sev=2 1:2 {Whitespace is not allowed here} In 'stream:' (line 1 pos 2): Whitespace is not allowed here
+EXMLReadError sev=2 1:3 {Expected whitespace} In 'stream:' (line 1 pos 3): Expected whitespace
+EXMLReadError sev=2 1:7 {Literal has no closing quote} In 'stream:' (line 1 pos 7): Literal has no closing quote
+EXMLReadError sev=2 1:8 {Unterminated comment} In 'stream:' (line 1 pos 8): Unterminated comment
+EXMLReadError sev=2 1:13 {Unterminated CDATA section} In 'stream:' (line 1 pos 13): Unterminated CDATA section
+EXMLReadError sev=2 1:4 {XML declaration is not allowed here} In 'stream:' (line 1 pos 4): XML declaration is not allowed here
+EXMLReadError sev=2 1:16 {Illegal version number} In 'stream:' (line 1 pos 16): Illegal version number
+EXMLReadError sev=2 1:7 {Expected "version"} In 'stream:' (line 1 pos 7): Expected "version"
+EXMLReadError sev=2 1:31 {Encoding 'nope' is not supported} In 'stream:' (line 1 pos 31): Encoding 'nope' is not supported
+EXMLReadError sev=2 1:7 {Invalid character reference} In 'stream:' (line 1 pos 7): Invalid character reference
+EXMLReadError sev=2 1:7 {Invalid character reference} In 'stream:' (line 1 pos 7): Invalid character reference
+EXMLReadError sev=2 1:4 {Invalid character} In 'stream:' (line 1 pos 4): Invalid character
+ok v=1.0 enc= in= sa=FALSE
+9 #document []
+  1 a [] p:x=[1]
+ok v=1.0 enc= in= sa=FALSE
+9 #document []
+  1 p:a []
+EXMLReadError sev=2 4:3 {Unmatching element end tag (expected "</b>")} In 'stream:' (line 4 pos 3): Unmatching element end tag (expected "</b>")
+ok v=1.0 enc=iso-8859-1 in= sa=FALSE
+9 #document []
+  1 a []
+    3 #text [A]
+<?xml version="1.0" encoding="utf-8"?>
+<a>A</a>
+ok v=1.0 enc= in= sa=FALSE
+9 #document []
+  1 a []
+EXMLReadError sev=2 1:6 {XML declaration is not allowed here} In 'stream:' (line 1 pos 6): XML declaration is not allowed here
+EXMLReadError sev=2 1:8 {Expected ";"} In 'stream:' (line 1 pos 8): Expected ";"
+ok v=1.0 enc= in= sa=FALSE
+9 #document []
+  1 a:b:c []
+EXMLReadError sev=2 1:2 {Name starts with invalid character} In 'stream:' (line 1 pos 2): Name starts with invalid character
+ok v=1.0 enc= in= sa=FALSE
+9 #document []
+  10 a []
+  1 b []
+EXMLReadError sev=2 1:7 {Expected ">"} In 'stream:' (line 1 pos 7): Expected ">"
+FALSEFALSEFALSEFALSEFALSEFALSEFALSE0
+9 #document []
+  1 p:a [] xmlns:p=[u] ns=u p a
+    3 #text [   ]
+    1 b []
+    3 #text [xyz]
+9 #document []
+  10 a []
+  1 a []
+    3 #text [1My ]
+    1 b []
+      3 #text [Ent]
+    3 #text [2]
+9 #document []
+  1 r []
+    3 #text [one]
+    1 x []
+    3 #text [two]
+    1 y []
+      3 #text [3]
+9 #document []
+  1 r []
+    3 #text [one]
+    1 x []
+    3 #text [two]
+    1 y []
+      3 #text [3]
+<?xml version="1.0" encoding="utf-8"?>
+<r>one<x/>two<y>3</y>
+</r>
+EFOpenError Unable to open file "nofile.xml": No such file or directory

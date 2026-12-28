@@ -11824,6 +11824,12 @@ begin
       are not inlined. }
     argBoxed := TypeIsPromoInt(IntToTypeKind(ASTTk[rawArg[n]])) or
                 (IntToTypeKind(ASTTk[rawArg[n]]) = tyVariant);
+    { So does a character array for a PChar parameter: a field or a row of one
+      (`Len(r.b)`) is typed Char, and lowered raw it is its first character.
+      bug-a-o3-a-char-array-field-given-to-an-inlined-pchar-parameter }
+    if (Procs[cpi].Params[n].TypeKind = tyPointer) and
+       (IntToTypeKind(ASTTk[rawArg[n]]) in [tyChar, tyWideChar]) then
+      argBoxed := True;
     { An integer LITERAL is substituted even when another argument is impure
       or the body calls: it reads nothing, so no side effect before or after it
       can change its value, and the body never writes a parameter (retention

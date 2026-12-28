@@ -367,6 +367,18 @@ begin
     DataPutU32((v shr 32) and $FFFFFFFF);
 end;
 
+{ The address in a pointer slot. The blobs of the compiler have slots of eight
+  bytes on every target, zeroed when they are laid down; an array or a record
+  constant has pointers of the target's own width, with another constant right
+  behind the last one, so only that width may be written.
+  bug-a-a-constant-array-of-strings-zeroes-the-constant-behind-it }
+procedure PatchDataPtr(pos: Integer; v: Int64);
+var b: Integer;
+begin
+  for b := 0 to TARGET_PTR_SIZE - 1 do
+    Data[pos + b] := Byte((v shr (8 * b)) and $FF);
+end;
+
 procedure PatchDataU64(pos: Integer; v: Int64);
 begin
   Data[pos+0] := Byte(v and $FF);
@@ -2603,7 +2615,7 @@ begin
   end;
 
   for i := 0 to DataPtrFixCount-1 do
-    PatchDataU64(DataPtrFix[i].DataPos, DataVA(dataBase, DataPtrFix[i].TargetOff));
+    PatchDataPtr(DataPtrFix[i].DataPos, DataVA(dataBase, DataPtrFix[i].TargetOff));
 
   { C initialisers baked into .data (CStaticDataMode): string literals,
     functions and globals, each plus its addend. }
@@ -3607,7 +3619,7 @@ begin
   { Data->data pointer relocations (RTTI/layout blobs). Slots are 8 bytes; the
     32-bit absolute target fits in the low dword, high dword stays zero. }
   for i := 0 to DataPtrFixCount-1 do
-    PatchDataU64(DataPtrFix[i].DataPos, DataVA(dataBase, DataPtrFix[i].TargetOff));
+    PatchDataPtr(DataPtrFix[i].DataPos, DataVA(dataBase, DataPtrFix[i].TargetOff));
 
   { Self-relative data words (target - pos; RTTI typeRef/baseTypeRef) were
     computed at emission against the unsplit image -- recompute them. Identity
@@ -10186,11 +10198,11 @@ begin
       Patch32(ProcAddrFix[i].CodePos, Procs[ProcAddrFix[i].ProcIdx].BodyAddr + ProcAddrPicDelta[i])
     else
       Patch32(ProcAddrFix[i].CodePos, Procs[ProcAddrFix[i].ProcIdx].BodyAddr);
-  { The .data slots are 8 bytes wide (the layout is shared with the 64-bit
+  { The compiler's .data slots are 8 bytes wide (the layout is shared with the 64-bit
     targets); R_386_32 covers the low dword and the high dword stays zero,
     which is what a 32-bit pointer read of the slot sees. }
   for i := 0 to DataPtrFixCount-1 do
-    PatchDataU64(DataPtrFix[i].DataPos, DataPtrFix[i].TargetOff);
+    PatchDataPtr(DataPtrFix[i].DataPos, DataPtrFix[i].TargetOff);
   for i := 0 to MethodFixCount-1 do
     PatchDataU64(MethodFixups[i].DataPos, Procs[MethodFixups[i].ProcIdx].BodyAddr);
   for i := 0 to ExternalCount-1 do

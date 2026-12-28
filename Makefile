@@ -24011,6 +24011,50 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_buffered_text_and_null_streams26 | diff test/test_buffered_text_and_null_streams.expected -
 	./$(COMPILER) test/test_eventlog_unit.pas $(TESTTMP)/test_eventlog_unit26 > /dev/null
 	$(TESTTMP)/test_eventlog_unit26 | diff test/test_eventlog_unit.expected -
+	./$(COMPILER) test/test_a_constant_behind_an_array_of_strings.pas $(TESTTMP)/test_a_constant_behind_an_array_of_strings26 > /dev/null
+	$(TESTTMP)/test_a_constant_behind_an_array_of_strings26 | diff test/test_a_constant_behind_an_array_of_strings.expected -
+	@for t in i386 arm32 riscv32 wasm32; do \
+	  p=; [ $$t = riscv32 ] && p=--platform=posix; \
+	  ./$(COMPILER) --target=$$t $$p test/test_a_constant_behind_an_array_of_strings.pas $(TESTTMP)/test_a_constant_behind_an_array_of_strings_$$t > /dev/null && tools/run_target.sh $$t $(TESTTMP)/test_a_constant_behind_an_array_of_strings_$$t | diff test/test_a_constant_behind_an_array_of_strings.expected - || exit 1; \
+	done
+	./$(COMPILER) -O3 test/test_char_array_fields_as_pchar_of_an_inlined_routine.pas $(TESTTMP)/test_char_array_fields_as_pchar_of_an_inlined_routine26 > /dev/null
+	$(TESTTMP)/test_char_array_fields_as_pchar_of_an_inlined_routine26 | diff test/test_char_array_fields_as_pchar_of_an_inlined_routine.expected -
+	./$(COMPILER) test/test_typed_array_constants_in_an_object.pas $(TESTTMP)/test_typed_array_constants_in_an_object26 > /dev/null
+	$(TESTTMP)/test_typed_array_constants_in_an_object26 | diff test/test_typed_array_constants_in_an_object.expected -
+	./$(COMPILER) --emit-obj test/test_typed_array_constants_in_an_object.pas $(TESTTMP)/test_typed_array_constants_in_an_object_p.o > /dev/null
+	./$(COMPILER) --emit-obj test/test_typed_array_constants_in_an_object_main.c $(TESTTMP)/test_typed_array_constants_in_an_object_c.o > /dev/null
+	./$(COMPILER) --link -o $(TESTTMP)/test_typed_array_constants_in_an_object_x $(TESTTMP)/test_typed_array_constants_in_an_object_c.o $(TESTTMP)/test_typed_array_constants_in_an_object_p.o > /dev/null
+	$(TESTTMP)/test_typed_array_constants_in_an_object_x | diff test/test_typed_array_constants_in_an_object_linked.expected -
+	./$(COMPILER) test/test_xml_dom.pas $(TESTTMP)/test_xml_dom26 > /dev/null
+	$(TESTTMP)/test_xml_dom26 | diff test/test_xml_dom.expected -
+	./$(COMPILER) test/test_xml_read.pas $(TESTTMP)/test_xml_read26 > /dev/null
+	$(TESTTMP)/test_xml_read26 | diff test/test_xml_read.expected -
+	./$(COMPILER) test/test_xml_read_whitespace.pas $(TESTTMP)/test_xml_read_whitespace26 > /dev/null
+	$(TESTTMP)/test_xml_read_whitespace26 | diff test/test_xml_read_whitespace.expected -
+	./$(COMPILER) test/test_xmlconf.pas $(TESTTMP)/test_xmlconf26 > /dev/null
+	$(TESTTMP)/test_xmlconf26 | diff test/test_xmlconf.expected -
+	./$(COMPILER) test/test_jsonconf.pas $(TESTTMP)/test_jsonconf26 > /dev/null
+	$(TESTTMP)/test_jsonconf26 | diff test/test_jsonconf.expected -
+	./$(COMPILER) test/test_csvdocument.pas $(TESTTMP)/test_csvdocument26 > /dev/null
+	$(TESTTMP)/test_csvdocument26 | diff test/test_csvdocument.expected -
+	./$(COMPILER) test/test_fptemplate.pas $(TESTTMP)/test_fptemplate26 > /dev/null
+	$(TESTTMP)/test_fptemplate26 | diff test/test_fptemplate.expected -
+	./$(COMPILER) test/test_hmac.pas $(TESTTMP)/test_hmac26 > /dev/null
+	$(TESTTMP)/test_hmac26 | diff test/test_hmac.expected -
+	./$(COMPILER) test/c_library_builtins_without_a_header.c $(TESTTMP)/c_library_builtins_without_a_header26 > /dev/null
+	$(TESTTMP)/c_library_builtins_without_a_header26 | diff test/c_library_builtins_without_a_header.expected -
+	@for t in i386 aarch64 arm32 riscv32; do \
+	  p=; [ $$t = riscv32 ] && p=--platform=posix; \
+	  ./$(COMPILER) --target=$$t $$p test/c_library_builtins_without_a_header.c $(TESTTMP)/c_library_builtins_without_a_header_$$t > /dev/null && tools/run_target.sh $$t $(TESTTMP)/c_library_builtins_without_a_header_$$t | diff test/c_library_builtins_without_a_header.expected - || exit 1; \
+	done
+	./$(COMPILER) test/c_builtin_clear_cache.c $(TESTTMP)/c_builtin_clear_cache26 > /dev/null
+	$(TESTTMP)/c_builtin_clear_cache26 | diff test/c_builtin_clear_cache.expected -
+	@for t in i386 aarch64 arm32 riscv32; do \
+	  p=; [ $$t = riscv32 ] && p=--platform=posix; \
+	  ./$(COMPILER) --target=$$t $$p test/c_builtin_clear_cache.c $(TESTTMP)/c_builtin_clear_cache_$$t > /dev/null && tools/run_target.sh $$t $(TESTTMP)/c_builtin_clear_cache_$$t | diff test/c_builtin_clear_cache.expected - || exit 1; \
+	done
+	./$(COMPILER) test/c_has_builtin_library_functions.c $(TESTTMP)/c_has_builtin_library_functions26 > /dev/null
+	$(TESTTMP)/c_has_builtin_library_functions26 | diff test/c_has_builtin_library_functions.expected -
 	! ./$(COMPILER) test/test_pchar_to_a_record_parameter_refused.pas $(TESTTMP)/test_pchar_to_a_record_parameter_refused26 > $(TESTTMP)/test_pchar_to_a_record_parameter_refused.log 2>&1
 	./$(COMPILER) test/test_heaptrc_cmem_lineinfo_units.pas $(TESTTMP)/test_heaptrc_cmem_lineinfo_units26 > /dev/null
 	$(TESTTMP)/test_heaptrc_cmem_lineinfo_units26 | diff test/test_heaptrc_cmem_lineinfo_units.expected -

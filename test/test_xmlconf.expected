@@ -1,0 +1,76 @@
+CONFIGFALSEFALSEFALSE|
+--set FALSE
+<?xml version="1.0" encoding="utf-8"?>
+<CONFIG top="x" flag="False">
+  <window title="A &amp; &quot;B&quot;" width="640" height="480">
+    <pos max="True"/>
+  </window>
+</CONFIG>
+
+640 7 A & "B" TRUE FALSE 3 TRUEdef
+--delval FALSE
+<?xml version="1.0" encoding="utf-8"?>
+<CONFIG top="n">
+  <window title="A &amp; &quot;B&quot;" height="5">
+    <pos max="True"/>
+  </window>
+</CONFIG>
+
+1
+--keys FALSE
+<?xml version="1.0" encoding="utf-8"?>
+<CONFIG y="1" abs="2" top="n">
+  <window q="r" in="1" title="A &amp; &quot;B&quot;" height="5">
+    <pos max="True"/>
+    <deep>
+      <er v="w"/>
+    </deep>
+  </window>
+  <root2 z="1"/>
+</CONFIG>
+
+--delp FALSE
+<?xml version="1.0" encoding="utf-8"?>
+<CONFIG y="1" abs="2" top="n">
+  <window q="r" in="1" title="A &amp; &quot;B&quot;" height="5"/>
+  <root2 z="1"/>
+</CONFIG>
+
+--delw FALSE
+<?xml version="1.0" encoding="utf-8"?>
+<CONFIG y="1" abs="2" top="n">
+  <root2 z="1"/>
+</CONFIG>
+
+1 EDOMError EDOMError in DOMDocument.CreateAttribute
+2 ok
+3 ok
+4 EDOMError EDOMError in DOMDocument.CreateAttribute
+dd
+5 ok
+6 ok
+7 ok
+8 ok
+9 EFOpenError Unable to open file "/tmp/none.xml": No such file or directory
+10 ok
+11 ok
+12 ok
+13 ok
+14 ok
+15 ok
+--end FALSE
+<?xml version="1.0" encoding="utf-8"?>
+<cfg>
+  <root2 z="1"/>
+  <a/>
+</cfg>
+
+--clear FALSE
+<?xml version="1.0" encoding="utf-8"?>
+<cfg/>
+
+FALSE
+cfgsaved
+CONFIGsaved
+noTRUE
+no

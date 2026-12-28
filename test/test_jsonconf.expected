@@ -1,0 +1,132 @@
+FALSE2FALSE|
+--set TRUE
+{
+  "win" : {
+    "width" : 640,
+    "title" : "A \"q\" \\",
+    "max" : true,
+    "f" : 2.2500000000000000E+000,
+    "big" : 12345678901234
+  },
+  "top" : "x",
+  "numstr" : "42",
+  "list" : [
+    "one",
+    "two=2"
+  ],
+  "obj" : {
+    "k" : "v",
+    "k2" : "v2"
+  }
+}
+640A "q" \TRUE12345678901234dd9TRUE
+TRUEone,two=2
+TRUEk=v,k2=v2
+FALSE"a,b"
+"a,b",win,obj
+top,numstr,list
+width,title,max,f,big
+640
+1
+v
+x
+--keys TRUE
+{
+  "win" : {
+    "title" : "A \"q\" \\",
+    "max" : false,
+    "f" : 2.2500000000000000E+000,
+    "big" : 12345678901234,
+    "deep" : {
+      "er" : {
+        "v" : 1
+      }
+    }
+  },
+  "top" : "m",
+  "numstr" : "42",
+  "list" : [
+    "one",
+    "two=2"
+  ],
+  "obj" : {
+    "k" : "v",
+    "k2" : "v2"
+  },
+  "abs" : 1
+}
+--del TRUE
+{
+  "win" : {
+    "title" : "A \"q\" \\",
+    "max" : false,
+    "big" : 12345678901234
+  },
+  "top" : "m",
+  "numstr" : "42",
+  "list" : [
+    "one",
+    "two=2"
+  ],
+  "obj" : {
+    "k" : "v",
+    "k2" : "v2"
+  },
+  "abs" : 1
+}
+1 ok
+2 ok
+3 ok
+4 ok
+5 EJSONConfigError Could not open key "nokey".
+6 ok
+7 ok
+8 ok
+9 ok
+def
+10 ok
+def
+11 ok
+7
+12 ok
+TRUE
+13 ok
+1.500
+14 ok
+3
+15 ok
+42
+16 ok
+17 ok
+--end TRUE
+{
+  "win" : {
+    "title" : "A \"q\" \\",
+    "max" : false,
+    "big" : 12345678901234,
+    "width" : {
+      "sub" : 5
+    }
+  },
+  "top" : "m",
+  "numstr" : "42",
+  "list" : [
+    "one",
+    "two=2"
+  ],
+  "obj" : {
+    "k" : "v",
+    "k2" : "v2"
+  },
+  "abs" : 1,
+  "" : "x",
+  "a" : {
+    "b" : "x"
+  }
+}
+--plain TRUE
+{ "win" : { "title" : "A \"q\" \\", "max" : false, "big" : 12345678901234, "width" : { "sub" : 5 } }, "top" : "m", "numstr" : "42", "list" : ["one", "two=2"], "obj" : { "k" : "v", "k2" : "v2" }, "abs" : 1, "" : "x", "a" : { "b" : "x" }, "q" : 1 }
+1FALSE
+FALSE0
+EJSONConfigError "test_jsonconf_tmp.json" is not a valid JSON configuration file.
+EJSONParser Error at line 2, Pos 0: Unexpected EOF encountered.

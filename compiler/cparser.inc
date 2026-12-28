@@ -3591,6 +3591,8 @@ begin
 end;
 
 function CCrtlMathMap(const name: AnsiString): AnsiString; forward;
+function CLibBltProto(const b: AnsiString): AnsiString; forward;
+function CStaticBltBody(const b: AnsiString): AnsiString; forward;
 
 { The prototype of glibc's libm function b, '' when b is none: a name of the
   table alone (double), or with f or l behind it. }
@@ -4458,7 +4460,8 @@ begin
         { gcc builtin `__builtin_expect(x, c)` is a branch-prediction hint that
           evaluates to its first argument — lua uses it pervasively via
           l_likely/l_unlikely. Reduce it to that argument's value. }
-        if (name = '__builtin_expect') and (argHead >= 0) then
+        if ((name = '__builtin_expect') or (name = '__builtin_expect_with_probability') or
+            (name = '__builtin_speculation_safe_value')) and (argHead >= 0) then
         begin
           Result := ASTLeft[argHead];
           Exit;
@@ -4939,6 +4942,8 @@ begin
           crtl's abort is the portable one (llvm CrashRecoveryTest) }
         else if name = '__builtin_trap' then
           name := 'abort'
+        else if (Copy(name, 1, 10) = '__builtin_') and (CLibBltProto(Copy(name, 11, Length(name) - 10)) <> '') then
+          name := Copy(name, 11, Length(name) - 10)
         { the rest of crtl math.h (std::log10's __builtin_log10, ...) }
         else if (Copy(name, 1, 10) = '__builtin_') and CLibmBuiltin(Copy(name, 11, Length(name) - 10)) then
           name := Copy(name, 11, Length(name) - 10)

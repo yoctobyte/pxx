@@ -1,0 +1,158 @@
+--empty
+<?xml version="1.0" encoding="utf-8"?>
+|
+--root
+<?xml version="1.0" encoding="utf-8"?>
+<root/>
+|
+--attrs
+<?xml version="1.0" encoding="utf-8"?>
+<root a="x&lt;y&gt;&amp;&quot;'z&#xA;&#x9;k" ab="3" bb="2" zeta="1">
+  <kid id="k1">some &lt;text&gt; &amp; more "q" 
+line</kid>
+</root>
+|
+--mixed
+<?xml version="1.0" encoding="utf-8"?>
+<root a="x&lt;y&gt;&amp;&quot;'z&#xA;&#x9;k" ab="3" bb="2" zeta="1">
+  <empty/>
+  <kid id="k1">some &lt;text&gt; &amp; more "q" 
+line</kid>
+  <!-- note -->
+  <![CDATA[a<b]]]]><![CDATA[>c]]>
+  <last/>
+</root>
+|
+--pi
+<?xml version="1.0" encoding="utf-8"?>
+<!--top-->
+<?xml-stylesheet href="a"?>
+<root a="x&lt;y&gt;&amp;&quot;'z&#xA;&#x9;k" ab="3" bb="2" zeta="1">
+  <empty/>
+  <kid id="k1">some &lt;text&gt; &amp; more "q" 
+line<?php echo 1?>
+  </kid>
+  <!-- note -->
+  <![CDATA[a<b]]]]><![CDATA[>c]]>
+  <last/>
+</root>
+|
+TXMLDocument 9 #document [] kids=TRUE
+  TDOMComment 8 #comment [top] kids=FALSE
+  TDOMProcessingInstruction 7 xml-stylesheet [href="a"] kids=FALSE
+  TDOMElement 1 root [] kids=TRUE a=x<y>&"'z
+	k ab=3 bb=2 zeta=1
+    TDOMElement 1 empty [] kids=FALSE
+    TDOMElement 1 kid [] kids=TRUE id=k1
+      TDOMText 3 #text [some <text> & more "q" \nline] kids=FALSE
+      TDOMProcessingInstruction 7 php [echo 1] kids=FALSE
+    TDOMComment 8 #comment [ note ] kids=FALSE
+    TDOMCDATASection 4 #cdata-section [a<b]]>c] kids=FALSE
+    TDOMElement 1 last [] kids=FALSE
+|TRUEFALSETRUEFALSE40some <text> & more "q" 
+linea<b]]>c|some <text> & more "q" 
+line
+1 EDOMHierarchyRequest 3 EDOMHierarchyRequest in Document.InsertBefore
+2 EDOMHierarchyRequest 3 EDOMHierarchyRequest in NodeWC.InsertBefore (cycle in tree)
+3 EDOMNotFound 8 EDOMNotFound in NodeWC.RemoveChild
+4 EDOMError 5 EDOMError in DOMDocument.CreateElement
+5 EDOMError 5 EDOMError in DOMDocument.CreateAttribute
+6 EDOMHierarchyRequest 3 EDOMHierarchyRequest in NodeWC.InsertBefore (cycle in tree)
+7 EDOMNotFound 8 EDOMNotFound in NodeWC.InsertBefore
+8 EDOMError 10 EDOMError in NamedNodeMap.SetNamedItem
+9 EDOMWrongDocument 4 EDOMWrongDocument in NodeWC.InsertBefore
+10 EDOMNotFound 8 EDOMNotFound in NamedNodeMap.RemoveNamedItem
+11 ok
+12 EDOMError 5 EDOMError in DOMDocument.CreateAttribute
+13 EDOMHierarchyRequest 3 EDOMHierarchyRequest in NodeWC.InsertBefore
+14 EDOMIndexSize 1 EDOMIndexSize in Text.SplitText
+15 EDOMIndexSize 1 EDOMIndexSize in CharacterData.InsertData
+16 ok
+17 EDOMError 14 EDOMError in Document.CreateElementNS
+18 EDOMHierarchyRequest 3 EDOMHierarchyRequest in Node.InsertBefore
+19 ok
+20 EDOMError 5 EDOMError in DOMDocument.CreateElement
+21 ok
+22 ok
+5 empty kid TRUE
+4 TRUE TRUE
+4: root kid last empty
+1
+TRUETRUETRUETRUETRUETRUETRUETRUEempty#commentTRUE#documentFALSE
+--shallow
+
+<root a="x&lt;y&gt;&amp;&quot;'z&#xA;&#x9;k" ab="3" bb="2" zeta="1"/>|
+--deep
+
+<root a="x&lt;y&gt;&amp;&quot;'z&#xA;&#x9;k" ab="3" bb="2" zeta="1">
+  <kid id="k1">some &lt;text&gt; &amp; more "q" 
+line<?php echo 1?>
+  </kid>
+  <!-- note -->
+  <![CDATA[a<b]]]]><![CDATA[>c]]>
+  <last/>
+  <empty/>
+</root>|
+--import
+<?xml version="1.0" encoding="utf-8"?>
+<root a="x&lt;y&gt;&amp;&quot;'z&#xA;&#x9;k" ab="3" bb="2" zeta="1">
+  <kid id="k1">some &lt;text&gt; &amp; more "q" 
+line<?php echo 1?>
+  </kid>
+  <!-- note -->
+  <![CDATA[a<b]]]]><![CDATA[>c]]>
+  <last/>
+  <empty/>
+</root>
+|
+TRUE
+FALSE
+--frag
+<?xml version="1.0" encoding="utf-8"?>
+<!--top-->
+<?xml-stylesheet href="a"?>
+<root a="x&lt;y&gt;&amp;&quot;'z&#xA;&#x9;k" ab="3" bb="2" zeta="1">
+  <f1/>
+  <f2/>
+  <new/>
+  <!-- note -->
+  <![CDATA[a<b]]]]><![CDATA[>c]]>
+  <last/>
+  <empty/>
+</root>
+|
+--textc
+<?xml version="1.0" encoding="utf-8"?>
+<!--top-->
+<?xml-stylesheet href="a"?>
+<root a="x&lt;y&gt;&amp;&quot;'z&#xA;&#x9;k" ab="3" bb="2" zeta="1">only &amp; text</root>
+|
+--
+<?xml version="1.0" encoding="utf-8"?>
+<!--top-->
+<?xml-stylesheet href="a"?>
+<root a="x&lt;y&gt;&amp;&quot;'z&#xA;&#x9;k" ab="3" bb="2" zeta="1"/>
+|
+aTRUETRUEx<y>&"'z
+	k
+--
+<?xml version="1.0" encoding="utf-8"?>
+<!--top-->
+<?xml-stylesheet href="a"?>
+<root a="new" ab="3"/>
+|
+2hello|++ world
+1hello++ world13ell
+Llo++ world!
+--elem
+
+<root a="new" ab="3">Llo++ world!</root>|
+--v11
+<?xml version="1.1" encoding="utf-8" standalone="yes"?>
+<!--top-->
+<?xml-stylesheet href="a"?>
+<root a="new" ab="3">Llo++ world!</root>
+|
+--utf8
+
+<root a="new" ab="3">Llo++ world!uv</root>|

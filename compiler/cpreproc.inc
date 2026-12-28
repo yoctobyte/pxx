@@ -1800,6 +1800,14 @@ begin
   end;
   for k := 0 to CP_HAS_BUILTIN_COUNT - 1 do
     if CPHasBuiltinNames[k] = name then begin Result := 1; Exit; end;
+  if (Copy(name, 1, 10) = '__builtin_') and
+     ((CLibBltProto(Copy(name, 11, Length(name))) <> '') or
+      (CStaticBltBody(Copy(name, 11, Length(name))) <> '') or (name = '__builtin_trap') or
+      (name = '__builtin_expect_with_probability') or (name = '__builtin_speculation_safe_value')) then
+  begin
+    Result := 1;
+    Exit;
+  end;
   if CSourceIsCxx and (name <> '') and (Pos(' ' + name + ' ', CP_HAS_BUILTIN_CXX) > 0) then
     Result := 1;
 end;
@@ -5888,6 +5896,7 @@ begin
   CAddBitBuiltins(src, False);
 end;
 
+function CPJoinLines(const s: AnsiString): AnsiString; forward;
 procedure CAddHostedBuiltins(var src: AnsiString);
 begin
   CAddBitBuiltins(src, True);
@@ -5969,6 +5978,131 @@ begin
     if Copy(CBltIdents[k], 1, Length(pre)) = pre then begin Result := True; Exit; end;
 end;
 
+{ The library functions below, beside the ones CAddLibBuiltinDecls names: gcc
+  takes `__builtin_strstr` and the rest with no header. '' = not known; ';' = a
+  function whose prototype needs a type of its header (FILE), so it is only
+  renamed, and the header declares it.
+  feature-c-library-builtins-without-a-header }
+function CLibBltProto(const b: AnsiString): AnsiString;
+const
+  { '@' is the name's place }
+  sigs: array[0..14] of AnsiString = (
+    'int @(int);: putchar isdigit isalpha isspace isupper islower toupper tolower isalnum isprint ispunct isxdigit iscntrl isgraph isblank isascii toascii ',
+    'int @(const char *);: puts ',
+    'int @(const char *, ...);: printf scanf ',
+    'int @(char *, const char *, ...);: sprintf ',
+    'int @(char *, __typeof__(sizeof 0), const char *, ...);: snprintf ',
+    'int @(const char *, const char *, ...);: sscanf execl execlp ',
+    'void *@(void *, __typeof__(sizeof 0));: realloc ',
+    'char *@(const char *, const char *);: strstr strpbrk ',
+    '__typeof__(sizeof 0) @(const char *, const char *);: strspn strcspn ',
+    'char *@(const char *);: strdup ',
+    'char *@(char *, const char *);: stpcpy ',
+    'char *@(char *, const char *, __typeof__(sizeof 0));: strncat stpncpy ',
+    'char *@(const char *, __typeof__(sizeof 0));: strndup ',
+    'void *@(void *, const void *, __typeof__(sizeof 0));: mempcpy ',
+    'void @(int);: _exit _Exit ');
+var k, p, e: Integer; s: AnsiString;
+begin
+  Result := '';
+  if (b = '') or (Pos(' ', b) > 0) then Exit;
+  if (b = 'fprintf') or (b = 'vfprintf') or (b = 'fputs') or (b = 'fputc') or (b = 'putc') or
+     (b = 'fwrite') or (b = 'vprintf') or (b = 'vsprintf') or (b = 'vscanf') or (b = 'vsscanf') or
+     (b = 'fscanf') or (b = 'vfscanf') or (b = 'strftime') then
+  begin Result := ';'; Exit; end;
+  if b = 'strcasecmp' then begin Result := 'int strcasecmp(const char *, const char *);'; Exit; end;
+  if b = 'strncasecmp' then
+  begin Result := 'int strncasecmp(const char *, const char *, __typeof__(sizeof 0));'; Exit; end;
+  if b = 'strnlen' then
+  begin Result := '__typeof__(sizeof 0) strnlen(const char *, __typeof__(sizeof 0));'; Exit; end;
+  if b = 'fork' then begin Result := 'int fork(void);'; Exit; end;
+  for k := 0 to 14 do
+  begin
+    s := sigs[k];
+    e := Pos(':', s);
+    if Pos(' ' + b + ' ', Copy(s, e + 1, Length(s))) = 0 then Continue;
+    p := Pos('@', s);
+    Result := Copy(s, 1, p - 1) + b + Copy(s, p + 1, e - p - 1);
+    Exit;
+  end;
+end;
+
+{ `__builtin_` + b as a function of its own: a static body for the unit that
+  names it, '' when there is none. }
+function CStaticBltBody(const b: AnsiString): AnsiString;
+var t, u, n: AnsiString;
+begin
+  Result := '';
+  if b = '__clear_cache' then
+  begin
+    { written code must reach the instruction side: gcc's libgcc does the same.
+      x86 keeps the two coherent; an ESP has no cache before its IRAM }
+    case TargetArch of
+      TARGET_AARCH64:
+        Result := 'void __builtin___clear_cache(void *a, void *b) { unsigned long c, d, i, p; ' +
+          '__asm__ volatile("mrs %0, ctr_el0" : "=r"(c)); d = 4ul << ((c >> 16) & 15); i = 4ul << (c & 15); ' +
+          'for (p = (unsigned long)a & -d; p < (unsigned long)b; p += d) __asm__ volatile("dc cvau, %0" : : "r"(p) : "memory"); ' +
+          '__asm__ volatile("dsb ish" : : : "memory"); ' +
+          'for (p = (unsigned long)a & -i; p < (unsigned long)b; p += i) __asm__ volatile("ic ivau, %0" : : "r"(p) : "memory"); ' +
+          '__asm__ volatile("dsb ish\n\tisb" : : : "memory"); }';
+      TARGET_ARM32:      { __ARM_NR_cacheflush }
+        if not FreestandingMode then
+          Result := 'void __builtin___clear_cache(void *a, void *b) { extern long __pxx_syscall(long, long, long, long, long, long, long); ' +
+            '__pxx_syscall(0xf0002, (long)a, (long)b, 0, 0, 0, 0); }';
+      TARGET_RISCV32:    { riscv_flush_icache }
+        if not FreestandingMode then
+          Result := 'void __builtin___clear_cache(void *a, void *b) { extern long __pxx_syscall(long, long, long, long, long, long, long); ' +
+            '__pxx_syscall(259, (long)a, (long)b, 0, 0, 0, 0); }';
+      TARGET_XTENSA:
+        Result := 'void __builtin___clear_cache(void *a, void *b) { __asm__ volatile("isync" : : : "memory"); }';
+    else
+      Result := 'void __builtin___clear_cache(void *a, void *b) { (void)a; (void)b; }';
+    end;
+    Exit;
+  end;
+  if b = 'bcmp' then
+    Result := 'int __builtin_bcmp(const void *a, const void *b, __typeof__(sizeof 0) n) { const unsigned char *p = a, *q = b; ' +
+      'while (n--) if (*p++ != *q++) return 1; return 0; }'
+  else if b = 'bzero' then
+    Result := 'void __builtin_bzero(void *a, __typeof__(sizeof 0) n) { unsigned char *p = a; while (n--) *p++ = 0; }'
+  else if b = 'bcopy' then
+    Result := 'void __builtin_bcopy(const void *a, void *b, __typeof__(sizeof 0) n) { const unsigned char *p = a; unsigned char *q = b; ' +
+      'if (q <= p) while (n--) *q++ = *p++; else while (n--) q[n] = p[n]; }'
+  else if b = 'index' then
+    Result := 'char *__builtin_index(const char *s, int c) { for (;; s++) { if (*s == (char)c) return (char *)s; if (!*s) return 0; } }'
+  else if b = 'rindex' then
+    Result := 'char *__builtin_rindex(const char *s, int c) { const char *r = 0; for (;; s++) { if (*s == (char)c) r = s; if (!*s) return (char *)r; } }'
+  else if b = 'ia32_rdtsc' then
+  begin
+    if (TargetArch = TARGET_X86_64) or (TargetArch = TARGET_I386) then
+      Result := 'unsigned long long __builtin_ia32_rdtsc(void) { unsigned lo, hi; __asm__ volatile("rdtsc" : "=a"(lo), "=d"(hi)); ' +
+        'return ((unsigned long long)hi << 32) | lo; }';
+  end
+  else if (b = 'powi') or (b = 'powif') then
+  begin
+    if b = 'powi' then t := 'double' else t := 'float';
+    Result := t + ' __builtin_' + b + '(' + t + ' x, int n) { unsigned m = n < 0 ? 0u - (unsigned)n : (unsigned)n; ' +
+      t + ' r = (m & 1) ? x : 1; while (m >>= 1) { x = x * x; if (m & 1) r *= x; } return n < 0 ? 1 / r : r; }';
+  end
+  else
+  begin
+    { clrsb and clang's addc/subc for int, long and long long }
+    n := b; t := 'int';
+    if Copy(n, Length(n) - 1, 2) = 'll' then begin t := 'long long'; n := Copy(n, 1, Length(n) - 2); end
+    else if (n <> '') and (n[Length(n)] = 'l') then begin t := 'long'; n := Copy(n, 1, Length(n) - 1); end;
+    u := 'unsigned ' + t;
+    if n = 'clrsb' then
+      Result := 'int __builtin_' + b + '(' + t + ' x) { int n = 0, w = 8 * (int)sizeof x - 1; ' + u + ' v = x < 0 ? ~(' + u + ')x : (' + u + ')x; ' +
+        'while (n < w && !((v >> (w - 1 - n)) & 1)) n++; return n; }'
+    else if n = 'addc' then
+      Result := u + ' __builtin_' + b + '(' + u + ' x, ' + u + ' y, ' + u + ' c, ' + u + ' *o) { ' + u + ' s = x + y, r = s + c; ' +
+        '*o = (s < x) | (r < s); return r; }'
+    else if n = 'subc' then
+      Result := u + ' __builtin_' + b + '(' + u + ' x, ' + u + ' y, ' + u + ' c, ' + u + ' *o) { ' + u + ' s = x - y, r = s - c; ' +
+        '*o = (x < y) | (s < c); return r; }';
+  end;
+end;
+
 procedure CAddLibBuiltinDecls(var src: AnsiString);
 const N = 31;
   { abs/labs/llabs/imaxabs: systemd's ABS() is __builtin_imaxabs (gcc) or
@@ -6017,11 +6151,32 @@ const N = 31;
     'double floor(double);',
     'float floorf(float);',
     'double floor(double);');
-var k: Integer; protos: AnsiString;
+var k, w: Integer; protos, bodies, one, last: AnsiString;
 begin
   if Pos('__builtin_', src) = 0 then Exit;
   CBuiltinMentions(src);
   protos := '';
+  bodies := '';
+  last := ' ';
+  if CBuiltinSaw('trap', #0) and not CBuiltinSaw('abort', #0) then protos := 'void abort(void); ';
+  for k := 0 to CBltCount - 1 do
+    if (CBltNexts[k] in ['(', ' ']) and (Pos(' ' + CBltIdents[k] + ' ', last) = 0) then
+    begin
+      last := last + CBltIdents[k] + ' ';
+      one := CLibBltProto(CBltIdents[k]);
+      if one = ';' then one := ''
+      else if one <> '' then protos := protos + one + ' '
+      else
+      begin
+        one := CStaticBltBody(CBltIdents[k]);
+        if one <> '' then
+        begin
+          w := Pos('{', one);
+          protos := protos + 'static ' + Copy(one, 1, w - 1) + '; ';
+          bodies := bodies + 'static ' + one + #10;
+        end;
+      end;
+    end;
   for k := 0 to N - 1 do
     if CBuiltinSaw(nm[k], '(') or CBuiltinSaw(nm[k], ' ') then
       protos := protos + pr[k] + ' ';
@@ -6039,6 +6194,11 @@ begin
   for k := 0 to CBltCount - 1 do
     if (CBltNexts[k] in ['(', ' ']) and CLibmBuiltin(CBltIdents[k]) then
       protos := protos + 'extern ' + CLibmMathProto(CBltIdents[k]) + ' ';
+  if bodies <> '' then
+  begin
+    if CPHeaderImport then protos := protos + CPJoinLines(bodies)
+    else src := src + #10 + bodies;
+  end;
   if protos <> '' then src := protos + src;
 end;
 

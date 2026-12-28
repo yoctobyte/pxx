@@ -8695,14 +8695,14 @@ function TryBakeConstArrayIntoData(symIdx, firstPI, bssBefore, bssAfterAlloc: In
   section index there. writeELF32Rel and writeELF32RelIram -- the ESP-IDF
   object writers -- have that arm since 2026-10-12, measured on a C3 where
   a 114-entry errno byte table cost 7.7 KB of startup stores under
-  --emit-obj. The x86-64/aarch64/i386/arm32 object writers carry an arm too
-  but no test has run one, so they stay refused until one does. }
+  --emit-obj. Since 2026-12-28 the x86-64, aarch64, i386 and arm32 objects
+  too (test_typed_array_constants_in_an_object links and runs one): a Nil
+  Python `print("hi")` object carried 283 KB of such stores. }
 var k, n, esz, base, b, si: Integer; v: Int64; elemTk: TTypeKind;
     isStr: Boolean;
 begin
   Result := False;
   if EmitSharedMode then Exit;
-  if EmitObjMode and (TargetArch <> TARGET_RISCV32) and (TargetArch <> TARGET_XTENSA) then Exit;
   if (symIdx < 0) or not Syms[symIdx].IsArray then Exit;
   if Syms[symIdx].Kind <> skGlobal then Exit;
   n := Syms[symIdx].ArrLen;
@@ -8846,12 +8846,12 @@ function TryBakeConstRecordIntoData(symIdx, firstPI, bssBefore, bssAfterAlloc: I
   CONVERT, raw bytes would not); a field that is an array, a bit-field, a
   subrange, a dynamic array or not TypedConstBakeable; an indexed field path
   (a path step that is an index); a builtin record; any computed offset outside the symbol's own
-  extent; and object/shared output, for TryBakeConstArrayIntoData's reason. }
+  extent; and shared output, for TryBakeConstArrayIntoData's reason. }
 var k, pk, idx, rec, curRec, fi, stride, size, elemBase, off, width, base, b, n: Integer;
     v: Int64; tk: TTypeKind; pos, wid: array of Integer;
 begin
   Result := False;
-  if EmitObjMode or EmitSharedMode then Exit;
+  if EmitSharedMode then Exit;
   if (symIdx < 0) or (Syms[symIdx].Kind <> skGlobal) then Exit;
   if PendingInitCount <= firstPI then Exit;
   if SymIsSub[symIdx] then Exit;

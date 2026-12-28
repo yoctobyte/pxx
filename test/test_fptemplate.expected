@@ -1,0 +1,40 @@
+{}[--]=FALSEFALSE100
+3loopWorldWorld||
+[Hello {name}] -> [Hello World]
+[{x}] -> [{name}!]
+[{none}{a b}] -> []
+[{name] -> [{name]
+[name}] -> [name}]
+[] -> []
+[{}] -> []
+[{{name}}] -> [}]
+[a{name}b{name}c] -> [aWorldbWorldc]
+[{ name }] -> []
+[{NAME}] -> [World]
+[{none}{other}{name}] -> [<other>World]
+[{x}] -> [World!]
+[{loop}] -> [[{loop}] ETemplateParser Maximum parse level (100) exceeded.
+[a <#name> {x} <#x> <# <#name] -> [a World {x} {name}! <# <#name]
+[<#tag>] -> [<tag||>]
+[<#tag [-p1=v1-] [-p2=v 2-]>x] -> [<tag|p1=v1,"p2=v 2"|v1>x]
+[<#tag[-p1-]>] -> [<tag|p1|>]
+[<#  tag  >] -> [<tag||>]
+[<#tag [-p1=a<#in>b-]>] -> [<tag||>b-]>]
+[<#tag [-p1=a>b-]>q] -> [<tag||>b-]>q]
+[<#name>] -> [<name||>]
+[<#tag p1="one" p2="two 2">.] -> [<tag|p1=one,"p2=two 2"|one>.]
+[<#tag p1="one"  p2="a=b">.] -> [<tag|p1=one,p2=a=b|one>.]
+[<#tag p1=one>] -> [<tag||>]
+0
+[<#gone>k] -> [k]
+l1 1
+l2
+5s 1 t
+l1 1
+l2
+[][]FALSE
+TRUET <q>
+TRUEl1 <v>
+l2
+
+EFOpenError
