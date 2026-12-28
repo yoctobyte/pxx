@@ -446,3 +446,28 @@ in QEMU; each attempt shows how far the console gets.
    vmemmap_set_pmd had been folded away (7dd58d9c2f's empty-body rule
    skipped weak declarations, not weak definitions); x86's init_64.c
    defines the real one. Fixed 01e97fcd08.
+23. A NULL `.apicdrivers` entry in x86_64_probe_apic: `= { &apic_x }`,
+   a scalar in braces, was stored as 0 (fixed c7f9dd56b4, which also
+   ran the cleanup of a declaration in a for-init, scoped_guard's shape:
+   mutex_unlock was never called).
+24. memcpy in apply_alternatives: the packed struct alt_instr was 16
+   bytes, not 14, because its anonymous union kept its own alignment
+   (fixed 5e99673836).
+25. A hang after "Write protecting": function sections came after
+   _etext as orphans, the NX pass covered them, and the page-fault path
+   looped. A freestanding object now names every cut `.text`
+   (9f7a45ca24).
+26. "Run /init" then error -22: strnlen_user was handed a kernel text
+   address. mask_user_address's runtime_const_ptr is an asm inside a
+   statement-expression operand of another asm, and the inner asm
+   overwrote the outer one's operands (fixed 44373c322f). A goto out of
+   a cleanup scope also skipped the cleanup (8f2991d0e8).
+27. Past exec, then silence: kfifo picks its record mode from
+   sizeof(*fifo->rectype), an `unsigned char (*)[0]`, which answered 1
+   instead of 0, so the serial core used __kfifo_in_r (fixed
+   b19980f862).
+28. **"PXX-INIT: hello from init"** (2026-12-28, master b19980f862).
+   Every C object of the tinyconfig is pxx's except arch/x86/boot (the
+   real-mode setup, kept gcc's) and arch/x86/kernel/fpu/signal.o (the
+   IPA gap above). Goal 2 is reached. Next: a config with a block
+   device and a shell, and closing the fpu/signal.o gap.
