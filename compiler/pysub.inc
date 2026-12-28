@@ -16843,6 +16843,29 @@ begin
     end;
 end;
 
+{ Has the file the import `spec` at its top, word for word? }
+function PyMixHas(const spec: AnsiString; lo: Integer): Boolean;
+var i, k: Integer; t: AnsiString;
+begin
+  Result := False;
+  for i := lo + 1 to TokCount - 3 do
+    if ((Tokens[i].Kind = tkUses) or PyNcIs(i, 'from')) and PyNcLineStart(i, lo) then
+    begin
+      t := '';
+      k := i;
+      while not (Tokens[k].Kind in [tkNewline, tkSemicolon, tkEOF]) and (Length(t) <= Length(spec) + 1) do
+      begin
+        if Tokens[k].Kind = tkUses then t := t + ' import '
+        else if Tokens[k].Kind = tkDot then t := t + '.'
+        else if PyNcIs(k, 'as') then t := t + ' as '
+        else if PyNcIs(k, 'from') and (k = i) then t := 'from '
+        else t := t + PyLexTokText(k);
+        Inc(k);
+      end;
+      if (t = spec) or (t = ' ' + spec) then begin Result := True; Exit; end;
+    end;
+end;
+
 { In front of `at`: the class cls of the module `path` as `_pxxmx_cls`, with
   the imports it needs. want: the classes that are copied as well. False, and
   nothing inserted, when it says what a copy cannot. }
@@ -17053,6 +17076,7 @@ begin
           al := '';
           if Copy(spec, 1, 5) = 'from ' then al := Copy(spec, 6, Pos(' import ', spec) - 6);
           how := PyMixBinds(w, al, lo);
+          if how = 2 then if PyMixHas(spec, lo) then how := 1;
         end;
         if (how = 2) and ((spec <> 'def') or (i < h)) then
         begin
@@ -25128,6 +25152,201 @@ begin
   end;
 end;
 
+{ Does the class at c of this file stand on nm? What it cannot see counts not. }
+function PySubStandsOn(c, lo, depth: Integer; const nm: AnsiString): Boolean;
+var k, j, e: Integer;
+begin
+  Result := False;
+  if (depth > 12) or (Tokens[c + 2].Kind <> tkLParen) then Exit;
+  e := PySubClose(c + 2);
+  for k := c + 3 to e - 1 do
+    if (Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind in [tkComma, tkRParen]) then
+    begin
+      if PyNcIs(k, nm) then begin Result := True; Exit; end;
+      if Tokens[k - 1].Kind <> tkDot then
+        for j := lo to c - 1 do
+          if (j >= 0) and (Tokens[j].Kind = tkClass) then
+            if PyNcIs(j + 1, PyLexTokText(k)) then
+              if PySubStandsOn(j, lo, depth + 1, nm) then begin Result := True; Exit; end;
+    end;
+end;
+
+{ PySubMethodOf, and one under `@property` or `@staticmethod` alone }
+function PySubLentDef(c, lo, nm: Integer): Integer;
+var k, d, e: Integer;
+begin
+  Result := PySubMethodOf(c, lo, nm);
+  if Result >= 0 then Exit;
+  k := PySubBody(c);
+  e := PyNcEnd(c);
+  if k < 0 then Exit;
+  d := 1;
+  while k < e do
+  begin
+    if Tokens[k].Kind = tkIndent then Inc(d)
+    else if Tokens[k].Kind = tkDedent then Dec(d)
+    else if (d = 1) and (Tokens[k].Kind = tkFunction) then
+      if PyNcIs(k + 1, PyLexTokText(nm)) then
+      begin
+        if Result >= 0 then begin Result := -1; Exit; end;
+        if PySubDecorated(k, lo) <> k - 3 then Exit;
+        if not PyNcIs(k - 2, 'property') and not PyNcIs(k - 2, 'staticmethod') then Exit;
+        Result := k;
+      end;
+    Inc(k);
+  end;
+end;
+
+{ May the def at d be written again in another class? }
+function PySubCanBorrow(d, lo: Integer): Boolean;
+var k, e, j: Integer; w: AnsiString;
+begin
+  Result := False;
+  if (d < 0) or (Tokens[d + 2].Kind <> tkLParen) then Exit;
+  e := PySubClose(d + 2);
+  { a default that names something is worth what it was there }
+  for k := d + 3 to e do
+    if (Tokens[k].Kind = tkAssign) and (Tokens[k + 1].Kind = tkIdent) then Exit;
+  for k := e to PyNcEnd(d) - 1 do
+    if Tokens[k].Kind = tkIdent then
+    begin
+      w := PyLexTokText(k);
+      if (w = 'super') or (w = '__class__') or
+         (Copy(w, 1, 2) = '__') and (Copy(w, Length(w) - 1, 2) <> '__') then Exit;
+    end;
+  Result := True;
+end;
+
+{ `at = World.at` in the body of a class that is no World: the method runs with
+  a self of another class, so the class gets a def of its own. World is in this
+  file, or in a module that it is read from (`world.World.at`). }
+procedure PySubBorrowed(lo: Integer);
+var c, i, k, e, d, q, at, n, level, src, last, z: Integer; cls, wd, path, dir, sub, all, tried: AnsiString; b: TPyTokBuf; own: Boolean;
+
+  { the length of `World.at` / `world.World.at` after the `=` at k, 0: no such }
+  function Shape(k: Integer): Integer;
+  begin
+    Result := 0;
+    if (Tokens[k + 1].Kind = tkIdent) and (Tokens[k + 2].Kind = tkDot) and (Tokens[k + 3].Kind = tkIdent) then
+      if Tokens[k + 4].Kind = tkNewline then Result := 3
+      else if (Tokens[k + 4].Kind = tkDot) and (Tokens[k + 5].Kind = tkIdent) and (Tokens[k + 6].Kind = tkNewline) then Result := 5;
+  end;
+
+  { the def at d of the class copied is written at the statement `NAME = ..` at i }
+  procedure Put(i, d, n: Integer);
+  var k, z, a: Integer;
+  begin
+    z := PyNcEnd(d);
+    a := PySubDecorated(d, lo);
+    { read off its class a static method is the plain def, and a method here }
+    if PyNcIs(d - 2, 'staticmethod') then a := d;
+    PyTbInit(b);
+    for k := a to z - 1 do PyTbTok(b, Tokens[k]);
+    b.T[d - a + 1] := Tokens[i];
+    RemoveTokens(i, n + 3);
+    PyTbInsert(i, b);
+  end;
+
+begin
+  c := lo;
+  if c < 0 then c := 0;
+  while c < TokCount - 8 do
+  begin
+    if (Tokens[c].Kind = tkClass) and (Tokens[c + 1].Kind = tkIdent) and PyNcLineStart(c, lo) and (PySubOuter(c, lo) < 0) then
+    begin
+      tried := ':';
+      i := PySubBody(c);
+      while (i > 0) and (i < PyNcEnd(c) - 4) do
+      begin
+        n := 0;
+        if (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkAssign) and PyNcLineStart(i, lo) then
+          if PySubInClassBody(i, lo) and (PySubOuter(i, lo) = c) then n := Shape(i + 1);
+        if n = 0 then begin Inc(i); Continue; end;
+        cls := PyLexTokText(i + n - 1);
+        wd := '';
+        if n = 5 then wd := PyLexTokText(i + 2);
+        if (Pos(':' + wd + '.' + cls + ':', tried) > 0) or PyNcIs(c + 1, cls) then
+        begin
+          Inc(i);
+          Continue;
+        end;
+        { a class of this file }
+        src := -1;
+        if n = 3 then
+          for k := lo to c - 1 do
+            if (k >= 0) and (Tokens[k].Kind = tkClass) then
+              if PyNcIs(k + 1, cls) then
+                if (src < 0) and (PySubOuter(k, lo) < 0) then src := k else begin src := -2; Break; end;
+        if src >= 0 then
+        begin
+          d := -1;
+          if not PySubStandsOn(c, lo, 0, cls) then d := PySubLentDef(src, lo, i + n + 1);
+          if PySubCanBorrow(d, lo) then Put(i, d, n);
+          Inc(i);
+          Continue;
+        end;
+        tried := tried + wd + '.' + cls + ':';
+        path := '';
+        level := 0;
+        own := False;
+        if src = -1 then
+          if n = 3 then own := PySubFromOf(cls, c, lo, path, level)
+          else if PySubFromOf(wd, c, lo, path, level) then
+          begin
+            if path <> '' then path := path + '/';
+            path := path + wd;
+            own := True;
+          end
+          else
+            for k := lo + 1 to c - 1 do
+              if (Tokens[k].Kind = tkUses) and PyNcLineStart(k, lo) and PyNcIs(k + 1, wd) and (Tokens[k + 2].Kind = tkNewline) then
+              begin
+                path := wd;
+                own := True;
+              end;
+        if not own then begin Inc(i); Continue; end;
+        for k := 1 to 6 do
+          if PySubFindModule(path, level) and not PyMvPas and not PySubBasesIn(PyMvText, cls, all) then
+          begin
+            sub := PySubBroughtBy(PyMvText, cls, all);
+            if sub = '' then Break;
+            for q := 1 to Length(sub) do if sub[q] = '.' then sub[q] := '/';
+            dir := path;
+            while (dir <> '') and (dir[Length(dir)] <> '/') do Delete(dir, Length(dir), 1);
+            if PySubFindModule(path + '/' + sub, level) then path := path + '/' + sub else path := dir + sub;
+          end
+          else Break;
+        at := PySubDecorated(c, lo);
+        last := TokCount;
+        if not PyMixCopy(at, lo, cls, path, level, ':') then begin Inc(i); Continue; end;
+        c := c + TokCount - last;
+        i := i + TokCount - last;
+        src := at;
+        while not ((Tokens[src].Kind = tkClass) and PyNcIs(src + 1, '_pxxmx_' + cls)) do Inc(src);
+        z := i;
+        while z < PyNcEnd(c) - 4 do
+        begin
+          if (Tokens[z].Kind = tkIdent) and (Tokens[z + 1].Kind = tkAssign) and PyNcLineStart(z, lo) then
+            if Shape(z + 1) = n then
+              if PyNcIs(z + n - 1, cls) then
+                if ((n = 3) or PyNcIs(z + 2, wd)) and (PySubOuter(z, lo) = c) then
+                begin
+                  d := PySubLentDef(src, lo, z + n + 1);
+                  if PySubCanBorrow(d, lo) then Put(z, d, n);
+                end;
+          Inc(z);
+        end;
+        k := PySubDecorated(src, lo);
+        last := PyNcEnd(src) - k;
+        RemoveTokens(k, last);
+        c := c - last;
+        i := i - last + 1;
+      end;
+    end;
+    Inc(c);
+  end;
+end;
+
 { Classes of other modules that a class of this file needs in another order than
   they were written in: see PyMixCopy. }
 procedure PySubMixins(lo: Integer);
@@ -25776,6 +25995,7 @@ begin
   if not PySubBusy then PySubLocalNames(lo);
   PySubNoBases(lo);
   PySubTypingExt(lo);
+  if not PySubBusy then PySubBorrowed(lo);
   if not PySubBusy then PySubMixins(lo);
   PySubOldDecos(lo);
   PySubBodyNames(lo);

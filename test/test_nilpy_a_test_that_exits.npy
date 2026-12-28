@@ -1,0 +1,12 @@
+# sys.exit() in a test is an error of that test
+import unittest, sys
+class T(unittest.TestCase):
+    def test_a(self): raise SystemExit("gone")
+    def test_b(self): sys.exit(3)
+    def test_c(self): self.assertRaises(SystemExit, sys.exit, 2)
+    def test_d(self): raise GeneratorExit()
+    @classmethod
+    def tearDownClass(cls): raise ValueError("cls")
+r = unittest.TestResult()
+unittest.defaultTestLoader.loadTestsFromTestCase(T).run(r)
+print(r.testsRun, len(r.errors), len(r.failures), [e[1].strip().split("\n")[-1] for e in r.errors])

@@ -1,0 +1,36 @@
+# isatty() and flush() of the object the program put in place of sys.stdout
+import io, sys
+def status(t):
+    if not sys.stdout.isatty(): return
+    print(chr(13) + t.ljust(9), end="", flush=True)
+class _Tty(io.StringIO):
+    def isatty(self): return True
+def r():
+    out = _Tty(); real = sys.stdout
+    sys.stdout = out
+    try: status("ab")
+    finally: sys.stdout = real
+    return out.getvalue()
+o = _Tty(); print(o.isatty(), isinstance(o, io.StringIO))
+print(repr(r()))
+sys.stdout, s = _Tty(), sys.stdout
+a = sys.stdout.isatty(); b = sys.stdout; print("x"); sys.stdout = s
+print(a, repr(b.getvalue()), sys.stdout is s)
+class W:
+    def __init__(self): self.b = []
+    def write(self, s): self.b.append(s); return len(s)
+    def flush(self): self.b.append("F")
+    def isatty(self): return True
+w = W(); sys.stdout = w; a = sys.stdout.isatty(); print("q", end="", flush=True); sys.stdout.write("z"); sys.stdout = s; print(a, w.b)
+w = W(); sys.stdout = w; sys.stdout.flush(); sys.stdout = s; print(w.b)
+e = sys.stderr; sys.stderr = W(); a = sys.stderr.isatty(); sys.stderr.write("x"); sys.stderr.flush(); w = sys.stderr; sys.stderr = e; print(a, w.b)
+sys.stdout = io.StringIO(); a = sys.stdout.isatty(); sys.stdout.flush(); sys.stdout = s; print(a)
+class N:
+    def write(self, s): pass
+sys.stdout = N()
+try: a = sys.stdout.isatty()
+except AttributeError as x: a = str(x)
+sys.stdout = s; print(a)
+v = print("v", flush=True); print(v); f = lambda: print("l", flush=True); f()
+for i in range(2): print(i, end=" ", flush=True)
+print(flush=True); [print(k, flush=True) for k in "ab"]

@@ -1,0 +1,8 @@
+# mod.N.__new__(mod.N, 4)
+from py_lender import nm
+from py_lender.nm import N, M
+import py_lender.nm
+n = nm.N.__new__(nm.N, 4); print(n.a, n.k)
+n = N.__new__(M, 4, k=3); print(n.a, n.k, type(n).__name__)
+n = py_lender.nm.M.__new__(py_lender.nm.M, 7); print(n.a, type(n).__name__)
+e = nm.E.__new__(nm.E); print(type(e).__name__, hasattr(e, "q"))

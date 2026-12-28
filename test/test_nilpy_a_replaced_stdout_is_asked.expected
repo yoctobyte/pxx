@@ -1,0 +1,14 @@
+True True
+'\rab       '
+True 'x\n' True
+True ['q', '', 'F', 'z']
+['F']
+True ['x', 'F']
+False
+'N' object has no attribute 'isatty'
+v
+None
+l
+0 1 
+a
+b

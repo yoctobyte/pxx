@@ -262,7 +262,9 @@ class TestCase:
             res.addExpectedFailure(self, str(e))
         except _DidNotFail:
             res.addUnexpectedSuccess(self)
-        except Exception as e:
+        except KeyboardInterrupt:
+            raise
+        except BaseException as e:
             if isinstance(e, self.failureException):
                 res._note_failure(str(self), _trace(e))
             else:

@@ -1,0 +1,21 @@
+# `at = wm.World.at` in a class that is no World
+from py_lender import wm
+from py_lender.wm import World
+class F:
+    CELL = wm.World.CELL
+    def __init__(self): self.pad = 0; self._l = {1: "f"}
+    at = wm.World.at
+    near = wm.World.near
+    _hid = wm.World._hid
+    other = World.at
+    @property
+    def origin(self): return (0.5, 7)
+f = F()
+print(f.at(1, 2), f.near(2.5), f.near(2.5, k=1), f._hid(1, b=2), f.other(0, 0), f.CELL)
+print(World().at(1, 2), World().near(1), F.at(f, 3, 4))
+class G(World):
+    old = World.at
+    def at(self, x, y): return "g", self.old(x, y)
+print(G().at(1, 1))
+def helper(v): return "mine"
+print(helper(1), f.at(2, 2))

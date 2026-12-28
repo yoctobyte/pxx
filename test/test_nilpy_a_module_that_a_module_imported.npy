@@ -1,0 +1,3 @@
+# ui.text.measure(..): ui.py has `from . import text`
+from py_lender import ui
+print(ui.text.measure("ab", 2), ui.text.PITCH, ui.tx.PITCH, ui.m.pi > 3, ui.text.Font.size, ui.text.Font().size)

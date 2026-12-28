@@ -1,0 +1,13 @@
+# `at = W.at` in a class that is no W
+class W:
+    def __init__(self): self.origin = (1, 2); self.z = 5
+    def at(self, x, y): return x - self.origin[0], self.origin[1] - y, self.h()
+    def h(self): return "W"
+class F:
+    at = W.at
+    def __init__(self): self.pad = 0; self.origin = (10, 20)
+    def h(self): return "F"
+print(F().at(1, 2), W().at(1, 2))
+class G(F):
+    pass
+print(G().at(0, 0), F.at(F(), 3, 4))

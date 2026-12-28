@@ -28886,21 +28886,6 @@ begin
   end;
 end;
 
-function pystdin_isatty: Boolean;
-begin
-  Result := PyPalIsatty(0);
-end;
-
-function pystdout_isatty: Boolean;
-begin
-  Result := PyPalIsatty(1);
-end;
-
-function pystderr_isatty: Boolean;
-begin
-  Result := PyPalIsatty(2);
-end;
-
 var PySysStreamObj: array[0..2] of TPyFile;
 
 function pysys_stream(fd: Int64): TPyFile;
@@ -29005,6 +28990,32 @@ begin
   PyPalClose(nul);
 end;
 
+{ a method of the object that the program put in place of a stream }
+function PySysMovedSay(fd: Integer; const meth: AnsiString): Variant;
+var none: TPyList;
+begin
+  if pyvartag(PySysObj[fd]) <> 7 then
+    raise AttributeError.Create('''' + pytype_name_v(PySysObj[fd]) + ''' object has no attribute ''' + meth + '''');
+  none := TPyList.Create;
+  Result := PyMethCallHook(pyvarobj(PySysObj[fd]), meth, Pointer(none));
+  PXXObjRelease(Pointer(none));
+end;
+
+function pystdin_isatty: Boolean;
+begin
+  if PySysMoved[0] then Result := pyvar_to_bool(PySysMovedSay(0, 'isatty')) else Result := PyPalIsatty(0);
+end;
+
+function pystdout_isatty: Boolean;
+begin
+  if PySysMoved[1] then Result := pyvar_to_bool(PySysMovedSay(1, 'isatty')) else Result := PyPalIsatty(1);
+end;
+
+function pystderr_isatty: Boolean;
+begin
+  if PySysMoved[2] then Result := pyvar_to_bool(PySysMovedSay(2, 'isatty')) else Result := PyPalIsatty(2);
+end;
+
 function pystdout_write(const s: AnsiString): Integer;
 begin
   { The count is of the string we were HANDED, which is what CPython reports:
@@ -29051,11 +29062,13 @@ end;
 function pystdout_flush: Variant;
 begin
   Result := pynone;
+  if PySysMoved[1] then Result := PySysMovedSay(1, 'flush');
 end;
 
 function pystderr_flush: Variant;
 begin
   Result := pynone;
+  if PySysMoved[2] then Result := PySysMovedSay(2, 'flush');
 end;
 
 { `s is None` for a str-typed value: a NilPy str that is None has a nil handle,

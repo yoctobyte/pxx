@@ -6375,6 +6375,22 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_test_that_exits.npy $(TESTTMP)/test_nilpy_b88_72_1_26
+	$(TESTTMP)/test_nilpy_b88_72_1_26 | diff -u test/test_nilpy_a_test_that_exits.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_new_of_a_module_class_with_its_own.npy $(TESTTMP)/test_nilpy_b88_71_1_26
+	$(TESTTMP)/test_nilpy_b88_71_1_26 | diff -u test/test_nilpy_new_of_a_module_class_with_its_own.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_new_of_a_class_of_a_module.npy $(TESTTMP)/test_nilpy_b88_70_1_26
+	$(TESTTMP)/test_nilpy_b88_70_1_26 | diff -u test/test_nilpy_new_of_a_class_of_a_module.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_methods_taken_over.npy $(TESTTMP)/test_nilpy_b88_69_1_26
+	$(TESTTMP)/test_nilpy_b88_69_1_26 | diff -u test/test_nilpy_methods_taken_over.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_method_of_a_class_of_a_module.npy $(TESTTMP)/test_nilpy_b88_68_1_26
+	$(TESTTMP)/test_nilpy_b88_68_1_26 | diff -u test/test_nilpy_a_method_of_a_class_of_a_module.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_method_of_an_unrelated_class.npy $(TESTTMP)/test_nilpy_b88_67_1_26
+	$(TESTTMP)/test_nilpy_b88_67_1_26 | diff -u test/test_nilpy_a_method_of_an_unrelated_class.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_replaced_stdout_is_asked.npy $(TESTTMP)/test_nilpy_b88_66_1_26
+	$(TESTTMP)/test_nilpy_b88_66_1_26 | diff -u test/test_nilpy_a_replaced_stdout_is_asked.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_module_that_a_module_imported.npy $(TESTTMP)/test_nilpy_b88_65_1_26
+	$(TESTTMP)/test_nilpy_b88_65_1_26 | diff -u test/test_nilpy_a_module_that_a_module_imported.expected -
 	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_update_with_keywords_of_any_object.npy $(TESTTMP)/test_nilpy_b88_64_1_26
 	$(TESTTMP)/test_nilpy_b88_64_1_26 | diff -u test/test_nilpy_update_with_keywords_of_any_object.expected -
 	./$(COMPILER) test/test_nilpy_comprehensions_in_comprehensions.npy $(TESTTMP)/test_nilpy_b88_63_1_26

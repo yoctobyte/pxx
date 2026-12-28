@@ -1,0 +1,37 @@
+# 
+# methods taken over from another class: odd cases
+class W:
+    K = 3
+    def __init__(self): self.v = 1; self.__p = 2
+    def a(self): return self.v, self.K
+    def pr(self): return self.__p
+    def rec(self, n): return 0 if n == 0 else 1 + self.rec(n - 1)
+    def gen(self):
+        for i in range(self.v): yield i
+    def cl(self): return [x + self.v for x in range(2)], (lambda: self.v)()
+    def d(self, x=K): return x
+    @property
+    def q(self): return self.v * 10
+    @staticmethod
+    def s(x): return x.v + 1
+    def __eq__(self, o): return self.v == o.v
+    def __hash__(self): return hash(self.v)
+class F:
+    K = 7
+    name = "f"
+    def __init__(self): self.x = "x"; self.v = 4
+    a = W.a
+    rec = W.rec
+    gen = W.gen
+    cl = W.cl
+    renamed = W.a
+    q = W.q
+    s2 = W.s
+    __eq__ = W.__eq__
+    __hash__ = W.__hash__
+f = F()
+print(f.a(), f.rec(3), list(f.gen()), f.cl(), f.renamed(), f == F(), hash(f) == hash(4), f.q, f.s2())
+class S(F):
+    def a(self): return "S", super().a()
+print(S().a(), S().renamed(), len({F(), F(), S()}))
+g = f.a; print(g())

@@ -1,0 +1,18 @@
+# mod.World.__new__(mod.World), an instance no constructor ran on
+from py_lender import wm
+from py_lender.wm import World
+def mk():
+    from py_lender import wm as am
+    a = am.World.__new__(am.World)
+    a.origin = (3, 4)
+    return a
+print(mk().at(1, 1))
+b = wm.World.__new__(wm.World); b.origin = (0, 0); print(b.at(1, 1))
+c = World.__new__(World); c._l = {}; print(c.near(1), type(c) is wm.World)
+d = object.__new__(wm.World); print(type(d).__name__)
+m = wm
+class T:
+    def setUp(self):
+        self.app = m.World.__new__(m.World); self.app.origin = (1, 1)
+        self.app.extra = 5
+t = T(); t.setUp(); print(t.app.at(1, 2), t.app.extra)

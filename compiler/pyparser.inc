@@ -35517,7 +35517,7 @@ end;
   continued in Python, and a trailing comma is legal inside the brackets and
   leaves us on ')' rather than on an identifier. }
 procedure PyParseRelImportNames(impLevel: Integer);
-var impAlias, impKey, root: AnsiString; impParen: Boolean; level: Integer;
+var impAlias, impKey, root: AnsiString; impParen: Boolean; level, i: Integer;
 begin
   Next;                                { past `import` }
   impParen := Eat(tkLParen);
@@ -35532,7 +35532,13 @@ begin
     PyParseImportUnit(impKey);
     Next;
     if not PyBindImportUnitAlias(impKey) then
-      if impKey <> impAlias then PyAddImportUnitAlias(impAlias, impKey);
+      if impKey <> impAlias then PyAddImportUnitAlias(impAlias, impKey)
+      else
+      begin
+        { `from . import text` in ui.py: `ui.text` for who imports ui }
+        i := FindUnitOrAlias(impKey);
+        if i >= 0 then PyModBinds := PyModBinds + '|' + AIntToStr(CurrentUnitIdx) + '.' + impAlias + '=' + AIntToStr(i);
+      end;
     if impParen then PySkipNewlines;
     if not Eat(tkComma) then Break;
     if impParen then PySkipNewlines;
@@ -36256,9 +36262,22 @@ end;
 
 { ...and that call: the arguments in a list, the keywords in slots, all
   evaluated in the order written. CurTok is past the '('. }
-function PyParsePrintCall: Integer;
-var lst, head, last, i, kws: Integer; kw: AnsiString; slot: array[0..2] of Integer;
+function PyThenFlush(n: Integer): Integer;
+var node: Integer;
 begin
+  Result := n;
+  if FindProc('pystdout_flush') < 0 then Exit;
+  node := AllocNode(AN_CALL);
+  ASTIVal[node] := FindProc('pystdout_flush');
+  ASTLeft[node] := -1;
+  ASTTk[node] := Ord(tyVariant);
+  Result := PySeqAppend(PySeqAppend(-1, n), node);
+end;
+
+function PyParsePrintCall: Integer;
+var lst, head, last, i, kws: Integer; kw: AnsiString; slot: array[0..2] of Integer; flushes: Boolean;
+begin
+  flushes := False;
   lst := PyNewContainerTemp('TPyList', 'pargs');
   for i := 0 to 2 do slot[i] := -1;
   kws := -1;
@@ -36269,6 +36288,7 @@ begin
     begin
       Next;
       Expect(tkAssign, '=');
+      if kw = 'flush' then flushes := CurTok.Kind = tkTrue;
       PyParseBoolExpr;
       i := AllocVar(PyHiddenName('pkw'), tyVariant); PyNoteDelTemp(i);
       SymIsHiddenArgTemp[i] := True;
@@ -36315,13 +36335,14 @@ begin
   end
   else
   Result := PyKwTakeCall('pyprint_to', head, tyUnknown);
+  if flushes and (slot[2] < 0) then Result := PyThenFlush(Result);
 end;
 
 function PyParsePrint: Integer;
 var node, argNode, lastArg, sepLit, noneLit, endLit, writeFd: Integer;
     starProc, starArg, leadLit: Integer;
     kw, endText, sepText: AnsiString;
-    haveEnd, isStar, sawStar, haveSep: Boolean;
+    haveEnd, isStar, sawStar, haveSep, flushes: Boolean;
     pargTmp, pargAsgn: Integer;
     pargTk: TTypeKind;
 begin
@@ -36332,6 +36353,7 @@ begin
   lastArg := -1;
   writeFd := 0;                { 0 = the default, which lowering reads as stdout }
   haveEnd := False;
+  flushes := False;
   sawStar := False;
   endText := '';
   haveSep := PyPrintSepAhead(sepText);
@@ -36343,10 +36365,12 @@ begin
         Next;                  { the keyword name }
         Expect(tkAssign, '=');
         if kw = 'flush' then
-          { Accepted and IGNORED, deliberately: output is already emitted per
-            statement, so there is nothing to flush. Consumed as an expression
-            so the argument parses; the value is unused. }
-          PyParseBoolExpr
+        begin
+          { output is already emitted per statement, so there is nothing to
+            flush but an object that the program made its sys.stdout }
+          flushes := CurTok.Kind = tkTrue;
+          PyParseBoolExpr;
+        end
         else if kw = 'file' then
           writeFd := PyParsePrintFile
         else if kw = 'sep' then
@@ -36596,6 +36620,7 @@ begin
   end;
   ASTIVal[node] := writeFd;
   Result := node;
+  if flushes and (writeFd = 0) then Result := PyThenFlush(Result);
 end;
 
 { A suite is either an INDENTED BLOCK or a one-line body on the same line as
@@ -73512,6 +73537,28 @@ begin
               tk := tyAnsiString;
               recName := REC_NONE;
               Exit;
+            end;
+            { `mod.World.__new__(mod.World)`, a class of another module }
+            if (fieldName = '__new__') and (CurTok.Kind = tkLParen) and NilPyUserCode then
+            begin
+              tk := tyVariant;
+              recName := REC_NONE;
+              if FindUMeth(ci, '_pxx_new') >= 0 then
+              begin
+                node := AllocNode(AN_CLASSREF);
+                ASTIVal[node] := ci;
+                ASTTk[node] := Ord(tyPointer);
+                Result := PyMakeDynMethCall(PyCallProc1('PyBoxClassRef', node), '_pxx_new');
+                Exit;
+              end;
+              if FindProc('pynew_raw') >= 0 then
+              begin
+                Next;
+                ParseArgExpr;
+                Result := PyCallProc1('pynew_raw', PyForceVariant(CurASTNode));
+                Expect(tkRParen, ')');
+                Exit;
+              end;
             end;
             Error('class method not found: ' + fieldName);
           end;
