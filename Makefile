@@ -6375,6 +6375,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_generators_with_annotated_parameters.npy $(TESTTMP)/test_nilpy_b88_90_1_26
+	$(TESTTMP)/test_nilpy_b88_90_1_26 | diff -u test/test_nilpy_generators_with_annotated_parameters.expected -
 	./$(COMPILER) test/test_nilpy_class_named_object_and_bare_annotations.npy $(TESTTMP)/test_nilpy_b88_88_1_26
 	$(TESTTMP)/test_nilpy_b88_88_1_26 | diff -u test/test_nilpy_class_named_object_and_bare_annotations.expected -
 	@out=$$(./$(COMPILER) test/test_nilpy_library_warnings_are_quiet.npy $(TESTTMP)/test_nilpy_b88_89_1_26 2>&1); \

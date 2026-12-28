@@ -20022,7 +20022,16 @@ begin
   begin
     { the int flavour of the shared three — int-valued results, not float }
     retTk := tyInt64;
-    if nm = 'is_integer' then begin fn := 'pyint_is_integer'; retTk := tyBoolean; end
+    if nm = 'is_integer' then
+    begin
+      fn := 'pyint_is_integer';
+      retTk := tyBoolean;
+      if (IntToTypeKind(ASTTk[recvNode]) = tyVariant) or TypeIsPromoInt(IntToTypeKind(ASTTk[recvNode])) then
+      begin
+        fn := 'pyint_is_integer_v';
+        recvNode := PyForceVariant(recvNode);
+      end;
+    end
     else if nm = 'as_integer_ratio' then begin fn := 'pyint_as_integer_ratio'; retTk := tyClass; end
     else if (IntToTypeKind(ASTTk[recvNode]) = tyVariant) or TypeIsPromoInt(IntToTypeKind(ASTTk[recvNode])) then
     begin fn := 'pyint_conjugate_v'; retTk := tyVariant; end

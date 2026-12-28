@@ -2186,6 +2186,7 @@ function pyfloat_as_integer_ratio(x: Double): TPyList;
   so routing an int receiver through the float versions would answer a wrong
   TYPE rather than a missing method. int has no .hex(); that name belongs to
   float and bytes only. }
+function pyint_is_integer_v(const x: Variant): Boolean;
 function pyint_is_integer(x: Int64): Boolean;
 function pyint_conjugate(x: Int64): Int64;
 function pyint_conjugate_v(const x: Variant): Variant;
@@ -16929,7 +16930,7 @@ begin
   t := pyvartag(v);
   if (t = 8193) then
   begin
-    if pyvar_as_index(v) < 0 then t := -5000 else t := 5000;
+    if Copy(PPyAnsiString(@PPyVarRec(@v)^.Payload)^, 1, 1) = '-' then t := -5000 else t := 5000;
   end
   else if (t = 1) or (t = 2) or (t = 4) or (t = 7) then t := pyvar_as_index(v)
   else raise TypeError.Create('Expected an int as second argument to ldexp.');
@@ -21253,6 +21254,11 @@ var ka, kb: Integer; ta, tb: AnsiString; ok, na, nb: Boolean;
 begin
   if op > 100 then raise ValueError.Create('negative shift count');
   if (op < 1) or (op > 15) then Exit;
+  { a big int and a type, a function: neither converts to the other }
+  if (PPyVarRec(a)^.VType = 8193) and (PPyVarRec(b)^.VType in [8, 10..13]) or
+     (PPyVarRec(b)^.VType = 8193) and (PPyVarRec(a)^.VType in [8, 10..13]) then
+    raise TypeError.Create('unsupported operand type(s) for ' + SYM[op] + ': ''' + pytype_name_v(PPyVariant(a)^) +
+                           ''' and ''' + pytype_name_v(PPyVariant(b)^) + '''');
   ka := PyArithKind(PPyVarRec(a));
   if ka = 0 then Exit;
   kb := PyArithKind(PPyVarRec(b));
@@ -22682,6 +22688,8 @@ begin
     else Result := 1;
     Exit;
   end;
+  if (pa^.VType = 8193) and not PyIsNumTag(pb) then PyTypeError(pb^.VType, 'a number or a sequence');
+  if (pb^.VType = 8193) and not PyIsNumTag(pa) then PyTypeError(pa^.VType, 'a number or a sequence');
   ia := pyvar_to_int(a); ib := pyvar_to_int(b);
   if ia < ib then Result := -1
   else if ia > ib then Result := 1
@@ -26943,6 +26951,11 @@ end;
   entry points because the frontend intercepts the NAME, and because their
   results are int-flavoured where float's are not. }
 function pyint_is_integer(x: Int64): Boolean;
+begin
+  Result := True;
+end;
+
+function pyint_is_integer_v(const x: Variant): Boolean;
 begin
   Result := True;
 end;

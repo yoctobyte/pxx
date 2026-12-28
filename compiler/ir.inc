@@ -8728,7 +8728,8 @@ begin
   if Procs[cpi].Params[pathIdx].IsRef or Procs[cpi].Params[pathIdx].IsArray then Exit;
   if not IRPyParamMisfit(argAST, Procs[cpi].Params[pathIdx].TypeKind) then Exit;
   chk := FindProc('pyparam_misfit');
-  if (chk < 0) or not IRCalleeIsPyDef(cpi) then Exit;
+  { a generator is resumed with zeros for its parameters }
+  if (chk < 0) or not IRCalleeIsPyDef(cpi) or ProcIsGenerator[cpi] then Exit;
   v := AllocVar('', tyVariant);
   if ASTKind[argAST] = AN_INT_LIT then
     if IntToTypeKind(ASTTk[argAST]) = tyPointer then

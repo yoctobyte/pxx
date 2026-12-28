@@ -1,0 +1,12 @@
+# Generators whose parameters are str, float and int; a big int beside a type or a function
+def rows(text):
+    yield text
+def pairs(a: str, n: float, k: int):
+    for i in range(k): yield a, n
+def t(f):
+    try: return f()
+    except TypeError as e: return "TypeError"
+print(list(rows("n")), list(pairs("x", 1.5, 2)))
+x = [1 << 70, 5][0]
+for o in (int, len): print(t(lambda: x + o), t(lambda: o - x), t(lambda: x < o), t(lambda: x & o), x == o)
+print(x.is_integer())
