@@ -2305,6 +2305,26 @@ begin
     CpLastDecl := t;
     Exit;
   end;
+  { a function template declared again (clang Tooling.h's
+    `newFrontendActionFactory (FactoryT *, SourceFileCallbacks * = nullptr);`,
+    then its definition naming no default): the default arguments given by
+    either declaration are both's ([dcl.fct.default]/4). The later one alone
+    was a candidate, and `newFrontendActionFactory (&Finder)` had none. }
+  if (CtDKind[ent] = cdkFunc) and (CtDInner[ent] >= 0) and (saveScope >= 0) then
+  begin
+    prim := CtLookupHere(saveScope, CtDName[ent]);
+    while prim >= 0 do
+    begin
+      if (CtDKind[prim] = cdkTemplate) and (CtDPattern[prim] >= 0) and (CtDKind[CtDPattern[prim]] = cdkFunc) and
+         (CtDInner[CtDPattern[prim]] >= 0) and (CtListLen(CtDTParams[prim]) = CtListLen(params)) and
+         CpSameRedeclParams(CtDType[CtDPattern[prim]], CtDType[ent]) then
+      begin
+        CpCarryDefaults(CtDInner[CtDPattern[prim]], CtDInner[ent]);
+        CpCarryDefaults(CtDInner[ent], CtDInner[CtDPattern[prim]]);
+      end;
+      prim := CtDShadow[prim];
+    end;
+  end;
   t := CtDecl(cdkTemplate, saveScope, CtDName[ent], CtDTok[ent]);
   CtDPattern[t] := ent;
   CtDTParams[t] := params;
