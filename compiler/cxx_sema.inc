@@ -5762,7 +5762,7 @@ begin
 end;
 
 procedure CxsCond(n: Integer);
-var a, b, c, tb, tc, t: Integer; sbc, scb: TCxoIcs; okBC, okCB: Boolean;
+var a, b, c, tb, tc, t, i: Integer; sbc, scb: TCxoIcs; okBC, okCB: Boolean;
 begin
   a := CtNA[n]; b := CtNB[n]; c := CtNC[n];
   CxsExpr(a);
@@ -5857,6 +5857,21 @@ begin
     okBC := (sbc.Kind <> cxcNone) and not sbc.Ambiguous;
     okCB := (scb.Kind <> cxcNone) and not scb.Ambiguous;
     if okBC and not okCB then t := tc else t := tb;
+    { neither converts to the other, a class against a pointer: the
+      builtin T operator?: (bool, T, T) of [over.built]/25 through the
+      class's conversion to a pointer, the composite of both. clang
+      FileEntryRef (operator const FileEntry *) against a FileEntry *
+      (PPMacroExpansion.cpp) was a FileEntryRef made from the pointer }
+    if not okBC and not okCB then begin
+      if CxsIsClassT(tb) and CxsIsPtr(tc) then i := CxsConvFnToPtr(CtTDecl[CtUnqual(tb)], 0)
+      else if CxsIsClassT(tc) and CxsIsPtr(tb) then i := CxsConvFnToPtr(CtTDecl[CtUnqual(tc)], 0)
+      else i := -1;
+      if (i >= 0) and CxsIsPtr(CtUnqual(CtNonRef(CtTSub[CtDType[i]]))) then begin
+        if CxsIsPtr(tc) then t := CxsCompositePtr(CtUnqual(CtNonRef(CtTSub[CtDType[i]])), tc)
+        else t := CxsCompositePtr(tb, CtUnqual(CtNonRef(CtTSub[CtDType[i]])));
+        if CxsIsClassT(tb) then CxsClassToPtr(b) else CxsClassToPtr(c);
+      end;
+    end;
   end
   else if CxsIsPtr(tb) and CxsIsPtr(tc) then t := CxsCompositePtr(tb, tc)
   else if CxsIsPtr(tb) then t := tb
