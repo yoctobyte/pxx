@@ -346,6 +346,11 @@ begin
   Error('internal: PyCloneArgChain reached in a build without the NilPy frontend');
 end;
 
+function PyModuleAgain(const nm: AnsiString): Boolean;
+begin
+  PyModuleAgain := False;
+end;
+
 function PyImportsHere(const nm: AnsiString): Boolean;
 begin
   PyImportsHere := False;

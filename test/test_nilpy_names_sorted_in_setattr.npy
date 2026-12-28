@@ -1,0 +1,38 @@
+# __setattr__ and __getattr__ that sort the names; a Counter counts the first and the keywords; log of a Decimal
+class C:
+    _h = None
+    def __init__(self, a=None, **kw):
+        self.web = a if a else "k"
+        self.eq = 5
+        for k, v in kw.items(): setattr(self, k, v)
+    def __getattr__(self, label):
+        if label.startswith("get_"): raise AttributeError("no " + label)
+        try: return getattr(self, "get_" + label)()
+        except AttributeError: raise AttributeError("'%s' not found" % label)
+    def __setattr__(self, label, value):
+        if label not in ["_h", "eq"]:
+            fc = getattr(self, "set_" + label); fc(value)
+        else: self.__dict__[label] = value
+    def get_web(self): return "w%s" % self._h[0]
+    def set_web(self, v): self._h = [v, 1]
+    def get_hue(self): return self._h[1]
+    def set_hue(self, v): self._h[1] = v
+c = C("red"); print(c.web, c.hue, c.eq)
+c.hue = 7; print(c.hue, c.__dict__)
+c.eq = 9; print(c.eq)
+d = C(hue=3); print(d.hue, d.web)
+try: d.zz
+except AttributeError as e: print(e)
+from collections import Counter
+def sv(c, k): c.update("a", **k); return dict(c)
+print(sv(Counter("aaa"), {"b": 1}))
+def su(c, k): c.update([("q", 2)], **k); return dict(c)
+print(su({}, {"b": 1}))
+c = Counter("aab"); k = {"b": 4}
+c.subtract("aab", **k); print(dict(c))
+c.update(["b", "z"], **k); print(dict(c))
+from decimal import Decimal
+from math import log, sqrt
+g = Decimal(5) * 3
+g += 10000 ** 2
+print(g, g < float("inf"), log(g, 10), log(g), sqrt(Decimal(4)), Decimal(3) <= g)

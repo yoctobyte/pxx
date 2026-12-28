@@ -1,0 +1,57 @@
+# an int past 64 bits where the annotation says int
+def t(f, *a):
+    try: return f(*a)
+    except Exception as e: return type(e).__name__ + ": " + str(e)
+def sq(i: int): return i * i
+def idt(i: int) -> int: return i
+def half(i: int):
+    n = 0
+    while i: i, r = divmod(i, 58); n += 1
+    return n
+class C:
+    def __init__(self, v: int): self.v = v
+    def m(self, k: int) -> int: return k + self.v
+    def r(self) -> int: return self.v * 2**64
+print(sq(2**40))
+b = int.from_bytes(b"hello world", "big")
+print(b, b.bit_length())
+print(t(idt, b))
+print(t(half, b))
+print(half(b))
+print(idt(b))
+print(t(lambda: C(b).v))
+print(C(3).r())
+x: int = b
+print(x)
+def loc(s: bytes):
+    n: int = int.from_bytes(s, "big")
+    return n
+print(loc(b"hello world"))
+def acc(n: int) -> int:
+    r: int = 1
+    for i in range(1, n + 1): r *= i
+    return r
+print(acc(25))
+def fact(n: int) -> int:
+    r = 1
+    for i in range(2, n + 1): r = r * i
+    return r
+print(fact(25), fact(5))
+def enc(i: int, one: bool = True, alphabet: bytes = b"0123456789abcdef") -> bytes:
+    if not i and one: return alphabet[0:1]
+    s = b""
+    base = len(alphabet)
+    while i:
+        i, idx = divmod(i, base)
+        s = alphabet[idx:idx + 1] + s
+    return s
+acc2 = int.from_bytes(b"hello world", byteorder="big")
+print(enc(acc2, one=False), enc(0), enc(i=255))
+class U:
+    def __init__(self, n): self.int = n; self.k = n
+def ui(q: U): return q.int
+print(ui(U(2**100)), ui(U(3)))
+def mask(n: int) -> int:
+    n = n * 0x9E3779B97F4A7C15 & 0xFFFFFFFFFFFFFFFF
+    return n >> 40
+print(mask(12345))

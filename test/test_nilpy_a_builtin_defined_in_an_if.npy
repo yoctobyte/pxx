@@ -1,0 +1,18 @@
+# a def of a built-in's name under an if; versions with and and or
+import sys
+from builtins import str, chr
+if sys.version_info < (3,) and sys.maxunicode <= 0xffff:
+    _u = chr
+    def chr(c): return _u(c)
+print(chr(65))
+if sys.argv[0] == "zz":
+    def len(c): return 1
+def f(): return len("abc")
+print(f(), len("ab"))
+if sys.version_info[0] == 2 or sys.platform == "win32": y = 1
+else: y = 2
+print(y)
+if (sys.version_info >= (3, 4)) and f() == 3: print("new")
+if sys.argv[0] != "zz":
+    def ord(c): return -1
+print(ord("a"), [ord(c) for c in "ab"])

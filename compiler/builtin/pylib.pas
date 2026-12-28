@@ -20290,6 +20290,13 @@ begin
                          + cls + '''');
 end;
 
+{ An int past 64 bits is to go where 64 are: a parameter, variable or result that
+  says `int`. A masked cell (n & $FFFFFFFFFFFFFFFF) still fits. }
+procedure PyIntTooWide;
+begin
+  raise OverflowError.Create('Python int too large for a 64-bit int (what is annotated `int` holds 64 bits)');
+end;
+
 function pyvar_to_int_slow(const v: Variant): Int64;
 var
   p: PPyVarRec;
@@ -20321,6 +20328,9 @@ begin
       instead of a TypeError. }
     ds := PPyAnsiString(@p^.Payload)^;
     r := 0;
+    if Length(ds) >= 20 then
+      if (Length(ds) > 20) or (ds[1] <> '-') and (ds > '18446744073709551615') or (ds[1] = '-') and (ds > '-9223372036854775808') then
+        PyIntTooWide;
     for i := 1 to Length(ds) do
       if ds[i] in ['0'..'9'] then
         r := r * 10 + (Ord(ds[i]) - 48);   { wrapping mod 2^64 is the point }
@@ -20603,6 +20613,14 @@ begin
   Result := r;
 end;
 
+{ __float__ or else __index__ of an object }
+function pyobj_float(o: TObject; var d: Double): Boolean;
+var m: Variant;
+begin
+  Result := PyUserObjNoArgDunder(o, '__float__', m) or PyUserObjNoArgDunder(o, '__index__', m);
+  if Result then d := pyvar_to_float(m);
+end;
+
 function pyvar_to_float(const v: Variant): Double;
 var
   p: PPyVarRec;
@@ -20626,6 +20644,7 @@ begin
   end
   else if PyValObjs and (p^.VType = 7) and (pyvartag(pyvar_plain(v)) in [1..4]) then
     Result := pyvar_to_float(pyvar_plain(v))
+  else if (p^.VType = 7) and (p^.Payload <> 0) and pyobj_float(TObject(Pointer(p^.Payload)), Result) then Exit
   else
   begin
     PyToFloatTypeError(p^.VType);
@@ -44757,6 +44776,7 @@ end;
 
 initialization
   PXXNoneArithHook := @PyNoneArith;
+  PXXPromoTooWideHook := @PyIntTooWide;
   PXXNilRefHook := @PyNilRefRaise;
 {$ifdef PXX_PY_FAULTS}
   SetSignalHandler(11, @PyFault);

@@ -503,7 +503,8 @@ begin
   if isNilPy and PyIsClassTypeExact(name) then
   begin
     u := PyFindUnitDotted(name);
-    if (u >= 0) and (FindUClassInUnit(name, u) >= 0) and PyUnitImportedName(name, CurrentUnitIdx, u) then Exit;
+    if (u >= 0) and (FindUClassInUnit(name, u) >= 0) and PyUnitImportedName(name, CurrentUnitIdx, u) then
+      if not PyModuleAgain(name) then Exit;
     { `from .std import tqdm` in the package tqdm, and `from tqdm import tqdm`
       where the package has it from there }
     k := FindUClass(name);

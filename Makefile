@@ -6375,6 +6375,14 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_names_sorted_in_setattr.npy $(TESTTMP)/test_nilpy_b88_80_1_26
+	$(TESTTMP)/test_nilpy_b88_80_1_26 | diff -u test/test_nilpy_names_sorted_in_setattr.expected -
+	./$(COMPILER) test/test_nilpy_a_builtin_defined_in_an_if.npy $(TESTTMP)/test_nilpy_b88_79_1_26
+	$(TESTTMP)/test_nilpy_b88_79_1_26 | diff -u test/test_nilpy_a_builtin_defined_in_an_if.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_module_and_a_name_in_it.npy $(TESTTMP)/test_nilpy_b88_78_1_26
+	$(TESTTMP)/test_nilpy_b88_78_1_26 | diff -u test/test_nilpy_a_module_and_a_name_in_it.expected -
+	./$(COMPILER) test/test_nilpy_ints_past_64_bits.npy $(TESTTMP)/test_nilpy_b88_77_1_26
+	$(TESTTMP)/test_nilpy_b88_77_1_26 | diff -u test/test_nilpy_ints_past_64_bits.expected -
 	./$(COMPILER) test/test_nilpy_a_value_an_annotation_has_no_room_for.npy $(TESTTMP)/test_nilpy_b88_76_1_26
 	$(TESTTMP)/test_nilpy_b88_76_1_26 | diff -u test/test_nilpy_a_value_an_annotation_has_no_room_for.expected -
 	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_call_that_contradicts_an_annotation.npy $(TESTTMP)/test_nilpy_b88_75_1_26

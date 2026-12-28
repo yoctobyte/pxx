@@ -3874,6 +3874,30 @@ end;
   attributes: `self.x = v` becomes a setattr there, so that x is no field and a
   read of it asks `__getattr__`. }
 procedure PySubSetattr(lo: Integer);
+
+  function Hooked(c, e, n: Integer): Boolean;
+  { Does the class at c, up to e, sort its names in a __setattr__ of its own, `if
+    label in ["_h", ..]`, answer others in a __getattr__, and never spell the
+    name at n in quotes? Then `self.x = v` is no field either. }
+  var k, z: Integer; get, sorts: Boolean;
+  begin
+    get := False;
+    sorts := False;
+    Result := False;
+    for k := c + 2 to e - 1 do
+      if Tokens[k].Kind = tkFunction then
+      begin
+        if PyNcIs(k + 1, '__getattr__') then get := True
+        else if PyNcIs(k + 1, '__setattr__') then
+          for z := k + 2 to PyNcEnd(k) - 1 do
+            if (Tokens[z].Kind = tkString) and (Tokens[z - 1].Kind in [tkLBrack, tkLParen, tkBegin, tkComma, tkEq, tkNeq]) then sorts := True;
+      end
+      else if Tokens[k].Kind = tkString then
+        { not in what this pass wrote }
+        if (GetTokenStr(k) = PyLexTokText(n)) and not PyNcIs(k - 4, 'setattr') then Exit;
+    Result := get and sorts;
+  end;
+
 var i, k, e, d, m, me, p, line: Integer; own, inh, raw: Boolean; base, slf: AnsiString; b: TPyTokBuf;
 begin
   { `object.__setattr__(self, "sep", sep or self.sep)`: the value in brackets }
@@ -3990,10 +4014,10 @@ begin
               e := e + 2;
               me := me + 2;
             end
-            else if (m >= 0) and own and not raw and not inh and PyNcIs(k, slf) and
+            else if (m >= 0) and own and not inh and PyNcIs(k, slf) and
                     (PyNcLineStart(k, lo) or (Tokens[k - 1].Kind = tkSemicolon)) and
                     (Tokens[k + 1].Kind = tkDot) and (Tokens[k + 2].Kind = tkIdent) and
-                    (Tokens[k + 3].Kind = tkAssign) then
+                    (Tokens[k + 3].Kind = tkAssign) and (not raw or Hooked(i, PyNcEnd(i), k + 2)) then
             begin
               p := k + 4;
               while not (Tokens[p].Kind in [tkNewline, tkSemicolon, tkEOF, tkAssign]) do Inc(p);
@@ -4427,8 +4451,6 @@ end;
 
 { Defined further down. }
 function PySubKwStarAt(p: Integer): Boolean; forward;
-function PySubClassAt(const nm: AnsiString; lo: Integer): Integer; forward;
-function PySubOwnDef(c: Integer; const nm: AnsiString; lo: Integer): Integer; forward;
 function PySubIsExc(c, lo, depth: Integer): Boolean; forward;
 
 const PY_EXC_BASES = ':BaseException:Exception:ArithmeticError:AssertionError:AttributeError:BufferError:' +
@@ -7155,13 +7177,6 @@ function PySubFindModule(const path: AnsiString; level: Integer): Boolean; forwa
 function PyNcOpenOf(i: Integer): Integer; forward;
 function PySubBasesIn(const t, nm: AnsiString; var bases: AnsiString): Boolean; forward;
 
-const PY_EXC_BASES = ':BaseException:Exception:ArithmeticError:AssertionError:AttributeError:BufferError:' +
-  'EOFError:FloatingPointError:ImportError:IndexError:KeyError:KeyboardInterrupt:LookupError:MemoryError:' +
-  'ModuleNotFoundError:NameError:NotImplementedError:OSError:IOError:OverflowError:RecursionError:' +
-  'ReferenceError:RuntimeError:StopIteration:SyntaxError:SystemError:SystemExit:TimeoutError:TypeError:' +
-  'ValueError:ZeroDivisionError:ConnectionError:FileExistsError:FileNotFoundError:PermissionError:' +
-  'Warning:UserWarning:DeprecationWarning:RuntimeWarning:FutureWarning:';
-
 var PyExcNames: AnsiString;   { `:A:B:`, classes over an exception }
 
 procedure PySubPlainInit;
@@ -8932,10 +8947,28 @@ end;
 function PySubStatic(a, z, lo: Integer): Integer;
 { The value of the condition Tokens[a..z-1] when it is known before the program
   runs: 1, 0, or -1. }
-var i, n: Integer; w: AnsiString; v: Int64;
+var i, n: Integer; w: AnsiString; v: Int64; op: TTokenKind;
 begin
   Result := -1;
   if a >= z then Exit;
+  { `a or b`, `a and b`: what the first of them that is known to decide says }
+  op := tkOr;
+  i := -1;
+  if PySubTop(a, z, tkIf, '') < 0 then i := PySubTop(a, z, tkOr, '');
+  if (i < 0) and (PySubTop(a, z, tkIf, '') < 0) then begin op := tkAnd; i := PySubTop(a, z, tkAnd, ''); end;
+  if i > 0 then
+  begin
+    n := PySubStatic(a, i, lo);
+    if (n >= 0) and (n = Ord(op = tkAnd)) then Result := PySubStatic(i + 1, z, lo)
+    else Result := n;
+    Exit;
+  end;
+  if PySubTop(a, z, tkIf, '') > 0 then Exit;
+  if (Tokens[a].Kind = tkLParen) and (PySubClose(a) = z - 1) and (PySubTop(a + 1, z - 1, tkComma, '') < 0) then
+  begin
+    Result := PySubStatic(a + 1, z - 1, lo);
+    Exit;
+  end;
   if Tokens[a].Kind = tkNot then
   begin
     n := PySubStatic(a + 1, z, lo);
@@ -24045,6 +24078,47 @@ begin
   end;
 end;
 
+{ `if cond:` with a `def len(x):` in it, and no other binding of the name: the
+  def gets another name and `len = that` follows it, so that where cond is
+  false the built-in stays. }
+procedure PySubIfBuiltins(lo: Integer);
+const NAMES = ':abs:all:any:bin:callable:chr:getattr:hasattr:hex:isinstance:issubclass:iter:len:max:min:next:oct:' +
+              'ord:pow:print:repr:reversed:round:sorted:sum:zip:';
+var i, k, e, n: Integer; nm: AnsiString; b: TPyTokBuf;
+begin
+  if lo < 0 then lo := 0;
+  i := TokCount - 4;
+  while i > lo do
+  begin
+    if (Tokens[i].Kind = tkFunction) and (Tokens[i + 1].Kind = tkIdent) and (Tokens[i + 2].Kind = tkLParen) and
+       (Tokens[i - 1].Kind in [tkIndent, tkNewline, tkDedent]) then
+    begin
+      nm := PyLexTokText(i + 1);
+      if Pos(':' + nm + ':', NAMES) > 0 then
+      begin
+        k := PySubOuter(i, lo);
+        e := PyNcEnd(i);
+        if (k >= lo) and (e > 0) and (Tokens[k].Kind = tkIf) and (PySubOuter(k, lo) < 0) and
+           not (Tokens[PyNcEnd(k)].Kind = tkElse) and not PyNcIs(PyNcEnd(k), 'elif') then
+        begin
+          n := 0;
+          for k := lo to TokCount - 2 do
+            if PyNcIs(k, nm) then
+              if (Tokens[k + 1].Kind = tkAssign) or (k > lo) and (Tokens[k - 1].Kind in [tkFunction, tkClass]) then Inc(n);
+          if n = 1 then
+          begin
+            PySubSnippet(nm + ' = _pxxcf_' + nm + #10, Tokens[i].Line, b);
+            while (b.N > 0) and (b.T[b.N - 1].Kind = tkEOF) do Dec(b.N);
+            PyTbInsert(e, b);
+            PyNcSetName(i + 1, '_pxxcf_' + nm);
+          end;
+        end;
+      end;
+    end;
+    Dec(i);
+  end;
+end;
+
 { `print = partial(print, flush=True)`, `max = lambda ..` in the module, or in a
   def that says `global max`: the parser takes a call of the name for the
   built-in. The variable gets a name of its own; lines of the module that run
@@ -24052,9 +24126,9 @@ end;
   variable starts as the built-in. `try: range = xrange` raises, as Python 3
   has no xrange. }
 procedure PySubVarBuiltins(lo: Integer);
-const NAMES = ':all:any:bin:bool:breakpoint:bytearray:bytes:callable:complex:dict:dir:getattr:hasattr:hex:' +
-              'isinstance:issubclass:iter:len:list:max:memoryview:min:next:oct:pow:print:repr:reversed:' +
-              'sorted:sum:tuple:zip:';
+const NAMES = ':abs:all:any:bin:bool:breakpoint:bytearray:bytes:callable:chr:complex:dict:dir:getattr:hasattr:hex:' +
+              'isinstance:issubclass:iter:len:list:max:memoryview:min:next:oct:ord:pow:print:repr:reversed:' +
+              'round:sorted:sum:tuple:zip:';
       OLD = ':raw_input:xrange:unicode:basestring:long:unichr:reduce:file:cmp:execfile:intern:reload:';
 var i, k, n, first, firstEnd, at: Integer; where: array of Integer; nm, own, done: AnsiString; b: TPyTokBuf; called, start, other: Boolean;
 
@@ -25986,6 +26060,7 @@ begin
   if not PySubBusy and not PyLexAppending then
   begin
     PySubKnownIfs(lo);
+    PySubIfBuiltins(lo);
     PySubVarBuiltins(lo);
   end;
   if not PySubBusy then PySubImpClass(lo);

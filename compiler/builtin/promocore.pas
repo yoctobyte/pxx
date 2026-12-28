@@ -116,6 +116,8 @@ var
   { NilPy's: arithmetic with None raises. Without it an empty Variant counts
     as 0, as in Pascal. }
   PXXNoneArithHook: TPXXNoneArith;
+  { NilPy's: a value outside -2^63 .. 2^64 - 1 is to go into a 64-bit slot. }
+  PXXPromoTooWideHook: procedure;
 
 implementation
 
@@ -3187,6 +3189,13 @@ begin
   PXXPromoToInt64 := Int64(PPromoWord(NativeInt(a) + SizeOf(NativeInt))^);
 end;
 
+{ Is hi * 10^18 + lo past what 64 bits hold, signed or unsigned? }
+function PromoTopWide(hi, lo: Int64; neg: Boolean): Boolean;
+begin
+  if neg then PromoTopWide := (hi > 9) or ((hi = 9) and (lo > 223372036854775808))
+  else PromoTopWide := (hi > 18) or ((hi = 18) and (lo > 446744073709551615));
+end;
+
 { Slow path split out so the fast one never names TBig (a routine that mentions
   a dynarray record pays managed prologue on every call). }
 function PromoWrapHeap(a: Pointer): Int64;
@@ -3194,6 +3203,10 @@ var bg: TBig; r: Int64; i: Integer;
 begin
   bg := SlotBig(a);
   r := 0;
+  if PXXPromoTooWideHook <> nil then
+    if Length(bg.limbs) >= 3 then
+      if (Length(bg.limbs) > 3) or PromoTopWide(bg.limbs[2], Int64(bg.limbs[1]) * BIG_BASE + bg.limbs[0], bg.neg) then
+        PXXPromoTooWideHook();
   for i := Length(bg.limbs) - 1 downto 0 do
     r := r * BIG_BASE + bg.limbs[i];   { wrapping is the point: value mod 2^64 }
   if bg.neg then r := -r;

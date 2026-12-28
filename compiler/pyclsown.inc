@@ -652,9 +652,161 @@ end;
 
 { --- an annotation that a call contradicts ----------------------------------- }
 
+{ May the int expression [s, e) not fit 64 bits: a power, a shift by what is no
+  small number, int.from_bytes()? Not when it is cut off, `.. & m`, `.. % m`.
+  A plain product is not counted: it is checked when it is stored. }
+function PyAnnMayBig(s, e: Integer): Boolean;
+var k, d, x: Integer;
+begin
+  Result := False;
+  d := 0;
+  for k := s to e - 1 do
+    if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+    else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d)
+    else if (d = 0) and ((Tokens[k].Kind = tkAmp) or (Tokens[k].Kind = tkMod)) and (k > s) then Exit;
+  for k := s + 1 to e - 2 do
+  begin
+    x := -1;
+    if Tokens[k].Kind = tkPow then x := k + 1
+    else if (Tokens[k].Kind = tkStar) and (Tokens[k + 1].Kind = tkStar) then x := k + 2;
+    if x > 0 then
+    begin
+      if not (Tokens[k - 1].Kind in [tkFloat, tkComma, tkLParen]) and not (Tokens[x].Kind in [tkFloat, tkMinus]) then
+        if (Tokens[x].Kind <> tkInteger) or
+           (Tokens[x].IVal > 3) and not ((Tokens[k - 1].Kind = tkInteger) and (Tokens[k - 1].IVal <= 10) and (Tokens[x].IVal <= 18)) then
+        begin Result := True; Exit; end;
+    end
+    else if Tokens[k].Kind = tkShl then
+    begin
+      if (Tokens[k + 1].Kind <> tkInteger) or (Tokens[k + 1].IVal > 32) then begin Result := True; Exit; end;
+    end
+    else if (Tokens[k].Kind = tkDot) and PyNcIs(k + 1, 'from_bytes') then begin Result := True; Exit; end;
+  end;
+end;
+
+{ Is the name at token n bound, in the def (or the module, from lo to hi) that it
+  stands in, to what may not fit 64 bits: PyAnnMayBig, `n *= k`, `n = n * k`? }
+function PyAnnBigName(n, lo, hi: Integer): Boolean;
+var d, k, a, e, x, j: Integer; w: AnsiString; own, mul: Boolean;
+begin
+  Result := False;
+  w := PyLexTokText(n);
+  d := PySubDefOf(n, lo);
+  a := lo + 1;
+  e := hi;
+  if d >= 0 then begin a := d + 3; e := PyNcEnd(d); end;
+  for k := a to e - 3 do
+    if (Tokens[k].Kind = tkIdent) and (Tokens[k].SLen = Length(w)) then
+      if PyNcIs(k, w) and (Tokens[k - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon, tkColon]) then
+        if (d >= 0) or (PySubDefOf(k, lo) < 0) then
+        begin
+          if Tokens[k + 1].Kind in [tkStarEq, tkShlEq, tkPowEq] then begin Result := True; Exit; end;
+          x := k + 1;
+          if (Tokens[x].Kind = tkColon) and (Tokens[x + 1].Kind = tkIdent) then x := x + 2;
+          if Tokens[x].Kind <> tkAssign then Continue;
+          a := x + 1;
+          x := PySubLineEnd(a);
+          if PyAnnMayBig(a, x) then begin Result := True; Exit; end;
+          own := False;
+          mul := False;
+          j := 0;
+          while a < x do
+          begin
+            if Tokens[a].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(j)
+            else if Tokens[a].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(j)
+            else if PyNcIs(a, w) and (Tokens[a - 1].Kind <> tkDot) then own := True
+            else if Tokens[a].Kind = tkStar then mul := True
+            else if (j = 0) and (Tokens[a].Kind in [tkAmp, tkMod]) then begin mul := False; Break; end;
+            Inc(a);
+          end;
+          if own and mul then begin Result := True; Exit; end;
+        end;
+end;
+
+{ An int that may outgrow 64 bits is no 64-bit slot, whatever its annotation
+  says: `r: int = 1` with `r *= i` below, `def f() -> int:` that returns it. }
+procedure PyAnnBigInts;
+var idx, lo, hi, k, e, x, c: Integer; big, seen: Boolean;
+
+  function PyNcSameTok(a, b: Integer): Boolean;
+  begin
+    Result := (Tokens[a].Kind = tkIdent) and (Tokens[a].SLen = Tokens[b].SLen);
+    if Result then Result := PyNcIs(a, PyLexTokText(b));
+  end;
+
+  procedure Drop(i: Integer);
+  begin
+    if PxxDbgEnabled('n.annstrike') then
+      WriteLn('PXXDBG n.annstrike line ', Tokens[i].Line, ' an int that may be large');
+    PyNcSetName(i, 'object');
+  end;
+
+begin
+  idx := 0;
+  while PyPyRangeAt(idx, lo, hi) do
+  begin
+    for k := lo + 1 to hi - 5 do
+      if Tokens[k].Kind = tkIdent then
+        if PyNcIs(k, 'int') then
+        begin
+          if (Tokens[k - 1].Kind = tkColon) and (Tokens[k - 2].Kind = tkIdent) and (Tokens[k + 1].Kind = tkAssign) and
+             (Tokens[k - 3].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) then
+          begin
+            if PySubInClassBody(k - 2, lo) then Continue;
+            if PyAnnBigName(k - 2, lo, hi) then Drop(k)
+            else if (Tokens[k + 2].Kind = tkIdent) and (Tokens[k + 3].Kind = tkNewline) then
+              if PyAnnBigName(k + 2, lo, hi) then Drop(k);
+          end
+          else if (Tokens[k - 1].Kind = tkGt) and (Tokens[k - 2].Kind = tkMinus) and (Tokens[k + 1].Kind = tkColon) then
+          begin
+            { the returns of the def }
+            c := PyNcLineOf(k);
+            if (Tokens[c].Kind <> tkFunction) then Continue;
+            e := PyNcEnd(c);
+            big := False;
+            x := k + 2;
+            while (x < e) and not big do
+            begin
+              if (Tokens[x].Kind = tkExit) and (Tokens[x + 1].Kind <> tkNewline) then
+                if PySubDefOf(x, lo) = c then
+                  if PyAnnMayBig(x + 1, PySubLineEnd(x + 1)) then big := True
+                  else if (Tokens[x + 1].Kind = tkIdent) and (Tokens[x + 2].Kind = tkNewline) then
+                    if PyAnnBigName(x + 1, lo, hi) then big := True;
+              Inc(x);
+            end;
+            if big then Drop(k);
+          end
+          { `def digits(n: int)` with `while n: n, d = divmod(n, base)` in it:
+            it takes numbers of any length apart }
+          else if (Tokens[k - 1].Kind = tkColon) and (Tokens[k - 2].Kind = tkIdent) and
+                  (Tokens[k - 3].Kind in [tkLParen, tkComma]) and (Tokens[k + 1].Kind in [tkComma, tkRParen, tkAssign]) then
+          begin
+            c := PyNcLineOf(k);
+            if Tokens[c].Kind <> tkFunction then Continue;
+            e := PyNcEnd(c);
+            big := False;
+            seen := False;
+            for x := k + 2 to e - 4 do
+              if Tokens[x].Kind = tkWhile then
+              begin
+                if PyNcSameTok(x + 1, k - 2) then seen := True;
+              end
+              else if seen and (Tokens[x].Kind = tkIdent) then
+                if PyNcSameTok(x, k - 2) then
+                  if (Tokens[x + 1].Kind = tkSlashEq) or (Tokens[x + 1].Kind = tkShrEq) or
+                     (Tokens[x + 1].Kind = tkDiv) and (Tokens[x + 2].Kind = tkAssign) or
+                     PyNcIs(x - 2, 'divmod') and (Tokens[x - 1].Kind = tkLParen) or
+                     (Tokens[x - 1].Kind = tkAssign) and PyNcSameTok(x - 2, k - 2) and (Tokens[x + 1].Kind in [tkDiv, tkShr]) then big := True;
+            if big then Drop(k);
+          end;
+        end;
+    Inc(idx);
+  end;
+end;
+
 { What a call passes at [s, e), told by the tokens alone: 'i' an int, 'f' a
-  float, 's' a str, 'b' a bool, 'n' None, 'c' a list, dict or tuple; ' ' anything
-  else. }
+  float, 's' a str, 'b' a bool, 'n' None, 'c' a list, dict or tuple, 'B' an int that
+  may not fit 64 bits; ' ' anything else. }
 function PyAnnArgKind(s, e: Integer): Char;
 var d, k: Integer; comma: Boolean;
 begin
@@ -751,7 +903,7 @@ var head: array[0..BUCKETS - 1] of Integer;
   procedure Judge(i: Integer; ch: Char);
   var bad: Boolean;
   begin
-    if PyNcIs(i, 'int') then bad := ch in ['f', 's', 'n', 'c']
+    if PyNcIs(i, 'int') then bad := ch in ['f', 's', 'n', 'c', 'B']
     else if PyNcIs(i, 'float') then bad := ch in ['s', 'n', 'c']
     else if PyNcIs(i, 'str') then bad := ch in ['i', 'f', 'b', 'n', 'c']
     else if PyNcIs(i, 'bool') then bad := ch in ['i', 'f', 's', 'n', 'c']
@@ -821,6 +973,7 @@ var head: array[0..BUCKETS - 1] of Integer;
   end;
 
 begin
+  PyAnnBigInts;
   n := 0;
   for k := 0 to BUCKETS - 1 do head[k] := -1;
   SetLength(dDef, 64);
@@ -922,6 +1075,10 @@ begin
                 else if (kw >= 0) or not star then
                 begin
                   ch := PyAnnArgKind(a, z);
+                  if ch = ' ' then
+                    if PyAnnMayBig(a, z) then ch := 'B'
+                    else if (z = a + 1) and (Tokens[a].Kind = tkIdent) then
+                      if PyAnnBigName(a, lo, hi) then ch := 'B';
                   if ch = ' ' then
                   else if Tokens[dDef[h]].Kind <> tkClass then Strike(dDef[h], dSkip[h], posn, kw, ch)
                   else if (dDef[h] < lo) or (dDef[h] >= hi) then StrikeField(dDef[h], posn, kw, ch);

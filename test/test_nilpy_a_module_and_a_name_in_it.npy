@@ -1,0 +1,10 @@
+# a package and its function of one name; a class, and then its module, of one name
+import py_samename
+print(py_samename.Parser().parse("x"), py_samename.Html().render(["q"]))
+from datetime import datetime
+print(datetime(2020, 1, 1))
+import datetime
+class D(datetime.date):
+    def __new__(cls, y, m, d, tag=None):
+        o = super().__new__(cls, y, m, d); o.tag = tag; return o
+print(D(2020, 1, 2, "x").tag, datetime.date(2020, 1, 3))

@@ -2255,6 +2255,9 @@ begin
     tkIdent:
     begin
       lo := LowerCase(GetTokenStr(i));
+      { `u.int`, `q.str`: an attribute of that name }
+      if (i > 0) and ((lo = 'int') or (lo = 'float') or (lo = 'bool') or (lo = 'str')) then
+        if Tokens[i - 1].Kind = tkDot then begin Result := tyVariant; Exit; end;
       if lo = 'int' then Result := tyInt64   { NilPy int = a 64-bit cell }
       else if lo = 'float' then Result := tyDouble
       else if lo = 'bool' then Result := tyBoolean
@@ -59264,6 +59267,27 @@ begin
   Result := PyClassNameDescends(a, b, 0) or PyClassNameDescends(b, a, 0);
 end;
 
+function PyModuleAgain(const nm: AnsiString): Boolean;
+{ `from datetime import datetime`, and `import datetime` below it: the nearest
+  of the two above the cursor says which one the name is; True: the module }
+var i: Integer;
+begin
+  Result := False;
+  i := TokPos;
+  while i > 0 do
+  begin
+    Dec(i);
+    if Tokens[i].Kind = tkEOF then Exit;
+    if Tokens[i].Kind = tkUses then
+      if PyNcIs(i + 1, nm) then
+      begin
+        if (i > 1) and PyNcIs(i - 2, 'from') then Exit;
+        if (i = 0) or (Tokens[i - 1].Kind in [tkNewline, tkSemicolon]) then
+          if Tokens[i + 2].Kind in [tkNewline, tkSemicolon] then begin Result := True; Exit; end;
+      end;
+  end;
+end;
+
 function PyImportsHere(const nm: AnsiString): Boolean;
 { `import nm`, `import a, b as nm` in the file the cursor is in; not the names
   of a `from x import nm` }
@@ -76019,6 +76043,16 @@ begin
           node := mcallNode;
           Result := node; Exit;
         end;
+        { `c.update("ab", b=2)`, `c.subtract(x, **k)`: a Counter counts the first
+          and then the keywords; no one dict says that }
+        if NilPyUserCode and (CurTok.Kind = tkLParen) and PyKeywordsAreKeys(mpi) and PyKwRunFromKind(TokPos, False) and
+           (Tokens[TokPos].Kind <> tkStar) and not ((Tokens[TokPos].Kind = tkIdent) and (Tokens[TokPos + 1].Kind = tkAssign)) then
+        begin
+          node := PyMakeDynMethCall(PyForceVariant(node), PyRawName(UMthNOff[mmi], UMthNLen[mmi]));
+          tk := IntToTypeKind(ASTTk[node]);
+          recName := REC_NONE;
+          Continue;
+        end;
         if UMthIsStatic[mmi] then
         begin
           { A CLASS method reached through an INSTANCE: `obj.ClassMethod(...)`. FPC
@@ -76514,7 +76548,7 @@ begin
   Result := NameHasUpper(nm) or ((CurrentUnitIdx >= 0) and (FindUClassInUnit(nm, CurrentUnitIdx) >= 0));
   if Result then Exit;
   u := PyFindUnitDotted(nm);
-  Result := (u >= 0) and (FindUClassInUnit(nm, u) >= 0) and PyUnitImportedName(nm, CurrentUnitIdx, u);
+  Result := (u >= 0) and (FindUClassInUnit(nm, u) >= 0) and PyUnitImportedName(nm, CurrentUnitIdx, u) and not PyModuleAgain(nm);
 end;
 
 function PyUnderscoredConst(const nm: AnsiString): Boolean;
@@ -76583,7 +76617,7 @@ end;
   urllib.request` registers the mangled `urllib_request`, which is the name the
   segments join to. }
 function PyQualCtorSegs(var unitIdx: Integer): Integer;
-var k, ti: Integer; nm: AnsiString;
+var k, ti, u: Integer; nm: AnsiString;
 begin
   Result := -1;
   unitIdx := -1;
@@ -76650,7 +76684,14 @@ begin
       Result := k;
       Exit;
     end;
+    u := FindUnitOrAlias(nm);
     nm := PySubmoduleKey(nm, GetTokenStr(ti + 1));
+    { `ui.text.Font()`, where ui says `from . import text` }
+    if (u >= 0) and (FindUnitOrAlias(nm) < 0) then
+    begin
+      u := PySubmoduleUnit(u, GetTokenStr(ti + 1));
+      if u >= 0 then nm := Strs[u].Text;
+    end;
     Inc(k);
   end;
 end;
