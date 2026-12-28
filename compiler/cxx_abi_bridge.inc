@@ -1813,6 +1813,8 @@ var
   { set when a layout met a class whose instance is still being cloned:
     the failure is not memoized, in it or any class laid out around it }
   CxbSawCloning: Boolean = False;
+  { set when a layout was refused because a class is only declared (CxbLayout) }
+  CxbSawIncomplete: Boolean = False;
 
 function CxbClass0(d: Integer): Integer; forward;
 
@@ -1986,6 +1988,11 @@ begin
     if CpOpenCls[i] = cls then
     begin
       CxbErr := 'the class is still being defined';
+      { a class laid out around it (a member, a base) is not memoized
+        as failing either: std::optional's _Optional_payload, sized while
+        its T was only declared, failed for good, and the C stage could not
+        lay it out at all (clang Interpreter CodeCompletion.cpp) }
+      CxbSawCloning := True;
       Result := False;
       Exit;
     end;
@@ -1998,6 +2005,8 @@ begin
      not CpClassIsOpen(cls) and (CtDBases[cls] < 0) and ((CtDInner[cls] < 0) or (CtSFirst[CtDInner[cls]] < 0)) then
   begin
     CxbErr := 'the class is incomplete';
+    CxbSawCloning := True;
+    CxbSawIncomplete := True;
     Result := False;
     Exit;
   end;

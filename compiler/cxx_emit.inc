@@ -758,9 +758,15 @@ begin
     for i := 0 to CtListLen(bl) - 1 do
     begin
       bt := CtUnqual(CtBType[CtListAt(bl, i)]);
+      CxbSawIncomplete := False;
       if (CtTKind[bt] <> ctkClass) or (CtTDecl[bt] < 0) or not CxbLayout(CtTDecl[bt]) or
          (CxbNvDSize(CtTDecl[bt]) > 0) then
       begin
+        { a base failing on a type the unit only declares: an instance
+          named, never made or used (std::optional<ASTSourceDescriptor> in
+          a signature, ASTSourceDescriptor never defined in clang
+          Interpreter CodeCompletion.cpp). Emitted with its members alone }
+        if CxbSawIncomplete and not CxbLayout(CtTDecl[bt]) then Break;
         if why = '' then why := 'the class cannot be laid out';
         CxsError(-1, 'pxx cannot lay out class ' + CtDName[cls] + ', which has bases: ' + why);
         Break;
