@@ -1610,6 +1610,17 @@ begin
   else if last = 'q' then size := 8
   else Exit;
   base := stem;
+  { gas reads the q of the FPU state saves and restores as their 64 form
+    (REX.W): Linux's `fxrstorq %[fx]` (fpu/legacy.h) is fxrstor64, which
+    restores the 64-bit FPU instruction and operand pointers. The suffix was
+    dropped, and plain fxrstor came out. }
+  if (size = 8) and (CaseEqual(stem, 'fxsave') or CaseEqual(stem, 'fxrstor') or
+     CaseEqual(stem, 'xsave') or CaseEqual(stem, 'xrstor') or CaseEqual(stem, 'xsaveopt') or
+     CaseEqual(stem, 'xsavec') or CaseEqual(stem, 'xsaves') or CaseEqual(stem, 'xrstors')) then
+  begin
+    base := stem + '64';
+    size := 0;
+  end;
   Result := True;
 end;
 
