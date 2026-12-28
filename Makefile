@@ -22526,6 +22526,14 @@ test-core: $(COMPILER)
 	$(TESTTMP)/clsinherited | diff -u test/test_inherited_in_a_class_method.expected -
 	./$(COMPILER) test/test_record_operator_converts_a_scalar_operand.pas $(TESTTMP)/opscalar > /dev/null
 	$(TESTTMP)/opscalar | diff -u test/test_record_operator_converts_a_scalar_operand.expected -
+	! ./$(COMPILER) test/test_a_record_operator_refuses_an_integer_it_does_not_take_fail.pas $(TESTTMP)/opintfail26 > $(TESTTMP)/opintfail.log 2>&1
+	grep -q "no operator overload found for record operands" $(TESTTMP)/opintfail.log
+	! ./$(COMPILER) test/test_a_record_operator_refuses_an_integer_beside_a_dynamic_array_fail.pas $(TESTTMP)/opintfail2_26 > $(TESTTMP)/opintfail2.log 2>&1
+	grep -q "no operator overload found for record operands" $(TESTTMP)/opintfail2.log
+	! ./$(COMPILER) test/test_a_record_compared_with_an_integer_needs_an_operator_fail.pas $(TESTTMP)/opeqfail26 > $(TESTTMP)/opeqfail.log 2>&1
+	grep -q "no operator overload found for record operands" $(TESTTMP)/opeqfail.log
+	./$(COMPILER) test/test_a_record_operator_takes_the_integer_it_declares.pas $(TESTTMP)/opintok > /dev/null
+	$(TESTTMP)/opintok | diff -u test/test_a_record_operator_takes_the_integer_it_declares.expected -
 	./$(COMPILER) test/test_classes_records_and_rtl_mix.pas $(TESTTMP)/clsrecmix > /dev/null
 	$(TESTTMP)/clsrecmix | diff -u test/test_classes_records_and_rtl_mix.expected -
 	./$(COMPILER) test/test_classes_list_and_stream_members.pas $(TESTTMP)/clsmembers > /dev/null

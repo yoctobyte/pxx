@@ -2,8 +2,8 @@
 track: A
 prio: 70
 type: bug
-status: backlog
-owner: ""
+status: done
+owner: "claude-cxx"
 created: 2026-12-28
 found-by: docs review (docs/library/more-units.md says this does not compile)
 blocked-by: []
@@ -55,3 +55,13 @@ converted. Related: `decided/decide-operator-table-keyed-on-one-operand-or-two.m
 
 Done when both programs are refused, and an operator that does take an integer
 on the right (`operator * (x: TR; n: Integer): TR`) still works.
+
+## Fixed
+
+FindOpOverload2 no longer falls back to the left operand's first operator
+when the right operand is a number or a string that no operator takes, and
+ir.inc refuses `=` / `<>` of a record and a number or a string with no
+operator. Tests: test_a_record_operator_refuses_an_integer_it_does_not_take_fail,
+test_a_record_operator_refuses_an_integer_beside_a_dynamic_array_fail,
+test_a_record_compared_with_an_integer_needs_an_operator_fail,
+test_a_record_operator_takes_the_integer_it_declares.

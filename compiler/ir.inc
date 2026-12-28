@@ -19288,7 +19288,13 @@ begin
                (IntToTypeKind(ASTTk[ASTRight[node]]) = tyRecord)) and
               ((Integer(ASTIVal[node]) = Ord(tkPlus)) or (Integer(ASTIVal[node]) = Ord(tkMinus)) or
                (Integer(ASTIVal[node]) = Ord(tkStar)) or (Integer(ASTIVal[node]) = Ord(tkSlash)) or
-               (Integer(ASTIVal[node]) = Ord(tkDiv)) or (Integer(ASTIVal[node]) = Ord(tkMod))) then
+               (Integer(ASTIVal[node]) = Ord(tkDiv)) or (Integer(ASTIVal[node]) = Ord(tkMod)) or
+               { = and <> of a record and a number or a string: compared the
+                 record's first qword with it (FPC: "Operator is not overloaded") }
+               (((Integer(ASTIVal[node]) = Ord(tkEq)) or (Integer(ASTIVal[node]) = Ord(tkNeq))) and
+                (IntToTypeKind(ASTTk[ASTLeft[node]]) = tyRecord) and
+                (TypeIsMachineInt(IntToTypeKind(ASTTk[ASTRight[node]])) or TypeIsFloat(IntToTypeKind(ASTTk[ASTRight[node]])) or
+                 (IntToTypeKind(ASTTk[ASTRight[node]]) = tyAnsiString)))) then
         { An arithmetic operator on a record operand with no registered overload
           otherwise fell through to the scalar IR_BINOP, adding the records'
           first qwords and producing garbage (or a wild pointer copy) at run

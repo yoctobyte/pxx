@@ -12609,6 +12609,14 @@ begin
     Result := best;
     if Result >= 0 then Exit;
   end;
+  { ...but a number or a string on the right that no operator takes is no
+    record of the left one: `r * 2` with only `* (TR; TR)` read the 2 as a
+    TR (wrong values, or a crash on a dynamic array field); FPC refuses it.
+    bug-a-a-record-operator-reads-an-integer-right-operand-as-a-record }
+  if TkIsRecordOrClass(typeKind) and not TkIsRecordOrClass(rightTk) and
+     (TypeIsMachineInt(IntToTypeKind(rightTk)) or TypeIsFloat(IntToTypeKind(rightTk)) or
+      (IntToTypeKind(rightTk) = tyAnsiString) or (IntToTypeKind(rightTk) = tyChar) or
+      TypeIsFrozenString(IntToTypeKind(rightTk))) then firstHit := -1;
   if TkIsRecordOrClass(typeKind) then Result := firstHit;
   if PxxDbgEnabled('a.opovl') then
     WriteLn('PXXDBG a.opovl   -> ', Result, ' (no exact match)');
