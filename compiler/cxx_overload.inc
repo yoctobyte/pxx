@@ -1204,7 +1204,7 @@ begin
 end;
 
 function CxoListFitsAggregate(n, c, cnt: Integer): Boolean;
-var f, e, ft, fc: Integer; tmp: TCxoIcs;
+var f, e, ft, fc, et, j: Integer; tmp: TCxoIcs;
 begin
   Result := True;
   if (c < 0) or (CtDInner[c] < 0) or (CtDKind[c] = cdkUnion) then Exit;
@@ -1219,7 +1219,38 @@ begin
     if ft < 0 then Exit;
     if (CtTKind[CtUnqual(ft)] = ctkSpecial) and not CxtDependent(CtUnqual(ft)) then ft := CxsResolveT(ft);
     ft := CtUnqual(ft);
-    if CtTKind[ft] = ctkArray then Exit;
+    { an array member of scalars: a braced element must fit the array,
+      and plain elements fill it by brace elision ([dcl.init.aggr]/16),
+      each converting to the element type. std::array<unsigned, 4> was
+      viable from {Arch} with Arch a StringRef, and clang CodeGenFunction's
+      EmitX86CpuSupports ({Arch}) was ambiguous with the ArrayRef<StringRef>
+      overload. Arrays of classes or of arrays keep the old answer }
+    if CtTKind[ft] = ctkArray then
+    begin
+      et := CtTSub[ft];
+      if (et >= 0) and (CtTKind[CtUnqual(et)] = ctkSpecial) and not CxtDependent(CtUnqual(et)) then
+        et := CxsResolveT(et);
+      if (et < 0) or not (CtTKind[CtUnqual(et)] in [ctkBuiltin, ctkPtr, ctkEnum]) then Exit;
+      if CtNKind[e] = cnkInitList then
+      begin
+        if not CxoListIcs0(e, ft, tmp) then begin Result := False; Exit; end;
+        e := CtNNext[e];
+      end
+      else
+      begin
+        j := 0;
+        while (e >= 0) and (CtNKind[e] <> cnkInitList) and ((CtTN[ft] < 0) or (j < CtTN[ft])) do
+        begin
+          if CtNType[e] < 0 then Exit;
+          CxoIcs(CxoElemType(e), CtNCat[e], e, et, True, tmp);
+          if tmp.Kind = cxcNone then begin Result := False; Exit; end;
+          Inc(j);
+          e := CtNNext[e];
+        end;
+      end;
+      f := CtDNextInScope[f];
+      Continue;
+    end;
     fc := CxoClassOf(ft);
     if (fc >= 0) and not CxsHasUserCtor(fc) then Exit;
     if (fc < 0) and (CtTKind[ft] = ctkClass) then Exit;
