@@ -1,0 +1,19 @@
+[1, 2, 3]
+[3, 2, 1]
+['a', 'b', 'c']
+['a', 'b']
+TypeError sort() got an unexpected keyword argument 'foo'
+TypeError 'int' object is not iterable
+['B', 'a']
+(3, 1)
+(3, 1)
+('aa', 'b')
+(7, 7)
+ValueError max() iterable argument is empty
+TypeError Cannot specify a default for max() with multiple positional arguments
+TypeError max() got an unexpected keyword argument 'foo'
+('bb', 'a')
+TypeError max expected at least 1 argument, got 0
+[(1, 'b'), (1, 'a'), (0, 'c')] [(0, 'c'), (1, 'a'), (1, 'b')] [(0, 'c'), (1, 'b'), (1, 'a')] [(1, 'b'), (1, 'a'), (0, 'c')]
+(1, 'b') (1, 'a') 5
+[('b', 3), ('c', 2)] [('a', 1)]

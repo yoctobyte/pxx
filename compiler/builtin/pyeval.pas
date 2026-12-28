@@ -1444,6 +1444,13 @@ begin
       the star's last value and the keyword. }
     while (tgt >= args.count) and (pysig_default_slot(sig, args.count) <> nil) do
       args.append(PVariant(pysig_default_slot(sig, args.count))^);
+    { bytes.decode(errors=..) }
+    if (tgt = 1) and (args.count = 1) and not seen[0] and (mname = 'TPyBytes.decode') then
+    begin
+      args.put(0, 'utf-8');
+      seen[0] := True;
+      args.append('strict');
+    end;
     if tgt >= args.count then
     begin
       src.Free;

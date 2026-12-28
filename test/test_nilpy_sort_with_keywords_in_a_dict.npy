@@ -1,0 +1,12 @@
+class L(list):
+    def srt(self, **k): super().sort(**k); return self
+def f(**k):
+    l = [3, 1, 2]; l.sort(**k); return l
+print(f(), f(reverse=True), f(key=None), f(key=lambda v: -v), f(key=lambda v: (v % 2, v), reverse=True))
+print(L([3, 1]).srt(), L([3, 1]).srt(reverse=True), L([3, 1, 2]).srt(key=lambda v: -v), L("bca").srt(key=ord))
+o = {"key": len, "reverse": True}
+w = ["a", "ccc", "bb"]; w.sort(**o); print(w, sorted(w, **o))
+def g(l, **k): l.sort(**k); return l
+print(g([2, 3, 1], key=lambda v: -v), g(["B", "a"], key=str.lower))
+try: f(foo=1)
+except TypeError as e: print("TE")

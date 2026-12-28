@@ -96,6 +96,8 @@ class _Format:
                             + str(len(self.quotechar)))
         if self.quoting != QUOTE_NONE and self.quotechar is None:
             raise TypeError("quotechar must be set if quoting enabled")
+        # what a field with none of is written as it is
+        self.special = self.delimiter + (self.quotechar or "") + (self.escapechar or "") + "\n\r" + (self.lineterminator or "")
 
 
 _dialects = {"excel": excel, "excel-tab": excel_tab, "unix": unix_dialect}
@@ -241,6 +243,13 @@ def reader(csvfile, dialect="excel", **options):
     return _Reader(csvfile, _Format(dialect, options))
 
 
+def _plain(text: str, special: str) -> bool:
+    for c in special:
+        if c in text:
+            return False
+    return True
+
+
 class _Writer:
     def __init__(self, out, form):
         self._out = out
@@ -270,9 +279,14 @@ class _Writer:
             parts[0] = form.quotechar + form.quotechar
         return self._out.write(form.delimiter.join(parts) + form.lineterminator)
 
-    def _field(self, text, quoted, form):
+    def _field(self, value, quoted, form):
         quote = form.quotechar
         escape = form.escapechar
+        text: str = value
+        if _plain(text, form.special):
+            return quote + text + quote if quoted else text
+        if escape is None and form.doublequote and form.quoting != QUOTE_NONE:
+            return quote + text.replace(quote, quote + quote) + quote
         out = []
         for c in text:
             if (c == form.delimiter or c == quote or c == escape or c == "\n" or c == "\r"

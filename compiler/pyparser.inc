@@ -26824,6 +26824,14 @@ begin
   ASTRight[asgn] := PyKwTakeCall('pykw_take', head, tyVariant);
   PyHoistStmt(asgn);
   Result := PyMakeIdent(sym);
+  { `xs.sort(**k)`: the key a routine of the library calls }
+  if (Procs[mpi].Params[slot].TypeKind = tyPointer) and hasD and (Copy(Procs[mpi].Name, 1, 3) = 'TPy') then
+  begin
+    last := -1;
+    head := PyKwTakeArg(last, Result, tyUnknown);
+    PyKwTakeArg(last, PyKwTakeStr(Procs[mpi].Params[slot].Name), tyString);
+    Result := PyKwTakeCall('pyvar_callable_ptr_opt', head, tyPointer);
+  end;
 end;
 
 procedure PyKwRefuseDup(mpi, slot: Integer);

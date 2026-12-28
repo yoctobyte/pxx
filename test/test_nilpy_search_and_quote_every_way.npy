@@ -1,0 +1,27 @@
+def t(f, *a):
+    try: r = f(*a)
+    except Exception as e: r = type(e).__name__
+    return r
+T = ["", "a", "ab", "aaaa", "abcabcabcabcabcabc", "xxxxxxxxxxxxxxxxxxxxxxab", "é", "éaéaéaaéé日本語日本語", "a,b,,c,", ",", "the cab is abc the cab is a b", "aabaabaaab" * 5]
+P = ["a", "b", "ab", "abc", "aab", "é", "本", "日本", ",", "c,", " ", "zz", "xxab", "b" * 9]
+for s in T:
+    for p in P:
+        r = [s.find(p), s.rfind(p), s.count(p), s.split(p), s.split(p, 1), s.split(p, 2), s.split(p, 0), s.split(p, -1), s.rsplit(p, 1), s.replace(p, "<>"), s.replace(p, "", 2), s.replace(p, p + p, 1), s.partition(p), s.rpartition(p), p in s, s.find(p, 2), s.find(p, 1, 5), s.count(p, 1), t(s.index, p), s.startswith(p), s.removeprefix(p)]
+        print(s[:8], p, r)
+    print(s.replace("", "-"), s.replace("", "-", 2), s.count(""), t(s.split, ""), t(s.split, "", 1), s.split(None, 1))
+    print(s.translate({97: "é", 98: None, 99: 100, 0xe9: "e", 0x65e5: "sun"}), s.translate(str.maketrans("abc", "cab", " ")), s.translate({}))
+for m in ({97: 0x110000}, {97: -1}, {97: "xyz" * 3}, {ord("a"): None}):
+    print(t("banana".translate, m))
+b = [x.encode() for x in T]
+for s in b:
+    for p in (b"a", b"ab", b"abc", b","): print(s.find(p), s.count(p), s.split(p), s.replace(p, b"--"), s.rfind(p))
+import csv, io
+for kw in ({}, {"quoting": csv.QUOTE_ALL}, {"quoting": csv.QUOTE_NONNUMERIC}, {"delimiter": ";", "quotechar": "'"}, {"quoting": csv.QUOTE_NONE, "escapechar": "\\"}, {"doublequote": False, "escapechar": "!"}, {"lineterminator": "\n"}, {"quoting": csv.QUOTE_NONE}, {"lineterminator": "X"}):
+    o = io.StringIO(); w = csv.writer(o, **kw)
+    for row in ([1, 2.5, "a", None], ["a,b", 'say "hi"', "l\nm", "r\rs"], ["it's", "a;b", "!", "\\", "X"], [""], ["", ""], ["é", "日,本"], []):
+        try: w.writerow(row)
+        except csv.Error as e: print("E", e)
+    print(repr(o.getvalue()))
+from urllib.parse import quote, unquote, quote_plus, urlencode
+for s in ("a b/c?d=é&~", "", "日本"):
+    print(quote(s), quote(s, ""), quote(s, safe="?é"), quote(s, safe=b"&?"), quote_plus(s), unquote(quote(s)), quote(s.encode()), urlencode({s: s}))

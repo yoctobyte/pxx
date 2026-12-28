@@ -1,0 +1,7 @@
+ ()
+a ('a',)
+('a', 1) ('a', 1)
+('a', 1) ('a', 1)
+ ()
+KeyError('x')
+FileNotFoundError(2, 'no') 2

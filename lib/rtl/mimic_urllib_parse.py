@@ -476,14 +476,20 @@ def unwrap(url: Any) -> str:
     return url
 
 
+_quoted = {}        # safe -> what each byte becomes
+
+
 def quote_from_bytes(bs: Any, safe: Any = "/") -> str:
     if not isinstance(bs, (bytes, bytearray)):
         raise TypeError("quote_from_bytes() expected bytes")
-    if isinstance(safe, str):
+    if not isinstance(safe, str):
+        safe = "".join([chr(c) for c in safe if c < 128])
+    table = _quoted.get(safe)
+    if table is None:
         keep = _SAFE + "".join([c for c in safe if ord(c) < 128])
-    else:
-        keep = _SAFE + "".join([chr(c) for c in safe if c < 128])
-    return "".join([chr(b) if b < 128 and chr(b) in keep else "%%%02X" % b for b in bs])
+        table = [chr(b) if b < 128 and chr(b) in keep else "%%%02X" % b for b in range(256)]
+        _quoted[safe] = table
+    return "".join([table[b] for b in bs])
 
 
 def quote(string: Any, safe: Any = "/", encoding: Any = None, errors: Any = None) -> str:

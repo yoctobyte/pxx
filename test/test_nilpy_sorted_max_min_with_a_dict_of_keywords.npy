@@ -1,0 +1,14 @@
+def s(xs, **k): return sorted(xs, **k)
+def m(*a, **k): return max(*a, **k), min(*a, **k)
+def t(f, *a, **k):
+    try: print(f(*a, **k))
+    except Exception as e: print(type(e).__name__, e)
+t(s, [3, 1, 2]); t(s, [3, 1, 2], reverse=True); t(s, "bca", key=ord); t(s, {"b": 1, "a": 2}, key=lambda c: c); t(s, [1], foo=2); t(s, 5); t(s, ["B", "a"], key=str.lower, reverse=1)
+t(m, [3, 1, 2]); t(m, 3, 1); t(m, ["aa", "b"], key=len); t(m, [], default=7); t(m, []); t(m, 1, 2, default=3); t(m, [1], foo=2); t(m, "a", "bb", key=len); t(m)
+o = {"reverse": True}; e = {}
+xs = [(1, "b"), (1, "a"), (0, "c")]
+print(sorted(xs, key=lambda p: p[0], **o), sorted(xs, **e), sorted(xs, key=lambda p, q=1: p[0], **e), xs)
+print(max(xs, key=lambda p: p[0], **e), min(xs, **{"key": lambda p: p[1]}), max([1, 5, 3], default=0, **e))
+def top(d, n, **kw):
+    return sorted(d.items(), key=lambda kv: kv[1], **kw)[:n]
+print(top({"a": 1, "b": 3, "c": 2}, 2, reverse=True), top({"a": 1}, 1))

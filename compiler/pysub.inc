@@ -3748,6 +3748,19 @@ begin
   end;
 end;
 
+{ Defined further down. }
+function PySubKwStarAt(p: Integer): Boolean; forward;
+function PySubClassAt(const nm: AnsiString; lo: Integer): Integer; forward;
+function PySubOwnDef(c: Integer; const nm: AnsiString; lo: Integer): Integer; forward;
+function PySubIsExc(c, lo, depth: Integer): Boolean; forward;
+
+const PY_EXC_BASES = ':BaseException:Exception:ArithmeticError:AssertionError:AttributeError:BufferError:' +
+  'EOFError:FloatingPointError:ImportError:IndexError:KeyError:KeyboardInterrupt:LookupError:MemoryError:' +
+  'ModuleNotFoundError:NameError:NotImplementedError:OSError:IOError:OverflowError:RecursionError:' +
+  'ReferenceError:RuntimeError:StopIteration:SyntaxError:SystemError:SystemExit:TimeoutError:TypeError:' +
+  'ValueError:ZeroDivisionError:ConnectionError:FileExistsError:FileNotFoundError:PermissionError:' +
+  'Warning:UserWarning:DeprecationWarning:RuntimeWarning:FutureWarning:';
+
 const
   PYSUB_MATH1 = ',acos,acosh,asin,asinh,atan,atanh,cbrt,ceil,cos,cosh,degrees,erf,erfc,exp,exp2,expm1,fabs,'
               + 'factorial,floor,frexp,fsum,gamma,isfinite,isinf,isnan,isqrt,lgamma,log,log10,log1p,log2,'
@@ -3769,9 +3782,10 @@ begin
   begin
     if (Tokens[i].Kind <> tkIdent) or (Tokens[i + 1].Kind in [tkAssign, tkDot]) then Continue;
     { `math.pow(*xs)` calls the value }
-    if Tokens[i + 1].Kind = tkLParen then
-      if (i + 3 >= TokCount) or (Tokens[i + 2].Kind <> tkStar) or (Tokens[i + 3].Kind = tkLBrack) then Continue;
     nm := PyLexTokText(i);
+    if Tokens[i + 1].Kind = tkLParen then
+      if nm = 'isclose' then begin if not PySubKwStarAt(i + 1) then Continue; end
+      else if (i + 3 >= TokCount) or (Tokens[i + 2].Kind <> tkStar) or (Tokens[i + 3].Kind = tkLBrack) then Continue;
     two := Pos(',' + nm + ',', PYSUB_MATH2) > 0;
     if (not two) and (Pos(',' + nm + ',', PYSUB_MATH1) = 0) then Continue;
     dotted := (Length(md) > 1) and (i > lo + 2) and (Tokens[i - 1].Kind = tkDot) and (Tokens[i - 2].Kind = tkIdent);
@@ -3811,7 +3825,9 @@ begin
       if (not ok) or (Tokens[j].Kind in [tkFunction, tkUses]) or PyNcIs(j, 'from') then Continue;
     end;
     line := Tokens[i].Line;
-    if two then PySubSnippet('(lambda _pxa, _pxb: X(_pxa, _pxb))' + #10, line, t)
+    if nm = 'isclose' then
+      PySubSnippet('(lambda _pxa, _pxb, rel_tol=1e-09, abs_tol=0.0: X(_pxa, _pxb, rel_tol, abs_tol))' + #10, line, t)
+    else if two then PySubSnippet('(lambda _pxa, _pxb: X(_pxa, _pxb))' + #10, line, t)
     else PySubSnippet('(lambda _pxa: X(_pxa))' + #10, line, t);
     PyTbInit(b);
     for j := 0 to t.N - 1 do
@@ -8872,6 +8888,94 @@ begin
     end;
 end;
 
+{ Does the call whose `(` is token p have a `**k` argument? }
+function PySubKwStarAt(p: Integer): Boolean;
+var k, d, c: Integer;
+begin
+  Result := False;
+  c := PySubClose(p);
+  d := 0;
+  for k := p + 1 to c - 2 do
+    if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+    else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d)
+    else if (d = 0) and (Tokens[k].Kind = tkStar) and (Tokens[k + 1].Kind = tkStar) and
+            (Tokens[k - 1].Kind in [tkComma, tkLParen]) then Exit(True);
+end;
+
+{ Is token i the name of an exception, one of Python's or a class without an
+  __init__ of its own, or of a collection? }
+function PySubStarClass(i, lo: Integer): Boolean;
+var c: Integer; w: AnsiString;
+begin
+  w := PyLexTokText(i);
+  c := PySubClassAt(w, lo);
+  Result := False;
+  if c < 0 then
+    Result := Pos(':' + w + ':', PY_EXC_BASES + 'deque:Counter:OrderedDict:defaultdict:') > 0
+  else if PySubOwnDef(c, '__init__', lo) < 0 then
+    Result := PySubIsExc(c, lo, 0);
+end;
+
+{ `s.split(**k)` -> `pyvar_id(s.split)(**k)`: the method as a value takes any
+  keyword, the call written out only the ones it can see. }
+procedure PySubKwStarMethods(lo: Integer);
+const NM = ':split:rsplit:splitlines:encode:decode:to_bytes:expandtabs:';
+var i, a, k, d, line: Integer; b: TPyTokBuf;
+begin
+  for i := TokCount - 5 downto lo + 1 do
+  begin
+    if (i < 1) or (Tokens[i].Kind <> tkIdent) or (Tokens[i + 1].Kind <> tkLParen) then Continue;
+    { `raise ValueError(*a)`, `deque(*a, **k)`: the class as a value }
+    if not (Tokens[i - 1].Kind in [tkClass, tkFunction]) and
+       ((Tokens[i - 1].Kind <> tkDot) or PyNcIs(i - 2, 'collections')) then
+      if PyCallHasStarArgAt(i + 1) and PySubStarClass(i, lo) then
+      begin
+        a := i;
+        if Tokens[i - 1].Kind = tkDot then a := i - 2;
+        line := Tokens[i].Line;
+        PyTbInit(b);
+        PyTbAdd(b, tkRParen, '', line);
+        PyTbInsert(i + 1, b);
+        PyTbInit(b);
+        PyTbAdd(b, tkIdent, 'pyvar_id', line);
+        PyTbAdd(b, tkLParen, '', line);
+        PyTbInsert(a, b);
+        Continue;
+      end;
+    if Tokens[i - 1].Kind <> tkDot then Continue;
+    if Pos(':' + PyLexTokText(i) + ':', NM) <= 0 then Continue;
+    if not PySubKwStarAt(i + 1) then Continue;
+    { where the receiver begins }
+    a := i - 2;
+    while a > lo do
+    begin
+      if Tokens[a].Kind in [tkRParen, tkRBrack, tkEnd] then
+      begin
+        d := 0;
+        k := a;
+        while k > lo do
+        begin
+          if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Inc(d)
+          else if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then begin Dec(d); if d = 0 then Break; end;
+          Dec(k);
+        end;
+        a := k;
+        if (Tokens[a].Kind <> tkBegin) and (Tokens[a - 1].Kind in [tkIdent, tkRParen, tkRBrack, tkString]) then begin Dec(a); Continue; end;
+      end
+      else if (Tokens[a].Kind = tkIdent) and (Tokens[a - 1].Kind = tkDot) then begin a := a - 2; Continue; end;
+      Break;
+    end;
+    line := Tokens[i].Line;
+    PyTbInit(b);
+    PyTbAdd(b, tkRParen, '', line);
+    PyTbInsert(i + 1, b);
+    PyTbInit(b);
+    PyTbAdd(b, tkIdent, 'pyvar_id', line);
+    PyTbAdd(b, tkLParen, '', line);
+    PyTbInsert(a, b);
+  end;
+end;
+
 { A builtin that is no function of the runtime, used as a value: `f = isinstance`,
   `partial(getattr, o)`, `map(type, xs)`. The value is a lambda that calls it. A
   type (range, type) stays one wherever it may be compared with. }
@@ -8940,11 +9044,38 @@ var i, k, z, q, a: Integer; w, t, pre, shared: AnsiString; ok, names, star: Bool
       27: Result := 'maketrans|, *b|(#) if not b else ' + pre + 'maketrans(#, b[0]) if len(b) == 1 else ' + pre + 'maketrans(#, b[0], b[1])';
       28: Result := 'open|, mode="r", buffering=-1, encoding=None, errors=None, newline=None|(#, mode, buffering, encoding=encoding, errors=errors, newline=newline)';
       29: Result := 'exit|=None|(#)';
+      30: Result := 'slice|, *b|(#) if not b else slice(#, b[0]) if len(b) == 1 else slice(#, b[0], b[1])';
+      31: Result := 'int|=0, base=None|(#) if base is None else int(#, base)';
+      32: Result := 'str|="", encoding=None, errors=None|(#) if encoding is None and errors is None else ' +
+                    'str(#, encoding or "utf-8", errors or "strict")';
+      33: Result := 'bytes|=(), encoding=None, errors=None|(#) if encoding is None else bytes(#, encoding, errors or "strict")';
+      34: Result := 'bytearray|=(), encoding=None, errors=None|(#) if encoding is None else bytearray(#, encoding, errors or "strict")';
+      35: Result := 'complex|=0, imag=0|(#, imag)';
+      38: Result := 'float|=0.0|(#)';
+      39: Result := 'bool|=False|(#)';
     else
       if n = 11 then p := 'max' else p := 'min';
       Result := '(lambda *_pxxbi_' + p + ', key=None: ' + p + '(#[0] if len(#) == 1 else #, key=key) if key is not None else ' +
                 p + '(#[0] if len(#) == 1 else #))';
       q := '_pxxbi_' + p;
+    end;
+    { `open(**k)` may name what is opened }
+    if star and (n = 28) then
+    begin
+      Result := '(lambda file, mode="r", buffering=-1, encoding=None, errors=None, newline=None: ' +
+                'open(file, mode, buffering, encoding=encoding, errors=errors, newline=newline))';
+      Exit;
+    end;
+    { `zip(*xs, **{"strict": True})` }
+    if n = 37 then
+    begin
+      Result := '(lambda _pxxbi_' + w + '=(): ' + w + '(_pxxbi_' + w + '))';
+      Exit;
+    end;
+    if n = 36 then
+    begin
+      Result := '(lambda *_pxxbi_zip, strict=False: zip(*_pxxbi_zip, strict=True) if strict else zip(*_pxxbi_zip))';
+      Exit;
     end;
     if (n <> 11) and (n <> 12) then
     begin
@@ -9005,8 +9136,16 @@ begin
       begin a := i - 2; pre := PyLexTokText(a) + '.'; end;
     end;
     { `open(*a, **k)`: the call is of the value, too }
-    star := (Tokens[i + 1].Kind = tkLParen) and (a = i) and (Tokens[i].Kind = tkIdent) and PyNcIs(i, 'open') and
-            not (Tokens[i - 1].Kind in [tkDot, tkFunction]) and PyCallHasStarArgAt(i + 1);
+    star := (Tokens[i + 1].Kind = tkLParen) and (Tokens[i].Kind = tkIdent) and (Tokens[a - 1].Kind <> tkDot) and
+            (Tokens[i - 1].Kind <> tkFunction) and ((a = i) or PyNcIs(i, 'from_bytes'));
+    if star then
+    begin
+      w := ':' + PyLexTokText(i) + ':';
+      { those the call itself has no way for }
+      if Pos(w, ':open:isinstance:issubclass:slice:bytes:bytearray:divmod:list:set:tuple:frozenset:int:str:float:bool:') > 0 then star := PyCallHasStarArgAt(i + 1)
+      else if Pos(w, ':enumerate:sum:zip:round:pow:complex:from_bytes:') > 0 then star := PySubKwStarAt(i + 1)
+      else star := False;
+    end;
     if star or (Tokens[i].Kind = tkIdent) and
        (Tokens[i + 1].Kind in [tkRParen, tkRBrack, tkEnd, tkComma, tkNewline, tkSemicolon, tkEOF, tkIf, tkElse]) and
        (Tokens[a - 1].Kind in [tkAssign, tkLParen, tkLBrack, tkComma, tkColon, tkExit, tkElse]) then
@@ -9022,6 +9161,14 @@ begin
         w := PyLexTokText(a);       { the name that must be the built-in }
       end
       else if PyNcIs(i, 'open') then begin q := 28; w := 'open'; end
+      else if star then
+      begin
+        w := PyLexTokText(i);
+        if w = 'divmod' then q := 20 else if w = 'enumerate' then q := 21 else if w = 'slice' then q := 30
+        else if w = 'int' then q := 31 else if w = 'str' then q := 32 else if w = 'bytes' then q := 33
+        else if w = 'bytearray' then q := 34 else if w = 'complex' then q := 35 else if w = 'zip' then q := 36
+        else if w = 'float' then q := 38 else if w = 'bool' then q := 39 else q := 37;
+      end
       else
       begin
         if not names then Continue;
@@ -9036,7 +9183,7 @@ begin
       if (pre = 'collections.') or (q in [16..19]) then Continue;
       { an annotation, an import, a class's base }
       k := PyNcLineStartOf(i, lo);
-      if (Tokens[k].Kind = tkUses) or ((Tokens[k].Kind = tkFunction) and ((q < 13) or (q in [20..23]) or (Tokens[a - 1].Kind <> tkAssign))) or PyNcIs(k, 'from') or PyNcIs(k, 'class') or
+      if (Tokens[k].Kind = tkUses) or ((Tokens[k].Kind = tkFunction) and not star and ((q < 13) or (q in [20..23]) or (Tokens[a - 1].Kind <> tkAssign))) or PyNcIs(k, 'from') or PyNcIs(k, 'class') or
          PyNcIs(k, 'global') or PyNcIs(k, 'nonlocal') then Continue;
       if (Tokens[a - 1].Kind = tkColon) and not star and not PyNcIs(k, 'return') and (PySubOpenBefore(i, k) < 0) then Continue;
       if not star and (q >= 8) and (q <> 10) and not (q in [11..15]) and (q < 20) then
@@ -9072,7 +9219,7 @@ begin
       t := Text_(q);
       { compared somewhere, `fn is pow`: one value for the file, or each use is
         an object of its own }
-      if (pre = '') and (q in [0..7, 10..15]) then
+      if (pre = '') and (q in [0..7, 10..15]) and not star then
       begin
         if Pos(':' + w + ':', shared) <= 0 then
         begin
@@ -10053,6 +10200,81 @@ begin
   if (nm = 'union') or (nm = 'update') then Result := 1
   else if (nm = 'intersection') or (nm = 'intersection_update') then Result := 2
   else if (nm = 'difference') or (nm = 'difference_update') then Result := 3;
+end;
+
+{ `sorted(xs, key=f, **k)` -> `pysorted_kw([xs], {"key": f, **k})`; max and min
+  the same way, with a last argument that says which. }
+procedure PySubSortedKw(lo: Integer);
+var i, c, k, d, a, line: Integer; nm: AnsiString; first, star, inKw, lam: Boolean; pos, kws, w: TPyTokBuf;
+begin
+  for i := TokCount - 5 downto lo + 1 do
+  begin
+    if (Tokens[i].Kind <> tkIdent) or (Tokens[i + 1].Kind <> tkLParen) then Continue;
+    if not (PyNcIs(i, 'sorted') or PyNcIs(i, 'max') or PyNcIs(i, 'min')) then Continue;
+    if Tokens[i - 1].Kind in [tkDot, tkFunction] then Continue;
+    nm := PyLexTokText(i);
+    c := PySubClose(i + 1);
+    { a `**` that opens an argument }
+    star := False;
+    d := 0;
+    for k := i + 2 to c - 2 do
+    begin
+      if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+      else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d)
+      else if (d = 0) and (Tokens[k].Kind = tkStar) and (Tokens[k + 1].Kind = tkStar) and
+              (Tokens[k - 1].Kind in [tkComma, tkLParen]) then star := True;
+    end;
+    if not star or (PySubTopDef(lo, i) >= 0) then Continue;
+    line := Tokens[i].Line;
+    PyTbInit(pos);
+    PyTbInit(kws);
+    first := True;
+    inKw := False;
+    lam := False;
+    d := 0;
+    a := i + 2;
+    k := a;
+    while k < c do
+    begin
+      if first then
+      begin
+        inKw := (Tokens[k].Kind = tkStar) and (Tokens[k + 1].Kind = tkStar) or
+                (Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind = tkAssign);
+        if inKw and (Tokens[k].Kind = tkIdent) then
+        begin
+          PyTbAdd(kws, tkString, PyLexTokText(k), line);
+          PyTbAdd(kws, tkColon, '', line);
+          k := k + 2;
+        end;
+      end;
+      first := False;
+      if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+      else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d)
+      else if (d = 0) and PyNcIs(k, 'lambda') then lam := True
+      else if (d = 0) and (Tokens[k].Kind = tkColon) then lam := False
+      else if (d = 0) and (Tokens[k].Kind = tkComma) and not lam then first := True;
+      if inKw then PyTbTok(kws, Tokens[k]) else PyTbTok(pos, Tokens[k]);
+      Inc(k);
+    end;
+    PyTbInit(w);
+    if nm = 'sorted' then PyTbAdd(w, tkIdent, 'pysorted_kw', line) else PyTbAdd(w, tkIdent, 'pyextreme_kw', line);
+    PyTbAdd(w, tkLParen, '', line);
+    PyTbAdd(w, tkLBrack, '', line);
+    PyTbCat(w, pos);
+    PyTbAdd(w, tkRBrack, '', line);
+    PyTbAdd(w, tkComma, '', line);
+    PyTbAdd(w, tkBegin, '', line);
+    PyTbCat(w, kws);
+    PyTbAdd(w, tkEnd, '', line);
+    if nm <> 'sorted' then
+    begin
+      PyTbAdd(w, tkComma, '', line);
+      PyTbInt(w, Ord(nm = 'max'), line);
+    end;
+    PyTbAdd(w, tkRParen, '', line);
+    RemoveTokens(i, c + 1 - i);
+    PyTbInsert(i, w);
+  end;
 end;
 
 procedure PySubStarCalls(lo: Integer);
@@ -12087,12 +12309,6 @@ var PySubExcN: Integer = 0;   { defaults held in PySubLo/PySubHi }
   and an __init__ that calls neither starts with
       pyexc_newargs(self, (a, *pyexc_given([b, 3]), *rest))
   whose optional parameters count when they are not at their default. }
-const PY_EXC_BASES = ':BaseException:Exception:ArithmeticError:AssertionError:AttributeError:BufferError:' +
-  'EOFError:FloatingPointError:ImportError:IndexError:KeyError:KeyboardInterrupt:LookupError:MemoryError:' +
-  'ModuleNotFoundError:NameError:NotImplementedError:OSError:IOError:OverflowError:RecursionError:' +
-  'ReferenceError:RuntimeError:StopIteration:SyntaxError:SystemError:SystemExit:TimeoutError:TypeError:' +
-  'ValueError:ZeroDivisionError:ConnectionError:FileExistsError:FileNotFoundError:PermissionError:' +
-  'Warning:UserWarning:DeprecationWarning:RuntimeWarning:FutureWarning:';
 
 function PySubIsExc(c, lo, depth: Integer): Boolean;
 var b: Integer; nm: AnsiString;
@@ -21109,6 +21325,7 @@ begin
   PySubPropertyCalls(lo);
   PySubWalrusFirst(lo);
   PySubBareGen(lo);
+  PySubSortedKw(lo);
   PySubStarCalls(lo);
   PySubCollections(lo);
   PySubClassLocals(lo);
@@ -21147,6 +21364,7 @@ begin
   PySubDataFields(lo);
   PySubMaxKey(lo);
   PySubBuiltinAttrs(lo);
+  PySubKwStarMethods(lo);
   PySubBuiltinValues(lo);
   PySubReverseArg(lo);
   PySubReassigned(lo);

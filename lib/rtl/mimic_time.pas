@@ -116,8 +116,7 @@ function localtime: struct_time; overload;
 function mktime(const t: Variant): Double;
 
 { `Thu Jan  1 00:00:00 1970`: of a tuple, or of seconds since the epoch. }
-function asctime(const t: Variant): AnsiString; overload;
-function asctime: AnsiString; overload;
+function asctime(const t: Variant = 0): AnsiString;
 function ctime(secs: Double): AnsiString; overload;
 function ctime: AnsiString; overload;
 
@@ -138,8 +137,8 @@ procedure _tz_set(const zone: Variant);
 function strptime(const s, fmt: AnsiString): struct_time;
 
 { Format `t`, or the current LOCAL time when it is omitted, as CPython does. }
-function strftime(const fmt: AnsiString): AnsiString; overload;
-function strftime(const fmt: AnsiString; const t: Variant): AnsiString; overload;
+{ t = 0: not given, now }
+function strftime(const fmt: AnsiString; const t: Variant = 0): AnsiString;
 
 { MicroPython's extensions to `time` (and all of `utime`, which is this module
   under its old name -- lib/rtl/mimic_utime.py). A MicroPython program and its
@@ -1047,6 +1046,13 @@ end;
 function strftime(const fmt: AnsiString; const t: Variant): AnsiString;
 var st: struct_time; owned: Boolean; zone: AnsiString; dst: Integer; off: Int64;
 begin
+  if (pyvartag(t) in [1, 2]) and (pyvar_to_int(t) = 0) then
+  begin
+    st := localtime(time);
+    Result := strftime(fmt, st);
+    PXXObjRelease(Pointer(st));
+    Exit;
+  end;
   st := StOf(t, owned);
   if (st.tm_mon < 0) or (st.tm_mon > 12) then raise ValueError.Create('month out of range');
   if (st.tm_mday < 0) or (st.tm_mday > 31) then raise ValueError.Create('day of month out of range');
@@ -1071,22 +1077,9 @@ begin
   if owned then PXXObjRelease(Pointer(st));
 end;
 
-function strftime(const fmt: AnsiString): AnsiString;
-var st: struct_time;
-begin
-  st := localtime(time);
-  Result := strftime(fmt, st);
-  PXXObjRelease(Pointer(st));
-end;
-
 function asctime(const t: Variant): AnsiString;
 begin
   Result := strftime('%c', t);
-end;
-
-function asctime: AnsiString;
-begin
-  Result := strftime('%c');
 end;
 
 function ctime(secs: Double): AnsiString;

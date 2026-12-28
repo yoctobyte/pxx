@@ -8220,6 +8220,18 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n115_20 | diff -u test/test_nilpy_str_that_returns_self.expected -
 	./$(COMPILER) test/test_nilpy_text_built_up_in_every_way.npy $(TESTTMP)/test_nilpy_n115_21
 	$(TESTTMP)/test_nilpy_n115_21 | diff -u test/test_nilpy_text_built_up_in_every_way.expected -
+	./$(COMPILER) test/test_nilpy_sort_with_keywords_in_a_dict.npy $(TESTTMP)/test_nilpy_n116_0
+	$(TESTTMP)/test_nilpy_n116_0 | diff -u test/test_nilpy_sort_with_keywords_in_a_dict.expected -
+	./$(COMPILER) test/test_nilpy_sorted_max_min_with_a_dict_of_keywords.npy $(TESTTMP)/test_nilpy_n116_1
+	$(TESTTMP)/test_nilpy_n116_1 | diff -u test/test_nilpy_sorted_max_min_with_a_dict_of_keywords.expected -
+	./$(COMPILER) test/test_nilpy_stars_at_every_builtin.npy $(TESTTMP)/test_nilpy_n116_2
+	$(TESTTMP)/test_nilpy_n116_2 | diff -u test/test_nilpy_stars_at_every_builtin.expected -
+	./$(COMPILER) test/test_nilpy_constructors_with_star_arguments.npy $(TESTTMP)/test_nilpy_n116_3
+	$(TESTTMP)/test_nilpy_n116_3 | diff -u test/test_nilpy_constructors_with_star_arguments.expected -
+	./$(COMPILER) test/test_nilpy_exceptions_with_star_arguments.npy $(TESTTMP)/test_nilpy_n116_4
+	$(TESTTMP)/test_nilpy_n116_4 | diff -u test/test_nilpy_exceptions_with_star_arguments.expected -
+	./$(COMPILER) test/test_nilpy_search_and_quote_every_way.npy $(TESTTMP)/test_nilpy_n116_5
+	$(TESTTMP)/test_nilpy_n116_5 | diff -u test/test_nilpy_search_and_quote_every_way.expected -
 	./$(COMPILER) test/test_nilpy_a_class_out_of_a_conditional_return.npy $(TESTTMP)/test_nilpy_n89_0
 	$(TESTTMP)/test_nilpy_n89_0 | diff -u test/test_nilpy_a_class_out_of_a_conditional_return.expected -
 	./$(COMPILER) --target=i386 test/test_nilpy_wsgiref_module.npy $(TESTTMP)/test_nilpy_n85_i386

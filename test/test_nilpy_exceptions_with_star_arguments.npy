@@ -1,0 +1,12 @@
+def mk(cls, *a): return cls(*a)
+def g(*a):
+    try: raise ValueError(*a)
+    except ValueError as e: print(e, e.args)
+g(); g("a"); g("a", 1)
+class E1(Exception): pass
+def h(*a, **k):
+    try: raise E1(*a)
+    except E1 as e: print(e, e.args)
+h("a", 1); h()
+e = KeyError(*["x"]); print(repr(e))
+e = OSError(*(2, "no")); print(repr(e), e.errno)

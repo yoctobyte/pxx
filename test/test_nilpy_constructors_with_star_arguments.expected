@@ -1,0 +1,26 @@
+[]
+set()
+()
+frozenset()
+b''
+bytearray(b'')
+0
+
+0.0
+False
+{}
+['a'] [1] [1] [1] [0]
+{'a'} {1} {1} {1} {0}
+('a',) (1,) (1,) (1,) (0,)
+frozenset({'a'}) frozenset({1}) frozenset({1}) frozenset({1}) frozenset({0})
+b'\x01\x02' b'\x00\x00' b'a' bytearray(b'ab') bytearray(b'\xc3\xa9') 7 255 2 5 a 2.5 1.0 False True {1: 2, 'a': 1} {'a': 2} {'q': 1}
+deque([]) deque([2, 3], maxlen=2) deque([1], maxlen=3) deque(['a', 'b']) Counter() Counter({'a': 2, 'b': 1}) Counter({'a': 1})
+[]
+set()
+()
+{}
+0
+
+0.0
+b''
+False

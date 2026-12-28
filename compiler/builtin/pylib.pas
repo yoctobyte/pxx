@@ -976,9 +976,7 @@ type
       latin-1 is an exact identity mapping; the `errors` argument is accepted
       and ignored because latin-1 cannot fail. Named `errors` so the keyword
       form binds through the ordinary method keyword-argument path. }
-    function decode: AnsiString; overload;
-    function decode(const encoding: AnsiString): AnsiString; overload;
-    function decode(const encoding: AnsiString = 'utf-8'; const errors: AnsiString = 'strict'): AnsiString; overload;
+    function decode(const encoding: AnsiString = 'utf-8'; const errors: AnsiString = 'strict'): AnsiString;
     { bytes.endswith(suffix) — the READ-LINE CR/LF trim }
     function endswith(sfx: TPyBytes): Boolean; overload;
     function endswith(sfx: TPyBytes; const start: Variant): Boolean; overload;
@@ -3252,6 +3250,8 @@ function pykw_take(l: TPyList; i: Integer; d: TPyDict; const nm, who: AnsiString
                    hasDflt: Boolean; const dflt: Variant): Variant;
 function pykw_refuse_dup(d: TPyDict; const nm, who: AnsiString): Integer;
 function pykw_refuse_both(l: TPyList; i: Integer; d: TPyDict; const nm, who: AnsiString): Integer;
+function pysorted_kw(a: TPyList; k: TPyDict): TPyList;       { sorted(xs, **k) }
+function pyextreme_kw(a: TPyList; k: TPyDict; big: Int64): Variant;   { max(xs, **k), min }
 function pykw_none_left(d: TPyDict; const who: AnsiString): Integer;
 { One forwarded argument, or None when the caller passed fewer. The dispatch
   evaluates every slot up to the callee's widest arity before choosing an arm,
@@ -5399,6 +5399,7 @@ begin
 end;
 
 function PyStrMatchAt(const s: AnsiString; i: Integer; const pat: AnsiString): Boolean; forward;
+function PyByteScan(p: PByte; at, n: Integer; c: Integer): Integer; forward;
 
 { THE WINDOW s[a:b] of a search, in place: its first BYTE, 1-based, and the one
   past its last. The searches took a copy of it, which made a scan by
@@ -5422,15 +5423,18 @@ end;
 
 { The first byte in lo..hi-1 at which sub lies within them, or 0. }
 function PyStrScan(const s, sub: AnsiString; lo, hi: Integer): Integer;
-var i, m: Integer; c: Char;
+var m: Integer;
 begin
   m := Length(sub);
-  if m = 0 then begin Result := lo; Exit; end;
-  c := sub[1];
-  for i := lo to hi - m do
-    if s[i] = c then
-      if PyStrMatchAt(s, i, sub) then begin Result := i; Exit; end;
-  Result := 0;
+  Result := lo;
+  if m = 0 then Exit;
+  repeat
+    { offsets count from 0 there }
+    Result := PyByteScan(PByte(Pointer(s)), Result - 1, hi - m, Ord(sub[1])) + 1;
+    if (Result = 0) or (m = 1) then Exit;
+    if PyStrMatchAt(s, Result, sub) then Exit;
+    Inc(Result);
+  until False;
 end;
 
 { CPython's str.find: 0-BASED index of the first occurrence, -1 when absent.
@@ -6144,26 +6148,47 @@ begin
 end;
 
 function pystr_translate(const s: AnsiString; t: TPyDict): AnsiString;
-var i, cp, n: Integer; k, v: Variant; tag: Int64; sb: TPyStrBuf;
+{ what t has for an ASCII character is looked up once: how[c] 1 unchanged,
+  2 rep[c], 0 not asked yet }
+var i, cp, n: Integer; k, v: Variant; tag: Int64; sb: TPyStrBuf; one: AnsiString;
+    how: array[0..127] of Byte; rep: array[0..127] of AnsiString;
 begin
   if t = nil then begin Result := s; Exit; end;
   PyBufInit(sb);
+  for i := 0 to 127 do how[i] := 0;
   i := 1;
   while i <= Length(s) do
   begin
-    cp := PyUtf8At(s, i, n);
+    cp := Ord(s[i]);
+    n := 1;
+    if cp < 128 then
+    begin
+      if how[cp] = 1 then
+      begin
+        { a run of them at once }
+        while (i + n <= Length(s)) and (Ord(s[i + n]) < 128) and (how[Ord(s[i + n]) and 127] = 1) do Inc(n);
+        PyBufSub(sb, s, i, n);
+        i := i + n;
+        Continue;
+      end;
+      if how[cp] = 2 then begin PyBufAdd(sb, rep[cp]); Inc(i); Continue; end;
+    end
+    else cp := PyUtf8At(s, i, n);
     k := cp;
     if (cp < 0) or not pydictcontains(t, k) then
-      PyBufSub(sb, s, i, n)             { absent: unchanged }
+    begin
+      PyBufSub(sb, s, i, n);            { absent: unchanged }
+      if (cp >= 0) and (cp < 128) then how[cp] := 1;
+    end
     else
     begin
       v := t.fetch(k);
       tag := pyvartag(v);
-      if tag = 0 then                   { None: DELETE the character }
-      else if tag = 6 then              { a string replacement, possibly >1 char }
-        PyBufAdd(sb, VariantToStr(v))   { not PyVarText — see pystr_startswith_any }
-      else
-        PyBufCp(sb, pyvar_to_int(v));
+      if tag = 0 then one := ''         { None: DELETE the character }
+      else if tag = 6 then one := VariantToStr(v)   { possibly >1 char; not PyVarText — see pystr_startswith_any }
+      else one := pychr_s(pyvar_to_int(v));
+      PyBufAdd(sb, one);
+      if cp < 128 then begin how[cp] := 2; rep[cp] := one; end;
     end;
     i := i + n;
   end;
@@ -6360,70 +6385,31 @@ end;
   "a,,b".split(",") is ["a","","b"] and "".split(",") is [""]. Contrast
   split() above, which drops them. An empty separator is a ValueError in
   CPython. }
+function pystr_split_sep_max(const s: AnsiString; const sep: AnsiString; maxsplit: Integer): TPyList; forward;
+
 function pystr_split_sep(const s: AnsiString; const sep: AnsiString): TPyList;
-var i, j, n, m, st: Integer;
-    hit: Boolean;
 begin
-  Result := TPyList.Create;
-  n := Length(s);
-  m := Length(sep);
-  if m = 0 then
-  begin
-    raise ValueError.Create('empty separator');
-  end;
-  st := 1;
-  i := 1;
-  while i <= n do
-  begin
-    hit := False;
-    if i + m - 1 <= n then
-    begin
-      hit := True;
-      for j := 1 to m do
-        if s[i + j - 1] <> sep[j] then begin hit := False; Break; end;
-    end;
-    if hit then
-    begin
-      PyListPushSub(Result, s, st, i - st);
-      i := i + m;
-      st := i;
-    end
-    else
-      Inc(i);
-  end;
-  PyListPushSub(Result, s, st, n - st + 1);
+  Result := pystr_split_sep_max(s, sep, MaxInt);
 end;
 
 { s.split(sep, maxsplit): at most `maxsplit` splits, so the result has at most
   maxsplit+1 fields — the remainder (including further separators) is the last. }
 function pystr_split_sep_max(const s: AnsiString; const sep: AnsiString; maxsplit: Integer): TPyList;
-var i, j, n, m, st, done: Integer; hit: Boolean;
+var i, n, st, done: Integer;
 begin
+  if Length(sep) = 0 then raise ValueError.Create('empty separator');
   Result := TPyList.Create;
   n := Length(s);
-  m := Length(sep);
-  if m = 0 then
+  if maxsplit < 0 then maxsplit := MaxInt;
+  st := 1;
+  done := 0;
+  while done < maxsplit do
   begin
-    raise ValueError.Create('empty separator');
-  end;
-  if maxsplit < 0 then begin Result := pystr_split_sep(s, sep); Exit; end;
-  st := 1; i := 1; done := 0;
-  while (i <= n) and (done < maxsplit) do
-  begin
-    hit := False;
-    if i + m - 1 <= n then
-    begin
-      hit := True;
-      for j := 1 to m do
-        if s[i + j - 1] <> sep[j] then begin hit := False; Break; end;
-    end;
-    if hit then
-    begin
-      PyListPushSub(Result, s, st, i - st);
-      i := i + m; st := i; Inc(done);
-    end
-    else
-      Inc(i);
+    i := PyStrScan(s, sep, st, n + 1);
+    if i = 0 then Break;
+    PyListPushSub(Result, s, st, i - st);
+    st := i + Length(sep);
+    Inc(done);
   end;
   PyListPushSub(Result, s, st, n - st + 1);
 end;
@@ -6655,35 +6641,27 @@ begin
   end;
   { pass 1: how many non-overlapping matches will be taken }
   hits := 0; i := 1;
-  while i <= n - m + 1 do
+  while (count < 0) or (hits < count) do
   begin
-    if (count >= 0) and (hits >= count) then Break;
-    if (s[i] = pat[1]) and PyStrMatchAt(s, i, pat) then begin Inc(hits); i := i + m; end
-    else Inc(i);
+    i := PyStrScan(s, pat, i, n + 1);
+    if i = 0 then Break;
+    Inc(hits);
+    i := i + m;
   end;
   if hits = 0 then begin Result := s; Exit; end;
   { pass 2: write the result in one preallocated buffer (no per-byte realloc) }
   outLen := n + hits * (k - m);
   SetLength(Result, outLen);
-  o := 1; i := 1; used := 0;
-  while i <= n do
+  o := 1; i := 1;
+  for used := 1 to hits do
   begin
-    if used >= hits then
-    begin
-      Move(s[i], Result[o], n - i + 1);
-      Break;
-    end;
-    if (i <= n - m + 1) and (s[i] = pat[1]) and PyStrMatchAt(s, i, pat) then
-    begin
-      for j := 1 to k do begin Result[o] := rep[j]; Inc(o); end;
-      Inc(used);
-      i := i + m;
-    end
-    else
-    begin
-      Result[o] := s[i]; Inc(o); Inc(i);
-    end;
+    j := PyStrScan(s, pat, i, n + 1);
+    if j > i then Move(s[i], Result[o], j - i);
+    o := o + j - i;
+    i := j + m;
+    for j := 1 to k do begin Result[o] := rep[j]; Inc(o); end;
   end;
+  if i <= n then Move(s[i], Result[o], n - i + 1);
 end;
 
 function pystr_replace(const s: AnsiString; const pat: AnsiString; const rep: AnsiString): AnsiString;
@@ -6725,9 +6703,12 @@ begin
   if m = 0 then begin Result := PyStrCharLen(s) + 1; Exit; end;
   Result := 0;
   i := 1;
-  while i <= n - m + 1 do
-    if PyStrMatchAt(s, i, sub) then begin Inc(Result); i := i + m; end
-    else Inc(i);
+  repeat
+    i := PyStrScan(s, sub, i, n + 1);
+    if i = 0 then Break;
+    Inc(Result);
+    i := i + m;
+  until False;
 end;
 
 function pystr_rfind(const s: AnsiString; const sub: AnsiString): Integer;
@@ -6739,7 +6720,7 @@ begin
   while i >= 1 do
   begin
     { scan by BYTE, answer in CHARACTERS — see pystr_find }
-    if PyStrMatchAt(s, i, sub) then begin Result := PyStrCharOfByte(s, i); Exit; end;
+    if s[i] = sub[1] then if PyStrMatchAt(s, i, sub) then begin Result := PyStrCharOfByte(s, i); Exit; end;
     Dec(i);
   end;
   Result := -1;
@@ -23871,21 +23852,6 @@ end;
 function PyEscCodec(const enc: AnsiString): Integer; forward;
 function PyEscDecode(b: TPyBytes; kind: Integer; const errors: AnsiString): AnsiString; forward;
 
-function TPyBytes.decode: AnsiString; overload;
-{ Python's `b.decode()` defaults to utf-8. Without this zero-argument overload a
-  bare `b.decode()` bound to the one-argument form with an UNINITIALISED
-  AnsiString for `encoding` and SEGFAULTED (exit 139) — `b.decode("utf-8")`
-  worked all along, which is what hid it.
-  bug-nilpy-dict-from-pairs-and-bytes-decode-segfault. }
-begin
-  Result := decode('utf-8');
-end;
-
-function TPyBytes.decode(const encoding: AnsiString): AnsiString; overload;
-begin
-  Result := decode(encoding, 'strict');
-end;
-
 function PyUniErrGet(e: UnicodeError; i: Integer; const nm: AnsiString): Variant;
 var t: TPyList;
 begin
@@ -23957,7 +23923,7 @@ begin
   end;
 end;
 
-function TPyBytes.decode(const encoding: AnsiString; const errors: AnsiString): AnsiString; overload;
+function TPyBytes.decode(const encoding: AnsiString; const errors: AnsiString): AnsiString;
 var code, eh, k, n, st, seqLen: Integer; cp, trail, lo, hi: Int64;
     bswap: Boolean; sb: TPyStrBuf; why, text: AnsiString;
     hooked: Variant;
@@ -37279,6 +37245,68 @@ begin
     Result := dflt
   else
     raise TypeError.Create(pykw_who(who) + ' missing 1 required positional argument: ''' + nm + '''');
+end;
+
+{ k[name] out of a call's keywords, taken from it; None when it is not there }
+function PyKwPull(k: TPyDict; const name: AnsiString): Variant;
+var key: Variant;
+begin
+  Result := pynone;
+  key := name;
+  if k.indexof(key) < 0 then Exit;
+  Result := k.fetch(key);
+  k.remove(key);
+end;
+
+function pysorted_kw(a: TPyList; k: TPyDict): TPyList;
+var key, rev: Variant; l: TPyList; src: Variant;
+begin
+  if a.count <> 1 then raise TypeError.Create('sorted expected 1 argument, got ' + pystr_of(Int64(a.count)));
+  key := PyKwPull(k, 'key');
+  rev := PyKwPull(k, 'reverse');
+  pykw_none_left(k, 'sort');
+  src := a.at(0);
+  l := list(src);
+  l.sort(pyvar_callable_ptr_opt(key, 'key'), pyvar_to_bool(rev));
+  Result := l;
+end;
+
+function pyextreme_kw(a: TPyList; k: TPyDict; big: Int64): Variant;
+var key, x, kx, best, src, def: Variant; l: TPyList; p: Pointer; i: Integer; hasDef, better: Boolean; who: AnsiString;
+begin
+  if big <> 0 then who := 'max' else who := 'min';
+  key := 'default';
+  hasDef := k.indexof(key) >= 0;
+  def := PyKwPull(k, 'default');
+  key := PyKwPull(k, 'key');
+  pykw_none_left(k, who);
+  if a.count = 0 then raise TypeError.Create(who + ' expected at least 1 argument, got 0');
+  if hasDef and (a.count > 1) then
+    raise TypeError.Create('Cannot specify a default for ' + who + '() with multiple positional arguments');
+  p := pyvar_callable_ptr_opt(key, 'key');
+  if a.count = 1 then src := a.at(0) else src := a;
+  l := list(src);
+  if l.count = 0 then
+  begin
+    l.Free;
+    if not hasDef then raise ValueError.Create(who + '() iterable argument is empty');
+    Result := def;
+    Exit;
+  end;
+  for i := 0 to l.count - 1 do
+  begin
+    x := l.at(i);
+    if p <> nil then kx := PyIterCallHook(p, x) else kx := x;
+    if i = 0 then better := True
+    else if big <> 0 then better := pyvar_gt(kx, best)
+    else better := pyvar_lt(kx, best);
+    if better then
+    begin
+      best := kx;
+      Result := x;
+    end;
+  end;
+  l.Free;
 end;
 
 function pykw_none_left(d: TPyDict; const who: AnsiString): Integer;
