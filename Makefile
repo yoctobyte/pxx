@@ -22168,6 +22168,8 @@ test-core: $(COMPILER)
 	  tools/expect_same.sh c_a_named_section_keeps_its_struct_types_alignment "$$($(TESTTMP)/c_nsal 2>&1)" "0 0 0 0 6"
 	@./$(COMPILER) --emit-obj -O2 -ffreestanding test/c_asm_fxrstorq_is_the_64_bit_form.c $(TESTTMP)/c_fxq.o > /dev/null && \
 	  tools/expect_same.sh c_asm_fxrstorq_is_the_64_bit_form "$$(objdump -d $(TESTTMP)/c_fxq.o | grep -oE '(fxrstor|fxsave|xrstor)(64)? ' | tr -d ' ' | tr '\n' ' ')" "fxrstor64 fxsave64 xrstor64 fxrstor "
+	@./$(COMPILER) -O2 test/c_a_pointer_passed_for_a_transparent_union_is_the_pointer.c $(TESTTMP)/c_tu > /dev/null && \
+	  tools/expect_same.sh c_a_pointer_passed_for_a_transparent_union_is_the_pointer "$$($(TESTTMP)/c_tu 2>&1)" "321 300 4000 320"
 	@./$(COMPILER) test/c_asm_emms.c $(TESTTMP)/c_aemms > /dev/null && \
 	  tools/expect_same.sh c_asm_emms "$$($(TESTTMP)/c_aemms)" "42"
 	@./$(COMPILER) -O2 test/c_asm_immediate_specialised.c $(TESTTMP)/c_ais > /dev/null && \

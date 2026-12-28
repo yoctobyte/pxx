@@ -2024,6 +2024,50 @@ begin
   CSeqAppend(seq, asn);
 end;
 
+{ A pointer passed for a by-value union parameter of at most 8 bytes whose
+  first member is a pointer: a __transparent_union__ (C allows a pointer
+  there for no other union or struct). gcc passes the pointer itself, the
+  union's one word. pxx copied the record FROM the address the pointer held:
+  Linux's release_pages(pages + keep, n) (its release_pages_arg) received the
+  first page instead of the array, and sendfile of /proc/cmdline faulted.
+  The argument becomes `(tmp.first = p, tmp)`. }
+procedure CTransparentUnionArgs(procIdx, argHead: Integer);
+var a, k, rec, fi, sym, savedRecId, fld, asn, cm, e: Integer;
+begin
+  a := argHead; k := 0;
+  while (a >= 0) and (k < Procs[procIdx].ParamCount) and (k < MAX_PROC_PARAMS) do
+  begin
+    e := ASTLeft[a];
+    if (e >= 0) and (Procs[procIdx].Params[k].TypeKind = tyRecord) and
+       not Procs[procIdx].Params[k].IsRef and
+       (IntToTypeKind(ASTTk[e]) = tyPointer) then
+    begin
+      rec := ProcParamRecId[procIdx * MAX_PROC_PARAMS + k];
+      if (rec >= REC_UCLASS_BASE) and (rec - REC_UCLASS_BASE < UClsCount) and
+         (UClsSize_[rec - REC_UCLASS_BASE] <= 8) and (UClsFCount[rec - REC_UCLASS_BASE] > 0) then
+      begin
+        fi := UClsFBase[rec - REC_UCLASS_BASE];
+        if IntToTypeKind(UFldTk[fi]) = tyPointer then
+        begin
+          savedRecId := LastTypeRecId;
+          LastTypeRecId := rec;
+          sym := AllocVar('', tyRecord);
+          LastTypeRecId := savedRecId;
+          fld := AllocNode(AN_FIELD); ASTLeft[fld] := CVarRef(sym, tyRecord);
+          ASTSOffset[fld] := UFldNOff[fi]; ASTSLen[fld] := UFldNLen[fi];
+          ASTTk[fld] := UFldTk[fi];
+          asn := AllocNode(AN_ASSIGN); ASTLeft[asn] := fld; ASTRight[asn] := e;
+          ASTTk[asn] := Ord(tyPointer);
+          cm := AllocNode(AN_COMMA); ASTLeft[cm] := asn;
+          ASTRight[cm] := CVarRef(sym, tyRecord); ASTTk[cm] := Ord(tyRecord);
+          ASTLeft[a] := cm;
+        end;
+      end;
+    end;
+    a := ASTRight[a]; Inc(k);
+  end;
+end;
+
 { operand e as two locals of element type tk (im = -1 for a real e) }
 procedure CComplexSplit(e: Integer; tk: TTypeKind; var seq, re, im: Integer);
 var rec, sym, savedRecId, asn: Integer;
@@ -5140,6 +5184,7 @@ begin
           end;
           if node < 0 then
           begin
+            CTransparentUnionArgs(procIdx, argHead);
             node := AllocNode(AN_CALL);
             ASTIVal[node] := procIdx;
             ASTTk[node] := Ord(Procs[procIdx].RetType);
