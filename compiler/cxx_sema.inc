@@ -9290,6 +9290,25 @@ begin
       end;
       if hasParam then begin Result := True; Exit; end;
     end;
+    { a class defined out of its enclosing class (`template <typename F>
+      struct FC::TS<F, int> { ... }`, libstdc++'s __future_base::_Task_state
+      partial specialization): its scope's parent is FC's, and the template
+      header is its second parent (CpSetAlt). Its members were analysed as
+      plain code (`F + int`: "invalid operands"; packaged_task) }
+    if (CtSKind[s] = cskClass) and (s < Length(CpAltOf)) and (CpAltOf[s] >= 0) and
+       (CtSKind[CpAltOf[s]] = cskTemplate) then
+    begin
+      p := CtSFirst[CpAltOf[s]];
+      while p >= 0 do
+      begin
+        if (CtDKind[p] = cdkTTypeParm) or (CtDKind[p] = cdkTValueParm) or (CtDKind[p] = cdkTTmplParm) then
+        begin
+          Result := True;
+          Exit;
+        end;
+        p := CtDNextInScope[p];
+      end;
+    end;
     s := CtSParent[s];
   end;
 end;

@@ -1333,6 +1333,17 @@ begin
       MoreTys...>::RequiresRealignment::value named the pattern's
       member, undeclared in C (TrieRawHashMap.cpp) }
     tmpl := CtLookupHere(CtSParent[ts], CtDName[o]);
+    { a member class template's, written out of its class (`template
+      <typename F> struct FC::TS<F, int>`): the primary is FC's member, and
+      the class scope's parent is FC's (libstdc++'s __future_base::
+      _Task_state<_Fn, _Alloc, _Res(_Args...)>, whose nested _Impl stayed the
+      pattern's: packaged_task "no viable function for _Impl") }
+    if ((tmpl < 0) or (CtDKind[tmpl] <> cdkTemplate)) and (CtDInner[o] >= 0) and (CtSParent[CtDInner[o]] >= 0) and
+       (CtSParent[CtDInner[o]] <> ts) then
+    begin
+      tmpl := CtLookupHere(CtSParent[CtDInner[o]], CtDName[o]);
+      while (tmpl >= 0) and (CtDKind[tmpl] <> cdkTemplate) do tmpl := CtDShadow[tmpl];
+    end;
     if (tmpl < 0) or (CtDKind[tmpl] <> cdkTemplate) then Exit;
     for i := 0 to CtListLen(CtDTParams[o]) - 1 do
       if CxtBound(CtListAt(CtDTParams[o], i)) < 0 then Exit;
@@ -1403,6 +1414,17 @@ begin
     { a partial specialization (call_summary<T *>): its pattern arguments
       under the bindings name the primary's instance }
     tmpl := CtLookupHere(CtSParent[ts], CtDName[o]);
+    { a member class template's, written out of its class (`template
+      <typename F> struct FC::TS<F, int>`): the primary is FC's member, and
+      the class scope's parent is FC's (libstdc++'s __future_base::
+      _Task_state<_Fn, _Alloc, _Res(_Args...)>, whose nested _Impl stayed the
+      pattern's: packaged_task "no viable function for _Impl") }
+    if ((tmpl < 0) or (CtDKind[tmpl] <> cdkTemplate)) and (CtDInner[o] >= 0) and (CtSParent[CtDInner[o]] >= 0) and
+       (CtSParent[CtDInner[o]] <> ts) then
+    begin
+      tmpl := CtLookupHere(CtSParent[CtDInner[o]], CtDName[o]);
+      while (tmpl >= 0) and (CtDKind[tmpl] <> cdkTemplate) do tmpl := CtDShadow[tmpl];
+    end;
     if (tmpl < 0) or (CtDKind[tmpl] <> cdkTemplate) then Exit;
     for i := 0 to CtListLen(CtDTParams[o]) - 1 do
       if CxtBound(CtListAt(CtDTParams[o], i)) < 0 then Exit;
