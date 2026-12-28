@@ -6708,13 +6708,22 @@ var
 procedure ObjDataRefIndexBuild;
 var k, n, gap, i, j, t: Integer;
 begin
-  SetLength(ODRefOff, GlobFixCount + 1);
+  SetLength(ODRefOff, 2 * GlobFixCount + 1);
   n := 0;
   for k := 0 to GlobFixCount - 1 do
     if not SymOffIsData(GlobFix[k].BSSoff) then
     begin
       ODRefOff[n] := GlobFix[k].BSSoff;
       Inc(n);
+      { an inline asm address inside a global names the global too
+        (GlobFixBase): Linux's sparse-vmemmap.c reaches boot_cpu_data only
+        through _static_cpu_has's cap_byte, and unreferenced, the import had
+        no symbol to relocate against }
+      if (k < Length(GlobFixBase)) and (GlobFixBase[k] >= 0) then
+      begin
+        ODRefOff[n] := GlobFixBase[k];
+        Inc(n);
+      end;
     end;
   { shell sort, ascending }
   gap := n div 2;
@@ -8105,7 +8114,7 @@ procedure ObjBuildTextRelocsX64(firstGlobal, extSym0, impSym0,
   the reason to do it this way: the objects this produces must be the files
   they were before the refactor, and four saved ones (the reloc probe and a
   function-sections case, x86-64 and i386) are compared to check it. }
-var i, dsym, csym: Integer; crel: Int64;
+var i, dsym, csym, gfAdd: Integer; crel: Int64;
 begin
   { .rela.text. Section syms: 1 = .text, 2 = .data, 3 = .bss -- or a data
     cut's own (ObjDRef), under --function-sections.
@@ -8156,6 +8165,17 @@ begin
       The addend is 0, not the slot offset: an UND symbol has no value yet, and
       the linker supplies it. The PC32 correction still applies. }
     dsym := ObjDataSymIndexForOff(GlobFix[i].BSSoff);
+    gfAdd := 0;
+    { an inline asm address INSIDE an import (`%a` of
+      "i"(&boot_cpu_data.x86_capability[66]), _static_cpu_has's cap_byte): the
+      fixup carries the import's own offset (GlobFixBase), and the distance is
+      the addend. Relocated against .bss, Linux's feature test read a private
+      slot and pgtable_l5_enabled() walked the wrong page tables (boot 21). }
+    if (dsym < 0) and (i < Length(GlobFixBase)) and (GlobFixBase[i] >= 0) then
+    begin
+      dsym := ObjDataSymIndexForOff(GlobFixBase[i]);
+      if dsym >= 0 then gfAdd := GlobFix[i].BSSoff - GlobFixBase[i];
+    end;
     if dsym >= 0 then
       dsym := impSym0 + ObjDataImportOrdinal(dsym)
     else
@@ -8205,9 +8225,9 @@ begin
     if dsym >= 0 then
     begin
       if GlobFixPCRel[i] then
-        ObjRelPush(GlobFix[i].CodePos, dsym, 2, -4 - GlobFixTrail[i])
+        ObjRelPush(GlobFix[i].CodePos, dsym, 2, gfAdd - 4 - GlobFixTrail[i])
       else
-        ObjRelPush(GlobFix[i].CodePos, dsym, 11, 0);
+        ObjRelPush(GlobFix[i].CodePos, dsym, 11, gfAdd);
     end
     else
     begin

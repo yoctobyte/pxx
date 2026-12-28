@@ -1244,6 +1244,7 @@ begin
                 + ', which is not the address of a variable ("i"(&var))');
         AsmOpKind[slot] := AOP_GLOBAL;
         AsmOpVal[slot] := Int64(Syms[AttBindGlob[n]].Offset) + AttBindImm[n];
+        AsmOpGBase[slot] := Syms[AttBindGlob[n]].Offset; AsmOpGBaseOf[slot] := AsmOpVal[slot];
         AsmOpReg[slot] := -1;
         AsmOpIndex[slot] := -1;
         AsmOpScale[slot] := 1;
@@ -1282,6 +1283,7 @@ begin
                   + AIntToStr(n) + ') may only be used as %c' + AIntToStr(n) + '(%rip)');
           AsmOpKind[slot] := AOP_GLOBAL;
           AsmOpVal[slot] := Int64(Syms[AttBindGlob[n]].Offset) + disp;
+          AsmOpGBase[slot] := Syms[AttBindGlob[n]].Offset; AsmOpGBaseOf[slot] := AsmOpVal[slot];
           AsmOpReg[slot] := -1;
           AsmOpIndex[slot] := -1;
           AsmOpScale[slot] := 1;
@@ -1381,6 +1383,7 @@ begin
     end;
     AsmOpKind[slot] := AOP_GLOBAL;
     AsmOpVal[slot] := Int64(Syms[gIdx].Offset) + disp;
+    AsmOpGBase[slot] := Syms[gIdx].Offset; AsmOpGBaseOf[slot] := AsmOpVal[slot];
     AsmOpReg[slot] := -1;
     AsmOpIndex[slot] := -1;
     AsmOpScale[slot] := 1;
@@ -1999,7 +2002,7 @@ var mn, base: AnsiString;
     size, nops, i, n, tmpKind, tmpReg, tmpIdx, tmpScale, tmpSize, callProc, savePos: Integer;
     callName: AnsiString;
     movxSrc, movxDst: Integer; movxSigned: Boolean;
-    tmpVal, v: Int64;
+    tmpVal, v, tmpGB: Int64;
 begin
   AttSkipSpace;
   if AttAtSeparator then Exit;
@@ -2445,6 +2448,8 @@ begin
     AsmOpKind[nops-1-i] := tmpKind;   AsmOpReg[nops-1-i] := tmpReg;
     AsmOpSize[nops-1-i] := tmpSize;   AsmOpVal[nops-1-i] := tmpVal;
     AsmOpIndex[nops-1-i] := tmpIdx;   AsmOpScale[nops-1-i] := tmpScale;
+    tmpGB := AsmOpGBase[i]; AsmOpGBase[i] := AsmOpGBase[nops-1-i]; AsmOpGBase[nops-1-i] := tmpGB;
+    tmpGB := AsmOpGBaseOf[i]; AsmOpGBaseOf[i] := AsmOpGBaseOf[nops-1-i]; AsmOpGBaseOf[nops-1-i] := tmpGB;
   end;
 
   { The suffix is the ONLY size information when no operand is a register --
@@ -2488,6 +2493,10 @@ begin
     for i := 0 to nops - 1 do
     begin
       if (AsmOpKind[i] = AOP_MEMR) and (AsmOpSize[i] = 0) then AsmOpSize[i] := size;
+      { a named global, `sym(%rip)` or `%a` of "i"(&var): its width is the
+        suffix too. Without it `testb $1, %a[cap_byte]` (_static_cpu_has)
+        encoded as testl, a 4-byte read. }
+      if (AsmOpKind[i] = AOP_GLOBAL) and (AsmOpSize[i] = 0) then AsmOpSize[i] := size;
       { An `"m"` operand reaches here as AOP_MEM carrying its C type's width.
         The suffix still wins: `movl %7` on a wider slot is the template asking
         for a dword, and AsmOpSizeOf reads AOP_MEM before it reads anything
@@ -2776,6 +2785,8 @@ begin
         GlobRefForceAbs := AsmGlobFix[q].Abs32;
         EmitGlobRef(AsmGlobFix[q].BSSoff);
         GlobRefForceAbs := False;
+        if (AsmGlobFixBase[q] >= 0) and (AsmGlobFixBase[q] <> AsmGlobFix[q].BSSoff) then
+          GlobFixBase[GlobFixCount - 1] := AsmGlobFixBase[q];
         found := True;
       end;
     if found then

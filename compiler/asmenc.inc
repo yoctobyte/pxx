@@ -50,6 +50,7 @@ begin
   AsmGlobFix[AsmGlobFixCount].AsmOff := AsmBytesCount;
   AsmGlobFix[AsmGlobFixCount].BSSoff := bssOff;
   AsmGlobFix[AsmGlobFixCount].Abs32 := False;
+  AsmGlobFixBase[AsmGlobFixCount] := AsmGlobPendingBase - 1;
   Inc(AsmGlobFixCount);
   AsmI32(0);
 end;
@@ -148,7 +149,12 @@ begin
   end
   else if AsmOpKind[rmSlot] = AOP_GLOBAL then
   begin
+    { an address INSIDE a named global (`%a` of "i"(&var.field)): the fixup
+      keeps the global's own offset, so an imported one relocates against its
+      symbol with the rest as addend (ObjDataSymIndexForOff matches starts) }
+    if AsmOpGBaseOf[rmSlot] = AsmOpVal[rmSlot] then AsmGlobPendingBase := Integer(AsmOpGBase[rmSlot]) + 1;
     EncModRMAbs(regField, Integer(AsmOpVal[rmSlot]));
+    AsmGlobPendingBase := 0;
   end
   else if AsmOpKind[rmSlot] = AOP_RIPLBL then
   begin

@@ -5293,6 +5293,7 @@ var
   { Bytes of the instruction that FOLLOW the 4-byte displacement -- an immediate
     on a C7/81/83 form. The rip-relative correction is -(4 + this). }
   GlobFixTrail : array of Integer;
+  GlobFixBase : array of Integer;   { -1, or the import's own offset when BSSoff points inside it (asm %a of &var.field) }
   { 0, or an ELF TLS site (EmitElfTlsAddr): 1 = local-exec, R_X86_64_TPOFF32 on
     `lea rax,[rax+disp32]`; 2 = initial-exec, R_X86_64_GOTTPOFF on
     `mov rax,[rip+disp32]`; 3 = an undefined weak variable's GOT slot,
@@ -7871,6 +7872,11 @@ var
   AsmBytes: array[0..65535] of Byte;
   AsmBytesCount: Integer;
   AsmGlobFix: array[0..MAX_ASM_GLOBFIX-1] of TAsmGlobFix;
+  { the named global's OWN offset, when the operand is an address inside it
+    (`"i"(&boot_cpu_data.x86_capability[N])` as `%a`), else -1: an import is
+    found by its start (ObjDataSymIndexForOff), and the rest is the addend }
+  AsmGlobFixBase: array[0..MAX_ASM_GLOBFIX-1] of Integer;
+  AsmGlobPendingBase: Integer;   { the base EncModRMAbs's next fixup records, PLUS ONE: 0 is none }
   AsmGlobFixCount: Integer;
   { A label displacement an AT&T template resolved, in AsmBytes offsets: the
     rel32 field, the address it is measured from, and the label. Kept past the
@@ -8016,6 +8022,7 @@ var
   AsmOpReg  : array[0..3] of Integer;   { register number 0..15; AOP_MEMR base reg }
   AsmOpSize : array[0..3] of Integer;   { 1, 2, 4, 8 (bytes), 16 for xmm }
   AsmOpVal  : array[0..3] of Int64;     { immediate value, or mem disp for AOP_MEM/AOP_MEMR }
+  AsmOpGBase, AsmOpGBaseOf: array[0..3] of Int64;   { AOP_GLOBAL: the global's own offset, valid while AsmOpGBaseOf = AsmOpVal }
   AsmOpIndex: array[0..3] of Integer;   { AOP_MEMR index reg, -1 = none }
   { Set while encoding ONE instruction that names a HIGH-byte register
     (%ah/%ch/%dh/%bh, which are register numbers 4..7 at size 1 WITHOUT a REX

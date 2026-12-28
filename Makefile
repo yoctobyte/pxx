@@ -22019,6 +22019,9 @@ test-core: $(COMPILER)
 	  tools/expect_same.sh c_constant_return_is_converted_to_the_return_type "$$($(TESTTMP)/c_crct 2>&1)" "44 -56 4464 1 65535 4294967294"
 	@./$(COMPILER) test/c_block_scope_extern_declares_the_name.c $(TESTTMP)/c_bsed > /dev/null && \
 	  tools/expect_same.sh c_block_scope_extern_declares_the_name "$$($(TESTTMP)/c_bsed 2>&1)" "1 libx.so"
+	@./$(COMPILER) --emit-obj test/c_asm_address_inside_an_extern.c $(TESTTMP)/c_aaie.o > /dev/null && \
+	  gcc -no-pie -o $(TESTTMP)/c_aaie $(TESTTMP)/c_aaie.o test/c_asm_address_inside_an_extern_def.c && \
+	  tools/expect_same.sh c_asm_address_inside_an_extern "$$($(TESTTMP)/c_aaie 2>&1)" "1 0 1 0"
 	@./$(COMPILER) test/c_asm_emms.c $(TESTTMP)/c_aemms > /dev/null && \
 	  tools/expect_same.sh c_asm_emms "$$($(TESTTMP)/c_aemms)" "42"
 	@./$(COMPILER) -O2 test/c_asm_immediate_specialised.c $(TESTTMP)/c_ais > /dev/null && \

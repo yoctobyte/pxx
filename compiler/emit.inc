@@ -1362,6 +1362,7 @@ begin
     SetLength(GlobFix, gfN);
     SetLength(GlobFixPCRel, gfN);
     SetLength(GlobFixTrail, gfN);
+    SetLength(GlobFixBase, gfN);
     SetLength(GlobFixTls, gfN);
     SetLength(GlobFixPicDelta, gfN);
     SetLength(GlobFixHiLo, gfN);
@@ -1370,6 +1371,7 @@ begin
   end;
   GlobFixPCRel[GlobFixCount] := False;
   GlobFixTrail[GlobFixCount] := 0;
+  GlobFixBase[GlobFixCount] := -1;
   GlobFixTls[GlobFixCount] := 0;
   GlobFixPicDelta[GlobFixCount] := 0;
   GlobFixHiLo[GlobFixCount] := False;

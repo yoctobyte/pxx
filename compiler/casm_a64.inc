@@ -413,6 +413,7 @@ begin
     AsmGlobFix[AsmGlobFixCount].AsmOff := AsmBytesCount;
     AsmGlobFix[AsmGlobFixCount].BSSoff := Integer(v);
     AsmGlobFix[AsmGlobFixCount].Abs32 := False;
+    AsmGlobFixBase[AsmGlobFixCount] := -1;
     Inc(AsmGlobFixCount);
     CA64Word(0);
     Exit;
