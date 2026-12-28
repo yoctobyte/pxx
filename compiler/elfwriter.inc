@@ -9111,6 +9111,9 @@ begin
       else shstrSize := shstrSize + Length(ODCFull[c]) + 1;
     end
     else if ODCRo[c] then shstrSize := shstrSize + Length(ODCName[c]) + 14
+    { a kernel's cuts take gcc's plain names (ObjDCutKernelPlain) }
+    else if CGccCmodelKernel and (ODCSec[c] = 0) then shstrSize := shstrSize + 11
+    else if CGccCmodelKernel then shstrSize := shstrSize + 5
     else if ODCSec[c] = 0 then shstrSize := shstrSize + Length(ODCName[c]) + 12
     else shstrSize := shstrSize + Length(ODCName[c]) + 6;
   end;
@@ -9323,6 +9326,15 @@ begin
       else writeStrZ(f, ODCFull[c]);
     end
     else if ODCRo[c] then writeStrZ(f, '.rela.rodata.' + ODCName[c])
+    { ObjDCutKernelPlain: a kernel built without -fdata-sections places
+      only `.data` and `.bss` (BSS_MAIN, DATA_DATA); `.bss.<name>` was an
+      orphan, which ld put after __bss_stop, past __end_of_kernel_reserve:
+      memory the page allocator then handed out. Linux's fs_bio_set (in
+      block/bio.c) was overwritten by the disk read of a superblock, and
+      the boot oopsed in mempool_free. Several sections of one name are
+      one output section to ld. }
+    else if CGccCmodelKernel and (ODCSec[c] = 0) then writeStrZ(f, '.rela.data')
+    else if CGccCmodelKernel then writeStrZ(f, '.bss')
     else if ODCSec[c] = 0 then writeStrZ(f, '.rela.data.' + ODCName[c])
     else writeStrZ(f, '.bss.' + ODCName[c]);
   writePad(f, shOff - (shstrOff + shstrSize));

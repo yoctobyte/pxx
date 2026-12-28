@@ -89,6 +89,10 @@ def main():
         name = rel.replace('/', '__').replace('.o.cmd', '')
         obj = os.path.join(out, name + '.o')
         log = os.path.join(out, name + '.log')
+        # a failed compile must not leave the last run's object behind: a
+        # boot from OUT_DIR would take that stale object for this one
+        if os.path.exists(obj):
+            os.unlink(obj)
         argv = ['timeout', '-k', '5', '300', pxx] + flags_for(cmd) + pxx_args(cmd) + [src, obj]
         p = subprocess.run(argv, cwd=build, stdout=subprocess.PIPE,
                            stderr=subprocess.STDOUT, errors='replace')
