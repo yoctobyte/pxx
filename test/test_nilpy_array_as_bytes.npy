@@ -1,0 +1,16 @@
+from array import array
+a = array("h", [1, -2])
+print(bytes(a), bytearray(a), bytes(array("B", b"ab")), b"".join([bytes(a), b"x"]))
+def f(x): return bytes(x), bytearray(x)
+print(f(a), f([1, 2]), f(b"q"))
+class I:
+    def __iter__(self): return iter([1])
+class Q:
+    def __iter__(self): return self
+    def __next__(self): return 4
+def n(x): return next(x)
+def nd(x): return next(x, 7)
+for x in (I(), Q(), a, iter([5]), [1], "a", 3):
+    for g in (n, nd):
+        try: print(g(x))
+        except TypeError as e: print("TE", str(e)[:0])

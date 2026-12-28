@@ -1,0 +1,51 @@
+class D(dict):
+    def get(self, k, d=None): return super().get(k, d)
+    def pop(self, k, *d):
+        if d: return super().pop(k, d[0])
+        return super().pop(k)
+    def setdefault(self, k, v=None): return super().setdefault(k, v)
+    def update(self, *a, **k):
+        super().update(*a, **k); return self
+    def up2(self, o): super().update(o); return self
+class L(list):
+    def insert(self, i, x): super().insert(i, x); return self
+    def pop(self, i=-1): return super().pop(i)
+    def index(self, x, a=0): return super().index(x, a)
+    def sort(self, **k): super().sort(**k); return self
+    def srt(self): super().sort(key=lambda v: -v); return self
+    def extend(self, o): super().extend(o); return self
+class S(set):
+    def add(self, x): super().add(x); return self
+    def u1(self, o): return sorted(super().union(o))
+d = D(a=1)
+print(d.get("a"), d.get("q"), d.get("q", 5), d.pop("z", 9), d.setdefault("n", 3), d.setdefault("m"), d.up2({"x": 1}), d.up2([("y", 2)]), d.pop("a"))
+print(d.update({"r": 1}), d.update(s=4))
+l = L([3, 1])
+print(l.insert(0, 7), l.pop(0), l.pop(), l.extend((4, 5)), l.index(5), l.index(5, 1), l.sort(reverse=True), l.srt())
+s = S([1])
+print(s.add(2), s.u1([5]))
+class B(bytearray):
+    def find(self, x, a=0): return super().find(x, a)
+b = B(b"abcabc"); print(b.find(b"c"), b.find(b"c", 3))
+from collections import deque, OrderedDict, Counter, defaultdict
+class Q(deque):
+    def index(self, x, a=0): return super().index(x, a)
+q = Q([1, 2, 1]); print(q.index(1), q.index(1, 1))
+class O(OrderedDict):
+    def pop(self, k, d=None): return super().pop(k, d)
+    def move_to_end(self, k, last=True): super().move_to_end(k, last)
+o = O(a=1, b=2); o.move_to_end("a"); print(list(o), o.pop("zz"), o.pop("a", 3)); o["c"] = 1; o.move_to_end("c", last=False); print(list(o))
+class C(Counter):
+    def most_common(self, n=None): return super().most_common(n)
+    def get(self, k, d=0): return super().get(k, d)
+c = C("aab"); print(c.most_common(1), c.most_common(), c.get("z"), c.get("a", 9))
+import io
+class W(io.StringIO):
+    def write(self, s): return super().write(s.upper())
+    def read(self, n=-1): return super().read(n)
+    def seek(self, p, w=0): return super().seek(p, w)
+w = W(); w.write("abc"); w.seek(0); print(w.read(1), w.read())
+class St(str):
+    def split(self, sep=None, m=-1): return super().split(sep, m)
+    def replace(self, a, b, n=-1): return St(super().replace(a, b, n))
+print(St("a b c").split(), St("a,b,c").split(",", 1), St("aaa").replace("a", "b", 2))

@@ -1,0 +1,58 @@
+{'a': 3, 'b': 'xyzxyz', 'c': 3.5, 'l': [1, 2], 1: 9223372036854775808, 'v': V7, 't': (1, 2), 'n': None, 'big': 1180591620717411303425}
+KeyError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+[6, 'abc', [3, 4]]
+IE
+xyzxyz xyzxyz!
+{'s': 'ab+'}
+{'s': 'ab+!'}
+{'s': 'ab+!H'}
+ab+!HJ 101
+ab+!HJ ab+!HJ5
+{'a': 2, 2: 's'}
+KeyError
+{'a': 2, 2: 'st'}
+TypeError
+{'a': ('radd', 2, 1), 2: 'st'}
+{'a': 2}
+{'a': 2, 'q': 101}
+TypeError
+TypeError
+{'a': ('radd', 2, 1), 'q': 101}
+{'a': 2}
+{'a': 2, 'q': 8}
+TypeError
+TypeError
+{'a': ('radd', 2, 1), 'q': 8}
+[1, 3]
+[1, 3.5]
+IndexError
+TypeError
+TypeError
+bytearray(b'bb')
+[[1, 'x', 'y']]
+TypeError
+TypeError
+TypeError
+{'k': 'vw3'} ['k', 'w', 'k', 3]
+Counter({'y': 2.5, 'x': 2})
+{'a': [1, 2, 3]}
+{'a': 'aAaA', 'b': 'bB', 'c': 'cC'}
+[('a', 6)]
+[2] [('a', 2)]
+[3] [('a', 3)]
+abababababababab ab ab
+TE
+TE
+éüxxx 5
+[1, 2, 3] [1]
+  
+TE
+TE
+éüxxx 5
+[1, 2, 3] [1]
+('01', '012')

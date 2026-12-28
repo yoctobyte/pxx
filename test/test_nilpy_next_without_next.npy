@@ -1,0 +1,22 @@
+print(type(NotImplemented).__name__, NotImplemented, repr(NotImplemented))
+class A:
+    def __add__(self, o): return NotImplemented
+    def __neg__(self): return NotImplemented
+print(type(A().__add__(1)).__name__, type(-A()).__name__)
+try: NotImplemented + 1
+except TypeError as e: print("TE")
+def f(x): return x + 1
+try: f(NotImplemented)
+except TypeError as e: print("TE")
+class S:
+    def __str__(self): return None
+class R:
+    def __repr__(self): return None
+def g(x): return str(x)
+for x in (S(), R()):
+    try: print("<%s>" % g(x))
+    except TypeError as e: print("TE")
+try: print(str(S()))
+except TypeError as e: print("TE")
+try: print(S())
+except TypeError as e: print("TE")

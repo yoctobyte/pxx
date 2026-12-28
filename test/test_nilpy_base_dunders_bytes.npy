@@ -1,0 +1,113 @@
+class C0(bytes):
+    def f(self): return super().__len__()
+class C1(bytes):
+    def f(self): return bytes.__len__(self)
+class C2(bytes):
+    def f(self): return super().__iter__()
+class C3(bytes):
+    def f(self): return bytes.__iter__(self)
+class C4(bytes):
+    def f(self): return super().__repr__()
+class C5(bytes):
+    def f(self): return bytes.__repr__(self)
+class C6(bytes):
+    def f(self): return super().__str__()
+class C7(bytes):
+    def f(self): return bytes.__str__(self)
+class C8(bytes):
+    def f(self): return super().__hash__()
+class C9(bytes):
+    def f(self): return bytes.__hash__(self)
+class C10(bytes):
+    def f(self): return super().__getitem__(1)
+class C11(bytes):
+    def f(self): return bytes.__getitem__(self, 1)
+class C12(bytes):
+    def f(self): return super().__contains__(b"b")
+class C13(bytes):
+    def f(self): return bytes.__contains__(self, b"b")
+class C14(bytes):
+    def f(self): return super().__add__(b"b")
+class C15(bytes):
+    def f(self): return bytes.__add__(self, b"b")
+class C16(bytes):
+    def f(self): return super().__mul__(2)
+class C17(bytes):
+    def f(self): return bytes.__mul__(self, 2)
+class C18(bytes):
+    def f(self): return super().__rmul__(2)
+class C19(bytes):
+    def f(self): return bytes.__rmul__(self, 2)
+class C20(bytes):
+    def f(self): return super().__mod__(())
+class C21(bytes):
+    def f(self): return bytes.__mod__(self, ())
+class C28(bytes):
+    def f(self): return super().__eq__(b"b")
+class C29(bytes):
+    def f(self): return bytes.__eq__(self, b"b")
+class C30(bytes):
+    def f(self): return super().__ne__(b"b")
+class C31(bytes):
+    def f(self): return bytes.__ne__(self, b"b")
+class C32(bytes):
+    def f(self): return super().__lt__(b"b")
+class C33(bytes):
+    def f(self): return bytes.__lt__(self, b"b")
+class C34(bytes):
+    def f(self): return super().__le__(b"b")
+class C35(bytes):
+    def f(self): return bytes.__le__(self, b"b")
+class C36(bytes):
+    def f(self): return super().__gt__(b"b")
+class C37(bytes):
+    def f(self): return bytes.__gt__(self, b"b")
+class C38(bytes):
+    def f(self): return super().__ge__(b"b")
+class C39(bytes):
+    def f(self): return bytes.__ge__(self, b"b")
+class C40(bytes):
+    def f(self): return super().__format__("")
+class C41(bytes):
+    def f(self): return bytes.__format__(self, "")
+def t(n, c, how, it):
+    try:
+        r = c.f()
+        print(how, list(r) if it == 1 else type(r).__name__ if it == 2 else r)
+    except Exception as e: print(how, type(e).__name__)
+t(0, C0(b"abc"), 'super().__len__()', 0)
+t(1, C1(b"abc"), 'bytes.__len__(self)', 0)
+t(2, C2(b"abc"), 'super().__iter__()', 1)
+t(3, C3(b"abc"), 'bytes.__iter__(self)', 1)
+t(4, C4(b"abc"), 'super().__repr__()', 0)
+t(5, C5(b"abc"), 'bytes.__repr__(self)', 0)
+t(6, C6(b"abc"), 'super().__str__()', 0)
+t(7, C7(b"abc"), 'bytes.__str__(self)', 0)
+t(8, C8(b"abc"), 'super().__hash__()', 2)
+t(9, C9(b"abc"), 'bytes.__hash__(self)', 2)
+t(10, C10(b"abc"), 'super().__getitem__(1)', 0)
+t(11, C11(b"abc"), 'bytes.__getitem__(self, 1)', 0)
+t(12, C12(b"abc"), 'super().__contains__(b"b")', 0)
+t(13, C13(b"abc"), 'bytes.__contains__(self, b"b")', 0)
+t(14, C14(b"abc"), 'super().__add__(b"b")', 0)
+t(15, C15(b"abc"), 'bytes.__add__(self, b"b")', 0)
+t(16, C16(b"abc"), 'super().__mul__(2)', 0)
+t(17, C17(b"abc"), 'bytes.__mul__(self, 2)', 0)
+t(18, C18(b"abc"), 'super().__rmul__(2)', 0)
+t(19, C19(b"abc"), 'bytes.__rmul__(self, 2)', 0)
+t(20, C20(b"abc"), 'super().__mod__(())', 0)
+t(21, C21(b"abc"), 'bytes.__mod__(self, ())', 0)
+t(28, C28(b"abc"), 'super().__eq__(b"b")', 0)
+t(29, C29(b"abc"), 'bytes.__eq__(self, b"b")', 0)
+t(30, C30(b"abc"), 'super().__ne__(b"b")', 0)
+t(31, C31(b"abc"), 'bytes.__ne__(self, b"b")', 0)
+t(32, C32(b"abc"), 'super().__lt__(b"b")', 0)
+t(33, C33(b"abc"), 'bytes.__lt__(self, b"b")', 0)
+t(34, C34(b"abc"), 'super().__le__(b"b")', 0)
+t(35, C35(b"abc"), 'bytes.__le__(self, b"b")', 0)
+t(36, C36(b"abc"), 'super().__gt__(b"b")', 0)
+t(37, C37(b"abc"), 'bytes.__gt__(self, b"b")', 0)
+t(38, C38(b"abc"), 'super().__ge__(b"b")', 0)
+t(39, C39(b"abc"), 'bytes.__ge__(self, b"b")', 0)
+t(40, C40(b"abc"), 'super().__format__("")', 0)
+t(41, C41(b"abc"), 'bytes.__format__(self, "")', 0)

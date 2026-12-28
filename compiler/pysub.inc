@@ -10057,7 +10057,7 @@ end;
 
 procedure PySubStarCalls(lo: Integer);
 const NL = #10;
-var i, i2, c, k, d, a, kw, z, nArg, line: Integer; nm, id, t: AnsiString; star, first, meth, cls: Boolean; b, w, args: TPyTokBuf;
+var i, i2, c, k, d, a, kw, z, nArg, line: Integer; nm, id, t: AnsiString; star, first, meth, cls: Boolean; b, w, args: TPyTokBuf; sup: Boolean;
 begin
   for i := TokCount - 5 downto lo + 1 do
   begin
@@ -10068,6 +10068,9 @@ begin
     if meth <> (Tokens[i - 1].Kind = tkDot) then Continue;
     if (Tokens[i - 1].Kind = tkFunction) or not meth and (PySubTopDef(lo, i) >= 0) then Continue;
     c := PySubClose(i + 1);
+    { `super().union(..)`: the set's own, whatever the program has }
+    sup := meth and (i - 4 > lo) and (Tokens[i - 2].Kind = tkRParen) and (Tokens[i - 3].Kind = tkLParen) and
+           PyNcIs(i - 4, 'super');
     { the stars, and the first keyword }
     star := False;
     first := True;
@@ -10118,7 +10121,7 @@ begin
     end;
     if not star and not (cls and (nArg > 1)) and not (meth and ((nArg > 3) or (nArg > 1) and (Pos('update', nm) > 0))) then
       Continue;
-    if meth then
+    if meth and not sup then
     begin
       { a method of the program by that name }
       first := False;
@@ -15828,7 +15831,8 @@ begin
     Dec(i);
     if (i < 1) or (Tokens[i].Kind <> tkIdent) or (Tokens[i - 1].Kind = tkDot) then Continue;
     named := (Tokens[i + 1].Kind = tkDot) and (Tokens[i + 3].Kind = tkLParen) and
-             (PyNcIs(i, 'dict') or PyNcIs(i, 'list') or PyNcIs(i, 'set')) and PyNcIs(i + 4, 'self') and
+             (PyNcIs(i, 'dict') or PyNcIs(i, 'list') or PyNcIs(i, 'set') or PyNcIs(i, 'tuple') or PyNcIs(i, 'bytes') or
+              PyNcIs(i, 'bytearray') or PyNcIs(i, 'frozenset') or PyNcIs(i, 'deque')) and PyNcIs(i + 4, 'self') and
              (Tokens[i + 5].Kind in [tkComma, tkRParen]);
     if not named then
       if not PyNcIs(i, 'super') or (Tokens[i + 1].Kind <> tkLParen) or (Tokens[i + 2].Kind <> tkRParen) or

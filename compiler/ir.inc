@@ -8210,7 +8210,7 @@ begin
   Result := (nm = 'pymul_v') or (nm = 'pyadd_v') or (nm = 'pysub_v') or
             (nm = 'pytruediv_v') or (nm = 'pyfloordiv_v') or
             (nm = 'pyfloormod_v') or (nm = 'pypow_v') or (nm = 'pyneg_v') or
-            (nm = 'pyabs_v') or (nm = 'pyaugadd_v') or (nm = 'pycmp_v') or
+            (nm = 'pyabs_v') or (nm = 'pyaugadd_v') or (nm = 'pyselfadd_v') or (nm = 'pycmp_v') or
             (nm = 'pyvar_lt') or (nm = 'pyvar_gt') or (nm = 'PyVarEq') or
             (nm = 'pyvar_to_float') or (nm = 'pyvar_to_int') or (nm = 'pyvar_to_index') or
             (nm = 'pyvar_to_bool') or (nm = 'pystr_of') or (nm = 'pyvar_repr') or
@@ -12928,6 +12928,13 @@ begin
   for i := 0 to n - 1 do
     if ASTSubtreeRuns(op[i], 0) then runs := True;
   if not IRStrAppendDestOk(lhs, runs, 0) then Exit;
+  { Python finds the object whose field it is once, before the added part }
+  if PyExprMode and runs and (ASTKind[lhs] <> AN_IDENT) then
+  begin
+    if (ASTKind[lhs] <> AN_FIELD) or (ASTKind[ASTLeft[lhs]] <> AN_IDENT) then Exit;
+    r := ASTIVal[ASTLeft[lhs]];
+    if (Syms[r].Kind = skGlobal) or Syms[r].IsRef then Exit;
+  end;
   { the backends' own in-place append }
   if (n = 1) and not runs and (ASTKind[lhs] = AN_IDENT) and
      not Syms[ASTIVal[lhs]].IsRef and (ASTKind[op[0]] in [AN_IDENT, AN_STR_LIT, AN_INT_LIT]) then Exit;
@@ -12951,10 +12958,11 @@ begin
       rest := r;
     end;
   end;
-  if runs and (n > 1) and IRStrAppendStatic(lhs) then
+  if runs and (PyExprMode or (n > 1) and IRStrAppendStatic(lhs)) then
   begin
     { a call in a longer sum sees the old X in the sum, as in fpc: hold it, and
-      append only when X is still that string }
+      append only when X is still that string. In Python X is read first
+      whatever is added. }
     tOld := AllocVar('', tyAnsiString); tAdd := AllocVar('', tyAnsiString);
     r := AllocNode(AN_COMMA);
     ASTLeft[r] := IRStrAssignTo(tOld, lhs);
@@ -19126,6 +19134,7 @@ begin
         if Integer(ASTIVal[node]) = Ord(tkPlus) then
         begin
           if ASTSLen[node] = PY_BINOP_AUGMENTED then fdName := 'pyaugadd_v'
+          else if ASTSLen[node] = PY_BINOP_SELFADD then fdName := 'pyselfadd_v'
           else fdName := 'pyadd_v';
           fdTk := tyVariant;
         end
@@ -19776,6 +19785,13 @@ begin
       { see DynResultTempSym: cleared here so only THIS assignment's own RHS can
         set it, then consumed right after the store below. }
       DynResultTempSym := -1;
+      { `s = s + t` on a dynamic s: a string that only s holds may grow in place }
+      if PyExprMode and (ASTKind[ASTLeft[node]] = AN_IDENT) and (ASTRight[node] >= 0) then
+        if (ASTKind[ASTRight[node]] = AN_BINOP) and (ASTIVal[ASTRight[node]] = Ord(tkPlus)) and
+           (ASTSLen[ASTRight[node]] = 0) and (IntToTypeKind(ASTTk[ASTRight[node]]) = tyVariant) then
+          if (ASTKind[ASTLeft[ASTRight[node]]] = AN_IDENT) and
+             (ASTIVal[ASTLeft[ASTRight[node]]] = ASTIVal[ASTLeft[node]]) then
+            ASTSLen[ASTRight[node]] := PY_BINOP_SELFADD;
       if PyProgramMode and (PySetattrNames <> '') and (ASTKind[ASTLeft[node]] = AN_FIELD) then
       begin
         cpi := IRPySetattrStore(node);
@@ -19823,7 +19839,7 @@ begin
         Result := IRLowerAST(cpi);
         Exit;
       end;
-      if (IntToTypeKind(ASTTk[ASTLeft[node]]) = tyAnsiString) and not CProgramMode and not PyExprMode then
+      if (IntToTypeKind(ASTTk[ASTLeft[node]]) = tyAnsiString) and not CProgramMode then
       begin
         cpi := IRStrAppendRewrite(node);
         if cpi >= 0 then
@@ -23882,6 +23898,24 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
       if not IsASTLValue(left) then Error('assignment target is not an lvalue');
       argTk := IntToTypeKind(ASTTk[left]);
       if argTk = tyUnknown then argTk := tyInteger;
+      { `self.s += t`, a statement in Python: appended to the field's own string }
+      if PyExprMode and (argTk = tyAnsiString) and (ASTIVal[node] = Ord(tkPlus)) then
+      begin
+        right := AllocNode(AN_BINOP);
+        ASTLeft[right] := left;
+        ASTRight[right] := ASTRight[node];
+        ASTIVal[right] := Ord(tkPlus);
+        ASTTk[right] := Ord(tyAnsiString);
+        slot := AllocNode(AN_ASSIGN);
+        ASTLeft[slot] := left;
+        ASTRight[slot] := right;
+        cpi := IRStrAppendRewrite(slot);
+        if cpi >= 0 then
+        begin
+          Result := IRLowerAST(cpi);
+          Exit;
+        end;
+      end;
       { Pascal: `p += 2` on a typed pointer is two elements on, like Inc(p, 2)
         bug-p-a-compound-assignment-to-a-pointer-steps-bytes }
       if IsPascalFrontend and (argTk = tyPointer) and

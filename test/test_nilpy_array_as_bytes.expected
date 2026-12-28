@@ -1,0 +1,16 @@
+b'\x01\x00\xfe\xff' bytearray(b'\x01\x00\xfe\xff') b'ab' b'\x01\x00\xfe\xffx'
+(b'\x01\x00\xfe\xff', bytearray(b'\x01\x00\xfe\xff')) (b'\x01\x02', bytearray(b'\x01\x02')) (b'q', bytearray(b'q'))
+TE 
+TE 
+4
+4
+TE 
+TE 
+5
+7
+TE 
+TE 
+TE 
+TE 
+TE 
+TE 

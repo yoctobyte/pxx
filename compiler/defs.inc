@@ -1891,6 +1891,8 @@ const
     and one in pasparser_expr.inc that the first generalisation missed. They now
     all ask `PyAugMarkedTok`, which is the only place the set is written down. }
   PY_BINOP_AUGMENTED = 2;
+  { `s = s + t`, one dynamic plain name on both sides (AN_ASSIGN) }
+  PY_BINOP_SELFADD = 6;
   { ASTSLen on an AN_ASSIGN: `object.__setattr__(self, "x", v)`, the store a
     frozen dataclass allows itself (IRPyFrozenStore) }
   PY_ASSIGN_UNGUARDED = 7391;

@@ -75,6 +75,7 @@ type
 
     procedure frombytes(b: TPyBytes);
     function tobytes: TPyBytes;
+    function __bytes__: TPyBytes;   { bytes(a): its memory, as the buffer protocol has it }
     { the storage itself, for memoryview (mimic__pxxview). An array that grows
       after this leaves the old block to the views }
     function pxx_storage: TPyBytes;
@@ -329,6 +330,11 @@ function array_.pxx_storage: TPyBytes;
 begin
   FShared := True;
   Result := pymemview_on(Self, FData, FLen * itemsize);
+end;
+
+function array_.__bytes__: TPyBytes;
+begin
+  Result := tobytes;
 end;
 
 function array_.tobytes: TPyBytes;

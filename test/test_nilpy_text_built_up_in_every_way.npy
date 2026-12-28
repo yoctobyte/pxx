@@ -1,0 +1,85 @@
+class W:
+    def __init__(self): self.out = ""; self.n = 0; self.o = None
+    def emit(self, t):
+        self.out += t
+        return "<" + t + ">"
+    def clear(self): self.out = "new"; return "c"
+    def nest(self):
+        self.out += self.emit("in")
+        self.out += "x" + self.emit("a") + self.emit("b")
+        self.out = self.out + self.clear() + "z"
+        return self.out
+    def __str__(self): self.out = "S"; return "str"
+w = W(); print(w.nest())
+w.out += str(w); print(w.out)
+def sw():
+    global w
+    w = W(); w.out = "other"; return "sw"
+k = w
+w.out += "sw"; print(w.out)
+g = "g"
+def chg():
+    global g
+    g = "changed"; return "+"
+g += chg(); print(g)
+g = g + chg() + "q"; print(g)
+def loc():
+    s = "s"; t = s
+    s += str(1); s += t; s += s; s = s + s + "e"
+    u = s
+    s += u + str(len(s))
+    return s, t, u
+print(loc())
+def nl():
+    s = "a"
+    def ch():
+        nonlocal s
+        s = "b"; return "c"
+    s += ch()
+    s = s + ch() + s
+    return s
+print(nl())
+def wal():
+    s = "a"
+    s += (s := "b") + s
+    return s
+print(wal())
+def exc():
+    s = "a"
+    for i in range(3):
+        try: s += str(int("7x"[:i % 3]))
+        except ValueError: s += "E"
+    return s
+print(exc())
+def uni(n):
+    s = ""
+    for i in range(n): s += chr(233 + i) + str(i)
+    return s, len(s), s[2], s.upper()
+print(uni(4))
+def bad(t: str = None):
+    s = "a"
+    s += t
+    return s
+try: print(bad())
+except TypeError as e: print("TE")
+def none(t: str):
+    s: str = None
+    s += t
+    return s
+try: print(none("a"))
+except TypeError as e: print("TE")
+class F:
+    s = "cls"
+    def add(self, x): self.s += str(x); return self
+f = F(); print(f.add(1).add(2).s, F.s, F().add(3).s)
+def gen(n):
+    s = ""
+    for i in range(n):
+        s += str(i)
+        yield s
+r = list(gen(5)); print(r)
+def keep():
+    L = []; s = ""
+    for i in range(5): s += str(i); L.append(s)
+    return L
+print(keep())

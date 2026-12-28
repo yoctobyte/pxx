@@ -1,0 +1,36 @@
+super().__len__() 4
+str.__len__(self) 4
+super().__iter__() ['a', 'b', 'c', 'b']
+str.__iter__(self) ['a', 'b', 'c', 'b']
+super().__repr__() 'abcb'
+str.__repr__(self) 'abcb'
+super().__str__() abcb
+str.__str__(self) abcb
+super().__hash__() int
+str.__hash__(self) int
+super().__getitem__(1) b
+str.__getitem__(self, 1) b
+super().__contains__("b") True
+str.__contains__(self, "b") True
+super().__add__("b") abcbb
+str.__add__(self, "b") abcbb
+super().__mul__(2) abcbabcb
+str.__mul__(self, 2) abcbabcb
+super().__rmul__(2) abcbabcb
+str.__rmul__(self, 2) abcbabcb
+super().__mod__(()) abcb
+str.__mod__(self, ()) abcb
+super().__eq__("b") False
+str.__eq__(self, "b") False
+super().__ne__("b") True
+str.__ne__(self, "b") True
+super().__lt__("b") True
+str.__lt__(self, "b") True
+super().__le__("b") True
+str.__le__(self, "b") True
+super().__gt__("b") False
+str.__gt__(self, "b") False
+super().__ge__("b") False
+str.__ge__(self, "b") False
+super().__format__("") abcb
+str.__format__(self, "") abcb

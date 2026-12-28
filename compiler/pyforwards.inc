@@ -547,6 +547,11 @@ function PyMaybeBytes(defTok, bodyAt, at: Integer; const nm, meth: AnsiString): 
 function PyDefAtHasYield(defTok: Integer): Boolean; forward;
 function PyAssignsHere(i: Integer): Boolean; forward;
 function PyNoSubscriptTk(tk: TTypeKind): Boolean; forward;
+function PyUnboundOverloadAhead(ci: Integer; const name: AnsiString): Integer; forward;
+function PySuperPlainCall(ci, symIdx: Integer; const name: AnsiString): Integer; forward;
+function PySuperOverload(ci, mmi: Integer): Integer; forward;
+function PyItemAugAdd(base, idx, rd, rhs: Integer; dyn: Boolean): Integer; forward;
+function PyIsIterValue(n: Integer): Boolean; forward;
 function PyUnderscoredConst(const nm: AnsiString): Boolean; forward;
 function PyClassHidesUnit(const nm: AnsiString): Boolean; forward;
 procedure PyAliasStrConst(const cname, alias: AnsiString); forward;

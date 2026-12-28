@@ -1,0 +1,26 @@
+class A:
+    def __str__(self): return NotImplemented
+class B:
+    def __repr__(self): return self
+class V:
+    def __init__(self, v): self.v = v
+    def __str__(self): return self.v
+    def __repr__(self): return self.v
+def go(f, *a):
+    try: print(f(*a))
+    except TypeError as e: print("TE")
+    except RecursionError as e: print("RE")
+def s1(x): return str(x)
+def s2(x): return repr(x)
+def s3(x): return f"{x}"
+def s4(x): return "%s|%r" % (x, x)
+def s5(x): return "{}".format(x)
+def s6(x): return "%s" % [x]
+def s7(x): return str([x])
+def s8(x): print(x); return "p"
+for f in (s1, s2, s3, s4, s5, s6, s7, s8):
+    for x in (B(), V("a"), V(3), V(None), V(B()), V([1])): go(f, x)
+go(s1, A()); go(s3, A()); go(s8, A())
+go(lambda: str(A())); go(lambda: str(V(2))); go(lambda: str(V("z"))); go(lambda: repr(B()))
+try: print(str(A()))
+except TypeError as e: print("TE")

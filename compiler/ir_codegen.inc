@@ -8917,7 +8917,7 @@ begin
   if (procIdx < 0) or (procIdx >= ProcCount) then Exit;
   if (Length(Procs[procIdx].Name) < 7) or (Length(Procs[procIdx].Name) > 11) then Exit;
   n := Procs[procIdx].Name;
-  if (n = 'pyadd_v') or (n = 'pyaugadd_v') then Result := $58
+  if (n = 'pyadd_v') or (n = 'pyaugadd_v') or (n = 'pyselfadd_v') then Result := $58
   else if (n = 'pysub_v') or (n = 'pyaugsub_v') then Result := $5C
   else if n = 'pymul_v' then Result := $59
   else if n = 'pytruediv_v' then Result := $5E;   { divsd; a zero divisor takes the call }
@@ -9764,7 +9764,7 @@ var left, right, valNode, symIdx, si, pNil, rx, sx, foldDisp: Integer;
     setLo, setHi: Int64;
     argNode, pathIdx, procIdx, specialId, classIdx, slot, cpi, i, anonIdx, lastOrd: Integer;
     searchTop, pJzBump, pJaeTake, pJmpDone, pJbeNoGrow, pFreeNil: Integer;
-    pAppendDone: Integer;
+    pAppendDone: Integer; moved: Boolean;
     pAnsiPadEnd: Integer;   { rel8 placeholder: jump past the nil-handle pad arm }
     pMagDone: Integer;   { the heap-magazine fast path's jump over the locked path; -1 = no fast path emitted }
     w1RightReg: Integer;   { -O3 W1: 0 = the normal rcx contract, else r12..r15 }
@@ -15520,8 +15520,12 @@ begin
           { UNCONDITIONAL, and see the retraction above IRNodeOwnsManagedObj's
             neighbour for the objtrace that put it back: a variant arriving
             from a virtual call is BORROWED, so moving it here frees an object
-            the receiver still points at. }
-          EmitVariantRetain;
+            the receiver still points at.
+            The one exception: what pylib's arithmetic hands back is the
+            caller's own, in a temp of this call. The slot takes it over, and
+            the temp does not keep a string from growing in place. }
+          moved := (IRKind[IRB[node]] = IR_CALL) and (X64VarFloatArithOp(IRA[IRB[node]]) <> 0);
+          if not moved then EmitVariantRetain;
           EmitAsmX64(['push rax']);
           IREmitNode(IRA[node]);                 { rax = dest addr }
           EmitVariantReleasePayload;
@@ -15536,6 +15540,7 @@ begin
           EmitAsmX64([
             'mov rcx, [rsi+8]',
             'mov [rdi+8], rcx']);
+          if moved then EmitAsmX64(['mov qword [rsi], 0']);
           if pAppendDone >= 0 then
             Patch32(pAppendDone, CodeLen - (pAppendDone + 4));
         end

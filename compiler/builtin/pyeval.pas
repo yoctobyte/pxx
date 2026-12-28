@@ -6223,6 +6223,12 @@ begin
     if IsPromoV(cand) then res := cand else res := pyint_v(cand);
     Exit;
   end;
+  if (name = 'pycomplex_make') and (nargs = 2) then
+  begin
+    { `2j`, as the lexer writes it }
+    res := PyBoxObjNew(Pointer(pycomplex_make(pyvar_to_float(args.at(0)), pyvar_to_float(args.at(1)))));
+    Exit;
+  end;
   if name = 'float' then
   begin
     if nargs <> 1 then EvalError('float() expects 1 arg');

@@ -1,0 +1,13 @@
+class L(list):
+    def a(self): return super().append(1)
+    def b(self): return super().__delitem__(0)
+    def c(self): r = super().reverse(); return r
+    def d(self): return list.sort(self)
+    def e(self): return super().__setitem__(0, 5)
+    def f(self): return [super().clear(), 1]
+class D(dict):
+    def a(self): return super().clear()
+    def b(self): return super().__setitem__("a", 1)
+    def c(self): return super().__delitem__("a")
+l = L([3, 1, 2]); print(l.a(), l.b(), l.c(), l.d(), l.e(), l, l.f())
+d = D(); print(d.b(), d.c(), d.a())

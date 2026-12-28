@@ -1,0 +1,36 @@
+super().__len__() 2
+dict.__len__(self) 2
+super().__iter__() ['x', 'y']
+dict.__iter__(self) ['x', 'y']
+super().__repr__() {'x': 1, 'y': 2}
+dict.__repr__(self) {'x': 1, 'y': 2}
+super().__str__() {'x': 1, 'y': 2}
+dict.__str__(self) {'x': 1, 'y': 2}
+super().__reversed__() ['y', 'x']
+dict.__reversed__(self) ['y', 'x']
+super().__getitem__("x") 1
+dict.__getitem__(self, "x") 1
+super().__contains__("x") True
+dict.__contains__(self, "x") True
+super().__or__({"x": 1}) {'x': 1, 'y': 2}
+dict.__or__(self, {"x": 1}) {'x': 1, 'y': 2}
+super().__ror__({"x": 1}) {'x': 1, 'y': 2}
+dict.__ror__(self, {"x": 1}) {'x': 1, 'y': 2}
+super().__ior__({"x": 1}) {'x': 1, 'y': 2}
+dict.__ior__(self, {"x": 1}) {'x': 1, 'y': 2}
+super().__eq__({"x": 1}) False
+dict.__eq__(self, {"x": 1}) False
+super().__ne__({"x": 1}) True
+dict.__ne__(self, {"x": 1}) True
+super().__lt__({"x": 1}) NotImplemented
+dict.__lt__(self, {"x": 1}) NotImplemented
+super().__le__({"x": 1}) NotImplemented
+dict.__le__(self, {"x": 1}) NotImplemented
+super().__gt__({"x": 1}) NotImplemented
+dict.__gt__(self, {"x": 1}) NotImplemented
+super().__ge__({"x": 1}) NotImplemented
+dict.__ge__(self, {"x": 1}) NotImplemented
+super().__format__("") {'x': 1, 'y': 2}
+dict.__format__(self, "") {'x': 1, 'y': 2}
+super().__delitem__("x") None
+dict.__delitem__(self, "x") None

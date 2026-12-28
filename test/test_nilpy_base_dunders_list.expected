@@ -1,0 +1,40 @@
+super().__len__() 3
+list.__len__(self) 3
+super().__iter__() [3, 1, 3]
+list.__iter__(self) [3, 1, 3]
+super().__repr__() [3, 1, 3]
+list.__repr__(self) [3, 1, 3]
+super().__str__() [3, 1, 3]
+list.__str__(self) [3, 1, 3]
+super().__reversed__() [3, 1, 3]
+list.__reversed__(self) [3, 1, 3]
+super().__getitem__(1) 1
+list.__getitem__(self, 1) 1
+super().__contains__(3) True
+list.__contains__(self, 3) True
+super().__add__([1]) [3, 1, 3, 1]
+list.__add__(self, [1]) [3, 1, 3, 1]
+super().__iadd__([1]) [3, 1, 3, 1]
+list.__iadd__(self, [1]) [3, 1, 3, 1]
+super().__mul__(2) [3, 1, 3, 3, 1, 3]
+list.__mul__(self, 2) [3, 1, 3, 3, 1, 3]
+super().__rmul__(2) [3, 1, 3, 3, 1, 3]
+list.__rmul__(self, 2) [3, 1, 3, 3, 1, 3]
+super().__imul__(2) [3, 1, 3, 3, 1, 3]
+list.__imul__(self, 2) [3, 1, 3, 3, 1, 3]
+super().__eq__([1]) False
+list.__eq__(self, [1]) False
+super().__ne__([1]) True
+list.__ne__(self, [1]) True
+super().__lt__([1]) False
+list.__lt__(self, [1]) False
+super().__le__([1]) False
+list.__le__(self, [1]) False
+super().__gt__([1]) True
+list.__gt__(self, [1]) True
+super().__ge__([1]) True
+list.__ge__(self, [1]) True
+super().__format__("") [3, 1, 3]
+list.__format__(self, "") [3, 1, 3]
+super().__delitem__(0) None
+list.__delitem__(self, 0) None

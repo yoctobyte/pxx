@@ -1,0 +1,36 @@
+super().__len__() 3
+bytes.__len__(self) 3
+super().__iter__() [97, 98, 99]
+bytes.__iter__(self) [97, 98, 99]
+super().__repr__() b'abc'
+bytes.__repr__(self) b'abc'
+super().__str__() b'abc'
+bytes.__str__(self) b'abc'
+super().__hash__() int
+bytes.__hash__(self) int
+super().__getitem__(1) 98
+bytes.__getitem__(self, 1) 98
+super().__contains__(b"b") True
+bytes.__contains__(self, b"b") True
+super().__add__(b"b") b'abcb'
+bytes.__add__(self, b"b") b'abcb'
+super().__mul__(2) b'abcabc'
+bytes.__mul__(self, 2) b'abcabc'
+super().__rmul__(2) b'abcabc'
+bytes.__rmul__(self, 2) b'abcabc'
+super().__mod__(()) b'abc'
+bytes.__mod__(self, ()) b'abc'
+super().__eq__(b"b") False
+bytes.__eq__(self, b"b") False
+super().__ne__(b"b") True
+bytes.__ne__(self, b"b") True
+super().__lt__(b"b") True
+bytes.__lt__(self, b"b") True
+super().__le__(b"b") True
+bytes.__le__(self, b"b") True
+super().__gt__(b"b") False
+bytes.__gt__(self, b"b") False
+super().__ge__(b"b") False
+bytes.__ge__(self, b"b") False
+super().__format__("") b'abc'
+bytes.__format__(self, "") b'abc'

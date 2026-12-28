@@ -1,0 +1,68 @@
+class V:
+    def __init__(self, n): self.n = n
+    def __radd__(self, o): return ("radd", o, self.n)
+    def __iadd__(self, o): self.n += o; return self
+    def __repr__(self): return "V%d" % self.n
+class D(dict):
+    def __getitem__(self, k): return dict.get(self, k, 100)
+    def __setitem__(self, k, v): dict.__setitem__(self, k, v)
+class M(dict):
+    def __missing__(self, k): return 7
+log = []
+def say(x): log.append(x); return x
+def both(d, k, v):
+    try:
+        d[k] += v
+        print(d)
+    except Exception as e: print(type(e).__name__)
+def typed():
+    d = {"a": 1, "b": "x", "c": 2.5, "l": [1], 1: 2**62, "v": V(3), "t": (1,), "n": None, "big": 2**70}
+    d["a"] += 1; d["b"] += "yz"; d["c"] += 1; d["l"] += [2]; d[1] += 2**62; d["a"] += True; d["t"] += (2,); d["big"] += 1
+    d["v"] += 4; d["b"] += d["b"]; print(d)
+    for k, v in (("zz", 1), ("n", 1), ("b", 1), ("a", "s"), ("a", None), ([1], 2)):
+        try: d[k] += v
+        except Exception as e: print(type(e).__name__)
+    l = [1, "a", [3]]
+    l[0] += 5; l[-2] += "b"; l[-1] += [4]; l[True] += "c"; print(l)
+    try: l[9] += 1
+    except IndexError as e: print("IE")
+    k = d["b"]; d["b"] += "!"; print(k, d["b"])
+def rebinding():
+    d = {"s": "ab"}
+    def f(): d["s"] = "zz"; return "+"
+    d["s"] += f(); print(d)
+    def g(): d.clear(); return "!"
+    d["s"] += g(); print(d)
+    def h(): d["s"] += "h"; return "H"
+    d["s"] += h(); print(d)
+    def j():
+        for i in range(100): d[i] = i
+        return "J"
+    d["s"] += j(); print(d["s"], len(d))
+    x = d["s"]; d["s"] += str(5); print(x, d["s"])
+typed(); rebinding()
+for d in ({"a": 1, 2: "s"}, D(a=1), M(a=1)):
+    both(d, "a", 1); both(d, "q", 1); both(d, 2, "t"); both(d, "a", "x"); both(d, "a", V(1))
+both([1, 2], 1, 1); both([1, 2], -1, 1.5); both([1], 5, 1); both((1, 2), 0, 1); both("abc", 0, "x"); both(bytearray(b"ab"), 0, 1); both([[1]], 0, "xy"); both([1], "a", 1); both({1}, 0, 1); both(5, 0, 1)
+d = {"k": "v"}
+d[say("k")] += say("w"); d[say("k")] += str(say(3)); print(d, log)
+from collections import Counter, defaultdict, OrderedDict
+c = Counter(); c["x"] += 1; c["x"] += 1; c["y"] += 2.5; print(c)
+dd = defaultdict(list); dd["a"] += [1]; dd["a"] += (2, 3); print(dict(dd))
+ds = defaultdict(str)
+for w in "a b a c".split(): ds[w] += w; ds[w] += w.upper()
+print(dict(ds))
+od = OrderedDict(a=1); od["a"] += 1; od["a"] += int("4"); print(list(od.items()))
+e = {"a": 1}; vs = e.values(); it = e.items(); e["a"] += 1; print(list(vs), list(it)); e["a"] += int("1"); print(list(vs), list(it))
+def self_add(t):
+    s = t; u = s
+    s = s + t; s += s; s = s + s; print(s, u, t)
+    s = None
+    try: s = s + "a"
+    except TypeError as e: print("TE")
+    try: s += "a"
+    except TypeError as e: print("TE")
+    s = "é"; s = s + "ü"; s += "x" * 3; print(s, len(s)); s = [1]; q = s; s = s + [2]; s += [3]; print(s, q)
+self_add("ab"); self_add("")
+def ret(d): d["x"] += "1"; r = d["x"]; d["x"] += "2"; return r, d["x"]
+print(ret({"x": "0"}))

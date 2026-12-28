@@ -671,6 +671,7 @@ procedure PXXDynArrayRelease(arrData: Pointer; desc: Pointer);
 function PXXVarBinOp(dest: Pointer; left: Pointer; right: Pointer; opTk: NativeInt; isCompare: NativeInt): Int64;
 function PXXVarNot(dest: Pointer; src: Pointer): Int64;
 function PXXVarStrAppend(dest: Pointer; right: Pointer): Int64;
+function PXXVarStrAugAdd(dest: Pointer; right: Pointer): Int64;
 procedure PXXVarClear(v: Pointer);
 { A variant just filled from a CLASS pointer: a nil one is Python's None and
   retags as VT_EMPTY. Called by every backend's variant fill except x86-64's,
@@ -2907,6 +2908,21 @@ begin
   acc := 0;
   i := 0;
   w := SizeOf(NativeInt);
+{$ifdef CPUX86_64}
+  { a long one: the processor's own block move, and the words OR-ed four at a
+    time; what is left goes through the loops below }
+  if nn >= 256 then
+  begin
+    v := NativeInt(__pxxblockmove(dd, ss, nn));
+    lim := nn - 32;
+    while i <= lim do
+    begin
+      acc := acc or PMachineWord(ss + i)^ or PMachineWord(ss + i + 8)^ or
+             PMachineWord(ss + i + 16)^ or PMachineWord(ss + i + 24)^;
+      i := i + 32;
+    end;
+  end;
+{$endif}
   if PXXWordCopyOk(d, s, n) then
   begin
     lim := nn - w;
@@ -7910,6 +7926,20 @@ end;
   Only string-into-string and char-into-string are taken; everything else —
   numbers, objects, an unset dest — answers 0 and keeps the general path, which
   stays the single definition of what `+` means on variants. }
+function PXXVarStrAugAdd(dest: Pointer; right: Pointer): Int64;
+{ PXXVarStrAppend for a string that nobody else holds; 0 when somebody does,
+  and dest is as it was. }
+var h: Int64;
+begin
+  Result := 0;
+  if PMachineWord(dest)^ <> 6 then Exit;
+  h := PMachineWord(Int64(dest) + 8)^;
+  if h = 0 then Exit;
+  if PMachineWord(h - 16)^ <> 1 then Exit;
+  if (PXXHdrMeta(Pointer(h)) and PXX_FLAG_STATIC) <> 0 then Exit;
+  Result := PXXVarStrAppend(dest, right);
+end;
+
 function PXXVarStrAppend(dest: Pointer; right: Pointer): Int64;
 var dTag, rTag: Int64; rp: Pointer; rLen: Int64;
 begin

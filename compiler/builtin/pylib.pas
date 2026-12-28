@@ -598,7 +598,8 @@ type
     { Counter.most_common([n]): (element, count) pairs, highest count first. The
       pair is a 2-element list — NilPy has no tuple type; indexing is identical. }
     function most_common: TPyList;
-    function most_common(n: Integer): TPyList; overload;
+    function most_common(const n: Variant): TPyList; overload;
+    function topcounts(n: Integer): TPyList;
     { Counter.elements() / total() / subtract(x). subtract keeps zero and
       negative counts, unlike the `-` operator. }
     function elements: TPyList;
@@ -3074,6 +3075,11 @@ function pyaugfloormod_v(const a: Variant; const b: Variant): Variant;
   cross-type numeric rules; pyeq_v is value equality across tags. }
 function pyadd_v(const a: Variant; const b: Variant): Variant;
 function pyaugadd_v(const a: Variant; const b: Variant): Variant;
+function pyselfadd_v(const a: Variant; const b: Variant): Variant;
+procedure pyitem_augadd(o: TObject; const k, b: Variant);
+procedure pyitem_augaddv(const c, k, b: Variant);
+procedure pyitem_augaddh(o: TObject; const k: Variant; var old: Variant; const b: Variant);
+procedure pyitem_augaddhv(const c, k: Variant; var old: Variant; const b: Variant);
 function pysub_v(const a: Variant; const b: Variant): Variant;
 function pyaugsub_v(const a: Variant; const b: Variant): Variant;
 function pymod_v(const a: Variant; const b: Variant): Variant;
@@ -4036,6 +4042,8 @@ function pyfn_wraps(const w: Variant; const f: Variant): Variant;
 function pyhas_try(const v: Variant; const name: AnsiString): Boolean;   { hasattr(v, name) of a property: its getter may say no }
 function pyget_try(const v: Variant; const name: AnsiString; const d: Variant): Variant;
 function pyobject_noargs(const name: AnsiString): Variant;   { C(x) of a class with object's constructor }
+function pysuper_view(const o: Variant): Variant;            { super().__add__(x) over a list, dict ... }
+function pysuper_take(const o, r: Variant): Variant;
 function pysuper_missing(const name: AnsiString): Variant;   { super().name() over object }
 function pyhas_marked(const v: Variant; const name: AnsiString): Boolean;   { hasattr(v, name) of a name pyhasattr.inc marks }
 function pyget_marked(const v: Variant; const name: AnsiString; const d: Variant): Variant;
@@ -10615,6 +10623,37 @@ function pyobject_noargs(const name: AnsiString): Variant;
 begin
   raise TypeError.Create(name + '() takes no arguments');
 end;
+function pysuper_view(const o: Variant): Variant;
+{ what o is without its class: a plain list, dict, bytes or deque of the same things }
+var ob: TObject;
+begin
+  if pyvartag(o) <> 7 then begin Result := o; Exit; end;
+  ob := TObject(pyvarobj(o));
+  if ob is TPyList then Result := TPyList(ob).copy
+  else if ob is TPyDict then Result := TPyDict(ob).copy
+  else if ob is TPyBytes then Result := PyBytesSlice(TPyBytes(ob), 0, TPyBytes(ob).FLen)
+  else if ob is TPyDeque then Result := TPyDeque(ob).copy
+  else raise TypeError.Create('super(): no plain value of ''' + pytype_name_v(o) + '''');
+end;
+
+function pysuper_take(const o, r: Variant): Variant;
+{ super().__iadd__(x) and its like: r came out of the plain value, o itself takes it }
+var ob: TObject;
+begin
+  Result := r;
+  if pyvartag(r) <> 7 then Exit;
+  ob := TObject(pyvarobj(o));
+  if ob is TPyList then
+  begin
+    TPyList(ob).clear;
+    if TPyList(ob).FKind = PYSEQ_SET then TPyList(ob).setupdate(r) else TPyList(ob).extend(r);
+  end
+  else if ob is TPyDict then begin TPyDict(ob).clear; TPyDict(ob).update(r); end
+  else if ob is TPyDeque then begin TPyDeque(ob).clear; TPyDeque(ob).extend(r); end
+  else Exit;
+  Result := o;
+end;
+
 function pysuper_missing(const name: AnsiString): Variant;
 begin
   raise AttributeError.Create('''super'' object has no attribute ''' + name + '''');
@@ -11779,6 +11818,98 @@ end;
 procedure PyBytesSetWritable(b: TPyBytes);
 begin
   b.FWritable := True;
+end;
+
+{ the slot c[k] of a plain dict or list, when nothing has to be told of a
+  change; nil: the general way }
+function PyItemSlot(o: TObject; k: PPyVarRec): PPyVarRec;
+var i: Integer; ki: Int64;
+begin
+  Result := nil;
+  if o = nil then Exit;
+  {$ifdef PXX_THREADSAFE}if PyThreadsOn then Exit;{$endif}
+  if o.ClassType = TPyDict then
+  begin
+    if TPyDict(o).FIsVars or (PPyVarRec(@TPyDict(o).FViews)^.VType <> 0) then Exit;
+    i := TPyDict(o).indexof(PPyVariant(k)^);
+    if i >= 0 then Result := PPyVarRec(NativeInt(TPyDict(o).FVals) + i * 16);
+  end
+  else if o.ClassType = TPyList then
+  begin
+    if (TPyList(o).FKind <> PYSEQ_LIST) or (TPyList(o).FIdx <> nil) then Exit;
+    if not (k^.VType in [1, 2]) then Exit;
+    ki := k^.Payload;
+    if ki < 0 then ki := ki + TPyList(o).FLen;
+    if (ki >= 0) and (ki < TPyList(o).FLen) then Result := PPyVarRec(NativeInt(TPyList(o).FItems) + ki * 16);
+  end;
+end;
+
+function PyItemAdd(o: TObject; const k, b: Variant): Boolean;
+var p: PPyVarRec; t: TPyVarRec;
+begin
+  Result := False;
+  p := PyItemSlot(o, PPyVarRec(@k));
+  if p = nil then Exit;
+  if PyVarNumFast(p, PPyVarRec(@b), @t, 1) then
+  begin
+    p^.VType := t.VType;
+    p^.Payload := t.Payload;
+    Result := True;
+  end
+  else if p^.VType = 6 then Result := PXXVarStrAugAdd(p, @b) <> 0;
+end;
+
+procedure pyitem_augaddv(const c, k, b: Variant);
+{ `c[k] += b`, where working out b runs nothing: one look into c }
+var r: Variant;
+begin
+  if PPyVarRec(@c)^.VType = 7 then
+    if PyItemAdd(TObject(pyvarobj(c)), k, b) then Exit;
+  r := pyvar_getitem(c, k);
+  pyvar_setitem(c, k, pyaugadd_v(r, b));
+end;
+
+procedure pyitem_augadd(o: TObject; const k, b: Variant);
+var c: Variant;
+begin
+  if PyItemAdd(o, k, b) then Exit;
+  c := o;
+  pyitem_augaddv(c, k, b);
+end;
+
+function PyItemAddHeld(o: TObject; const k: Variant; var old: Variant; const b: Variant): Boolean;
+{ old is what c[k] was before b was worked out: still there, it grows where it is }
+var p: PPyVarRec;
+begin
+  Result := False;
+  if PPyVarRec(@old)^.VType <> 6 then Exit;
+  if not (PPyVarRec(@b)^.VType in [5, 6]) then Exit;
+  p := PyItemSlot(o, PPyVarRec(@k));
+  if p = nil then Exit;
+  if (p^.VType <> 6) or (p^.Payload <> PPyVarRec(@old)^.Payload) then Exit;
+  PXXVarClear(@old);
+  Result := True;
+  if PXXVarStrAugAdd(p, @b) = 0 then
+  begin
+    old := pyaugadd_v(PPyVariant(p)^, b);
+    PyVarSlotSet(p, PPyVarRec(@old));
+    PXXVarClear(@old);
+  end;
+end;
+
+procedure pyitem_augaddhv(const c, k: Variant; var old: Variant; const b: Variant);
+begin
+  if PPyVarRec(@c)^.VType = 7 then
+    if PyItemAddHeld(TObject(pyvarobj(c)), k, old, b) then Exit;
+  pyvar_setitem(c, k, pyaugadd_v(old, b));
+end;
+
+procedure pyitem_augaddh(o: TObject; const k: Variant; var old: Variant; const b: Variant);
+var c: Variant;
+begin
+  if PyItemAddHeld(o, k, old, b) then Exit;
+  c := o;
+  pyvar_setitem(c, k, pyaugadd_v(old, b));
 end;
 
 procedure pyvar_setitem(const v: Variant; const key: Variant; const val: Variant);
@@ -16197,13 +16328,19 @@ procedure PyOrdCheck(const a: Variant; const b: Variant; const op: AnsiString);
 var pa, pb: PPyVarRec; sa, sb: Boolean; ua, ub: TObject; dl, dr: AnsiString;
 begin
   pa := PPyVarRec(@a); pb := PPyVarRec(@b);
-  if PyOrdIsNone(pa) or PyOrdIsNone(pb) then PyOrdRefuse(a, b, op);
+  { `"ab" < obj`, `None < obj`: the object is asked first, its answer or the
+    refusal comes from the test for one object further down }
+  ua := nil; ub := nil;
+  if pa^.VType = 7 then ua := PyVarUserObj(pa);
+  if pb^.VType = 7 then ub := PyVarUserObj(pb);
+  if (ua <> nil) = (ub <> nil) then
+    if PyOrdIsNone(pa) or PyOrdIsNone(pb) then PyOrdRefuse(a, b, op);
   sa := (pa^.VType = 5) or (pa^.VType = 6);
   sb := (pb^.VType = 5) or (pb^.VType = 6);
   { a str against a non-str. The arm inside pyvar_gt raised 'comparison of a
     string with a number' for this, which is both differently worded and wrong
     about a list; CPython names the two types. }
-  if sa <> sb then PyOrdRefuse(a, b, op);
+  if (sa <> sb) and ((ua <> nil) = (ub <> nil)) then PyOrdRefuse(a, b, op);
   { EXACTLY ONE user object, e.g. `g < 9`. pyvar_gt below now dispatches this to
     the object's own ordering dunder — but only if the dunder that would answer
     is THERE, and the refusal has to happen HERE rather than there, because this
@@ -16215,8 +16352,6 @@ begin
     Direction matters — CPython pairs `<` on the left with `__lt__` and `<` on
     the RIGHT with the mirror `__gt__`, which is why both names are computed.
     bug-n-a-comparison-dunder-against-a-non-class-operand-answers-wrongly }
-  ua := PyVarUserObj(pa);
-  ub := PyVarUserObj(pb);
   if (ua <> nil) <> (ub <> nil) then
   begin
     if op = '<' then
@@ -17740,7 +17875,8 @@ begin
       Exit;
     end;
   end;
-  if PyNoIterator(v) then
+  if PyNoIterator(v) or PyUserObjHasDunder(TObject(pyvarobj(v)), '__iter__') or
+     PyUserObjHasDunder(TObject(pyvarobj(v)), '__getitem__') then
     raise TypeError.Create('''' + pytype_name_v(v) + ''' object is not an iterator');
   { a fresh copy -- released for the reason given in max(const v: Variant) }
   l := pylist_v(v);
@@ -17781,7 +17917,8 @@ begin
       Exit;
     end;
   end;
-  if PyNoIterator(v) then
+  if PyNoIterator(v) or PyUserObjHasDunder(TObject(pyvarobj(v)), '__iter__') or
+     PyUserObjHasDunder(TObject(pyvarobj(v)), '__getitem__') then
     raise TypeError.Create('''' + pytype_name_v(v) + ''' object is not an iterator');
   l := pylist_v(v);
   try
@@ -18185,7 +18322,9 @@ begin
         pyvar_to_int reads VT_BOOL as its payload (1) and raises a Python
         TypeError for a str/object, which is what CPython's Counter arithmetic
         does. bug-p-variant-to-int-and-char-conversion-diverges-from-fpc }
-      store(k, pyvar_to_int(fetch(k)) + 1);
+      pair := fetch(k);
+      if PPyVarRec(@pair)^.VType in [1, 2, 4] then store(k, pyvar_to_int(pair) + 1)
+      else store(k, pyadd_v(pair, 1));
     end
     else
     begin
@@ -18246,7 +18385,7 @@ begin
     for i := 0 to seq.count - 1 do
     begin
       k := seq.at(i);
-      if FCounterMode then store(k, pyvar_to_int(fetch(k)) + pyvar_to_int(pyvar_getitem(v, k)))
+      if FCounterMode and (indexof(k) >= 0) then store(k, pyadd_v(pyvar_getitem(v, k), fetch(k)))
       else store(k, pyvar_getitem(v, k));
     end;
     PXXObjRelease(Pointer(seq));
@@ -18266,7 +18405,7 @@ end;
   in CPython too ("dictionary update sequence element #0 has length 1; 2 is
   required"), so the mode decides here exactly as it does in the list arm. }
 function TPyDict.update(const s: AnsiString): Variant;
-var i: Integer; k: Variant;
+var i: Integer; k, q: Variant;
 begin
   Result := pynone;
   if not FCounterMode then
@@ -18276,7 +18415,9 @@ begin
     { pystr_ofchar, NOT a bare s[i]. See the interface note: a raw Char is
       VT_CHAR and never equals the VT_STRING a lookup arrives with. }
     k := pystr_ofchar(s[i]);
-    store(k, pyvar_to_int(fetch(k)) + 1);
+    q := fetch(k);
+    if PPyVarRec(@q)^.VType in [1, 2, 4] then store(k, pyvar_to_int(q) + 1)
+    else store(k, pyadd_v(q, 1));
   end;
 end;
 
@@ -18287,51 +18428,65 @@ var ks, vs: TPyList; i: Integer; k: Variant;
 begin
   Result := pynone;   { Python's in-place mutators return None }
   if d = nil then exit;
-  if not FCounterMode then begin PyDictAddAll(Self, d); Exit; end;
+  { an empty Counter takes the counts as they are: Counter({"a": 1.5}) }
+  if not FCounterMode or (FLen = 0) then begin PyDictAddAll(Self, d); Exit; end;
   ks := d.keylist;
   vs := d.vallist;
   for i := 0 to ks.count - 1 do
   begin
     k := ks.at(i);
-    if FCounterMode then
-      { pyvar_to_int on BOTH sides — see the note in the list arm above. The
-        VALUE side matters most here: `Counter.update(someDict)` merges the
-        other dict's values, which may be booleans. }
-      store(k, pyvar_to_int(fetch(k)) + pyvar_to_int(vs.at(i)))
-    else
-      store(k, vs.at(i));
+    store(k, pyadd_v(vs.at(i), fetch(k)));
   end;
   { keylist/vallist construct fresh lists; see dict() }
   PXXObjRelease(Pointer(ks));
   PXXObjRelease(Pointer(vs));
 end;
 
-{ Insertion sort over an index vector: a Counter here holds a handful of note or
-  chord names, so the simple thing is the right thing. }
-function TPyDict.most_common(n: Integer): TPyList;
+function TPyDict.most_common(const n: Variant): TPyList;
+var k: Integer;
+begin
+  if pyvartag(n) = 0 then begin Result := Self.most_common; Exit; end;
+  k := Integer(pyvar_as_index(n));
+  if k < 0 then k := 0;
+  Result := Self.topcounts(k);
+end;
+
+function TPyDict.topcounts(n: Integer): TPyList;
 var ks, vs, pair, res: TPyList;
-    idx: array of Integer;
-    i, j, t, cnt: Integer;
+    idx, tmp: array of Integer;
+    i, j, t, w, m, e, k, cnt: Integer;
 begin
   {$ifdef PXX_THREADSAFE}
-  if PyThreadsOn then if PyDictEnter(Self) then begin try Result := Self.most_common(n); finally PyDictLeave(Self); end; Exit; end;
+  if PyThreadsOn then if PyDictEnter(Self) then begin try Result := Self.topcounts(n); finally PyDictLeave(Self); end; Exit; end;
   {$endif}
   ks := keylist;
   vs := vallist;
   cnt := ks.count;
   SetLength(idx, cnt);
+  SetLength(tmp, cnt);
   for i := 0 to cnt - 1 do idx[i] := i;
-  for i := 1 to cnt - 1 do
+  { a stable merge sort, the largest count first, equal ones as they were met }
+  w := 1;
+  while w < cnt do
   begin
-    j := i;
-    while (j > 0) and
-          (pyvar_to_int(vs.at(idx[j])) > pyvar_to_int(vs.at(idx[j - 1]))) do
+    i := 0;
+    while i < cnt do
     begin
-      t := idx[j];
-      idx[j] := idx[j - 1];
-      idx[j - 1] := t;
-      j := j - 1;
+      j := i + w; if j > cnt then j := cnt;
+      m := j;
+      e := i + 2 * w; if e > cnt then e := cnt;
+      t := i; k := i;
+      while k < e do
+      begin
+        if (t < m) and ((j >= e) or not pyvar_gt(PVariant(NativeInt(vs.FItems) + idx[j] * 16)^, PVariant(NativeInt(vs.FItems) + idx[t] * 16)^)) then
+        begin tmp[k] := idx[t]; Inc(t); end
+        else begin tmp[k] := idx[j]; Inc(j); end;
+        Inc(k);
+      end;
+      i := e;
     end;
+    for i := 0 to cnt - 1 do idx[i] := tmp[i];
+    w := w * 2;
   end;
   res := TPyList.Create;
   if (n >= 0) and (n < cnt) then cnt := n;
@@ -18426,7 +18581,7 @@ begin
   {$ifdef PXX_THREADSAFE}
   if PyThreadsOn then if PyDictEnter(Self) then begin try Result := Self.most_common; finally PyDictLeave(Self); end; Exit; end;
   {$endif}
-  Result := most_common(-1);
+  Result := topcounts(-1);
 end;
 
 { Counter() / Counter(iterable) as plain functions, so Python's constructor
@@ -19419,6 +19574,7 @@ function pycounter_new(const src: Variant): TPyDict;
 var o: TObject; l: TPyList;
 begin
   Result := Counter;
+  if pyvartag(src) = 0 then Exit;
   if pyvartag(src) = 7 then
   begin
     o := TObject(pyvarobj(src));
@@ -21111,6 +21267,12 @@ begin
   PPyDouble(@r^.Payload)^ := pypow_range(fr, fbase, fexp);
 end;
 
+procedure PyDivmodRefuse(const a, b: Variant);
+begin
+  raise TypeError.Create('unsupported operand type(s) for divmod(): ''' + pytype_name_v(a) + ''' and ''' +
+    pytype_name_v(b) + '''');
+end;
+
 function pydivmod_v(const a: Variant; const b: Variant): TPyList;
 var pa, pb: PPyVarRec; oa, ob, r: TObject;
 begin
@@ -21142,10 +21304,11 @@ begin
       end;
       { an object with no __divmod__ is a TypeError in CPython, and used to be
         a runtime-219 crash here }
-      raise TypeError.Create(
-        'unsupported operand type(s) for divmod() (no __divmod__/__rdivmod__)');
+      PyDivmodRefuse(a, b);
     end;
   end;
+  if not (PyIsNumTag(pa) and PyIsNumTag(pb)) and
+     not PyValObjs then PyDivmodRefuse(a, b);
   Result := TPyList.Create;
   Result.FKind := PYSEQ_TUPLE;
   Result.append(pyfloordiv_v(a, b));
@@ -21861,11 +22024,32 @@ begin
   raise TypeError.Create('can''t concat ' + pytype_name_v(v) + ' to ' + what);
 end;
 
+function pyselfadd_v(const a: Variant; const b: Variant): Variant;
+{ `s = s + t`: as pyadd_v, but the result goes back into a }
+begin
+  if PyVarNumFast(PPyVarRec(@a), PPyVarRec(@b), PPyVarRec(@Result), 1) then Exit;
+  if PPyVarRec(@a)^.VType = 6 then
+    if PXXVarStrAugAdd(@a, @b) <> 0 then
+    begin
+      PyVarSlotInit(PPyVarRec(@Result), PPyVarRec(@a));
+      Exit;
+    end;
+  Result := pyadd_v(a, b);
+end;
+
 function pyaugadd_v(const a: Variant; const b: Variant): Variant;
 var pa: PPyVarRec; oa: TObject;
 begin
   if PyVarNumFast(PPyVarRec(@a), PPyVarRec(@b), PPyVarRec(@Result), 1) then Exit;
   pa := PPyVarRec(@a);
+  { `s += t`: the result goes back into a, so a string only a holds grows where
+    it is }
+  if pa^.VType = 6 then
+    if PXXVarStrAugAdd(pa, @b) <> 0 then
+    begin
+      PyVarSlotInit(PPyVarRec(@Result), pa);
+      Exit;
+    end;
   if pa^.VType = 7 then
   begin
     oa := TObject(pyvarobj(a));
@@ -24074,7 +24258,7 @@ function bytearray(const v: Variant): TPyBytes; overload;
   Deliberately the same tag tests, in the same order, as bytes(const v: Variant)
   — if one of them ever learns a new payload kind the other must too, and
   keeping them textually parallel is what makes that visible. }
-var p: PPyVarRec; o: TObject; ul: TPyList;
+var p: PPyVarRec; o: TObject; ul: TPyList; r: Variant;
 begin
   p := PPyVarRec(@v);
   if (p^.VType = 7) and (p^.Payload <> 0) then
@@ -24091,6 +24275,12 @@ begin
     if o is TPyBytes then
     begin
       Result := bytearray(TPyBytes(o));
+      Exit;
+    end;
+    { an array.array: its memory }
+    if PyUserObjHasDunder(o, 'pxx_storage') and PyUserObjNoArgDunder(o, '__bytes__', r) then
+    begin
+      Result := bytearray(TPyBytes(pyvarobj(r)));
       Exit;
     end;
     { A range or an iterator, as in bytes(const v): materialised, then the LIST
@@ -29392,6 +29582,7 @@ begin
   { a class over list, tuple, set or dict: the container's own }
   if TObject(pyvarobj(o)) is TPyList then begin Result := pylist_repr(TPyList(pyvarobj(o))); Exit; end;
   if TObject(pyvarobj(o)) is TPyDict then begin Result := pydict_repr(TPyDict(pyvarobj(o))); Exit; end;
+  if TObject(pyvarobj(o)) is TPyBytes then begin Result := pybytes_repr(TPyBytes(pyvarobj(o))); Exit; end;
   { an exception's own repr is made from its arguments, its str is the message }
   if TObject(pyvarobj(o)) is BaseException then
     if PyExcArgsRender(TObject(pyvarobj(o)), True, s) then begin Result := s; Exit; end;
@@ -32260,6 +32451,7 @@ function PyVarTypeNameOf(const v: Variant): AnsiString;
 var t: Int64;
 begin
   t := pyvartag(v);
+  if (t = 13) and pyvar_notimpl(v) then begin Result := 'NotImplementedType'; Exit; end;
   if (t = 8) and (pybound_recv(v) = nil) then Result := 'function'
   else Result := PyVarTypeName(t);
   if Result = 'function' then
@@ -39647,20 +39839,57 @@ begin
         has := has + CMP + SEQ + ' __add__ __mul__ __rmul__ __iadd__ __imul__ __setitem__ __delitem__ __reversed__ '
       else if TPyList(o).FKind = PYSEQ_TUPLE then
         has := has + CMP + SEQ + ' __add__ __mul__ __rmul__ __hash__ '
-      else has := has + CMP + ' __and__ __or__ __xor__ __sub__ ';
+      else has := has + CMP + ' __and__ __or__ __xor__ __sub__ __rand__ __ror__ __rxor__ __rsub__ ';
       if TPyList(o).FKind = PYSEQ_SET then has := has + ' __iand__ __ior__ __ixor__ __isub__ ';
       if TPyList(o).FKind = PYSEQ_FROZENSET then has := has + ' __hash__ ';
     end
     else if o is TPyDict then
-      has := ' __eq__ __ne__ __repr__ __str__ __format__ __or__ __ior__ __setitem__ __delitem__ __reversed__ ' + SEQ
+      has := CMP + ' __repr__ __str__ __format__ __or__ __ror__ __ior__ __setitem__ __delitem__ __reversed__ ' + SEQ
     else if o is TPyBytes then
     begin
-      has := CMP + SEQ + ' __repr__ __str__ __format__ __add__ __mul__ __rmul__ ';
+      has := CMP + SEQ + ' __repr__ __str__ __format__ __add__ __mul__ __rmul__ __mod__ ';
       if TPyBytes(o).FIsByteArray then has := has + ' __setitem__ __delitem__ __iadd__ '
       else has := has + ' __hash__ ';
     end;
   end;
   Result := Pos(' ' + name + ' ', has) > 0;
+end;
+
+{ Is b a value that x.__eq__(b) and the like know, for x = a of a builtin type?
+  They answer NotImplemented otherwise. cmp: one of < <= > >=, else 0. }
+function PyDunderKnows(const a, b: Variant; const nm: AnsiString): Boolean;
+var ta, tb: Int64; x, y: TObject;
+begin
+  ta := pyvartag(a);
+  tb := pyvartag(b);
+  Result := True;
+  if (ta = 5) or (ta = 6) then
+  begin
+    if (nm <> 'add') and (nm <> 'mul') and (nm <> 'mod') then Result := (tb = 5) or (tb = 6);
+  end
+  else if ta = 3 then Result := PyIsNumTag(PPyVarRec(@b))
+  else if PyIsNumTag(PPyVarRec(@a)) then Result := PyIsNumTag(PPyVarRec(@b)) and (tb <> 3)
+  else if ta = 7 then
+  begin
+    x := TObject(pyvarobj(a));
+    y := nil;
+    if tb = 7 then y := TObject(pyvarobj(b));
+    if x is TPyDict then
+    begin
+      if (nm = 'eq') or (nm = 'ne') or (nm = 'or') then Result := y is TPyDict
+      else if (nm = 'lt') or (nm = 'le') or (nm = 'gt') or (nm = 'ge') then Result := False;
+    end
+    else if x is TPyList then
+    begin
+      if (nm = 'add') or (nm = 'mul') then Exit;
+      Result := y is TPyList;
+      if Result then
+        if TPyList(x).FKind in [PYSEQ_LIST, PYSEQ_TUPLE] then Result := TPyList(x).FKind = TPyList(y).FKind
+        else Result := not (TPyList(y).FKind in [PYSEQ_LIST, PYSEQ_TUPLE]);
+    end
+    else if x is TPyBytes then
+      if (nm <> 'add') and (nm <> 'mul') and (nm <> 'mod') then Result := y is TPyBytes;
+  end;
 end;
 
 { An operator asked for by its method, `x.__add__(y)`, on a value of a builtin
@@ -39683,6 +39912,19 @@ begin
     raise TypeError.Create('expected ' + pystr_of(Int64(want)) + ' argument' + Copy('s', 1, Ord(want <> 1)) + ', got ' + pystr_of(Int64(n)));
   a := v;
   if n > 0 then b := args.at(0);
+  if want = 1 then
+  begin
+    sw := nm;
+    if (nm[1] = 'r') and (Pos(' ' + nm + ' ', ' radd rsub rmul rtruediv rfloordiv rmod rpow rand ror rxor ') > 0) then
+      nm := Copy(nm, 2, Length(nm));
+    if Pos(' ' + nm + ' ', ' eq ne lt le gt ge add sub mul truediv floordiv mod pow divmod and or xor lshift rshift ') > 0 then
+      if not PyDunderKnows(a, b, nm) then
+      begin
+        res := pynotimplemented;
+        Exit;
+      end;
+    nm := pystr_of(sw);
+  end;
   if (nm[1] = 'r') and (Pos(' ' + nm + ' ', ' radd rsub rmul rtruediv rfloordiv rmod rpow rand ror rxor ') > 0) then
   begin
     sw := a; a := b; b := sw;
@@ -42835,7 +43077,7 @@ end;
   __hash__ result to Py_hash_t, and this hash is avalanched by the caller
   afterwards, so any int width is fine to take verbatim here. }
 function PyUserObjHash(o: TObject; var h: NativeUInt): Boolean;
-var cls: PClassRTTI; mi: PMethInfo; fn: TPyHashFn; vfn: TPyHashVFn; hv: Variant;
+var cls: PClassRTTI; mi: PMethInfo; fn: TPyHashFn; vfn: TPyHashVFn; hv, hv2: Variant;
 begin
   PyUserObjHash := False;
   if o = nil then Exit;
@@ -42860,7 +43102,9 @@ begin
   begin
     vfn := TPyHashVFn(mi^.Code);
     hv := vfn(Pointer(o));
-    h := NativeUInt(pyvar_to_int(PyDckInt(hv, '__hash__')));
+    hv2 := PyDckInt(hv, '__hash__');
+    if PPyVarRec(@hv2)^.VType >= 8192 then h := NativeUInt(pyhash_v(hv2))
+    else h := NativeUInt(pyvar_to_int(hv2));
     PyUserObjHash := True;
     Exit;
   end;

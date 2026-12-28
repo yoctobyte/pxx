@@ -1,0 +1,10 @@
+x = 5
+class C:
+    def __matmul__(self, o): return 7
+def dbl(v): return v * 2
+fs = [lambda: ..., lambda: 2j, lambda: C() @ x, lambda: b"a" + b"c", lambda: x is None, lambda: x is not None and dbl(x), lambda: not x, lambda: x not in (1, 2), lambda: x ** 2, lambda: dbl(x) ** -1,
+      lambda: (y := x) + dbl(y), lambda: [dbl(i) for i in range(x)], lambda: {dbl(1): 2}, lambda: {dbl(1)}, lambda: ~x, lambda: -dbl(x), lambda: x if dbl(1) else 0, lambda: "a" "b" + str(x), lambda: f"{dbl(x)}!", lambda: 1 < dbl(x) < 20, lambda: x << dbl(1) >> 1 ^ 3 | 8 & 12, lambda: r"\d" + chr(65), lambda: 0x1F + dbl(1), lambda: 1_000 + dbl(1), lambda: 1e3 + dbl(1), lambda: (dbl(1), 2), lambda: "a,b".split(",")[0], lambda: x // dbl(1) % 3, lambda: None, lambda: (lambda q: C() @ q)(3), lambda *a: dbl(len(a)), lambda k=dbl(4): k, lambda: u"z", lambda: 2 ** 70 + dbl(1), lambda: "%s-%d" % ("a", dbl(x)), lambda: Ellipsis]
+for i, f in enumerate(fs): print(i, f())
+def g(o): return lambda q: C() @ q, lambda q: q @ o, lambda: o @ 1
+for h in g(C())[:1]: print(h(2))
+print(g(C())[2](), sorted([3, 1], key=lambda v: C() @ v + v))

@@ -1,0 +1,11 @@
+def g(x, n, *a):
+    try: r = getattr(x, n)(*a); print(n, r)
+    except Exception as e: print(n, type(e).__name__, e)
+def h(x, o):
+    print(x.__add__(o), x.__eq__(o), x.__mul__(2), x.__len__(), list(x.__iter__()), x.__lt__(o))
+h([3, 1], [1]); h((1, 2), (3,)); h("ab", "c")
+for x, o in (([3, 1], [1]), ({"a": 1}, {"b": 2}), ({1, 2}, {2}), ("ab", "b"), (5, 3), (2.5, 1.5), ((1,), (2,)), (b"ab", b"b")):
+    for n in ("__add__", "__or__", "__and__", "__sub__", "__xor__", "__eq__", "__ne__", "__lt__", "__ge__", "__contains__", "__radd__"):
+        if hasattr(x, n) and not (n == "__contains__" and isinstance(x, (dict, set))): g(x, n, o)
+    for n in ("__len__", "__repr__", "__str__", "__neg__", "__bool__", "__int__", "__abs__"):
+        if hasattr(x, n): g(x, n)

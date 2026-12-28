@@ -1,0 +1,11 @@
+from collections import Counter
+c = Counter("aab"); n = None
+print(c.most_common(None), c.most_common(n))
+def f(c, n=None): return c.most_common(n)
+print(f(c), f(c, 1))
+s = {1, 2, 3}; t = [[3], [4]]
+print(s.union(*t), s.union([3], [4]), s.intersection([1, 2], [2]), s.difference(*t))
+s.update([7], [8]); s.update(*t); print(sorted(s))
+s.difference_update([7], [8]); s.intersection_update([1, 2], [1]); print(s)
+def g(s, *o): return s.union(*o), s.intersection(*o), s.difference(*o)
+print(g({1, 2}, [2], [1, 2, 3]))

@@ -8176,6 +8176,50 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n114_20 | diff -u test/test_nilpy_fields_of_an_untyped_receiver_in_place.expected -
 	./$(COMPILER) test/test_nilpy_unlike_operands_on_an_untyped_receiver.npy $(TESTTMP)/test_nilpy_n114_21
 	$(TESTTMP)/test_nilpy_n114_21 | diff -u test/test_nilpy_unlike_operands_on_an_untyped_receiver.expected -
+	./$(COMPILER) test/test_nilpy_base_dunders_list.npy $(TESTTMP)/test_nilpy_n115_0
+	$(TESTTMP)/test_nilpy_n115_0 | diff -u test/test_nilpy_base_dunders_list.expected -
+	./$(COMPILER) test/test_nilpy_base_dunders_dict.npy $(TESTTMP)/test_nilpy_n115_1
+	$(TESTTMP)/test_nilpy_n115_1 | diff -u test/test_nilpy_base_dunders_dict.expected -
+	./$(COMPILER) test/test_nilpy_base_dunders_set.npy $(TESTTMP)/test_nilpy_n115_2
+	$(TESTTMP)/test_nilpy_n115_2 | diff -u test/test_nilpy_base_dunders_set.expected -
+	./$(COMPILER) test/test_nilpy_base_dunders_tuple.npy $(TESTTMP)/test_nilpy_n115_3
+	$(TESTTMP)/test_nilpy_n115_3 | diff -u test/test_nilpy_base_dunders_tuple.expected -
+	./$(COMPILER) test/test_nilpy_base_dunders_bytes.npy $(TESTTMP)/test_nilpy_n115_4
+	$(TESTTMP)/test_nilpy_n115_4 | diff -u test/test_nilpy_base_dunders_bytes.expected -
+	./$(COMPILER) test/test_nilpy_base_dunders_str.npy $(TESTTMP)/test_nilpy_n115_5
+	$(TESTTMP)/test_nilpy_n115_5 | diff -u test/test_nilpy_base_dunders_str.expected -
+	./$(COMPILER) test/test_nilpy_base_dunders_int.npy $(TESTTMP)/test_nilpy_n115_6
+	$(TESTTMP)/test_nilpy_n115_6 | diff -u test/test_nilpy_base_dunders_int.expected -
+	./$(COMPILER) test/test_nilpy_base_dunders_float.npy $(TESTTMP)/test_nilpy_n115_7
+	$(TESTTMP)/test_nilpy_n115_7 | diff -u test/test_nilpy_base_dunders_float.expected -
+	./$(COMPILER) test/test_nilpy_methods_of_built_in_bases.npy $(TESTTMP)/test_nilpy_n115_8
+	$(TESTTMP)/test_nilpy_n115_8 | diff -u test/test_nilpy_methods_of_built_in_bases.expected -
+	./$(COMPILER) test/test_nilpy_super_picks_by_arguments.npy $(TESTTMP)/test_nilpy_n115_9
+	$(TESTTMP)/test_nilpy_n115_9 | diff -u test/test_nilpy_super_picks_by_arguments.expected -
+	./$(COMPILER) test/test_nilpy_super_of_library_classes.npy $(TESTTMP)/test_nilpy_n115_10
+	$(TESTTMP)/test_nilpy_n115_10 | diff -u test/test_nilpy_super_of_library_classes.expected -
+	./$(COMPILER) test/test_nilpy_super_procedures_answer_none.npy $(TESTTMP)/test_nilpy_n115_11
+	$(TESTTMP)/test_nilpy_n115_11 | diff -u test/test_nilpy_super_procedures_answer_none.expected -
+	./$(COMPILER) test/test_nilpy_operator_methods_of_values.npy $(TESTTMP)/test_nilpy_n115_12
+	$(TESTTMP)/test_nilpy_n115_12 | diff -u test/test_nilpy_operator_methods_of_values.expected -
+	./$(COMPILER) test/test_nilpy_most_common_of_none.npy $(TESTTMP)/test_nilpy_n115_13
+	$(TESTTMP)/test_nilpy_n115_13 | diff -u test/test_nilpy_most_common_of_none.expected -
+	./$(COMPILER) test/test_nilpy_item_additions_in_place.npy $(TESTTMP)/test_nilpy_n115_14
+	$(TESTTMP)/test_nilpy_n115_14 | diff -u test/test_nilpy_item_additions_in_place.expected -
+	./$(COMPILER) test/test_nilpy_counters_with_fractions.npy $(TESTTMP)/test_nilpy_n115_15
+	$(TESTTMP)/test_nilpy_n115_15 | diff -u test/test_nilpy_counters_with_fractions.expected -
+	./$(COMPILER) test/test_nilpy_iterators_under_brackets.npy $(TESTTMP)/test_nilpy_n115_16
+	$(TESTTMP)/test_nilpy_n115_16 | diff -u test/test_nilpy_iterators_under_brackets.expected -
+	./$(COMPILER) test/test_nilpy_lambda_bodies_of_every_kind.npy $(TESTTMP)/test_nilpy_n115_17
+	$(TESTTMP)/test_nilpy_n115_17 | diff -u test/test_nilpy_lambda_bodies_of_every_kind.expected -
+	./$(COMPILER) test/test_nilpy_array_as_bytes.npy $(TESTTMP)/test_nilpy_n115_18
+	$(TESTTMP)/test_nilpy_n115_18 | diff -u test/test_nilpy_array_as_bytes.expected -
+	./$(COMPILER) test/test_nilpy_next_without_next.npy $(TESTTMP)/test_nilpy_n115_19
+	$(TESTTMP)/test_nilpy_n115_19 | diff -u test/test_nilpy_next_without_next.expected -
+	./$(COMPILER) test/test_nilpy_str_that_returns_self.npy $(TESTTMP)/test_nilpy_n115_20
+	$(TESTTMP)/test_nilpy_n115_20 | diff -u test/test_nilpy_str_that_returns_self.expected -
+	./$(COMPILER) test/test_nilpy_text_built_up_in_every_way.npy $(TESTTMP)/test_nilpy_n115_21
+	$(TESTTMP)/test_nilpy_n115_21 | diff -u test/test_nilpy_text_built_up_in_every_way.expected -
 	./$(COMPILER) test/test_nilpy_a_class_out_of_a_conditional_return.npy $(TESTTMP)/test_nilpy_n89_0
 	$(TESTTMP)/test_nilpy_n89_0 | diff -u test/test_nilpy_a_class_out_of_a_conditional_return.expected -
 	./$(COMPILER) --target=i386 test/test_nilpy_wsgiref_module.npy $(TESTTMP)/test_nilpy_n85_i386

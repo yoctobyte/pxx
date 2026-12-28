@@ -15045,7 +15045,21 @@ begin
                                 PyForceVariant(PyMakeIdent(PyProgSym('self'))));
       ASTRight[ASTLeft[CurASTNode]] := sdArg;
     end
-    else CurASTNode := PyMakeSuperCall(sdName);
+    else
+    begin
+      CurASTNode := PyMakeSuperCall(sdName);
+      { `return super().append(x)`, a Pascal procedure: its answer is None }
+      if (CurASTNode >= 0) and (CurSelfClass >= REC_UCLASS_BASE) then
+        if (ASTKind[CurASTNode] = AN_CALL) and not UClsCaseSensFields[UClsParent[CurSelfClass - REC_UCLASS_BASE]] then
+          if (ASTIVal[CurASTNode] >= 0) and not Procs[ASTIVal[CurASTNode]].IsFunc then
+          begin
+            sdArg := AllocNode(AN_COMMA);
+            ASTLeft[sdArg] := CurASTNode;
+            ASTRight[sdArg] := PyMakeNone;
+            ASTTk[sdArg] := Ord(tyVariant);
+            CurASTNode := sdArg;
+          end;
+    end;
     { a mixin's `super().save()`: object has no such method. PySubMro gives the
       call its class where the mixin is used }
     if (CurASTNode < 0) and (CurSelfClass >= REC_UCLASS_BASE) then
@@ -16249,12 +16263,9 @@ begin
     tkIdent:   Result := GetTokenStr(i);
     tkInteger: Result := PyIntLiteralText(Tokens[i].IVal);
     { The SPELLING, never a rendering of the bits — see PyEmitToken. An empty
-      one means the token was SYNTHESISED rather than lexed (PyEmitImaginary's
-      two parts are the only such floats today), and that falls through to the
-      Error below DELIBERATELY: a reconstruction that dropped the text would
-      re-lex as something else and the lambda would return a plausible wrong
-      number with no diagnostic, which is the one outcome worth refusing over.
-      So `lambda: 2j` is still refused, and honestly. }
+      one means the token was SYNTHESISED rather than lexed, and that falls
+      through to the Error below DELIBERATELY: a reconstruction that dropped
+      the text would re-lex as something else. }
     tkFloat:   if Tokens[i].SLen > 0 then
                begin
                  Result := GetTokenStr(i);
@@ -16413,7 +16424,7 @@ begin
         PyLambdaTokText knows how to write back out — plus the inner lambda's
         own `:` and `,` when this body IS a lambda }
       if not ((Tokens[i].Kind in [tkIdent, tkDot, tkInteger, tkFloat, tkString,
-                                 tkPlus, tkMinus, tkStar, tkSlash, tkDiv, tkMod,
+                                 tkPlus, tkMinus, tkStar, tkSlash, tkDiv, tkMod, tkAt,
                                  tkAmp, tkPipe, tkXor, tkShl, tkShr, tkLogNot,
                                  tkEq, tkNeq, tkLt, tkLe, tkGt, tkGe,
                                  tkAnd, tkOr, tkNot, tkIn,
@@ -18785,6 +18796,13 @@ begin
             (PyAugBinTok(Tokens[i + 1].Kind) = tkEOF);
 end;
 
+function PyIsIterValue(n: Integer): Boolean;
+{ `map(f, xs)[0]`, `g = gen(); g[0]`: an iterator, not to be read with [] either.
+  The class has no default property, so the generic index read its fields. }
+begin
+  Result := (n >= 0) and (IntToTypeKind(ASTTk[n]) = tyClass) and PyRecIsCls(ResolveNodeRec(n), 'TPyIter');
+end;
+
 function PyNoSubscriptTk(tk: TTypeKind): Boolean;
 { a number: nothing can be read out of it with [] }
 begin
@@ -18813,7 +18831,7 @@ var rec, listCi, dictCi, procIdx, a0, a1, notIntN: Integer;
 begin
   if PyKeyMaybeSlice(idxNode) then
     if PyIsBuiltinSeq(baseNode) then baseNode := PyForceVariant(baseNode);
-  if PyNoSubscriptTk(IntToTypeKind(ASTTk[baseNode])) then baseNode := PyForceVariant(baseNode);
+  if PyNoSubscriptTk(IntToTypeKind(ASTTk[baseNode])) or PyIsIterValue(baseNode) then baseNode := PyForceVariant(baseNode);
   { An object index with no `__index__` on a SEQUENCE raises TypeError. The
     raiser stands in for the index EXPRESSION rather than replacing the whole
     subscript, so both this path and the named-receiver one in pasparser_*.inc use
@@ -34460,6 +34478,8 @@ begin
       mmi := PyPromoteOverloadByKw(ci, mmi, PyMethodName(name));
       { ...and the STAR twin — see PyPromoteOverloadByStarAt. }
       mmi := PyPromoteOverloadByStar(ci, mmi, PyMethodName(name));
+      { `super().get(k, 100)` in a class over a library one: by its arguments }
+      if not UClsCaseSensFields[ci] then mmi := PySuperOverload(ci, mmi);
       mmi := PyGenTwinMeth(mmi);
       mpi := UMthProc_[mmi];
       selfArg := AllocNode(AN_ARG);
@@ -34474,6 +34494,8 @@ begin
       Exit;
     end;
   end;
+  Result := PySuperPlainCall(ci, symIdx, name);
+  if Result >= 0 then Exit;
   { fallback: no such method on the parent — consume and discard, as before }
   ci := 1;
   while (ci > 0) and (CurTok.Kind <> tkEOF) do
@@ -43213,6 +43235,135 @@ begin
     ASTSLen[Result] := PY_BINOP_AUGMENTED;
 end;
 
+function PyUnboundOverloadAhead(ci: Integer; const name: AnsiString): Integer;
+{ `Base.name(self, a, b)`: the overload for a and b. The picker looks at the
+  types of the arguments in the parentheses, so for its time the comma after
+  the receiver is the opening one. }
+var i, d, back, n: Integer;
+begin
+  n := CountCallArgsAhead;
+  i := TokPos;
+  if Tokens[i].Kind <> tkLParen then i := TokPos - 1;
+  d := 0;
+  if (n >= 2) and (Tokens[i].Kind = tkLParen) then
+    while i < TokCount do
+    begin
+      if Tokens[i].Kind in [tkLParen, tkLBrack, tkBegin] then d := d + 1
+      else if Tokens[i].Kind in [tkRParen, tkRBrack, tkEnd] then d := d - 1
+      else if (Tokens[i].Kind = tkComma) and (d = 1) then
+      begin
+        back := TokPos;
+        Tokens[i].Kind := tkLParen;
+        TokPos := i;
+        Result := FindUMethOverloadAhead(ci, name, n - 1);
+        Tokens[i].Kind := tkComma;
+        TokPos := back - 1;
+        Next;
+        Exit;
+      end;
+      if d <= 0 then Break;
+      i := i + 1;
+    end;
+  Result := FindUMethOverloadAhead(ci, name, n - 1);
+end;
+
+function PySuperPlainCall(ci, symIdx: Integer; const name: AnsiString): Integer;
+{ `super().__add__(x)` in a class over list, dict, set, tuple, bytes or deque,
+  which pylib's class has no method for: the plain value of self is asked. -1:
+  no such name. }
+var i, own, b: Integer;
+begin
+  Result := -1;
+  if (ci < 0) or (symIdx < 0) or (Length(name) < 6) or (Copy(name, 1, 2) <> '__') then Exit;
+  if Pos(' ' + name + ' ', ' __init__ __new__ __init_subclass__ __post_init__ __setattr__ __delattr__ __getattr__ ' +
+         '__getattribute__ __getstate__ __setstate__ __reduce__ __reduce_ex__ __enter__ __exit__ __del__ __dir__ ' +
+         '__sizeof__ __class_getitem__ __set_name__ __missing__ ') > 0 then Exit;
+  own := ci;
+  while UClsParent[own] >= 0 do own := UClsParent[own];
+  if not ((own = FindUClass('TPyList')) or (own = FindUClass('TPyDict')) or (own = FindUClass('TPyBytes')) or
+          (own = FindUClass('TPyDeque'))) then Exit;
+  i := TokPos - 1;
+  if (Tokens[i].Kind <> tkLParen) or (Tokens[i - 1].Kind = tkLParen) then i := i - 1;
+  if (i < 0) or (Tokens[i].Kind <> tkLParen) then Exit;
+  TokPos := i;
+  Next;
+  Result := PyMakeDynMethCall(PyCallProc1('pysuper_view', PyForceVariant(PyMakeIdent(symIdx))), name);
+  if Pos(' ' + name + ' ', ' __iadd__ __imul__ __ior__ __iand__ __isub__ __ixor__ ') > 0 then
+  begin
+    b := AllocNode(AN_ARG);
+    ASTLeft[b] := PyForceVariant(Result);
+    ASTRight[b] := -1;
+    Result := PyCallProc1('pysuper_take', PyForceVariant(PyMakeIdent(symIdx)));
+    ASTRight[ASTLeft[Result]] := b;
+  end;
+end;
+
+function PySuperOverload(ci, mmi: Integer): Integer;
+{ mmi: the first method of the name. The arguments' `(` is CurTok or just before it. }
+var i, back, k: Integer; nm: AnsiString;
+begin
+  Result := mmi;
+  i := TokPos - 1;
+  if (Tokens[i].Kind <> tkLParen) or (Tokens[i - 1].Kind = tkLParen) then i := i - 1;
+  if (i < 0) or (Tokens[i].Kind <> tkLParen) then Exit;
+  if PyCallHasStarArgAt(i) then Exit;
+  back := TokPos;
+  TokPos := i;
+  nm := '';
+  for k := 0 to UMthNLen[mmi] - 1 do AppendChar(nm, TokChars[UMthNOff[mmi] + k]);
+  k := FindUMethOverloadAhead(ci, nm, CountCallArgsAhead);
+  TokPos := back - 1;
+  Next;
+  if k >= 0 then Result := k;
+end;
+
+function PyItemAugAdd(base, idx, rd, rhs: Integer; dyn: Boolean): Integer;
+{ `c[k] += rhs` as one runtime call; c and k are read twice without harm, rd is
+  the read of c[k]. Where rhs runs something c[k] is read first, and held. dyn:
+  c is a value nobody typed, else a dict or a list. -1: not to be had. }
+var a, b, x, tOld, asg: Integer; nm: AnsiString;
+
+  function Arg(v, rest: Integer): Integer;
+  begin
+    Result := AllocNode(AN_ARG);
+    ASTLeft[Result] := v;
+    ASTRight[Result] := rest;
+  end;
+
+begin
+  Result := -1;
+  tOld := -1;
+  if ASTSubtreeRuns(rhs, 0) then
+  begin
+    if IntToTypeKind(ASTTk[rhs]) in [tyClass, tyBoolean] then Exit;
+    if PyIntKind(IntToTypeKind(ASTTk[rhs])) or TypeIsFloat(IntToTypeKind(ASTTk[rhs])) or TypeIsPromoInt(IntToTypeKind(ASTTk[rhs])) then Exit;
+    if dyn then nm := 'pyitem_augaddhv' else nm := 'pyitem_augaddh';
+  end
+  else if dyn then nm := 'pyitem_augaddv'
+  else nm := 'pyitem_augadd';
+  if FindProc(nm) < 0 then Exit;
+  b := Arg(PyForceVariant(rhs), -1);
+  if Copy(nm, 14, 1) = 'h' then
+  begin
+    tOld := AllocVar(PyHiddenName('augold'), tyVariant);
+    asg := AllocNode(AN_ASSIGN);
+    ASTLeft[asg] := PyMakeIdent(tOld);
+    ASTRight[asg] := rd;
+    b := Arg(PyMakeIdent(tOld), b);
+  end;
+  a := Arg(CloneAST(base), Arg(PyForceVariant(CloneAST(idx)), b));
+  x := AllocNode(AN_CALL);
+  ASTIVal[x] := FindProc(nm);
+  ASTTk[x] := Ord(tyUnknown);
+  ASTLeft[x] := a;
+  Result := x;
+  if tOld < 0 then Exit;
+  Result := AllocNode(AN_COMMA);
+  ASTLeft[Result] := asg;
+  ASTRight[Result] := x;
+  ASTTk[Result] := Ord(tyUnknown);
+end;
+
 function PyAugOperandGroup(n: Integer): Integer;
 begin
   Result := PyAugKindGroup(ASTTk[n]);
@@ -48308,7 +48459,7 @@ begin
         Next;
         ASTLeft[node] := PyMakeNone;
       end
-      else if (CurTok.Kind = tkNil) and (CurProc >= 0) and
+      else if (CurTok.Kind = tkNil) and (CurProc >= 0) and (PyCurStrDunder = 0) and
               (Procs[CurProc].RetSymIdx >= 0) and
               (Syms[Procs[CurProc].RetSymIdx].TypeKind in [tyAnsiString, tyString]) and
               ((TokPos >= TokCount) or
@@ -62636,13 +62787,13 @@ begin
         idiom, and the only way a chain's second link has something to resolve
         against. The scanner cannot get there on its own: `self` is a parameter
         whose class only this pre-pass knows. }
-      if (not fieldsOnly) and (not isCtor) and PyMethodReturnsSelf(methodStart) then
+      if (not fieldsOnly) and (not isCtor) and not PyStrDunderName(name) and PyMethodReturnsSelf(methodStart) then
       begin
         mRet := tyClass;
         mRetRec := REC_UCLASS_BASE + ci;
       end;
       { an operator method that can answer NotImplemented returns any value }
-      if (PyNotImplNames <> '') and (Pos(':' + name + ':', PyNotImplNames) > 0) then
+      if (PyNotImplNames <> '') and not PyStrDunderName(name) and (Pos(':' + name + ':', PyNotImplNames) > 0) then
       begin
         mRet := tyVariant;
         mRetRec := REC_NONE;
@@ -71274,7 +71425,7 @@ begin
         rather than by two paths happening to match — which is the failure this
         function's own header already records twice for other cases.
         bug-nilpy-subscript-of-a-call-result-ignores-the-index }
-      if PyReadMaybeSlice(node, TokPos - 1) or PyNoSubscriptTk(tk) then
+      if PyReadMaybeSlice(node, TokPos - 1) or PyNoSubscriptTk(tk) or PyIsIterValue(node) then
       begin
         node := PyForceVariant(node);
         tk := tyVariant;
@@ -72476,7 +72627,7 @@ begin
             the-override (found landing it) }
           if (CountCallArgsAhead > 0) then
           begin
-            mmi := FindUMethOverloadAhead(ci, fieldName, CountCallArgsAhead - 1);
+            mmi := PyUnboundOverloadAhead(ci, fieldName);
             if (mmi >= 0) and UMthIsStatic[mmi] then mmi := -1;
           end;
           if mmi < 0 then mmi := FindUMethOverloadAhead(ci, fieldName, CountCallArgsAhead);
@@ -73103,7 +73254,7 @@ begin
           tk := tyVariant; recName := REC_NONE;
         end;
       { 5[0], and "ab"[0] = "x": a TypeError when it runs }
-      if PyNoSubscriptTk(tk) or (PyIsStrBaseTk(tk) and PyBracketStored(TokPos - 1)) then
+      if PyNoSubscriptTk(tk) or PyIsIterValue(node) or (PyIsStrBaseTk(tk) and PyBracketStored(TokPos - 1)) then
       begin
         node := PyForceVariant(node);
         tk := tyVariant; recName := REC_NONE;
@@ -73169,6 +73320,11 @@ begin
           indexNode := PyAugOnce(indexNode);
           binNode := PyMakeVariantGetItem(node, indexNode);
           PyParseBoolExpr;
+          if (augTk2 = tkPlus) and not augPow then
+          begin
+            i := PyItemAugAdd(node, indexNode, binNode, CurASTNode, True);
+            if i >= 0 then begin Result := i; Exit; end;
+          end;
           binNode := PyAugValue(binNode, CurASTNode, augTk2, augPow);
           node := PyMakeVariantSetItem(CloneAST(node), CloneAST(indexNode), binNode);
           tk := tyUnknown;
@@ -73327,6 +73483,12 @@ begin
             end
             else
               PyParseBoolExpr;
+            if (augBin = tkPlus) and (margIdx >= 0) and (ASTRight[margIdx] < 0) and
+               ((mci = FindUClass('TPyDict')) or (mci = FindUClass('TPyList'))) then
+            begin
+              i := PyItemAugAdd(node, ASTLeft[margIdx], augRead, CurASTNode, False);
+              if i >= 0 then begin Result := i; Exit; end;
+            end;
             if augPow or (augBin <> tkEOF) then
               CurASTNode := PyAugValue(augRead, CurASTNode, augBin, augPow);
             if UMthVirSlot[mmi] >= 0 then begin mcallNode := AllocNode(AN_VIRTUAL_CALL); ASTRight[mcallNode] := UMthVirSlot[mmi]; end

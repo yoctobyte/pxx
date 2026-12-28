@@ -164,13 +164,13 @@ begin
   if Result then Inc(P);
 end;
 
-procedure PyEmitImaginary(bits: Int64; line: Integer);
+procedure PyEmitImaginary(bits: Int64; line: Integer; const txt: AnsiString);
 begin
   PyEmitToken(tkIdent, 0, line, 'pycomplex_make');
   PyEmitToken(tkLParen, 0, line, '');
-  PyEmitToken(tkFloat, StrToDoubleBits('0.0'), line, '');
+  PyEmitToken(tkFloat, StrToDoubleBits('0.0'), line, '0.0');
   PyEmitToken(tkComma, 0, line, '');
-  PyEmitToken(tkFloat, bits, line, '');
+  PyEmitToken(tkFloat, bits, line, txt);
   PyEmitToken(tkRParen, 0, line, '');
 end;
 
@@ -4291,14 +4291,14 @@ begin
             Inc(fpos);
           end;
           if PyImaginarySuffix(P) then
-            PyEmitImaginary(StrToDoubleBits(s), SrcLine)
+            PyEmitImaginary(StrToDoubleBits(s), SrcLine, s)
           else
             PyEmitToken(tkFloat, StrToDoubleBits(s), SrcLine, s);
         end
         else if PyImaginarySuffix(P) then
           { `2j` — an INTEGER with the imaginary suffix. CPython has no integer
             complex, so the part is a float either way. }
-          PyEmitImaginary(StrToDoubleBits(decText), SrcLine)
+          PyEmitImaginary(StrToDoubleBits(decText), SrcLine, decText)
         else if DecDigitsExceed(decText, '9223372036854775807') then
           { decimal wider than Int64: carry the exact digits (promo lowering) }
           PyEmitToken(tkInteger, n, SrcLine, decText)

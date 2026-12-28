@@ -1,0 +1,41 @@
+class D(dict):
+    def a1(self): return dict.pop(self, "zz", 5)
+    def a2(self): return dict.setdefault(self, "k", [])
+    def a3(self): return dict.get(self, "zz", None)
+    def a4(self, k, d): return dict.get(self, k, d)
+class L(list):
+    def b1(self): return list.pop(self, 0)
+    def b2(self, x): return list.index(self, x, 1)
+    def b3(self): list.sort(self, reverse=True); return self
+    def b4(self): list.insert(self, 0, 9); return list.count(self, 9)
+d = D(); 
+for f in (d.a1, d.a2, d.a3): 
+    try: print(f())
+    except Exception as e: print(type(e).__name__, e)
+try: print(d.a4("q", 7))
+except Exception as e: print(type(e).__name__, e)
+l = L([3, 1, 2, 3])
+for f in (l.b1, l.b3, l.b4):
+    try: print(f())
+    except Exception as e: print(type(e).__name__, e)
+try: print(l.b2(2))
+except Exception as e: print(type(e).__name__, e)
+print(dict.get({"a": 1}, "b", 3), dict.get({"a": 1}, "a", 3), list.pop([1, 2], 0), str.replace("abc", "b", "x", 1), dict.pop({"a": 1}, "z", 4))
+class D(dict):
+    def __getitem__(self, k): return dict.get(self, k, 100)
+    def __setitem__(self, k, v): dict.__setitem__(self, k, v)
+class E(dict):
+    def __getitem__(self, k): return dict.get(self, k)
+d = D(a=1)
+def both(d, k, v):
+    d[k] += v
+    print(d)
+print(d["a"], d["q"])
+d["a"] += 1; print(d)
+both(d, "a", 1)
+e = E(a=5); print(e["a"], e["b"])
+def g(d): return d["a"]
+print(g(e), g(d))
+class G(dict):
+    def get(self, k, d=None): return super().get((k, 1), d)
+print(G({("a", 1): 5}).get("a"), G().get("a", 6))

@@ -1,0 +1,263 @@
+class C0(int):
+    def f(self): return super().__repr__()
+class C1(int):
+    def f(self): return int.__repr__(self)
+class C2(int):
+    def f(self): return super().__str__()
+class C3(int):
+    def f(self): return int.__str__(self)
+class C4(int):
+    def f(self): return super().__hash__()
+class C5(int):
+    def f(self): return int.__hash__(self)
+class C6(int):
+    def f(self): return super().__bool__()
+class C7(int):
+    def f(self): return int.__bool__(self)
+class C8(int):
+    def f(self): return super().__neg__()
+class C9(int):
+    def f(self): return int.__neg__(self)
+class C10(int):
+    def f(self): return super().__pos__()
+class C11(int):
+    def f(self): return int.__pos__(self)
+class C12(int):
+    def f(self): return super().__abs__()
+class C13(int):
+    def f(self): return int.__abs__(self)
+class C14(int):
+    def f(self): return super().__invert__()
+class C15(int):
+    def f(self): return int.__invert__(self)
+class C16(int):
+    def f(self): return super().__int__()
+class C17(int):
+    def f(self): return int.__int__(self)
+class C18(int):
+    def f(self): return super().__float__()
+class C19(int):
+    def f(self): return int.__float__(self)
+class C20(int):
+    def f(self): return super().__index__()
+class C21(int):
+    def f(self): return int.__index__(self)
+class C22(int):
+    def f(self): return super().__trunc__()
+class C23(int):
+    def f(self): return int.__trunc__(self)
+class C24(int):
+    def f(self): return super().__floor__()
+class C25(int):
+    def f(self): return int.__floor__(self)
+class C26(int):
+    def f(self): return super().__ceil__()
+class C27(int):
+    def f(self): return int.__ceil__(self)
+class C28(int):
+    def f(self): return super().__round__()
+class C29(int):
+    def f(self): return int.__round__(self)
+class C30(int):
+    def f(self): return super().__add__(4)
+class C31(int):
+    def f(self): return int.__add__(self, 4)
+class C32(int):
+    def f(self): return super().__radd__(4)
+class C33(int):
+    def f(self): return int.__radd__(self, 4)
+class C34(int):
+    def f(self): return super().__mul__(4)
+class C35(int):
+    def f(self): return int.__mul__(self, 4)
+class C36(int):
+    def f(self): return super().__rmul__(4)
+class C37(int):
+    def f(self): return int.__rmul__(self, 4)
+class C38(int):
+    def f(self): return super().__sub__(4)
+class C39(int):
+    def f(self): return int.__sub__(self, 4)
+class C40(int):
+    def f(self): return super().__rsub__(4)
+class C41(int):
+    def f(self): return int.__rsub__(self, 4)
+class C42(int):
+    def f(self): return super().__truediv__(4)
+class C43(int):
+    def f(self): return int.__truediv__(self, 4)
+class C44(int):
+    def f(self): return super().__rtruediv__(4)
+class C45(int):
+    def f(self): return int.__rtruediv__(self, 4)
+class C46(int):
+    def f(self): return super().__floordiv__(4)
+class C47(int):
+    def f(self): return int.__floordiv__(self, 4)
+class C48(int):
+    def f(self): return super().__rfloordiv__(4)
+class C49(int):
+    def f(self): return int.__rfloordiv__(self, 4)
+class C50(int):
+    def f(self): return super().__mod__(4)
+class C51(int):
+    def f(self): return int.__mod__(self, 4)
+class C52(int):
+    def f(self): return super().__rmod__(4)
+class C53(int):
+    def f(self): return int.__rmod__(self, 4)
+class C54(int):
+    def f(self): return super().__divmod__(4)
+class C55(int):
+    def f(self): return int.__divmod__(self, 4)
+class C56(int):
+    def f(self): return super().__pow__(4)
+class C57(int):
+    def f(self): return int.__pow__(self, 4)
+class C58(int):
+    def f(self): return super().__rpow__(4)
+class C59(int):
+    def f(self): return int.__rpow__(self, 4)
+class C60(int):
+    def f(self): return super().__and__(4)
+class C61(int):
+    def f(self): return int.__and__(self, 4)
+class C62(int):
+    def f(self): return super().__or__(4)
+class C63(int):
+    def f(self): return int.__or__(self, 4)
+class C64(int):
+    def f(self): return super().__xor__(4)
+class C65(int):
+    def f(self): return int.__xor__(self, 4)
+class C66(int):
+    def f(self): return super().__ror__(4)
+class C67(int):
+    def f(self): return int.__ror__(self, 4)
+class C68(int):
+    def f(self): return super().__lshift__(4)
+class C69(int):
+    def f(self): return int.__lshift__(self, 4)
+class C70(int):
+    def f(self): return super().__rshift__(4)
+class C71(int):
+    def f(self): return int.__rshift__(self, 4)
+class C72(int):
+    def f(self): return super().__eq__(4)
+class C73(int):
+    def f(self): return int.__eq__(self, 4)
+class C74(int):
+    def f(self): return super().__ne__(4)
+class C75(int):
+    def f(self): return int.__ne__(self, 4)
+class C76(int):
+    def f(self): return super().__lt__(4)
+class C77(int):
+    def f(self): return int.__lt__(self, 4)
+class C78(int):
+    def f(self): return super().__le__(4)
+class C79(int):
+    def f(self): return int.__le__(self, 4)
+class C80(int):
+    def f(self): return super().__gt__(4)
+class C81(int):
+    def f(self): return int.__gt__(self, 4)
+class C82(int):
+    def f(self): return super().__ge__(4)
+class C83(int):
+    def f(self): return int.__ge__(self, 4)
+class C84(int):
+    def f(self): return super().__format__("")
+class C85(int):
+    def f(self): return int.__format__(self, "")
+def t(n, c, how, it):
+    try:
+        r = c.f()
+        print(how, list(r) if it == 1 else type(r).__name__ if it == 2 else r)
+    except Exception as e: print(how, type(e).__name__)
+t(0, C0(6), 'super().__repr__()', 0)
+t(1, C1(6), 'int.__repr__(self)', 0)
+t(2, C2(6), 'super().__str__()', 0)
+t(3, C3(6), 'int.__str__(self)', 0)
+t(4, C4(6), 'super().__hash__()', 2)
+t(5, C5(6), 'int.__hash__(self)', 2)
+t(6, C6(6), 'super().__bool__()', 0)
+t(7, C7(6), 'int.__bool__(self)', 0)
+t(8, C8(6), 'super().__neg__()', 0)
+t(9, C9(6), 'int.__neg__(self)', 0)
+t(10, C10(6), 'super().__pos__()', 0)
+t(11, C11(6), 'int.__pos__(self)', 0)
+t(12, C12(6), 'super().__abs__()', 0)
+t(13, C13(6), 'int.__abs__(self)', 0)
+t(14, C14(6), 'super().__invert__()', 0)
+t(15, C15(6), 'int.__invert__(self)', 0)
+t(16, C16(6), 'super().__int__()', 0)
+t(17, C17(6), 'int.__int__(self)', 0)
+t(18, C18(6), 'super().__float__()', 0)
+t(19, C19(6), 'int.__float__(self)', 0)
+t(20, C20(6), 'super().__index__()', 0)
+t(21, C21(6), 'int.__index__(self)', 0)
+t(22, C22(6), 'super().__trunc__()', 0)
+t(23, C23(6), 'int.__trunc__(self)', 0)
+t(24, C24(6), 'super().__floor__()', 0)
+t(25, C25(6), 'int.__floor__(self)', 0)
+t(26, C26(6), 'super().__ceil__()', 0)
+t(27, C27(6), 'int.__ceil__(self)', 0)
+t(28, C28(6), 'super().__round__()', 0)
+t(29, C29(6), 'int.__round__(self)', 0)
+t(30, C30(6), 'super().__add__(4)', 0)
+t(31, C31(6), 'int.__add__(self, 4)', 0)
+t(32, C32(6), 'super().__radd__(4)', 0)
+t(33, C33(6), 'int.__radd__(self, 4)', 0)
+t(34, C34(6), 'super().__mul__(4)', 0)
+t(35, C35(6), 'int.__mul__(self, 4)', 0)
+t(36, C36(6), 'super().__rmul__(4)', 0)
+t(37, C37(6), 'int.__rmul__(self, 4)', 0)
+t(38, C38(6), 'super().__sub__(4)', 0)
+t(39, C39(6), 'int.__sub__(self, 4)', 0)
+t(40, C40(6), 'super().__rsub__(4)', 0)
+t(41, C41(6), 'int.__rsub__(self, 4)', 0)
+t(42, C42(6), 'super().__truediv__(4)', 0)
+t(43, C43(6), 'int.__truediv__(self, 4)', 0)
+t(44, C44(6), 'super().__rtruediv__(4)', 0)
+t(45, C45(6), 'int.__rtruediv__(self, 4)', 0)
+t(46, C46(6), 'super().__floordiv__(4)', 0)
+t(47, C47(6), 'int.__floordiv__(self, 4)', 0)
+t(48, C48(6), 'super().__rfloordiv__(4)', 0)
+t(49, C49(6), 'int.__rfloordiv__(self, 4)', 0)
+t(50, C50(6), 'super().__mod__(4)', 0)
+t(51, C51(6), 'int.__mod__(self, 4)', 0)
+t(52, C52(6), 'super().__rmod__(4)', 0)
+t(53, C53(6), 'int.__rmod__(self, 4)', 0)
+t(54, C54(6), 'super().__divmod__(4)', 0)
+t(55, C55(6), 'int.__divmod__(self, 4)', 0)
+t(56, C56(6), 'super().__pow__(4)', 0)
+t(57, C57(6), 'int.__pow__(self, 4)', 0)
+t(58, C58(6), 'super().__rpow__(4)', 0)
+t(59, C59(6), 'int.__rpow__(self, 4)', 0)
+t(60, C60(6), 'super().__and__(4)', 0)
+t(61, C61(6), 'int.__and__(self, 4)', 0)
+t(62, C62(6), 'super().__or__(4)', 0)
+t(63, C63(6), 'int.__or__(self, 4)', 0)
+t(64, C64(6), 'super().__xor__(4)', 0)
+t(65, C65(6), 'int.__xor__(self, 4)', 0)
+t(66, C66(6), 'super().__ror__(4)', 0)
+t(67, C67(6), 'int.__ror__(self, 4)', 0)
+t(68, C68(6), 'super().__lshift__(4)', 0)
+t(69, C69(6), 'int.__lshift__(self, 4)', 0)
+t(70, C70(6), 'super().__rshift__(4)', 0)
+t(71, C71(6), 'int.__rshift__(self, 4)', 0)
+t(72, C72(6), 'super().__eq__(4)', 0)
+t(73, C73(6), 'int.__eq__(self, 4)', 0)
+t(74, C74(6), 'super().__ne__(4)', 0)
+t(75, C75(6), 'int.__ne__(self, 4)', 0)
+t(76, C76(6), 'super().__lt__(4)', 0)
+t(77, C77(6), 'int.__lt__(self, 4)', 0)
+t(78, C78(6), 'super().__le__(4)', 0)
+t(79, C79(6), 'int.__le__(self, 4)', 0)
+t(80, C80(6), 'super().__gt__(4)', 0)
+t(81, C81(6), 'int.__gt__(self, 4)', 0)
+t(82, C82(6), 'super().__ge__(4)', 0)
+t(83, C83(6), 'int.__ge__(self, 4)', 0)
+t(84, C84(6), 'super().__format__("")', 0)
+t(85, C85(6), 'int.__format__(self, "")', 0)

@@ -90,6 +90,7 @@ AN_ARG Left PyForceVariant(ASTRight[node])
 AN_ARG Left PyForceVariant(CurASTNode)
 AN_ARG Left PyForceVariant(PyBoxCallableValue(CurASTNode))
 AN_ARG Left PyForceVariant(PyDynCallLeadArg)
+AN_ARG Left PyForceVariant(Result)
 AN_ARG Left PyForceVariant(a)
 AN_ARG Left PyForceVariant(asrtMsg)
 AN_ARG Left PyForceVariant(b)
@@ -329,6 +330,7 @@ AN_ARG Left tkNode
 AN_ARG Left tpObjNode
 AN_ARG Left unboxCall
 AN_ARG Left unpHi
+AN_ARG Left v
 AN_ARG Left vNode
 AN_ARG Left vRecv
 AN_ARG Left valNode
@@ -466,6 +468,7 @@ AN_ASSIGN Left PyMakeIdent(smTmpSym)
 AN_ASSIGN Left PyMakeIdent(sym)
 AN_ASSIGN Left PyMakeIdent(sym2)
 AN_ASSIGN Left PyMakeIdent(symIdx)
+AN_ASSIGN Left PyMakeIdent(tOld)
 AN_ASSIGN Left PyMakeIdent(targetSym)
 AN_ASSIGN Left PyMakeIdent(tmp)
 AN_ASSIGN Left PyMakeIdent(tmpSym)
@@ -668,6 +671,7 @@ AN_ASSIGN Right powAddr
 AN_ASSIGN Right r
 AN_ASSIGN Right raTmpIdent
 AN_ASSIGN Right rawNode
+AN_ASSIGN Right rd
 AN_ASSIGN Right reE
 AN_ASSIGN Right rhs
 AN_ASSIGN Right rhsNode
@@ -784,6 +788,7 @@ AN_BINOP Left vlaExt
 AN_BINOP Left vtGuardCall
 AN_BINOP Right ASTLeft[argSeq]
 AN_BINOP Right ASTLeft[node]
+AN_BINOP Right ASTRight[node]
 AN_BINOP Right ASTRight[nx]
 AN_BINOP Right AllocNode(AN_INT_LIT)
 AN_BINOP Right CurASTNode
@@ -1038,6 +1043,7 @@ AN_COMMA Left ASTLeft[val]
 AN_COMMA Left CComplexValue(rec, seq, CFloatZero, -1)
 AN_COMMA Left CKeepDiscardedMemRead(Result)
 AN_COMMA Left CVecValue(seq, sym)
+AN_COMMA Left CurASTNode
 AN_COMMA Left GenMakeAssign(GenMakeIdent(acTmp, tyAnsiString), CurASTNode)
 AN_COMMA Left GenMakeAssign(GenMakeIdent(s, Syms[s].TypeKind), valNode)
 AN_COMMA Left GenMakeAssign(GenMakeIdent(t, tk), node)
@@ -1120,6 +1126,7 @@ AN_COMMA Right sub
 AN_COMMA Right t
 AN_COMMA Right val
 AN_COMMA Right valNode
+AN_COMMA Right x
 AN_COMPOUND_ASSIGN Left left
 AN_COMPOUND_ASSIGN Left valNode
 AN_COMPOUND_ASSIGN Right rhs

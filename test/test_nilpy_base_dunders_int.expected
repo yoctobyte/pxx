@@ -1,0 +1,86 @@
+super().__repr__() 6
+int.__repr__(self) 6
+super().__str__() 6
+int.__str__(self) 6
+super().__hash__() int
+int.__hash__(self) int
+super().__bool__() True
+int.__bool__(self) True
+super().__neg__() -6
+int.__neg__(self) -6
+super().__pos__() 6
+int.__pos__(self) 6
+super().__abs__() 6
+int.__abs__(self) 6
+super().__invert__() -7
+int.__invert__(self) -7
+super().__int__() 6
+int.__int__(self) 6
+super().__float__() 6.0
+int.__float__(self) 6.0
+super().__index__() 6
+int.__index__(self) 6
+super().__trunc__() 6
+int.__trunc__(self) 6
+super().__floor__() 6
+int.__floor__(self) 6
+super().__ceil__() 6
+int.__ceil__(self) 6
+super().__round__() 6
+int.__round__(self) 6
+super().__add__(4) 10
+int.__add__(self, 4) 10
+super().__radd__(4) 10
+int.__radd__(self, 4) 10
+super().__mul__(4) 24
+int.__mul__(self, 4) 24
+super().__rmul__(4) 24
+int.__rmul__(self, 4) 24
+super().__sub__(4) 2
+int.__sub__(self, 4) 2
+super().__rsub__(4) -2
+int.__rsub__(self, 4) -2
+super().__truediv__(4) 1.5
+int.__truediv__(self, 4) 1.5
+super().__rtruediv__(4) 0.6666666666666666
+int.__rtruediv__(self, 4) 0.6666666666666666
+super().__floordiv__(4) 1
+int.__floordiv__(self, 4) 1
+super().__rfloordiv__(4) 0
+int.__rfloordiv__(self, 4) 0
+super().__mod__(4) 2
+int.__mod__(self, 4) 2
+super().__rmod__(4) 4
+int.__rmod__(self, 4) 4
+super().__divmod__(4) (1, 2)
+int.__divmod__(self, 4) (1, 2)
+super().__pow__(4) 1296
+int.__pow__(self, 4) 1296
+super().__rpow__(4) 4096
+int.__rpow__(self, 4) 4096
+super().__and__(4) 4
+int.__and__(self, 4) 4
+super().__or__(4) 6
+int.__or__(self, 4) 6
+super().__xor__(4) 2
+int.__xor__(self, 4) 2
+super().__ror__(4) 6
+int.__ror__(self, 4) 6
+super().__lshift__(4) 96
+int.__lshift__(self, 4) 96
+super().__rshift__(4) 0
+int.__rshift__(self, 4) 0
+super().__eq__(4) False
+int.__eq__(self, 4) False
+super().__ne__(4) True
+int.__ne__(self, 4) True
+super().__lt__(4) False
+int.__lt__(self, 4) False
+super().__le__(4) False
+int.__le__(self, 4) False
+super().__gt__(4) True
+int.__gt__(self, 4) True
+super().__ge__(4) True
+int.__ge__(self, 4) True
+super().__format__("") 6
+int.__format__(self, "") 6
