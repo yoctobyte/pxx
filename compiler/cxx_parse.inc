@@ -2811,7 +2811,14 @@ begin
         begin
           if (CtDPattern[c] = k) and (CtDTArgs[c] >= 0) then dep := CtTySpecial(k, CtDTArgs[c])
           else if CtDPattern[k] = c then dep := CtTySpecial(k, -1);
-        end;
+        end
+        { a class that is no template, nested in one: itself, which the
+          instantiation maps to the instance's nested class. clang
+          LazyVector's iterator, `typename iterator::reference operator* ()`
+          with reference from its dependent iterator_adaptor_base, returned
+          `typename <none>::reference` (SemaDeclCXX's DelegatingCycleHelper
+          (*I, ...)) }
+        else if (CtDKind[c] = cdkClass) or (CtDKind[c] = cdkUnion) then dep := CtTyClass(c);
       end;
       CpNext;
       Result := CtTyDependent(dep, name, -1);
