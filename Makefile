@@ -6375,6 +6375,12 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_update_with_keywords_of_any_object.npy $(TESTTMP)/test_nilpy_b88_64_1_26
+	$(TESTTMP)/test_nilpy_b88_64_1_26 | diff -u test/test_nilpy_update_with_keywords_of_any_object.expected -
+	./$(COMPILER) test/test_nilpy_comprehensions_in_comprehensions.npy $(TESTTMP)/test_nilpy_b88_63_1_26
+	$(TESTTMP)/test_nilpy_b88_63_1_26 | diff -u test/test_nilpy_comprehensions_in_comprehensions.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_from_a_folder_without_init.npy $(TESTTMP)/test_nilpy_b88_62_1_26
+	$(TESTTMP)/test_nilpy_b88_62_1_26 | diff -u test/test_nilpy_from_a_folder_without_init.expected -
 	./$(COMPILER) test/test_nilpy_store_through_a_property.npy $(TESTTMP)/test_nilpy_b88_61_1_26
 	$(TESTTMP)/test_nilpy_b88_61_1_26 | diff -u test/test_nilpy_store_through_a_property.expected -
 	./$(COMPILER) test/test_nilpy_attributes_that_differ_only_in_case.npy $(TESTTMP)/test_nilpy_b88_60_1_26

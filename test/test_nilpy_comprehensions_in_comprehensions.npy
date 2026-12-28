@@ -1,0 +1,47 @@
+# comprehensions: a set mode that reached inner ones, commas of a second for, filters between fors
+def a(p):
+    h = {tuple(round(p[i + k], 3) for k in range(6)) for i in range(0, len(p), 6)}
+    return sorted(h)
+def b(p):
+    h = {tuple(p[i + k] for k in range(6)) for i in range(0, len(p), 6)}
+    return sorted(h)
+def c(p):
+    h = [tuple(round(p[i + k], 3) for k in range(6)) for i in range(0, len(p), 6)]
+    return h
+def d(p):
+    return [tuple(round(p[k], 3) for k in range(6))]
+def e(p):
+    return tuple(round(p[k], 3) for k in range(6)), list(round(p[k], 3) for k in range(6)), sum(round(p[k], 3) for k in range(6)), [round(p[k], 3) for k in range(6)]
+def f(p): return tuple(max(p[k], 3) for k in range(6)), tuple(round(v) for v in p), tuple((v, 1) for v in p), set((v, 1) for v in p[:1])
+P = [1.5, 2, 3, 4, 4, 6]
+for g in (a, b, c, d, e, f):
+    try: print(g(P))
+    except Exception as x: print(g.__name__, x)
+print(sorted({len([v for v in (1, 1, 2)]) for _ in "ab"}), {str([1 for _ in "xy"]) for _ in "ab"}, {len({v: 1 for v in (1, 1)}) for _ in "a"}, {sum(v for v in (2, 2)) for _ in range(2)}, [{v % 2 for v in (1, 3)} for _ in "ab"], {tuple(w for w in {v % 2 for v in (1, 3)}) for _ in "a"})
+print({"".join(c for c in "aabb") for _ in range(1)}, {tuple((c for c in "aa")) for q in "z"}, {max(len(list(x for x in "aa")), 1) for q in "z"}, {k: {tuple(c for c in "bb") for _ in "q"} for k in "a"})
+B = [(1, 2.0, [(1, 2, 3.5), (1, 2, 4.5)]), (1, 2.0, [(1, 2, 1.5)])]
+def za(b): return max(t for x, y, p in b for z, w, t in p)
+def zc(b): return max(t for x, p in b for w, t in p)
+def zd(b):
+    r = max(t for x, y, p in b for z, w, t in p); return r
+def ze(b): return max([t for x, y, p in b for z, w, t in p])
+def zf(b): return min(t for x, p in b for t in p)
+print(za(B)); print(zc([(1, [(2, 3)])])); print(zd(B)); print(ze(B)); print(zf([(1, [2, 3])])); print(max(t for x, y, p in B for z, w, t in p))
+B = [(1, [(1, 3.5), (2, 4.5)]), (2, [(3, 1.5)])]
+def go2():
+    print(max(t for _, p in B for _, t in p), min(t for _, p in B for _, t in p), sum(t for _, p in B for _, t in p))
+    print(max((t for _, p in B for _, t in p)), max([t for _, p in B for _, t in p]), sorted(t for _, p in B for _, t in p))
+    print(any(t > 4 for _, p in B for _, t in p), all(t > 4 for _, p in B for _, t in p), len(set(t for _, p in B for _, t in p)))
+    print(max(t for a, p in B if a in (1, 2) for _, t in p if t < 4), tuple(t for _, p in B for _, t in p), dict((a, t) for _, p in B for a, t in p))
+    print(max(t for _, t in B[0][1]), max(max(t for _, t in p) for _, p in B), list(t for _, p in B for _, t in p), ",".join(str(t) for _, p in B for _, t in p))
+    print(max((t for _, p in B for _, t in p), default=1), min(t for x in B for _, t in x[1]), max(len(str(t)) for x in B for _, t in x[1]))
+go2()
+B = [(1, [(1, 3.5), (2, 4.5)]), (2, [(3, 1.5)]), (3, [])]
+def f3():
+    print([t for a, p in B if a in (1, 2) for t in p])
+    print([t for a, p in B if a in [1, 2] for t in p if t[0] in (1, 3)])
+    print([(a, r) for a, p in B if a in {1, 5} if a in (1, 2) for r in range(2)])
+    print({(a, r) for a in range(4) if a in (1, 2) for r in range(2)} == {(1, 0), (1, 1), (2, 0), (2, 1)})
+    print({a: t for a, p in B if len([x for x in p if x[0] in (1, 2)]) > 1 for t in p})
+    print([(a, b, c) for a in "ab" if a in ("a", "b") for b in "xy" if b in ("x",) for c in (1, 2) if c in (2,)])
+f3()

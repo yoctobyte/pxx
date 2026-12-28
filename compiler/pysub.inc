@@ -13022,6 +13022,28 @@ begin
     PyTbAdd(b, tkNil, 'None', line);
 end;
 
+{ `__doc__` in an imported module: its docstring. The parser has the main file's. }
+procedure PySubModuleDoc(lo: Integer);
+var i, k: Integer; b: TPyTokBuf;
+begin
+  if lo <= 0 then Exit;
+  k := lo;
+  while Tokens[k].Kind = tkNewline do Inc(k);
+  PyTbInit(b);
+  if (Tokens[k].Kind = tkString) and (Tokens[k + 1].Kind in [tkNewline, tkSemicolon, tkEOF]) then
+    PyTbAdd(b, tkString, PyCleanDoc(PyLexTokText(k)), 0)
+  else
+    PyTbAdd(b, tkNil, 'None', 0);
+  for i := k + 1 to TokCount - 2 do
+    if PyNcIs(i, '__doc__') and (Tokens[i - 1].Kind <> tkDot) and (Tokens[i + 1].Kind = tkAssign) then Exit;
+  for i := k + 1 to TokCount - 2 do
+    if PyNcIs(i, '__doc__') and (Tokens[i - 1].Kind <> tkDot) then
+    begin
+      b.T[0].Line := Tokens[i].Line;
+      Tokens[i] := b.T[0];
+    end;
+end;
+
 { `__doc__` of the classes of a file that reads it: an attribute of each. }
 procedure PySubClassDocs(lo: Integer);
 var i, k, c, line: Integer; want: Boolean; b, v: TPyTokBuf;
@@ -15834,6 +15856,82 @@ begin
       if not bound or used then Continue;
       PyNcSetName(i, 'pass');
       RemoveTokens(i + 1, 1);
+    end;
+end;
+
+{ `from tools import audit, look as l`, tools a folder without an __init__ (a
+  namespace package): `import tools.audit as audit, tools.look as l`. }
+function PySubOnDisk(const rel: AnsiString): Boolean;
+begin
+  Result := PySourceExists(rel + '.py') or PySourceExists(rel + '.npy') or
+            PySourceExists(rel + '/__init__.py') or PySourceExists(rel + '/__init__.npy');
+end;
+
+{ the folder of `rel/nm` among the roots of an absolute import, with its slash;
+  False when there is none, or a module or package `rel` proper anywhere }
+function PySubNsRoot(const rel, nm: AnsiString; var root: AnsiString): Boolean;
+var u: Integer; r: AnsiString;
+begin
+  Result := False;
+  root := '';
+  for u := -3 to PasUnitDirCount - 1 do
+  begin
+    r := '';
+    if u = -3 then r := SourceFileDir
+    else if u = -2 then r := CurUnitDir
+    else if u >= 0 then r := PasUnitDirs[u];
+    if PySubOnDisk(r + rel) then begin Result := False; Exit; end;
+    if not Result and PySubOnDisk(r + rel + '/' + nm) then
+    begin
+      Result := True;
+      root := r + rel + '/';
+    end;
+  end;
+end;
+
+procedure PySubNsImports(lo: Integer);
+var i, k, z, u, line: Integer; rel, dir: AnsiString; b: TPyTokBuf; paren, ok: Boolean;
+begin
+  for i := TokCount - 4 downto lo do
+    if PyNcIs(i, 'from') and (Tokens[i + 1].Kind = tkIdent) and PyNcLineStart(i, lo) then
+    begin
+      rel := '';
+      k := i + 1;
+      while Tokens[k].Kind in [tkIdent, tkDot] do
+      begin
+        if Tokens[k].Kind = tkDot then rel := rel + '/' else rel := rel + PyLexTokText(k);
+        Inc(k);
+      end;
+      if Tokens[k].Kind <> tkUses then Continue;
+      z := k + 1;
+      paren := Tokens[z].Kind = tkLParen;
+      if paren then Inc(z);
+      if Tokens[z].Kind <> tkIdent then Continue;
+      if not PySubNsRoot(rel, PyLexTokText(z), dir) then Continue;
+      line := Tokens[i].Line;
+      PyTbInit(b);
+      PyTbTok(b, Tokens[k]);
+      ok := True;
+      while ok and not (Tokens[z].Kind in [tkRParen, tkSemicolon, tkEOF, tkNewline]) do
+      begin
+        ok := Tokens[z].Kind = tkIdent;
+        if ok then ok := PySubOnDisk(dir + PyLexTokText(z));
+        if not ok then Break;
+        if b.N > 1 then PyTbAdd(b, tkComma, '', line);
+        for u := i + 1 to k - 1 do PyTbTok(b, Tokens[u]);
+        PyTbAdd(b, tkDot, '', line);
+        PyTbTok(b, Tokens[z]);
+        PyTbAdd(b, tkIdent, 'as', line);
+        if PyNcIs(z + 1, 'as') then z := z + 2;
+        PyTbTok(b, Tokens[z]);
+        Inc(z);
+        if Tokens[z].Kind = tkComma then Inc(z);
+      end;
+      if paren then
+        if Tokens[z].Kind = tkRParen then Inc(z) else ok := False;
+      if not ok or (b.N < 2) then Continue;
+      RemoveTokens(i, z - i);
+      PyTbInsert(i, b);
     end;
 end;
 
@@ -25705,6 +25803,7 @@ begin
   PySubSelfNames(lo);
   PySubMemberOfSub(lo);
   PySubNtDefaults(lo);
+  PySubNsImports(lo);
   PySubMixedImports(lo);
   PySubAliasAfterVar(lo);
   PySubModAlias(lo);
@@ -25827,6 +25926,7 @@ begin
   PySubLateDefs(lo);
   PySubWraps(lo);
   PySubFnAttrs(lo);
+  PySubModuleDoc(lo);
   PySubClassDocs(lo);
   PySubStarAnns(lo);
   PySubGenerics(lo);

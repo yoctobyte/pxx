@@ -572,6 +572,7 @@ type
       merges them. The mode picks which, which is why they share a name. }
     function update(l: TPyList): Variant;   { None, see TPyList.remove }
     function update(d: TPyDict): Variant; overload;
+    function update: Variant; overload;
     { …and a STRING, which CPython counts CHARACTER BY CHARACTER
       (`Counter().update("aab")`). Its own arm rather than a str->list detour
       because the key it stores must be a one-character STRING: a bare `s[i]` is
@@ -613,7 +614,8 @@ type
       negative counts, unlike the `-` operator. }
     function elements: TPyList;
     function total: Variant;
-    function subtract(const v: Variant): Variant;
+    function subtract(d: TPyDict): Variant;
+    function subtract(const v: Variant): Variant; overload;
     { A removed entry leaves a HOLE: its key's slot has the tag PYDICT_HOLE and
       the rest stay where they are, so `del d[k]` costs the same in a dict of
       any size (it moved every later entry and hashed all keys again: 17 ms in
@@ -3452,6 +3454,7 @@ procedure pydict_merge_any(dst: TPyDict; const src: Variant);
 procedure pydict_merge(dst: TPyDict; src: TPyDict);
 { `d.update(a=1, b=2)` / `d.update(m, c=2)` with the keyword names already split
   out, for a receiver only the RUN TIME knows is a dict. See the body. }
+procedure PyCounterSubtractKw(d: TPyDict; args, kwNames: TPyList);
 procedure PyDictUpdateKw(d: TPyDict; args, kwNames: TPyList);
 { The AGGREGATE builtins over a list (a generator expression already desugars to
   one). Each keeps Python's own answer for the empty case: sum([]) is 0, any([])
@@ -18254,9 +18257,12 @@ end;
   two spellings drift — which is the defect this whole ticket is, one layer up.
   bug-n-a-keyword-call-to-update-on-a-dynamic-receiver-is-routed-to-dict-update }
 procedure PyDictUpdateKw(d: TPyDict; args, kwNames: TPyList);
-var i: Integer; nm: AnsiString; kv: Variant;
+var i: Integer; nm: AnsiString; kv: Variant; kd: TPyDict;
 begin
   if (d = nil) or (args = nil) then Exit;
+  { of a Counter they are added, after the mapping }
+  kd := d;
+  if d.FCounterMode then kd := TPyDict.Create;
   for i := 0 to args.count - 1 do
   begin
     nm := '';
@@ -18270,9 +18276,23 @@ begin
         its own pystr_ofchar, where a raw Char is VT_CHAR and never equals the
         VT_STRING a lookup arrives with. }
       kv := nm;
-      d.store(kv, args.at(i));
+      kd.store(kv, args.at(i));
     end;
   end;
+  if kd = d then Exit;
+  d.update(kd);
+  PXXObjRelease(Pointer(kd));
+end;
+
+procedure PyCounterSubtractKw(d: TPyDict; args, kwNames: TPyList);
+var i: Integer; kd: TPyDict;
+begin
+  kd := TPyDict.Create;
+  for i := 0 to args.count - 1 do
+    if (kwNames = nil) or (i >= kwNames.count) or (pystr_of(kwNames.at(i)) = '') then d.subtract(args.at(i))
+    else kd.store(kwNames.at(i), args.at(i));
+  d.subtract(kd);
+  PXXObjRelease(Pointer(kd));
 end;
 
 function pyset_of(const v: Variant): TPyList;
@@ -18428,6 +18448,7 @@ begin
     Result := Self.update(PyVarText(PPyVarRec(@v)));
     Exit;
   end;
+  if FCounterMode and (pyvartag(v) = 0) then Exit;
   if pyvartag(v) <> 7 then
   begin
     seq := pylist_v(v);           { an enumeration, or not iterable }
@@ -18487,6 +18508,11 @@ end;
 
 { CPython's Counter.update(mapping) ADDS the mapping's values; a plain dict's
   update(mapping) replaces them. }
+function TPyDict.update: Variant;
+begin
+  Result := pynone;
+end;
+
 function TPyDict.update(d: TPyDict): Variant;
 var ks, vs: TPyList; i: Integer; k: Variant;
 begin
@@ -18622,6 +18648,13 @@ begin
   for i := 0 to vs.count - 1 do acc := pyadd_v(acc, vs.at(i));
   PXXObjRelease(Pointer(vs));
   Result := acc;
+end;
+
+function TPyDict.subtract(d: TPyDict): Variant;
+var v: Variant;
+begin
+  v := d;
+  Result := Self.subtract(v);
 end;
 
 function TPyDict.subtract(const v: Variant): Variant;

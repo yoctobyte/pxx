@@ -29685,7 +29685,6 @@ var ci, mmi, mpi, i, k, unboxArg, unboxCall, castNode: Integer;
     kwSpread: Boolean;        { a `**mapping` already built the whole chain, collector included }
     smPName: AnsiString; smTk: TTypeKind; smArgs: Integer; smArgN: Integer;
     kwMissName: AnsiString;   { a keyword no candidate has — see the scan below }
-    dictKwHit: Boolean;       { the keywords-are-KEYS arm already claimed this call }
     dictKwMaybe: Boolean;     { ...and could it have been that call at all — asked only to keep the keyword-miss warning off correct code }
     arFits: Boolean;          { some candidate can accept the arity the call writes }
     dualPi, dcall, dself, dcast, tern, pairN, condN: Integer;
@@ -30515,37 +30514,22 @@ begin
     without the runtime half, `xs[0].update(r=1, s=2)` (test_nilpy_dict_update_
     keywords line 66) is the row that breaks.
 
-    A `**e` RUN IS STILL CLAIMED, and the line between them is capability, not
-    taste: named keywords reach the dynamic dispatcher as a kwspec string
-    parallel to the arguments, and a `**` has no dynamic-call shape to travel
-    in at all. So this keeps exactly the calls that must be bound to something
-    at parse time, and stops guessing about the ones that need not be. Measured
-    2026-09-14 — with the `**` half dropped too, `def fill(m): m.update(**{"c":
-    3})` binds against TPyList.setupdate(other) and dies with `forwarded call
-    has no value for parameter 'other'`, which is this same defect wearing the
-    list class instead of the dict one.
-
-    THE RESIDUAL, stated rather than hidden: a user class with `def update(self,
-    **kw)` reached through an untyped receiver and called with `**` still binds
-    TPyDict.update. That was true before this change for every keyword spelling;
-    it is now true for one. Closing it needs a dynamic call shape that can carry
-    a `**`, which does not exist.
+    A `**e` RUN goes the same way since a dynamic call carries one: claimed
+    for TPyDict, `it.update(dt, **demand)` on an object of another module died
+    with `'float' object is not a mapping`.
 
     The STATIC path is untouched. PyKeywordsAreKeys and PyDictKwOverloadAhead
     are correct wherever the receiver's class is known to be TPyDict; only
     applying them where there is no receiver type at all was wrong.
     bug-n-a-keyword-call-to-update-on-a-dynamic-receiver-is-routed-to-dict-update }
-  dictKwHit := False;
   dictKwMaybe := False;
   if isNilPy then
   begin
     i := PyDictKwOverloadAhead(FindUClass('TPyDict'), mname, True);
     if i >= 0 then
     begin
-      hitCi := FindUClass('TPyDict');
-      hitMmi := i;
-      hitPi := UMthProc_[i];
-      dictKwHit := True;
+      Result := PyMakeDynMethCall(baseNode, mname);
+      Exit;
     end;
     { ...and the WIDER question, asked only to keep the warning below honest:
       could this call have been TPyDict.update at all? If it could, a keyword
@@ -30555,23 +30539,9 @@ begin
       receiver — correct code, correctly compiled — printed a warning saying no
       class declares a parameter named `a`, which is true and is not a problem.
       A warning that fires on correct code is how a build's warnings stop being
-      read. It does NOT set dictKwHit: claiming the call is what this change
-      exists to stop. }
+      read. }
     dictKwMaybe := PyDictKwOverloadAhead(FindUClass('TPyDict'), mname, False) >= 0;
   end;
-
-  { MOVED ABOVE THE OPEN-WORLD FALL-THROUGH, and the order is the whole fix.
-    That fall-through asks "does any candidate declare a parameter of this
-    name" and, on no, dispatches at run time — and for a keywords-are-KEYS
-    call the answer is correctly NO and the conclusion is wrong: `r` is a KEY,
-    not a parameter, so pydyn_methkw bound it by name against RTTI and died
-    with `host method update has no parameter named r`. Resolving the dict
-    overload FIRST is not on its own enough -- MEASURED: the overload it
-    picks does NOT have ProcPyKwIdx set, so the fall-through's existing
-    **kwargs exemption does not cover it and the warning still fired. The
-    claim has to be EXPLICIT, which is what dictKwHit is: this call is
-    already spoken for.
-    test_nilpy_dict_update_keywords line 66, `xs[0].update(r=1, s=2)`. }
 
   { ...and when every promotion above has run and NO candidate has a parameter
     of that name, the closed world has nothing to offer this call. hitPi is a
@@ -30586,8 +30556,7 @@ begin
     declares Grid, so the one class in the unit with an `.at` is Wind.
 
     A callee with `**kwargs` takes any name and is not a miss. }
-  if (hitPi >= 0) and (CurTok.Kind = tkLParen) and (ProcPyKwIdx[hitPi] < 0)
-     and (not dictKwHit) then
+  if (hitPi >= 0) and (CurTok.Kind = tkLParen) and (ProcPyKwIdx[hitPi] < 0) then
   begin
     k := TokPos; kwDepth := 1; kwMissName := '';
     while (k < TokCount) and (kwDepth > 0) do
@@ -30677,7 +30646,7 @@ begin
     Error('Nil Python: .' + mname + '() is a generator method, and calling one '
           + 'on a receiver of unknown type is not supported yet -- annotate the '
           + 'receiver (`o: ' + PyRawName(UClsNOff[hitCi], UClsNLen[hitCi]) + '`)');
-  if (hitPi >= 0) and (CurTok.Kind = tkLParen) and (not dictKwHit)
+  if (hitPi >= 0) and (CurTok.Kind = tkLParen)
      and (ProcPyStarIdx[hitPi] < 0) and (ProcPyKwIdx[hitPi] < 0) then
   begin
     smArgN := PyCallArgCountAt(TokPos - 1);
@@ -30714,7 +30683,7 @@ begin
     is no more than a guess there. One that collects (`**kw`) has its arguments
     packed for its own signature, so such a call is left to the receiver. }
   openWorld := (CurrentUnitIdx >= 0) and NilPyUserCode and (hitPi >= 0) and (hitCi >= 0) and
-               (CurTok.Kind = tkLParen) and (not dictKwHit) and (not clsOwnRecv) and
+               (CurTok.Kind = tkLParen) and (not clsOwnRecv) and
                not PyCallHasStarArgAt(TokPos - 1);
   if openWorld then
   begin
@@ -34344,7 +34313,7 @@ begin
   cnt := UClsMCount[ci];
   for i := 0 to cnt - 1 do
     if (UMthProc_[base + i] = mpi) and
-       CaseEqual(Procs[mpi].Name, 'TPyDict.update') then
+       (CaseEqual(Procs[mpi].Name, 'TPyDict.update') or CaseEqual(Procs[mpi].Name, 'TPyDict.subtract')) then
     begin
       Result := True;
       Exit;
@@ -41154,15 +41123,16 @@ begin
         the ITER expression parsed, and CurTok still holds that stale copy — the
         array entry was restored, the register was not }
       TokPos := TokPos - 1; Next;    { re-read it as the tkIf it is again }
-      Next;                          { past the `if` }
-      PyParseBoolExpr;               { the condition — names already renamed }
       filtN := AllocNode(AN_IF);
-      ASTLeft[filtN] := PyMakeTruthy(CurASTNode);
+      ASTLeft[filtN] := PyParseCompFilter;     { one `if` or more }
+      { what the condition needs runs before it, not inside the loop it guards }
+      innerHoist := PyFlushHoistFor(-1, filtN, TokCount);
       filtPair := AllocNode(AN_PAIR);
       ASTLeft[filtPair] := PyCompInner(PyParseFor());    { the REST of the header }
       ASTRight[filtPair] := -1;
       ASTRight[filtN] := filtPair;
       node := filtN;
+      if innerHoist >= 0 then node := PySeqAppend(innerHoist, filtN);
       compSaved := -1;
     end
     else
@@ -41473,14 +41443,16 @@ end;
   genexpr has neither. CurTok is the '[' (bracketed) or the first EXPR token
   (bare). Returns the temp's ident node. }
 function PyParseCompExprValue(bracketed: Boolean): Integer;
-var tmpSym, exprStart, seq: Integer; savedDict: Boolean;
+var tmpSym, exprStart, seq: Integer; savedDict, savedSet: Boolean;
 begin
   { A LIST comprehension nested inside a DICT one must not inherit dict mode:
     PyCompIsDict is global, so `{k: [c for c in k] for k in ks}` built the inner
-    comprehension as a dict and died on the missing `:`
+    comprehension as a dict and died on the missing `:`; nor may anything
+    inherit SET mode: `{tuple(p[k] for k in r) for p in ps}` lost the elements
+    of the tuple that were equal
     (feature-nilpy-nested-comprehension). }
-  savedDict := PyCompIsDict;
-  PyCompIsDict := False;
+  savedDict := PyCompIsDict; savedSet := PyCompIsSet;
+  PyCompIsDict := False; PyCompIsSet := False;
   tmpSym := AllocVar(PyHiddenName('gx'), tyClass);
   if bracketed then Next;              { consume '[' }
   exprStart := TokPos - 1;             { first EXPR token }
@@ -41488,7 +41460,7 @@ begin
   if not PyIsIdent('for') then Error('Nil Python: malformed comprehension');
   seq := PyBuildComp(tmpSym, exprStart);
   PyNoteStmtTemp(tmpSym);
-  PyCompIsDict := savedDict;
+  PyCompIsDict := savedDict; PyCompIsSet := savedSet;
   if bracketed then Expect(tkRBrack, ']');
   { each build statement runs before the current one }
   while seq >= 0 do
@@ -41552,17 +41524,17 @@ end;
 { The parenthesised generator expression: same build as the bracketed one, with
   '(' and ')' as its delimiters. }
 function PyParseParenComp: Integer;
-var tmpSym, exprStart, seq: Integer; savedDict: Boolean;
+var tmpSym, exprStart, seq: Integer; savedDict, savedSet: Boolean;
 begin
-  savedDict := PyCompIsDict;
-  PyCompIsDict := False;
+  savedDict := PyCompIsDict; savedSet := PyCompIsSet;
+  PyCompIsDict := False; PyCompIsSet := False;
   tmpSym := AllocVar(PyHiddenName('gp'), tyClass);
   Next;                                { consume '(' }
   exprStart := TokPos - 1;
   PyScanToCompFor;
   if not PyIsIdent('for') then Error('Nil Python: malformed generator expression');
   seq := PyBuildComp(tmpSym, exprStart);
-  PyCompIsDict := savedDict;
+  PyCompIsDict := savedDict; PyCompIsSet := savedSet;
   Expect(tkRParen, ')');
   while seq >= 0 do
   begin
@@ -41589,9 +41561,9 @@ end;
   TPyDict temp, hoists the build loop, and yields the temp. CurTok is the
   opening brace. }
 function PyParseDictCompExprValue: Integer;
-var tmpSym, exprStart, seq: Integer; savedDict: Boolean;
+var tmpSym, exprStart, seq: Integer; savedDict, savedSet: Boolean;
 begin
-  savedDict := PyCompIsDict;
+  savedDict := PyCompIsDict; savedSet := PyCompIsSet;
   tmpSym := AllocVar(PyHiddenName('gd'), tyClass); PyNoteDelTemp(tmpSym);
   Syms[tmpSym].RecName := REC_UCLASS_BASE + FindUClass('TPyDict');
   SymSyncTypeRef(tmpSym);
@@ -41599,9 +41571,9 @@ begin
   exprStart := TokPos - 1;
   PyScanToCompFor;
   if not PyIsIdent('for') then Error('Nil Python: malformed dict comprehension');
-  PyCompIsDict := True;
+  PyCompIsDict := True; PyCompIsSet := False;
   seq := PyBuildComp(tmpSym, exprStart);
-  PyCompIsDict := savedDict;
+  PyCompIsDict := savedDict; PyCompIsSet := savedSet;
   Expect(tkEnd, 'close brace');
   while seq >= 0 do
   begin

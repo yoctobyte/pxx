@@ -9353,9 +9353,10 @@ begin
       meaning — a mapping or an iterable of pairs — so `d.update(m, c=2)`
       merges `m` and then stores `c`, in the order written.
       bug-n-a-keyword-call-to-update-on-a-dynamic-receiver-is-routed-to-dict-update }
-    if (kwNames <> nil) and (name = 'update') and (TObject(obj) is TPyDict) then
+    if (kwNames <> nil) and ((name = 'update') or (name = 'subtract')) and (TObject(obj) is TPyDict) then
     begin
-      PyDictUpdateKw(TPyDict(obj), args, kwNames);
+      if name = 'update' then PyDictUpdateKw(TPyDict(obj), args, kwNames)
+      else PyCounterSubtractKw(TPyDict(obj), args, kwNames);
       kwNames.Free;
       Result := pynone;
       Exit;

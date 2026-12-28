@@ -3043,7 +3043,10 @@ begin
     end
     else if (Tokens[i].Kind = tkSemicolon) or (Tokens[i].Kind = tkEOF) then Exit
     else if (Tokens[i].Kind = tkComma) and (d = 1) and
-            not TrailingCommaAt(i) then Inc(Result);
+            not TrailingCommaAt(i) then Inc(Result)
+    { a generator is the one argument, `f(t for a, p in b for t, u in p)` }
+    else if PyExprMode and (d = 1) and (Tokens[i].Kind = tkIdent) and (Tokens[i].SLen = 3) then
+      if GetTokenStr(i) = 'for' then Exit;
     Inc(i);
   end;
 end;

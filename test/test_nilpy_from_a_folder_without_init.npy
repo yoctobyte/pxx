@@ -1,0 +1,21 @@
+# from py_nsp import aa: py_nsp a folder without an __init__
+from py_nsp import bb, aa as z
+print(bb.g(), z.X)
+try:
+    from py_nsp import aa, bb
+    from py_nsp.aa import X
+except ImportError:
+    aa = None
+print(aa.f(), X, bb.g(), all(v % X == 0 for v in [1, 2]))
+from py_nsp.sub import cc
+from py_nsp.sub.cc import Z
+import py_nsp.sub.cc
+print(cc.Z, Z, py_nsp.sub.cc.Z)
+try:
+    from py_nsp import nothing
+except ImportError as e: print("no")
+from py_nsp import (aa,
+   bb as q)
+def f():
+    from py_nsp import aa as w; return w.f()
+print(aa.f(), q.g(), f())
