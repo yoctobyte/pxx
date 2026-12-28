@@ -24,7 +24,7 @@ end;
 function Cls(const name: AnsiString; pod: Boolean): Integer;
 begin
   Result := CtDeclScoped(cdkClass, CtGlobal, name, 0, cskClass);
-  CtDFlags[Result] := CtDFlags[Result] or cdfStruct;
+  CtDFlags[Result] := CtDFlags[Result] or cdfStruct or cdfDefined;
   if pod then CtDFlags[Result] := CtDFlags[Result] or cdfPodLayout;
 end;
 
