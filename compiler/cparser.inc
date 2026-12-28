@@ -11264,6 +11264,7 @@ var
   shortCount, longCount, tdIdx, depth, baseRec, tdElemTk, tdElemRec: Integer;
   tdPaNDims: Integer; tdPaDims: array[0..MAX_ARR_DIMS-1] of Integer;   { a pointer-to-array typedef's pointee dims (CTypedefPtrArrNDims) }
   tdPtrDepth, tdPtrBaseTk: Integer;   { a `T **` typedef's own depth and the kind under its stars (CTypedefPtrDepth) }
+  tyStarK: Integer;   { typeof(*(&arr)): the array under the decayed deref }
   tyNode, tyCallee, tyCg, tyCgSaved, tyArrD, tyArrN, tyDepth, tyBaseTk, tyBaseRec: Integer;   { typeof(expr): the expression's node (and CNodeProcSig's callee out-param) }
   tyAutoTok: Integer;   { __auto_type: the token index of its declarator name, else -1 }
   tyArrDims: array[0..MAX_ARR_DIMS - 1] of Int64;   { typeof(T [N]...): the abstract declarator's extents }
@@ -11486,6 +11487,25 @@ begin
             else
             begin
               tyNode := ParseCExpr;
+              { `*(&arr)` of an ARRAY object is the array. `&arr` is an
+                AN_ADDR, a pointer to the array, and `*` of a pointer to an
+                array is built as its decay, `&arr + 0` (an AN_BINOP, see
+                CIsDecayedDerefOfPtrToArr), which the AN_DEREF peel below does
+                not take: typeof read the element. Linux's per_cpu() on UP
+                casts to `__typeof_unqual__(*(&var)) *`, a pointer to the
+                ARRAY; as the element, `&per_cpu(cpu_worker_pools, cpu)[0]`
+                loaded the first pool's bytes instead of taking its address,
+                and workqueue_init_early passed NULL (boot attempt 20). }
+              if (tyNode >= 0) and (ASTKind[tyNode] = AN_BINOP) and (ASTIVal[tyNode] = Ord(tkPlus)) and
+                 (ASTRight[tyNode] >= 0) and (ASTKind[ASTRight[tyNode]] = AN_INT_LIT) and
+                 (ASTIVal[ASTRight[tyNode]] = 0) and (ASTLeft[tyNode] >= 0) and
+                 (ASTKind[ASTLeft[tyNode]] = AN_ADDR) and (ASTLeft[ASTLeft[tyNode]] >= 0) then
+              begin
+                tyStarK := ASTLeft[ASTLeft[tyNode]];
+                if ((ASTKind[tyStarK] = AN_IDENT) or (ASTKind[tyStarK] = AN_FIELD)) and
+                   NodeArrShape(tyStarK) and (NDInfoNDims >= 1) then
+                  tyNode := tyStarK;
+              end;
               { `*(&x)` is x: NetBSD's atomic_load_*(&fdp->fd_dt) spell
                 __typeof__(*(&fdp->fd_dt)), and the pointee/record readers
                 below know the field, not the round trip through its address.
