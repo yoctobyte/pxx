@@ -28229,6 +28229,8 @@ test-core: $(COMPILER)
 	tools/expect_same.sh c_function_pointer_sibling_declarator "$$($(TESTTMP)/c_fpsib)" "$$(cat test/c_function_pointer_sibling_declarator.expected)"
 	$(COMPILER) test/c_switch_on_a_comma_expression.c $(TESTTMP)/c_swcomma > /dev/null
 	tools/expect_same.sh c_switch_on_a_comma_expression "$$($(TESTTMP)/c_swcomma)" "$$(cat test/c_switch_on_a_comma_expression.expected)"
+	$(COMPILER) test/c_a_comma_chain_thousands_of_operands_long.c $(TESTTMP)/c_commachain > /dev/null
+	tools/expect_same.sh c_a_comma_chain_thousands_of_operands_long "$$($(TESTTMP)/c_commachain)" "$$(cat test/c_a_comma_chain_thousands_of_operands_long.expected)"
 	$(COMPILER) test/c_parenthesized_pointer_declarator.c $(TESTTMP)/c_pptr > /dev/null
 	tools/expect_same.sh c_parenthesized_pointer_declarator "$$($(TESTTMP)/c_pptr)" "$$(cat test/c_parenthesized_pointer_declarator.expected)"
 	$(COMPILER) test/c_float_constant_in_an_integer_array_initializer.c $(TESTTMP)/c_fltint > /dev/null

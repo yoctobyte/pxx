@@ -15078,6 +15078,37 @@ begin
     IRVirtualArgNode := IRAppend(IR_ARG, value, -1, -1, 0, IRArgTk(value, ASTLeft[item]));
 end;
 
+
+{ a C comma chain nested on the left, `((a, b), c), d`: its operands in
+  order, all but the last for effect, without recursing once per operand.
+  The C++ front end writes chains thousands deep (clang Targets/AArch64.cpp,
+  a StringSwitch of every CPU feature): IRLowerAST recursed through each
+  left operand and overflowed the stack (SIGSEGV, no message) }
+function IRLowerCommaChain(node: Integer): Integer;
+var spine: array of Integer; n, k: Integer;
+begin
+  SetLength(spine, 16);
+  n := 0;
+  k := node;
+  while (k >= 0) and (ASTKind[k] = AN_COMMA) do
+  begin
+    if n >= Length(spine) then SetLength(spine, n * 2);
+    spine[n] := k;
+    Inc(n);
+    k := ASTLeft[k];
+  end;
+  { k: the leftmost operand, then each comma's right operand from the
+    innermost out; the outermost one's right operand is the value }
+  IRDiscardValue(k, IRLowerForEffect(k));
+  while n > 1 do
+  begin
+    Dec(n);
+    k := ASTRight[spine[n]];
+    IRDiscardValue(k, IRLowerForEffect(k));
+  end;
+  Result := IRLowerAST(ASTRight[spine[0]]);
+end;
+
 function IRLowerAST(node: Integer): Integer;
 var isUnit: Boolean;   { the compound target is a bitpacked field }
     x80m: Int64; x80e: Integer;
@@ -24056,8 +24087,13 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
     begin
       { C comma operator: evaluate Left for its side effects (discard the value),
         yield Right. Right-nested, so each Left peels one operand off the front. }
-      IRDiscardValue(ASTLeft[node], IRLowerForEffect(ASTLeft[node]));
-      Result := IRLowerAST(ASTRight[node]);
+      if (ASTLeft[node] >= 0) and (ASTKind[ASTLeft[node]] = AN_COMMA) then
+        Result := IRLowerCommaChain(node)
+      else
+      begin
+        IRDiscardValue(ASTLeft[node], IRLowerForEffect(ASTLeft[node]));
+        Result := IRLowerAST(ASTRight[node]);
+      end;
     end;
 
     AN_TERNARY:
