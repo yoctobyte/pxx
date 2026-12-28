@@ -104,7 +104,7 @@ begin
 end;
 
 function CpDeclare(const sp: TCpSpec; const nm: TCpName; ty: Integer): Integer;
-var sc, kind, d, cls: Integer; flags: Int64;
+var sc, kind, d, cls, ts: Integer; flags: Int64; ownTmpl: Boolean;
 begin
   if nm.Scope >= 0 then sc := nm.Scope else sc := CpScope;
   flags := CpFuncFlagsFrom(sp);
@@ -155,6 +155,19 @@ begin
     Exit;
   end;
   { a redeclaration: same scope, same name, same type (for functions) }
+  { a template header before a member of a class that is no template:
+    it is the member's own, a member template's definition (below) }
+  ownTmpl := False;
+  if (CtSKind[CpScope] = cskTemplate) and (CpClassOfScope(sc) >= 0) then
+  begin
+    ownTmpl := True;
+    ts := CtSParent[sc];
+    while ts >= 0 do
+    begin
+      if CtSKind[ts] = cskTemplate then begin ownTmpl := False; Break; end;
+      ts := CtSParent[ts];
+    end;
+  end;
   d := CtLookupHere(sc, nm.Ident);
   while d >= 0 do
   begin
@@ -196,7 +209,13 @@ begin
       their return type alone: `template <> int J::get () const` and
       `template <> double J::get () const` were one function, the second
       body defined the first and get<double> was never emitted }
+    { ...and a non-template member never takes a member template's out-of-
+      line definition, its parameters the same: clang CallEvent's
+      `CallEventRef<> cloneWithState (ProgramStateRef) const` took the body of
+      `template <typename T> CallEventRef<T> CallEvent::cloneWithState
+      (ProgramStateRef) const`, its T unbound (StaticAnalyzer checkers) }
     if (kind = cdkFunc) and (CtDKind[d] = cdkFunc) and (CpClassOfScope(sc) >= 0) and
+       not (ownTmpl and (CtDPattern[d] < 0)) and
        CpSameRedeclParams(CtDType[d], ty) and
        not ((CtDPattern[d] >= 0) and (CtDKind[CtDPattern[d]] = cdkTemplate) and
             (CtSKind[CpScope] = cskTemplate)) then Break;
