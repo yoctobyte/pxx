@@ -30019,6 +30019,7 @@ var
   retType, ptype: TTypeKind;
   cretV: Int64;   { the constant a body only returns, see ProcConstRetSet }
   cretEmpty: Boolean;   { the body has no statement at all }
+  cretSz: Integer;      { the return type's size, to wrap the constant to it }
   sspFirstNode, sspGuard, savedPeak: Integer; sspArgIntact: Boolean;   { -fstack-protector-strong, see the body }
   name, extLib, hdrLib: AnsiString;
   isFunc: Boolean;
@@ -32109,6 +32110,16 @@ begin
       SetLength(ProcConstRetVal, procIdx + 64);
     end;
     ProcConstRetSet[procIdx] := True;
+    { the value the CALLER sees: `unsigned char f(void) { return 300; }`
+      returns 44, and the literal was not converted on the return (gcc:
+      44, -56 for signed char 200, 4464 for short 70000) }
+    cretSz := TypeSlotSize(Procs[procIdx].RetType);
+    if TypeIsOrdinal(Procs[procIdx].RetType) and (cretSz >= 1) and (cretSz <= 4) then
+    begin
+      cretV := cretV and ((Int64(1) shl (cretSz * 8)) - 1);
+      if TypeSigned(Procs[procIdx].RetType) and (cretV >= (Int64(1) shl (cretSz * 8 - 1))) then
+        cretV := cretV - (Int64(1) shl (cretSz * 8));
+    end;
     ProcConstRetVal[procIdx] := cretV;
   end;
   { the deepest block, so nothing allocated from here on shares its slots }
