@@ -88,3 +88,11 @@ under -ffreestanding, or report them absent there. Told frank-user.
 Next after that: the disk + shell config built by pxx
 (tools/nodisx/linux/.boot-disk-job.sh STAGE=pxx, untracked; the gcc
 reference boots to "PXX-SHELL: done").
+
+## Boot 31 (2026-12-28, 1fb39efecf): every kernel C object is pxx's
+
+With the ctype fix (1fb39efecf) the isdigit regression is gone, and
+boot 31 printed "PXX-INIT: hello from init" with no SKIP list:
+fpu/signal.o, realmode/init.o, vdso/vma.o and vdso/extable.o are all
+pxx's. Items 1 and 2 above are done. Left: the 16-bit setup and
+realmode/rm, the vDSO images, the assembler and the linker (3 to 5).
