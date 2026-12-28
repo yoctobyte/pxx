@@ -22161,6 +22161,8 @@ test-core: $(COMPILER)
 	@./$(COMPILER) --emit-obj -O2 -ffreestanding test/c_freestanding_ctype_builtins_need_no_library.c $(TESTTMP)/c_fctb.o > /dev/null && \
 	  gcc -no-pie -o $(TESTTMP)/c_fctb $(TESTTMP)/c_fctb.o && \
 	  tools/expect_same.sh c_freestanding_ctype_builtins_need_no_library "$$(nm $(TESTTMP)/c_fctb.o | grep -c ' U [it]') $$($(TESTTMP)/c_fctb 2>&1)" "0 ebdd69f3ca6cdba0 93ac764d32950c00"
+	@./$(COMPILER) -O2 test/c_a_stub_returning_null_folds_the_test_of_its_result.c $(TESTTMP)/c_snull > /dev/null 2>&1 && \
+	  tools/expect_same.sh c_a_stub_returning_null_folds_the_test_of_its_result "$$($(TESTTMP)/c_snull 2>&1)" "11 -1 7 307"
 	@./$(COMPILER) test/c_asm_emms.c $(TESTTMP)/c_aemms > /dev/null && \
 	  tools/expect_same.sh c_asm_emms "$$($(TESTTMP)/c_aemms)" "42"
 	@./$(COMPILER) -O2 test/c_asm_immediate_specialised.c $(TESTTMP)/c_ais > /dev/null && \

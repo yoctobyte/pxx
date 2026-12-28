@@ -803,6 +803,22 @@ begin
   CConstIntLit := True;
 end;
 
+{ The constant a `return` gives: an integer literal, or for a function
+  returning a pointer, NULL spelled `((void *)0)` (the kernel's stubs) --
+  the pointer cast around a literal 0. }
+function CRetConstLit(n: Integer; isPtr: Boolean; var v: Int64): Boolean;
+var d: Integer;
+begin
+  d := 0;
+  while isPtr and (n >= 0) and (n < ASTNodeCount) and (ASTKind[n] = AN_PTR_CAST) and (d < 4) do
+  begin
+    n := ASTLeft[n];
+    Inc(d);
+  end;
+  Result := CConstIntLit(n, v);
+  if Result and (d > 0) and (v <> 0) then Result := False;
+end;
+
 { A 0/1 boolean literal -- the folded result of a logical operator. }
 function CBoolLit(b: Boolean): Integer;
 begin
@@ -30533,14 +30549,21 @@ var i, n, k, sym, par, nn, nStmts: Integer;
     the kill (nothing reaches a later statement around it), nothing takes x's
     address or names it in an asm, and every later write stores 0 too. }
   procedure KillAt(st, j: Integer);
-  var q, t, w, i: Integer;
+  var q, t, w, i, pp: Integer;
       reads: array of Integer;
       nReads: Integer;
+      isPtr: Boolean;
   begin
     t := ASTLeft[st];
     if (t < 0) or (ASTKind[t] <> AN_IDENT) then Exit;
     sym := ASTIVal[t];
-    if not Foldable(sym) then Exit;
+    { a pointer killed by `p = 0` (a NULL-returning stub's folded call,
+      drivers/pci/remove.c's `pdev = of_find_device_by_node(np)`): its later
+      tests `!p`, `p == 0`, `p != 0` fold }
+    isPtr := (sym >= 0) and (sym < SymCount) and
+             ((Syms[sym].Kind = skLocal) or (Syms[sym].Kind = skParam)) and
+             (Syms[sym].TypeKind = tyPointer) and not Syms[sym].IsArray;
+    if not (Foldable(sym) or isPtr) then Exit;
     for i := firstNode to n - 1 do
       if (ASTKind[i] = AN_IDENT) and (ASTIVal[i] = sym) then
       begin
@@ -30577,6 +30600,20 @@ var i, n, k, sym, par, nn, nStmts: Integer;
             if not Lit(ASTRight[par], cv) or (AsStored(cv, Syms[sym].TypeKind) <> 0) then Exit;
             Continue;
           end;
+        end;
+        if isPtr then
+        begin
+          { only the tests fold; any other read (an argument, `&p->f`) keeps
+            the variable, which holds the 0 all the same }
+          if par < 0 then Continue;
+          if ASTKind[par] = AN_NOT then
+          else if (ASTKind[par] = AN_BINOP) and
+                  ((ASTIVal[par] = Ord(tkEq)) or (ASTIVal[par] = Ord(tkNeq))) then
+          begin
+            if ASTLeft[par] = t then pp := ASTRight[par] else pp := ASTLeft[par];
+            if not Lit(pp, cv) then Continue;
+          end
+          else Continue;
         end;
         if nReads >= Length(reads) then SetLength(reads, nReads * 2 + 16);
         reads[nReads] := t; Inc(nReads);
@@ -31896,8 +31933,8 @@ begin
      (Procs[procIdx].ParamCount >= 1) and (Procs[procIdx].RetType <> tyRecord) and
      not ((procIdx < Length(ProcVariadic)) and ProcVariadic[procIdx]) and
      (TokPos < TokCount) and (Tokens[TokPos].Kind <> tkEnd) and
-     not ((Tokens[TokPos].Kind = tkIdent) and
-          (GetTokenStrFromRaw(Tokens[TokPos].SOffset, Tokens[TokPos].SLen) = 'return')) and
+     { `return` is its own token kind, tkExit, not an identifier }
+     (Tokens[TokPos].Kind <> tkExit) and
      not CDeclIsFromCrtl(TokPos - 1) and (CDeferIdx(procIdx) < 0) and
      not CBodyMayFoldEmpty(TokPos - 1) then
   begin
@@ -32931,8 +32968,14 @@ begin
      (node >= 0) and (ASTKind[node] = AN_BLOCK) and (ASTLeft[node] >= 0) and
      (ASTKind[ASTLeft[node]] = AN_SEQ) and (ASTRight[ASTLeft[node]] < 0) and
      (ASTLeft[ASTLeft[node]] >= 0) and (ASTKind[ASTLeft[ASTLeft[node]]] = AN_EXIT) and
-     CConstIntLit(ASTLeft[ASTLeft[ASTLeft[node]]], cretV))) and
-     not TypeIsFloat(Procs[procIdx].RetType) and (Procs[procIdx].RetType <> tyPointer) and
+     CRetConstLit(ASTLeft[ASTLeft[ASTLeft[node]]], Procs[procIdx].RetType = tyPointer, cretV))) and
+     not TypeIsFloat(Procs[procIdx].RetType) and
+     { a pointer only as NULL: of_platform.h's !CONFIG_OF stub
+       `of_find_device_by_node(np) { return NULL; }`, whose caller in
+       drivers/pci/remove.c then tests the result and returns, and gcc
+       drops the of_device_unregister after it, which does not exist
+       (the disk config's link) }
+     ((Procs[procIdx].RetType <> tyPointer) or ((not cretEmpty) and (cretV = 0))) and
      (Procs[procIdx].RetType <> tyRecord) then
   begin
     if Length(ProcConstRetSet) <= procIdx then
