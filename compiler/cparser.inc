@@ -23226,6 +23226,16 @@ begin
       if Length(SymCDeclAlign) <= idx then SetLength(SymCDeclAlign, idx * 2 + 64);
       if gAlign > SymCDeclAlign[idx] then SymCDeclAlign[idx] := gAlign;
     end;
+    { ...and its TYPE's: a struct declared `__aligned(64)` keeps it in a named
+      section too, which took only the size's natural alignment, at most 8.
+      Linux's `struct fpstate init_fpstate __ro_after_init` sat at 8 mod 16,
+      and fxrstor of it faulted for ever (the disk config's /init) }
+    if (idx >= 0) and (baseTk = tyRecord) and (gStars = 0) and (recId >= 0) and
+       (CRecAlign(recId) > 1) then
+    begin
+      if Length(SymCDeclAlign) <= idx then SetLength(SymCDeclAlign, idx * 2 + 64);
+      if CRecAlign(recId) > SymCDeclAlign[idx] then SymCDeclAlign[idx] := CRecAlign(recId);
+    end;
     { `extern T x __attribute__((weak));` -- at file scope or hoisted from a
       block -- is an OPTIONAL reference: WEAK undefined, 0 when nothing defines
       it (NetBSD: `__stop_link_set_*`). It was a strong one, and the link failed.
