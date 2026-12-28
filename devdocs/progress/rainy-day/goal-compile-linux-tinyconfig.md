@@ -419,3 +419,30 @@ alternative.o's are linker-script symbols, and the link takes them.
 Goal 1, confirmed on seven: the boot job's census pass compiles every
 object of the tinyconfig ("compiled 660 of 660"; 659 objects in
 census-b) with pxx. The 511 above counted C files of lx/t64 only.
+
+Goal 2, the first boots. From 19 on, vmlinux links and bzImage boots
+in QEMU; each attempt shows how far the console gets.
+19. Through "Initmem setup", then a page fault writing the struct page
+   of pfn 1 (vmemmap not mapped). Boot 20 kept the six mm/arch-mm
+   objects gcc's and got past it, so the fault was in one of them.
+20. Past memory init, past SLUB, then a NULL worker pool in
+   workqueue_init_early: per_cpu() on UP casts to
+   `__typeof_unqual__(*(&var)) *`, and typeof(*(&arr)) read the element.
+   Fixed 2a569a4f22. Also landed in this round: a folded constant return
+   is converted to the return type (feb80dad14; frank-user fixed the
+   same miss for constant locals).
+21. The vmemmap fault again, so it was independent. A one-job bisect
+   (.boot-bisect.sh: census-b reused, one boot per candidate, only that
+   one pxx's) named mm/sparse-vmemmap.o. Two real bugs found there on
+   the way, neither of them the fault: _static_cpu_has's `testb $bit,
+   %a[cap_byte]` relocated against this object's .bss instead of
+   boot_cpu_data, and encoded as testl (fixed 52c1529f2a). The other
+   five mm objects booted further and hit init_pwq's BUG_ON: struct
+   pool_workqueue is aligned(1 << WORK_STRUCT_PWQ_SHIFT), an enum
+   constant the lexer read as 0 (fixed 43623ec788).
+22. The vmemmap fault still. Under gdb in QEMU (seven: qemu -S -gdb,
+   hbreak in vmemmap_populate_hugepages): the loop took the set-PMD
+   branch and stored nothing. The call to the empty __weak default
+   vmemmap_set_pmd had been folded away (7dd58d9c2f's empty-body rule
+   skipped weak declarations, not weak definitions); x86's init_64.c
+   defines the real one. Fixed 01e97fcd08.
