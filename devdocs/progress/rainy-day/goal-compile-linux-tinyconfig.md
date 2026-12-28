@@ -471,3 +471,52 @@ in QEMU; each attempt shows how far the console gets.
    real-mode setup, kept gcc's) and arch/x86/kernel/fpu/signal.o (the
    IPA gap above). Goal 2 is reached. Next: a config with a block
    device and a shell, and closing the fpu/signal.o gap.
+
+### Boot 28, exactly (2026-12-28)
+
+What booted, so it can be repeated and checked.
+
+- Compiler: pxx at master b19980f862, built on seven by the job itself
+  (`cp stable_linux_amd64/default/pinned compiler/pascal26 && make
+  compiler/pascal26`).
+- Kernel: Linux 6.18.0, unpatched, in $SEVEN_CACHE/lx/linux-6.18.
+- Config: `make tinyconfig`, then `scripts/config -e 64BIT -e PRINTK
+  -e EARLY_PRINTK -e TTY -e SERIAL_8250 -e SERIAL_8250_CONSOLE
+  -e BLK_DEV_INITRD -e RD_GZIP -e BINFMT_ELF -e BINFMT_SCRIPT -e PROC_FS
+  -e SYSFS -e DEVTMPFS`, then `make olddefconfig`. The resulting
+  .config is linux-boot/boot28-config.txt.
+- Objects by pxx: every kernel C file the census compiles (660 of 660
+  compiled; 608 objects in the image differ from gcc's), each built by
+  tools/nodisx/linux/census.py with the kernel's own flags.
+- Objects still gcc's:
+  - arch/x86/boot/ (the real-mode setup and the decompressor);
+  - arch/x86/realmode/init.o;
+  - arch/x86/entry/vdso/ (vma.o and extable.o are kernel code; the
+    vDSO images are user code);
+  - arch/x86/kernel/fpu/signal.o (the inlining gap, item 17);
+  - the host tools under scripts/ and tools/ (they run on the build
+    machine and are not part of the kernel).
+- Assembly files (.S) were assembled by gcc's driver with GNU as 2.46.
+- Linker: GNU ld 2.46 (binutils, Ubuntu), for vmlinux.o, vmlinux and
+  the bzImage; objtool is the kernel's own.
+- The /init: a static gcc-built program that writes "PXX-INIT: hello
+  from init" and powers off, in a cpio initramfs.
+- Run: `qemu-system-x86_64 -m 256 -nographic -no-reboot -kernel
+  bzImage -initrd initramfs.gz -append "console=ttyS0
+  earlyprintk=serial,ttyS0 panic=-1"`, QEMU 10.2.1, under TCG.
+- Console: linux-boot/boot28-console.txt.
+
+To repeat it: build the gcc tree as above into t64b (`make O=t64b
+bzImage`). Run the census with pxx into census-b (`python3
+tools/nodisx/linux/census.py t64b compiler/pascal26 census-b --keep`).
+Copy t64b to t64bp, copy each census object over its gcc twin except
+the ones listed above, run `make O=t64bp bzImage`, and boot it. On seven
+these steps are tools/nodisx/linux/.boot-gcc-job.sh and
+.boot-pxx-job.sh, untracked helpers:
+
+    seven -w -c 8 -t 120m -- 'SKIP=$PWD/tools/nodisx/linux/.boot-skip.txt JOBS=8 bash tools/nodisx/linux/.boot-pxx-job.sh'
+
+Not yet "compiled entirely by pxx": fpu/signal.o, realmode/init.o and
+vdso/vma.o + extable.o are kernel C that gcc still compiles, and the
+assembler and linker are binutils. The next goal is to close the
+three, then the vDSO, then the disk and shell config.
