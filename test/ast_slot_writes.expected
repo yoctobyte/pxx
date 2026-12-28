@@ -1553,6 +1553,7 @@ AN_SEQ Left fnLoop
 AN_SEQ Left forcAssign
 AN_SEQ Left forcLoop
 AN_SEQ Left frAsn
+AN_SEQ Left gotoNode
 AN_SEQ Left ifn
 AN_SEQ Left initAssignNode
 AN_SEQ Left jump

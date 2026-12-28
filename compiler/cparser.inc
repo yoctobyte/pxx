@@ -4526,6 +4526,9 @@ begin
           Result := AllocNode(AN_INT_LIT);
           ASTIVal[Result] := 0;
           if (argHead >= 0) and CConstIntLit(ASTLeft[argHead], fraV) then ASTIVal[Result] := 1;
+          { a string literal is a constant too, as gcc has it: Linux's
+            fortified string helpers test __builtin_constant_p(str) }
+          if (argHead >= 0) and (ASTKind[ASTLeft[argHead]] = AN_STR_LIT) then ASTIVal[Result] := 1;
           ASTTk[Result] := Ord(tyInteger);
           Exit;
         end;
@@ -14639,11 +14642,25 @@ end;
   Each such local is registered with the block depth it was declared at;
   fn(&v) runs, last declared first, when its block ends, and before a
   return (after the value is computed), break or continue that leaves it.
-  A goto out of the block does not run it (gcc does) -- not done yet.
+  A goto runs the ones it leaves too: each registration has an id, a goto
+  and a label record the ids live where they stand, and at the end of the
+  function a goto calls those live at it and not at its label
+  (CCleanFixGotos).
   bug-c-the-cleanup-attribute-was-ignored }
 var
-  CCleanSym, CCleanProc, CCleanDepth: array of Integer;
+  CCleanSym, CCleanProc, CCleanDepth, CCleanId: array of Integer;
   CCleanN: Integer;
+  { by id: the variable and the function of every registration in this
+    function }
+  CCleanIdSym, CCleanIdProc: array of Integer;
+  CCleanIdN: Integer;
+  { gotos and labels with the ids live at them: CCleanSnap[start..start+n-1] }
+  CCleanSnap: array of Integer;
+  CCleanSnapN: Integer;
+  CCleanGotoBlk, CCleanGotoOff, CCleanGotoLen, CCleanGotoStart, CCleanGotoCnt: array of Integer;
+  CCleanGotoN: Integer;
+  CCleanLabOff, CCleanLabLen, CCleanLabStart, CCleanLabCnt: array of Integer;
+  CCleanLabN: Integer;
   CLoopDepthStk: array of Integer;
   CLoopDepthN: Integer;
 
@@ -14703,7 +14720,17 @@ begin
         SetLength(CCleanSym, CCleanN * 2 + 16);
         SetLength(CCleanProc, CCleanN * 2 + 16);
         SetLength(CCleanDepth, CCleanN * 2 + 16);
+        SetLength(CCleanId, CCleanN * 2 + 16);
       end;
+      if CCleanIdN >= Length(CCleanIdSym) then
+      begin
+        SetLength(CCleanIdSym, CCleanIdN * 2 + 16);
+        SetLength(CCleanIdProc, CCleanIdN * 2 + 16);
+      end;
+      CCleanIdSym[CCleanIdN] := s;
+      CCleanIdProc[CCleanIdN] := j;
+      CCleanId[CCleanN] := CCleanIdN;
+      Inc(CCleanIdN);
       CCleanSym[CCleanN] := s;
       CCleanProc[CCleanN] := j;
       CCleanDepth[CCleanN] := CBlockDepth;
@@ -14766,6 +14793,122 @@ end;
 procedure CCleanPop(depth: Integer);
 begin
   while (CCleanN > 0) and (CCleanDepth[CCleanN - 1] > depth) do Dec(CCleanN);
+end;
+
+{ the ids live now, oldest first, appended to CCleanSnap }
+procedure CCleanSnapTake(var start, cnt: Integer);
+var i: Integer;
+begin
+  start := CCleanSnapN;
+  cnt := CCleanN;
+  if CCleanSnapN + CCleanN > Length(CCleanSnap) then
+    SetLength(CCleanSnap, (CCleanSnapN + CCleanN) * 2 + 64);
+  for i := 0 to CCleanN - 1 do
+  begin
+    CCleanSnap[CCleanSnapN] := CCleanId[i];
+    Inc(CCleanSnapN);
+  end;
+end;
+
+{ a `goto label;` made into AN_BLOCK(SEQ(goto)) when cleanups are live:
+  CCleanFixGotos puts the calls it leaves in front of the jump }
+function CCleanNoteGoto(gotoNode, off, len: Integer): Integer;
+var seq: Integer;
+begin
+  Result := gotoNode;
+  if CCleanN = 0 then Exit;
+  seq := AllocNode(AN_SEQ);
+  ASTLeft[seq] := gotoNode;
+  ASTRight[seq] := -1;
+  Result := AllocNode(AN_BLOCK);
+  ASTLeft[Result] := seq;
+  if CCleanGotoN >= Length(CCleanGotoBlk) then
+  begin
+    SetLength(CCleanGotoBlk, CCleanGotoN * 2 + 16);
+    SetLength(CCleanGotoOff, CCleanGotoN * 2 + 16);
+    SetLength(CCleanGotoLen, CCleanGotoN * 2 + 16);
+    SetLength(CCleanGotoStart, CCleanGotoN * 2 + 16);
+    SetLength(CCleanGotoCnt, CCleanGotoN * 2 + 16);
+  end;
+  CCleanGotoBlk[CCleanGotoN] := Result;
+  CCleanGotoOff[CCleanGotoN] := off;
+  CCleanGotoLen[CCleanGotoN] := len;
+  CCleanSnapTake(CCleanGotoStart[CCleanGotoN], CCleanGotoCnt[CCleanGotoN]);
+  Inc(CCleanGotoN);
+end;
+
+procedure CCleanNoteLabel(off, len: Integer);
+begin
+  if CCleanLabN >= Length(CCleanLabOff) then
+  begin
+    SetLength(CCleanLabOff, CCleanLabN * 2 + 16);
+    SetLength(CCleanLabLen, CCleanLabN * 2 + 16);
+    SetLength(CCleanLabStart, CCleanLabN * 2 + 16);
+    SetLength(CCleanLabCnt, CCleanLabN * 2 + 16);
+  end;
+  CCleanLabOff[CCleanLabN] := off;
+  CCleanLabLen[CCleanLabN] := len;
+  CCleanSnapTake(CCleanLabStart[CCleanLabN], CCleanLabCnt[CCleanLabN]);
+  Inc(CCleanLabN);
+end;
+
+procedure CCleanResetFn;
+begin
+  CCleanIdN := 0;
+  CCleanSnapN := 0;
+  CCleanGotoN := 0;
+  CCleanLabN := 0;
+end;
+
+{ end of a function: each recorded goto calls, newest first, the cleanups
+  live at it and not at its label. A label not found, or found twice, is
+  left alone. }
+procedure CCleanFixGotos;
+var g, l, hit, k, q, id, idn, adr, arg, call, seq, head, tail: Integer;
+    atLabel: Boolean;
+begin
+  for g := 0 to CCleanGotoN - 1 do
+  begin
+    hit := -1;
+    for l := 0 to CCleanLabN - 1 do
+      if TokSlicesMatch(CCleanLabOff[l], CCleanLabLen[l], CCleanGotoOff[g], CCleanGotoLen[g]) then
+      begin
+        if hit < 0 then hit := l else hit := -2;
+      end;
+    if hit < 0 then Continue;
+    head := -1; tail := -1;
+    for k := CCleanGotoCnt[g] - 1 downto 0 do
+    begin
+      id := CCleanSnap[CCleanGotoStart[g] + k];
+      atLabel := False;
+      for q := 0 to CCleanLabCnt[hit] - 1 do
+        if CCleanSnap[CCleanLabStart[hit] + q] = id then atLabel := True;
+      if atLabel then Continue;
+      idn := AllocNode(AN_IDENT);
+      ASTIVal[idn] := CCleanIdSym[id];
+      ASTTk[idn] := Ord(Syms[CCleanIdSym[id]].TypeKind);
+      adr := AllocNode(AN_ADDR);
+      ASTLeft[adr] := idn;
+      ASTIVal[adr] := ResolveNodeRec(idn);
+      ASTTk[adr] := Ord(tyPointer);
+      arg := AllocNode(AN_ARG);
+      ASTLeft[arg] := adr;
+      ASTRight[arg] := -1;
+      call := AllocNode(AN_CALL);
+      ASTIVal[call] := CCleanIdProc[id];
+      ASTTk[call] := Ord(Procs[CCleanIdProc[id]].RetType);
+      ASTLeft[call] := arg;
+      seq := AllocNode(AN_SEQ);
+      ASTLeft[seq] := call;
+      ASTRight[seq] := -1;
+      if head < 0 then head := seq else ASTRight[tail] := seq;
+      tail := seq;
+    end;
+    if head < 0 then Continue;
+    ASTRight[tail] := ASTLeft[CCleanGotoBlk[g]];
+    ASTLeft[CCleanGotoBlk[g]] := head;
+  end;
+  CCleanResetFn;
 end;
 
 { `for (init; cond; post) body`.
@@ -19114,7 +19257,7 @@ begin
     ASTSLen[node] := labLen;
     Next;
     Eat(tkSemicolon);
-    Result := node;
+    Result := CCleanNoteGoto(node, labOff, labLen);
     Exit;
   end;
 
@@ -19145,6 +19288,7 @@ begin
     GotoLabelNLen[GotoLabelCount] := labLen;
     GotoLabelCodePos[GotoLabelCount] := -1;
     Inc(GotoLabelCount);
+    CCleanNoteLabel(labOff, labLen);
     node := AllocNode(AN_LABEL);
     ASTSOffset[node] := labOff;
     ASTSLen[node] := labLen;
@@ -31382,6 +31526,7 @@ begin
   GotoLabelCount := 0;
   GotoFixupCount := 0;
   for gli := 0 to MAX_GOTO_LABELS - 1 do GotoLabelIRId[gli] := -1;
+  CCleanResetFn;
   Procs[procIdx].ScopeBase := SymCount;
   { -fstack-protector-strong: the canary slot is the FIRST local, so it sits at
     rbp-8 directly under the saved rbp, with every parameter spill, local and
@@ -32206,6 +32351,7 @@ begin
   savedPeak := CFramePeak;
   CFramePeak := FrameSize;
   node := ParseCBlockAST;
+  CCleanFixGotos;
   CFoldConstLocals(sspFirstNode);
   { `static inline bool arch_vmap_p4d_supported(pgprot_t prot) { return
     false; }`: a static function whose whole body returns an integer

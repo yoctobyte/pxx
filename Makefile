@@ -22111,6 +22111,10 @@ test-core: $(COMPILER)
 	  tools/expect_same.sh c_braced_scalar_initializer "$$($(TESTTMP)/c_bsi 2>&1 | tr '\n' '|')" "7 5 -6 str 4 3 5|9 11 5 2 6 8|"
 	@./$(COMPILER) test/c_packed_struct_packs_its_anonymous_members.c $(TESTTMP)/c_psam > /dev/null && \
 	  tools/expect_same.sh c_packed_struct_packs_its_anonymous_members "$$($(TESTTMP)/c_psam 2>&1 | tr '\n' '|')" "14 42 96 16|6 1 5|8 2|12 4|"
+	@./$(COMPILER) test/c_goto_out_of_a_cleanup_scope_runs_the_cleanup.c $(TESTTMP)/c_gocs > /dev/null && \
+	  tools/expect_same.sh c_goto_out_of_a_cleanup_scope_runs_the_cleanup "$$($(TESTTMP)/c_gocs 2>&1)" "1 1 2001 2001 32 4 555 -1194"
+	@./$(COMPILER) test/c_builtin_constant_p_of_a_string_literal.c $(TESTTMP)/c_bcps > /dev/null && \
+	  tools/expect_same.sh c_builtin_constant_p_of_a_string_literal "$$($(TESTTMP)/c_bcps 2>&1)" "1 1 0 0"
 	@./$(COMPILER) test/c_asm_emms.c $(TESTTMP)/c_aemms > /dev/null && \
 	  tools/expect_same.sh c_asm_emms "$$($(TESTTMP)/c_aemms)" "42"
 	@./$(COMPILER) -O2 test/c_asm_immediate_specialised.c $(TESTTMP)/c_ais > /dev/null && \
