@@ -3606,6 +3606,18 @@ begin
             (Copy(path, 1, 13) <> '/usr/include/') and (Copy(path, 1, 9) <> '/usr/lib/');
 end;
 
+{ A line splice at src[pos]: a backslash and a newline, 2 characters, or a
+  backslash and CR LF, 3 -- a file with DOS line endings, which gcc reads as
+  LF in phase 1 (jq's vendored decNumber/decContext.h continues its macros
+  that way, and the rest of the `#define` became stray tokens). 0 if none. }
+function CPSpliceLen(const src: AnsiString; pos: Integer): Integer;
+begin
+  Result := 0;
+  if (pos < 1) or (pos >= Length(src)) or (src[pos] <> '\') then Exit;
+  if src[pos + 1] = #10 then Result := 2
+  else if (src[pos + 1] = #13) and (pos + 1 < Length(src)) and (src[pos + 2] = #10) then Result := 3;
+end;
+
 procedure CPReadLine(const src: AnsiString; var pos: Integer;
   var inComment: Boolean; var line: AnsiString);
 var inString, inChar, done: Boolean; c: Char; wln, wk: Integer;
@@ -3636,8 +3648,9 @@ begin
         writeln('pascal26:', wln, ': warning: "/*" within comment');
         Inc(pos); Inc(pos);
       end
-      else if (c = '\') and (pos < Length(src)) and (src[pos + 1] = #10) then
+      else if CPSpliceLen(src, pos) > 0 then
       begin
+        if CPSpliceLen(src, pos) = 3 then Inc(pos);
         { Phase-2 line splicing (`\`<newline>) happens BEFORE comment
           recognition, so a backslash-continued line inside a block comment
           still joins the logical line — as it does in every line of a
@@ -3672,8 +3685,9 @@ begin
       Inc(pos); Inc(pos);
       AppendChar(line, ' ');
     end
-    else if (c = '\') and (pos < Length(src)) and (src[pos + 1] = #10) then
+    else if CPSpliceLen(src, pos) > 0 then
     begin
+      if CPSpliceLen(src, pos) = 3 then Inc(pos);
       { PHASE 2 DELETES THE BACKSLASH-NEWLINE, and phase 3 forms tokens only
         afterwards: `ma\<newline>in` is `main`, `__LI\<newline>NE__` is
         `__LINE__`, and a string or character constant continues on the next
@@ -3703,8 +3717,9 @@ begin
         "multi-line comment") }
       while (pos <= Length(src)) and (src[pos] <> #10) do
       begin
-        if (src[pos] = '\') and (pos < Length(src)) and (src[pos + 1] = #10) then
+        if CPSpliceLen(src, pos) > 0 then
         begin
+          if CPSpliceLen(src, pos) = 3 then Inc(pos);
           Inc(pos);
           Inc(CPCurLine);
           CPNoteSplice(Length(line));
