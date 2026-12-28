@@ -82283,6 +82283,9 @@ begin
           ordinal intrinsic would read as the string's pointer. Route a string
           operand to pylib instead — as a normal AN_CALL, so the argument goes
           through the regular frozen-string conversion. }
+        { a bytes, or any other object: pyord_v looks }
+        if (op = Ord(tkOrd)) and not PasSourceNow and (IntToTypeKind(ASTTk[CurASTNode]) in [tyClass, tyDouble]) then
+          CurASTNode := PyForceVariant(CurASTNode);
         if (op = Ord(tkOrd)) and
            ((IntToTypeKind(ASTTk[CurASTNode]) = tyString) or
             (IntToTypeKind(ASTTk[CurASTNode]) = tyAnsiString)) then

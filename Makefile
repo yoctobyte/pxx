@@ -6375,6 +6375,12 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_mixin_named_through_its_module.npy $(TESTTMP)/test_nilpy_b88_55_1_26
+	$(TESTTMP)/test_nilpy_b88_55_1_26 | diff -u test/test_nilpy_a_mixin_named_through_its_module.expected -
+	./$(COMPILER) test/test_nilpy_iterators_in_slices_and_ord_of_bytes.npy $(TESTTMP)/test_nilpy_b88_54_1_26
+	$(TESTTMP)/test_nilpy_b88_54_1_26 | diff -u test/test_nilpy_iterators_in_slices_and_ord_of_bytes.expected -
+	./$(COMPILER) test/test_nilpy_with_traceback_keeps_its_exception.npy $(TESTTMP)/test_nilpy_b88_53_1_26
+	$(TESTTMP)/test_nilpy_b88_53_1_26 | diff -u test/test_nilpy_with_traceback_keeps_its_exception.expected -
 	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_parent_behind_a_plain_base.npy $(TESTTMP)/test_nilpy_b88_52_1_26
 	$(TESTTMP)/test_nilpy_b88_52_1_26 | diff -u test/test_nilpy_a_parent_behind_a_plain_base.expected -
 	./$(COMPILER) test/test_nilpy_items_of_a_dict_class.npy $(TESTTMP)/test_nilpy_b88_51_1_26

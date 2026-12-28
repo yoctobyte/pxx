@@ -1567,7 +1567,9 @@ begin
   v := ASTLeft[node];
   if v >= 0 then
     if (IntToTypeKind(ASTTk[v]) <> tyClass) or
-       not (ASTKind[v] in [AN_IDENT, AN_FIELD, AN_INDEX]) then Exit;
+       not ((ASTKind[v] in [AN_IDENT, AN_FIELD, AN_INDEX]) or
+            { `raise E(..).with_traceback(tb)` answers the receiver itself, borrowed }
+            (ASTKind[v] = AN_CALL) and IRCallReturnsBorrowedArg(v)) then Exit;
   retPi := FindProc('PXXObjRetain');
   if retPi < 0 then Exit;
   cls := REC_NONE;
@@ -15273,7 +15275,8 @@ begin
 end;
 
 function IRLowerAST(node: Integer): Integer;
-var isUnit: Boolean;   { the compound target is a bitpacked field }
+var borrowSym: Integer;
+    isUnit: Boolean;   { the compound target is a bitpacked field }
     x80m: Int64; x80e: Integer;
     foaSym, foaSave: Integer;
     left, right, seq, item, value, outNode, first, last, leftAddr, argNode, argVal, intCallNode, intArgSeq, argNode2, zeroVal, procIdx, zeroBytes: Integer;
@@ -21970,8 +21973,21 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
             Result := IRAppend(IR_VAR_STORE, leftAddr, value,
                                Ord(IntToTypeKind(IRTk[value])), 0, Ord(tyVariant))
           else
+          begin
+            { `x = e.with_traceback(tb)`: the call hands back an object that is
+              another's. The boxing takes a call's result for its own, so the
+              value goes through a name. }
+            if NilPyUserCode and (IRKind[value] = IR_CALL) and
+               (IntToTypeKind(ASTTk[ASTRight[node]]) = tyClass) then
+              if IRCallReturnsBorrowedArg(ASTRight[node]) then
+              begin
+                borrowSym := AllocVar('', tyPointer);
+                IRMarkStatementNode(IRAppend(IR_STORE_SYM, borrowSym, value, -1, 0, Ord(tyPointer)));
+                value := IRAppend(IR_LOAD_SYM, borrowSym, -1, -1, 0, Ord(tyClass));
+              end;
             Result := IRAppend(IR_VAR_STORE, leftAddr, value,
                                Ord(IntToTypeKind(ASTTk[ASTRight[node]])), 0, Ord(tyVariant));
+          end;
         end;
       end
       else

@@ -1,0 +1,4 @@
+I(a=None, b=2) u None-2 True 3
+Iri(a=None, b=5) None-5 u
+R(scheme='s', userinfo=None, host='h') s:None:h utf-8 5
+x 1:2:3

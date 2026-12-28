@@ -910,7 +910,8 @@ var i, j, k, e, d, p, first, init, new, line: Integer; base: AnsiString; b: TPyT
           Result := False;
           Exit;
         end;
-        if Tokens[c + 2].Kind = tkLParen then Result := False;
+        if (Tokens[c + 2].Kind = tkLParen) and (Tokens[c + 3].Kind <> tkRParen) and
+           not (PyNcIs(c + 3, 'object') and (Tokens[c + 4].Kind = tkRParen)) then Result := False;
         if (PySubOwnDef(c, '__init__', lo) >= 0) or (PySubOwnDef(c, '__new__', lo) >= 0) then Result := False;
       end
       else if not (Tokens[k].Kind in [tkComma, tkIdent]) then Result := False;
@@ -16830,6 +16831,73 @@ begin
   Result := Pos('super(', Copy(PyMvText, p, e - p)) > 0;
 end;
 
+{ `class R(namedtuple(..), uri.Mixin)` with a __new__, `from . import uri` above:
+  the base gets an import of its own, `from .uri import Mixin`, and is looked up
+  as any other then. }
+procedure PySubDottedBases(lo: Integer);
+var i, k, q, level, at, hops: Integer; w, nm, path, sub, dir, all: AnsiString; b: TPyTokBuf; taken: Boolean;
+begin
+  i := TokCount - 8;
+  while i > lo do
+  begin
+    Dec(i);
+    if (Tokens[i].Kind <> tkClass) or (Tokens[i + 2].Kind <> tkLParen) or not PyNcLineStart(i, lo) or (PySubOuter(i, lo) >= 0) then Continue;
+    if PySubOwnDef(i, '__new__', lo) < 0 then Continue;
+    q := PySubTop(i + 3, PySubClose(i + 2), tkComma, '');
+    while q > 0 do
+    begin
+      Inc(q);
+      if (Tokens[q].Kind = tkIdent) and (Tokens[q + 1].Kind = tkDot) and (Tokens[q + 2].Kind = tkIdent) and
+         (Tokens[q + 3].Kind in [tkComma, tkRParen]) then
+      begin
+        w := PyLexTokText(q);
+        nm := PyLexTokText(q + 2);
+        path := '';
+        level := 0;
+        if PySubFromOf(w, i, lo, path, level) then
+        begin
+          if path <> '' then path := path + '/';
+          path := path + w;
+        end
+        else
+          for k := lo to i - 1 do
+            if (Tokens[k].Kind = tkUses) and PyNcIs(k + 1, w) and (Tokens[k + 2].Kind = tkNewline) and PyNcLineStart(k, lo) then path := w;
+        taken := False;
+        for k := lo to TokCount - 2 do
+          if PyNcIs(k, nm) and (k > lo) then
+            if Tokens[k - 1].Kind <> tkDot then taken := True;
+        if (path <> '') and not taken then
+        begin
+          { the module may hand on what one beside it declares }
+          hops := 0;
+          while (hops < 6) and PySubFindModule(path, level) and not PyMvPas and not PySubBasesIn(PyMvText, nm, all) do
+          begin
+            sub := PySubBroughtBy(PyMvText, nm, all);
+            if sub = '' then Break;
+            for k := 1 to Length(sub) do if sub[k] = '.' then sub[k] := '/';
+            dir := path;
+            while (dir <> '') and (dir[Length(dir)] <> '/') do Delete(dir, Length(dir), 1);
+            if PySubFindModule(path + '/' + sub, level) then path := path + '/' + sub else path := dir + sub;
+            Inc(hops);
+          end;
+          if PySubFindModule(path, level) and not PyMvPas and PyMvOwn and PySubBasesIn(PyMvText, nm, all) then
+          begin
+            RemoveTokens(q, 2);
+            at := PySubDecorated(i, lo);
+            PySubSnippet('from ' + PyMixFrom(path, level) + ' import ' + nm + #10, Tokens[i].Line, b);
+            while b.T[b.N - 1].Kind = tkEOF do Dec(b.N);
+            PyTbInsert(at, b);
+            i := i + b.N;
+            q := q + b.N;
+          end;
+        end;
+      end;
+      q := PySubTop(q, PySubClose(i + 2), tkComma, '');
+    end;
+    while (i > lo) and (Tokens[i].Kind <> tkClass) do Dec(i);
+  end;
+end;
+
 { PySubNew must know that a base has no construction of its own kind (dict, an
   Enum). One that a from-import brings is looked up in its source, with what it
   stands on. }
@@ -25614,6 +25682,7 @@ begin
   PySubMro(lo);
   PySubExcInit(lo);
   PySubValues(lo);
+  PySubDottedBases(lo);
   PySubPlainImports(lo);
   PySubLaterSuper(lo);
   PySubNew(lo);

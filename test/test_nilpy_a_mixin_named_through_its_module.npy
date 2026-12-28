@@ -1,0 +1,33 @@
+# a mixin written `mod.Mixin` behind a namedtuple, also one the module hands on, and `class Mix(object)`
+from collections import namedtuple
+import py_mixin_home
+class I(namedtuple("I", ("a", "b")), py_mixin_home.Joins):
+    slots = ()
+    def __new__(cls, a, b, encoding="u"):
+        ref = super(I, cls).__new__(cls, a or None, b)
+        ref.encoding = encoding
+        return ref
+    def __eq__(self, o): return tuple(self) == tuple(o)
+i = I("", 2); print(i, i.encoding, i.join(), i == (None, 2), i._replace(a=3).a)
+from py_mixpkg.iri import Iri
+j = Iri("", 5); print(j, j.join(), j.encoding)
+PARSED = ("scheme", "userinfo", "host")
+class Mix(object):
+    def _gen(self):
+        return ":".join(str(x) for x in self)
+class R(namedtuple("R", PARSED), Mix):
+    slots = ()
+    def __new__(cls, scheme, userinfo, host, uri_ref, encoding="utf-8"):
+        r = super(R, cls).__new__(cls, scheme or None, userinfo or None, host)
+        r.encoding = encoding
+        r.reference = uri_ref
+        return r
+    @classmethod
+    def make(cls, a):
+        return cls(a, "u", "h", uri_ref=1, encoding="x")
+class B(namedtuple("B", PARSED), Mix):
+    def __new__(cls, scheme, userinfo, host, uri_ref, encoding="utf-8", lazy=True):
+        r = super(B, cls).__new__(cls, scheme or None, userinfo or None, host)
+        r.encoding = encoding
+        return r
+a = R("s", "", "h", 5); print(a, a._gen(), a.encoding, a.reference); print(R.make("q").encoding, B("1", "2", "3", 4)._gen())

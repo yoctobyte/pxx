@@ -1,0 +1,43 @@
+# raise e.with_traceback(tb), and with_traceback() as a value: the exception is held once
+
+class VE(ValueError):
+    def __init__(self, m, ctx=None):
+        super().__init__(m)
+        self.m = m; self.ctx = ctx
+def f():
+    try: raise VE("bad" + str(1))
+    except VE as e:
+        raise VE(e, ctx="A" + str(2)).with_traceback(None) from None
+def h():
+    try: f()
+    except VE as e:
+        raise VE(e, ctx="B" + str(3)).with_traceback(None) from None
+try: h()
+except VE as e:
+    x = [str(i) * 30 for i in range(40)]
+    print(e.ctx, e.m.ctx, e.m.m.ctx, e.m.m.m)
+class VQ(ValueError):
+    def __init__(self, c): super().__init__(c); self.ctx = c
+def g2(e): raise e.with_traceback(None)
+def m2(i):
+    k = VQ("K" + str(i))
+    try: g2(k)
+    except VQ as e: print(e is k)
+m2(1); m2(2)
+class VR(ValueError):
+    def __init__(self, c): super().__init__(c); self.ctx = c
+    def __del__(self): print("del", self.ctx)
+def m3(i):
+    k = VR("K" + str(i))
+    x = k.with_traceback(None); print(x is k)
+def n(k):
+    x = k.with_traceback(None); print(x is k)
+m3(1); m3(2); n(VR("z"))
+class VS(ValueError):
+    def __init__(self, c): super().__init__(c); self.ctx = c
+    def __del__(self): print("del", self.ctx)
+for i in range(2):
+    k = VS("K" + str(i))
+    x = k.with_traceback(None); print(x is k)
+    x = None
+k = None

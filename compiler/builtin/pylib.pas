@@ -20684,6 +20684,13 @@ begin
       The typed arm has answered this way since text strings landed.
       bug-nilpy-len-of-a-str-parameter-counts-bytes-not-characters }
     Result := pyord_s(PPyAnsiString(@p^.Payload)^)
+  else if (p^.VType = 7) and (TObject(pyvarobj(v)) is TPyBytes) then
+  begin
+    if TPyBytes(pyvarobj(v)).count <> 1 then
+      raise TypeError.Create('ord() expected a character, but string of length ' +
+                             pystr_of(Int64(TPyBytes(pyvarobj(v)).count)) + ' found');
+    Result := TPyBytes(pyvarobj(v)).at(0);
+  end
   else
   begin
     raise TypeError.Create('ord() expected string of length 1, but ' + pytype_name_v(v) + ' found');
@@ -24584,7 +24591,8 @@ begin
     c := enc[i];
     if (c = '_') or (c = ' ') then c := '-'
     else if (c >= 'A') and (c <= 'Z') then c := Chr(Ord(c) + 32);
-    Result := Result + c;
+    { a line read from a file: its end says nothing }
+    if (c >= ' ') then Result := Result + c;
   end;
 end;
 
@@ -29422,8 +29430,7 @@ function pyiter_enum(const v: Variant; start: Int64): TPyIter;
 begin
   Result := TPyIter.Create;
   Result.FKind := PYITER_K_ENUM;
-  Result.FUp := pyiter_v(v);
-  PXXObjRetain(Pointer(Result.FUp));
+  Result.FUp := pyiter_own_v(v);
   Result.FStart := start;
 end;
 
@@ -29496,18 +29503,15 @@ function pyiter_zip(const a: Variant; const b: Variant): TPyIter;
 begin
   Result := TPyIter.Create;
   Result.FKind := PYITER_K_ZIP;
-  Result.FUp := pyiter_v(a);
-  PXXObjRetain(Pointer(Result.FUp));
-  Result.FUp2 := pyiter_v(b);
-  PXXObjRetain(Pointer(Result.FUp2));
+  Result.FUp := pyiter_own_v(a);
+  Result.FUp2 := pyiter_own_v(b);
 end;
 
 function pyiter_map(key: Pointer; const v: Variant): TPyIter;
 begin
   Result := TPyIter.Create;
   Result.FKind := PYITER_K_MAP;
-  Result.FUp := pyiter_v(v);
-  PXXObjRetain(Pointer(Result.FUp));
+  Result.FUp := pyiter_own_v(v);
   Result.FKey := key;
   PXXObjRetain(key);     { a lifted lambda / bound pair is refcounted; a bare
                            code address no-ops }
@@ -29517,8 +29521,7 @@ function pyiter_map_conv(conv: Int64; const v: Variant): TPyIter;
 begin
   Result := TPyIter.Create;
   Result.FKind := PYITER_K_MAP;
-  Result.FUp := pyiter_v(v);
-  PXXObjRetain(Pointer(Result.FUp));
+  Result.FUp := pyiter_own_v(v);
   Result.FKey := nil;        { no callable — the code in FStart says what to do }
   Result.FStart := conv;
 end;
@@ -29567,8 +29570,7 @@ function pyiter_filter(key: Pointer; const v: Variant): TPyIter;
 begin
   Result := TPyIter.Create;
   Result.FKind := PYITER_K_FILTER;
-  Result.FUp := pyiter_v(v);
-  PXXObjRetain(Pointer(Result.FUp));
+  Result.FUp := pyiter_own_v(v);
   Result.FKey := key;    { nil is filter(None, xs) — Python's own shorthand }
   PXXObjRetain(key);
 end;
@@ -30179,7 +30181,7 @@ begin
   end;
   { the cursor is built here and drained here, so it is ours to release; the
     list is the result and stays owned. }
-  it := pyiter_v(v);
+  it := pyiter_own_v(v);
   pystar_as_list := pyiter_drain(it);
   PXXObjRelease(Pointer(it));
 end;
@@ -43932,7 +43934,7 @@ begin
   end
   else if not (pyvartag(v) in [5, 6]) then
     raise TypeError.Create('cannot unpack non-iterable ' + pytype_name_v(v) + ' object');
-  it := pyiter_v(v);
+  it := pyiter_own_v(v);
   if need < 0 then l := pyiter_drain(it)
   else
   begin

@@ -80,3 +80,4 @@ function EnumOfClassTemplate(eid, ci: Integer): Boolean; forward;   { pasparser_
 
 procedure AddUnitInitProc(procIdx: Integer); forward;   { pasparser_proc.inc }
 procedure AddUnitFiniProc(procIdx: Integer); forward;   { pasparser_proc.inc }
+function IRCallReturnsBorrowedArg(n: Integer): Boolean; forward;
