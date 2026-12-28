@@ -127,3 +127,7 @@ def b_format(x: Any, spec: Any = "") -> str:
 
 def b_callable(x: Any) -> bool:
     return callable(x)
+
+
+def b_range(a: Any, b: Any = None, c: Any = 1) -> Any:
+    return range(a) if b is None else range(a, b, c)

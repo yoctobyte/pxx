@@ -345,6 +345,7 @@ procedure PyStarUnpackMethodArgs(mpi, mcallNode: Integer; var mlastArg, mai: Int
 procedure PyStarUnpackProcArgs(procIdx: Integer; var argsHead, lastArg, nArgs: Integer); forward; { Nil Python `f(1, *xs)` call-site unpack (pyparser.inc) }
 function PyImportedThrough(const nm: AnsiString; unitIdx, srcUnit, depth: Integer): Boolean; forward;
 function PyNcOpenOf(i: Integer): Integer; forward;
+function PySubAtTop(i, lo: Integer): Boolean; forward;
 function PyIsSetCall: Boolean; forward;   { Nil Python `set(...)` builtin, user definition permitting (pyparser.inc) }
 function PyParseEmptySet: Integer; forward; { Nil Python set() / set(iterable) (pyparser.inc) }
 

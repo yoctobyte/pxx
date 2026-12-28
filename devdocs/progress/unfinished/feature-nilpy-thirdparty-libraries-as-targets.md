@@ -1327,11 +1327,17 @@ What stops the others of the first set:
 
 | Cause | Libraries |
 |---|---|
-| metaclasses | yaml, mypy_extensions, pyrsistent, h11, dateutil, jinja2, mako |
-| `type(name, bases, ns)` at run time | pygments, mutagen, pytz |
-| `globals()` | dateutil, h11, mido, netaddr |
+| metaclasses (done 2026-12-29 in the compile-time form; yaml runs) | recheck: mypy_extensions, pyrsistent, h11, dateutil |
+| an import inside a def that leads back to the package | mutagen |
+| `globals()` | pygments, mako, dateutil, h11, mido, netaddr |
 | `async` | decorator, blinker, jinja2 |
 | `typing._GenericAlias` | attrs, affine |
 | a module or member of the standard library | docstring_parser (ast.Constant), defusedxml (expat), markdown (HTMLParser base), svgwrite (minidom.parseString), tinyhtml5 and et_xmlfile (ElementTree), colorlog (logging._acquireLock), bytecode (opcode), exceptiongroup (TracebackException), typing_inspection (warnings.deprecated) |
-| another package | inflect (typeguard), email_validator (dns), qrcode (PIL) |
+| another package | email_validator (dns), qrcode (PIL) |
 | other | jsonref (`object.__setattr__` as a value), deprecated (`type.__dict__`), construct (`integertypes[0]` as a base), pyparsing, six (class in a def) |
+
+Since then: yaml, pytz and inflect run (metaclasses, `typeguard`, stores to
+`strerror`). `type(name, (cls,), ns)` with a base that only the run knows warns
+and raises when it is reached.
+
+Open from batch 119: SortedKeyList (`key=abs`, AssertionError in the library).

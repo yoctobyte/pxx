@@ -56099,6 +56099,14 @@ begin
     else begin Result := False; Exit; end;
 end;
 
+{ Is the name at token n a parameter without an annotation of the def whose
+  return type is being told? }
+function PyRetOpenParam(n: Integer): Boolean;
+begin
+  Result := (Tokens[n].Kind = tkIdent) and PyHeaderHasParam(PyInferHdrLo, PyInferHdrHi, GetTokenStr(n)) and
+            (PyHeaderParamType(PyInferHdrLo, PyInferHdrHi, GetTokenStr(n)) = tyUnknown);
+end;
+
 function PyInferDefRetTypeScanInner(methodStart: Integer; var retRec: Integer;
                                var sawNone: Boolean): TTypeKind;
 var j, pdepth, bdepth, e, k, e2, rec2, bodyScanStart, curRec: Integer;
@@ -56745,6 +56753,20 @@ begin
             if (t2 <> tyUnknown) and (not PyRetIsIntDefault(t2)) then
               cur := PyWiden(cur, t2);
           end;
+      { `return e if one(e) else tuple(e)`: a parameter of any type is one arm }
+      if (cur <> tyUnknown) and (cur <> tyVariant) and (PyInferHdrHi > PyInferHdrLo) then
+      begin
+        k := PySubTop(j + 1, e, tkIf, '');
+        if k > 0 then
+        begin
+          smWant := PySubTop(k + 1, e, tkElse, '');
+          if (smWant > 0) and ((k = j + 2) and PyRetOpenParam(j + 1) or (e = smWant + 2) and PyRetOpenParam(e - 1)) then
+          begin
+            cur := tyVariant;
+            PyInferLastCi := -1;
+          end;
+        end;
+      end;
       { A return EXPRESSION the scanner cannot type is DYNAMIC, not an integer.
         `def g(a): return a` with an untyped parameter is the plain case, and
         typing it tyInteger made the result a number: `g("a b").split(" ")`

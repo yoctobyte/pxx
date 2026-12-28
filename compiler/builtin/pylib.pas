@@ -12882,6 +12882,8 @@ begin
   Result := setupdate(c);
 end;
 
+var PyAllMark: TPyList;   { see pyset_all }
+
 function TPyList.setintersect(const a, b: Variant): Variant;
 begin
   setintersect(a);
@@ -12955,6 +12957,8 @@ end;
 function TPyList.setintersect(const v: Variant): Variant;
 var l: TPyList;
 begin
+  if (PyAllMark <> nil) and (pyvartag(v) = 7) then
+    if pyvarobj(v) = Pointer(PyAllMark) then begin Result := pynone; Exit; end;
   l := pylist_v(v);
   Result := setintersect(l);
   PXXObjRelease(Pointer(l));
@@ -12988,6 +12992,7 @@ begin
   {$endif}
   Result := pynone;
   if (Self = nil) or (other = nil) then Exit;
+  if other = PyAllMark then Exit;               { `s.intersection_update(*[])` }
   snap := PySetSnap(other);
   keep := TPyList.Create;
   for i := 0 to FLen - 1 do
@@ -13731,6 +13736,8 @@ end;
 function TPyList.intersection(const a: Variant): TPyList;
 var o: TPyList;
 begin
+  if (PyAllMark <> nil) and (pyvartag(a) = 7) then
+    if pyvarobj(a) = Pointer(PyAllMark) then begin Result := pyset_or(Self, nil); Exit; end;
   o := PyAsSet(a);
   Result := pyset_and(Self, o);
   PXXObjRelease(Pointer(o));
@@ -13803,6 +13810,7 @@ end;
 function TPyList.intersection(other: TPyList): TPyList;
 var o: TPyList;
 begin
+  if (PyAllMark <> nil) and (other = PyAllMark) then begin Result := pyset_or(Self, nil); Exit; end;
   o := PyListAsSet(other);
   Result := pyset_and(Self, o);
   PXXObjRelease(Pointer(o));
@@ -37790,6 +37798,15 @@ var it: TPyIter; k: Integer;
 begin
   Result := nil;
   if o = nil then Exit;
+  { a class over list or dict with an __iter__ of its own }
+  if PyIsSubObj(o) and (PyBoxKind(o) in [1, 2, 5]) then
+    if PyUserObjHasDunder(o, '__iter__') then
+    begin
+      it := pyiter_of_userobj(o);
+      Result := pyiter_drain(it);
+      PXXObjRelease(Pointer(it));
+      Exit;
+    end;
   if o is TPyList then begin Result := list(TPyList(o)); Exit; end;
   { A DICT yields its KEYS — `list(d)` and `for x in d` are both the key
     sequence in Python. }
@@ -44493,6 +44510,15 @@ function pyset_all(l: TPyList; op: Integer): TPyList;
 { The union (1), intersection (2) or difference (3) of the sets in l }
 var i: Integer; t: TPyList;
 begin
+  if (l.count = 0) and (op = 12) then
+  begin
+    { `s.intersection(*[])` is s: what intersection() takes for everything }
+    if PyAllMark = nil then PyAllMark := TPyList.Create;
+    PXXObjRetain(Pointer(PyAllMark));
+    Result := PyAllMark;
+    Exit;
+  end;
+  if op = 12 then op := 2;
   if l.count = 0 then
     raise TypeError.Create('unbound method set method needs an argument');
   Result := PyAsSet(l.at(0));

@@ -1,0 +1,30 @@
+# a nested def reads a name that a later loop or unpacking binds
+def f(xs):
+    r = []
+    def g(): r.append(y)
+    for y in xs: g()
+    return r
+def f2():
+    def g(): return a, b
+    a, b = 1, "z"
+    return g()
+def f3(ps):
+    out = []
+    def add(): out.append((k, v))
+    for k, v in ps: add()
+    return out
+print(f([1, 2]), f2(), f3([(1, 2), ("a", None)]))
+def f2():
+    def g():
+        return a, b
+    a, b = 1, "z"
+    return g()
+print(f2())
+def f3(ps):
+    out = []
+    def add():
+        out.append((k, v))
+    for k, v in ps:
+        add()
+    return out
+print(f3([(1, 2), ("a", None)]))

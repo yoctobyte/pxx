@@ -1,0 +1,11 @@
+# __and__ = intersection, which takes *others
+class S:
+    def __init__(self, *xs): self.xs = set(xs)
+    def intersection(self, *others):
+        r = set(self.xs)
+        for o in others: r = r & o.xs
+        return S(*r)
+    __and__ = intersection
+    def __add__(self, *others): return S(*self.xs, *[x for o in others for x in o.xs])
+    def show(self): return sorted(self.xs)
+print((S(1, 2, 3) & S(2, 3)).show(), (S(1) + S(2)).show(), S(1, 2).intersection(S(2), S(2, 5)).show())

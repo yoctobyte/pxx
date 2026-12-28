@@ -1,0 +1,5 @@
+# _map = map above the def map of the module
+_map, _filter = map, filter
+def map(f, xs): return list(_map(f, xs)) + ["own"]
+def filter(f, xs): return tuple(_filter(f, xs))
+print(map(str, [1, 2]), filter(None, [0, 1, 2]))

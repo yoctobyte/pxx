@@ -1,0 +1,33 @@
+# a method called range, __iter__ of a dict subclass, except of a local tuple, set methods with *[]
+class T:
+    def range(self, a, b): return "r", a, b
+    def go(self): return [i for i in range(3)], self.range(1, 2)
+print(T().go(), list(range(2)))
+class D(dict):
+    def __iter__(self): return iter(sorted(self.keys(), reverse=True))
+d = D(a=1, c=3, b=2)
+print(list(d), tuple(d), [k for k in d], sorted(d), set(d) == {"a", "b", "c"})
+def run(f, catch):
+    catch = tuple(catch)
+    try: return f()
+    except catch as e: return type(e).__name__
+def bad(): return int("x")
+print(run(bad, [ValueError, KeyError]))
+try: run(bad, [KeyError])
+except ValueError: print("through")
+from itertools import chain
+s = {1, 2}
+print(s.intersection(*[]), s.intersection(*[[1], [1, 2]]), s.union(*[]), s.difference(*[]))
+s.intersection_update(*[]); print(s)
+s.intersection_update(*[[1, 5]]); print(s)
+cat = chain.from_iterable
+print(list(cat([[1], [2, 3]])))
+def g(e, c): return e if c else tuple(e)
+print(g([1], 1), g([1], 0), g("ab", 0))
+class A:
+    def __init__(self, xs): self.xs = xs
+    def __iter__(self): return iter(self.xs)
+def h(e, c):
+    x = e if c else list(e)
+    return x
+print(type(h(A([1]), 1)).__name__, h(A([1]), 0), h([3], 1))
