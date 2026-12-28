@@ -216,6 +216,11 @@ begin
       (ProgramStateRef) const`, its T unbound (StaticAnalyzer checkers) }
     if (kind = cdkFunc) and (CtDKind[d] = cdkFunc) and (CpClassOfScope(sc) >= 0) and
        not (ownTmpl and (CtDPattern[d] < 0)) and
+       { nor are conversion functions, which differ in that alone: clang
+         SemaDiagnosticBuilder's operator ExprResult, StmtResult, TypeResult,
+         DeclResult and MemInitResult (all ActionResult<...>) were one, and
+         `return Diag (...)` made an ExprResult of a MemInitResult (Sema) }
+       ((CtDFlags[d] and cdfConv) = 0) and
        CpSameRedeclParams(CtDType[d], ty) and
        not ((CtDPattern[d] >= 0) and (CtDKind[CtDPattern[d]] = cdkTemplate) and
             (CtSKind[CpScope] = cskTemplate)) then Break;
