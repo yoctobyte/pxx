@@ -108,6 +108,7 @@ var
   CpSplitOrig: array of AnsiString;
   CpSplitN: Integer;    { parsing a declarator's qualifier: `X<T>::f` names the template's own scope }
   CpTDepth: Integer;      { template nesting depth (for template parameter numbering) }
+  CpInTParams: Integer = 0;   { template parameter lists being parsed (CpParseTemplateParams) }
   CpDeferN: Integer;      { class member bodies parsed when the class is complete }
   CpDeferTok, CpDeferDecl, CpDeferScope: array of Integer;
   { the template depth each deferred body was written at: a member
@@ -1376,7 +1377,8 @@ begin
       template): resolved then and there, it took the last explicit
       specialization declared, every BitCastPrim<Name> a FixedPoint one
       (clang ByteCode Interp.cpp) }
-    if (CtAKind[a] = 2) and (CtANode[a] >= 0) and CpNodeNamesValueParm(CtANode[a], 0) then Result := True;
+    if (CtAKind[a] = 2) and (CpInTParams > 0) and (CpTDepth = 0) and (CtANode[a] >= 0) and
+       CpNodeNamesValueParm(CtANode[a], 0) then Result := True;
   end;
 end;
 

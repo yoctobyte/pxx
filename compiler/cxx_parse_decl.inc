@@ -1792,7 +1792,9 @@ end;
 
 { ---------------------------------------------------------------- templates }
 
-function CpParseTemplateParams: Integer;
+function CpParseTemplateParams: Integer; forward;
+
+function CpParseTemplateParams0: Integer;
 var items: array of Integer; n, d, kind, ts, sub, saveScope: Integer; name: AnsiString; isPack: Boolean;
     sp: TCpSpec; nm: TCpName; ty: Integer;
 begin
@@ -1858,6 +1860,15 @@ begin
     if not CpAccept(',') then Break;
   end;
   Result := CtListFrom(items, n);
+end;
+
+{ CpInTParams counts the template parameter lists being parsed: a
+  default there may name a parameter before CpTDepth counts the template }
+function CpParseTemplateParams: Integer;
+begin
+  Inc(CpInTParams);
+  Result := CpParseTemplateParams0;
+  Dec(CpInTParams);
 end;
 
 { a template parameter redeclared: the default the earlier one (old) gave,
