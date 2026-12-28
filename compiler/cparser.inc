@@ -16484,7 +16484,13 @@ end;
 procedure CAsmParseOperandSection(isOutSection: Boolean);
 var raw, cls, sym, flagCC: AnsiString;
     isOut, isInOut, early: Boolean;
-    tied, immHi, addrN: Integer;
+    tied, immHi, addrN, opE, svK: Integer;
+    svOps: array of TCAsmOperand;
+    svGotoOff, svGotoLen: array of Integer;
+    svGotoName: array of AnsiString;
+    svOpCount, svOutCount, svGotoCount: Integer;
+    svTemplate, svClobRegs: AnsiString;
+    svClobMem, svClobCC, svIsGoto: Boolean;
     wasN, savedImmNonConst, immParen: Boolean;
     immSkip, immDepth, immStart, immGlobV: Integer;
     immAddV: Int64;
@@ -16738,7 +16744,39 @@ begin
     end
     else
     begin
-      CAsmOps[CAsmOpCount].Expr := ParseCExpr;
+      { The operand may hold an asm of its own, in a statement expression:
+        Linux's mask_user_address takes "r"(runtime_const_ptr(USER_PTR_MAX)),
+        a statement expression whose asm is `movabs $..., %0`. That asm's
+        statement resets and refills these globals, so the outer block
+        lost its operands and template: strnlen_user got a code address as
+        the user pointer and exec failed with -EINVAL (boot attempt 26). The
+        outer block's state is kept across the parse. }
+      SetLength(svOps, CAsmOpCount + 1);
+      for svK := 0 to CAsmOpCount do svOps[svK] := CAsmOps[svK];
+      SetLength(svGotoOff, CAsmGotoCount + 1);
+      SetLength(svGotoLen, CAsmGotoCount + 1);
+      SetLength(svGotoName, CAsmGotoCount + 1);
+      for svK := 0 to CAsmGotoCount - 1 do
+      begin
+        svGotoOff[svK] := CAsmGotoOff[svK];
+        svGotoLen[svK] := CAsmGotoLen[svK];
+        svGotoName[svK] := CAsmGotoName[svK];
+      end;
+      svOpCount := CAsmOpCount; svOutCount := CAsmOutCount; svGotoCount := CAsmGotoCount;
+      svTemplate := CAsmTemplate; svClobRegs := CAsmClobRegs;
+      svClobMem := CAsmClobMem; svClobCC := CAsmClobCC; svIsGoto := CAsmIsGoto;
+      opE := ParseCExpr;
+      CAsmOpCount := svOpCount; CAsmOutCount := svOutCount; CAsmGotoCount := svGotoCount;
+      CAsmTemplate := svTemplate; CAsmClobRegs := svClobRegs;
+      CAsmClobMem := svClobMem; CAsmClobCC := svClobCC; CAsmIsGoto := svIsGoto;
+      for svK := 0 to CAsmOpCount do CAsmOps[svK] := svOps[svK];
+      for svK := 0 to CAsmGotoCount - 1 do
+      begin
+        CAsmGotoOff[svK] := svGotoOff[svK];
+        CAsmGotoLen[svK] := svGotoLen[svK];
+        CAsmGotoName[svK] := svGotoName[svK];
+      end;
+      CAsmOps[CAsmOpCount].Expr := opE;
       { An ARRAY as a non-memory operand decays to a pointer to its first
         element, as it does everywhere else in an rvalue: libtomcrypt's
         STORE32H passes "r"(seqbuf) for an unsigned char[4] and indexes

@@ -22115,6 +22115,8 @@ test-core: $(COMPILER)
 	  tools/expect_same.sh c_goto_out_of_a_cleanup_scope_runs_the_cleanup "$$($(TESTTMP)/c_gocs 2>&1)" "1 1 2001 2001 32 4 555 -1194"
 	@./$(COMPILER) test/c_builtin_constant_p_of_a_string_literal.c $(TESTTMP)/c_bcps > /dev/null && \
 	  tools/expect_same.sh c_builtin_constant_p_of_a_string_literal "$$($(TESTTMP)/c_bcps 2>&1)" "1 1 0 0"
+	@./$(COMPILER) test/c_asm_operand_holding_an_asm_keeps_its_block.c $(TESTTMP)/c_aohk > /dev/null && \
+	  tools/expect_same.sh c_asm_operand_holding_an_asm_keeps_its_block "$$($(TESTTMP)/c_aohk 2>&1)" "7ffd1234 7ffffffff000 7ffd1239"
 	@./$(COMPILER) test/c_asm_emms.c $(TESTTMP)/c_aemms > /dev/null && \
 	  tools/expect_same.sh c_asm_emms "$$($(TESTTMP)/c_aemms)" "42"
 	@./$(COMPILER) -O2 test/c_asm_immediate_specialised.c $(TESTTMP)/c_ais > /dev/null && \

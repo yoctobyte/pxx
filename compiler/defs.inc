@@ -7893,8 +7893,9 @@ var
   AsmLblFixPos, AsmLblFixEnd, AsmLblFixTgt: array[0..MAX_ASM_GLOBFIX-1] of Integer;
   AsmLblFixCount: Integer;
   { The GNU inline-asm block the C parser is reading right now. One set of
-    globals, not a stack: an asm statement cannot contain another one, so
-    there is never a second block open. Reset at the top of every asm
+    globals, not a stack: an operand that holds an asm of its own, in a
+    statement expression, has the outer block's state saved and restored
+    around its parse (CAsmParseOperandSection). Reset at the top of every asm
     statement, so a refused block leaves nothing behind for the next.
     feature-c-gnu-inline-asm-with-a-non-empty-template }
   CAsmOps      : array[0..MAX_CASM_OPERANDS-1] of TCAsmOperand;
