@@ -493,7 +493,11 @@ begin
   Result := v;
 end;
 
+function AttReadOperandNumber: Integer; forward;
+function AttReadNamedOperand: Integer; forward;
+
 function AttParsePrimary: Int64;
+var pcN: Integer;
 begin
   AttSkipSpace;
   if AttPeek = '(' then
@@ -515,6 +519,22 @@ begin
   { `~`, bitwise not, as gas: `andq $~0x4000, (%rsp)` clears EFLAGS.NT in
     Rainyday's panictest. feature-c-inline-asm-int3-not-and-rainyday-units }
   if AttPeek = '~' then begin Inc(AttPos); Result := not AttParsePrimary(); Exit; end;
+  { `$%c1`, `$%c[n]+4`: a constant ("i") operand printed bare, inside an
+    immediate or a displacement expression. Linux writes `movl $%c1, %0`
+    and `$%P[n]`; the operand reader handles %c only as a whole operand. }
+  if AttExtended and (AttPeek = '%') and
+     ((AttPeek2 = 'c') or (AttPeek2 = 'P') or (AttPeek2 = 'p')) and
+     (AttPos + 2 <= Length(AttSrc)) and
+     (AttIsDigit(AttSrc[AttPos + 2]) or (AttSrc[AttPos + 2] = '[')) then
+  begin
+    Inc(AttPos, 2);
+    if AttPeek = '[' then pcN := AttReadNamedOperand else pcN := AttReadOperandNumber;
+    if (AttBindKind[pcN] <> ATTBIND_IMM) or (AttBindGlob[pcN] >= 0) then
+      Error('C: inline asm template uses %c on operand %' + AIntToStr(pcN)
+            + ' inside an expression, which needs a plain constant ("i"/"n") operand');
+    Result := AttBindImm[pcN];
+    Exit;
+  end;
   Result := AttParseNumber;
 end;
 
@@ -718,14 +738,12 @@ begin
   AsmOpSize[slot] := size;
 end;
 
-function AttReadOperandNumber: Integer; forward;
-
 { Inside ( ), a register may be written directly or named by an operand:
   `1*8(%0)` is how tls_sp_c32.c reaches every limb, and %0 there is an `"r"`
   operand holding a pointer. Both spellings land in the same slot as a plain
-  register, so the memory parser below does not need to know which it got. }
-function AttReadNamedOperand: Integer; forward;
-
+  register, so the memory parser below does not need to know which it got.
+  (AttReadOperandNumber and AttReadNamedOperand are declared forward above
+  AttParsePrimary, which reads %c<n> inside an expression.) }
 procedure AttParseBaseOrOperand(slot: Integer);
 var n: Integer; c3: Char;
 begin
