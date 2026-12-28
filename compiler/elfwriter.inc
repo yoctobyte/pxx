@@ -7077,6 +7077,17 @@ begin
   else ObjDHeadEnd := ObjDSecEnd(sec);
 end;
 
+{ ObjDCutKernelPlain: under -mcmodel=kernel a variable's cut is named
+  `.data` or `.bss`, not `.data.<name>` (see the shstrtab writer). Not a dead
+  routine's asm section (__pxx_asmsec_N, its name lost after DceRun): in
+  .data its references into .init.text are section mismatches to modpost
+  (arch/x86/kernel/alternative.c's int3_selftest_ip); it stays the orphan
+  `.data.__pxx_asmsec_N` it was. }
+function ObjDCutKernelPlain(c: Integer): Boolean;
+begin
+  Result := CGccCmodelKernel and (Copy(ODCName[c], 1, 12) <> '__pxx_asmsec');
+end;
+
 { An inline asm section's cut (__pxx_asmsec_N): N, its data symbol; -1 if
   the cut is not one. Digits by hand, as the name is ours. }
 function ObjDCutAsmSecSym(c: Integer): Integer;
@@ -9112,8 +9123,8 @@ begin
     end
     else if ODCRo[c] then shstrSize := shstrSize + Length(ODCName[c]) + 14
     { a kernel's cuts take gcc's plain names (ObjDCutKernelPlain) }
-    else if CGccCmodelKernel and (ODCSec[c] = 0) then shstrSize := shstrSize + 11
-    else if CGccCmodelKernel then shstrSize := shstrSize + 5
+    else if ObjDCutKernelPlain(c) and (ODCSec[c] = 0) then shstrSize := shstrSize + 11
+    else if ObjDCutKernelPlain(c) then shstrSize := shstrSize + 5
     else if ODCSec[c] = 0 then shstrSize := shstrSize + Length(ODCName[c]) + 12
     else shstrSize := shstrSize + Length(ODCName[c]) + 6;
   end;
@@ -9333,8 +9344,8 @@ begin
       block/bio.c) was overwritten by the disk read of a superblock, and
       the boot oopsed in mempool_free. Several sections of one name are
       one output section to ld. }
-    else if CGccCmodelKernel and (ODCSec[c] = 0) then writeStrZ(f, '.rela.data')
-    else if CGccCmodelKernel then writeStrZ(f, '.bss')
+    else if ObjDCutKernelPlain(c) and (ODCSec[c] = 0) then writeStrZ(f, '.rela.data')
+    else if ObjDCutKernelPlain(c) then writeStrZ(f, '.bss')
     else if ODCSec[c] = 0 then writeStrZ(f, '.rela.data.' + ODCName[c])
     else writeStrZ(f, '.bss.' + ODCName[c]);
   writePad(f, shOff - (shstrOff + shstrSize));
