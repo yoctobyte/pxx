@@ -6,7 +6,7 @@ Press Ctrl-B to configure iPXE (PCI 00:03.0)...
 
 
 Booting from ROM...
-c[?7l[2JLinux version 6.18.0 (seven@seven) (gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0, GNU ld (GNU Binutils for Ubuntu) 2.46) #3 Mon Dec 28 09:00:36 UTC 2026
+c[?7l[2JLinux version 6.18.0 (builder@host) (gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0, GNU ld (GNU Binutils for Ubuntu) 2.46) #3 Mon Dec 28 09:00:36 UTC 2026
 Command line: console=ttyS0 earlyprintk=serial,ttyS0 panic=-1
 BIOS-provided physical RAM map:
 BIOS-e820: [mem 0x0000000000000000-0x000000000009fbff] usable

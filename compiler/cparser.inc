@@ -28069,6 +28069,259 @@ begin
   if skipping then Refuse('a .pushsection with no .popsection');
 end;
 
+{ ---- Deferred static bodies: a constant reaching a parameter ------------
+  Linux's fpu/signal.c: the static __fpu_restore_sig(buf, buf_fx,
+  ia32_fxstate) takes its ia32 path, and calls convert_to_fxsr, only when
+  ia32_fxstate is true; its one caller, fpu__restore_sig, comes later in the
+  file and passes a constant false. gcc compiles the whole unit before any
+  code and inlines; pxx compiles a body where it stands, so the callee was
+  finished before the caller existed.
+
+  So ParseCProgram's pass 2 leaves an eligible static body for last
+  (CDeferAllowed, the eligibility in ParseCSubroutine), and compiles the
+  waiting ones after it, LAST FIRST: a caller usually follows its callee.
+  Each body's direct calls to a waiting function record their arguments
+  (CDeferRecordCalls). A waiting function whose every call passed the same
+  integer literal in a position compiles with that parameter read as the
+  literal (CSeedActive, read by CFoldConstLocals) -- when CDeferSeedOk finds
+  that the recorded calls are all its uses: every other occurrence of its
+  name is a declaration, none sits in its own body or in one still waiting,
+  and no string names it (an asm, alias("...")).
+  goal-linux-compiled-entirely-by-pxx }
+const CDEFER_MAXP = 8;   { parameters a deferred function may have seeded }
+var
+  CDeferAllowed: Boolean;
+  CDeferN: Integer;
+  CDeferProc, CDeferTok, CDeferLo, CDeferHi, CDeferPack, CDeferCalls: array of Integer;
+  CDeferDone: array of Boolean;
+  CDeferOfProc: array of Integer;     { procIdx -> deferral index + 1; 0 none }
+  CDeferArgState: array of Integer;   { d * CDEFER_MAXP + k: 0 none yet, 1 one literal, 2 varies }
+  CDeferArgVal: array of Int64;
+  CBodyN: Integer;                    { token ranges of the bodies compiled so far }
+  CBodyLo, CBodyHi: array of Integer;
+  CSeedActive: Boolean;               { compiling CSeedProc with the literals below }
+  CSeedProc: Integer;
+  CSeedOn: array[0..CDEFER_MAXP - 1] of Boolean;
+  CSeedVal: array[0..CDEFER_MAXP - 1] of Int64;
+
+function CDeferIdx(p: Integer): Integer;
+begin
+  Result := -1;
+  if (p >= 0) and (p < Length(CDeferOfProc)) then Result := CDeferOfProc[p] - 1;
+end;
+
+procedure CNoteBodyRange(lo, hi: Integer);
+begin
+  if CBodyN >= Length(CBodyLo) then
+  begin
+    SetLength(CBodyLo, CBodyN * 2 + 256);
+    SetLength(CBodyHi, CBodyN * 2 + 256);
+  end;
+  CBodyLo[CBodyN] := lo; CBodyHi[CBodyN] := hi;
+  Inc(CBodyN);
+end;
+
+procedure CDeferAdd(p, startTok, lo, hi: Integer);
+var d, k: Integer;
+begin
+  d := CDeferN;
+  if d >= Length(CDeferProc) then
+  begin
+    SetLength(CDeferProc, d * 2 + 32); SetLength(CDeferTok, d * 2 + 32);
+    SetLength(CDeferLo, d * 2 + 32);   SetLength(CDeferHi, d * 2 + 32);
+    SetLength(CDeferPack, d * 2 + 32); SetLength(CDeferCalls, d * 2 + 32);
+    SetLength(CDeferDone, d * 2 + 32);
+    SetLength(CDeferArgState, (d * 2 + 32) * CDEFER_MAXP);
+    SetLength(CDeferArgVal, (d * 2 + 32) * CDEFER_MAXP);
+  end;
+  CDeferProc[d] := p; CDeferTok[d] := startTok;
+  CDeferLo[d] := lo; CDeferHi[d] := hi;
+  CDeferPack[d] := CPackAlign; CDeferCalls[d] := 0; CDeferDone[d] := False;
+  for k := 0 to CDEFER_MAXP - 1 do
+  begin
+    CDeferArgState[d * CDEFER_MAXP + k] := 0;
+    CDeferArgVal[d * CDEFER_MAXP + k] := 0;
+  end;
+  if Length(CDeferOfProc) <= p then SetLength(CDeferOfProc, p + 1024);
+  CDeferOfProc[p] := d + 1;
+  Inc(CDeferN);
+end;
+
+{ after a body's folds, before its code: the arguments of each direct call it
+  makes to a function still waiting. A call in a dead arm counts too, which
+  can only make a parameter vary. }
+procedure CDeferRecordCalls(firstNode: Integer);
+var i, d, k, a, s: Integer;
+begin
+  if CDeferN = 0 then Exit;
+  for i := firstNode to ASTNodeCount - 1 do
+  begin
+    if ASTKind[i] <> AN_CALL then Continue;
+    d := CDeferIdx(ASTIVal[i]);
+    if (d < 0) or CDeferDone[d] then Continue;
+    Inc(CDeferCalls[d]);
+    a := ASTLeft[i];
+    for k := 0 to CDEFER_MAXP - 1 do
+    begin
+      s := d * CDEFER_MAXP + k;
+      if (a >= 0) and (ASTKind[a] = AN_ARG) and (ASTLeft[a] >= 0) and
+         (ASTKind[ASTLeft[a]] = AN_INT_LIT) then
+      begin
+        if CDeferArgState[s] = 0 then
+        begin
+          CDeferArgState[s] := 1;
+          CDeferArgVal[s] := ASTIVal[ASTLeft[a]];
+        end
+        else if (CDeferArgState[s] = 1) and (CDeferArgVal[s] <> ASTIVal[ASTLeft[a]]) then
+          CDeferArgState[s] := 2;
+      end
+      else CDeferArgState[s] := 2;
+      if (a >= 0) and (ASTKind[a] = AN_ARG) then a := ASTRight[a] else a := -1;
+    end;
+  end;
+end;
+
+{ Does s name nm as a whole word (an asm `call nm`, alias("nm"))? A plain
+  substring would refuse every function named like a word in some message. }
+function CStrNamesWord(const s, nm: AnsiString): Boolean;
+var at, e, q, ln: Integer; same: Boolean;
+  function IdCh(c: Char): Boolean;
+  begin
+    Result := ((c >= 'a') and (c <= 'z')) or ((c >= 'A') and (c <= 'Z')) or
+              ((c >= '0') and (c <= '9')) or (c = '_') or (c = '$');
+  end;
+begin
+  Result := False;
+  ln := Length(nm);
+  if ln = 0 then Exit;
+  for at := 1 to Length(s) - ln + 1 do
+  begin
+    if s[at] <> nm[1] then Continue;
+    same := True;
+    for q := 2 to ln do
+      if s[at + q - 1] <> nm[q] then begin same := False; Break; end;
+    if not same then Continue;
+    e := at + ln;
+    if ((at = 1) or not IdCh(s[at - 1])) and ((e > Length(s)) or not IdCh(s[e])) then
+    begin
+      Result := True;
+      Exit;
+    end;
+  end;
+end;
+
+{ Are the calls recorded for deferred function d all its uses? }
+function CDeferSeedOk(d: Integer): Boolean;
+var t, b, nameLen, tokCalls, md: Integer;
+    nm: AnsiString;
+    inBody: Boolean;
+begin
+  Result := False;
+  nm := Procs[CDeferProc[d]].Name;
+  nameLen := Length(nm);
+  if nameLen = 0 then Exit;
+  tokCalls := 0;
+  { a static function has internal linkage: another C module (the crtl's,
+    pulled into this stream) cannot name it, and its same-named local is
+    some other object }
+  md := CModuleOfTok(CDeferTok[d]);
+  for t := 0 to TokCount - 1 do
+  begin
+    if Tokens[t].Kind = tkString then
+    begin
+      if (Tokens[t].SLen >= nameLen) and (CModuleOfTok(t) = md) and
+         CStrNamesWord(GetTokenStrFromRaw(Tokens[t].SOffset, Tokens[t].SLen), nm) then Exit;
+      Continue;
+    end;
+    if (Tokens[t].Kind <> tkIdent) or (Tokens[t].SLen <> nameLen) then Continue;
+    if GetTokenStrFromRaw(Tokens[t].SOffset, Tokens[t].SLen) <> nm then Continue;
+    if CModuleOfTok(t) <> md then Continue;
+    if (t >= CDeferLo[d]) and (t <= CDeferHi[d]) then Exit;
+    for b := 0 to CDeferN - 1 do
+      if (b <> d) and not CDeferDone[b] and (t >= CDeferLo[b]) and (t <= CDeferHi[b]) then Exit;
+    if (t + 1 >= TokCount) or (Tokens[t + 1].Kind <> tkLParen) then Exit;
+    inBody := False;
+    for b := 0 to CBodyN - 1 do
+      if (t >= CBodyLo[b]) and (t <= CBodyHi[b]) then begin inBody := True; Break; end;
+    if inBody then Inc(tokCalls);
+  end;
+  Result := (CDeferCalls[d] >= 1) and (CDeferCalls[d] >= tokCalls);
+end;
+
+{ Could the body at its opening brace (token lo) fold to nothing? The empty-body fold
+  (CStmtHasNoEffect) accepts only blocks, empty statements and `if`s whose
+  condition turns out 0, so a body every top-level statement of which starts
+  with `if`, `else`, an opening brace or `;` might: alternative.c's apply_retpolines,
+  test c_asm_label_after_another_asm_and_empty_call's `if (0 && flag)`. Such
+  a body is not deferred, or a caller compiled before it keeps the call and
+  the arguments naming symbols that do not exist. }
+function CBodyMayFoldEmpty(lo: Integer): Boolean;
+var t, bd, pd: Integer; atStart: Boolean; w: AnsiString;
+begin
+  Result := True;
+  bd := 0; pd := 0; atStart := False;
+  t := lo;
+  while t < TokCount do
+  begin
+    case Tokens[t].Kind of
+      tkBegin:
+        begin
+          if (bd = 1) and (pd = 0) and atStart then atStart := False;
+          Inc(bd);
+          if bd = 1 then atStart := True;
+        end;
+      tkEnd:
+        begin
+          Dec(bd);
+          if bd = 0 then Exit;
+          if (bd = 1) and (pd = 0) then atStart := True;
+        end;
+      tkLParen: Inc(pd);
+      tkRParen: Dec(pd);
+      tkSemicolon:
+        if (bd = 1) and (pd = 0) then atStart := True;
+    else
+      if (bd = 1) and (pd = 0) and atStart then
+      begin
+        atStart := False;
+        w := '';
+        if Tokens[t].Kind = tkIdent then w := GetTokenStrFromRaw(Tokens[t].SOffset, Tokens[t].SLen);
+        if (Tokens[t].Kind <> tkIf) and (Tokens[t].Kind <> tkElse) and
+           (w <> 'if') and (w <> 'else') then begin Result := False; Exit; end;
+      end;
+    end;
+    Inc(t);
+  end;
+end;
+
+{ After pass 2: the bodies that waited, last first, each with the literals
+  its calls agreed on when CDeferSeedOk holds. }
+procedure CDeferCompileWaiting;
+var d, k, p: Integer; any: Boolean;
+begin
+  for d := CDeferN - 1 downto 0 do
+  begin
+    p := CDeferProc[d];
+    any := False;
+    for k := 0 to CDEFER_MAXP - 1 do
+    begin
+      CSeedOn[k] := (k < Procs[p].ParamCount) and (CDeferArgState[d * CDEFER_MAXP + k] = 1);
+      CSeedVal[k] := CDeferArgVal[d * CDEFER_MAXP + k];
+      if CSeedOn[k] then any := True;
+    end;
+    CSeedActive := any and CDeferSeedOk(d);
+    CSeedProc := p;
+    CPackAlign := CDeferPack[d]; CPackSP := 0;
+    TokPos := CDeferTok[d]; Next;
+    if not (IsCTypeTok and CTopLevelIsFunc) then
+      Error('internal: a deferred C function body does not start where it was left ('
+            + Procs[p].Name + ')');
+    ParseCSubroutine;
+    CSeedActive := False;
+    CDeferDone[d] := True;
+  end;
+end;
+
 procedure ParseCProgram;
 var firstIdx, callPatch, mainIdx, crtlStart, userTokEnd, lai: Integer;
     initPatch, initIdx: Integer;
@@ -29254,6 +29507,8 @@ begin
   CCheckIncompleteGlobals;
   TokPos := firstIdx; Next;
   CPackAlign := 0; CPackSP := 0;
+  CDeferN := 0; CBodyN := 0; SetLength(CDeferOfProc, 0); CSeedActive := False;
+  CDeferAllowed := True;
   while (CurTok.Kind <> tkEOF) and ((crtlStart < 0) or (TokPos - 1 < crtlStart)) do
   begin
     if CIsPackMarker then CApplyPackMarker
@@ -29267,6 +29522,8 @@ begin
     else
       Next;
   end;
+  CDeferAllowed := False;
+  CDeferCompileWaiting;
 
   if crtlStart >= 0 then CCheckVectorAttrs(crtlStart) else CCheckVectorAttrs(TokCount);
 
@@ -30395,6 +30652,20 @@ begin
   SetLength(state, SymCount);
   SetLength(val, SymCount);
   for i := 0 to SymCount - 1 do state[i] := 0;
+  { a deferred static function every call of which passed the same literal
+    here: that parameter starts as a candidate holding it (CSeedActive) }
+  if CSeedActive and (CSeedProc >= 0) and (CSeedProc < ProcCount) then
+    for k := 0 to CDEFER_MAXP - 1 do
+      if CSeedOn[k] and (k < Procs[CSeedProc].ParamCount) then
+      begin
+        sym := Procs[CSeedProc].Params[k].SymIdx;
+        if Foldable(sym) and (Syms[sym].Kind = skParam) and not Procs[CSeedProc].Params[k].IsRef and
+           not Syms[sym].IsRef and not Syms[sym].IsArray then
+        begin
+          state[sym] := 1;
+          val[sym] := AsStored(CSeedVal[k], Syms[sym].TypeKind);
+        end;
+      end;
   for i := firstNode to n - 1 do
   begin
     if dead[i - firstNode] then Continue;
@@ -30402,7 +30673,8 @@ begin
     if ASTKind[i] <> AN_IDENT then Continue;
     sym := ASTIVal[i];
     if (sym < 0) or (sym >= SymCount) or (state[sym] = 2) then Continue;
-    if (Syms[sym].Kind <> skLocal) or not TypeIsOrdinal(Syms[sym].TypeKind) or
+    if ((Syms[sym].Kind <> skLocal) and not ((Syms[sym].Kind = skParam) and (state[sym] = 1))) or
+       not TypeIsOrdinal(Syms[sym].TypeKind) or
        (Syms[sym].TypeKind = tyPointer) or TypeIsFloat(Syms[sym].TypeKind) then
     begin state[sym] := 2; Continue; end;
     par := parentOf[i - firstNode];
@@ -30588,8 +30860,11 @@ var
   apTdN: Integer; apTdDims: array[0..MAX_ARR_DIMS-1] of Integer;   { an array-TYPEDEF param's own dims, appended after the bracket ones }
   apN, apK, apProd: Integer;
   volFromTok: Integer;   { the definition's first token, for CVolatileInRange }
+  defStartTok: Integer;  { where the definition starts, to compile a deferred body later }
+  dfK, dfLo: Integer; dfOk: Boolean; dfSavedAllowed: Boolean;
 begin
   volFromTok := TokPos;
+  defStartTok := TokPos - 1;
   { A `static`/`static inline` function DEFINED in a header reached by `uses`.
     The header path assumed a header "declares and defines nothing", so it
     dropped such a body, marked the proc external, and synthesised a soname
@@ -31609,6 +31884,38 @@ begin
   end;
   
   { Otherwise, it has a body! }
+  { ...which may wait for the end of pass 2 (see CDeferAllowed): a static,
+    not inline, scalar-returning function with an integer parameter, whose
+    body cannot fold to nothing (CBodyMayFoldEmpty) and does not begin with
+    `return` -- those two shapes
+    are what the empty-body and constant-return folds give the callers
+    compiled after it, which a deferred body would no longer reach. }
+  if CDeferAllowed and (not CHeaderMode) and procSawStatic and (not procSawInline) and
+     (not procGnuInline) and (not procNaked) and (procCtorKind = 0) and (name <> 'main') and
+     (OptLevel >= 2) and (CPackSP = 0) and (CurTok.Kind = tkBegin) and
+     (Procs[procIdx].ParamCount >= 1) and (Procs[procIdx].RetType <> tyRecord) and
+     not ((procIdx < Length(ProcVariadic)) and ProcVariadic[procIdx]) and
+     (TokPos < TokCount) and (Tokens[TokPos].Kind <> tkEnd) and
+     not ((Tokens[TokPos].Kind = tkIdent) and
+          (GetTokenStrFromRaw(Tokens[TokPos].SOffset, Tokens[TokPos].SLen) = 'return')) and
+     not CDeclIsFromCrtl(TokPos - 1) and (CDeferIdx(procIdx) < 0) and
+     not CBodyMayFoldEmpty(TokPos - 1) then
+  begin
+    dfOk := False;
+    for dfK := 0 to Procs[procIdx].ParamCount - 1 do
+      if (dfK < CDEFER_MAXP) and TypeIsOrdinal(Procs[procIdx].Params[dfK].TypeKind) and
+         (Procs[procIdx].Params[dfK].TypeKind <> tyPointer) and
+         not TypeIsFloat(Procs[procIdx].Params[dfK].TypeKind) and
+         not Procs[procIdx].Params[dfK].IsRef and not Procs[procIdx].Params[dfK].IsArray then
+        dfOk := True;
+    if dfOk then
+    begin
+      dfLo := TokPos - 1;
+      SkipBraceBlock;
+      CDeferAdd(procIdx, defStartTok, dfLo, TokPos - 1);
+      Exit;
+    end;
+  end;
   { A second body for a proc that already has one, in the same translation unit.
     All three terms matter: BodyAddr>=0 says a body was already COMPILED (a
     prototype leaves it -1); CProcHasLocalDef keeps crtl's deliberate overrides
@@ -32585,9 +32892,15 @@ begin
   sspFirstNode := ASTNodeCount;
   savedPeak := CFramePeak;
   CFramePeak := FrameSize;
+  dfLo := TokPos - 1;
+  dfSavedAllowed := CDeferAllowed;
+  CDeferAllowed := False;   { a nested definition compiles where it stands }
   node := ParseCBlockAST;
+  CDeferAllowed := dfSavedAllowed;
+  CNoteBodyRange(dfLo, TokPos - 1);
   CCleanFixGotos;
   CFoldConstLocals(sspFirstNode, node);
+  CDeferRecordCalls(sspFirstNode);
   { `static inline bool arch_vmap_p4d_supported(pgprot_t prot) { return
     false; }`: a static function whose whole body returns an integer
     constant. A call to it is that constant (see the call site), so
