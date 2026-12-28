@@ -1,0 +1,37 @@
+0/0/3 0/0/6 8/0/9 8/0/12 8/0/15 8 8
+2 EStreamError: Invalid buffer seek operation
+4 EStreamError: Reading from TWriteBufStream is not supported
+15
+ab1:3:4:4 ab2:6:8:4 ab3:9:12:4 ab4:12:12:4 ab5:15:15:3 
+3 EStreamError: Writing to TReadBufStream is not supported
+1 EStreamError: Invalid stream operation TReadBufStream.Seek
+5 EStreamError: Invalid stream operation TReadBufStream.Seek
+7 ok
+15 15
+16384
+b2a
+ab4
+[one]
+[two]
+[]
+[four]
+[five]
+one
+TRUE
+TRUE
+300x
+200y
+1z
+TRUEFALSE
+60 60
+50 60
+30 30
+6 ENullStreamError: Cannot perform this operation on a NullStream.
+9 EReadError: Stream read error
+10 ENullStreamError: Cannot perform this operation on a NullStream.
+30 30
+5 30
+10 20 29 15 30
+20 35
+52 18 18 52 86 120 136 119 
+4660 305419896 1234605616436508552 1.50 2.50 43981 77 99

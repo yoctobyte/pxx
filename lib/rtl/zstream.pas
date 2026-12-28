@@ -10,7 +10,7 @@ interface
 uses SysUtils, Classes;
 
 type
-  TCompressionLevel = (clNone, clFastest, clDefault, clMax);
+  TCompressionLevel = (clnone, clfastest, cldefault, clmax);
   TGZOpenMode = (gzOpenRead, gzOpenWrite);
 
   Ezliberror = class(EStreamError);

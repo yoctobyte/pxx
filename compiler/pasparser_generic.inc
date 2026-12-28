@@ -204,6 +204,31 @@ begin
   Result := TemplateUnitIdx[ti];
 end;
 
+function EnumOfClassTemplate(eid, ci: Integer): Boolean;
+{ Is enumeration eid the nested one of the generic that class ci, a class
+  around it or an ancestor is made from? Such an enumeration is lifted out of
+  the class as `Template$TE$..`, for all specializations at once.
+  bug-p-a-class-constant-of-a-generic-from-another-unit-is-not-found }
+var si: Integer; full, t, nm: AnsiString;
+begin
+  Result := False;
+  full := GetTokenStrFromRaw(EnumTypeNOff[eid], EnumTypeNLen[eid]);
+  if Pos('$', full) <= 1 then Exit;
+  t := Copy(full, 1, Pos('$', full) - 1);
+  while (ci >= 0) and not Result do
+  begin
+    { every row of the name: one made in an implementation section is hidden
+      from the unit whose body this is }
+    nm := GetTokenStrFromRaw(UClsNOff[ci], UClsNLen[ci]);
+    for si := 0 to SpecializationCount - 1 do
+      if (SpecTemplateIdx[si] >= 0) and (SpecTemplateIdx[si] < TemplateCount) and
+         CaseEqual(Specializations[si].Name, nm) and
+         CaseEqual(Templates[SpecTemplateIdx[si]].Name, t) then Result := True;
+    if UClsEnclosingCi[ci] >= 0 then ci := UClsEnclosingCi[ci]
+    else ci := UClsParent[ci];
+  end;
+end;
+
 { SpecTemplateDeclUnit for the class row ci. The second `TL` nested in a class
   is registered as `TOwner.TL`, a name no specialization has; and a class nested
   in a specialization has the template's unit too.

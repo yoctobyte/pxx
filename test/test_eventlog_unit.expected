@@ -1,0 +1,25 @@
+|||0FALSEFALSE0FALSE0
+ev 1 hello
+ev 3 bad 5
+ev 2 w
+ev 4 d x
+ev 0 plain
+ev 0 cust
+ev 3 f1
+ev 0 c3
+TRUE
+ELogError Operation not allowed when eventlog is active.
+Custom (3) Info Warning Error Debug 
+test_eventlog.tmp
+myapp [T Info] hello
+myapp [T Error] bad 5
+myapp [T Warning] w
+myapp [T Debug] d x
+myapp [T Custom (0)] plain
+myapp [T Custom (0)] cust
+myapp [T Error] f1
+myapp [T Custom (3)] c3
+ev 1 more
+9
+ev 1 again
+1TRUE

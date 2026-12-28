@@ -1,0 +1,56 @@
+{ an inlined function called as a statement still makes its calls (-O3) }
+{$mode objfpc}{$H+}
+uses SysUtils;
+type TE = (a, b, c); TS = set of TE; TR = record x, y: Integer; end; PI = ^Integer;
+var g: Integer; gr: TR; arr: array[0..3] of Integer; o: TObject;
+function P(n: Integer): Integer; begin Write('<', n, '>'); Result := n; end;
+function PF(n: Integer): Double; begin Write('<f', n, '>'); Result := n; end;
+function PS(n: Integer): string; begin Write('<s', n, '>'); Result := IntToStr(n); end;
+function PP(n: Integer): PI; begin Write('<p', n, '>'); Result := @arr[n]; end;
+function PE(n: Integer): TE; begin Write('<e', n, '>'); Result := TE(n); end;
+function PO(n: Integer): TObject; begin Write('<o', n, '>'); Result := o; end;
+function PR(n: Integer): TR; begin Write('<r', n, '>'); Result.x := n; end;
+function PC(n: Integer): Char; begin Write('<c', n, '>'); Result := Chr(n); end;
+function A1(n: Integer): Boolean; begin Result := P(n) >= 0; end;
+function A2(n: Integer): Boolean; begin Result := not (P(n) = 1); end;
+function A3(n: Integer): Integer; begin Result := -P(n); end;
+function A4(n: Integer): Integer; begin Result := P(n) * 2 + P(n + 1); end;
+function A5(n: Integer): Boolean; begin Result := (P(n) > 5) and (P(n + 1) > 1); end;
+function A6(n: Integer): Boolean; begin Result := (P(n) > 5) or (P(n + 1) > 1); end;
+function A7(n: Integer): Integer; begin Result := PP(n)^; end;
+function A8(n: Integer): Boolean; begin Result := PE(n) in [a, c]; end;
+function A9(n: Integer): Int64; begin Result := P(n); end;
+function A10(n: Integer): Byte; begin Result := P(n); end;
+function A11(n: Integer): Double; begin Result := P(n); end;
+function A12(n: Integer): Integer; begin Result := Trunc(PF(n)); end;
+function A13(n: Integer): Integer; begin Result := Length(PS(n)); end;
+function A14(n: Integer): Integer; begin Result := Ord(PC(n)); end;
+function A15(n: Integer): Boolean; begin Result := PO(n) = nil; end;
+function A16(n: Integer): Boolean; begin Result := PO(n) is TObject; end;
+function A17(n: Integer): Integer; begin Result := arr[P(n)]; end;
+function A18(n: Integer): Boolean; begin Result := PS(n) = 'x'; end;
+function A19(n: Integer): Integer; begin Result := Abs(P(n)); end;
+function A20(n: Integer): Double; begin Result := PF(n) / 2; end;
+function A21(n: Integer): Integer; begin Result := P(n) shl 3; end;
+function A22(n: Integer): Integer; begin Result := PR(n).x; end;
+function A23(n: Integer): TE; begin Result := TE(P(n)); end;
+function A24(n: Integer): Pointer; begin Result := Pointer(PP(n)); end;
+function A25(n: Integer): Integer; begin Result := Integer(PE(n)); end;
+function A26(n: Integer): Double; begin Result := -PF(n); end;
+function A27(n: Integer): Boolean; begin Result := Odd(P(n)); end;
+function A28(n: Integer): Integer; begin Result := Round(PF(n)); end;
+function A29(n: Integer): Integer; begin Result := Sqr(P(n)); end;
+function A30(n: Integer): PI; begin Result := PP(n) + 1; end;
+function A31(n: Integer): Integer; begin Result := P(n) div 2 mod 3; end;
+function A32(n: Integer): string; begin Result := PS(n) + 'x'; end;
+function A33(n: Integer): Char; begin Result := PS(n)[1]; end;
+function A34(n: Integer): Integer; begin if P(n) > 2 then Result := P(10) else Result := P(20); end;
+function A35(n: Integer): Integer; begin Result := P(n); Result := Result + P(n); end;
+function A36(n: Integer): Integer; begin g := P(n); Result := g; end;
+var n: Integer;
+begin
+  o := TObject.Create; n := 1;
+  A1(n); A2(n); A3(n); A4(n); A5(n); A6(n); A7(n); A8(n); A9(n); A10(n); WriteLn; A11(n); A12(n); A13(n); A14(n); A15(n); A16(n); A17(n); A18(n); A19(n); A20(n); WriteLn;
+  A21(n); A22(n); A23(n); A24(n); A25(n); A26(n); A27(n); A28(n); A29(n); A30(n); WriteLn; A31(n); A32(n); A33(n); A34(n); A35(n); A36(n); WriteLn;
+  if n = 1 then A1(2) else A1(3); for n := 1 to 2 do A2(n); repeat A3(n); Inc(n); until n > 4; WriteLn; o.Free;
+end.

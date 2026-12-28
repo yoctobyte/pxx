@@ -14,7 +14,46 @@ interface
   decide-pcl-may-use-pylib — a shim's job is to accept what the application
   already writes. Pascal callers of Base64Encode never touch it.
   pymarshal carries the bytes<->TByteArray pair that used to be open-coded here. }
-uses hashing, pylib, pymarshal;   { TByteArray }
+uses {$ifndef PXX_NILPY}sysutils, classes, {$endif}hashing, pylib, pymarshal;   { TByteArray }
+
+{$ifndef PXX_NILPY}
+type
+  TBase64DecodingMode = (bdmStrict, bdmMIME);
+  EBase64DecodingException = class(Exception);
+
+  { writes what it is given as base64 to its source; the rest and the padding
+    follow when it is freed or flushed }
+  TBase64EncodingStream = class(TOwnerStream)
+  private
+    FTotal: Int64;
+    FRest: AnsiString;
+  public
+    destructor Destroy; override;
+    function Flush: Boolean;
+    function Write(const Buffer; Count: LongInt): LongInt; override;
+    function Seek(const Offset: Int64; Origin: TSeekOrigin): Int64; override;
+  end;
+
+  { reads base64 from its source, whole, at the first use }
+  TBase64DecodingStream = class(TOwnerStream)
+  private
+    FMode: TBase64DecodingMode;
+    FLoaded: Boolean;
+    FText: AnsiString;
+    FPos: Int64;
+    procedure Load;
+    function GetAtEnd: Boolean;
+    procedure SetMode(m: TBase64DecodingMode);
+  public
+    constructor Create(ASource: TStream);
+    constructor Create(ASource: TStream; AMode: TBase64DecodingMode);
+    procedure Reset;
+    function Read(var Buffer; Count: LongInt): LongInt; override;
+    function Seek(const Offset: Int64; Origin: TSeekOrigin): Int64; override;
+    property EOF: Boolean read GetAtEnd;
+    property Mode: TBase64DecodingMode read FMode write SetMode;
+  end;
+{$endif}
 
 function Base64Encode(const data: TByteArray): AnsiString;
 function Base64EncodeStr(const s: AnsiString): AnsiString;
@@ -74,6 +113,126 @@ type
   BinasciiError = Error;
 
 implementation
+
+{$ifndef PXX_NILPY}
+destructor TBase64EncodingStream.Destroy;
+begin
+  Flush;
+  inherited Destroy;
+end;
+
+function TBase64EncodingStream.Flush: Boolean;
+var t: AnsiString;
+begin
+  Result := FRest <> '';
+  if not Result then Exit;
+  t := Base64EncodeStr(FRest);
+  FRest := '';
+  Source.WriteBuffer(t[1], Length(t));
+end;
+
+function TBase64EncodingStream.Write(const Buffer; Count: LongInt): LongInt;
+var s, t: AnsiString; n, have: Integer;
+begin
+  Result := Count;
+  if Count <= 0 then Exit;
+  FTotal := FTotal + Count;
+  have := Length(FRest);
+  s := FRest;
+  SetLength(s, have + Count);
+  Move(Buffer, s[have + 1], Count);
+  n := Length(s) - Length(s) mod 3;
+  if n > 0 then
+  begin
+    t := Base64EncodeStr(Copy(s, 1, n));
+    Source.WriteBuffer(t[1], Length(t));
+  end;
+  FRest := Copy(s, n + 1, 2);
+end;
+
+function TBase64EncodingStream.Seek(const Offset: Int64; Origin: TSeekOrigin): Int64;
+begin
+  if not (((Origin = soCurrent) or (Origin = soEnd)) and (Offset = 0)) and
+     not ((Origin = soBeginning) and (Offset = (FTotal + 2) div 3 * 4)) then
+    raise EStreamError.Create('Invalid stream operation');
+  Result := (FTotal + 2) div 3 * 4;   { of the text, as fpc }
+end;
+
+constructor TBase64DecodingStream.Create(ASource: TStream);
+begin
+  Create(ASource, bdmMIME);
+end;
+
+constructor TBase64DecodingStream.Create(ASource: TStream; AMode: TBase64DecodingMode);
+begin
+  inherited Create(ASource);
+  FMode := AMode;
+end;
+
+procedure TBase64DecodingStream.Reset;
+begin
+  FLoaded := False;
+  FText := '';
+  FPos := 0;
+end;
+
+procedure TBase64DecodingStream.SetMode(m: TBase64DecodingMode);
+begin
+  if FMode = m then Exit;
+  FMode := m;
+  Reset;
+end;
+
+procedure TBase64DecodingStream.Load;
+var s: AnsiString; at, n: Int64; i: Integer;
+begin
+  if FLoaded then Exit;
+  FLoaded := True;
+  at := Source.Position;
+  n := Source.Size - at;
+  SetLength(s, n);
+  if n > 0 then Source.ReadBuffer(s[1], n);
+  if FMode = bdmStrict then
+  begin
+    if n mod 4 <> 0 then
+      raise EBase64DecodingException.Create('Input stream was truncated at non-4 byte boundary');
+    for i := 1 to n do
+      if not (s[i] in ['A'..'Z', 'a'..'z', '0'..'9', '+', '/']) and
+         not ((s[i] = '=') and (i > n - 2)) then
+        raise EBase64DecodingException.Create('Non-valid Base64 Encoding character in input');
+  end;
+  FText := DecodeStringBase64(s);
+end;
+
+function TBase64DecodingStream.GetAtEnd: Boolean;
+begin
+  Load;
+  Result := FPos >= Length(FText);
+end;
+
+function TBase64DecodingStream.Read(var Buffer; Count: LongInt): LongInt;
+begin
+  Load;
+  Result := Length(FText) - FPos;
+  if Result > Count then Result := Count;
+  if Result <= 0 then begin Result := 0; Exit; end;
+  Move(FText[FPos + 1], Buffer, Result);
+  FPos := FPos + Result;
+end;
+
+function TBase64DecodingStream.Seek(const Offset: Int64; Origin: TSeekOrigin): Int64;
+begin
+  Load;
+  case Origin of
+    soBeginning: Result := Offset;
+    soCurrent: Result := FPos + Offset;
+  else Result := Length(FText) + Offset;
+  end;
+  if (Result < 0) or (Result > Length(FText)) then
+    raise EStreamError.Create('Invalid stream operation');
+  FPos := Result;
+end;
+{$endif}
 
 { a bytes argument, which a str is not }
 function NeedBytes(const v: Variant; const who: AnsiString = ''): AnsiString;

@@ -410,6 +410,8 @@ begin
   AssignHasConversionOperator := True;
   if AssignSideKind(srcNode, tk) and
      (FindOpConvToDest(Ord(tk), AssignSideRecOf(srcNode), Ord(tyUnknown), REC_NONE, 0) >= 0) then Exit;
+  if (tk = tyPointer) and IsPascalFrontend and (not PyExprMode) and IsNodePChar(srcNode) and
+     (FindOpConvToDest(Ord(tyAnsiString), REC_NONE, ASTTk[dstNode], AssignSideRecOf(dstNode), 0) >= 0) then Exit;
   if AssignSideKind(dstNode, tk) and
      (FindOpConvToDest(Ord(tk), AssignSideRecOf(dstNode), Ord(tyUnknown), REC_NONE, 0) >= 0) then Exit;
   AssignHasConversionOperator := False;
@@ -1857,6 +1859,21 @@ var dmTmp, dmDepth, dmSaved: Integer; dmRet: TTypeKind;
 begin
   IRDropManagedResult := irNode;
   if (irNode < 0) or (irNode >= IRCount) then Exit;
+  { A call the inliner replaced by its expression: an operator is no statement
+    root, and the calls below it were never made. `Truncate(f, n);` with a body
+    `Result := Sys(f, n) = 0` did nothing at -O3.
+    bug-p-a-function-called-as-a-statement-does-nothing-at-o3 }
+  if (not CProgramMode) and ASTNodeIsCall(astNode) and
+     (IRKind[irNode] in [IR_BINOP, IR_NEG, IR_NOT, IR_SET_CMP]) then
+  begin
+    dmRet := IntToTypeKind(IRTk[irNode]);
+    if TypeIsOrdinal(dmRet) or TypeIsFloat(dmRet) or (dmRet = tyPointer) then
+    begin
+      dmTmp := AllocVar('', dmRet);
+      IRDropManagedResult := IRAppend(IR_STORE_SYM, dmTmp, irNode, -1, 0, Ord(dmRet));
+    end;
+    Exit;
+  end;
   if not (((IRKind[irNode] = IR_CALL) and (IRA[irNode] >= 0)) or
           (IRKind[irNode] = IR_VIRTUAL_CALL) or (IRKind[irNode] = IR_CALL_IND)) then Exit;
   { The IR node's OWN tag is not the authority here. A function called as a
@@ -20568,6 +20585,13 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
           writeln when this family was last touched. }
         if convAmbig then
           Error('Incompatible types: more than one conversion operator applies to this assignment');
+        { a PChar goes through the operator of a string }
+        if (varIdx < 0) and IsPascalFrontend and (not PyExprMode) and (lhsTk = tyRecord) and
+           (IntToTypeKind(ASTTk[ASTRight[node]]) = tyPointer) and IsNodePChar(ASTRight[node]) then
+        begin
+          varIdx := FindOpConvToDest(Ord(tyAnsiString), REC_NONE, Ord(lhsTk), ResolveNodeRec(ASTLeft[node]), 0);
+          if varIdx >= 0 then ASTRight[node] := WrapPCharToString(ASTRight[node]);
+        end;
         if varIdx >= 0 then
         begin
           leftAddr := AllocNode(AN_ARG);

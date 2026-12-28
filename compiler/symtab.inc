@@ -1904,6 +1904,25 @@ begin
   DeclVisibleSect := True;
   if DeclVisibilityProbe then Exit;
   if declUnit = CurrentUnitIdx then Exit;
+  { the constant of a specialized class is declared where the class is
+    specialized, and read in bodies that belong to the generic's unit; its key
+    names the class
+    bug-p-a-class-constant-of-a-generic-from-another-unit-is-not-found }
+  if PasSourceNow and (SpecBodyHostUnitIdx <> SPEC_HOST_NONE) then
+    case tab of
+      IMPLTAB_SYM:
+        begin
+          if Copy(Syms[row].Name, 1, 4) = '$cc$' then Exit;
+          { a member of an enumeration nested in the class whose method this is }
+          if (Syms[row].Kind = skConst) and (SymSemId[row] >= 0) and (SymSemId[row] < EnumTypeCount) and
+             (MethImplOwnerCi >= 0) then
+          begin
+            if EnumOfClassTemplate(SymSemId[row], MethImplOwnerCi) then Exit;
+          end;
+        end;
+      IMPLTAB_STRCONST: if Copy(StrConstName[row], 1, 4) = '$cc$' then Exit;
+      IMPLTAB_SETCONST: if Copy(SetConstName[row], 1, 4) = '$cc$' then Exit;
+    end;
   if declInImpl then
   begin
     if not ImplLeakReportInit then
@@ -12005,6 +12024,14 @@ begin
   end;
   if TypeIsFloat(IntToTypeKind(srcTk)) and TypeIsFloat(IntToTypeKind(paramTk)) then
     OpConvSourceRank := 1;
+  { a character is a string to `operator :=(const s: string): T` }
+  if IsPascalFrontend and (not PyExprMode) and
+     (IntToTypeKind(paramTk) in [tyString, tyAnsiString, tyShortString, tyFixedString]) then
+  begin
+    if IntToTypeKind(srcTk) in [tyChar, tyWideChar] then OpConvSourceRank := 2
+    else if IntToTypeKind(srcTk) in [tyString, tyAnsiString, tyShortString, tyFixedString] then
+      OpConvSourceRank := 1;
+  end;
 end;
 
 function OpConvResultMatches(pi, dstTk, dstRec, dstCap: Integer): Boolean;
@@ -12469,6 +12496,11 @@ begin
     ParamImplicitOpFor := ParamImplicitOpForRec(i, j, aTk, MatchArgRec[j])
   else
     ParamImplicitOpFor := ParamImplicitOpForRec(i, j, aTk, REC_NONE);
+  { a PChar goes through the operator of a string }
+  if (Result < 0) and (aTk = tyPointer) and IsPascalFrontend and (not PyExprMode) and
+     MatchArgElemValid and (j >= 0) and (j < MAX_PROC_PARAMS) and
+     (MatchArgPtrElemTk[j] = tyChar) and not (MatchArgNilValid and MatchArgNil[j]) then
+    Result := ParamImplicitOpForRec(i, j, tyAnsiString, REC_NONE);
 end;
 
 { UNARY-operator lookup: `-a` / `not a` on a record or class operand.
@@ -15504,6 +15536,21 @@ begin
          (ProcParamRecId[i * MAX_PROC_PARAMS + j] = MethodPtrRecId))) then
       Result := True;
     if Result then Exit;
+  end;
+  { a pointer to a character or a number is no record: its address was read as one }
+  if PasSourceNow and (aTk = tyPointer) and MatchArgElemValid and (j < MAX_PROC_PARAMS) and
+     (Procs[i].Params[j].TypeKind = tyRecord) and (not Procs[i].Params[j].IsArray) and
+     (not ProcParamUntyped[i * MAX_PROC_PARAMS + j]) and
+     (not (MatchArgNilValid and MatchArgNil[j])) and
+     (not (MatchArgProcAddrValid and MatchArgProcAddr[j])) and
+     (TypeIsOrdinal(MatchArgPtrElemTk[j]) or TypeIsFloat(MatchArgPtrElemTk[j])) and
+     (ProcParamRecId[i * MAX_PROC_PARAMS + j] >= REC_UCLASS_BASE) and
+     (ProcParamRecId[i * MAX_PROC_PARAMS + j] <> MethodPtrRecId) and
+     (not RecIsRowWrap(ProcParamRecId[i * MAX_PROC_PARAMS + j])) and
+     (not ProcParamIsInterface(i, j)) then
+  begin
+    Result := True;
+    Exit;
   end;
   if VarRowWidthNote(i, j, aTk) <> '' then
   begin

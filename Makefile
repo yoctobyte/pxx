@@ -23979,6 +23979,35 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_typed_constants_in_parentheses26 | diff test/test_typed_constants_in_parentheses.expected -
 	./$(COMPILER) test/test_for_in_over_a_record_constructor.pas $(TESTTMP)/test_for_in_over_a_record_constructor26 > /dev/null
 	$(TESTTMP)/test_for_in_over_a_record_constructor26 | diff test/test_for_in_over_a_record_constructor.expected -
+	./$(COMPILER) test/test_implicit_operator_from_a_string_to_an_interface.pas $(TESTTMP)/test_implicit_operator_from_a_string_to_an_interface26 > /dev/null
+	$(TESTTMP)/test_implicit_operator_from_a_string_to_an_interface26 | diff test/test_implicit_operator_from_a_string_to_an_interface.expected -
+	./$(COMPILER) test/test_implicit_operator_sources_of_a_record.pas $(TESTTMP)/test_implicit_operator_sources_of_a_record26 > /dev/null
+	$(TESTTMP)/test_implicit_operator_sources_of_a_record26 | diff test/test_implicit_operator_sources_of_a_record.expected -
+	./$(COMPILER) test/test_typed_pointer_differences_of_each_kind.pas $(TESTTMP)/test_typed_pointer_differences_of_each_kind26 > /dev/null
+	$(TESTTMP)/test_typed_pointer_differences_of_each_kind26 | diff test/test_typed_pointer_differences_of_each_kind.expected -
+	./$(COMPILER) -O3 test/test_a_function_called_as_a_statement_runs_its_calls.pas $(TESTTMP)/test_a_function_called_as_a_statement_runs_its_calls26 > /dev/null
+	$(TESTTMP)/test_a_function_called_as_a_statement_runs_its_calls26 | diff test/test_a_function_called_as_a_statement_runs_its_calls.expected -
+	./$(COMPILER) -Futest/units test/test_class_constants_of_a_generic_from_a_unit.pas $(TESTTMP)/test_class_constants_of_a_generic_from_a_unit26 > /dev/null
+	$(TESTTMP)/test_class_constants_of_a_generic_from_a_unit26 | diff test/test_class_constants_of_a_generic_from_a_unit.expected -
+	./$(COMPILER) -Futest/units test/test_generic_node_with_a_nested_specialization_from_a_unit.pas $(TESTTMP)/test_generic_node_with_a_nested_specialization_from_a_unit26 > /dev/null
+	$(TESTTMP)/test_generic_node_with_a_nested_specialization_from_a_unit26 | diff test/test_generic_node_with_a_nested_specialization_from_a_unit.expected -
+	./$(COMPILER) -Futest/units test/test_nested_enumeration_of_a_generic_from_a_unit.pas $(TESTTMP)/test_nested_enumeration_of_a_generic_from_a_unit26 > /dev/null
+	$(TESTTMP)/test_nested_enumeration_of_a_generic_from_a_unit26 | diff test/test_nested_enumeration_of_a_generic_from_a_unit.expected -
+	./$(COMPILER) test/test_fcl_stl_containers.pas $(TESTTMP)/test_fcl_stl_containers26 > /dev/null
+	$(TESTTMP)/test_fcl_stl_containers26 | diff test/test_fcl_stl_containers.expected -
+	./$(COMPILER) test/test_zipper_unit.pas $(TESTTMP)/test_zipper_unit26 > /dev/null
+	$(TESTTMP)/test_zipper_unit26 | diff test/test_zipper_unit.expected -
+	./$(COMPILER) test/test_base64_streams.pas $(TESTTMP)/test_base64_streams26 > /dev/null
+	$(TESTTMP)/test_base64_streams26 | diff test/test_base64_streams.expected -
+	./$(COMPILER) test/test_regexpr_unit.pas $(TESTTMP)/test_regexpr_unit26 > /dev/null
+	$(TESTTMP)/test_regexpr_unit26 | diff test/test_regexpr_unit.expected -
+	./$(COMPILER) test/test_regexpr_unit_replace.pas $(TESTTMP)/test_regexpr_unit_replace26 > /dev/null
+	$(TESTTMP)/test_regexpr_unit_replace26 | diff test/test_regexpr_unit_replace.expected -
+	./$(COMPILER) test/test_buffered_text_and_null_streams.pas $(TESTTMP)/test_buffered_text_and_null_streams26 > /dev/null
+	$(TESTTMP)/test_buffered_text_and_null_streams26 | diff test/test_buffered_text_and_null_streams.expected -
+	./$(COMPILER) test/test_eventlog_unit.pas $(TESTTMP)/test_eventlog_unit26 > /dev/null
+	$(TESTTMP)/test_eventlog_unit26 | diff test/test_eventlog_unit.expected -
+	! ./$(COMPILER) test/test_pchar_to_a_record_parameter_refused.pas $(TESTTMP)/test_pchar_to_a_record_parameter_refused26 > $(TESTTMP)/test_pchar_to_a_record_parameter_refused.log 2>&1
 	./$(COMPILER) test/test_heaptrc_cmem_lineinfo_units.pas $(TESTTMP)/test_heaptrc_cmem_lineinfo_units26 > /dev/null
 	$(TESTTMP)/test_heaptrc_cmem_lineinfo_units26 | diff test/test_heaptrc_cmem_lineinfo_units.expected -
 	./$(COMPILER) test/test_unit_qualified_array_types.pas $(TESTTMP)/test_unit_qualified_array_types26 > /dev/null

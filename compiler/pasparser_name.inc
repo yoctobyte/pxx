@@ -1382,6 +1382,11 @@ begin
   aRec := REC_NONE;
   if (aTk = tyRecord) or (aTk = tyClass) then aRec := ResolveNodeRec(node);
   opPi := ParamImplicitOpForRec(cpi, slot, aTk, aRec);
+  if (opPi < 0) and (aTk = tyPointer) and IsNodePChar(node) then
+  begin
+    opPi := ParamImplicitOpForRec(cpi, slot, tyAnsiString, REC_NONE);
+    if opPi >= 0 then node := WrapPCharToString(node);
+  end;
   if opPi < 0 then Exit;
   opArg := AllocNode(AN_ARG);
   ASTLeft[opArg] := node;
