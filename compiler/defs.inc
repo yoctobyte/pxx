@@ -619,7 +619,7 @@ const
   MAX_ENUMTYPE = 512;
   MAX_ENUMVAL  = 4096;
   MAX_TYPEALIAS = 16384;
-  MAX_CTYPEDEF  = 8192;
+  MAX_CTYPEDEF  = 32768;   { clang CodeGenModule.cpp: more than 8192 C tags }
   { C11 _Generic structural type descriptors (cgXxx). A type model richer than
     TTypeKind — distinguishes long/long long, char/signed char/unsigned char, and
     per-level const, which _Generic association matching needs and TTypeKind
