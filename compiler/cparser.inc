@@ -32138,6 +32138,12 @@ begin
   if (procIdx >= 0) and (procIdx < Length(ProcCStaticLink)) and
      (ProcCStaticLink[procIdx] or (cretEmpty and not CPicMode)) and
      not ((procIdx < Length(ProcWeakExternal)) and ProcWeakExternal[procIdx]) and
+     { a weak DEFINITION too: another object's strong one replaces it at
+       link time. Linux's sparse-vmemmap.c has empty __weak
+       vmemmap_set_pmd and vmemmap_check_pmd (x86's init_64.c defines the
+       real ones), and the call that writes the vmemmap's PMD was deleted:
+       the kernel faulted on the struct page of pfn 1 (boots 19-22) }
+     not ((procIdx < Length(ProcCWeakDef)) and ProcCWeakDef[procIdx]) and
      (cretEmpty or (
      (node >= 0) and (ASTKind[node] = AN_BLOCK) and (ASTLeft[node] >= 0) and
      (ASTKind[ASTLeft[node]] = AN_SEQ) and (ASTRight[ASTLeft[node]] < 0) and
