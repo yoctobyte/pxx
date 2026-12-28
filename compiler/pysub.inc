@@ -7153,8 +7153,18 @@ end;
 function PySubFindModule(const path: AnsiString; level: Integer): Boolean; forward;
 function PySubBasesIn(const t, nm: AnsiString; var bases: AnsiString): Boolean; forward;
 
+const PY_EXC_BASES = ':BaseException:Exception:ArithmeticError:AssertionError:AttributeError:BufferError:' +
+  'EOFError:FloatingPointError:ImportError:IndexError:KeyError:KeyboardInterrupt:LookupError:MemoryError:' +
+  'ModuleNotFoundError:NameError:NotImplementedError:OSError:IOError:OverflowError:RecursionError:' +
+  'ReferenceError:RuntimeError:StopIteration:SyntaxError:SystemError:SystemExit:TimeoutError:TypeError:' +
+  'ValueError:ZeroDivisionError:ConnectionError:FileExistsError:FileNotFoundError:PermissionError:' +
+  'Warning:UserWarning:DeprecationWarning:RuntimeWarning:FutureWarning:';
+
+var PyExcNames: AnsiString;   { `:A:B:`, classes over an exception }
+
 procedure PySubPlainInit;
 begin
+  if PyExcNames = '' then PyExcNames := PY_EXC_BASES;
   if PyPlainNames = '' then begin PyPlainNames := ':object:tzinfo:_pxxstr:_pxxint:_pxxfloat:_pxxvalue:'; PyNewNames := ':'; end;
 end;
 
@@ -7321,7 +7331,7 @@ begin
 end;
 
 procedure PySubNew(lo: Integer);
-var i, j, k, e, d, z, own, line: Integer; plain, hasNew, dated, other, init: Boolean; nm, base, w: AnsiString; b: TPyTokBuf;
+var i, j, k, e, d, z, own, line: Integer; plain, hasNew, dated, other, init, exc: Boolean; nm, base, w: AnsiString; b: TPyTokBuf;
 
   procedure Raw(at, open: Integer);
   { tokens at..open are the callee: keep the first argument only }
@@ -7329,6 +7339,30 @@ var i, j, k, e, d, z, own, line: Integer; plain, hasNew, dated, other, init: Boo
   begin
     c := PySubClose(open);
     q := open + 1;
+    if exc and (PySubTop(q, c, tkAssign, '') < 0) then
+    begin
+      { an exception's keeps the arguments: pynew_exc(cls, (a, b,)) }
+      z := PySubTop(q, c, tkComma, '');
+      PyTbInit(b);
+      if z < 0 then PyTbAdd(b, tkComma, '', Tokens[c].Line);
+      PyTbAdd(b, tkLParen, '', Tokens[c].Line);
+      if z < 0 then
+      begin
+        PyTbAdd(b, tkRParen, '', Tokens[c].Line);
+        PyTbInsert(c, b);
+      end
+      else
+      begin
+        PyTbInsert(z + 1, b);
+        PyTbInit(b);
+        if (z + 1 < c) and (Tokens[c].Kind <> tkComma) then PyTbAdd(b, tkComma, '', Tokens[c].Line);
+        PyTbAdd(b, tkRParen, '', Tokens[c].Line);
+        PyTbInsert(c + 1, b);
+      end;
+      RemoveTokens(at + 1, open - at - 1);
+      PyNcSetName(at, 'pynew_exc');
+      Exit;
+    end;
     while (q < c) and (Tokens[q].Kind <> tkComma) do
       if Tokens[q].Kind in [tkLParen, tkLBrack, tkBegin] then q := PySubClose(q) + 1 else Inc(q);
     if q < c then RemoveTokens(q, c - q);
@@ -7349,6 +7383,7 @@ begin
       hasNew := False;
       dated := False;
       other := False;
+      exc := False;
       base := '';
       if Tokens[i + 2].Kind = tkLParen then
       begin
@@ -7374,7 +7409,8 @@ begin
           begin
             other := True;
             w := ':' + PyLexTokText(k) + ':';
-            if (Tokens[k - 1].Kind = tkDot) or (Pos(w, PyPlainNames) = 0) and (w <> ':ABC:') and
+            if (Tokens[k - 1].Kind <> tkDot) and (Pos(w, PyExcNames) > 0) then exc := True
+            else if (Tokens[k - 1].Kind = tkDot) or (Pos(w, PyPlainNames) = 0) and (w <> ':ABC:') and
                not ((Pos(w, ':Number:Complex:Real:Rational:Integral:') > 0) and PySubImports(lo, 'numbers', PyLexTokText(k))) then
               plain := False;
             if ((w = ':_pxxstr:') or (w = ':_pxxint:') or (w = ':_pxxfloat:')) and (Pos(w, PyNewNames) = 0) then
@@ -7389,7 +7425,7 @@ begin
       j := PySubBody(i);
       if plain and (e > 0) and (j > 0) then
       begin
-        PyPlainNames := PyPlainNames + nm + ':';
+        if exc then PyExcNames := PyExcNames + nm + ':' else PyPlainNames := PyPlainNames + nm + ':';
         own := -1;
         init := False;
         d := 1;
@@ -7403,11 +7439,13 @@ begin
         if hasNew or (own >= 0) then PyNewNames := PyNewNames + nm + ':';
         if own >= 0 then
         begin
+          w := '';
+          if exc then w := '        else:' + #10 + '            pynew_excargs(o, cls, a)' + #10;
           PySubSnippet('class X:' + #10 + '    @staticmethod' + #10 +
             '    def _pxx_make(cls, *a, **k) -> Any:' + #10 +
             '        o = cls._pxx_new(cls, *a, **k)' + #10 +
             '        if pynew_init(o, cls):' + #10 +
-            '            o.__init__(*a, **k)' + #10 +
+            '            o.__init__(*a, **k)' + #10 + w +
             '        return o' + #10, line, b);
           { the class line with its Indent, and the last Dedent }
           k := 0;
@@ -7468,7 +7506,11 @@ begin
       w := ':' + PyLexTokText(i) + ':';
       if PySubDateClass(i, lo) then PyNcSetName(i + 2, '_pxx_new')
       else if (Pos(w, PyNewNames) > 0) or (Pos(w, ':_pxxstr:_pxxint:_pxxfloat:') > 0) then PyNcSetName(i + 2, '_pxx_new')
-      else if Pos(w, PyPlainNames) > 0 then Raw(i, i + 3);
+      else
+      begin
+        exc := Pos(w, PyExcNames) > 0;
+        if exc or (Pos(w, PyPlainNames) > 0) then Raw(i, i + 3);
+      end;
     end;
 end;
 
@@ -13673,6 +13715,7 @@ var PySubExcN: Integer = 0;   { defaults held in PySubLo/PySubHi }
   and an __init__ that calls neither starts with
       pyexc_newargs(self, (a, *pyexc_given([b, 3]), *rest))
   whose optional parameters count when they are not at their default. }
+{ PY_EXC_BASES is above PySubPlainInit }
 
 function PySubIsExc(c, lo, depth: Integer): Boolean;
 var b: Integer; nm: AnsiString;
@@ -14886,6 +14929,86 @@ begin
   Result := (w = 'list') or (w = 'dict') or (w = 'set') or (w = 'tuple') or (w = 'frozenset');
 end;
 
+{ Is the statement at i one of the module, be it in an `if` or a `try`? }
+function PySubAtTop(i, lo: Integer): Boolean;
+begin
+  repeat
+    i := PySubOuter(i, lo);
+  until (i < 0) or not ((Tokens[i].Kind in [tkIf, tkElse, tkTry, tkExcept]) or PyNcIs(i, 'elif'));
+  Result := i < 0;
+end;
+
+{ `def f(x) -> (tuple[A] | tuple[B]):`: the brackets go. }
+procedure PySubAnnBrackets(lo: Integer);
+var i, e: Integer;
+begin
+  for i := TokCount - 5 downto lo + 1 do
+    if (Tokens[i].Kind = tkLParen) and (Tokens[i - 1].Kind = tkGt) and (Tokens[i - 2].Kind = tkMinus) and
+       (Tokens[i - 3].Kind = tkRParen) then
+    begin
+      e := PySubClose(i);
+      if (e < i + 2) or (Tokens[e + 1].Kind <> tkColon) or (PySubTop(i + 1, e, tkComma, '') > 0) then Continue;
+      RemoveTokens(e, 1);
+      RemoveTokens(i, 1);
+    end;
+end;
+
+{ `int.to_bytes(n, 2, "big")`, `float.is_integer(x)`: the method called through
+  its class. As a value a method without arguments is a lambda. }
+procedure PySubNumUnbound(lo: Integer);
+const none = ':bit_length:bit_count:conjugate:as_integer_ratio:is_integer:hex:';
+var i, q, c, line: Integer; w: AnsiString; b: TPyTokBuf;
+begin
+  for i := TokCount - 5 downto lo + 1 do
+    if (Tokens[i + 1].Kind = tkDot) and (PyNcIs(i, 'int') or PyNcIs(i, 'float')) and (Tokens[i - 1].Kind <> tkDot) then
+    begin
+      w := PyLexTokText(i + 2);
+      if (w <> 'to_bytes') and (Pos(':' + w + ':', none) = 0) then Continue;
+      line := Tokens[i].Line;
+      if Tokens[i + 3].Kind <> tkLParen then
+      begin
+        if w = 'to_bytes' then Continue;
+        PySubSnippet('(lambda _pxxn: _pxxn.' + w + '())' + #10, line, b);
+        while b.T[b.N - 1].Kind <> tkRParen do Dec(b.N);
+        RemoveTokens(i, 3);
+        PyTbInsert(i, b);
+        Continue;
+      end;
+      c := PySubClose(i + 3);
+      if (c < i + 5) or (Tokens[i + 4].Kind in [tkStar, tkPow]) or (Tokens[i + 5].Kind = tkAssign) then Continue;
+      q := PySubTop(i + 4, c, tkComma, '');
+      { behind the first argument: `).to_bytes(` }
+      PyTbInit(b);
+      PyTbAdd(b, tkRParen, '', line);
+      PyTbAdd(b, tkDot, '', line);
+      PyTbAdd(b, tkIdent, w, line);
+      PyTbAdd(b, tkLParen, '', line);
+      if q > 0 then RemoveTokens(q, 1) else q := c;
+      PyTbInsert(q, b);
+      RemoveTokens(i, 3);
+    end;
+end;
+
+{ `dir(super(C, self))` lists the instance and the super object's own }
+procedure PySubDirSuper(lo: Integer);
+var i, c, a: Integer; me: AnsiString; b: TPyTokBuf;
+begin
+  for i := TokCount - 5 downto lo + 1 do
+    if PyNcIs(i, 'dir') and (Tokens[i + 1].Kind = tkLParen) and PyNcIs(i + 2, 'super') and (Tokens[i + 3].Kind = tkLParen) and
+       (Tokens[i - 1].Kind <> tkDot) then
+    begin
+      c := PySubClose(i + 3);
+      if (c < 0) or (Tokens[c + 1].Kind <> tkRParen) then Continue;
+      a := PySubTop(i + 4, c, tkComma, '');
+      if a > 0 then me := PyLexTokText(a + 1) else me := 'self';
+      PySubSnippet('sorted(set(dir(object())) | {"__get__", "__self__", "__self_class__", "__thisclass__"} | set(getattr(' + me +
+                   ', "__dict__", ())))' + #10, Tokens[i].Line, b);
+      while b.T[b.N - 1].Kind <> tkRParen do Dec(b.N);
+      RemoveTokens(i, c + 2 - i);
+      PyTbInsert(i, b);
+    end;
+end;
+
 { `Handler = Callable[[Event], None]`, `Num = int | float`, `type P = ..`,
   `P: TypeAlias = ..` at the top of a module: a type under a name of its own.
   Every use of the name is written out, for the annotations to be read. }
@@ -14908,7 +15031,7 @@ begin
     end
     else if (Tokens[i + 1].Kind = tkColon) and PyNcIs(i + 2, 'TypeAlias') and (Tokens[i + 3].Kind = tkAssign) then
       RemoveTokens(i + 1, 2);
-    if (Tokens[i + 1].Kind <> tkAssign) or (Tokens[i + 2].Kind <> tkIdent) or (PySubOuter(i, lo) >= 0) then
+    if (Tokens[i + 1].Kind <> tkAssign) or (Tokens[i + 2].Kind <> tkIdent) or not PySubAtTop(i, lo) then
     begin Inc(i); Continue; end;
     nm := PyLexTokText(i);
     r := i + 2;
@@ -25518,6 +25641,9 @@ begin
   if PxxDbgEnabled('n.misfit.only') then Halt(0);
   PySubOverloads(lo);
   PySubDcAlias(lo);
+  PySubAnnBrackets(lo);
+  PySubNumUnbound(lo);
+  PySubDirSuper(lo);
   PySubNoneAnn(lo);
   PySubDcAgain(lo);
   PySubDcNoInit(lo);

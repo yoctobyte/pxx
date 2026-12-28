@@ -450,6 +450,10 @@ function pyfmt_call(const c: Variant): Variant;
 
 { `__new__` of an ordinary class (compiler/pysub.inc, PySubNew) }
 function pynew_raw(const cls: Variant): Variant;
+{ BaseException.__new__(cls, *t) }
+function pynew_exc(const cls: Variant; t: TPyList): Variant;
+{ the BaseException.__init__ of what a __new__ answered, for a class with no __init__ }
+procedure pynew_excargs(const o, cls: Variant; t: TPyList);
 function pynew_init(const o, cls: Variant): Boolean;
 
 implementation
@@ -4990,6 +4994,14 @@ begin
   Result := PyClassRefNewRaw(cls);
 end;
 
+{ an __init__ of the program, not the constructor of a built-in exception }
+function PyHasOwnInit(c: PClassRTTI): Boolean;
+var mi: PMethInfo;
+begin
+  mi := PyFindMethCI(c, '__init__');
+  Result := (mi <> nil) and not (((mi^.Flags and RTTI_METH_FLAG_HASSIG) = 0) and PyRttiIsExc(c));
+end;
+
 { does what `__new__` of cls answered get an __init__? }
 function pynew_init(const o, cls: Variant): Boolean;
 var c: PClassRTTI; p: Pointer;
@@ -4998,9 +5010,26 @@ begin
   if (PPyRec(@o)^.VType <> 7) or (PPyRec(@o)^.Payload = 0) then Exit;
   c := GetInstanceRTTI(Pointer(NativeInt(PPyRec(@o)^.Payload)));
   p := Pointer(NativeInt(PPyRec(@cls)^.Payload));
-  if PyFindMethCI(c, '__init__') = nil then Exit;
+  if not PyHasOwnInit(c) then Exit;
   while (c <> nil) and (Pointer(c) <> p) do c := PClassRTTI(c^.ParentRTTI);
   pynew_init := c <> nil;
+end;
+
+function pynew_exc(const cls: Variant; t: TPyList): Variant;
+begin
+  Result := PyClassRefNewRaw(cls);
+  pyexc_init(TObject(NativeInt(PPyRec(@Result)^.Payload)), t);
+end;
+
+procedure pynew_excargs(const o, cls: Variant; t: TPyList);
+var c: PClassRTTI; p: Pointer;
+begin
+  if (PPyRec(@o)^.VType <> 7) or (PPyRec(@o)^.Payload = 0) then Exit;
+  c := GetInstanceRTTI(Pointer(NativeInt(PPyRec(@o)^.Payload)));
+  p := Pointer(NativeInt(PPyRec(@cls)^.Payload));
+  if PyHasOwnInit(c) then Exit;
+  while (c <> nil) and (Pointer(c) <> p) do c := PClassRTTI(c^.ParentRTTI);
+  if c <> nil then pyexc_init(TObject(NativeInt(PPyRec(@o)^.Payload)), t);
 end;
 
 type TPxxMake = function(hid: Pointer; const cls: Variant; a: TPyList; k: TPyDict): Variant;

@@ -1,0 +1,65 @@
+# __new__ in a class over an exception: super().__new__(cls, ..), Exception.__new__, args, no __init__
+class EG(Exception):
+    def __new__(cls, msg, excs):
+        if not isinstance(msg, str): raise TypeError("m")
+        i = super().__new__(cls, msg, excs)
+        i._m = msg; i._e = tuple(excs)
+        return i
+    @property
+    def message(self): return self._m
+    def derive(self, e): return EG(self.message, e)
+    def split(self, t):
+        a = [x for x in self._e if isinstance(x, t)]; b = [x for x in self._e if not isinstance(x, t)]
+        return self.derive(a), self.derive(b)
+    def __str__(self): return f"{self._m} ({len(self._e)} sub)"
+try: raise EG("g", [ValueError(1), KeyError("k")])
+except EG as e:
+    print(e, e.message, e.args); a, b = e.split(ValueError); print(a, b, repr(b._e))
+class E1(Exception):
+    def __new__(cls, a, b=2):
+        i = Exception.__new__(cls, a); i.b = b; return i
+class E2(ValueError):
+    def __new__(cls, a):
+        i = super(E2, cls).__new__(cls); i.q = a; return i
+    def __init__(self, a): super().__init__("m%s" % a)
+class E3(E2): pass
+for c in (E1, E2, E3):
+    try: raise c(5)
+    except Exception as e: print(type(e).__name__, e, e.args)
+print(E1(1).b, E2(3).q, E3(4).q, isinstance(E3(1), ValueError))
+class A(Exception):
+    def __new__(cls, *args, **kw):
+        print("new", args, kw); return super().__new__(cls, *args)
+    def __init__(self, x, y=3): self.x = x; self.y = y
+class B(A):
+    def __init__(self, x): super().__init__(x, 9); self.z = 1
+class K(KeyError):
+    def __new__(cls, a, b): return KeyError.__new__(cls, a)
+class N(Exception):
+    def __new__(cls, a):
+        if a < 0: return super().__new__(M, a)
+        return super().__new__(cls, a)
+class M(N): pass
+for f in (lambda: A(1), lambda: A(1, y=4), lambda: B(7), lambda: K(1, 2), lambda: N(-1), lambda: N(1)):
+    e = f(); print(type(e).__name__, e.args, str(e), repr(e))
+try: raise K("q", 1) from B(3)
+except KeyError as e: print(e, e.args, e.__cause__.args, e.__cause__.y)
+def r(n):
+    for i in range(n):
+        try: raise A(i)
+        except A as e: pass
+class S0(Exception): pass
+s = S0.__new__(S0); print(s.args, repr(s)); s = S0.__new__(S0, 1, 2); print(s.args)
+class A5(Exception):
+    def __new__(cls, *args): return super().__new__(cls, *args)
+class C(Exception):
+    def __new__(cls, a, b): i = super().__new__(cls, a, b); i.t = [a, b]; return i
+def rss():
+    for l in open("/proc/self/status"):
+        if l.startswith("VmRSS"): return int(l.split()[1])
+def r5(n):
+    for i in range(n):
+        try: raise A5(i)
+        except A5 as e: pass
+        c = C(str(i), [i])
+r5(20000); a = rss(); r5(60000); print(rss() - a < 600)

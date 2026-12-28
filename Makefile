@@ -6375,6 +6375,10 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_number_methods_through_the_class.npy $(TESTTMP)/test_nilpy_b88_57_1_26
+	$(TESTTMP)/test_nilpy_b88_57_1_26 | diff -u test/test_nilpy_number_methods_through_the_class.expected -
+	./$(COMPILER) test/test_nilpy_exceptions_with_a_new_of_their_own.npy $(TESTTMP)/test_nilpy_b88_56_1_26
+	$(TESTTMP)/test_nilpy_b88_56_1_26 | diff -u test/test_nilpy_exceptions_with_a_new_of_their_own.expected -
 	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_mixin_named_through_its_module.npy $(TESTTMP)/test_nilpy_b88_55_1_26
 	$(TESTTMP)/test_nilpy_b88_55_1_26 | diff -u test/test_nilpy_a_mixin_named_through_its_module.expected -
 	./$(COMPILER) test/test_nilpy_iterators_in_slices_and_ord_of_bytes.npy $(TESTTMP)/test_nilpy_b88_54_1_26

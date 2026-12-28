@@ -1,0 +1,7 @@
+b'\x00\x01\x02' b'\x05' b'\xff\xff' b'A' b'\x07\x00'
+8 True 258
+4 [1, 2, 9] [1, 5, 300]
+True True False
+(1,) b'\x01'
+1
+[1]

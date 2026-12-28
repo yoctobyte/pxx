@@ -1,0 +1,27 @@
+# int.to_bytes(n, ..) through the class, dir(super()), a bracketed return annotation, aliases in an if
+def i2b(n, w, signed=False):
+    try: return int.to_bytes(n, w, "big", signed=signed)
+    except OverflowError as e: return str(e)
+print(i2b(258, 3), int.to_bytes(5, 1, "little"), int.to_bytes(-1, 2, "big", signed=True), int.to_bytes(65), int.to_bytes(7, length=2, byteorder="little"))
+print(int.bit_length(255), float.is_integer(2.0), int.from_bytes(b"\x01\x02", "big"))
+f = int.bit_length; print(f(9), list(map(int.bit_length, [1, 2, 300])), sorted([5, 1, 300], key=int.bit_count))
+class Q(dict):
+    def __dir__(self): return list(self.keys()) + dir(super(Q, self))
+q = Q(zz=1); print("zz" in dir(q), "__thisclass__" in dir(q), "keys" in dir(q))
+def g(x) -> (
+    tuple[int]
+    | tuple[str]
+): return (x,)
+print(g(1), int.to_bytes(True, 1, "big"))
+from typing import Callable, Any
+class G(Exception): pass
+if len("a") == 1:
+    H = Callable[[int], Any]
+def f6(h: H): return h(1)
+print(f6(abs))
+from typing import TYPE_CHECKING
+if TYPE_CHECKING:
+    _Handler = Callable[[G[Any]], Any]
+class Keeps:
+    def __init__(self, h: "list[tuple[int, _Handler]]"): self.h = h
+print(Keeps([1]).h)
