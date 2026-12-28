@@ -1768,6 +1768,7 @@ begin
   ASTLeft[node] := l;
   ASTRight[node] := r;
   ASTTk[node] := CBinResultTk(cTok, l, r);
+  ASTLogical[node] := (cTok = Ord(tkAnd)) or (cTok = Ord(tkOr));
   { Two integer literals are a literal, of the operator's type and wrapped
     to its width: what gcc folds at every level, and what makes a test of
     them a constant the `?:`, `!`, `&&`/`||` and __builtin_constant_p folds
@@ -30141,13 +30142,17 @@ begin
   end;
 end;
 
-procedure CFoldConstLocals(firstNode: Integer);
-var i, n, k, sym, par, nn: Integer;
+procedure CFoldConstLocals(firstNode, body: Integer);
+var i, n, k, sym, par, nn, nStmts: Integer;
     parentOf: array of Integer;
     state: array of Integer;     { per sym: 0 unseen, 1 candidate, 2 refused }
     val: array of Int64;
+    dead: array of Boolean;      { per node: inside an arm a literal condition never takes }
+    stmts: array of Integer;     { the body's top-level statements, in order }
+    walk: array of Integer;      { a subtree's nodes (Gather) }
+    nWalk: Integer;
     cv, cv2: Int64;
-    changed: Boolean;
+    changed, jumpSeen, walkOk: Boolean;
   procedure Refuse(sy: Integer);
   begin
     if (sy >= 0) and (sy < Length(state)) then state[sy] := 2;
@@ -30183,6 +30188,187 @@ var i, n, k, sym, par, nn: Integer;
     ASTLeft[node] := -1;
     ASTRight[node] := -1;
   end;
+  { a scalar the folds may treat as a value: an integer, enum or bool local
+    or parameter, not a pointer or a float }
+  function Foldable(sy: Integer): Boolean;
+  begin
+    Result := (sy >= 0) and (sy < SymCount) and
+              ((Syms[sy].Kind = skLocal) or (Syms[sy].Kind = skParam)) and
+              TypeIsOrdinal(Syms[sy].TypeKind) and (Syms[sy].TypeKind <> tyPointer) and
+              not TypeIsFloat(Syms[sy].TypeKind);
+  end;
+  { every node of the subtree at node into walk[0..nWalk); walkOk False if it
+    was too deep to finish }
+  procedure Gather(node, depth: Integer);
+  begin
+    if (node < firstNode) or (node >= n) then Exit;
+    if depth > 2000 then begin walkOk := False; Exit; end;
+    if nWalk >= Length(walk) then SetLength(walk, nWalk * 2 + 64);
+    walk[nWalk] := node; Inc(nWalk);
+    Gather(ASTLeft[node], depth + 1);
+    Gather(ASTRight[node], depth + 1);
+  end;
+  function HasKind(node: Integer; k1, k2, k3, k4: Integer): Boolean;
+  var q: Integer;
+  begin
+    nWalk := 0; walkOk := True;
+    Gather(node, 0);
+    Result := not walkOk;
+    for q := 0 to nWalk - 1 do
+      if (ASTKind[walk[q]] = k1) or (ASTKind[walk[q]] = k2) or
+         (ASTKind[walk[q]] = k3) or (ASTKind[walk[q]] = k4) then Result := True;
+  end;
+  procedure FoldAll;
+  var r, i: Integer;
+  begin
+    for r := 1 to 3 do
+    begin
+      changed := False;
+      for i := firstNode to n - 1 do
+      begin
+        if (ASTKind[i] = AN_NOT) and Lit(ASTLeft[i], cv) and
+           ((ASTTk[i] = Ord(tyBoolean)) or (ASTTk[i] = Ord(tyBool8))) then
+        begin
+          if cv = 0 then MakeLit(i, 1) else MakeLit(i, 0);
+          changed := True;
+        end
+        else if ASTKind[i] = AN_BINOP then
+        begin
+          nn := ASTIVal[i];
+          if Lit(ASTLeft[i], cv) and Lit(ASTRight[i], cv2) and (cv >= 0) and (cv2 >= 0) then
+          begin
+            if nn = Ord(tkEq) then begin MakeLit(i, Ord(cv = cv2)); changed := True; end
+            else if nn = Ord(tkNeq) then begin MakeLit(i, Ord(cv <> cv2)); changed := True; end
+            else if nn = Ord(tkLt) then begin MakeLit(i, Ord(cv < cv2)); changed := True; end
+            else if nn = Ord(tkLe) then begin MakeLit(i, Ord(cv <= cv2)); changed := True; end
+            else if nn = Ord(tkGt) then begin MakeLit(i, Ord(cv > cv2)); changed := True; end
+            else if nn = Ord(tkGe) then begin MakeLit(i, Ord(cv >= cv2)); changed := True; end
+            else if (nn = Ord(tkAnd)) or (nn = Ord(tkAmp)) then begin MakeLit(i, cv and cv2); changed := True; end
+            else if nn = Ord(tkOr) then begin MakeLit(i, cv or cv2); changed := True; end;
+          end
+          else if (nn = Ord(tkAnd)) or (nn = Ord(tkAmp)) then
+          begin
+            { 0 and x, x and 0: 0 for `&&`, `&` and `&=`'s `x & 0` alike,
+              when x has no side effects; and `0 && x` whatever x does,
+              since C does not evaluate it (a logical node only) }
+            if (Lit(ASTLeft[i], cv) and (cv = 0) and
+                (CAsmExprIsPure(ASTRight[i]) or
+                 ASTLogical[i])) or
+               (Lit(ASTRight[i], cv) and (cv = 0) and CAsmExprIsPure(ASTLeft[i])) then
+            begin MakeLit(i, 0); changed := True; end;
+          end
+          else if (nn = Ord(tkOr)) and Lit(ASTLeft[i], cv) and (cv <> 0) and
+                  ASTLogical[i] then
+          begin
+            { `1 || x`: 1, x not evaluated }
+            MakeLit(i, 1); changed := True;
+          end;
+        end;
+      end;
+      if not changed then Break;
+    end;
+  end;
+  { `x &= 0;` or `x = 0;` as a statement at the top level of the body, kills
+    x: every later read is 0. Linux's fpu__restore_sig: `ia32_frame &=
+    (IS_ENABLED(CONFIG_X86_32) || IS_ENABLED(CONFIG_IA32_EMULATION));` on a
+    parameter, then `if (ia32_frame && use_fxsr()) { ...; ia32_fxstate =
+    true; }`, which gcc drops. Sound when no goto or label comes at or before
+    the kill (nothing reaches a later statement around it), nothing takes x's
+    address or names it in an asm, and every later write stores 0 too. }
+  procedure KillAt(st, j: Integer);
+  var q, t, w, i: Integer;
+      reads: array of Integer;
+      nReads: Integer;
+  begin
+    t := ASTLeft[st];
+    if (t < 0) or (ASTKind[t] <> AN_IDENT) then Exit;
+    sym := ASTIVal[t];
+    if not Foldable(sym) then Exit;
+    for i := firstNode to n - 1 do
+      if (ASTKind[i] = AN_IDENT) and (ASTIVal[i] = sym) then
+      begin
+        par := parentOf[i - firstNode];
+        if par < 0 then Continue;
+        if (ASTKind[par] = AN_ADDR) or (ASTKind[par] = AN_ASM) or (ASTKind[par] = AN_SET_INCL) then Exit;
+      end;
+    for i := firstNode to n - 1 do
+      if (ASTKind[i] = AN_ASM) then
+      begin
+        nWalk := 0; walkOk := True;
+        Gather(i, 0);
+        if not walkOk then Exit;
+        for q := 0 to nWalk - 1 do
+          if (ASTKind[walk[q]] = AN_IDENT) and (ASTIVal[walk[q]] = sym) then Exit;
+      end;
+    nReads := 0;
+    SetLength(reads, 0);
+    for w := j + 1 to nStmts - 1 do
+    begin
+      nWalk := 0; walkOk := True;
+      Gather(stmts[w], 0);
+      if not walkOk then Exit;
+      for q := 0 to nWalk - 1 do
+      begin
+        t := walk[q];
+        if (ASTKind[t] <> AN_IDENT) or (ASTIVal[t] <> sym) then Continue;
+        par := parentOf[t - firstNode];
+        if par >= 0 then
+        begin
+          if (ASTKind[par] = AN_INCDEC) or (ASTKind[par] = AN_COMPOUND_ASSIGN) then Exit;
+          if (ASTKind[par] = AN_ASSIGN) and (ASTLeft[par] = t) then
+          begin
+            if not Lit(ASTRight[par], cv) or (AsStored(cv, Syms[sym].TypeKind) <> 0) then Exit;
+            Continue;
+          end;
+        end;
+        if nReads >= Length(reads) then SetLength(reads, nReads * 2 + 16);
+        reads[nReads] := t; Inc(nReads);
+      end;
+    end;
+    for q := 0 to nReads - 1 do MakeLit(reads[q], 0);
+  end;
+  procedure KillFold;
+  var st, seq, j: Integer;
+  begin
+    if (body < firstNode) or (body >= n) or (ASTKind[body] <> AN_BLOCK) then Exit;
+    nStmts := 0;
+    seq := ASTLeft[body];
+    while (seq >= 0) and (ASTKind[seq] = AN_SEQ) do
+    begin
+      if nStmts >= Length(stmts) then SetLength(stmts, nStmts * 2 + 64);
+      stmts[nStmts] := ASTLeft[seq]; Inc(nStmts);
+      seq := ASTRight[seq];
+    end;
+    jumpSeen := False;
+    for j := 0 to nStmts - 1 do
+    begin
+      st := stmts[j];
+      if st < 0 then Continue;
+      if HasKind(st, AN_GOTO, AN_GOTO_INDIRECT, AN_LABEL, AN_LABELADDR) then jumpSeen := True;
+      if jumpSeen then Break;
+      if (ASTKind[st] = AN_ASSIGN) and Lit(ASTRight[st], cv) and (cv = 0) then
+      begin
+        KillAt(st, j);
+        { the reads it folded leave nodes the folds below may now close }
+        FoldAll;
+      end;
+    end;
+  end;
+  procedure MarkDead(node, depth: Integer);
+  begin
+    if (node < firstNode) or (node >= n) or (depth > 2000) then Exit;
+    dead[node - firstNode] := True;
+    MarkDead(ASTLeft[node], depth + 1);
+    MarkDead(ASTRight[node], depth + 1);
+  end;
+  { an arm a literal condition never takes, unless a label, case or default
+    in it could be reached from outside (`if (0) { L: ... }`) }
+  procedure DeadArm(arm: Integer);
+  begin
+    if (arm < firstNode) or (arm >= n) then Exit;
+    if HasKind(arm, AN_LABEL, AN_CASE, AN_DEFAULT, AN_LABELADDR) then Exit;
+    MarkDead(arm, 0);
+  end;
 begin
   if SourceOneToOne or (firstNode < 0) then Exit;
   n := ASTNodeCount;
@@ -30196,11 +30382,22 @@ begin
     k := ASTRight[i];
     if (k >= firstNode) and (k < n) then parentOf[k - firstNode] := i;
   end;
+  FoldAll;
+  KillFold;
+  SetLength(dead, n - firstNode);
+  for i := 0 to n - firstNode - 1 do dead[i] := False;
+  for i := firstNode to n - 1 do
+    if (ASTKind[i] = AN_IF) and Lit(ASTLeft[i], cv) and (ASTRight[i] >= firstNode) and
+       (ASTRight[i] < n) and (ASTKind[ASTRight[i]] = AN_PAIR) and not dead[i - firstNode] then
+    begin
+      if cv = 0 then DeadArm(ASTLeft[ASTRight[i]]) else DeadArm(ASTRight[ASTRight[i]]);
+    end;
   SetLength(state, SymCount);
   SetLength(val, SymCount);
   for i := 0 to SymCount - 1 do state[i] := 0;
   for i := firstNode to n - 1 do
   begin
+    if dead[i - firstNode] then Continue;
     if ASTKind[i] = AN_ASM then RefuseUnder(i, 0);
     if ASTKind[i] <> AN_IDENT then Continue;
     sym := ASTIVal[i];
@@ -30230,46 +30427,11 @@ begin
     sym := ASTIVal[i];
     if (sym < 0) or (sym >= SymCount) or (state[sym] <> 1) then Continue;
     par := parentOf[i - firstNode];
-    if (ASTKind[par] = AN_ASSIGN) and (ASTLeft[par] = i) then Continue;
+    if (par >= 0) and (ASTKind[par] = AN_ASSIGN) and (ASTLeft[par] = i) then Continue;
     MakeLit(i, val[sym]);
   end;
   { fold what became constant, twice over for nodes built out of order }
-  for k := 1 to 3 do
-  begin
-    changed := False;
-    for i := firstNode to n - 1 do
-    begin
-      if (ASTKind[i] = AN_NOT) and Lit(ASTLeft[i], cv) and
-         ((ASTTk[i] = Ord(tyBoolean)) or (ASTTk[i] = Ord(tyBool8))) then
-      begin
-        if cv = 0 then MakeLit(i, 1) else MakeLit(i, 0);
-        changed := True;
-      end
-      else if ASTKind[i] = AN_BINOP then
-      begin
-        nn := ASTIVal[i];
-        if Lit(ASTLeft[i], cv) and Lit(ASTRight[i], cv2) and (cv >= 0) and (cv2 >= 0) then
-        begin
-          if nn = Ord(tkEq) then begin MakeLit(i, Ord(cv = cv2)); changed := True; end
-          else if nn = Ord(tkNeq) then begin MakeLit(i, Ord(cv <> cv2)); changed := True; end
-          else if nn = Ord(tkLt) then begin MakeLit(i, Ord(cv < cv2)); changed := True; end
-          else if nn = Ord(tkLe) then begin MakeLit(i, Ord(cv <= cv2)); changed := True; end
-          else if nn = Ord(tkGt) then begin MakeLit(i, Ord(cv > cv2)); changed := True; end
-          else if nn = Ord(tkGe) then begin MakeLit(i, Ord(cv >= cv2)); changed := True; end
-          else if nn = Ord(tkAnd) then begin MakeLit(i, cv and cv2); changed := True; end
-          else if nn = Ord(tkOr) then begin MakeLit(i, cv or cv2); changed := True; end;
-        end
-        else if nn = Ord(tkAnd) then
-        begin
-          { 0 and x, x and 0: 0 for `&&` and `&` alike, when x has no side effects }
-          if (Lit(ASTLeft[i], cv) and (cv = 0) and CAsmExprIsPure(ASTRight[i])) or
-             (Lit(ASTRight[i], cv) and (cv = 0) and CAsmExprIsPure(ASTLeft[i])) then
-          begin MakeLit(i, 0); changed := True; end;
-        end;
-      end;
-    end;
-    if not changed then Break;
-  end;
+  FoldAll;
 end;
 
 function CSspNeedsProtection(procIdx, firstNode: Integer): Boolean;
@@ -32425,7 +32587,7 @@ begin
   CFramePeak := FrameSize;
   node := ParseCBlockAST;
   CCleanFixGotos;
-  CFoldConstLocals(sspFirstNode);
+  CFoldConstLocals(sspFirstNode, node);
   { `static inline bool arch_vmap_p4d_supported(pgprot_t prot) { return
     false; }`: a static function whose whole body returns an integer
     constant. A call to it is that constant (see the call site), so

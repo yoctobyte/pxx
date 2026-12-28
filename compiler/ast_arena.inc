@@ -28,7 +28,7 @@ begin
   SetLength(ASTSLen, n);       SetLength(ASTCLongRank, n); SetLength(ASTLeft, n);
   SetLength(ASTRight, n);      SetLength(ASTTk, n);        SetLength(ASTLiftedVar, n);
   SetLength(ASTCallParenless, n);
-  SetLength(ASTSemId, n);     SetLength(ASTLine, n);      SetLength(ASTQChk, n); SetLength(ASTUnaligned, n);
+  SetLength(ASTSemId, n);     SetLength(ASTLine, n);      SetLength(ASTQChk, n); SetLength(ASTUnaligned, n); SetLength(ASTLogical, n);
   SetLength(ASTFile, n);       SetLength(ASTTok, n);
   SetLength(ASTRChk, n);       SetLength(ASTIChk, n);
   SetLength(ASTNilChk, n);
@@ -72,6 +72,7 @@ begin
   ASTSemId[ASTNodeCount]  := -1;
   ASTQChk[ASTNodeCount]    := False;
   ASTUnaligned[ASTNodeCount] := False;
+  ASTLogical[ASTNodeCount] := False;
   { AN_ASSIGN carries its {$R+} region state from birth — one central tag
     instead of 27 build sites. Anchored at the enclosing STATEMENT's first
     token (StmtRChecks), not the current token: a directive between the RHS

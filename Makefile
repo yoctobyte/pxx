@@ -22121,6 +22121,8 @@ test-core: $(COMPILER)
 	  tools/expect_same.sh c_asm_constant_operand_inside_an_expression "$$($(TESTTMP)/c_acoe 2>&1)" "24 28 10"
 	@./$(COMPILER) test/c_sizeof_pointee_of_a_zero_length_array_is_zero.c $(TESTTMP)/c_spza > /dev/null && \
 	  tools/expect_same.sh c_sizeof_pointee_of_a_zero_length_array_is_zero "$$($(TESTTMP)/c_spza 2>&1)" "0 2 0 12 plain record"
+	@./$(COMPILER) -O2 test/c_a_variable_killed_by_and_zero_folds_its_later_reads.c $(TESTTMP)/c_akz > /dev/null && \
+	  tools/expect_same.sh c_a_variable_killed_by_and_zero_folds_its_later_reads "$$($(TESTTMP)/c_akz 2>&1)" "10 11 0|6 0|7 0|5|0 8|0 1"
 	@./$(COMPILER) test/c_asm_emms.c $(TESTTMP)/c_aemms > /dev/null && \
 	  tools/expect_same.sh c_asm_emms "$$($(TESTTMP)/c_aemms)" "42"
 	@./$(COMPILER) -O2 test/c_asm_immediate_specialised.c $(TESTTMP)/c_ais > /dev/null && \
