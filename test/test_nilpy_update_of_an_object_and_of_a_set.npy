@@ -1,0 +1,15 @@
+# an object of another module with an update(a, b, c) of its own; set methods with several arguments
+from py_updates_itself import Craft
+def go(c, env): return c.update(1.0 / 128.0, env, (0.0, 1.0))
+c = Craft(); print(go(c, "e"), c.update(0.5, "e", (0.0, 1.0)), c.difference_update([1], 2, 3, 4))
+class U3:
+    def update(self, a, b): return a, b
+    def union(self, a, b, c, d): return a
+def f3(s, a, b): s.update(a, b); return sorted(s)
+print(f3({1}, [2], (3, 4)))
+class U5:
+    def difference_update(self, a, b): return a, b
+def f5(s, a, b): s.difference_update(a, b); return sorted(s)
+print(f5({1, 2, 3, 5}, [2], (3, 4)))
+from py_backends import who, second
+print(who(), second())

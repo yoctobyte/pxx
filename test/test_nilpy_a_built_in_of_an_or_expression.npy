@@ -1,0 +1,42 @@
+# float(m.get(k) or 0.0): the type of `or`, `and` is not that of the last operand
+def f(m, k): return float(m.get(k) or 0.0)
+def g(m, k): return float(m.get(k))
+def h(a, b): return float(a or b)
+def i(a): return float(a or "2.5")
+def j(a): return int(a or 7)
+def k(a): return float(a if a else 0.0)
+def l(a): x = a or 0.0; return float(x)
+print([f({"a": "1.5"}, "a")], [g({"a": "1.5"}, "a")], [h("1.5", 0.0)], [i("")], [j("4")], [k("1.5")], [l("1.5")])
+def q(a, b): return int(a and b), float(a and b), str(a and 1), float("1" if a else b), int(a or 1.5), chr(b or 65), round(b or 2.6), abs(b or -3.5)
+print(q("4", "5"[:0] or "7") if False else 0)
+def r(b): return chr(b or 65), round(b or 2.6), abs(b or -3.5), bool(b or 0.0), len(b or "abc"), hex(b or 17), divmod(b or 7, 2), str(b or 1.0), repr(b and 1), int(b or "12"), sum(b or [1, 2]), sorted(b or "ba")
+print(r(0), r(None))
+def t(a, b): return float(a and b), int(a and b), float(b if a else 1.0), float(1.0 if not a else b), complex(a and b)
+print(t(1, "2"), t("x", 3))
+class W: TILE = 5.0
+def f1(meta):
+    ox = (float(meta.get("a") or 0.0), float(meta.get("b") or 0.0))
+    size = float(meta.get("tile") or W.TILE)
+    return ox, size, size * 2, type(size).__name__
+print(f1({"a": "1.5", "tile": "2000.0"}), f1({}))
+m = dict([("k", "3.5"), ("n", 4)])
+print(float(m.get("k") or 0.0) + 1, float(m["k"]) * 2, float(m.get("n") or "2"))
+from datetime import datetime
+class E(datetime):
+    def __new__(cls, *a, **k): return super().__new__(cls, *a, **k)
+print(E(2020, 1, 2).year)
+import datetime
+print(datetime.date(2020, 1, 2))
+def fs(s, xs): return sorted(s.union(*xs))
+print(fs({1}, [[2], [3]]), sorted({1}.union(*[[4], [5]])))
+def gs(s, xs): s.update(*xs); return sorted(s)
+print(gs({1}, [[2], [3], [7], [8]]))
+def hs(s): s.update([1], [2], [3], [4], [5]); return sorted(s)
+print(hs(set()), hs({9}))
+s = set(); s.update([1], [2], [3], [4], [5]); s.difference_update([1], [2]); s.intersection_update([3, 4], [4, 5], [4]); print(s)
+import hashlib
+def ks(o, *a): o.update(*a); return o.hexdigest()[:8]
+print(ks(hashlib.md5(), b"abc"))
+class A_s:
+    def __init__(self): self.s = set(); self.s.update((1,), (2,), (3,), (4,))
+print(A_s().s)

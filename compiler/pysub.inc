@@ -862,7 +862,7 @@ begin
 end;
 
 procedure PySubBuiltins(lo: Integer);
-var i, j, k, e, d, p, first, init, new, line: Integer; base: AnsiString; b: TPyTokBuf;
+var pNt: Integer; i, j, k, e, d, p, first, init, new, line: Integer; base: AnsiString; b: TPyTokBuf;
     sole, builtin, took, star, both: Boolean; text: AnsiString;
 
   { the parameters of the def at d behind the first, as a call passes them on }
@@ -960,6 +960,7 @@ begin
       if (j >= 0) and not builtin then
       begin
         { `list.__init__(self, xs)` in a class over a class over list }
+        pNt := p;
         k := PyNcEnd(i) - 1;
         while k > j do
         begin
@@ -973,7 +974,7 @@ begin
           end;
           Dec(k);
         end;
-        p := i + 3;
+        p := pNt;
       end;
       if (j >= 0) and builtin then
       begin
@@ -7151,6 +7152,7 @@ begin
 end;
 
 function PySubFindModule(const path: AnsiString; level: Integer): Boolean; forward;
+function PyNcOpenOf(i: Integer): Integer; forward;
 function PySubBasesIn(const t, nm: AnsiString; var bases: AnsiString): Boolean; forward;
 
 const PY_EXC_BASES = ':BaseException:Exception:ArithmeticError:AssertionError:AttributeError:BufferError:' +
@@ -11594,6 +11596,44 @@ begin
   end;
 end;
 
+{ Does the operand that ends at k look like a set: `{1, 2}`, `set(xs)`, or a
+  name that is given one somewhere in the file, or has it as its annotation? }
+function PySubIsSetAt(k, lo: Integer): Boolean;
+var j: Integer; w: AnsiString;
+
+  function SetAt(j: Integer): Boolean;
+  var c, x: Integer;
+  begin
+    Result := False;
+    if (PyNcIs(j, 'set') or PyNcIs(j, 'frozenset')) and (Tokens[j + 1].Kind in [tkLParen, tkLBrack, tkRParen, tkComma, tkAssign, tkNewline]) then
+    begin
+      Result := True;
+      Exit;
+    end;
+    if Tokens[j].Kind <> tkBegin then Exit;
+    c := PySubClose(j);
+    if c < j + 2 then Exit;
+    x := PySubTop(j + 1, c, tkColon, '');
+    Result := x < 0;
+  end;
+
+begin
+  Result := False;
+  if k <= lo then Exit;
+  if Tokens[k].Kind in [tkEnd, tkRParen] then
+  begin
+    j := PyNcOpenOf(k);
+    if j < 0 then Exit;
+    if (Tokens[k].Kind = tkRParen) and (j > lo) then Dec(j);
+    Result := SetAt(j);
+    Exit;
+  end;
+  if Tokens[k].Kind <> tkIdent then Exit;
+  w := PyLexTokText(k);
+  for j := lo to TokCount - 4 do
+    if PyNcIs(j, w) and (Tokens[j + 1].Kind in [tkAssign, tkColon]) and SetAt(j + 2) then begin Result := True; Exit; end;
+end;
+
 procedure PySubStarCalls(lo: Integer);
 const NL = #10;
 var i, i2, c, k, d, a, kw, z, nArg, line: Integer; nm, id, t: AnsiString; star, first, meth, cls: Boolean; b, w, args: TPyTokBuf; sup: Boolean;
@@ -11658,15 +11698,15 @@ begin
       PyTbInsert(i + 2, b);
       Continue;
     end;
-    if not star and not (cls and (nArg > 1)) and not (meth and ((nArg > 3) or (nArg > 1) and (Pos('update', nm) > 0))) then
-      Continue;
+    if not star and not (cls and (nArg > 1)) and not (meth and (nArg > 3)) then Continue;
     if meth and not sup then
     begin
       { a method of the program by that name }
       first := False;
       for k := lo to TokCount - 2 do
         if (Tokens[k].Kind = tkFunction) and (PyLexTokText(k + 1) = nm) then begin first := True; Break; end;
-      if first then Continue;
+      { or one of a class of another module: only what this file shows to be a set }
+      if (first or not cls) and not PySubIsSetAt(i - 2, lo) then Continue;
     end;
     if (nArg = 1) and ((nm = 'zip') or (nm = 'max') or (nm = 'min')) then Continue;
     if (nm = 'map') and ((nArg = 1) or (Tokens[i + 2].Kind = tkStar)) then Continue;
@@ -16153,13 +16193,16 @@ var
         if PyNcIs(z - 1, 'as') and (how2 = PyLexTokText(z - 2)) then Continue;
         o := PySubOuter(y, lo);
         if (o >= 0) and ((Tokens[o].Kind in [tkTry, tkExcept]) or PyNcIs(o, 'except') or PyNcIs(o, 'try')) then Continue;
+        { `else:` of a try: an import decided which arm there is }
+        if (o > lo) and (Tokens[o].Kind = tkElse) and (Tokens[o - 1].Kind = tkDedent) and
+           (Tokens[PySubOuter(o - 1, lo)].Kind in [tkTry, tkExcept]) then Continue;
         Result := True;
       end;
   end;
 
   { tokens a..z are the name in the import statement at imp }
   procedure One(imp, a, z: Integer);
-  var x, q, at, mainEnd: Integer; names, vars, id, key, entries: AnsiString; many, alone, dict, old: Boolean;
+  var x, q, at, mainEnd, first: Integer; names, vars, id, key, entries: AnsiString; many, alone, dict, old: Boolean;
   begin
     d := PySubDefOf(imp, lo);
     key := ':' + nm + '@:';
@@ -16167,7 +16210,13 @@ var
     many := (Pos('+' + key, said) > 0) or Rebound(imp, a, z);
     if not many and (Pos(key, said) > 0) then Exit;
     any := many;
-    for x := lo + 1 to TokCount - 2 do
+    { `from datetime import datetime` above `import datetime`: that until here }
+    first := lo;
+    if (d < 0) and not many then
+      for x := lo + 1 to imp - 1 do
+        if PyNcIs(x, nm) and not PyNcIs(x + 1, 'as') and (PyNcIs(x - 1, 'as') or (Tokens[x - 1].Kind in [tkUses, tkComma, tkLParen])) and
+           PyNcIs(PyNcLineOf(x), 'from') and (PySubOuter(x, lo) < 0) then first := imp;
+    for x := first + 1 to TokCount - 2 do
       if PyNcIs(x, nm) then
       begin
         if many then Break;
@@ -16307,8 +16356,9 @@ var
            '        raise AttributeError("module ''' + m + ''' has no attribute ''" + n + "''")' + #10;
     t := t + '    def __repr__(self): return "<module ''' + m + '''>"' + #10 +
          '_pxxmo_' + id + ' = _pxxmc_' + id + '()' + #10;
+    if first > lo then first := imp;     { lines went in above it }
     if not many then
-      for x := lo + 1 to TokCount - 2 do
+      for x := first + 1 to TokCount - 2 do
         if PyNcIs(x, nm) then
           if Used(x) then
           begin

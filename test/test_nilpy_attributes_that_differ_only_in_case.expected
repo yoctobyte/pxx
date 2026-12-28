@@ -1,0 +1,13 @@
+get Get 3 max Name nm
+get True get; Get True Get; GET False None; max True max; MAX True 3; Max False None; Name True Name; name True nm; NAME False None; Get2 False None; get2 False None; gET2 False None; 
+get Get 3 max Name nm
+get True get; Get True Get; GET True GET; max True max; MAX True 3; Max True 4; Name True Name; name True nm; NAME False None; Get2 True 1; get2 True 2; gET2 False None; 
+[('Get2', 1), ('get2', 2)] GET 4 3
+0.3 0.15 0.3 0.15 9 1
+dz 0.3 True 0.3
+DZ 0.15 True 0.15
+lim 9 True 9
+Lim 1 True 1
+[('dz', 0.3), ('lim', 9)] ['DZ', 'Lim', 'dz', 'lim']
+0.7 0.15 0.7 0.15
+10 1 1 0.15

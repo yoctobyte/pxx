@@ -335,6 +335,12 @@ type
     function setsymdiff(const v: Variant): Variant; overload;
     function setdiff(other: TPyList): Variant; overload;
     function setdiff(const v: Variant): Variant; overload;
+    function setupdate(const a, b: Variant): Variant; overload;
+    function setupdate(const a, b, c: Variant): Variant; overload;
+    function setintersect(const a, b: Variant): Variant; overload;
+    function setintersect(const a, b, c: Variant): Variant; overload;
+    function setdiff(const a, b: Variant): Variant; overload;
+    function setdiff(const a, b, c: Variant): Variant; overload;
     { NOT spelled `get`: Python lists have no .get, and sharing the name with
       TPyDict.get made every `.get(...)` on a dynamically-typed receiver
       ambiguous across classes. Internal accessor only — indexing goes through
@@ -8660,7 +8666,7 @@ function PyFindFieldCIScan(cls: PClassRTTI; const name: AnsiString): PFieldInfo;
 function PyFindFieldCI(cls: PClassRTTI; const name: AnsiString): PFieldInfo;
 var idx: NativeInt; r: PPyAttrLkRec;
 begin
-  r := PyAttrLkFind(cls, name, 0, True, idx);
+  r := PyAttrLkFind(cls, name, 0, False, idx);
   if r <> nil then
   begin
     Result := PFieldInfo(r^.Hit);
@@ -8713,7 +8719,9 @@ end;
 
 function PyFindFieldCIScan(cls: PClassRTTI; const name: AnsiString): PFieldInfo;
 { The DECLARED field of that name, anywhere up the class hierarchy. Mirrors
-  pyeval's PyFindMethCI, which walks the same blob for methods. }
+  pyeval's PyFindMethCI, which walks the same blob for methods. As it is
+  spelled: `LIMIT = 9` and `self.limit` are two attributes of one class, and
+  asking for `Limit` finds neither. }
 var curr: PClassRTTI; flds: PFieldInfo; i: Integer;
 begin
   PyFindFieldCIScan := nil;
@@ -8724,7 +8732,7 @@ begin
     begin
       flds := curr^.FieldsPtr;
       for i := 0 to Integer(curr^.FieldCount) - 1 do
-        if PyNameEqAt(flds[i].NamePtr, name, True) then
+        if PyNameEqAt(flds[i].NamePtr, name, False) then
         begin
           PyFindFieldCIScan := @flds[i];
           Exit;
@@ -12786,6 +12794,45 @@ begin
   {$endif}
   PySetAdd(Self, v);
   Result := Self;
+end;
+
+function TPyList.setupdate(const a, b: Variant): Variant;
+begin
+  setupdate(a);
+  Result := setupdate(b);
+end;
+
+function TPyList.setupdate(const a, b, c: Variant): Variant;
+begin
+  setupdate(a);
+  setupdate(b);
+  Result := setupdate(c);
+end;
+
+function TPyList.setintersect(const a, b: Variant): Variant;
+begin
+  setintersect(a);
+  Result := setintersect(b);
+end;
+
+function TPyList.setintersect(const a, b, c: Variant): Variant;
+begin
+  setintersect(a);
+  setintersect(b);
+  Result := setintersect(c);
+end;
+
+function TPyList.setdiff(const a, b: Variant): Variant;
+begin
+  setdiff(a);
+  Result := setdiff(b);
+end;
+
+function TPyList.setdiff(const a, b, c: Variant): Variant;
+begin
+  setdiff(a);
+  setdiff(b);
+  Result := setdiff(c);
 end;
 
 function TPyList.setupdate(const v: Variant): Variant;

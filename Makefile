@@ -6375,6 +6375,12 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_attributes_that_differ_only_in_case.npy $(TESTTMP)/test_nilpy_b88_60_1_26
+	$(TESTTMP)/test_nilpy_b88_60_1_26 | diff -u test/test_nilpy_attributes_that_differ_only_in_case.expected -
+	./$(COMPILER) test/test_nilpy_a_built_in_of_an_or_expression.npy $(TESTTMP)/test_nilpy_b88_59_1_26
+	$(TESTTMP)/test_nilpy_b88_59_1_26 | diff -u test/test_nilpy_a_built_in_of_an_or_expression.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_update_of_an_object_and_of_a_set.npy $(TESTTMP)/test_nilpy_b88_58_1_26
+	$(TESTTMP)/test_nilpy_b88_58_1_26 | diff -u test/test_nilpy_update_of_an_object_and_of_a_set.expected -
 	./$(COMPILER) test/test_nilpy_number_methods_through_the_class.npy $(TESTTMP)/test_nilpy_b88_57_1_26
 	$(TESTTMP)/test_nilpy_b88_57_1_26 | diff -u test/test_nilpy_number_methods_through_the_class.expected -
 	./$(COMPILER) test/test_nilpy_exceptions_with_a_new_of_their_own.npy $(TESTTMP)/test_nilpy_b88_56_1_26

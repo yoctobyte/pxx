@@ -1,0 +1,40 @@
+# methods and properties that differ only in case
+class A:
+    def get(self): return "get"
+    def Get(self): return "Get"
+    MAX = 3
+    def max(self): return "max"
+    @property
+    def Name(self): return "Name"
+    name = "nm"
+class B(A):
+    def GET(self): return "GET"
+    Max = 4
+    def __init__(self): self.Get2 = 1; self.get2 = 2
+def pick(l, i): return l[i]
+for c in (A, B):
+    o = pick([c(), 1], 0)
+    print(o.get(), o.Get(), o.MAX, o.max(), o.Name, o.name)
+    for n in ("get", "Get", "GET", "max", "MAX", "Max", "Name", "name", "NAME", "Get2", "get2", "gET2"):
+        v = getattr(o, n, None)
+        print(n, hasattr(o, n), v() if callable(v) else v, end="; ")
+    print()
+b = B(); print(sorted(b.__dict__.items()), b.GET(), b.Max, b.MAX)
+class Map2:
+    DZ = 0.15
+    Lim = 1
+    def __init__(self, dz=None):
+        self.dz = self.DZ if dz is None else dz
+        self.lim = 9
+def ident(x): return x
+def pick2(l, i): return l[i]
+class Other2:
+    dz = 5
+    lim = 6
+m = Map2(0.3)
+o = pick2([m, Other2(), 3], 0)
+print(m.dz, m.DZ, o.dz, o.DZ, o.lim, o.Lim)
+for n in ("dz", "DZ", "lim", "Lim"): print(n, getattr(m, n), hasattr(m, n), getattr(o, n))
+print(sorted(m.__dict__.items()), [n for n in dir(m) if n[0] != "_"])
+o.dz = 0.7; print(o.dz, o.DZ, m.dz, m.DZ)
+setattr(o, "lim", 10); print(m.lim, m.Lim, Map2.Lim, Map2.DZ)

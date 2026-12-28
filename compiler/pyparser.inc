@@ -6011,8 +6011,9 @@ end;
 function PyBoolOpReturnsOperand(a, b: Integer): Boolean; forward;
 function PyMakeBoolOpValue(a, b: Integer; isOr: Boolean): Integer; forward;
 procedure PyParseBoolAnd;
-var left, right, node, hSave: Integer;
+var left, right, node, hSave: Integer; made: Boolean;
 begin
+  made := False;
   PyParseBoolNot;
   left := CurASTNode;
   while CurTok.Kind = tkAnd do
@@ -6042,8 +6043,10 @@ begin
       ASTTk[node] := Ord(tyBoolean);
     end;
     left := node;
+    made := True;
   end;
   CurASTNode := left;
+  if made then LastExprTk := IntToTypeKind(ASTTk[left]);
 end;
 
 { A truthiness condition for `n` in an `if`/`while` context. Python truthiness is
@@ -6726,8 +6729,9 @@ end;
 
 procedure PyParseBoolExpr;
 var left, right, node, condNode, elseNode, pairNode, hSave: Integer;
-    thenSave, elseSave: Integer;
+    thenSave, elseSave: Integer; made: Boolean;
 begin
+  made := False;
   { Snapshot the hoist queue BEFORE the then-arm is parsed. A conditional
     expression's arms are not statements, so anything the arm's parse hoists
     (PyHoistStmt) lands at the ENCLOSING statement and runs whichever arm is
@@ -6766,6 +6770,7 @@ begin
       ASTTk[node] := Ord(tyBoolean);
     end;
     left := node;
+    made := True;
   end;
   { Python's CONDITIONAL EXPRESSION, `A if C else B` — the value comes first
     and the condition second, unlike every other language's ternary. Lowest
@@ -6855,8 +6860,11 @@ begin
       if not IsSubclassOf(ResolveNodeRec(elseNode) - REC_UCLASS_BASE, ResolveNodeRec(left) - REC_UCLASS_BASE) then
         ASTTk[node] := Ord(tyVariant);
     left := node;
+    made := True;
   end;
   CurASTNode := left;
+  { the last operand's type is not that of `m.get(k) or 0.0` }
+  if made then LastExprTk := IntToTypeKind(ASTTk[left]);
 end;
 
 { NilPy variable-binding resolution. A program/local name must never bind to an
@@ -20218,11 +20226,10 @@ begin
   end;
   if TokPos + 1 >= TokCount then Exit;
   if Tokens[TokPos].Kind <> tkDot then Exit;
-  if PyVarNotModule(GetTokenStr(TokPos - 1)) then Exit;
   { through the module-alias root: `import os as o` makes o.getcwd() this door too }
   base := PyUnitAliasRootName(GetTokenStr(TokPos - 1));
   nm := LowerCase(GetTokenStr(TokPos + 1));
-  Result := PyIsStdlibMemberValue(base, nm, True);
+  Result := PyIsStdlibMemberValue(base, nm, True) and not PyVarNotModule(GetTokenStr(TokPos - 1));
 end;
 
 function PyParseSysStream: Integer;
@@ -20850,8 +20857,7 @@ begin
     pname := PyStdlibCallProc(base + '.' + aliasMem + '.' + GetTokenStr(TokPos + 1));
     if pname <> '' then begin nTok := 3; Result := True; Exit; end;
   end;
-  { a parameter or variable of that name is no module }
-  if PyVarNotModule(GetTokenStr(TokPos - 1)) then Exit;
+  if (TokPos >= TokCount) or (Tokens[TokPos].Kind <> tkDot) then Exit;
   { through the module-alias root: `import os as o` makes o.getcwd() this door too }
   base := PyUnitAliasRootName(GetTokenStr(TokPos - 1));
   { This list and PyStdlibCallProc's table are ONE concept in two places: a
@@ -20863,7 +20869,8 @@ begin
      (base <> 'dict') and (base <> 'math') and
      (base <> 'str') and (base <> 'time') and
      (base <> 'collections') and (base <> 'float') and (base <> 'bytes') then Exit;
-  if (TokPos >= TokCount) or (Tokens[TokPos].Kind <> tkDot) then Exit;
+  { a parameter or variable of that name is no module; asked last, it reads the whole file }
+  if PyVarNotModule(GetTokenStr(TokPos - 1)) then Exit;
   if TokPos + 1 >= TokCount then Exit;
   d2 := base + '.' + GetTokenStr(TokPos + 1);   { as spelled -- see PyStdlibCallProc }
   { three segments first — `os.path.join` must not be read as `os.path` }
@@ -59314,10 +59321,10 @@ begin
     if (Tokens[i].Kind = tkUses) and
        ((i = lo) or (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkEOF])) then
     begin
-      if (Tokens[i + 1].Kind = tkIdent) and (GetTokenStr(i + 1) = q) then Result := True;
+      if (Tokens[i + 1].Kind = tkIdent) and PyNcIs(i + 1, q) then Result := True;
     end
-    else if (Tokens[i].Kind = tkIdent) and (GetTokenStr(i) = 'as') and
-            (Tokens[i + 1].Kind = tkIdent) and (GetTokenStr(i + 1) = q) then
+    else if (Tokens[i].Kind = tkIdent) and PyNcIs(i, 'as') and
+            (Tokens[i + 1].Kind = tkIdent) and PyNcIs(i + 1, q) then
     begin
       { of an import, not of `with open(p) as q` or `except E as q` }
       k := i - 1;
@@ -59325,10 +59332,10 @@ begin
       Result := (k >= 0) and (Tokens[k].Kind = tkUses);
     end
     else if (Tokens[i].Kind = tkUses) and (Tokens[i + 1].Kind = tkIdent) and
-            (GetTokenStr(i + 1) = q) and (i >= 2) then
+            PyNcIs(i + 1, q) and (i >= 2) then
       Result := True       { `from x import q` }
     else if (Tokens[i].Kind = tkComma) and (Tokens[i + 1].Kind = tkIdent) and (i + 2 < hi) and
-            (GetTokenStr(i + 1) = q) and
+            PyNcIs(i + 1, q) and
             ((Tokens[i + 2].Kind in [tkComma, tkNewline, tkSemicolon, tkDot, tkEOF])) then
     begin
       { `import a, q` }

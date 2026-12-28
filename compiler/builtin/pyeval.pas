@@ -1237,15 +1237,12 @@ procedure PyLkPut(idx: NativeInt; cls, hit: Pointer; kind: NativeInt;
 var r: PPyLkRec; n: NativeInt; np: Pointer;
 begin
   if PyLkSlot[idx] <> nil then Exit;
-  np := nil;
-  if hit = nil then
-  begin
-    { a cached MISS verifies against its own copy of the name }
-    n := Length(name);
-    np := GetMem(8 + n);
-    PInt64(np)^ := n;
-    if n > 0 then Move(Pointer(name)^, PByte(NativeInt(np) + 8)^, n);
-  end;
+  { verified against its own copy of the name: a miss has no other, and a
+    method may have been found under another spelling }
+  n := Length(name);
+  np := GetMem(8 + n);
+  PInt64(np)^ := n;
+  if n > 0 then Move(Pointer(name)^, PByte(NativeInt(np) + 8)^, n);
   r := PPyLkRec(GetMem(SizeOf(TPyLkRec)));
   r^.Cls := cls;
   r^.Hit := hit;
@@ -1265,17 +1262,11 @@ begin
   idx := PyLkIndex(cls, name, 0);
   r := PyLkSlot[idx];
   if (r <> nil) and (r^.Cls = Pointer(cls)) and (r^.Kind = 0) then
-  begin
-    if r^.Hit = nil then
-    begin
-      if PyNameEqAt(r^.NameP, name, True) then begin Result := nil; Exit; end;
-    end
-    else if PyNameEqAt(PMethInfo(r^.Hit)^.NamePtr, name, True) then
+    if PyNameEqAt(r^.NameP, name, False) then
     begin
       Result := PMethInfo(r^.Hit);
       Exit;
     end;
-  end;
   Result := PyFindMethCISlow(cls, name);
   PyLkPut(idx, cls, Result, 0, name);
 end;
@@ -1304,28 +1295,31 @@ begin
 end;
 
 function PyFindMethCISlow(cls: PClassRTTI; const name: AnsiString): PMethInfo;
-var curr: PClassRTTI; meths: PMethInfo; i: Integer;
+var curr: PClassRTTI; meths: PMethInfo; i, fold: Integer;
 begin
   PyFindMethCISlow := nil;
-  curr := cls;
-  while curr <> nil do
+  for fold := 0 to 1 do
   begin
-    if curr^.MethCount > 0 then
+    curr := cls;
+    while curr <> nil do
     begin
-      meths := curr^.MethsPtr;
-      for i := 0 to Integer(curr^.MethCount) - 1 do
-        { The `meths[i].NamePtr^` (^AnsiString deref) to a `const AnsiString`
-          param no longer leaks: the isNilPy arg lowering now owns a
-          managed-string deref arg via a hidden local (ir.inc,
-          bug-a-nilpy-managed-deref-to-const-arg-leaks). The earlier per-site
-          `mn := NamePtr^` bind is therefore unnecessary. }
-        if PyNameEqAt(meths[i].NamePtr, name, True) then
-        begin
-          PyFindMethCISlow := PyGenTwin(curr, @meths[i]);
-          Exit;
-        end;
+      if curr^.MethCount > 0 then
+      begin
+        meths := curr^.MethsPtr;
+        for i := 0 to Integer(curr^.MethCount) - 1 do
+          { The `meths[i].NamePtr^` (^AnsiString deref) to a `const AnsiString`
+            param no longer leaks: the isNilPy arg lowering now owns a
+            managed-string deref arg via a hidden local (ir.inc,
+            bug-a-nilpy-managed-deref-to-const-arg-leaks). The earlier per-site
+            `mn := NamePtr^` bind is therefore unnecessary. }
+          if PyNameEqAt(meths[i].NamePtr, name, fold = 1) then
+          begin
+            PyFindMethCISlow := PyGenTwin(curr, @meths[i]);
+            Exit;
+          end;
+      end;
+      curr := PClassRTTI(curr^.ParentRTTI);
     end;
-    curr := PClassRTTI(curr^.ParentRTTI);
   end;
 end;
 
