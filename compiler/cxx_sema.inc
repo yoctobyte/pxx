@@ -2061,6 +2061,29 @@ begin
   end;
 end;
 
+{ the scope of a base (direct or not) of class c named nm, an instance of
+  that name other than the pattern pat itself; -1 if none }
+function CxsBaseNamedScope(c: Integer; const nm: AnsiString; pat, depth: Integer): Integer;
+var i, b: Integer;
+begin
+  Result := -1;
+  if (c < 0) or (depth > 16) then Exit;
+  CxsPrepClass(c);
+  for i := 0 to CtListLen(CtDBases[c]) - 1 do
+  begin
+    b := CxsClassOf(CtUnqual(CxsResolveTQuiet(CtBType[CtListAt(CtDBases[c], i)])));
+    if b < 0 then Continue;
+    if (CtDName[b] = nm) and (b <> pat) and (CtDInner[b] >= 0) then begin Result := CtDInner[b]; Exit; end;
+  end;
+  for i := 0 to CtListLen(CtDBases[c]) - 1 do
+  begin
+    b := CxsClassOf(CtUnqual(CxsResolveTQuiet(CtBType[CtListAt(CtDBases[c], i)])));
+    if b < 0 then Continue;
+    Result := CxsBaseNamedScope(b, nm, pat, depth + 1);
+    if Result >= 0 then Exit;
+  end;
+end;
+
 { q, a class scope in the pattern of instance class inst (the pattern's
   own, or a class nested in it): the instance's corresponding scope, -1 if
   q is neither }
@@ -6780,6 +6803,23 @@ begin
     d := CpLookupIn(q, name);
   end
   else d := CpLookupIn(CtDInner[cls], name);
+  { a qualifier naming a base class template by its own name (its injected
+    class name): that base instance of the object's class. clang CIndex's
+    `EnqueueVisitor (...).ConstStmtVisitor::Visit (S)`, Visit declared in
+    ConstStmtVisitor<EnqueueVisitor, void>'s base: looked up in the
+    pattern, it was "no member" }
+  if (q >= 0) and (CtSKind[q] = cskClass) and (CtSOwner[q] >= 0) and (CtSOwner[q] <> cls) and
+     (CtDTArgs[CtSOwner[q]] < 0) then
+  begin
+    iq := CxsBaseNamedScope(cls, CtDName[CtSOwner[q]], CtSOwner[q], 0);
+    if (iq >= 0) and (iq <> q) then
+    begin
+      q := iq;
+      CtNQual[n] := q;
+      if CtSOwner[q] >= 0 then CxsPrepClass(CtSOwner[q]);
+      d := CpLookupIn(q, name);
+    end;
+  end;
   if d < 0 then begin CxsError(n, '`' + CtDName[cls] + '` has no member `' + name + '`'); Exit; end;
   { a type found where a data member of the same name is declared in the
     same class: the member hides it ([class.member.lookup]; llvm
