@@ -40,7 +40,7 @@ Related: `backlog-umbrella/umbrella-an-esp32-image-is-as-small-as-it-can-be.md`,
 `unfinished/feature-a-unreferenced-class-rtti-keeps-every-method-alive.md`.
 
 ## Log
-- 2026-12-28 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-28 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 19ab9bc347.
 
 ## Resolution (2026-12-28)
 

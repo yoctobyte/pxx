@@ -45,7 +45,7 @@ This is also why `tools/mpy_driver_census.sh` gives 14 of 16 and not 15: ina219
 comes with micropython-lib's `logging.py`.
 
 ## Log
-- 2026-12-28 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-28 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 19ab9bc347.
 
 ## Resolution (2026-12-28)
 
