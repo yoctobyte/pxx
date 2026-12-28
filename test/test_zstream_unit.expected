@@ -1,0 +1,18 @@
+FALSE TRUETRUE0 TRUE
+TRUE TRUETRUE0 TRUE
+TRUE TRUETRUE0 TRUE
+TRUE TRUETRUE0 TRUE
+FALSE TRUETRUE0 TRUE
+TRUE TRUETRUE0 TRUE
+TRUE TRUETRUE0 TRUE
+TRUE TRUETRUE0 TRUE
+5hello5
+120
+hello hello hello
+EReadError
+Edecompressionerror
+Egzfileerror Gzip compressed file was opened for writing.
+16gz text gz text 
+24
+6plain
+Egzfileerror Could not open gzip compressed file /no/such.gz.

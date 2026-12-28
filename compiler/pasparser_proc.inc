@@ -1695,7 +1695,7 @@ var
     AllocParam runs behind the whole list, when LastType* is the last one's.
     bug-p-a-pointer-to-an-array-parameter-takes-the-last-parameters-shape }
   ptypesPtrArr, ptypesPtrStr, ptypesPtrLink : array[0..MAX_PROC_PARAMS-1] of Integer;
-  retPtrArrAi, retPtrStrCap, retPtrLink : Integer;
+  retPtrArrAi, retPtrStrCap, retPtrLink, retTypeRec : Integer;
   ptypesStrCap : array[0..MAX_PROC_PARAMS-1] of Integer;  { frozen-string param: the declared capacity N of a `string[N]`, or of an open array's ELEMENT; 0 = not a frozen string. The FOURTH member of the return-channel family above, and the one that was missing: AllocParam read LastTypeStrCap itself, in the ALLOCATION loop, which runs after every parameter's type has been parsed -- so a `string[N]` param got whatever capacity the LAST parameter's type left behind. bug-p-a-string-n-element-loses-its-capacity-in-three-container-shapes }
   ptypesFileRecSize : array[0..MAX_PROC_PARAMS-1] of Integer;  { `file of T` param: T's width in bytes; 0 = not a file. Staged here for EXACTLY the reason ptypesStrCap above is: the allocation loop runs after every parameter's type has been parsed, so LastTypeFileRecSize describes the LAST one. feature-pascal-typed-and-untyped-files }
   ptypesFileElemTk : array[0..MAX_PROC_PARAMS-1] of Integer;   { …and T's kind, same window, same reason }
@@ -3795,6 +3795,7 @@ begin
   { these two still describe the result type, for AllocVar('Result') below }
   retPtrArrAi := LastTypePointerElemArrAi; retPtrStrCap := LastTypePointerStrCap;
   retPtrLink := LastTypePointerElemAlias;
+  retTypeRec := LastTypeRecId;
   if nparams > capAt then Error('nested routine: too many parameters and captured variables');
   for i := 0 to MAX_PROC_PARAMS-1 do
   if (i < nparams) or (i >= capAt) then
@@ -3802,6 +3803,7 @@ begin
     LastTypePointerElemArrAi := ptypesPtrArr[i];
     LastTypePointerStrCap := ptypesPtrStr[i];
     LastTypePointerElemAlias := ptypesPtrLink[i];
+    LastTypeRecId := ptypesRec[i];   { sizes the slot of a record: a method pointer before a TObject got 4 bytes }
     idx := AllocParam(pnames[i], ptypes[i], pbyref[i], parr[i]);
     Procs[procIdx].Params[i].SymIdx := idx;
     { AllocParam set SymStrCap from LastTypeStrCap, which by now describes the
@@ -4166,7 +4168,7 @@ begin
     SymSyncTypeRef(idx);
   end;
   LastTypePointerElemArrAi := retPtrArrAi; LastTypePointerStrCap := retPtrStrCap;
-  LastTypePointerElemAlias := retPtrLink;
+  LastTypePointerElemAlias := retPtrLink; LastTypeRecId := retTypeRec;
   { Wire Self's RecName so field lookups resolve against the owner class — or,
     in a HELPER's method, against the EXTENDED type, which is what Self really
     is there. Without the fork a class helper's `Self.Value` searched the helper
@@ -9815,6 +9817,52 @@ end;
   unit implementation), which is why it is a procedure: the Delphi-generics
   desugar below has to run at the END of every one of them, and a fourth copy is
   how the third site would have been the one that stayed broken. }
+procedure MergeQualifiedArrayTypes;
+{ `x: someunit.TArr`: a type position looks an array type up by one name. The
+  three tokens become that one, `someunit.TArr`, a row of indirection to the
+  unit's own. bug-p-a-unit-qualified-array-type-loses-its-array }
+var i, u, r, src: Integer; nm: AnsiString;
+begin
+  if (not PasSourceNow) or (ArrTypeCount = 0) then Exit;
+  i := TokPos;
+  while i < TokCount - 3 do
+  begin
+    if (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkDot) and (Tokens[i + 2].Kind = tkIdent) and
+       ((Tokens[i - 1].Kind in [tkColon, tkEq, tkOf, tkCaret, tkLParen]) or (Tokens[i + 3].Kind = tkLParen)) then
+    begin
+      u := UnitQualifierAhead(i);
+      src := -1;
+      if u >= 0 then
+      begin
+        nm := GetTokenStrFromRaw(Tokens[i + 2].SOffset, Tokens[i + 2].SLen);
+        for r := 0 to ArrTypeCount - 1 do
+          if (ArrTypeUnitIdx[r] = u) and (ArrTypeOwnerCi[r] < 0) and (ArrTypeOwnerProc[r] < 0) and
+             (not ArrTypeDeclImpl[r]) and CaseEqual(ArrTypeName[r], nm) then begin src := r; Break; end;
+      end;
+      if src >= 0 then
+      begin
+        nm := GetTokenStrFromRaw(Tokens[i].SOffset, Tokens[i].SLen) + '.' + nm;
+        r := ArrTypeCount - 1;
+        while (r >= 0) and not ((ArrTypeUnitIdx[r] = CurrentUnitIdx) and CaseEqual(ArrTypeName[r], nm)) do Dec(r);
+        if r < 0 then
+        begin
+          ArrTypeName[ArrTypeCount] := nm;
+          ArrTypeAliasOf[ArrTypeCount] := src;
+          ArrTypeUnitIdx[ArrTypeCount] := CurrentUnitIdx;
+          ArrTypeDeclImpl[ArrTypeCount] := DeclInImplNow;
+          ArrTypeOwnerProc[ArrTypeCount] := -1;
+          ArrTypeOwnerCi[ArrTypeCount] := -1;
+          Inc(ArrTypeCount);
+        end;
+        Tokens[i].SOffset := TokCharsAppend(nm);
+        Tokens[i].SLen := Length(nm);
+        RemoveTokens(i + 1, 2);
+      end;
+    end;
+    Inc(i);
+  end;
+end;
+
 procedure ParseUsesClause;
 var doneUses, savedPreScan: Boolean;
 begin
@@ -9826,6 +9874,7 @@ begin
     if not Eat(tkComma) then doneUses := True;
   end;
   Eat(tkSemicolon);
+  MergeQualifiedArrayTypes;
   { Every template the clause just imported is registered now, and every use of
     one lies ahead of this point. See DesugarImportedDelphiGenericUses. }
   DesugarImportedDelphiGenericUses;

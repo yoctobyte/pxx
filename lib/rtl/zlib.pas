@@ -51,6 +51,11 @@ function InflateGzip(const src: TByteArray; var dst: TByteArray;
 function InflateRawBytes(const src: TByteArray; var dst: TByteArray;
                          var err: AnsiString): Boolean;
 
+{ The deflate blocks that start at src[from]; what follows them is left alone.
+  used: where they end. For streams: zstream. }
+function InflateFrom(const src: TByteArray; from: Integer; var dst: TByteArray;
+                     var used: Integer; var err: AnsiString): Boolean;
+
 procedure DeflateZlibStored(const src: TByteArray; var dst: TByteArray);
 
 { DeflateZlib(input, output, level) -- a real compressing encoder: LZ77 with a
@@ -777,6 +782,28 @@ begin
   SetLength(gDst, 0);
 
   Result := True;
+end;
+
+function InflateFrom(const src: TByteArray; from: Integer; var dst: TByteArray;
+                     var used: Integer; var err: AnsiString): Boolean;
+begin
+  err := '';
+  gData := src;
+  gBitPos := from * 8;
+  gTrailer := 0;
+  gOk := True;
+  gDLen := 0;
+  SetLength(gDst, 256);
+  Result := InflateRaw(err);
+  if Result then
+  begin
+    DstTrim;
+    ByteAlign;
+    used := BytePos;
+    dst := gDst;
+  end;
+  SetLength(gDst, 0);
+  SetLength(gData, 0);
 end;
 
 { ---- public InflateGzip ---- }

@@ -1,0 +1,207 @@
+{"a":1,"b":[1,2.5,"x",true,null],"c":{"d":"e"}} -> TJSONObject { "a" : 1, "b" : [1, 2.5000000000000000E+000, "x", true, null], "c" : { "d" : "e" } }
+[] -> TJSONArray []
+{} -> TJSONObject {}
+123 -> TJSONIntegerNumber 123
+-1.5e3 -> TJSONFloatNumber -1.5000000000000000E+003
+"q\"\\\/\b\f\n\r\t\u0041" -> TJSONString "q\"\\/\b\f\n\r\tA"
+true -> TJSONBoolean true
+null -> TJSONNull null
+ -> nil
+[1,]: EJSONParser: Error at line 1, Pos 4: Unexpected token (]) encountered.
+[1 2]: EJSONParser: Error at line 1, Pos 4: Expected comma (,) or square bracket (]), got token "2".
+{"a" 1}: EJSONParser: Error at line 1, Pos 6: Expected colon (:), got token "1".
+{a:1} -> TJSONObject { "a" : 1 }
+{"a":1,}: EJSONParser: Error at line 1, Pos 8: Unexpected token (}) encountered.
+[1: EJSONParser: Error at line 1, Pos 0: Expected comma (,) or square bracket (]), got token "EOF".
+{"a":: EJSONParser: Error at line 1, Pos 0: Unexpected EOF encountered.
+nul: EJSONParser: Error at line 1, Pos 3: Unexpected token (nul) encountered.
+[1] x -> TJSONArray [1]
+"abc: EScannerError: string exceeds end of line 1
+{"a":1,"a":2}: EJSON: Duplicate object member: "a"
+ [ 1 , 2 ]  -> TJSONArray [1, 2]
+9999999999 -> TJSONInt64Number 9999999999
+12345678901234567890 -> TJSONQWordNumber 12345678901234567890
+99999999999999999999 -> TJSONFloatNumber 1.0000000000000000E+020
+0.1 -> TJSONFloatNumber 1.0000000000000001E-001
+1.0 -> TJSONFloatNumber 1.0000000000000000E+000
+100000000000.25 -> TJSONFloatNumber 1.0000000000025000E+011
+1e-7 -> TJSONFloatNumber 9.9999999999999995E-008
+-0 -> TJSONIntegerNumber 0
+-9999999999 -> TJSONInt64Number -9999999999
+01 -> TJSONIntegerNumber 1
+[tru]: EJSONParser: Error at line 1, Pos 4: Unexpected token (tru) encountered.
+/* c */ 1: EScannerError: Invalid character at line 1, pos 0: '/'
+'x' -> TJSONString "x"
+[1,,2]: EJSONParser: Error at line 1, Pos 4: Unexpected token (,) encountered.
+]: EJSONParser: Error at line 1, Pos 1: Unexpected token (]) encountered.
+{"a":[{"b":{}}]} -> TJSONObject { "a" : [{ "b" : {} }] }
++1: EScannerError: Invalid character at line 1, pos 0: '+'
+.5 -> TJSONFloatNumber 5.0000000000000000E-001
+"tab	x" -> TJSONString "tab\tx"
+1.: EScannerError: Invalid character at line 1, pos 1: '.'
+[1.5e+3,2E2] -> TJSONArray [1.5000000000000000E+003, 2.0000000000000000E+002]
+{ "int" : 5, "str" : "text \"q\" /x", "flt" : 1.5000000000000000E+000, "bool" : true, "nul" : null, "big" : 5000000000, "arr" : [1, "two", 3.5000000000000000E+000, false, null], "obj" : { "x" : 1, "y" : "z" } }
+{
+  "int" : 5,
+  "str" : "text \"q\" /x",
+  "flt" : 1.5000000000000000E+000,
+  "bool" : true,
+  "nul" : null,
+  "big" : 5000000000,
+  "arr" : [
+    1,
+    "two",
+    3.5000000000000000E+000,
+    false,
+    null
+  ],
+  "obj" : {
+    "x" : 1,
+    "y" : "z"
+  }
+}
+{
+  "int" : 5,
+  "str" : "text \"q\" /x",
+  "flt" : 1.5000000000000000E+000,
+  "bool" : true,
+  "nul" : null,
+  "big" : 5000000000,
+  "arr" : [1, "two", 3.5000000000000000E+000, false, null],
+  "obj" : {
+    "x" : 1,
+    "y" : "z"
+  }
+}
+{ "int" : 5, "str" : "text \"q\" /x", "flt" : 1.5000000000000000E+000, "bool" : true, "nul" : null, "big" : 5000000000, "arr" : [
+    1,
+    "two",
+    3.5000000000000000E+000,
+    false,
+    null
+  ], "obj" : { "x" : 1, "y" : "z" } }
+{
+    int : 5,
+    str : "text \"q\" /x",
+    flt : 1.5000000000000000E+000,
+    bool : true,
+    nul : null,
+    big : 5000000000,
+    arr : [
+        1,
+        "two",
+        3.5000000000000000E+000,
+        false,
+        null
+    ],
+    obj : {
+        x : 1,
+        y : "z"
+    }
+}
+{
+	"int" : 5,
+	"str" : "text \"q\" /x",
+	"flt" : 1.5000000000000000E+000,
+	"bool" : true,
+	"nul" : null,
+	"big" : 5000000000,
+	"arr" : [
+		1,
+		"two",
+		3.5000000000000000E+000,
+		false,
+		null
+	],
+	"obj" : {
+		"x" : 1,
+		"y" : "z"
+	}
+}
+{
+  "int":5,
+  "str":"text \"q\" /x",
+  "flt":1.5000000000000000E+000,
+  "bool":true,
+  "nul":null,
+  "big":5000000000,
+  "arr":[
+    1,
+    "two",
+    3.5000000000000000E+000,
+    false,
+    null
+  ],
+  "obj":{
+    "x":1,
+    "y":"z"
+  }
+}
+{
+  "int": 5,
+  "str": "text \"q\" /x",
+  "flt": 1.5000000000000000E+000,
+  "bool": true,
+  "nul": null,
+  "big": 5000000000,
+  "arr": [
+    1,
+    "two",
+    3.5000000000000000E+000,
+    false,
+    null
+  ],
+  "obj": {
+    "x": 1,
+    "y": "z"
+  }
+}
+{ "int" : 5, "str" : "text \"q\" /x", "flt" : 1.5000000000000000E+000, "bool" : true, "nul" : null, "big" : 5000000000, "arr" : [1, "two", 3.5000000000000000E+000, false, null], "obj" : { "x" : 1, "y" : "z" } }
+{"int":5,"str":"text \"q\" /x","flt":1.5000000000000000E+000,"bool":true,"nul":null,"big":5000000000,"arr":[1,"two",3.5000000000000000E+000,false,null],"obj":{"x":1,"y":"z"}}
+{int:5,str:"text \"q\" /x",flt:1.5000000000000000E+000,bool:true,nul:null,big:5000000000,arr:[1,"two",3.5000000000000000E+000,false,null],obj:{x:1,y:"z"}}
+5text "q" /x1.50TRUETRUE5000000000528
+57deftext "q" /x2.5TRUEd3
+str-122TRUE5TRUE
+zz: EJSON: Unknown object member: "zz"
+zz2: EJSON: Unknown object member: "zz"
+str: EConvertError: "text "q" /x" is an invalid integer
+nul: EJSON: Cannot convert data from Null value
+arr: EJSON: Cannot convert data from array value
+obj: EJSON: Cannot convert data from object value
+oint: EInvalidCast: Invalid type cast
+dup: EJSON: Duplicate object member: "int"
+{ "str" : "text \"q\" /x", "flt" : null, "nul" : null, "big" : 5000000000, "arr" : [1, "two", 3.5000000000000000E+000, false, null], "obj" : { "x" : 1, "y" : "z" }, "new" : "n", "f2" : 2.5000000000000000E-001 }
+text "q" /x7
+flt0TJSONNull nul1TJSONNull big2TJSONInt64Number arr3TJSONArray obj4TJSONObject new5TJSONString f26TJSONFloatNumber 
+flt=null;nul=null;big=5000000000;arr=[1, "two", 3.5000000000000000E+000, false, null];obj={ "x" : 1, "y" : "z" };new="n";f2=2.5000000000000000E-001;
+1;"two";3.5000000000000000E+000;false;null;
+TRUE
+0{}
+[3.5000000000000000E+000, "two", "first", false, null, 7, "s", {}, null]
+3.5000000000000000E+000TRUE7two2TRUE
+00 11 22 33 44 55 66 77 88 
+[99, "one", "first", false, null, 7, "s", {}, null]
+aint: EConvertError: "one" is an invalid integer
+deep10TRUE1.0
+path: EJSON: Path "p.zz.y" invalid: element "zz." not found.
+{ "q" : [10, { "r" : "deep" }] }TRUE2
+a\"b\\c/d\b\t\n\f\r\u0001|a\/b|a"b\c/d
+€
+jtUnknownjtNumberjtObject
+{ "from" : "stream" }
+{"from":"stream"}
+TJSONIntegerNumberTRUE5.0515
+7
+TJSONFloatNumber32.7500000000000000E+0002.7500000000000000E+000TRUE
+1.0000000000000000E+020
+3.0000000000000000E+000
+TRUEtrue"true"
+12.0"12"FALSE
+TRUEnull
+nulls: EJSON: Cannot convert data from Null value
+True1true
+[1, "x", null]
+odd: EJSON: TJSONObject must be constructed with name,value pairs
+name: EJSON: TJSONObject constructor element name at pos 1 is not a string
+{"flt":null,"nul":null,"big":5000000000,"arr":[99,"one","first",false,null,7,"s",{},null],"obj":{"x":1,"y":"z"},"new":"n","f2":2.5000000000000000E-001}
+{flt:null,nul:null,big:5000000000,arr:[99,"one","first",false,null,7,"s",{},null],obj:{x:1,y:"z"},new:"n",f2:2.5000000000000000E-001}

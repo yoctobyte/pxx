@@ -14777,6 +14777,17 @@ begin
   Result := CaseEqual(Strs[ProcUnitIdx[p]].Text, 'math');
 end;
 
+function RealTypeNamed(const nm: AnsiString): Boolean;
+{ A real type by its name, or by an alias of one (TDateTime) }
+var a: Integer;
+begin
+  Result := CaseEqual(nm, 'Double') or CaseEqual(nm, 'Single') or CaseEqual(nm, 'Extended') or CaseEqual(nm, 'Real');
+  if Result or (FindSym(nm) >= 0) then Exit;
+  a := FindTypeAlias(nm);
+  if a >= 0 then Result := TypeIsFloat(IntToTypeKind(AliasTk[a]))
+  else Result := CaseEqual(nm, 'TDateTime') or CaseEqual(nm, 'TDate') or CaseEqual(nm, 'TTime') or CaseEqual(nm, 'ValReal');
+end;
+
 function ConstSpanKind(i, e: Integer): Integer;
 { What tokens i..e-1 of a constant expression evaluate to: 1 = a real, 2 = a
   string, 0 = an ordinal. A `/` always gives a real, a comparison never.
@@ -14803,8 +14814,7 @@ begin
       if NearStrConst(nm) >= 0 then begin ConstSpanKind := 2; Exit; end;
       if (i + 1 < e) and (Tokens[i + 1].Kind = tkLParen) then
       begin
-        if CaseEqual(nm, 'Double') or CaseEqual(nm, 'Single') or CaseEqual(nm, 'Extended') or
-           CaseEqual(nm, 'Real') or CaseEqual(nm, 'Sqrt') or CaseEqual(nm, 'Int') or
+        if RealTypeNamed(nm) or CaseEqual(nm, 'Sqrt') or CaseEqual(nm, 'Int') or
            CaseEqual(nm, 'Ln') or CaseEqual(nm, 'Exp') or CaseEqual(nm, 'Sin') or
            CaseEqual(nm, 'Cos') or CaseEqual(nm, 'ArcTan') or
            CaseEqual(nm, 'Frac') then begin ConstSpanKind := 1; Exit; end;
@@ -15627,7 +15637,7 @@ end;
 
 function ConstRealFunc(const nm: AnsiString; var r: Double): Boolean;
 { `Abs(x)`, `Double(3)`, `Pi` ... as an operand of a real constant; consumes it }
-var x, y: Double; k: Integer;
+var x, y: Double; k: Integer; sg: Single;
 begin
   Result := False;
   if CaseEqual(nm, 'Pi') and (FindSym(nm) < 0) then
@@ -15648,7 +15658,7 @@ begin
     Exit;
   end;
   if Tokens[TokPos].Kind <> tkLParen then Exit;
-  if not (CaseEqual(nm, 'Double') or CaseEqual(nm, 'Extended') or CaseEqual(nm, 'Real') or
+  if not (RealTypeNamed(nm) or
           CaseEqual(nm, 'Abs') or CaseEqual(nm, 'Sqr') or CaseEqual(nm, 'Sqrt') or
           CaseEqual(nm, 'Ln') or CaseEqual(nm, 'Exp') or CaseEqual(nm, 'Sin') or
           CaseEqual(nm, 'Cos') or CaseEqual(nm, 'ArcTan') or
@@ -15657,6 +15667,7 @@ begin
   x := ConstEvalF();
   Expect(tkRParen, ')');
   if CaseEqual(nm, 'Abs') then begin if x < 0 then x := -x; end
+  else if CaseEqual(nm, 'Single') then begin sg := x; x := sg; end
   { bug-p-ln-exp-and-the-trigonometric-functions-are-refused-in-constants }
   else if CaseEqual(nm, 'Ln') then
   begin

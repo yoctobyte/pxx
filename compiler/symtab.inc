@@ -25714,7 +25714,10 @@ begin
     Inc(pass);
     for i := 0 to AliasCount - 1 do
     begin
-      if (AliasTk[i] = Ord(tyPointer)) and (AliasElemRec[i] = REC_NONE) and (AliasTargetNLen[i] > 0) then
+      if (AliasTk[i] = Ord(tyPointer)) and (AliasElemRec[i] = REC_NONE) and (AliasTargetNLen[i] > 0) and
+         { the name means what it means where it is written: a finished unit's
+           row is not looked up again beside this file's types }
+         ((not PasSourceNow) or ((AliasUnitIdx[i] = CurrentUnitIdx) and (AliasPtrElemArrAi[i] < 0))) then
       begin
         { Every arm below is change-detected the SAME way: capture the slots, run
           the arm, compare. Per-arm `changed := True` was wrong for the array arm

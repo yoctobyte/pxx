@@ -1,0 +1,112 @@
+{
+  "a" : [
+  ],
+  "b" : {},
+  "c" : [
+    [
+      1,
+      2
+    ],
+    [
+      {
+        "x" : [
+        ]
+      }
+    ]
+  ],
+  "d" : [
+    {
+      "y" : 1
+    }
+  ]
+}
+{
+  "a" : [],
+  "b" : {},
+  "c" : [[1, 2], [{
+        "x" : []
+      }]],
+  "d" : [{
+      "y" : 1
+    }]
+}
+{ "a" : [
+  ], "b" : {}, "c" : [
+    [
+      1,
+      2
+    ],
+    [
+      { "x" : [
+        ] }
+    ]
+  ], "d" : [
+    { "y" : 1 }
+  ] }
+{"a":1,} -> TJSONObject { "a" : 1 }
+[1,] -> TJSONArray [1]
+/* c */ [1, // x
+ 2] -> TJSONArray [1, 2]
+{"a":1,"a":2} -> TJSONObject { "a" : 1 }
+{a:1}: EScannerError: Invalid character at line 1, pos 1: 'a'
+'x': EScannerError: Invalid character at line 1, pos 0: '''
+{'a':1}: EScannerError: Invalid character at line 1, pos 1: '''
+["a
+b"] -> TJSONArray ["a\nb"]
+[1,
+ x]: EJSONParser: Error at line 2, Pos 2: Unexpected token (x) encountered.
+{"a":1 "b":2}: EJSONParser: Error at line 1, Pos 10: Expected comma (,) or square bracket (]), got token "b".
+{1:2}: EScannerError: Invalid character at line 1, pos 2: ':'
+{"a":}: EJSONParser: Error at line 1, Pos 6: Unexpected token (}) encountered.
+"\x": EScannerError: Invalid character at line 1, pos 2: 'x'
+"\u12": EScannerError: Invalid character at line 1, pos 5: '"'
+TRUE -> TJSONBoolean true
+True -> TJSONBoolean true
+[1]]: EJSONParser: Error at line 1, Pos 4: Expected EOF, but got ]
+[1] 2 -> TJSONArray [1]
+{"a":1: EJSONParser: Error at line 1, Pos 0: Expected comma (,) or square bracket (]), got token "EOF".
+{: EJSONParser: Error at line 1, Pos 0: Expected element name, got token "EOF"
+[: EJSONParser: Error at line 1, Pos 0: Unexpected EOF encountered.
+{"a": EJSONParser: Error at line 1, Pos 0: Expected colon (:), got token "EOF".
+"\": EScannerError: string exceeds end of line 1
+[1:2]: EScannerError: Invalid character at line 1, pos 2: ':'
+{,}: EJSONParser: Error at line 1, Pos 2: Expected element name, got token ","
+{"":1} -> TJSONObject { "" : 1 }
+sf: EConvertError: Invalid float value : abc
+sb: EConvertError: "abc" is not a valid boolean.
+0
+1.5
+-5
+v
+[]
+22
+4
+1.0000000000000000E+000
+1.2500000000000000E+000
+fs: EConvertError: Invalid float value : x
+0.0
+0
+FALSE0.0
+TrueTrue
+bs: EConvertError: "q" is not a valid boolean.
+3
+18446744073709551615TRUE
+TRUE{ "z" : true }FALSETRUE5FALSETRUEFALSE
+TRUE5
+{ "s" : "x", "n" : "repl", "o" : { "z" : true }, "a" : [1] }
+del ok
+EListError
+nulls: EJSON: IsNull cannot be set to False
+5TRUE
+nn: EJSON: Unknown object member: "none"
+twice: EJSON: Adding an object to an array twice is not allowed
+1
+1
+aset: EJSON: Cannot convert data to array value
+oget: EJSON: Cannot convert data from object value
+EListError
+ptr: EJSON: Cannot add non-nil pointer to JSONArray
+[1, 1.5000000000000000E+000, true, 1099511627776, ["c", "str", 1.2500000000000000E+000, 3, true]]
+[]
+9::1 1::2 2:a:5 1::6 8::7 1::8 3:-1.5:12 7::13 1::14 13:b:15 1::17 11::18 4:true:22 1::23 6:null:27 12::28 1::29 10::30 0::0 
+,identifier

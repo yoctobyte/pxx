@@ -23832,6 +23832,28 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_uriparser_unit26 | diff test/test_uriparser_unit.expected -
 	./$(COMPILER) test/test_getopts_unit.pas $(TESTTMP)/test_getopts_unit26 > /dev/null
 	$(TESTTMP)/test_getopts_unit26 | diff test/test_getopts_unit.expected -
+	./$(COMPILER) test/test_json_units.pas $(TESTTMP)/test_json_units26 > /dev/null
+	$(TESTTMP)/test_json_units26 | diff test/test_json_units.expected -
+	./$(COMPILER) test/test_json_units_errors_and_options.pas $(TESTTMP)/test_json_units_errors_and_options26 > /dev/null
+	$(TESTTMP)/test_json_units_errors_and_options26 | diff test/test_json_units_errors_and_options.expected -
+	./$(COMPILER) test/test_parameter_slots_of_records.pas $(TESTTMP)/test_parameter_slots_of_records26 > /dev/null
+	$(TESTTMP)/test_parameter_slots_of_records26 | diff test/test_parameter_slots_of_records.expected -
+	./$(COMPILER) test/test_real_constants_through_casts.pas $(TESTTMP)/test_real_constants_through_casts26 > /dev/null
+	$(TESTTMP)/test_real_constants_through_casts26 | diff test/test_real_constants_through_casts.expected -
+	./$(COMPILER) test/test_zstream_unit.pas $(TESTTMP)/test_zstream_unit26 > /dev/null
+	$(TESTTMP)/test_zstream_unit26 | diff test/test_zstream_unit.expected -
+	./$(COMPILER) test/test_heaptrc_cmem_lineinfo_units.pas $(TESTTMP)/test_heaptrc_cmem_lineinfo_units26 > /dev/null
+	$(TESTTMP)/test_heaptrc_cmem_lineinfo_units26 | diff test/test_heaptrc_cmem_lineinfo_units.expected -
+	./$(COMPILER) test/test_unit_qualified_array_types.pas $(TESTTMP)/test_unit_qualified_array_types26 > /dev/null
+	$(TESTTMP)/test_unit_qualified_array_types26 | diff test/test_unit_qualified_array_types.expected -
+	./$(COMPILER) test/test_unit_qualified_array_type_beside_own.pas $(TESTTMP)/test_unit_qualified_array_type_beside_own26 > /dev/null
+	$(TESTTMP)/test_unit_qualified_array_type_beside_own26 | diff test/test_unit_qualified_array_type_beside_own.expected -
+	./$(COMPILER) test/test_unit_qualified_array_type_in_expressions.pas $(TESTTMP)/test_unit_qualified_array_type_in_expressions26 > /dev/null
+	$(TESTTMP)/test_unit_qualified_array_type_in_expressions26 | diff test/test_unit_qualified_array_type_in_expressions.expected -
+	./$(COMPILER) test/test_forward_pointer_of_a_unit_keeps_its_type.pas $(TESTTMP)/test_forward_pointer_of_a_unit_keeps_its_type26 > /dev/null
+	$(TESTTMP)/test_forward_pointer_of_a_unit_keeps_its_type26 | diff test/test_forward_pointer_of_a_unit_keeps_its_type.expected -
+	./$(COMPILER) --target=i386 test/test_parameter_slots_of_records.pas $(TESTTMP)/parslotrec_i386 > /dev/null
+	tools/run_target.sh i386 $(TESTTMP)/parslotrec_i386 | diff test/test_parameter_slots_of_records.expected -
 	./$(COMPILER) test/c_constant_local_keeps_its_type.c $(TESTTMP)/c_clkt26 > /dev/null
 	$(TESTTMP)/c_clkt26 | diff test/c_constant_local_keeps_its_type.expected -
 	./$(COMPILER) test/test_currency_expressions_keep_their_digits.pas $(TESTTMP)/test_currency_expressions_keep_their_digits26 > /dev/null

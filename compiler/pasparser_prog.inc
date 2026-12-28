@@ -423,7 +423,7 @@ begin
       exactly that — then failed with "compiler error: PXXWriteFloatSci not
       found", because the whole registration block lives under `needHeapUnit`.
       Shimming moved the dependency; this is where it has to be paid. }
-    if Tokens[i].Kind in [tkFloat, tkSlash] then
+    if Tokens[i].Kind in [tkFloat, tkSlash, tkReal_T, tkSingle_T, tkDouble_T, tkExtended_T] then
       needsHeap := True;
     { A FROZEN STRING WRITTEN WITH A FIELD WIDTH pulls the unit too, for exactly
       the reason the float paragraph above gives — the dependency was moved and

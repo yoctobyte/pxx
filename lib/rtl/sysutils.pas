@@ -2318,7 +2318,7 @@ begin
   { FPC parity: raises EConvertError on a string that is neither a boolean
     word nor numeric (this RTL used to return False silently). }
   if not TryStrToBool(s, Result) then
-    ConvertError(s, ' is not a valid boolean');
+    ConvertError(s, ' is not a valid boolean.');
 end;
 
 { Both bodies are a bare assignment ON PURPOSE -- see the declaration. The store carries the
