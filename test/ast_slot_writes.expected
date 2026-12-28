@@ -866,6 +866,7 @@ AN_BLOCK Left WsStmtList
 AN_BLOCK Left asmSeq
 AN_BLOCK Left bHead
 AN_BLOCK Left body
+AN_BLOCK Left cHead
 AN_BLOCK Left head
 AN_BLOCK Left mainNode
 AN_BLOCK Left node

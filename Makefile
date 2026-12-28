@@ -22027,6 +22027,10 @@ test-core: $(COMPILER)
 	@./$(COMPILER) --emit-obj test/c_call_to_an_empty_weak_function_stays.c $(TESTTMP)/c_cewf.o > /dev/null && \
 	  gcc -no-pie -o $(TESTTMP)/c_cewf $(TESTTMP)/c_cewf.o test/c_call_to_an_empty_weak_function_stays_def.c && \
 	  tools/expect_same.sh c_call_to_an_empty_weak_function_stays "$$($(TESTTMP)/c_cewf 2>&1)" "e3 7 1"
+	@./$(COMPILER) test/c_cleanup_in_a_for_init_runs_when_the_loop_ends.c $(TESTTMP)/c_cfir > /dev/null && \
+	  tools/expect_same.sh c_cleanup_in_a_for_init_runs_when_the_loop_ends "$$($(TESTTMP)/c_cfir 2>&1)" "1 11 111 1111 311111"
+	@./$(COMPILER) test/c_braced_scalar_initializer.c $(TESTTMP)/c_bsi > /dev/null && \
+	  tools/expect_same.sh c_braced_scalar_initializer "$$($(TESTTMP)/c_bsi 2>&1 | tr '\n' '|')" "7 5 -6 str 4 3 5|9 11 5 2 6 8|"
 	@./$(COMPILER) test/c_asm_emms.c $(TESTTMP)/c_aemms > /dev/null && \
 	  tools/expect_same.sh c_asm_emms "$$($(TESTTMP)/c_aemms)" "42"
 	@./$(COMPILER) -O2 test/c_asm_immediate_specialised.c $(TESTTMP)/c_ais > /dev/null && \

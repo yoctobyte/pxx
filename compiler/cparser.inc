@@ -12867,6 +12867,46 @@ begin
   else begin ASTRight[tail] := seq; tail := seq; end;
 end;
 
+(* `T *p = { &x };`, `int q = { 5 };`: braces around a scalar's one
+  initializer (C11 6.7.9p11). The scalar paths read them as an aggregate and
+  skipped it, so the variable was 0 at file scope and garbage in a block.
+  Linux's apic_driver() is `static const struct apic *__apicdrivers_x =
+  { &x }`, and the APIC probe loop read a NULL entry (boot attempt 23).
+  braceTok is the opening brace; when it holds one expression (no top-level
+  comma) the braces become parentheses, the same expression, and the parse
+  resumes at the `(`; the caller re-reads its current token. Otherwise
+  nothing changes. *)
+function CBracedScalarToParens(braceTok: Integer): Boolean;
+var j, depth: Integer;
+    ok: Boolean;
+begin
+  Result := False;
+  if (braceTok < 0) or (braceTok >= TokCount) or (Tokens[braceTok].Kind <> tkBegin) then Exit;
+  j := braceTok + 1;
+  depth := 0;
+  ok := True;
+  while (j < TokCount) and ok do
+  begin
+    if (Tokens[j].Kind = tkLParen) or (Tokens[j].Kind = tkLBrack) or
+       (Tokens[j].Kind = tkBegin) then Inc(depth)
+    else if (Tokens[j].Kind = tkRParen) or (Tokens[j].Kind = tkRBrack) then Dec(depth)
+    else if Tokens[j].Kind = tkEnd then
+    begin
+      if depth = 0 then Break;
+      Dec(depth);
+    end
+    else if (Tokens[j].Kind = tkComma) and (depth = 0) then ok := False
+    else if Tokens[j].Kind = tkSemicolon then ok := False;
+    Inc(j);
+  end;
+  if ok and (j < TokCount) and (Tokens[j].Kind = tkEnd) and (j > braceTok + 1) then
+  begin
+    Tokens[braceTok].Kind := tkLParen;
+    Tokens[j].Kind := tkRParen;
+    Result := True;
+  end;
+end;
+
 function ParseCLocalDeclAST: Integer;
 var baseTk, declTk, scalarTk: TTypeKind;
     head, tail, seq, asn, idn, initExpr, blk, idx: Integer;
@@ -14382,6 +14422,13 @@ begin
             end;
             initExpr := -1;
           end
+          else if (declTk <> tyRecord) and CBracedScalarToParens(TokPos - 1) then
+          begin
+            { a braced scalar, `int q = LBRACE 5 RBRACE;`: see CBracedScalarToParens }
+            TokPos := TokPos - 1;
+            Next;
+            initExpr := ParseCExpr;
+          end
           else
           begin
             { Aggregate initializer `= { ... }` on unsupported local shapes
@@ -14588,6 +14635,139 @@ begin
   Result := seq;
 end;
 
+{ ---- __attribute__((cleanup(fn))) on locals ---------------------------------------
+  Each such local is registered with the block depth it was declared at;
+  fn(&v) runs, last declared first, when its block ends, and before a
+  return (after the value is computed), break or continue that leaves it.
+  A goto out of the block does not run it (gcc does) -- not done yet.
+  bug-c-the-cleanup-attribute-was-ignored }
+var
+  CCleanSym, CCleanProc, CCleanDepth: array of Integer;
+  CCleanN: Integer;
+  CLoopDepthStk: array of Integer;
+  CLoopDepthN: Integer;
+
+procedure CCleanRegister(tokA, tokB, symMark: Integer);
+var e, k, s, j, dir: Integer;
+    nm: AnsiString;
+    fwd: Boolean;
+    claimed: array of Boolean;
+begin
+  if tokB <= tokA then Exit;
+  SetLength(claimed, tokB - tokA);
+  { a flagged token inside braces belongs to a nested block -- a statement
+    expression in an initializer registered it already: mark it taken }
+  dir := 0;
+  for j := tokA to tokB - 1 do
+  begin
+    if Tokens[j].Kind = tkBegin then Inc(dir);
+    claimed[j - tokA] := dir > 0;
+    if (Tokens[j].Kind = tkEnd) and (dir > 0) then Dec(dir);
+  end;
+  for e := 0 to CLexCleanCount - 1 do
+  begin
+    { the token the attribute rode on, found by its place in the source:
+      token indices move after lexing (headers are spliced in) }
+    k := -1;
+    for j := tokA to tokB - 1 do
+      if (k < 0) and ((CAttrFlags[j] and $2000) <> 0) and (Tokens[j].SOffset = CLexCleanOff[e]) and
+         (Tokens[j].Line = CLexCleanLine[e]) and not claimed[j - tokA] then k := j;
+    { operator tokens share SOffset 0: each flagged token serves one entry }
+    if k >= 0 then claimed[k - tokA] := True;
+    if k >= 0 then
+    begin
+      { the declarator it belongs to: after the name (`v __attribute__ =`)
+        it names the identifier before it, else the next one }
+      fwd := not ((Tokens[k].Kind = tkSemicolon) or (Tokens[k].Kind = tkComma) or
+                  (Tokens[k].Kind = tkAssign));
+      s := -1;
+      if fwd then dir := 1 else dir := -1;
+      if not fwd then k := k - 1;
+      while (s < 0) and (k >= tokA) and (k < tokB) do
+      begin
+        if Tokens[k].Kind = tkIdent then
+        begin
+          nm := GetTokenStrFromRaw(Tokens[k].SOffset, Tokens[k].SLen);
+          for j := SymCount - 1 downto symMark do
+            if (s < 0) and (Syms[j].Name = nm) then s := j;
+        end;
+        k := k + dir;
+      end;
+      if s < 0 then
+        Error('C: __attribute__((cleanup(' + CLexCleanFn[e] + '))) names no variable of this declaration');
+      j := FindProc(CLexCleanFn[e]);
+      if j < 0 then
+        Error('C: cleanup function ' + CLexCleanFn[e] + ' must be declared before its use');
+      if CCleanN >= Length(CCleanSym) then
+      begin
+        SetLength(CCleanSym, CCleanN * 2 + 16);
+        SetLength(CCleanProc, CCleanN * 2 + 16);
+        SetLength(CCleanDepth, CCleanN * 2 + 16);
+      end;
+      CCleanSym[CCleanN] := s;
+      CCleanProc[CCleanN] := j;
+      CCleanDepth[CCleanN] := CBlockDepth;
+      Inc(CCleanN);
+    end;
+  end;
+end;
+
+{ the calls for every registered local deeper than depth, newest first, as an
+  AN_SEQ chain (first in head, last in tail); head = -1 when none }
+procedure CCleanCalls(depth: Integer; var head, tail: Integer);
+var i, idn, adr, arg, call, seq: Integer;
+begin
+  head := -1;
+  tail := -1;
+  for i := CCleanN - 1 downto 0 do
+    if CCleanDepth[i] > depth then
+    begin
+      idn := AllocNode(AN_IDENT);
+      ASTIVal[idn] := CCleanSym[i];
+      ASTTk[idn] := Ord(Syms[CCleanSym[i]].TypeKind);
+      adr := AllocNode(AN_ADDR);
+      ASTLeft[adr] := idn;
+      ASTIVal[adr] := ResolveNodeRec(idn);
+      ASTTk[adr] := Ord(tyPointer);
+      arg := AllocNode(AN_ARG);
+      ASTLeft[arg] := adr;
+      ASTRight[arg] := -1;
+      call := AllocNode(AN_CALL);
+      ASTIVal[call] := CCleanProc[i];
+      ASTTk[call] := Ord(Procs[CCleanProc[i]].RetType);
+      ASTLeft[call] := arg;
+      seq := AllocNode(AN_SEQ);
+      ASTLeft[seq] := call;
+      ASTRight[seq] := -1;
+      if head < 0 then head := seq else ASTRight[tail] := seq;
+      tail := seq;
+    end;
+end;
+
+{ a jump statement with the cleanups it leaves run first: a block }
+function CCleanWrapJump(depth, jump: Integer): Integer;
+var head, tail, seq: Integer;
+begin
+  CCleanCalls(depth, head, tail);
+  if head < 0 then
+  begin
+    Result := jump;
+    Exit;
+  end;
+  seq := AllocNode(AN_SEQ);
+  ASTLeft[seq] := jump;
+  ASTRight[seq] := -1;
+  ASTRight[tail] := seq;
+  Result := AllocNode(AN_BLOCK);
+  ASTLeft[Result] := head;
+end;
+
+{ forget the registrations of a block that has ended }
+procedure CCleanPop(depth: Integer);
+begin
+  while (CCleanN > 0) and (CCleanDepth[CCleanN - 1] > depth) do Dec(CCleanN);
+end;
+
 { `for (init; cond; post) body`.
   - No post: desugars to `init; while (cond) body` (continue->cond is correct).
   - With post: a `continue` must still run `post`, and the one place a loop node
@@ -14613,17 +14793,34 @@ end;
 function ParseCForAST: Integer;
 var initNode, cond, post, body, loop, whileBody, outer: Integer;
     oHead, oTail, bHead, bTail, ifBrk, brk, postComma: Integer;
+    forTok, forMark, forCleanN, cHead, cTail, cBlk: Integer;
+    forScoped: Boolean;
 begin
   Next; { for }
   Expect(tkLParen, '(');
 
   initNode := -1;
+  forScoped := False;
   if CurTok.Kind = tkSemicolon then
     Next
   else if IsCTypeTok then
   begin
+    { the declaration's scope is the for statement: its cleanup(fn) locals
+      run when the loop ends, by its condition or a break, and on a return
+      out of it (CCleanWrapJump(0)), not on a continue. Linux's
+      scoped_guard() and scoped_cond_guard() are such loops, and the unlock
+      never ran: kernel/ptrace.c took cred_guard_mutex and kept it. They
+      are registered one depth in, which break and continue both use, and
+      the calls are put after the loop. }
+    forTok := TokPos - 1;
+    forMark := SymCount;
+    forCleanN := CCleanN;
+    Inc(CBlockDepth);
+    forScoped := True;
+    if CLoopDepthN > 0 then CLoopDepthStk[CLoopDepthN - 1] := CBlockDepth;
     initNode := ParseCLocalDeclAST;
     AllocMinAlign := 0;   { a local's aligned(N) ends with its declaration }
+    if CLexCleanCount > 0 then CCleanRegister(forTok, TokPos - 1, forMark);
   end
   else
   begin
@@ -14689,6 +14886,22 @@ begin
     ASTLeft[loop] := whileBody;
     ASTRight[loop] := postComma;
     CSeqAppend(loop, oHead, oTail);
+  end;
+
+  if forScoped then
+  begin
+    if CCleanN > forCleanN then
+    begin
+      CCleanCalls(CBlockDepth - 1, cHead, cTail);
+      if cHead >= 0 then
+      begin
+        cBlk := AllocNode(AN_BLOCK);
+        ASTLeft[cBlk] := cHead;
+        CSeqAppend(cBlk, oHead, oTail);
+      end;
+    end;
+    CCleanPop(CBlockDepth - 1);
+    Dec(CBlockDepth);
   end;
 
   outer := AllocNode(AN_BLOCK);
@@ -18263,138 +18476,6 @@ begin
   ASTTk[Result] := tk;
 end;
 
-{ ---- __attribute__((cleanup(fn))) on locals ---------------------------------------
-  Each such local is registered with the block depth it was declared at;
-  fn(&v) runs, last declared first, when its block ends, and before a
-  return (after the value is computed), break or continue that leaves it.
-  A goto out of the block does not run it (gcc does) -- not done yet.
-  bug-c-the-cleanup-attribute-was-ignored }
-var
-  CCleanSym, CCleanProc, CCleanDepth: array of Integer;
-  CCleanN: Integer;
-  CLoopDepthStk: array of Integer;
-  CLoopDepthN: Integer;
-
-procedure CCleanRegister(tokA, tokB, symMark: Integer);
-var e, k, s, j, dir: Integer;
-    nm: AnsiString;
-    fwd: Boolean;
-    claimed: array of Boolean;
-begin
-  if tokB <= tokA then Exit;
-  SetLength(claimed, tokB - tokA);
-  { a flagged token inside braces belongs to a nested block -- a statement
-    expression in an initializer registered it already: mark it taken }
-  dir := 0;
-  for j := tokA to tokB - 1 do
-  begin
-    if Tokens[j].Kind = tkBegin then Inc(dir);
-    claimed[j - tokA] := dir > 0;
-    if (Tokens[j].Kind = tkEnd) and (dir > 0) then Dec(dir);
-  end;
-  for e := 0 to CLexCleanCount - 1 do
-  begin
-    { the token the attribute rode on, found by its place in the source:
-      token indices move after lexing (headers are spliced in) }
-    k := -1;
-    for j := tokA to tokB - 1 do
-      if (k < 0) and ((CAttrFlags[j] and $2000) <> 0) and (Tokens[j].SOffset = CLexCleanOff[e]) and
-         (Tokens[j].Line = CLexCleanLine[e]) and not claimed[j - tokA] then k := j;
-    { operator tokens share SOffset 0: each flagged token serves one entry }
-    if k >= 0 then claimed[k - tokA] := True;
-    if k >= 0 then
-    begin
-      { the declarator it belongs to: after the name (`v __attribute__ =`)
-        it names the identifier before it, else the next one }
-      fwd := not ((Tokens[k].Kind = tkSemicolon) or (Tokens[k].Kind = tkComma) or
-                  (Tokens[k].Kind = tkAssign));
-      s := -1;
-      if fwd then dir := 1 else dir := -1;
-      if not fwd then k := k - 1;
-      while (s < 0) and (k >= tokA) and (k < tokB) do
-      begin
-        if Tokens[k].Kind = tkIdent then
-        begin
-          nm := GetTokenStrFromRaw(Tokens[k].SOffset, Tokens[k].SLen);
-          for j := SymCount - 1 downto symMark do
-            if (s < 0) and (Syms[j].Name = nm) then s := j;
-        end;
-        k := k + dir;
-      end;
-      if s < 0 then
-        Error('C: __attribute__((cleanup(' + CLexCleanFn[e] + '))) names no variable of this declaration');
-      j := FindProc(CLexCleanFn[e]);
-      if j < 0 then
-        Error('C: cleanup function ' + CLexCleanFn[e] + ' must be declared before its use');
-      if CCleanN >= Length(CCleanSym) then
-      begin
-        SetLength(CCleanSym, CCleanN * 2 + 16);
-        SetLength(CCleanProc, CCleanN * 2 + 16);
-        SetLength(CCleanDepth, CCleanN * 2 + 16);
-      end;
-      CCleanSym[CCleanN] := s;
-      CCleanProc[CCleanN] := j;
-      CCleanDepth[CCleanN] := CBlockDepth;
-      Inc(CCleanN);
-    end;
-  end;
-end;
-
-{ the calls for every registered local deeper than depth, newest first, as an
-  AN_SEQ chain (first in head, last in tail); head = -1 when none }
-procedure CCleanCalls(depth: Integer; var head, tail: Integer);
-var i, idn, adr, arg, call, seq: Integer;
-begin
-  head := -1;
-  tail := -1;
-  for i := CCleanN - 1 downto 0 do
-    if CCleanDepth[i] > depth then
-    begin
-      idn := AllocNode(AN_IDENT);
-      ASTIVal[idn] := CCleanSym[i];
-      ASTTk[idn] := Ord(Syms[CCleanSym[i]].TypeKind);
-      adr := AllocNode(AN_ADDR);
-      ASTLeft[adr] := idn;
-      ASTIVal[adr] := ResolveNodeRec(idn);
-      ASTTk[adr] := Ord(tyPointer);
-      arg := AllocNode(AN_ARG);
-      ASTLeft[arg] := adr;
-      ASTRight[arg] := -1;
-      call := AllocNode(AN_CALL);
-      ASTIVal[call] := CCleanProc[i];
-      ASTTk[call] := Ord(Procs[CCleanProc[i]].RetType);
-      ASTLeft[call] := arg;
-      seq := AllocNode(AN_SEQ);
-      ASTLeft[seq] := call;
-      ASTRight[seq] := -1;
-      if head < 0 then head := seq else ASTRight[tail] := seq;
-      tail := seq;
-    end;
-end;
-
-{ a jump statement with the cleanups it leaves run first: a block }
-function CCleanWrapJump(depth, jump: Integer): Integer;
-var head, tail, seq: Integer;
-begin
-  CCleanCalls(depth, head, tail);
-  if head < 0 then
-  begin
-    Result := jump;
-    Exit;
-  end;
-  seq := AllocNode(AN_SEQ);
-  ASTLeft[seq] := jump;
-  ASTRight[seq] := -1;
-  ASTRight[tail] := seq;
-  Result := AllocNode(AN_BLOCK);
-  ASTLeft[Result] := head;
-end;
-
-{ forget the registrations of a block that has ended }
-procedure CCleanPop(depth: Integer);
-begin
-  while (CCleanN > 0) and (CCleanDepth[CCleanN - 1] > depth) do Dec(CCleanN);
-end;
 
 function ParseCStatementAST: Integer;
 var node, exprNode, seq, seq2, blk, labOff, labLen: Integer;
@@ -21860,7 +21941,8 @@ begin
 end;
 
 procedure ParseCGlobalVarDeclBody;
-var savedAllowCall: Boolean;
+var
+    savedAllowCall: Boolean;
     gRank: Integer;
     baseTk: TTypeKind; name: AnsiString; depth, idx, recBase, fldI, fOff, fTk, fSz: Integer;
     recId, initSymIdx, procIdx, initOff, di, rangeHiG, gk, gBr: Integer; wasArr, gZeroLen: Boolean; initV: Int64;
@@ -23106,6 +23188,13 @@ begin
       if idx >= 0 then SymObjDataExternOnly[idx] := False;
       Next;
       initStartTok := TokPos - 1;   { first token of the initializer expression }
+      { a braced scalar initializer: see CBracedScalarToParens }
+      if (not wasArr) and (baseTk <> tyRecord) and (CurTok.Kind = tkBegin) and
+         CBracedScalarToParens(initStartTok) then
+      begin
+        TokPos := initStartTok;
+        Next;
+      end;
       { File-scope compound-literal initializer for a record var: `= (T){...}` or
         `= ((T){...})` (00216 `struct S gs = ((struct S){1,2,3,4})`). Strip the
         wrapping parens and the `(T)` cast so the record brace-init branch below
