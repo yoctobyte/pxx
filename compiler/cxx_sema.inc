@@ -5020,6 +5020,13 @@ var items, seen: array of Integer; c, i, d, cls, nSeen: Integer; l: Integer;
         if (ta < 0) or (CtAKind[ta] <> 1) or (CtAType[ta] < 0) then Continue;
         tt := CtUnqual(CtNonRef(CtAType[ta]));
         while (tt >= 0) and ((CtTKind[tt] = ctkPtr) or (CtTKind[tt] = ctkArray)) do tt := CtUnqual(CtTSub[tt]);
+        { an argument kept as written, a template-id not made yet: made, as
+          the call path's AddTypeNs does. SmallSet<std::pair<PlatformType,
+          VersionTuple>, 3> brought nothing of std::pair's arguments, and
+          clang InstallAPI's `Diag << Platforms` missed llvm::MachO's
+          operator<< (DylibVerifier.cpp) }
+        if (tt >= 0) and (CtTKind[tt] = ctkSpecial) and not CtIsDependent(tt) then
+          tt := CtUnqual(CxsResolveTQuiet(tt));
         if (tt >= 0) and ((CtTKind[tt] = ctkClass) or (CtTKind[tt] = ctkEnum)) and (CtTDecl[tt] >= 0) then
           AddClassNs(CtTDecl[tt], depth + 1);
       end;
