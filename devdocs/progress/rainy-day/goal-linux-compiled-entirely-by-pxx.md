@@ -64,3 +64,27 @@ constant). It lacks:
 The third is the large one. It also changes code for many other static
 functions, so it wants its own gate on corpus code, not only the
 kernel.
+
+## State at the pause (2026-12-28, about 11:40)
+
+Landed: 1f8ad3fc4e (the `&= 0` kill fold, ASTLogical, dead-arm writes)
+and fa3fac3bf1 (deferred static bodies with constant parameters). With
+them fpu/signal.o's undefined symbols match gcc's (20). Boot 29 booted
+with realmode/init.o, vdso/vma.o and vdso/extable.o from pxx.
+
+**REGRESSION, open, first thing to do:** boot 30 (master fa3fac3bf1+,
+no object kept gcc's) fails to link: lib/vsprintf.o and others reference
+an undefined `isdigit`. Reproduce locally:
+`cd /data/tmp/testtmp/lx && PXX=<seed> ./one.sh lib/.vsprintf.o.cmd`,
+then `nm one.o | grep -w isdigit` shows `U isdigit` (boot 29's compiler
+did not). CAUSE FOUND: not the folds. Since 163fcd8cac (C library
+builtins) `__has_builtin(__builtin_isdigit)` is 1, so Linux's ctype.h
+uses `#define isdigit(c) __builtin_isdigit(c)` instead of its static
+inline, and pxx lowers __builtin_isdigit to a call of the library
+isdigit, which a freestanding kernel does not have. Fix: expand the
+ctype builtins inline (`(unsigned)(c - '0') < 10` and friends), at least
+under -ffreestanding, or report them absent there. Told frank-user.
+
+Next after that: the disk + shell config built by pxx
+(tools/nodisx/linux/.boot-disk-job.sh STAGE=pxx, untracked; the gcc
+reference boots to "PXX-SHELL: done").
