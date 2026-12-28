@@ -1,0 +1,885 @@
+def v(x): return x
+def t(n, f):
+    try: r = f()
+    except Exception as e: print(n, type(e).__name__, e); return
+    print(n, r)
+def f1():
+    x = "a,b,c"
+    r = x.split(",", 1)
+    return r, x
+t('"a,b,c".split(",", 1)', f1)
+def f2():
+    x = v("a,b,c")
+    r = x.split(",", 1)
+    return r, x
+t('"a,b,c".split(",", 1) untyped', f2)
+def f3():
+    x = "a,b,c"
+    r = x.split(*[","])
+    return r, x
+t('"a,b,c".split(*[","])', f3)
+def f4():
+    x = v("a,b,c")
+    r = x.split(*[","])
+    return r, x
+t('"a,b,c".split(*[","]) untyped', f4)
+def f5():
+    x = "a,b,c"
+    r = x.split(*[",", 1])
+    return r, x
+t('"a,b,c".split(*[",", 1])', f5)
+def f6():
+    x = v("a,b,c")
+    r = x.split(*[",", 1])
+    return r, x
+t('"a,b,c".split(*[",", 1]) untyped', f6)
+def f7():
+    x = "a,b,c"
+    r = x.split(sep=",")
+    return r, x
+t('"a,b,c".split(sep=",")', f7)
+def f8():
+    x = v("a,b,c")
+    r = x.split(sep=",")
+    return r, x
+t('"a,b,c".split(sep=",") untyped', f8)
+def f9():
+    x = "a,b,c"
+    r = x.split(sep=",", maxsplit=1)
+    return r, x
+t('"a,b,c".split(sep=",", maxsplit=1)', f9)
+def f10():
+    x = v("a,b,c")
+    r = x.split(sep=",", maxsplit=1)
+    return r, x
+t('"a,b,c".split(sep=",", maxsplit=1) untyped', f10)
+def f11():
+    x = "a,b,c"
+    r = x.split(*[","], maxsplit=1)
+    return r, x
+t('"a,b,c".split(*[","], maxsplit=1)', f11)
+def f12():
+    x = v("a,b,c")
+    r = x.split(*[","], maxsplit=1)
+    return r, x
+t('"a,b,c".split(*[","], maxsplit=1) untyped', f12)
+def f13():
+    x = "a\nb"
+    r = x.splitlines()
+    return r, x
+t('"a\\nb".splitlines()', f13)
+def f14():
+    x = v("a\nb")
+    r = x.splitlines()
+    return r, x
+t('"a\\nb".splitlines() untyped', f14)
+def f15():
+    x = "a\nb"
+    r = x.splitlines(True)
+    return r, x
+t('"a\\nb".splitlines(True)', f15)
+def f16():
+    x = v("a\nb")
+    r = x.splitlines(True)
+    return r, x
+t('"a\\nb".splitlines(True) untyped', f16)
+def f17():
+    x = "a\nb"
+    r = x.splitlines(keepends=True)
+    return r, x
+t('"a\\nb".splitlines(keepends=True)', f17)
+def f18():
+    x = v("a\nb")
+    r = x.splitlines(keepends=True)
+    return r, x
+t('"a\\nb".splitlines(keepends=True) untyped', f18)
+def f19():
+    x = "a\nb"
+    r = x.splitlines(*[True])
+    return r, x
+t('"a\\nb".splitlines(*[True])', f19)
+def f20():
+    x = v("a\nb")
+    r = x.splitlines(*[True])
+    return r, x
+t('"a\\nb".splitlines(*[True]) untyped', f20)
+def f21():
+    x = "abc"
+    r = x.encode()
+    return r, x
+t('"abc".encode()', f21)
+def f22():
+    x = v("abc")
+    r = x.encode()
+    return r, x
+t('"abc".encode() untyped', f22)
+def f23():
+    x = "abc"
+    r = x.encode("ascii")
+    return r, x
+t('"abc".encode("ascii")', f23)
+def f24():
+    x = v("abc")
+    r = x.encode("ascii")
+    return r, x
+t('"abc".encode("ascii") untyped', f24)
+def f25():
+    x = "abc"
+    r = x.encode(encoding="ascii")
+    return r, x
+t('"abc".encode(encoding="ascii")', f25)
+def f26():
+    x = v("abc")
+    r = x.encode(encoding="ascii")
+    return r, x
+t('"abc".encode(encoding="ascii") untyped', f26)
+def f27():
+    x = "abc"
+    r = x.encode(errors="strict")
+    return r, x
+t('"abc".encode(errors="strict")', f27)
+def f28():
+    x = v("abc")
+    r = x.encode(errors="strict")
+    return r, x
+t('"abc".encode(errors="strict") untyped', f28)
+def f29():
+    x = "abc"
+    r = x.encode(*["ascii", "strict"])
+    return r, x
+t('"abc".encode(*["ascii", "strict"])', f29)
+def f30():
+    x = v("abc")
+    r = x.encode(*["ascii", "strict"])
+    return r, x
+t('"abc".encode(*["ascii", "strict"]) untyped', f30)
+def f31():
+    x = b"abc"
+    r = x.decode()
+    return r, x
+t('b"abc".decode()', f31)
+def f32():
+    x = v(b"abc")
+    r = x.decode()
+    return r, x
+t('b"abc".decode() untyped', f32)
+def f33():
+    x = b"abc"
+    r = x.decode("ascii")
+    return r, x
+t('b"abc".decode("ascii")', f33)
+def f34():
+    x = v(b"abc")
+    r = x.decode("ascii")
+    return r, x
+t('b"abc".decode("ascii") untyped', f34)
+def f35():
+    x = b"abc"
+    r = x.decode(encoding="ascii")
+    return r, x
+t('b"abc".decode(encoding="ascii")', f35)
+def f36():
+    x = v(b"abc")
+    r = x.decode(encoding="ascii")
+    return r, x
+t('b"abc".decode(encoding="ascii") untyped', f36)
+def f37():
+    x = b"abc"
+    r = x.decode(errors="strict")
+    return r, x
+t('b"abc".decode(errors="strict")', f37)
+def f38():
+    x = v(b"abc")
+    r = x.decode(errors="strict")
+    return r, x
+t('b"abc".decode(errors="strict") untyped', f38)
+def f39():
+    x = b"abc"
+    r = x.decode(*["ascii", "strict"])
+    return r, x
+t('b"abc".decode(*["ascii", "strict"])', f39)
+def f40():
+    x = v(b"abc")
+    r = x.decode(*["ascii", "strict"])
+    return r, x
+t('b"abc".decode(*["ascii", "strict"]) untyped', f40)
+def f41():
+    x = "a\tb"
+    r = x.expandtabs()
+    return r, x
+t('"a\\tb".expandtabs()', f41)
+def f42():
+    x = v("a\tb")
+    r = x.expandtabs()
+    return r, x
+t('"a\\tb".expandtabs() untyped', f42)
+def f43():
+    x = "a\tb"
+    r = x.expandtabs(4)
+    return r, x
+t('"a\\tb".expandtabs(4)', f43)
+def f44():
+    x = v("a\tb")
+    r = x.expandtabs(4)
+    return r, x
+t('"a\\tb".expandtabs(4) untyped', f44)
+def f45():
+    x = "a\tb"
+    r = x.expandtabs(tabsize=4)
+    return r, x
+t('"a\\tb".expandtabs(tabsize=4)', f45)
+def f46():
+    x = v("a\tb")
+    r = x.expandtabs(tabsize=4)
+    return r, x
+t('"a\\tb".expandtabs(tabsize=4) untyped', f46)
+def f47():
+    x = "a\tb"
+    r = x.expandtabs(*[4])
+    return r, x
+t('"a\\tb".expandtabs(*[4])', f47)
+def f48():
+    x = v("a\tb")
+    r = x.expandtabs(*[4])
+    return r, x
+t('"a\\tb".expandtabs(*[4]) untyped', f48)
+def f49():
+    x = "a\tb"
+    r = x.expandtabs(**{"tabsize": 4})
+    return r, x
+t('"a\\tb".expandtabs(**{"tabsize": 4})', f49)
+def f50():
+    x = v("a\tb")
+    r = x.expandtabs(**{"tabsize": 4})
+    return r, x
+t('"a\\tb".expandtabs(**{"tabsize": 4}) untyped', f50)
+def f51():
+    x = "aaa"
+    r = x.replace("a", "b", 1)
+    return r, x
+t('"aaa".replace("a", "b", 1)', f51)
+def f52():
+    x = v("aaa")
+    r = x.replace("a", "b", 1)
+    return r, x
+t('"aaa".replace("a", "b", 1) untyped', f52)
+def f53():
+    x = "aaa"
+    r = x.replace(*["a", "b"])
+    return r, x
+t('"aaa".replace(*["a", "b"])', f53)
+def f54():
+    x = v("aaa")
+    r = x.replace(*["a", "b"])
+    return r, x
+t('"aaa".replace(*["a", "b"]) untyped', f54)
+def f55():
+    x = "aaa"
+    r = x.replace(*["a", "b", 1])
+    return r, x
+t('"aaa".replace(*["a", "b", 1])', f55)
+def f56():
+    x = v("aaa")
+    r = x.replace(*["a", "b", 1])
+    return r, x
+t('"aaa".replace(*["a", "b", 1]) untyped', f56)
+def f57():
+    x = "aaa"
+    r = x.replace("a", "b", count=1)
+    return r, x
+t('"aaa".replace("a", "b", count=1)', f57)
+def f58():
+    x = v("aaa")
+    r = x.replace("a", "b", count=1)
+    return r, x
+t('"aaa".replace("a", "b", count=1) untyped', f58)
+def f59():
+    x = "abca"
+    r = x.find(*["a"])
+    return r, x
+t('"abca".find(*["a"])', f59)
+def f60():
+    x = v("abca")
+    r = x.find(*["a"])
+    return r, x
+t('"abca".find(*["a"]) untyped', f60)
+def f61():
+    x = "abca"
+    r = x.find(*["a", 1])
+    return r, x
+t('"abca".find(*["a", 1])', f61)
+def f62():
+    x = v("abca")
+    r = x.find(*["a", 1])
+    return r, x
+t('"abca".find(*["a", 1]) untyped', f62)
+def f63():
+    x = "abca"
+    r = x.find(*["a", 1, 2])
+    return r, x
+t('"abca".find(*["a", 1, 2])', f63)
+def f64():
+    x = v("abca")
+    r = x.find(*["a", 1, 2])
+    return r, x
+t('"abca".find(*["a", 1, 2]) untyped', f64)
+def f65():
+    x = "abca"
+    r = x.count(*["a"])
+    return r, x
+t('"abca".count(*["a"])', f65)
+def f66():
+    x = v("abca")
+    r = x.count(*["a"])
+    return r, x
+t('"abca".count(*["a"]) untyped', f66)
+def f67():
+    x = "abca"
+    r = x.count(*["a", 1])
+    return r, x
+t('"abca".count(*["a", 1])', f67)
+def f68():
+    x = v("abca")
+    r = x.count(*["a", 1])
+    return r, x
+t('"abca".count(*["a", 1]) untyped', f68)
+def f69():
+    x = "abca"
+    r = x.index(*["a", 1])
+    return r, x
+t('"abca".index(*["a", 1])', f69)
+def f70():
+    x = v("abca")
+    r = x.index(*["a", 1])
+    return r, x
+t('"abca".index(*["a", 1]) untyped', f70)
+def f71():
+    x = "abca"
+    r = x.startswith(*["a"])
+    return r, x
+t('"abca".startswith(*["a"])', f71)
+def f72():
+    x = v("abca")
+    r = x.startswith(*["a"])
+    return r, x
+t('"abca".startswith(*["a"]) untyped', f72)
+def f73():
+    x = "abca"
+    r = x.startswith(*["b", 1])
+    return r, x
+t('"abca".startswith(*["b", 1])', f73)
+def f74():
+    x = v("abca")
+    r = x.startswith(*["b", 1])
+    return r, x
+t('"abca".startswith(*["b", 1]) untyped', f74)
+def f75():
+    x = "abca"
+    r = x.startswith(*[("a", "b")])
+    return r, x
+t('"abca".startswith(*[("a", "b")])', f75)
+def f76():
+    x = v("abca")
+    r = x.startswith(*[("a", "b")])
+    return r, x
+t('"abca".startswith(*[("a", "b")]) untyped', f76)
+def f77():
+    x = "a"
+    r = x.ljust(*[3])
+    return r, x
+t('"a".ljust(*[3])', f77)
+def f78():
+    x = v("a")
+    r = x.ljust(*[3])
+    return r, x
+t('"a".ljust(*[3]) untyped', f78)
+def f79():
+    x = "a"
+    r = x.ljust(*[3, "."])
+    return r, x
+t('"a".ljust(*[3, "."])', f79)
+def f80():
+    x = v("a")
+    r = x.ljust(*[3, "."])
+    return r, x
+t('"a".ljust(*[3, "."]) untyped', f80)
+def f81():
+    x = " a "
+    r = x.strip(*[])
+    return r, x
+t('" a ".strip(*[])', f81)
+def f82():
+    x = v(" a ")
+    r = x.strip(*[])
+    return r, x
+t('" a ".strip(*[]) untyped', f82)
+def f83():
+    x = " a "
+    r = x.strip(*[" "])
+    return r, x
+t('" a ".strip(*[" "])', f83)
+def f84():
+    x = v(" a ")
+    r = x.strip(*[" "])
+    return r, x
+t('" a ".strip(*[" "]) untyped', f84)
+def f85():
+    x = " a "
+    r = x.strip(*[None])
+    return r, x
+t('" a ".strip(*[None])', f85)
+def f86():
+    x = v(" a ")
+    r = x.strip(*[None])
+    return r, x
+t('" a ".strip(*[None]) untyped', f86)
+def f87():
+    x = "a-b"
+    r = x.partition(*["-"])
+    return r, x
+t('"a-b".partition(*["-"])', f87)
+def f88():
+    x = v("a-b")
+    r = x.partition(*["-"])
+    return r, x
+t('"a-b".partition(*["-"]) untyped', f88)
+def f89():
+    x = "a"
+    r = x.join(*[["x", "y"]])
+    return r, x
+t('"a".join(*[["x", "y"]])', f89)
+def f90():
+    x = v("a")
+    r = x.join(*[["x", "y"]])
+    return r, x
+t('"a".join(*[["x", "y"]]) untyped', f90)
+def f91():
+    x = "{} {b}"
+    r = x.format(*[1], b=2)
+    return r, x
+t('"{} {b}".format(*[1], b=2)', f91)
+def f92():
+    x = v("{} {b}")
+    r = x.format(*[1], b=2)
+    return r, x
+t('"{} {b}".format(*[1], b=2) untyped', f92)
+def f93():
+    x = "{} {b}"
+    r = x.format(*[1], **{"b": 2})
+    return r, x
+t('"{} {b}".format(*[1], **{"b": 2})', f93)
+def f94():
+    x = v("{} {b}")
+    r = x.format(*[1], **{"b": 2})
+    return r, x
+t('"{} {b}".format(*[1], **{"b": 2}) untyped', f94)
+def f95():
+    x = "{} {b}"
+    r = x.format(1, **{"b": 2})
+    return r, x
+t('"{} {b}".format(1, **{"b": 2})', f95)
+def f96():
+    x = v("{} {b}")
+    r = x.format(1, **{"b": 2})
+    return r, x
+t('"{} {b}".format(1, **{"b": 2}) untyped', f96)
+def f97():
+    x = 5
+    r = x.to_bytes(2, "big")
+    return r, x
+t('5.to_bytes(2, "big")', f97)
+def f98():
+    x = v(5)
+    r = x.to_bytes(2, "big")
+    return r, x
+t('5.to_bytes(2, "big") untyped', f98)
+def f99():
+    x = 5
+    r = x.to_bytes(length=2, byteorder="big")
+    return r, x
+t('5.to_bytes(length=2, byteorder="big")', f99)
+def f100():
+    x = v(5)
+    r = x.to_bytes(length=2, byteorder="big")
+    return r, x
+t('5.to_bytes(length=2, byteorder="big") untyped', f100)
+def f101():
+    x = 5
+    r = x.to_bytes(*[2, "big"])
+    return r, x
+t('5.to_bytes(*[2, "big"])', f101)
+def f102():
+    x = v(5)
+    r = x.to_bytes(*[2, "big"])
+    return r, x
+t('5.to_bytes(*[2, "big"]) untyped', f102)
+def f103():
+    x = 5
+    r = x.to_bytes(2, "big", signed=True)
+    return r, x
+t('5.to_bytes(2, "big", signed=True)', f103)
+def f104():
+    x = v(5)
+    r = x.to_bytes(2, "big", signed=True)
+    return r, x
+t('5.to_bytes(2, "big", signed=True) untyped', f104)
+def f105():
+    x = 5
+    r = x.to_bytes(*[2], **{"byteorder": "little", "signed": True})
+    return r, x
+t('5.to_bytes(*[2], **{"byteorder": "little", "signed": True})', f105)
+def f106():
+    x = v(5)
+    r = x.to_bytes(*[2], **{"byteorder": "little", "signed": True})
+    return r, x
+t('5.to_bytes(*[2], **{"byteorder": "little", "signed": True}) untyped', f106)
+def f107():
+    x = [3, 1, 2]
+    r = x.sort()
+    return r, x
+t('[3, 1, 2].sort()', f107)
+def f108():
+    x = v([3, 1, 2])
+    r = x.sort()
+    return r, x
+t('[3, 1, 2].sort() untyped', f108)
+def f109():
+    x = [3, 1, 2]
+    r = x.sort(reverse=True)
+    return r, x
+t('[3, 1, 2].sort(reverse=True)', f109)
+def f110():
+    x = v([3, 1, 2])
+    r = x.sort(reverse=True)
+    return r, x
+t('[3, 1, 2].sort(reverse=True) untyped', f110)
+def f111():
+    x = [3, 1, 2]
+    r = x.sort(key=lambda x: -x)
+    return r, x
+t('[3, 1, 2].sort(key=lambda x: -x)', f111)
+def f112():
+    x = v([3, 1, 2])
+    r = x.sort(key=lambda x: -x)
+    return r, x
+t('[3, 1, 2].sort(key=lambda x: -x) untyped', f112)
+def f113():
+    x = [3, 1, 2]
+    r = x.sort(**{"reverse": True})
+    return r, x
+t('[3, 1, 2].sort(**{"reverse": True})', f113)
+def f114():
+    x = v([3, 1, 2])
+    r = x.sort(**{"reverse": True})
+    return r, x
+t('[3, 1, 2].sort(**{"reverse": True}) untyped', f114)
+def f115():
+    x = [3, 1]
+    r = x.insert(*[0, 5])
+    return r, x
+t('[3, 1].insert(*[0, 5])', f115)
+def f116():
+    x = v([3, 1])
+    r = x.insert(*[0, 5])
+    return r, x
+t('[3, 1].insert(*[0, 5]) untyped', f116)
+def f117():
+    x = [3, 1]
+    r = x.pop(*[])
+    return r, x
+t('[3, 1].pop(*[])', f117)
+def f118():
+    x = v([3, 1])
+    r = x.pop(*[])
+    return r, x
+t('[3, 1].pop(*[]) untyped', f118)
+def f119():
+    x = [3, 1]
+    r = x.pop(*[0])
+    return r, x
+t('[3, 1].pop(*[0])', f119)
+def f120():
+    x = v([3, 1])
+    r = x.pop(*[0])
+    return r, x
+t('[3, 1].pop(*[0]) untyped', f120)
+def f121():
+    x = [3, 1]
+    r = x.index(*[1])
+    return r, x
+t('[3, 1].index(*[1])', f121)
+def f122():
+    x = v([3, 1])
+    r = x.index(*[1])
+    return r, x
+t('[3, 1].index(*[1]) untyped', f122)
+def f123():
+    x = [3, 1]
+    r = x.index(*[1, 0, 2])
+    return r, x
+t('[3, 1].index(*[1, 0, 2])', f123)
+def f124():
+    x = v([3, 1])
+    r = x.index(*[1, 0, 2])
+    return r, x
+t('[3, 1].index(*[1, 0, 2]) untyped', f124)
+def f125():
+    x = [3, 1]
+    r = x.extend(*[[4]])
+    return r, x
+t('[3, 1].extend(*[[4]])', f125)
+def f126():
+    x = v([3, 1])
+    r = x.extend(*[[4]])
+    return r, x
+t('[3, 1].extend(*[[4]]) untyped', f126)
+def f127():
+    x = {"a": 1}
+    r = x.get(*["a"])
+    return r, x
+t('{"a": 1}.get(*["a"])', f127)
+def f128():
+    x = v({"a": 1})
+    r = x.get(*["a"])
+    return r, x
+t('{"a": 1}.get(*["a"]) untyped', f128)
+def f129():
+    x = {"a": 1}
+    r = x.get(*["b", 5])
+    return r, x
+t('{"a": 1}.get(*["b", 5])', f129)
+def f130():
+    x = v({"a": 1})
+    r = x.get(*["b", 5])
+    return r, x
+t('{"a": 1}.get(*["b", 5]) untyped', f130)
+def f131():
+    x = {"a": 1}
+    r = x.pop(*["a"])
+    return r, x
+t('{"a": 1}.pop(*["a"])', f131)
+def f132():
+    x = v({"a": 1})
+    r = x.pop(*["a"])
+    return r, x
+t('{"a": 1}.pop(*["a"]) untyped', f132)
+def f133():
+    x = {"a": 1}
+    r = x.pop(*["b", 5])
+    return r, x
+t('{"a": 1}.pop(*["b", 5])', f133)
+def f134():
+    x = v({"a": 1})
+    r = x.pop(*["b", 5])
+    return r, x
+t('{"a": 1}.pop(*["b", 5]) untyped', f134)
+def f135():
+    x = {"a": 1}
+    r = x.setdefault(*["b", 5])
+    return r, x
+t('{"a": 1}.setdefault(*["b", 5])', f135)
+def f136():
+    x = v({"a": 1})
+    r = x.setdefault(*["b", 5])
+    return r, x
+t('{"a": 1}.setdefault(*["b", 5]) untyped', f136)
+def f137():
+    x = {"a": 1}
+    r = x.setdefault(*["b"])
+    return r, x
+t('{"a": 1}.setdefault(*["b"])', f137)
+def f138():
+    x = v({"a": 1})
+    r = x.setdefault(*["b"])
+    return r, x
+t('{"a": 1}.setdefault(*["b"]) untyped', f138)
+def f139():
+    x = {"a": 1}
+    r = x.update(*[{"b": 2}])
+    return r, x
+t('{"a": 1}.update(*[{"b": 2}])', f139)
+def f140():
+    x = v({"a": 1})
+    r = x.update(*[{"b": 2}])
+    return r, x
+t('{"a": 1}.update(*[{"b": 2}]) untyped', f140)
+def f141():
+    x = {"a": 1}
+    r = x.update(b=2)
+    return r, x
+t('{"a": 1}.update(b=2)', f141)
+def f142():
+    x = v({"a": 1})
+    r = x.update(b=2)
+    return r, x
+t('{"a": 1}.update(b=2) untyped', f142)
+def f143():
+    x = {"a": 1}
+    r = x.update(**{"b": 2})
+    return r, x
+t('{"a": 1}.update(**{"b": 2})', f143)
+def f144():
+    x = v({"a": 1})
+    r = x.update(**{"b": 2})
+    return r, x
+t('{"a": 1}.update(**{"b": 2}) untyped', f144)
+def f145():
+    x = {"a": 1}
+    r = x.update({"c": 3}, b=2)
+    return r, x
+t('{"a": 1}.update({"c": 3}, b=2)', f145)
+def f146():
+    x = v({"a": 1})
+    r = x.update({"c": 3}, b=2)
+    return r, x
+t('{"a": 1}.update({"c": 3}, b=2) untyped', f146)
+def f147():
+    x = {"a": 1}
+    r = x.update(*[[("z", 1)]], **{"b": 2})
+    return r, x
+t('{"a": 1}.update(*[[("z", 1)]], **{"b": 2})', f147)
+def f148():
+    x = v({"a": 1})
+    r = x.update(*[[("z", 1)]], **{"b": 2})
+    return r, x
+t('{"a": 1}.update(*[[("z", 1)]], **{"b": 2}) untyped', f148)
+def f149():
+    x = {1, 2}
+    r = x.union(*[[3], [4]])
+    return r, x
+t('{1, 2}.union(*[[3], [4]])', f149)
+def f150():
+    x = v({1, 2})
+    r = x.union(*[[3], [4]])
+    return r, x
+t('{1, 2}.union(*[[3], [4]]) untyped', f150)
+def f151():
+    x = {1, 2}
+    r = x.union(*[])
+    return r, x
+t('{1, 2}.union(*[])', f151)
+def f152():
+    x = v({1, 2})
+    r = x.union(*[])
+    return r, x
+t('{1, 2}.union(*[]) untyped', f152)
+def f153():
+    x = {1, 2}
+    r = x.intersection(*[[1], [1, 2]])
+    return r, x
+t('{1, 2}.intersection(*[[1], [1, 2]])', f153)
+def f154():
+    x = v({1, 2})
+    r = x.intersection(*[[1], [1, 2]])
+    return r, x
+t('{1, 2}.intersection(*[[1], [1, 2]]) untyped', f154)
+def f155():
+    x = {1, 2}
+    r = x.difference(*[[1]])
+    return r, x
+t('{1, 2}.difference(*[[1]])', f155)
+def f156():
+    x = v({1, 2})
+    r = x.difference(*[[1]])
+    return r, x
+t('{1, 2}.difference(*[[1]]) untyped', f156)
+def f157():
+    x = {1, 2}
+    r = x.difference(*[[1], [2]])
+    return r, x
+t('{1, 2}.difference(*[[1], [2]])', f157)
+def f158():
+    x = v({1, 2})
+    r = x.difference(*[[1], [2]])
+    return r, x
+t('{1, 2}.difference(*[[1], [2]]) untyped', f158)
+def f159():
+    x = {1, 2}
+    r = x.update(*[[3], [4]])
+    return r, x
+t('{1, 2}.update(*[[3], [4]])', f159)
+def f160():
+    x = v({1, 2})
+    r = x.update(*[[3], [4]])
+    return r, x
+t('{1, 2}.update(*[[3], [4]]) untyped', f160)
+def f161():
+    x = b"a,b"
+    r = x.split(*[b","])
+    return r, x
+t('b"a,b".split(*[b","])', f161)
+def f162():
+    x = v(b"a,b")
+    r = x.split(*[b","])
+    return r, x
+t('b"a,b".split(*[b","]) untyped', f162)
+def f163():
+    x = b"a,b"
+    r = x.split(sep=b",")
+    return r, x
+t('b"a,b".split(sep=b",")', f163)
+def f164():
+    x = v(b"a,b")
+    r = x.split(sep=b",")
+    return r, x
+t('b"a,b".split(sep=b",") untyped', f164)
+def f165():
+    x = b"a,b"
+    r = x.split(b",", maxsplit=1)
+    return r, x
+t('b"a,b".split(b",", maxsplit=1)', f165)
+def f166():
+    x = v(b"a,b")
+    r = x.split(b",", maxsplit=1)
+    return r, x
+t('b"a,b".split(b",", maxsplit=1) untyped', f166)
+def f167():
+    x = b"aa"
+    r = x.replace(*[b"a", b"b"])
+    return r, x
+t('b"aa".replace(*[b"a", b"b"])', f167)
+def f168():
+    x = v(b"aa")
+    r = x.replace(*[b"a", b"b"])
+    return r, x
+t('b"aa".replace(*[b"a", b"b"]) untyped', f168)
+def f169():
+    x = b"aa"
+    r = x.replace(*[b"a", b"b", 1])
+    return r, x
+t('b"aa".replace(*[b"a", b"b", 1])', f169)
+def f170():
+    x = v(b"aa")
+    r = x.replace(*[b"a", b"b", 1])
+    return r, x
+t('b"aa".replace(*[b"a", b"b", 1]) untyped', f170)
+def f171():
+    x = b"ab"
+    r = x.hex(*["-"])
+    return r, x
+t('b"ab".hex(*["-"])', f171)
+def f172():
+    x = v(b"ab")
+    r = x.hex(*["-"])
+    return r, x
+t('b"ab".hex(*["-"]) untyped', f172)
+def f173():
+    x = b"ab"
+    r = x.hex(sep="-")
+    return r, x
+t('b"ab".hex(sep="-")', f173)
+def f174():
+    x = v(b"ab")
+    r = x.hex(sep="-")
+    return r, x
+t('b"ab".hex(sep="-") untyped', f174)
+def f175():
+    x = b"ab"
+    r = x.hex("-", bytes_per_sep=1)
+    return r, x
+t('b"ab".hex("-", bytes_per_sep=1)', f175)
+def f176():
+    x = v(b"ab")
+    r = x.hex("-", bytes_per_sep=1)
+    return r, x
+t('b"ab".hex("-", bytes_per_sep=1) untyped', f176)

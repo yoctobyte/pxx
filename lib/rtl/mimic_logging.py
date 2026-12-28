@@ -159,7 +159,8 @@ def _taken():
     return p
 
 
-def makeLogRecord(d):
+def makeLogRecord(dict):
+    d: Any = dict
     r = LogRecord(None, NOTSET, "", 0, "", (), None, None, None)
     for k in d:
         setattr(r, k, d[k])

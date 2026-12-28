@@ -665,18 +665,25 @@ begin
 end;
 
 function PyProcHasSig(pi: Integer): Boolean;
-var c, k: Integer; dflt: Boolean;
+var c, k: Integer; dflt, txt: Boolean;
 begin
   Result := PyProcIsNilPyDef(pi);
 {$ifndef PXX_NO_NILPY}
   if Result or not isNilPy then Exit;
   if ProcPyKwIdx[pi] >= 0 then begin Result := True; Exit; end;    { print as a value }
   dflt := False;
+  txt := False;
   for k := 1 to Procs[pi].ParamCount - 1 do
-    if ProcParamHasDefault[pi * MAX_PROC_PARAMS + k] then dflt := True;
+    if ProcParamHasDefault[pi * MAX_PROC_PARAMS + k] then
+    begin
+      dflt := True;
+      if ProcParamDefaultIsStr[pi * MAX_PROC_PARAMS + k] and (Procs[pi].RetType <> tyClass) then txt := True;
+    end;
   if not dflt then Exit;
   for c := 0 to UClsCount - 1 do
-    if (UClsMCount[c] > 0) and not PyRecIsPylibOwnClass(REC_UCLASS_BASE + c) then
+    { of pylib's own classes one with a text for a default, `b.decode()`: the
+      dispatch without a record passes an empty one }
+    if (UClsMCount[c] > 0) and (txt or not PyRecIsPylibOwnClass(REC_UCLASS_BASE + c)) then
       for k := UClsMBase[c] to UClsMBase[c] + UClsMCount[c] - 1 do
         if UMthProc_[k] = pi then begin Result := True; Exit; end;
 {$endif}
@@ -821,6 +828,7 @@ end;
 
 procedure EmitPySignatures;
 var pi, k, j, nUser, reqN, dfltOff, firstUser, slot, pend, namesOff: Integer;
+    textAt, textK: Integer;
     lastDecl: Integer;   { one past the last DECLARED (non-collector) parameter }
     readsMod, wantDoc, wantHdr: Boolean; docAt, hdrAt: Integer; nm: AnsiString;
     wantFName: Boolean;  { PYSIG_STAR_HASFNAME -- see PyProgramReadsFuncName }
@@ -1026,7 +1034,18 @@ begin
 {$endif}
           Continue;
         end;
-        if ProcParamDefaultIsStr[pi * MAX_PROC_PARAMS + k] then Continue;
+        if ProcParamDefaultIsStr[pi * MAX_PROC_PARAMS + k] then
+        begin
+          while (DataLen mod 8) <> 0 do DataPutB(0);
+          textAt := DataLen;
+          DataPutZeros(8);
+          PatchDataU64(textAt, ProcParamDefaultSLen[pi * MAX_PROC_PARAMS + k]);
+          for textK := 0 to ProcParamDefaultSLen[pi * MAX_PROC_PARAMS + k] - 1 do
+            DataPutB(Ord(TokChars[ProcParamDefaultSOff[pi * MAX_PROC_PARAMS + k] + textK]));
+          PatchDataU64(slot, PYSIG_DFLT_TEXT);
+          AddDataPtrFix(slot + 8, textAt);
+          Continue;
+        end;
         if ProcParamDefaultIsSet[pi * MAX_PROC_PARAMS + k] then Continue;
         if ProcParamDefaultIsNone[pi * MAX_PROC_PARAMS + k] then
           PatchDataU64(slot, VT_EMPTY)             { None IS VT_EMPTY }

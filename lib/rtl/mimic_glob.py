@@ -18,6 +18,7 @@ case folding (fnmatch folds case only on Windows). Asked for by sysdash
 `temp*_label`), which is what test/lib_mimic_glob.npy checks against CPython.
 """
 import os
+from typing import Any
 from fnmatch import fnmatchcase
 
 
@@ -38,81 +39,99 @@ def escape(pathname):
     return out
 
 
-def _exists(path):
+def _under(path, root):
+    """path as the system is asked for it"""
+    if not root or path[:1] == "/":
+        return path
+    return root + path if root[-1:] == "/" else root + "/" + path
+
+
+def _exists(path, root):
+    path = _under(path, root)
     return os.path.exists(path) or os.path.isdir(path)
 
 
-def _list(dirname):
+def _list(dirname, root):
     try:
-        return os.listdir(dirname if dirname else ".")
+        return os.listdir(_under(dirname if dirname else ".", root))
     except OSError:
         return []
 
 
-def _match_in(dirname, pattern):
+def _match_in(dirname, pattern, root, hidden):
     """Names in dirname matching one pattern segment, hidden names excluded
     unless the pattern itself starts with a dot."""
     out = []
-    for name in _list(dirname):
-        if name[:1] == "." and pattern[:1] != ".":
+    for name in _list(dirname, root):
+        if name[:1] == "." and pattern[:1] != "." and not hidden:
             continue
         if fnmatchcase(name, pattern):
             out.append(name)
     return out
 
 
-def _walk(dirname, dirs_only):
+def _walk(dirname, dirs_only, root, hidden):
     """What `**` matches under dirname, relative to it: dirname itself first
     (as ''), then each entry depth first, hidden ones skipped. A `**` in the
     middle of a pattern walks directories only; a final `**` also yields files,
     as CPython's does."""
     out = [""]
-    for name in _list(dirname):
-        if name[:1] == ".":
+    for name in _list(dirname, root):
+        if name[:1] == "." and not hidden:
             continue
         full = os.path.join(dirname, name) if dirname else name
-        if os.path.isdir(full):
-            for sub in _walk(full, dirs_only):
+        if os.path.isdir(_under(full, root)):
+            for sub in _walk(full, dirs_only, root, hidden):
                 out.append(os.path.join(name, sub) if sub else name)
         elif not dirs_only:
             out.append(name)
     return out
 
 
-def glob(pathname, recursive=False):
+def _glob(pathname, root, recursive, hidden):
     dirname, basename = os.path.split(pathname)
     if not has_magic(pathname):
         if basename:
-            if _exists(pathname):
+            if _exists(pathname, root):
                 return [pathname]
-        elif os.path.isdir(dirname):
+        elif os.path.isdir(_under(dirname, root)):
             return [pathname]
         return []
     if not dirname:
         if recursive and basename == "**":
-            return [p for p in _walk("", False) if p]
-        return _match_in("", basename)
+            return _walk("", False, root, hidden)
+        return _match_in("", basename, root, hidden)
     if dirname != pathname and has_magic(dirname):
-        dirs = [d for d in glob(dirname, recursive) if os.path.isdir(d)]
+        dirs = [d for d in _glob(dirname, root, recursive, hidden)
+                if not d or os.path.isdir(_under(d, root))]
     else:
         dirs = [dirname]
     out = []
     for d in dirs:
         if not basename:
-            if os.path.isdir(d):
+            if os.path.isdir(_under(d, root)):
                 out.append(os.path.join(d, ""))
         elif recursive and basename == "**":
-            for sub in _walk(d, False):
+            for sub in _walk(d, False, root, hidden):
                 out.append(os.path.join(d, sub))
         elif has_magic(basename):
-            for name in _match_in(d, basename):
+            for name in _match_in(d, basename, root, hidden):
                 out.append(os.path.join(d, name))
         else:
             full = os.path.join(d, basename)
-            if _exists(full):
+            if _exists(full, root):
                 out.append(full)
     return out
 
 
-def iglob(pathname, recursive=False):
-    return glob(pathname, recursive)
+def glob(pathname, *, root_dir: Any = None, dir_fd: Any = None, recursive=False, include_hidden=False):
+    root = "" if root_dir is None else os.fspath(root_dir)
+    if dir_fd is not None and root[:1] != "/":
+        root = "/proc/self/fd/" + str(int(dir_fd)) + "/" + root
+    # `**` matches the directory it starts from, too: '' here
+    return [p for p in _glob(pathname, root, recursive, include_hidden) if p]
+
+
+def iglob(pathname, *, root_dir: Any = None, dir_fd: Any = None, recursive=False, include_hidden=False):
+    return iter(glob(pathname, root_dir=root_dir, dir_fd=dir_fd, recursive=recursive,
+                     include_hidden=include_hidden))

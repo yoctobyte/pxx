@@ -1,0 +1,31 @@
+import textwrap, string, codecs, base64, io, time, hashlib, struct
+def call(f, *a, **k):
+    return f(*a, **k)
+b = b"a b"
+print(call(b.decode), call(b.decode, errors="strict"), call(b.decode, encoding="ascii"), call("x".encode), call("x".encode, errors="ignore"))
+print(call(getattr(b, "decode")), [f() for f in (b.decode, "é".encode)])
+print(call(io.StringIO).getvalue() == "", call(textwrap.fill, "a b", 1))
+print(call(b.hex), call(b.hex, "-"), call(b.ljust, 5), call(b.split))
+print(call("a".ljust, 3), call("a".center, 3), call("a".zfill, 3), call("a\tb".expandtabs), call("a".strip))
+print(call((5).to_bytes), call(int.from_bytes, b"a"), call((5).to_bytes, 2), call((5).to_bytes, length=2, byteorder="little"))
+for m in ("decode", "hex", "strip", "split", "title"):
+    r = getattr(b, m)()
+    print(m, r, getattr(b, m)() == r)
+print(call(time.strftime, "%Y", time.gmtime(0)), len(call(time.asctime)), len(call(time.strftime, "%Y")))
+print(call(open, "/dev/null").read())
+def vv(x): return x
+b = b"a b"
+m = vv(b).decode
+print(m())
+print(getattr(b, "decode")())
+print(vv(b).decode())
+f = b.decode
+print(f(), f("ascii"), f("ascii", "strict"))
+print(list(map(bytes.decode, [b"a"])))
+import time
+def f(x): return x
+
+g = time.strftime
+print(g("%Y", time.gmtime(0)))
+print(len(g("%Y")), len(time.asctime()), len(f(time.asctime)()))
+print(time.asctime(time.gmtime(0)))

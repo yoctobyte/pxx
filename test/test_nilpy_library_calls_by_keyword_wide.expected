@@ -1,0 +1,16 @@
+111 (datetime.datetime(2020, 1, 2, 1, 4, 5, 6), '03', datetime.date(2020, 1, 2), '01:02:00', datetime.timedelta(days=50, seconds=21902, microseconds=4003), datetime.timezone.utc)
+112 ('http://a/c', 'c', 'A', 'a b', 'a+b', [('a', '1'), ('b', '2')], 'http://a/b')
+113 (8, 3, True)
+114 ('b60090e3052297aeb5a080889ce2fc4bca957e756faeb4df7d31800ca1e771ec', True, b'\xed~rM:\x91UJ\xaa C\x04\x1d\x9cS\x05')
+115 (UUID('12345678-1234-4678-9234-567812345678'), UUID('00000000-0000-0000-0000-000000000005'), UUID('4f3f2898-69e3-5a0d-820a-c4e87987dbce'), UUID('61616161-6161-6161-6161-616161616161'))
+116 (True, ['a'], '(?')
+117 (['a', 'b c'], "'a b'", "a 'b c'")
+118 ('/bin/sh', True, True)
+119 (None, None, 1)
+122 (namespace(a=1), 5)
+124 { 'b': 1,
+  'a': [ 1,
+         2]}
+125 (['ValueError: a\n'], 'NoneType: None\n')
+126 1
+127 ('a', 'b')

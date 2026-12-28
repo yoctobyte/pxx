@@ -1,0 +1,8 @@
+import math, enum, ast, io, hashlib
+class E(enum.Enum):
+    A = 1
+class F(enum.IntFlag):
+    X = 1
+    Y = 2
+print(E(value=1), F(value=3), math.prod([1, 2], start=3), math.prod([2.5], start=2), math.prod([], start="a"), math.prod([2, 3]))
+print(ast.literal_eval(node_or_string="[1]"), io.open(file="/dev/null", mode="r").read(), hashlib.sha1(string=b"a").hexdigest())

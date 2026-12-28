@@ -1,0 +1,14 @@
+128 ('5', 'C')
+129 ('', b'a', 'a')
+130 (0.6666666666666666, ['--- x', '+++ y', '@@ -1 +1 @@', '-a', '+b'], ['abc'], ['- a', '+ b'])
+132 (([('-a', '')], ['x']), ([('-a', '')], ['x']))
+133 ('&lt;&#x27;', '<')
+134 ((calendar.SATURDAY, 29), '   February 2020\nMo ', True, 0, calendar.WEDNESDAY)
+138 1
+139 (([], [], []), '-rw-r--r--', 2)
+140 ('Content-Type: text/plain; charset="utf-8"\nContent-Transfer-Encoding: 7bit\nMIME-Version: 1.0\nX: y; a="b"\n\na\n', 'y; a="b"', 'text/plain')
+141 ('a <b@c>', ('a', 'b@c'), 'Thu, 01 Jan 1970 00:00:00 GMT')
+142 (('text/html', None), '.html')
+143 ('1', '1', '2')
+146 [1]
+147 (b'\x01\x00\x00\x00', 1)

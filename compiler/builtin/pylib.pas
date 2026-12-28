@@ -3636,7 +3636,7 @@ function pymath_isfinite(x: Double): Boolean;
   pylist_v is the one bridge from any Python iterable to a list, and it raises a
   named TypeError for anything else.
   bug-nilpy-a-str-into-a-by-name-pylib-list-parameter-segfaults }
-function pymath_prod(const src: Variant): Variant;
+function pymath_prod(const src: Variant; const start: Variant = 1): Variant;
 function pymath_fsum(const src: Variant): Double;
 function pymath_sumprod(const p, q: Variant): Variant;
 function pymath_dist(const p, q: Variant): Double;
@@ -3867,6 +3867,7 @@ function pysig_fill_defaults(sig: Pointer; args: TPyList; want: Integer): Boolea
   pysig_fill_defaults, for a caller that passes arguments by address instead
   of building a list. }
 function pydc_omitted(const v: Variant): Boolean;
+function PySigSlot(dp: Pointer; i: Integer): PPyVarRec;
 function pysig_default_slot(sig: Pointer; i: Integer): Pointer;
 function pyvar_holds(const v: Variant; k: Int64): Boolean;
 { `None.name(...)` where the class was known: nm is a literal of the compiler,
@@ -9842,7 +9843,7 @@ var sr: PPySigRec; h, nm, ln, dt: AnsiString; i, k, s, n: Integer; row: TPyList;
       for q := 0 to sr^.TotN - 1 do
         if AnsiString(PChar(PPointer(NativeInt(sr^.Names) + q * 8)^)) = pname then
         begin
-          dp := PPyVarRec(NativeInt(sr^.Dflts) + q * 16);
+          dp := PySigSlot(sr^.Dflts, q);
           if dp^.VType <> -1 then
           begin
             k := 1;
@@ -17105,10 +17106,10 @@ end;
 { math.prod — the product, and an INT when every element is an int (CPython
   keeps the type: prod([2, 3]) is 6, not 6.0). The variant arithmetic already
   carries that rule, so this is a plain fold over it. }
-function pymath_prod(const src: Variant): Variant;
+function pymath_prod(const src: Variant; const start: Variant): Variant;
 var i: Integer; acc: Variant; l: TPyList;
 begin
-  acc := 1;
+  acc := start;
   l := pylist_v(src);
   { pylist_v answers a fresh copy for every input (see max below) }
   try
@@ -31394,6 +31395,25 @@ type
   PPySigRec = ^TPySigRec;
   PPointer = ^Pointer;
 
+{ Default i of the table dp. A text in it (PYSIG_DFLT_TEXT, defs.inc: 8 bytes of
+  length, and the bytes) becomes a string here, once. }
+function PySigSlot(dp: Pointer; i: Integer): PPyVarRec;
+var s: AnsiString; v: Variant; n, k: Integer; src: PByte;
+begin
+  Result := PPyVarRec(NativeInt(dp) + i * 16);
+  if Result^.VType <> -2 then Exit;
+  src := PByte(NativeInt(Result^.Payload));
+  n := PInt64(src)^;
+  SetLength(s, n);
+  for k := 1 to n do s[k] := Chr(PByte(NativeInt(src) + 7 + k)^);
+  v := s;
+  { the slot takes over the reference; the tag goes last, for another thread }
+  Result^.Payload := PPyVarRec(@v)^.Payload;
+  k := PPyVarRec(@v)^.VType;
+  PPyVarRec(@v)^.VType := 0;
+  Result^.VType := k;
+end;
+
 function pysig_fill_defaults(sig: Pointer; args: TPyList; want: Integer): Boolean;
 var sr: PPySigRec; dp: Pointer; i: Integer;
 begin
@@ -31407,9 +31427,9 @@ begin
     a partial fill would call the body at an arity it cannot take, which is the
     smash this whole path exists to stop. So: check, then fill. }
   for i := args.count to want - 1 do
-    if PPyVarRec(NativeInt(dp) + i * 16)^.VType = PYSIG_DFLT_UNSET then Exit;
+    if PySigSlot(dp, i)^.VType = PYSIG_DFLT_UNSET then Exit;
   for i := args.count to want - 1 do
-    args.append(PVariant(NativeInt(dp) + i * 16)^);
+    args.append(PVariant(PySigSlot(dp, i))^);
   Result := True;
 end;
 
@@ -31429,7 +31449,7 @@ begin
   if sig = nil then Exit;
   sr := PPySigRec(sig);
   if (sr^.Dflts = nil) or (i < 0) or (i >= sr^.TotN) then Exit;
-  p := PPyVarRec(NativeInt(sr^.Dflts) + i * 16);
+  p := PySigSlot(sr^.Dflts, i);
   if p^.VType = PYSIG_DFLT_UNSET then Exit;
   Result := p;
 end;
@@ -32977,14 +32997,14 @@ begin
   lack := 0;
   for i := 0 to n - 1 do
     if not bnd[i] and ((dp = nil) or (i >= totN) or
-       (PPyVarRec(NativeInt(dp) + i * 16)^.VType = -1)) then lack := lack or (Int64(1) shl i);
+       (PySigSlot(dp, i)^.VType = -1)) then lack := lack or (Int64(1) shl i);
   if lack <> 0 then PySigMissing(b^.Sig, lack);
   for i := 0 to n - 1 do
   begin
     if bnd[i] then Continue;
     if (dp <> nil) and (i < totN) and
-       (PPyVarRec(NativeInt(dp) + i * 16)^.VType <> -1) then
-      slots[i] := PVariant(NativeInt(dp) + i * 16)^
+       (PySigSlot(dp, i)^.VType <> -1) then
+      slots[i] := PVariant(PySigSlot(dp, i))^
     else
       raise TypeError.Create('missing required argument ' + pystr_of(Int64(i)));
   end;
@@ -33253,7 +33273,7 @@ begin
       for i := nPos to want - 1 do
       begin
         if bound[i] then Continue;
-        if PPyVarRec(NativeInt(dp) + i * 16)^.VType = -1 then
+        if PySigSlot(dp, i)^.VType = -1 then
         begin
           { PYSIG_DFLT_UNSET: the slot was never filled. That is a compiler bug
             (an orphaned def-time store), not a value -- say so rather than
@@ -33261,7 +33281,7 @@ begin
           raise TypeError.Create('parameter ' + pystr_of(Int64(i))
                   + ' has no recorded default (signature slot never filled)');
         end;
-        av[i] := PVariant(NativeInt(dp) + i * 16)^;
+        av[i] := PVariant(PySigSlot(dp, i))^;
       end;
     end;
   end;

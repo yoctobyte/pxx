@@ -5554,6 +5554,64 @@ begin
   if Result and PyNcIs(k, 'excepthook') then PySubExcHook := True;
 end;
 
+{ Is token k a call of os that names dir_fd= and the like? Those have functions
+  of their own, kw_NAME of _pxxosx. }
+function PySubOsKw(k: Integer): Boolean;
+var c, d, j: Integer;
+begin
+  Result := False;
+  if (Tokens[k].Kind <> tkIdent) or (Tokens[k + 1].Kind <> tkLParen) then Exit;
+  if Pos(':' + PyLexTokText(k) + ':', ':stat:lstat:access:chmod:chown:mkdir:mkfifo:open:readlink:unlink:remove:' +
+         'rmdir:utime:rename:replace:link:symlink:') <= 0 then Exit;
+  c := PySubClose(k + 1);
+  d := 0;
+  for j := k + 2 to c - 2 do
+    if Tokens[j].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+    else if Tokens[j].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d)
+    else if (d = 0) and (Tokens[j].Kind = tkIdent) and (Tokens[j + 1].Kind = tkAssign) and
+            (Tokens[j - 1].Kind in [tkComma, tkLParen]) then
+      if Pos(':' + PyLexTokText(j) + ':', ':dir_fd:src_dir_fd:dst_dir_fd:follow_symlinks:effective_ids:') > 0 then Exit(True);
+end;
+
+{ `os.path.basename(p=x)`, `os.getenv(key=x, default=y)`: these are functions of
+  the runtime with names of their own; written in order the names say nothing. }
+procedure PySubOsNames(lo: Integer);
+var i, d, c, j: Integer; w: AnsiString;
+begin
+  for i := TokCount - 4 downto lo + 3 do
+  begin
+    if (Tokens[i].Kind <> tkIdent) or (Tokens[i + 1].Kind <> tkLParen) or (Tokens[i + 2].Kind <> tkIdent) or
+       (Tokens[i + 3].Kind <> tkAssign) or (Tokens[i - 1].Kind <> tkDot) then Continue;
+    w := ':' + PyLexTokText(i + 2) + ':';
+    if PyNcIs(i - 2, 'path') and (Tokens[i - 3].Kind = tkDot) and PyNcIs(i - 4, 'os') then
+    begin
+      if Pos(':' + PyLexTokText(i) + w, ':abspath:path:basename:p:dirname:p:exists:path:expanduser:path:isabs:s:' +
+             'isdir:s:isfile:path:split:p:splitext:p:getsize:filename:getmtime:filename:normpath:path:relpath:path:') > 0 then
+        RemoveTokens(i + 2, 2);
+    end
+    else if (Tokens[i - 2].Kind = tkIdent) and (Tokens[i - 3].Kind <> tkDot) and
+            (PyNcIs(i, 'open') and PyNcIs(i - 2, 'io') and (w = ':file:') or
+             PyNcIs(i, 'literal_eval') and PyNcIs(i - 2, 'ast') and (w = ':node_or_string:') or
+             PyNcIs(i, 'fsum') and PyNcIs(i - 2, 'math') and (w = ':seq:') or
+             PyNcIs(i - 2, 'hashlib') and (w = ':string:')) then
+      RemoveTokens(i + 2, 2)
+    else if PyNcIs(i, 'getenv') and PyNcIs(i - 2, 'os') and (w = ':key:') then
+    begin
+      c := PySubClose(i + 1);
+      d := 0;
+      for j := i + 4 to c - 3 do
+        if Tokens[j].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+        else if Tokens[j].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d)
+        else if (d = 0) and (Tokens[j].Kind = tkComma) and PyNcIs(j + 1, 'default') and (Tokens[j + 2].Kind = tkAssign) then
+        begin
+          RemoveTokens(j + 1, 2);
+          Break;
+        end;
+      RemoveTokens(i + 2, 2);
+    end;
+  end;
+end;
+
 { `sys.intern(s)`, `from sys import intern, argv`: what the runtime does not have
   itself is taken from the module _pxxsys. So with shutil and _pxxarchive. }
 procedure PySubModSplit(lo: Integer; const md, target: AnsiString);
@@ -5626,9 +5684,11 @@ begin
   if names = ':' then Exit;
   for i := lo to TokCount - 3 do
     if (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkDot) and
-       ((i = lo) or (Tokens[i - 1].Kind <> tkDot)) and PySubSplitName(md, i + 2) and
+       ((i = lo) or (Tokens[i - 1].Kind <> tkDot)) and
+       (PySubSplitName(md, i + 2) or (md = 'os') and PySubOsKw(i + 2)) and
        (Pos(':' + PyLexTokText(i) + ':', names) > 0) then
     begin
+      if (md = 'os') and PySubOsKw(i + 2) then PyNcSetName(i + 2, 'kw_' + PyLexTokText(i + 2));
       PyNcSetName(i, target);
       used := True;
     end;
@@ -8920,6 +8980,9 @@ end;
   keyword, the call written out only the ones it can see. }
 procedure PySubKwStarMethods(lo: Integer);
 const NM = ':split:rsplit:splitlines:encode:decode:to_bytes:expandtabs:';
+      { overloads of bytes: the call written out settles for one of them before
+        the length of `*a` is known }
+      NS = ':replace:ljust:rjust:center:hex:';
 var i, a, k, d, line: Integer; b: TPyTokBuf;
 begin
   for i := TokCount - 5 downto lo + 1 do
@@ -8943,8 +9006,11 @@ begin
         Continue;
       end;
     if Tokens[i - 1].Kind <> tkDot then Continue;
-    if Pos(':' + PyLexTokText(i) + ':', NM) <= 0 then Continue;
-    if not PySubKwStarAt(i + 1) then Continue;
+    if Pos(':' + PyLexTokText(i) + ':', NS) > 0 then
+    begin
+      if not PyCallHasStarArgAt(i + 1) then Continue;
+    end
+    else if (Pos(':' + PyLexTokText(i) + ':', NM) <= 0) or not PySubKwStarAt(i + 1) then Continue;
     { where the receiver begins }
     a := i - 2;
     while a > lo do
@@ -21274,6 +21340,7 @@ begin
   PySubModStores(lo);
   PySubSysArgv(lo);
   PySubLibStores(lo);
+  PySubOsNames(lo);
   PySubModSplit(lo, 'sys', '_pxxsys');
   PySubModSplit(lo, 'shutil', '_pxxarchive');
   PySubModSplit(lo, 'time', '_pxxtz');

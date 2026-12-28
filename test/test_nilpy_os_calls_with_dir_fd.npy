@@ -1,0 +1,64 @@
+import os, tempfile, stat, glob, bisect
+
+d = tempfile.mkdtemp()
+fd = os.open(d, os.O_RDONLY)
+os.mkdir("sub", dir_fd=fd)
+os.mkdir("sub/deep", 0o700, dir_fd=fd)
+f = os.open("sub/a.txt", os.O_WRONLY | os.O_CREAT, 0o640, dir_fd=fd)
+os.write(f, b"hello")
+os.close(f)
+print(os.listdir(d), sorted(os.listdir(d + "/sub")))
+print(os.stat("sub/a.txt", dir_fd=fd).st_size, stat.S_ISDIR(os.stat("sub", dir_fd=fd).st_mode))
+os.symlink("a.txt", "sub/ln", dir_fd=fd)
+print(os.readlink("sub/ln", dir_fd=fd))
+print(stat.S_ISLNK(os.stat("sub/ln", dir_fd=fd, follow_symlinks=False).st_mode),
+      stat.S_ISLNK(os.stat("sub/ln", dir_fd=fd).st_mode),
+      stat.S_ISLNK(os.lstat("sub/ln", dir_fd=fd).st_mode),
+      stat.S_ISLNK(os.stat(d + "/sub/ln", follow_symlinks=False).st_mode),
+      os.stat(d + "/sub/ln", follow_symlinks=True).st_size)
+os.link("sub/a.txt", "sub/b.txt", src_dir_fd=fd, dst_dir_fd=fd)
+os.chmod("sub/b.txt", 0o600, dir_fd=fd)
+os.chmod(d + "/sub/b.txt", 0o600, follow_symlinks=False)
+print(oct(os.stat("sub/a.txt", dir_fd=fd).st_mode & 0o777), os.stat(d + "/sub/a.txt").st_nlink)
+os.utime("sub/a.txt", (5, 6), dir_fd=fd)
+os.utime("sub/a.txt", ns=(5000000001, 7000000002), dir_fd=fd)
+print(os.stat("sub/a.txt", dir_fd=fd).st_mtime_ns)
+os.chown("sub/a.txt", -1, -1, dir_fd=fd)
+os.chown(d + "/sub/ln", -1, -1, follow_symlinks=False)
+print(os.access("sub/a.txt", os.R_OK, dir_fd=fd), os.access("sub/no", os.F_OK, dir_fd=fd),
+      os.access(d, os.W_OK, effective_ids=True))
+os.rename("sub/b.txt", "c.txt", src_dir_fd=fd, dst_dir_fd=fd)
+os.replace(d + "/c.txt", "e.txt", dst_dir_fd=fd)
+print(sorted(os.listdir(d)))
+for g in (lambda: os.stat("nope", dir_fd=fd), lambda: os.mkdir("sub", dir_fd=fd), lambda: os.rmdir("sub", dir_fd=fd),
+          lambda: os.open("x/y", os.O_RDONLY, dir_fd=fd), lambda: os.unlink("nope", dir_fd=fd),
+          lambda: os.rename("nope", "z", src_dir_fd=fd, dst_dir_fd=fd), lambda: os.stat("e.txt", dir_fd=9999)):
+    try:
+        g()
+    except OSError as e:
+        print(type(e).__name__, e)
+print(sorted(glob.glob("*", root_dir=d)), sorted(glob.glob("**/*.txt", root_dir=d, recursive=True)),
+      sorted(glob.glob("sub/*", dir_fd=fd)), sorted(glob.iglob("s*/a*", root_dir=d)), glob.glob("sub/", root_dir=d))
+open(d + "/.hid", "w").close()
+print(glob.glob("*id", root_dir=d), glob.glob("*id", root_dir=d, include_hidden=True),
+      sorted(glob.glob("**", root_dir=d, include_hidden=True, recursive=True)))
+os.unlink("sub/a.txt", dir_fd=fd)
+os.remove("sub/ln", dir_fd=fd)
+os.remove("e.txt", dir_fd=fd)
+os.remove(".hid", dir_fd=fd)
+os.rmdir("sub/deep", dir_fd=fd)
+os.rmdir("sub", dir_fd=fd)
+os.close(fd)
+os.rmdir(d)
+print(os.path.exists(path=d), os.path.basename(p="a/b"), os.getenv(key="NOPE", default="x"), os.getenv(key="NOPE"))
+
+rows = [("a", 1), ("b", 3), ("c", 3), ("d", 7)]
+k = lambda r: r[1]
+print(bisect.bisect_left(rows, 3, key=k), bisect.bisect_right(rows, 3, key=k), bisect.bisect(rows, 9, key=k),
+      bisect.bisect(rows, 3, 1, 2, key=k), bisect.bisect_left([1, 2, 3], 2, key=None))
+bisect.insort(rows, ("e", 3), key=k)
+bisect.insort_left(rows, ("f", 3), key=k)
+print(rows)
+words = ["apple", "Banana", "cherry"]
+bisect.insort(words, "Blueberry", key=str.lower)
+print(words, bisect.bisect_left(words, "CHERRY".lower(), key=str.lower))

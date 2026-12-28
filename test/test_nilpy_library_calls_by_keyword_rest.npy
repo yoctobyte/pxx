@@ -1,0 +1,134 @@
+# library calls with the names the documentation gives the parameters
+
+
+def r128():
+    import locale
+    r = locale.format_string(f="%d", val=5, grouping=False, monetary=False), locale.setlocale(category=locale.LC_ALL, locale="C")
+    return r
+
+
+print(128, r128())
+
+
+def r129():
+    import codecs
+    r = codecs.open(filename="/dev/null", mode="r", encoding="utf-8", errors="strict", buffering=-1).read(), codecs.encode(obj="a", encoding="utf-8", errors="strict"), codecs.decode(b"a", encoding="ascii")
+    return r
+
+
+print(129, r129())
+
+
+def r130():
+    import difflib as d
+    r = d.SequenceMatcher(isjunk=None, a="abc", b="abd", autojunk=True).ratio(), list(d.unified_diff(a=["a"], b=["b"], fromfile="x", tofile="y", n=1, lineterm="")), d.get_close_matches(word="ab", possibilities=["abc"], n=1, cutoff=0.1), list(d.ndiff(a=["a"], b=["b"], linejunk=None))
+    return r
+
+
+print(130, r130())
+
+
+def r132():
+    import getopt
+    r = getopt.getopt(args=["-a", "x"], shortopts="a", longopts=[]), getopt.gnu_getopt(args=["x", "-a"], shortopts="a")
+    return r
+
+
+print(132, r132())
+
+
+def r133():
+    import html
+    r = html.escape(s="<'", quote=True), html.unescape(s="&lt;")
+    return r
+
+
+print(133, r133())
+
+
+def r134():
+    import calendar as c
+    r = c.monthrange(year=2020, month=2), c.TextCalendar(firstweekday=0).formatmonth(theyear=2020, themonth=2, w=0, l=0)[:20], c.isleap(year=2020), c.timegm(tuple=(1970, 1, 1, 0, 0, 0)), c.weekday(year=2020, month=1, day=1)
+    return r
+
+
+print(134, r134())
+
+
+def r138():
+    import socket
+    s = socket.socket(family=socket.AF_INET, type=socket.SOCK_STREAM, proto=0, fileno=None)
+    s.close()
+    r = 1
+    return r
+
+
+print(138, r138())
+
+
+def r139():
+    import stat, errno, select
+    r = select.select([], [], [], 0), stat.filemode(0o100644), errno.ENOENT
+    return r
+
+
+print(139, r139())
+
+
+def r140():
+    import smtplib, email.message as m
+    e = m.EmailMessage(policy=None) if False else m.EmailMessage()
+    e.set_content("a", subtype="plain", charset="utf-8")
+    e.add_header("X", "y", a="b")
+    r = e.as_string(unixfrom=False), e.get(name="X", failobj=None), e.get_content_type()
+    return r
+
+
+print(140, r140())
+
+
+def r141():
+    import email.utils as u
+    r = u.formataddr(pair=("a", "b@c"), charset="utf-8"), u.parseaddr(addr="a <b@c>"), u.formatdate(timeval=0, localtime=False, usegmt=True)
+    return r
+
+
+print(141, r141())
+
+
+def r142():
+    import mimetypes
+    r = mimetypes.guess_type(url="a.html", strict=True), mimetypes.guess_extension(type="text/html", strict=True)
+    return r
+
+
+print(142, r142())
+
+
+def r143():
+    import string
+    r = string.Template(template="$a").safe_substitute({"a": 1}), string.Formatter().format("{}", 1), string.Formatter().vformat(format_string="{a}", args=(), kwargs={"a": 2})
+    return r
+
+
+print(143, r143())
+
+
+def r146():
+    import pickle
+    r = pickle.loads(pickle.dumps(obj=[1], protocol=2, fix_imports=True), encoding="ASCII", errors="strict")
+    return r
+
+
+print(146, r146())
+
+
+def r147():
+    import array
+    a = array.array("i", [1, 2])
+    a.append(3)
+    r = a.tobytes()[:4], a.index(2)
+    return r
+
+
+print(147, r147())

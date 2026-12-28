@@ -1,0 +1,154 @@
+# library calls with the names the documentation gives the parameters
+
+
+def r45():
+    import subprocess as s
+    r = s.run(args=["echo", "a"], stdout=s.PIPE, stderr=s.DEVNULL, check=True, universal_newlines=True, env=None, cwd=None, timeout=5).stdout, s.check_output(args="echo b", shell=True)
+    return r
+
+
+print(45, r45())
+
+
+def r46():
+    import zlib, gzip
+    r = zlib.decompress(zlib.compress(b"a", level=1)), gzip.decompress(data=gzip.compress(data=b"a", compresslevel=1, mtime=0)), zlib.crc32(b"a", 0)
+    return r
+
+
+print(46, r46())
+
+
+def r47():
+    import struct
+    r = struct.unpack_from("<H", buffer=b"abcd", offset=2), struct.calcsize("<HH"), list(struct.iter_unpack("<H", b"abcd"))
+    return r
+
+
+print(47, r47())
+
+
+def r48():
+    import pathlib as p
+    r = p.Path("/dev/null").read_text(encoding="utf-8", errors=None), p.Path("/").stat(follow_symlinks=True).st_uid, p.Path("/tmp").exists(follow_symlinks=True), p.Path("/tmp/kwc_h").mkdir(mode=0o755, parents=True, exist_ok=True), p.Path("/tmp/kwc_h").rmdir(), p.Path("a.b").with_suffix(suffix=".c")
+    return r
+
+
+print(48, r48())
+
+
+def r100():
+    import io
+    b = io.BytesIO(initial_bytes=b"ab")
+    s = io.StringIO(initial_value="cd", newline="\n")
+    r = b.read(), s.read(), io.TextIOWrapper(buffer=io.BytesIO(b"x"), encoding="utf-8", errors=None, newline=None, line_buffering=False).read()
+    return r
+
+
+print(100, r100())
+
+
+def r101():
+    import io
+    r = io.open(file="/dev/null", mode="r", encoding="utf-8").read(), io.BufferedReader(raw=io.BytesIO(b"abc"), buffer_size=10).read()
+    return r
+
+
+print(101, r101())
+
+
+def r103():
+    import queue
+    q = queue.Queue(maxsize=2)
+    q.put(item=1, block=True, timeout=None)
+    r = q.get(block=True, timeout=1), q.empty()
+    return r
+
+
+print(103, r103())
+
+
+def r104():
+    import time
+    r = time.strftime("%Y", time.gmtime(0)), time.localtime(0).tm_year >= 1969
+    return r
+
+
+print(104, r104())
+
+
+def r105():
+    import zipfile, io
+    b = io.BytesIO()
+    z = zipfile.ZipFile(file=b, mode="w", compression=zipfile.ZIP_DEFLATED, allowZip64=True, compresslevel=5)
+    z.writestr(zinfo_or_arcname="a", data="x", compress_type=None, compresslevel=None)
+    z.close()
+    r = zipfile.ZipFile(b).read(name="a", pwd=None)
+    return r
+
+
+print(105, r105())
+
+
+def r106():
+    import configparser as c
+    p = c.ConfigParser(defaults=None, allow_no_value=True, delimiters=("=",), interpolation=None, strict=True)
+    p.read_string(string="[a]\nb=1", source="x")
+    r = p.get(section="a", option="b", raw=True, fallback=None), p.getint("a", "c", fallback=3), p.has_option(section="a", option="b"), p.items(section="a")
+    return r
+
+
+print(106, r106())
+
+
+def r107():
+    import argparse as a
+    p = a.ArgumentParser(prog="p", description="d", epilog=None, add_help=True, allow_abbrev=False, formatter_class=a.HelpFormatter)
+    s = p.add_subparsers(dest="cmd", required=False, metavar="C")
+    q = s.add_parser(name="x", help="h", aliases=["y"])
+    q.add_argument("-n", dest="n", action="store_const", const=1, default=0, help="z")
+    r = p.parse_args(args=["x", "-n"], namespace=None).n
+    return r
+
+
+print(107, r107())
+
+
+def r108():
+    import csv, io
+    r = list(csv.reader(csvfile := io.StringIO("a;b"), dialect="excel", delimiter=";", quotechar="'")), list(csv.DictReader(f=io.StringIO("a,b\n1,2,3"), restkey="k", restval="v"))
+    return r
+
+
+print(108, r108())
+
+
+def r109():
+    import csv, io
+    o = io.StringIO()
+    w = csv.DictWriter(f=o, fieldnames=["a"], restval="", extrasaction="ignore", lineterminator="\n")
+    w.writeheader()
+    w.writerow(rowdict={"a": 1, "b": 2})
+    w.writerows(rowdicts=[{"a": 3}])
+    r = o.getvalue()
+    return r
+
+
+print(109, r109())
+
+
+def r110():
+    import logging as l
+    h = l.StreamHandler(stream=None)
+    h.setFormatter(fmt=l.Formatter(fmt="%(message)s", datefmt=None, style="%", validate=True, defaults=None))
+    h.setLevel(level=l.INFO)
+    g = l.getLogger(name="q")
+    g.addHandler(hdlr=h)
+    g.log(level=20, msg="a")
+    r = g.isEnabledFor(level=10), l.getLevelName(level=10)
+    return r
+
+
+print(110, r110())
+
+

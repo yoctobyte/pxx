@@ -946,3 +946,167 @@ environb = _EnvironB()
 
 def getenvb(key: Any, default: Any = None) -> Any:
     return environb.get(key, default)
+
+
+# --- the calls of os that name dir_fd=, follow_symlinks= or effective_ids= ---
+# The compiler sends `os.stat(p, follow_symlinks=False)` here (PySubOsKw).
+
+def _beside(path: Any, dir_fd: Any) -> Any:
+    if dir_fd is None or isinstance(path, int):
+        return path
+    p: Any = os.fspath(path)
+    if isinstance(p, bytes):
+        p = os.fsdecode(p)
+    if p[:1] == "/":
+        return p
+    try:
+        os.fstat(dir_fd)
+    except OSError as e:
+        raise OSError(e.errno, e.strerror, path)
+    return "/proc/self/fd/" + str(int(dir_fd)) + "/" + p
+
+
+def _kw_do(op: str, path: Any, dir_fd: Any, a: Any, b: Any) -> Any:
+    p: Any = _beside(path, dir_fd)
+    try:
+        if op == "stat":
+            return os.stat(p)
+        if op == "lstat":
+            return os.lstat(p)
+        if op == "access":
+            return os.access(p, a)
+        if op == "chmod":
+            os.chmod(p, a)
+        elif op == "chown":
+            os.chown(p, a, b)
+        elif op == "lchown":
+            os.lchown(p, a, b)
+        elif op == "mkdir":
+            os.mkdir(p, a)
+        elif op == "mkfifo":
+            os.mkfifo(p, a)
+        elif op == "open":
+            return os.open(p, a, b)
+        elif op == "readlink":
+            return os.readlink(p)
+        elif op == "unlink":
+            os.unlink(p)
+        elif op == "rmdir":
+            os.rmdir(p)
+        elif op == "utime":
+            if b is not None:
+                os.utime(p, ns=b)
+            else:
+                os.utime(p, a)
+    except OSError as e:
+        if dir_fd is None:
+            raise
+        raise OSError(e.errno, e.strerror, path)
+    return None
+
+
+def _is_link(path: Any, dir_fd: Any) -> bool:
+    try:
+        return (_kw_do("lstat", path, dir_fd, None, None).st_mode & 0o170000) == 0o120000
+    except OSError:
+        return False
+
+
+def kw_stat(path: Any, *, dir_fd: Any = None, follow_symlinks: Any = True) -> Any:
+    return _kw_do("stat" if follow_symlinks else "lstat", path, dir_fd, None, None)
+
+
+def kw_lstat(path: Any, *, dir_fd: Any = None) -> Any:
+    return _kw_do("lstat", path, dir_fd, None, None)
+
+
+def kw_access(path: Any, mode: Any, *, dir_fd: Any = None, effective_ids: Any = False,
+              follow_symlinks: Any = True) -> Any:
+    if effective_ids and (os.geteuid() != os.getuid() or os.getegid() != os.getgid()):
+        raise NotImplementedError("access: effective_ids unavailable on this platform")
+    if not follow_symlinks and _is_link(path, dir_fd):
+        return True
+    return _kw_do("access", path, dir_fd, mode, None)
+
+
+def kw_chmod(path: Any, mode: Any, *, dir_fd: Any = None, follow_symlinks: Any = True) -> Any:
+    if not follow_symlinks and _is_link(path, dir_fd):
+        raise NotImplementedError("chmod: follow_symlinks unavailable on this platform")
+    return _kw_do("chmod", path, dir_fd, mode, None)
+
+
+def kw_chown(path: Any, uid: Any, gid: Any, *, dir_fd: Any = None, follow_symlinks: Any = True) -> Any:
+    return _kw_do("chown" if follow_symlinks else "lchown", path, dir_fd, uid, gid)
+
+
+def kw_mkdir(path: Any, mode: Any = 0o777, *, dir_fd: Any = None) -> Any:
+    return _kw_do("mkdir", path, dir_fd, mode, None)
+
+
+def kw_mkfifo(path: Any, mode: Any = 0o666, *, dir_fd: Any = None) -> Any:
+    return _kw_do("mkfifo", path, dir_fd, mode, None)
+
+
+def kw_open(path: Any, flags: Any, mode: Any = 0o777, *, dir_fd: Any = None) -> Any:
+    return _kw_do("open", path, dir_fd, flags, mode)
+
+
+def kw_readlink(path: Any, *, dir_fd: Any = None) -> Any:
+    return _kw_do("readlink", path, dir_fd, None, None)
+
+
+def kw_unlink(path: Any, *, dir_fd: Any = None) -> Any:
+    return _kw_do("unlink", path, dir_fd, None, None)
+
+
+def kw_remove(path: Any, *, dir_fd: Any = None) -> Any:
+    return _kw_do("unlink", path, dir_fd, None, None)
+
+
+def kw_rmdir(path: Any, *, dir_fd: Any = None) -> Any:
+    return _kw_do("rmdir", path, dir_fd, None, None)
+
+
+def kw_utime(path: Any, times: Any = None, *, ns: Any = None, dir_fd: Any = None,
+             follow_symlinks: Any = True) -> Any:
+    if times is not None and ns is not None:
+        raise ValueError("utime: you may specify either 'times' or 'ns' but not both")
+    if not follow_symlinks and _is_link(path, dir_fd):
+        raise NotImplementedError("utime: follow_symlinks unavailable on this platform")
+    return _kw_do("utime", path, dir_fd, times, ns)
+
+
+def _kw_two(op: str, src: Any, dst: Any, sfd: Any, dfd: Any) -> Any:
+    a: Any = _beside(src, sfd)
+    b: Any = _beside(dst, dfd)
+    try:
+        if op == "rename":
+            os.rename(a, b)
+        elif op == "replace":
+            os.replace(a, b)
+        elif op == "link":
+            os.link(a, b)
+        else:
+            os.symlink(a, b)
+    except OSError as e:
+        if sfd is None and dfd is None:
+            raise
+        raise OSError(e.errno, e.strerror, src, None, dst)
+    return None
+
+
+def kw_rename(src: Any, dst: Any, *, src_dir_fd: Any = None, dst_dir_fd: Any = None) -> Any:
+    return _kw_two("rename", src, dst, src_dir_fd, dst_dir_fd)
+
+
+def kw_replace(src: Any, dst: Any, *, src_dir_fd: Any = None, dst_dir_fd: Any = None) -> Any:
+    return _kw_two("replace", src, dst, src_dir_fd, dst_dir_fd)
+
+
+def kw_link(src: Any, dst: Any, *, src_dir_fd: Any = None, dst_dir_fd: Any = None,
+            follow_symlinks: Any = True) -> Any:
+    return _kw_two("link", src, dst, src_dir_fd, dst_dir_fd)
+
+
+def kw_symlink(src: Any, dst: Any, target_is_directory: Any = False, *, dir_fd: Any = None) -> Any:
+    return _kw_two("symlink", src, dst, None, dir_fd)

@@ -1,0 +1,82 @@
+import os
+def yes(): return True
+def a():
+    r = yes() != None, 4
+    return r
+def b():
+    r = 1 < 2, 4
+    return r
+def c():
+    r = "a".encode(), 4
+    return r
+def d():
+    r = not 1, 4
+    return r
+def e():
+    r = os.path.exists("/"), "x"
+    return r
+def f(x):
+    r = x in [1], x
+    return r
+def g(x):
+    r = x is None, x
+    return r
+def h(x):
+    r = 1 if x else 2, x
+    return r
+def i(x):
+    r = x and 1, x or 2
+    return r
+def j():
+    r = [1], 2
+    return r
+def k():
+    r = 1.5 + 2, 2
+    return r
+def l():
+    r = "a" + "b", 2
+    return r
+def m():
+    r = len("abc") > 2,
+    return r
+def n():
+    r = lambda: 1, 2
+    return r[0](), r[1]
+def o():
+    r = {1: 2}[1], 5
+    return r
+def p():
+    r = "a" "b", 5
+    return r
+def q():
+    r = -1, 5
+    return r
+def s():
+    r = str(5), 5
+    return r
+def t():
+    a = b = 1 == 1, 5
+    return a, b
+def u():
+    r: tuple = (1 == 1, 5)
+    return r
+class K:
+    def m(self):
+        r = 1 == 1, 5
+        return r
+    def n(self):
+        self.z = 1 == 1, 5
+        return self.z
+for n, w in enumerate((a, b, c, d, e, lambda: f(1), lambda: g(1), lambda: h(1), lambda: i(1), j, k, l, m, n, o, p, q, s, t, u, K().m, K().n)): print(n, w())
+v = a()
+import random
+def f2():
+    q = random.Random(5); r = q.sample([1, 2], 1) != None, 5
+    return r
+def g2():
+    q = random.Random(5)
+    r = q.sample([1, 2], 1) != None, 5
+    return r
+def h2():
+    return 5 in [1], 5
+print(f2(), g2(), h2())

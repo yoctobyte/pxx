@@ -1,0 +1,22 @@
+a b a b a b b'x' b'x'
+a b ['a b', b'\xc3\xa9']
+True a
+b
+612062 61-20-62 b'a b  ' [b'a', b'b']
+a    a  00a a       b a
+b'\x05' 97 b'\x00\x05' b'\x05\x00'
+decode a b True
+hex 612062 True
+strip b'a b' True
+split [b'a', b'b'] True
+title b'A B' True
+1970 24 4
+
+a b
+a b
+a b
+a b a b a b
+['a']
+1970
+4 24 24
+Thu Jan  1 00:00:00 1970

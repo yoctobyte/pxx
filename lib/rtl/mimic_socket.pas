@@ -285,7 +285,7 @@ function create_connection(const address: TPyList; timeout: Variant = nil;
   source_address: Variant = nil): socket;
 { A listening one, address reusable, as CPython's. }
 function create_server(const address: TPyList; family: Integer = AF_INET;
-  backlog: Integer = 128): socket;
+  backlog: Integer = 128; reuse_port: Boolean = False; dualstack_ipv6: Boolean = False): socket;
 
 { Raise what CPython raises for the -errno `rc` (below); exported for the ssl
   unit, whose socket errors must read exactly as a plain socket's do. }
@@ -2035,12 +2035,20 @@ begin
   create_connection := s;
 end;
 
-function create_server(const address: TPyList; family: Integer; backlog: Integer): socket;
+function create_server(const address: TPyList; family: Integer; backlog: Integer;
+  reuse_port, dualstack_ipv6: Boolean): socket;
 var s: socket;
 begin
+  if dualstack_ipv6 and (family <> AF_INET6) then
+    raise ValueError.Create('dualstack_ipv6 requires AF_INET6 family');
   s := socket.Create(family, SOCK_STREAM, 0);
   try
     s.setsockopt(SOL_SOCKET, SO_REUSEADDR, 1);
+    if reuse_port then s.setsockopt(SOL_SOCKET, SO_REUSEPORT, 1);
+    { without the first, a socket of ::  answers IPv4, too, as the system is set }
+    if family = AF_INET6 then
+      if dualstack_ipv6 then s.setsockopt(IPPROTO_IPV6, IPV6_V6ONLY, 0)
+      else s.setsockopt(IPPROTO_IPV6, IPV6_V6ONLY, 1);
     s.bind(address);
     s.listen(backlog);
   except

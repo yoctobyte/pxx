@@ -438,7 +438,9 @@ def data_filter(member: Any, dest_path):
 class TarFile:
     def __init__(self, name: Any = None, mode="r", fileobj: Any = None, format=None,
                  tarinfo=None, dereference=False, ignore_zeros=False, encoding=None,
-                 errors="surrogateescape", pax_headers=None):
+                 errors="surrogateescape", pax_headers=None, debug=0, errorlevel=1):
+        self.debug = debug
+        self.errorlevel = errorlevel
         if mode not in ("r", "a", "w", "x"):
             raise ValueError("mode must be 'r', 'a', 'w' or 'x'")
         self.mode = mode

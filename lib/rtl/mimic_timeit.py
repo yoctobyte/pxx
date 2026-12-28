@@ -9,7 +9,7 @@ default_timer = time.perf_counter
 
 
 class Timer:
-    def __init__(self, stmt=None, setup=None, timer=None):
+    def __init__(self, stmt=None, setup=None, timer=None, globals=None):
         if isinstance(stmt, str) or isinstance(setup, str):
             raise ValueError("timeit in Nil Python takes a callable, not source text")
         self.stmt = stmt
@@ -48,9 +48,9 @@ class Timer:
             i *= 10
 
 
-def timeit(stmt=None, setup=None, timer=None, number=default_number):
+def timeit(stmt=None, setup=None, timer=None, number=default_number, globals=None):
     return Timer(stmt, setup, timer).timeit(number)
 
 
-def repeat(stmt=None, setup=None, timer=None, repeat=default_repeat, number=default_number):
+def repeat(stmt=None, setup=None, timer=None, repeat=default_repeat, number=default_number, globals=None):
     return Timer(stmt, setup, timer).repeat(repeat, number)

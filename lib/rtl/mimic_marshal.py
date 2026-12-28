@@ -66,13 +66,13 @@ def _dump(v: Any, out: Any, depth: int) -> None:
         raise ValueError("unmarshallable object")
 
 
-def dumps(value: Any, version: int = 4) -> bytes:
+def dumps(value: Any, version: int = 4, *, allow_code: Any = True) -> bytes:
     out: Any = []
     _dump(value, out, 0)
     return b"".join(out)
 
 
-def dump(value: Any, file: Any, version: int = 4) -> Any:
+def dump(value: Any, file: Any, version: int = 4, *, allow_code: Any = True) -> Any:
     return file.write(dumps(value, version))
 
 
@@ -184,14 +184,14 @@ class _Reader:
         raise ValueError("bad marshal data (unknown type code)")
 
 
-def loads(data: Any) -> Any:
+def loads(data: Any, *, allow_code: Any = True) -> Any:
     r: Any = _Reader(data).value()
     if r is _END:
         raise TypeError("NULL object in marshal data for object")
     return r
 
 
-def load(file: Any) -> Any:
+def load(file: Any, *, allow_code: Any = True) -> Any:
     """One value; the file stands behind it afterwards."""
     b: Any = file.read()
     rd: Any = _Reader(b)

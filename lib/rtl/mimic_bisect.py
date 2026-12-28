@@ -24,16 +24,11 @@ SCOPE. The corpus uses exactly one name: `html5lib/_trie/py.py` does
 are the same eight lines twice and a caller reaches for `insort` reflexively --
 this is the rare case where guessing beyond the measured scope costs nothing,
 because the spec is closed and the implementation is exact.
-
-DELIBERATELY ABSENT: the `key=` parameter (CPython 3.10+). It is a real part of
-the modern signature, and adding it means a callable-typed keyword argument
-whose absence must be distinguishable from a caller passing None. Nothing in
-the corpora uses it; a caller who needs it gets a loud unknown-argument error
-rather than a silently ignored key.
 """
+from typing import Any
 
 
-def bisect_left(a, x, lo=0, hi=-1):
+def bisect_left(a, x, lo=0, hi=-1, *, key: Any = None):
     """Leftmost index where x can be inserted keeping a sorted.
 
     hi=-1 means "the end of the list", and that is not an invention: CPython's
@@ -53,6 +48,15 @@ def bisect_left(a, x, lo=0, hi=-1):
     """
     if hi == -1:
         hi = len(a)
+    if key is not None:
+        while lo < hi:
+            mid = (lo + hi) // 2
+            k: Any = key(a[mid])
+            if k < x:
+                lo = mid + 1
+            else:
+                hi = mid
+        return lo
     while lo < hi:
         mid = (lo + hi) // 2
         if a[mid] < x:
@@ -62,13 +66,22 @@ def bisect_left(a, x, lo=0, hi=-1):
     return lo
 
 
-def bisect_right(a, x, lo=0, hi=-1):
+def bisect_right(a, x, lo=0, hi=-1, *, key: Any = None):
     """Rightmost index where x can be inserted keeping a sorted.
 
     `hi == -1` is the sentinel, not `hi < 0` — see bisect_left's note.
     """
     if hi == -1:
         hi = len(a)
+    if key is not None:
+        while lo < hi:
+            mid = (lo + hi) // 2
+            k: Any = key(a[mid])
+            if x < k:
+                hi = mid
+            else:
+                lo = mid + 1
+        return lo
     while lo < hi:
         mid = (lo + hi) // 2
         if x < a[mid]:
@@ -78,13 +91,19 @@ def bisect_right(a, x, lo=0, hi=-1):
     return lo
 
 
-def insort_left(a, x, lo=0, hi=-1):
+def insort_left(a, x, lo=0, hi=-1, *, key: Any = None):
     """Insert x into sorted a, before any equal entries."""
+    if key is not None:
+        a.insert(bisect_left(a, key(x), lo, hi, key=key), x)
+        return
     a.insert(bisect_left(a, x, lo, hi), x)
 
 
-def insort_right(a, x, lo=0, hi=-1):
+def insort_right(a, x, lo=0, hi=-1, *, key: Any = None):
     """Insert x into sorted a, after any equal entries."""
+    if key is not None:
+        a.insert(bisect_right(a, key(x), lo, hi, key=key), x)
+        return
     a.insert(bisect_right(a, x, lo, hi), x)
 
 

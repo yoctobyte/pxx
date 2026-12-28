@@ -34,7 +34,7 @@ unit mimic_gc;
 
 interface
 
-function collect: Integer;
+function collect(generation: Integer = 2): Integer;
 function mem_free: Integer;
 function mem_alloc: Integer;
 procedure enable;
@@ -78,7 +78,7 @@ begin
 end;
 {$endif}
 
-function collect: Integer;
+function collect(generation: Integer): Integer;
 begin
 {$ifdef PXX_CYCLE_GC}
   { -dPXX_CYCLE_GC: the trial-deletion collector in builtinheap. Answers the

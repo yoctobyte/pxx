@@ -1,0 +1,134 @@
+# library calls with the names the documentation gives the parameters
+
+
+def r111():
+    import datetime as d
+    x = d.datetime(2020, 1, 2, hour=3, minute=4, second=5, microsecond=6, tzinfo=None, fold=0)
+    r = x.replace(hour=1, tzinfo=None), x.strftime(format="%H"), d.date.fromisoformat("2020-01-02"), d.time(hour=1, minute=2).isoformat(timespec="auto"), d.timedelta(days=1, seconds=2, microseconds=3, milliseconds=4, minutes=5, hours=6, weeks=7), d.datetime.now(tz=d.timezone.utc).tzinfo
+    return r
+
+
+print(111, r111())
+
+
+def r112():
+    import urllib.parse as p
+    r = p.urljoin(base="http://a/b", url="c", allow_fragments=True), p.urlsplit(url="//a/b?c", scheme="http").query, p.unquote(string="%41", encoding="utf-8", errors="replace"), p.unquote_plus(string="a+b"), p.quote_plus(string="a b", safe=""), p.parse_qsl(qs="a=1;b=2", separator=";"), p.urlunsplit(components=("http", "a", "/b", "", ""))
+    return r
+
+
+print(112, r112())
+
+
+def r113():
+    import secrets
+    r = len(secrets.token_hex(nbytes=4)), len(secrets.token_bytes(nbytes=3)), secrets.compare_digest("a", "a")
+    return r
+
+
+print(113, r113())
+
+
+def r114():
+    import hmac
+    r = hmac.new(key=b"k", msg=b"m", digestmod="sha256").hexdigest(), hmac.compare_digest(b"a", b"a"), hmac.digest(key=b"k", msg=b"m", digest="md5")
+    return r
+
+
+print(114, r114())
+
+
+def r115():
+    import uuid
+    r = uuid.UUID(hex="12345678123456781234567812345678", version=4), uuid.UUID(int=5), uuid.uuid5(namespace=uuid.NAMESPACE_DNS, name="a"), uuid.UUID(bytes=b"a" * 16)
+    return r
+
+
+print(115, r115())
+
+
+def r116():
+    import fnmatch
+    r = fnmatch.fnmatch(name="a.b", pat="*.b"), fnmatch.filter(names=["a", "b"], pat="a"), fnmatch.translate(pat="a*")[:2]
+    return r
+
+
+print(116, r116())
+
+
+def r117():
+    import shlex
+    r = shlex.split(s="a 'b c'", comments=False, posix=True), shlex.quote(s="a b"), shlex.join(split_command=["a", "b c"])
+    return r
+
+
+print(117, r117())
+
+
+def r118():
+    import shutil
+    r = shutil.which(cmd="sh", mode=1, path="/bin") , shutil.get_terminal_size(fallback=(80, 24)).columns > 0, shutil.disk_usage(path="/").total > 0
+    return r
+
+
+print(118, r118())
+
+
+def r119():
+    import tempfile, shutil
+    d = tempfile.mkdtemp(suffix="s", prefix="kwp", dir=None)
+    r = shutil.rmtree(d, ignore_errors=True), tempfile.TemporaryDirectory(suffix=None, prefix=None, dir=None, ignore_cleanup_errors=True).cleanup(), tempfile.SpooledTemporaryFile(max_size=5, mode="w+").write("a")
+    return r
+
+
+print(119, r119())
+
+
+def r122():
+    import types
+    r = types.SimpleNamespace(a=1), types.MethodType(lambda self: 5, 1)()
+    return r
+
+
+print(122, r122())
+
+
+def r124():
+    import pprint
+    r = pprint.pformat(object={"b": 1, "a": [1, 2]}, indent=2, width=10, depth=None, compact=False, sort_dicts=False)
+    return r
+
+
+print(124, r124())
+
+
+def r125():
+    import traceback as t
+    r = t.format_exception_only(ValueError("a")), t.format_exc(limit=None, chain=True)
+    return r
+
+
+print(125, r125())
+
+
+def r126():
+    import warnings
+    warnings.simplefilter(action="ignore", category=Warning, lineno=0, append=False)
+    warnings.filterwarnings(action="ignore", message="", category=Warning, module="", lineno=0, append=False)
+    warnings.warn(message="x", category=UserWarning, stacklevel=2, source=None)
+    r = 1
+    return r
+
+
+print(126, r126())
+
+
+def r127():
+    import gettext
+    r = gettext.translation(domain="x", localedir=None, languages=None, class_=None, fallback=True).gettext(message="a"), gettext.ngettext(msgid1="a", msgid2="b", n=2)
+    return r
+
+
+print(127, r127())
+
+

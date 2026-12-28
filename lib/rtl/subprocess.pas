@@ -141,7 +141,7 @@ type
 { `subprocess.run(argv, ...)` — waits, and hands back a CompletedProcess. cwd
   stays the second parameter because it was the only one before; CPython takes
   all of these by keyword. }
-function run(const argv: Variant; const cwd: Variant = 0;
+function run(const args: Variant; const cwd: Variant = 0;
              const capture_output: Variant = 0; const stdout: Variant = 0;
              const stderr: Variant = 0; const stdin: Variant = 0;
              const text: Variant = 0; const timeout: Variant = 0;
@@ -151,15 +151,15 @@ function run(const argv: Variant; const cwd: Variant = 0;
              const env: Variant = 0; const encoding: Variant = 0;
              const errors: Variant = 0): CompletedProcess;
 { `subprocess.call(argv)` — waits and hands back the status. }
-function call(const argv: Variant; const stdin: Variant = 0; const stdout: Variant = 0;
+function call(const args: Variant; const stdin: Variant = 0; const stdout: Variant = 0;
               const stderr: Variant = 0; const shell: Variant = 0; const cwd: Variant = 0;
               const timeout: Variant = 0; const env: Variant = 0): Integer;
 { ...and CalledProcessError when it is not 0 }
-function check_call(const argv: Variant; const stdin: Variant = 0; const stdout: Variant = 0;
+function check_call(const args: Variant; const stdin: Variant = 0; const stdout: Variant = 0;
                     const stderr: Variant = 0; const shell: Variant = 0; const cwd: Variant = 0;
                     const timeout: Variant = 0; const env: Variant = 0): Integer;
 { What the program wrote to stdout; CalledProcessError on a failure }
-function check_output(const argv: Variant; const stdin: Variant = 0; const stderr: Variant = 0;
+function check_output(const args: Variant; const stdin: Variant = 0; const stderr: Variant = 0;
                       const shell: Variant = 0; const cwd: Variant = 0;
                       const timeout: Variant = 0; const universal_newlines: Variant = 0;
                       const text: Variant = 0; const input: Variant = 0;
@@ -840,7 +840,7 @@ begin
   if returncode <> 0 then RaiseCalled(returncode, args, stdout, stderr);
 end;
 
-function run(const argv: Variant; const cwd: Variant;
+function run(const args: Variant; const cwd: Variant;
              const capture_output: Variant; const stdout: Variant;
              const stderr: Variant; const stdin: Variant;
              const text: Variant; const timeout: Variant;
@@ -869,7 +869,7 @@ begin
       raise ValueError.Create('stdin and input arguments may not both be used.');
     i := PIPE;
   end;
-  p := Popen.Create(argv, o, e, i, text, 0, cwd, universal_newlines, shell, env, 0, 0, encoding, errors);
+  p := Popen.Create(args, o, e, i, text, 0, cwd, universal_newlines, shell, env, 0, 0, encoding, errors);
   deadline := DeadlineOf(timeout);
   outS := ''; errS := '';
   try
@@ -886,10 +886,10 @@ begin
     p.wait(pynone);
     if p.stdout <> nil then p.stdout.close;
     if p.stderr <> nil then p.stderr.close;
-    RaiseTimeout(argv, timeout, outS, errS, p.stdout <> nil, p.stderr <> nil);
+    RaiseTimeout(args, timeout, outS, errS, p.stdout <> nil, p.stderr <> nil);
   end;
   cp := CompletedProcess.Create;
-  cp.args := argv;
+  cp.args := args;
   cp.returncode := p.returncode;
   if p.stdout <> nil then cp.stdout := Captured(outS, p) else cp.stdout := pynone;
   if p.stderr <> nil then cp.stderr := Captured(errS, p) else cp.stderr := pynone;
@@ -899,29 +899,29 @@ begin
   Result := cp;
 end;
 
-function call(const argv: Variant; const stdin, stdout, stderr, shell, cwd,
+function call(const args: Variant; const stdin, stdout, stderr, shell, cwd,
               timeout, env: Variant): Integer;
 var cp: CompletedProcess;
 begin
-  cp := run(argv, cwd, 0, stdout, stderr, stdin, 0, timeout, 0, 0, 0, shell, env, 0, 0);
+  cp := run(args, cwd, 0, stdout, stderr, stdin, 0, timeout, 0, 0, 0, shell, env, 0, 0);
   Result := cp.returncode;
   PXXObjRelease(Pointer(cp));
 end;
 
-function check_call(const argv: Variant; const stdin, stdout, stderr, shell, cwd,
+function check_call(const args: Variant; const stdin, stdout, stderr, shell, cwd,
                     timeout, env: Variant): Integer;
 var cp: CompletedProcess;
 begin
-  cp := run(argv, cwd, 0, stdout, stderr, stdin, 0, timeout, True, 0, 0, shell, env, 0, 0);
+  cp := run(args, cwd, 0, stdout, stderr, stdin, 0, timeout, True, 0, 0, shell, env, 0, 0);
   Result := cp.returncode;
   PXXObjRelease(Pointer(cp));
 end;
 
-function check_output(const argv: Variant; const stdin, stderr, shell, cwd, timeout,
+function check_output(const args: Variant; const stdin, stderr, shell, cwd, timeout,
                       universal_newlines, text, input, env, encoding, errors: Variant): Variant;
 var cp: CompletedProcess;
 begin
-  cp := run(argv, cwd, 0, PIPE, stderr, stdin, text, timeout, True,
+  cp := run(args, cwd, 0, PIPE, stderr, stdin, text, timeout, True,
             universal_newlines, input, shell, env, encoding, errors);
   Result := cp.stdout;
   PXXObjRelease(Pointer(cp));

@@ -958,8 +958,8 @@ class datetime(date):
         return _from_count(cls, _time.time_ns() // 1000, None)
 
     @classmethod
-    def fromtimestamp(cls, t, tz=None):
-        return _from_micro(cls, _micro(t), tz)
+    def fromtimestamp(cls, timestamp, tz=None):
+        return _from_micro(cls, _micro(timestamp), tz)
 
     @classmethod
     def utcfromtimestamp(cls, t):

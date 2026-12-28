@@ -8232,6 +8232,28 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n116_4 | diff -u test/test_nilpy_exceptions_with_star_arguments.expected -
 	./$(COMPILER) test/test_nilpy_search_and_quote_every_way.npy $(TESTTMP)/test_nilpy_n116_5
 	$(TESTTMP)/test_nilpy_n116_5 | diff -u test/test_nilpy_search_and_quote_every_way.expected -
+	./$(COMPILER) test/test_nilpy_text_defaults_through_a_value.npy $(TESTTMP)/test_nilpy_n117_0
+	$(TESTTMP)/test_nilpy_n117_0 | diff -u test/test_nilpy_text_defaults_through_a_value.expected -
+	./$(COMPILER) test/test_nilpy_a_tuple_that_begins_with_a_test.npy $(TESTTMP)/test_nilpy_n117_1
+	$(TESTTMP)/test_nilpy_n117_1 | diff -u test/test_nilpy_a_tuple_that_begins_with_a_test.expected -
+	./$(COMPILER) test/test_nilpy_a_module_alias_named_like_its_variable.npy $(TESTTMP)/test_nilpy_n117_2
+	$(TESTTMP)/test_nilpy_n117_2 | diff -u test/test_nilpy_a_module_alias_named_like_its_variable.expected -
+	./$(COMPILER) test/test_nilpy_a_value_and_a_start_by_keyword.npy $(TESTTMP)/test_nilpy_n117_3
+	$(TESTTMP)/test_nilpy_n117_3 | diff -u test/test_nilpy_a_value_and_a_start_by_keyword.expected -
+	./$(COMPILER) test/test_nilpy_os_calls_with_dir_fd.npy $(TESTTMP)/test_nilpy_n117_4
+	$(TESTTMP)/test_nilpy_n117_4 | diff -u test/test_nilpy_os_calls_with_dir_fd.expected -
+	./$(COMPILER) test/test_nilpy_glob_from_here.npy $(TESTTMP)/test_nilpy_n117_5
+	$(TESTTMP)/test_nilpy_n117_5 | diff -u test/test_nilpy_glob_from_here.expected -
+	./$(COMPILER) test/test_nilpy_text_and_container_methods_with_stars.npy $(TESTTMP)/test_nilpy_n117_6
+	$(TESTTMP)/test_nilpy_n117_6 | diff -u test/test_nilpy_text_and_container_methods_with_stars.expected -
+	./$(COMPILER) test/test_nilpy_library_calls_by_keyword.npy $(TESTTMP)/test_nilpy_n117_7
+	$(TESTTMP)/test_nilpy_n117_7 | diff -u test/test_nilpy_library_calls_by_keyword.expected -
+	./$(COMPILER) test/test_nilpy_library_calls_by_keyword_more.npy $(TESTTMP)/test_nilpy_n117_8
+	$(TESTTMP)/test_nilpy_n117_8 | diff -u test/test_nilpy_library_calls_by_keyword_more.expected -
+	./$(COMPILER) test/test_nilpy_library_calls_by_keyword_wide.npy $(TESTTMP)/test_nilpy_n118_0
+	$(TESTTMP)/test_nilpy_n118_0 | diff -u test/test_nilpy_library_calls_by_keyword_wide.expected -
+	./$(COMPILER) test/test_nilpy_library_calls_by_keyword_rest.npy $(TESTTMP)/test_nilpy_n118_1
+	$(TESTTMP)/test_nilpy_n118_1 | diff -u test/test_nilpy_library_calls_by_keyword_rest.expected -
 	./$(COMPILER) test/test_nilpy_a_class_out_of_a_conditional_return.npy $(TESTTMP)/test_nilpy_n89_0
 	$(TESTTMP)/test_nilpy_n89_0 | diff -u test/test_nilpy_a_class_out_of_a_conditional_return.expected -
 	./$(COMPILER) --target=i386 test/test_nilpy_wsgiref_module.npy $(TESTTMP)/test_nilpy_n85_i386

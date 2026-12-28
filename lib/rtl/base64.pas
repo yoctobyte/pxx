@@ -48,10 +48,9 @@ function DecodeStringBase64(const s: AnsiString; strict: Boolean = False): AnsiS
   The Pascal surface above is untouched: Base64Encode/Base64EncodeStr keep
   returning AnsiString, which is what a Pascal caller wants.
   bug-b-base64-b64encode-returns-a-string-where-cpython-returns-bytes }
-function b64encode(const data: Variant): TPyBytes;
-function b64encode(const data, altchars: Variant): TPyBytes; overload;
-function b64decode(const data: Variant): TPyBytes;
-function b64decode(const data, altchars: Variant; validate: Boolean = False): TPyBytes; overload;
+{ altchars = 0: not given, as None }
+function b64encode(const s: Variant; const altchars: Variant = 0): TPyBytes;
+function b64decode(const s: Variant; const altchars: Variant = 0; validate: Boolean = False): TPyBytes;
 function standard_b64encode(const s: Variant): TPyBytes;
 function standard_b64decode(const s: Variant): TPyBytes;
 function urlsafe_b64encode(const s: Variant): TPyBytes;
@@ -76,30 +75,6 @@ type
 
 implementation
 
-function b64encode(const data: Variant): TPyBytes;
-var raw: TByteArray;
-begin
-  { THE INBOUND TEST MOVED AND GOT SAFER. It read `pyvartag(data) = 7` and then
-    cast unconditionally, so a caller passing a list would have had a length
-    read off a TPyList; pymarshal.PyToBytes asks `is TPyBytes` and falls through
-    to the string path otherwise. Same accepted spellings, one fewer way to be
-    wrong, and zlib.pas's copy of this is now the same code. }
-  raw := PyToBytes(data);
-  b64encode := StrToPy(Base64Encode(raw));
-end;
-
-function b64decode(const data: Variant): TPyBytes;
-begin
-  { PyToText and not pystr_of. CPython's b64decode accepts str AND bytes, and
-    the bytes arm was broken here in a way no caller could reach until
-    b64encode above started returning bytes: pystr_of on a TPyBytes does not
-    render the bytes as characters, so the decoder saw no alphabet at all and
-    returned empty rather than wrong. The round-trip idiom
-    `b64decode(b64encode(x)) == x` was False against CPython's True and is the
-    row that found it. }
-  b64decode := StrToPy(PyB64DecodeText(PyToText(data)));
-end;
-
 { a bytes argument, which a str is not }
 function NeedBytes(const v: Variant; const who: AnsiString = ''): AnsiString;
 begin
@@ -119,7 +94,7 @@ end;
 { altchars: None, or the two characters for + and / }
 function AltOf(const v: Variant): AnsiString;
 begin
-  if pyvartag(v) = 0 then Result := '+/'
+  if (pyvartag(v) = 0) or (pyvartag(v) in [1, 2]) and (pyvar_to_int(v) = 0) then Result := '+/'
   else
   begin
     Result := PyToText(v);
@@ -127,21 +102,21 @@ begin
   end;
 end;
 
-function b64encode(const data, altchars: Variant): TPyBytes; overload;
+function b64encode(const s: Variant; const altchars: Variant): TPyBytes;
 var t, alt: AnsiString;
 begin
   alt := AltOf(altchars);
-  t := Base64Encode(PyToBytes(data));
-  Swap2(t, '+', '/', alt[1], alt[2]);
+  t := Base64Encode(PyToBytes(s));
+  if alt <> '+/' then Swap2(t, '+', '/', alt[1], alt[2]);
   Result := StrToPy(t);
 end;
 
-function b64decode(const data, altchars: Variant; validate: Boolean): TPyBytes; overload;
+function b64decode(const s: Variant; const altchars: Variant; validate: Boolean): TPyBytes;
 var t, alt: AnsiString; i, n: Integer;
 begin
   alt := AltOf(altchars);
-  t := PyToText(data);
-  Swap2(t, alt[1], alt[2], '+', '/');
+  t := PyToText(s);
+  if alt <> '+/' then Swap2(t, alt[1], alt[2], '+', '/');
   if validate then
   begin
     n := Length(t);

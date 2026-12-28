@@ -1046,7 +1046,7 @@ end;
 function strftime(const fmt: AnsiString; const t: Variant): AnsiString;
 var st: struct_time; owned: Boolean; zone: AnsiString; dst: Integer; off: Int64;
 begin
-  if (pyvartag(t) in [1, 2]) and (pyvar_to_int(t) = 0) then
+  if (pyvartag(t) = 0) or (pyvartag(t) in [1, 2]) and (pyvar_to_int(t) = 0) then
   begin
     st := localtime(time);
     Result := strftime(fmt, st);

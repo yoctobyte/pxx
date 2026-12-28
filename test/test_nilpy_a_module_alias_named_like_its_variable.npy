@@ -1,0 +1,9 @@
+import nilpy_letters_mod as m
+import nilpy_letters_mod as h
+import nilpy_letters_mod
+print(m.f(), m.g(3), m.K(a=4).a, m.m, m.h)
+def q(): return h.f(), h.h
+print(h.f(), h.K().a, h.m, h.h, q())
+print(nilpy_letters_mod.m, isinstance(m.K(2), m.K), hasattr(h, "K"), getattr(h, "f")(), m.K(a=7).a)
+import calendar as c
+print(c.TextCalendar(firstweekday=6).firstweekday, c.Calendar(3).firstweekday, c.monthrange(2024, 2)[1])

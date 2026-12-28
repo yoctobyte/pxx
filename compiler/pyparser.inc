@@ -4236,7 +4236,7 @@ var xNode, xAsgn, node, left, term, callN, argN, tagCall: Integer;
     QualifiedTypeAhead :=
       (CurTok.Kind = tkIdent) and (TokPos + 1 < TokCount) and
       (Tokens[TokPos].Kind = tkDot) and (Tokens[TokPos + 1].Kind = tkIdent) and
-      (FindSym(CurTok.SVal) < 0) and (FindUClass(CurTok.SVal) < 0) and
+      not PySymHidesUnit(CurTok.SVal) and (FindUClass(CurTok.SVal) < 0) and
       (FindUnitOrAlias(CurTok.SVal) >= 0);
   end;
 
@@ -8707,6 +8707,33 @@ begin
       Result := PyInferExprType(startIdx + 1, endIdx - 1);
       Exit;
     end;
+  end;
+  { A TUPLE: a comma outside every bracket, the loosest of them all. `r = x is
+    None, x; return r` was a Boolean, by the rule for comparisons below. }
+  depth := 0;
+  k2 := startIdx;
+  while k2 < endIdx do
+  begin
+    if Tokens[k2].Kind in [tkBegin, tkLBrack, tkLParen] then Inc(depth)
+    else if Tokens[k2].Kind in [tkEnd, tkRBrack, tkRParen] then Dec(depth)
+    else if (depth = 0) and (Tokens[k2].Kind = tkIdent) and TokenCaseEqual(k2, 'lambda') then
+    begin
+      { the commas of its parameters }
+      i := PyLambdaColon(k2);
+      if (i > k2) and (i < endIdx) then k2 := i;
+    end
+    else if (depth = 0) and (Tokens[k2].Kind in [tkSemicolon, tkNewline]) then Break
+    else if (depth = 0) and (k2 > startIdx) and (Tokens[k2].Kind = tkComma) then
+    begin
+      ci := FindUClass('TPyList');
+      if ci >= 0 then
+      begin
+        Result := tyClass;
+        PyInferLastCi := ci;
+        Exit;
+      end;
+    end;
+    Inc(k2);
   end;
   { A GENERATOR EXPRESSION: a `for` outside every bracket. `(x for x in xs)`
     was typed by the operators inside it, a boolean for the `in`, and
@@ -15749,6 +15776,8 @@ begin
       if CaseEqual(mname, 'splitlines') then PyEatKwNamed('keepends')
       else PyEatKwNamed('tabsize');
     end;
+    { `s.replace("a", "b", count=1)` }
+    if (wantArgs = -7) and (i = 2) then PyEatKwNamed('count');
     { `s.split(",", maxsplit=1)`, `s.split(maxsplit=1)`, `s.split(sep=",")` --
       CPython's signature is `split(sep=None, maxsplit=-1)`, and both names were
       parsed as expressions ("undefined variable (maxsplit)"). In declaration
@@ -29087,6 +29116,7 @@ begin
     Result := CaseEqual(kw, 'sep') or CaseEqual(kw, 'maxsplit')
   else if CaseEqual(mname, 'splitlines') then Result := CaseEqual(kw, 'keepends')
   else if CaseEqual(mname, 'expandtabs') then Result := CaseEqual(kw, 'tabsize')
+  else if CaseEqual(mname, 'replace') then Result := CaseEqual(kw, 'count')
   else Result := False;
 end;
 
@@ -58756,6 +58786,19 @@ begin
       end;
 end;
 
+{ Does a variable nm keep `nm.x` from being the module nm? Not one of another
+  module, when this file says `import nm` or `import .. as nm`: calendar ends
+  with `c = TextCalendar()`, and `import calendar as c; c.Calendar(6)` is the
+  class. ConsumeUnitQualifier has the same rule. }
+function PySymHidesUnit(const nm: AnsiString): Boolean;
+var u: Integer;
+begin
+  u := FindSym(nm);
+  Result := u >= 0;
+  if Result and (SymUnitIdx[u] >= 0) and (SymUnitIdx[u] <> CurrentUnitIdx) then
+    Result := not ((PyFindUnitDotted(nm) >= 0) and PyImportsHere(nm));
+end;
+
 function PyNameIsImportedModule(const q: AnsiString; lo, hi: Integer): Boolean;
 { Is `q` bound by an import statement in the tokens [lo, hi) -- `import q`,
   `import q.x`, `import a.b as q`, `from x import q`? Token-only. }
@@ -68504,7 +68547,7 @@ function PyModuleHasAttr(const recv, memb: AnsiString): Integer;
 var u: Integer; root: AnsiString;
 begin
   Result := -1;
-  if FindSym(recv) >= 0 then Exit;
+  if PySymHidesUnit(recv) then Exit;
   u := FindUnitOrAlias(LowerCase(recv));
   root := PyUnitAliasRootName(recv);
   if root = '' then root := LowerCase(recv);
@@ -75676,7 +75719,7 @@ begin
   if CurTok.Kind <> tkIdent then Exit;
   { A LOCAL of that name wins, exactly as it does in the one-dot arm: `m.zz()`
     where m is a variable is a method call and not a construction. }
-  if FindSym(CurTok.SVal) >= 0 then Exit;
+  if PySymHidesUnit(CurTok.SVal) then Exit;
   nm := CurTok.SVal;
   k := 0;
   while k <= 4 do          { four segments is past anything real; a bound, not a policy }
@@ -77508,7 +77551,7 @@ begin
       if isNilPy and (CurTok.Kind = tkIdent) and (TokPos + 1 < TokCount) and
          (Tokens[TokPos].Kind = tkDot) and (Tokens[TokPos + 1].Kind = tkIdent) and
          ((TokPos + 2 >= TokCount) or (Tokens[TokPos + 2].Kind <> tkLParen)) and
-         (FindSym(name) < 0) and not PyClassHidesUnit(name) then
+         not PySymHidesUnit(name) and not PyClassHidesUnit(name) then
       begin
         qvUnit := PyFindUnitDotted(name);
         qvMemb := GetTokenStr(TokPos + 1);
@@ -78451,7 +78494,7 @@ begin
            (Tokens[TokPos].Kind = tkComma) and
            (Tokens[TokPos + 1].Kind = tkString) and
            (Tokens[TokPos + 2].Kind in [tkComma, tkRParen]) and
-           (FindSym(CurTok.SVal) < 0) then
+           not PySymHidesUnit(CurTok.SVal) then
         begin
           gaRecv := CurTok.SVal;
           if not PyClassHidesUnit(gaRecv) then gaUnit := FindUnitOrAlias(LowerCase(gaRecv));

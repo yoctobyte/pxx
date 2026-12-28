@@ -981,7 +981,11 @@ begin
           case u of
             1: PyEnumCallTail(i + 1, '_enum_iter_', True);
             2: PyEnumCallTail(i + 1, '_enum_has_', True);
-            3: PyEnumCallTail(i + 1, '_enum_call_', False);
+            3: begin
+                 { `Color(value=2)` }
+                 if PyNcIs(i + 2, 'value') and (Tokens[i + 3].Kind = tkAssign) then RemoveTokens(i + 2, 2);
+                 PyEnumCallTail(i + 1, '_enum_call_', False);
+               end;
             4:
               begin
                 br := 0;

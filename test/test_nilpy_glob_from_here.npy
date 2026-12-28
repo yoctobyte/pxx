@@ -1,0 +1,15 @@
+import glob, os, tempfile
+d = tempfile.mkdtemp()
+os.makedirs(d + "/a/b")
+os.makedirs(d + "/.h")
+for n in ("x.txt", "a/y.txt", "a/b/z.txt", ".h/w.txt", "a/.q.txt"):
+    open(os.path.join(d, n), "w").close()
+old = os.getcwd()
+os.chdir(d)
+for p in ("*", "**", "**/*.txt", "**/", "a/**", "a/**/*.txt", "**/b/*", "*/*.txt", "*/", "**/**", "", "a", "a/", "nope", "./*.txt", "**/.q*", ".*", ".h/*", "[ax]*", "?.txt", "**/y.txt", "**/nope"):
+    for r in (False, True):
+        print(repr(p), r, sorted(glob.glob(p, recursive=r)), sorted(glob.glob(p, recursive=r, include_hidden=True)))
+print(sorted(x[len(d):] for x in glob.glob(d + "/**", recursive=True)), sorted(x[len(d):] for x in glob.glob(d + "/**/*.txt", recursive=True)))
+os.chdir(old)
+import shutil
+shutil.rmtree(d)

@@ -1,0 +1,412 @@
+# library calls with the names the documentation gives the parameters
+
+
+def r0():
+    import os
+    r = os.stat("/", follow_symlinks=False).st_uid
+    return r
+
+
+print(0, r0())
+
+
+def r1():
+    import os
+    os.chown("/tmp", -1, -1, follow_symlinks=False) if False else None
+    r = 1
+    return r
+
+
+print(1, r1())
+
+
+def r2():
+    import bisect
+    r = bisect.bisect_left([1, 2, 3], 2, key=lambda x: x), bisect.bisect_right([1, 2, 3], 2, lo=1)
+    return r
+
+
+print(2, r2())
+
+
+def r3():
+    import bisect
+    l = [(1, "a"), (3, "b")]
+    bisect.insort(l, (2, "c"), key=lambda t: t[0])
+    r = l
+    return r
+
+
+print(3, r3())
+
+
+def r4():
+    import os
+    r = os.path.basename(p="a/b"), os.path.splitext(p="a.b"), os.path.isdir(s="/"), os.path.getsize(filename="/dev/null")
+    return r
+
+
+print(4, r4())
+
+
+def r5():
+    import glob, os
+    r = sorted(glob.glob("et*", root_dir="/")), glob.glob("nope*", include_hidden=True)
+    return r
+
+
+print(5, r5())
+
+
+def r6():
+    import os
+    fd = os.open("/", os.O_RDONLY)
+    r = os.stat("etc", dir_fd=fd).st_uid, os.path.exists("/etc")
+    os.close(fd)
+    return r
+
+
+print(6, r6())
+
+
+def r7():
+    import os
+    fd = os.open("/etc", os.O_RDONLY)
+    g = os.open("hostname", os.O_RDONLY, dir_fd=fd)
+    os.close(g)
+    os.close(fd)
+    r = 1
+    return r
+
+
+print(7, r7())
+
+
+def r8():
+    import os
+    fd = os.open("/tmp", os.O_RDONLY)
+    os.mkdir("kwc_d", dir_fd=fd)
+    os.rename("kwc_d", "kwc_e", src_dir_fd=fd, dst_dir_fd=fd)
+    os.rmdir("kwc_e", dir_fd=fd)
+    os.close(fd)
+    r = os.path.exists("/tmp/kwc_e")
+    return r
+
+
+print(8, r8())
+
+
+def r9():
+    import hashlib
+    r = hashlib.md5(string=b"a").hexdigest()
+    return r
+
+
+print(9, r9())
+
+
+def r10():
+    import hashlib
+    r = hashlib.sha256(b"a", usedforsecurity=False).hexdigest()
+    return r
+
+
+print(10, r10())
+
+
+def r12():
+    import timeit
+    r = timeit.repeat(lambda: 1, repeat=2, number=3)[0] >= 0
+    return r
+
+
+print(12, r12())
+
+
+def r13():
+    import socket
+    r = len(socket.getaddrinfo("127.0.0.1", 80, type=socket.SOCK_STREAM))
+    return r
+
+
+print(13, r13())
+
+
+def r14():
+    import socket
+    a, b = socket.socketpair(type=socket.SOCK_STREAM)
+    a.send(b"x")
+    r = b.recv(1)
+    a.close()
+    b.close()
+    return r
+
+
+print(14, r14())
+
+
+def r16():
+    import marshal
+    r = marshal.loads(marshal.dumps([1], allow_code=False), allow_code=False)
+    return r
+
+
+print(16, r16())
+
+
+def r17():
+    import gc
+    gc.collect(generation=2)
+    gc.collect(0)
+    r = 1
+    return r
+
+
+print(17, r17())
+
+
+def r18():
+    import logging
+    r = logging.makeLogRecord(dict={"msg": "a"}).getMessage()
+    return r
+
+
+print(18, r18())
+
+
+def r19():
+    import inspect
+    r = str(inspect.signature(lambda a, b=2: 1, follow_wrapped=True))
+    return r
+
+
+print(19, r19())
+
+
+def r20():
+    import shutil, os
+    os.makedirs("/tmp/kwc_f/g", mode=0o755, exist_ok=True)
+    shutil.rmtree(path="/tmp/kwc_f", ignore_errors=False)
+    r = os.path.exists(path="/tmp/kwc_f")
+    return r
+
+
+print(20, r20())
+
+
+def r21():
+    import tarfile, io
+    t = tarfile.open(fileobj=io.BytesIO(), mode="w", debug=0, errorlevel=1)
+    t.close()
+    r = 1
+    return r
+
+
+print(21, r21())
+
+
+def r22():
+    import plistlib
+    r = plistlib.loads(plistlib.dumps(value={"a": 1}, sort_keys=False))
+    return r
+
+
+print(22, r22())
+
+
+def r24():
+    import urllib.request
+    r = urllib.request.Request(url="http://a/b", data=None, headers={}, method="PUT").get_method()
+    return r
+
+
+print(24, r24())
+
+
+def r25():
+    import urllib.parse as p
+    r = p.urlencode(query={"a": [1, 2]}, doseq=True), p.quote(string="a b", safe=""), p.urlparse(url="//a/b", scheme="x").scheme, p.parse_qs(qs="a=1&a=", keep_blank_values=True)
+    return r
+
+
+print(25, r25())
+
+
+def r26():
+    import tempfile
+    f = tempfile.NamedTemporaryFile(mode="w", suffix=".x", prefix="kwc", delete=True)
+    r = f.name[-2:]
+    f.close()
+    return r
+
+
+print(26, r26())
+
+
+def r27():
+    import unittest
+    t = unittest.TestCase()
+    t.assertEqual(first=1, second=1, msg="x")
+    t.assertIn(member=1, container=[1])
+    t.assertAlmostEqual(1.0, 1.001, delta=0.1)
+    t.assertRaises(expected_exception=ValueError)
+    r = 1
+    return r
+
+
+print(27, r27())
+
+
+def r28():
+    import base64, binascii
+    r = base64.b64encode(s=b"ab", altchars=None), base64.b64decode(s="YWI=", validate=True), binascii.hexlify(data=b"ab", sep="-")
+    return r
+
+
+print(28, r28())
+
+
+def r29():
+    import itertools as i
+    r = list(i.accumulate(iterable=[1, 2], initial=5)), list(i.count(start=1, step=2).__next__() for _ in [1]), [k for k, g in i.groupby(iterable=[1, 1, 2], key=None)], list(i.combinations(iterable="ab", r=2)), list(i.permutations("ab", r=1)), list(i.repeat(object=1, times=2))
+    return r
+
+
+print(29, r29())
+
+
+def r30():
+    import functools
+    f = functools.lru_cache(maxsize=None, typed=False)(lambda x: x)
+    r = f(1), functools.wraps(wrapped=f)(lambda: 1)()
+    return r
+
+
+print(30, r30())
+
+
+def r31():
+    import operator as o
+    r = o.itemgetter(1)([5, 6]), o.countOf([1, 1], 1), o.length_hint([1], 3)
+    return r
+
+
+print(31, r31())
+
+
+def r32():
+    import copy
+    r = copy.deepcopy(x=[1], memo={}), copy.copy(x=(1,))
+    return r
+
+
+print(32, r32())
+
+
+def r33():
+    import random
+    q = random.Random(x=5)
+    r = q.sample(population=[1, 2, 3], k=2) != None, len(q.choices(population=[1, 2], weights=[1, 2], k=4)), q.uniform(a=1, b=1), q.randint(a=2, b=2), q.gauss(mu=0, sigma=0)
+    return r
+
+
+print(33, r33())
+
+
+def r34():
+    import string
+    r = string.capwords(s="ab cd", sep=None)
+    return r
+
+
+print(34, r34())
+
+
+def r35():
+    import textwrap as t
+    r = t.shorten(text="a b c d", width=5, placeholder="."), t.dedent(text=" a"), t.wrap(text="a b", width=1), t.indent(text="a\n\nb", prefix="-", predicate=None)
+    return r
+
+
+print(35, r35())
+
+
+def r36():
+    import json
+    r = json.dumps(obj={"a": 1}, separators=(",", ":"), default=None), json.loads(s="[1.5]", parse_float=str)
+    return r
+
+
+print(36, r36())
+
+
+def r37():
+    import re
+    r = re.sub(pattern="a", repl="b", string="aa", count=1), re.match(pattern="a", string="ab", flags=0).group(), re.split(pattern="a", string="bab", maxsplit=1), re.compile(pattern="a").search(string="ba", pos=0).start(), re.compile("a").sub(repl="c", string="aa", count=1), re.findall(pattern="a", string="aa"), re.escape(pattern="a.b"), re.fullmatch(pattern="a", string="a").span()
+    return r
+
+
+print(37, r37())
+
+
+def r38():
+    import datetime as d
+    r = d.datetime.strptime("2020", "%Y"), d.datetime(year=2020, month=1, day=2, tzinfo=d.timezone.utc).astimezone(tz=None).year, d.datetime.fromtimestamp(timestamp=0, tz=d.timezone.utc), d.datetime.combine(date=d.date(2020, 1, 1), time=d.time(1)), d.timezone(offset=d.timedelta(hours=1), name="x"), d.datetime(2020, 1, 1).isoformat(sep=" ", timespec="minutes")
+    return r
+
+
+print(38, r38())
+
+
+def r39():
+    import decimal
+    r = decimal.Decimal(value="1.55").quantize(exp=decimal.Decimal("0.1"), rounding=decimal.ROUND_DOWN)
+    return r
+
+
+print(39, r39())
+
+
+def r40():
+    import fractions
+    r = fractions.Fraction(numerator=1, denominator=2).limit_denominator(max_denominator=5)
+    return r
+
+
+print(40, r40())
+
+
+def r41():
+    import statistics as s
+    r = s.mean(data=[1, 2]), s.quantiles(data=[1, 2, 3], n=2), s.stdev(data=[1, 2], xbar=None)
+    return r
+
+
+print(41, r41())
+
+
+def r42():
+    import heapq
+    r = heapq.nlargest(n=1, iterable=[1, 2], key=None), list(heapq.merge([1], [2], key=None, reverse=False))
+    return r
+
+
+print(42, r42())
+
+
+def r43():
+    import collections as c
+    r = c.namedtuple(typename="P", field_names="a b", defaults=(1,))(2), c.ChainMap({}).new_child(m={"a": 1})["a"], c.OrderedDict(a=1).popitem(last=False), c.Counter("aab").most_common(n=1)
+    return r
+
+
+print(43, r43())
+
+
+def r44():
+    import os
+    r = os.getenv(key="NOPE", default="x"), os.walk(top="/nope", topdown=True, onerror=None, followlinks=False) is not None, os.access(path="/", mode=os.R_OK), os.listdir(path="/") != []
+    return r
+
+
+print(44, r44())
