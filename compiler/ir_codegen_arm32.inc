@@ -274,6 +274,20 @@ begin
   EmitI32($E8BD000E);             { pop {r1,r2,r3} }
 end;
 
+procedure Arm32FloatResult(procIdx: Integer);
+{ A float result comes back as bits in r0(:r1); the value model wants it in d0.
+  Asked behind direct, virtual and indirect calls alike.
+  bug-p-a-double-result-of-an-indirect-or-virtual-call-is-garbage-on-32-bit }
+begin
+  if Procs[procIdx].RetType = tySingle then
+  begin
+    EmitI32($EE000A10);                     { vmov s0, r0 }
+    EmitI32($EEB70AC0);                     { vcvt.f64.f32 d0, s0 }
+  end
+  else if TypeIsFloat(Procs[procIdx].RetType) then
+    EmitI32($EC410B10);                     { vmov d0, r0, r1 (double result) }
+end;
+
 procedure IREmitNodeArm32(node: Integer); forward;
 
 procedure EmitStrIncRefArm32;
@@ -3606,15 +3620,7 @@ begin
             EmitLoadImmArm32(9, j * 4);
             EmitI32($E08DD009); { add sp, sp, r9 (drop all pushed words) }
           end;
-          { Float result: callee returned the bits in r0(:r1); move into d0 for
-            the value model (mirrors the external-call path). }
-          if Procs[procIdx].RetType = tySingle then
-          begin
-            EmitI32($EE000A10);                     { vmov s0, r0 }
-            EmitI32($EEB70AC0);                     { vcvt.f64.f32 d0, s0 }
-          end
-          else if TypeIsFloat(Procs[procIdx].RetType) then
-            EmitI32($EC410B10);                     { vmov d0, r0, r1 (double result) }
+          Arm32FloatResult(procIdx);
         end;
       end;
 
@@ -3926,6 +3932,7 @@ begin
           EmitLoadImmArm32(8, nBlock * 4);
           EmitI32($E08DD008);                        { add sp, sp, r8 (drop args + callee [+ dest]) }
         end;
+        if procIdx >= 0 then Arm32FloatResult(procIdx);
       end;
 
     IR_VIRTUAL_CALL:
@@ -4055,6 +4062,7 @@ begin
           EmitLoadImmArm32(8, nBlock * 4);
           EmitI32($E08DD008);                        { add sp, sp, r8 (drop args [+ dest]) }
         end;
+        if procIdx >= 0 then Arm32FloatResult(procIdx);
       end;
 
     IR_COSWITCH:

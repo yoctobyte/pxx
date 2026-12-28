@@ -24031,7 +24031,7 @@ begin
   begin
     { UTF-8 that may begin with a mark, which is not part of the text }
     text := Self.decode('utf-8', errors);
-    if Copy(text, 1, 3) = #$EF#$BB#$BF then Delete(text, 1, 3);
+    if System.Copy(text, 1, 3) = #$EF#$BB#$BF then Delete(text, 1, 3);
     decode := text;
     Exit;
   end;

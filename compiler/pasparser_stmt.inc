@@ -8713,6 +8713,14 @@ begin
         Next;
         node := ParseCastAsLValueStore(castTk);
       end
+      { a class routine of a helper, called for its effect }
+      else if (TokPos < TokCount) and (Tokens[TokPos].Kind = tkDot) then
+      begin
+        Inc(StmtCallDepth);
+        ParseExpr;
+        Dec(StmtCallDepth);
+        node := CurASTNode;
+      end
       else
         Error('a statement cannot start with a type name');
     end;
@@ -8731,6 +8739,13 @@ begin
         else castTk := tyString;
         Next;
         node := ParseCastAsLValueStore(castTk);
+      end
+      else if (TokPos < TokCount) and (Tokens[TokPos].Kind = tkDot) then
+      begin
+        Inc(StmtCallDepth);
+        ParseExpr;
+        Dec(StmtCallDepth);
+        node := CurASTNode;
       end
       else
         Error('a statement cannot start with a type name');
@@ -9012,6 +9027,8 @@ begin
          SoftIntrinsicOpenSym(name, qUnit) and
          ((qUnit = -2) or (CurSelfClass < REC_UCLASS_BASE) or
           (FindUMeth(CurSelfClass - REC_UCLASS_BASE, name) < 0)) and
+         { ...nor a member of the operand of a `with`, a helper's included }
+         ((WithStackDepth = 0) or not PasSourceNow or not WithScopeTakesName(name)) and
          (FindProc('__pxxMove') >= 0) then
       begin
         { FillByte(x, n, b) = FillChar with an ordinal value; FillDWord fills

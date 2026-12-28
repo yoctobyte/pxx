@@ -78,7 +78,8 @@ begin
     token (StmtRChecks), not the current token: a directive between the RHS
     and the statement end must not retro-apply (trange4.pp)
     (feature-pascal-range-checks-r-plus). }
-  ASTRChk[ASTNodeCount]    := ((kind = AN_ASSIGN) or (kind = AN_INDEX)) and
+  ASTRChk[ASTNodeCount]    := ((kind = AN_ASSIGN) or (kind = AN_INDEX) or (kind = AN_ARG) or
+                               (kind = AN_EXIT) or (kind = AN_FOR)) and
                               StmtRChecks;
   ASTIChk[ASTNodeCount]    := (kind = AN_CALL) and StmtIChecks;
   { 0 = tyUnknown = "narrow", the correct default for every existing string

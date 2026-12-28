@@ -1,0 +1,15 @@
+450 630 900 10 10
+450 509 ERangeError
+20 ERangeError
+9 360
+900 9
+500 700 1000 1 1
+500 510 ERangeError
+20 ERangeError
+10 400
+1000 10
+550 770 1100 2 2
+550 511 ERangeError
+20 ERangeError
+ERangeError
+ERangeError

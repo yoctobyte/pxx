@@ -3405,6 +3405,9 @@ const
     array would need adding at all of them. Readers of the nil-check state
     mask it off with TOKN_NILCHK_MASK. }
   TOKN_IMPLEXC_OFF = $80;
+  { Beside it, and part of NChecksVal itself so that push/pop and every unit
+    boundary save it: the complete boolean evaluation switch, B with a plus. }
+  TOKN_BOOLEVAL = $40;
   TOKN_NILCHK_MASK = $03;
 
   MAX_TEMPLATES = 128;
@@ -5013,6 +5016,9 @@ var
   DirBasePackRecords   : Integer;
   DirBasePackEnum      : Integer;
   DirBaseHMinus        : Boolean;
+  { the switch states the PUSH directive put away, DIRSTACK_W numbers each }
+  DirStack             : array of Integer;
+  DirStackN            : Integer;
   DirBaseScopedEnums   : Boolean;
   DirBaseQChecks       : Boolean;
   DirBaseAssertions    : Boolean;
@@ -5995,6 +6001,8 @@ var
     `Length(F^)` answer 4 for 'abcd' instead of 8.
     feature-unicodestring-model }
   ProcRetPtrElemStrTk : array of Integer;
+  ProcParamSubAi : array of Integer;    { the alias row of a PARAMETER of a subrange type, else -1 }
+  ProcRetSubAi : array of Integer;      { the alias row of a RESULT of a subrange type, else -1: R+ checks what is stored }
   ProcRetSemId : array of Integer;      { enum-typed RESULT: its enum type index, else -1. A call node has no symbol and no field to ask, so the callee's row is the only place the identity can live; read by NodeSemIdOf's AN_CALL arm. }
   ProcRetSetEnumId : array of Integer;   { `set of TEnum` RESULT: the element enum type index, else -1. THE SIXTH CARRIER OF ONE FACT, and it did not exist until 2026-09-06. A set's element identity is carried once per carrier -- SymSetEnumId (variable), UFldSetEnumId (record field), UPropSetEnumId (property), ProcParamSetEnumId (parameter), AliasSetElemTk (type alias) -- and the RESULT had no column at all, so `function F: TMs` lost its element type on the way out and `for m in F` could not be lowered even once the container dispatch learned to accept it. Five copies in four files, all agreeing with each other, and a sixth that was never conceived: an ABSENT copy has no diff, so reading the five against one another could never have produced it. Note ProcParamStrElemTk's own comment already NAMES this family in prose ("the five-carrier set") for a different fact, and the sixth member was missing anyway -- an enumeration nothing is forced to walk is a comment. bug-p-for-in-over-a-set-returning-function-call-is-refused }
   ProcRetSetElemTk : array of Integer;   { ...and the element KIND beside it: Ord(tyChar) for `set of Char`, Ord(tyInteger) for an ordinal or enum element, 0 = not a set result. The pair is SymSetEnumId/SymSetElemTk's twin and is read the same way -- the identity alone cannot type an inline `for var c in F`, because tyChar and an enum are both "not -1" on the id channel. Stored at the three sites that store ProcRetElemTk, computed ONCE beside the tyInteger and tyAnsiString return arms; if a fourth store site ever appears, move the trio into one routine rather than adding a fourth copy. }
@@ -9870,6 +9878,10 @@ var
   UPropIsIndexed : array[0..MAX_UPROP-1] of Boolean;  { array property: `property Items[i: TIdx]: T` — getter/setter take the index as an extra arg }
   UPropIsClass  : array[0..MAX_UPROP-1] of Boolean;  { `class property` }
   UPropVis      : array[0..MAX_UPROP-1] of Integer;  { VIS_* of the section it stands in }
+  { ...and what those index parameters are: how many (0 = not recorded) and the
+    kinds of the first eight, a byte each, lowest first }
+  UPropIdxCnt : array[0..MAX_UPROP-1] of Integer;
+  UPropIdxSig : array[0..MAX_UPROP-1] of Int64;
   UPropHasIndex : array[0..MAX_UPROP-1] of Boolean;  { `property P: T index N read GetO write SetO` — a COMPILE-TIME constant passed to the accessor as its first argument, so several properties can share one getter/setter (fcl-json's scanner: `Strict: Boolean index joStrict read GetO write SetO`). Distinct from UPropIsIndexed, whose index is a runtime SUBSCRIPT. }
   UPropIndexVal : array[0..MAX_UPROP-1] of Int64;    { that constant }
   UPropIsDefault : array[0..MAX_UPROP-1] of Boolean;  { `default;` indexed property: `obj[i]` lowers through it }

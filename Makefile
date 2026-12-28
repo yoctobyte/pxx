@@ -24159,6 +24159,90 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_fptemplate26 | diff test/test_fptemplate.expected -
 	./$(COMPILER) test/test_hmac.pas $(TESTTMP)/test_hmac26 > /dev/null
 	$(TESTTMP)/test_hmac26 | diff test/test_hmac.expected -
+	./$(COMPILER) test/test_parameters_keep_their_own_bounds.pas $(TESTTMP)/test_parameters_keep_their_own_bounds26 > /dev/null
+	$(TESTTMP)/test_parameters_keep_their_own_bounds26 | diff test/test_parameters_keep_their_own_bounds.expected -
+	@for t in i386 arm32 riscv32 wasm32; do \
+	  p=; [ $$t = riscv32 ] && p=--platform=posix; \
+	  ./$(COMPILER) --target=$$t $$p test/test_parameters_keep_their_own_bounds.pas $(TESTTMP)/test_parameters_keep_their_own_bounds_$$t > /dev/null && tools/run_target.sh $$t $(TESTTMP)/test_parameters_keep_their_own_bounds_$$t | diff test/test_parameters_keep_their_own_bounds.expected - || exit 1; \
+	done
+	./$(COMPILER) test/test_exit_with_a_value_outside_the_result.pas $(TESTTMP)/test_exit_with_a_value_outside_the_result26 > /dev/null
+	$(TESTTMP)/test_exit_with_a_value_outside_the_result26 | diff test/test_exit_with_a_value_outside_the_result.expected -
+	./$(COMPILER) test/test_type_helper_class_functions.pas $(TESTTMP)/test_type_helper_class_functions26 > /dev/null
+	$(TESTTMP)/test_type_helper_class_functions26 | diff test/test_type_helper_class_functions.expected -
+	./$(COMPILER) test/test_float_results_of_virtual_and_indirect_calls.pas $(TESTTMP)/test_float_results_of_virtual_and_indirect_calls26 > /dev/null
+	$(TESTTMP)/test_float_results_of_virtual_and_indirect_calls26 | diff test/test_float_results_of_virtual_and_indirect_calls.expected -
+	@for t in i386 arm32 riscv32 wasm32; do \
+	  p=; [ $$t = riscv32 ] && p=--platform=posix; \
+	  ./$(COMPILER) --target=$$t $$p test/test_float_results_of_virtual_and_indirect_calls.pas $(TESTTMP)/test_float_results_of_virtual_and_indirect_calls_$$t > /dev/null && tools/run_target.sh $$t $(TESTTMP)/test_float_results_of_virtual_and_indirect_calls_$$t | diff test/test_float_results_of_virtual_and_indirect_calls.expected - || exit 1; \
+	done
+	./$(COMPILER) test/test_arrays_of_doubles_through_procedural_variables.pas $(TESTTMP)/test_arrays_of_doubles_through_procedural_variables26 > /dev/null
+	$(TESTTMP)/test_arrays_of_doubles_through_procedural_variables26 | diff test/test_arrays_of_doubles_through_procedural_variables.expected -
+	@for t in i386 arm32 riscv32 wasm32; do \
+	  p=; [ $$t = riscv32 ] && p=--platform=posix; \
+	  ./$(COMPILER) --target=$$t $$p test/test_arrays_of_doubles_through_procedural_variables.pas $(TESTTMP)/test_arrays_of_doubles_through_procedural_variables_$$t > /dev/null && tools/run_target.sh $$t $(TESTTMP)/test_arrays_of_doubles_through_procedural_variables_$$t | diff test/test_arrays_of_doubles_through_procedural_variables.expected - || exit 1; \
+	done
+	./$(COMPILER) test/test_procedural_values_with_every_kind_of_result.pas $(TESTTMP)/test_procedural_values_with_every_kind_of_result26 > /dev/null
+	$(TESTTMP)/test_procedural_values_with_every_kind_of_result26 | diff test/test_procedural_values_with_every_kind_of_result.expected -
+	./$(COMPILER) test/test_an_indexed_static_class_property.pas $(TESTTMP)/test_an_indexed_static_class_property26 > /dev/null
+	$(TESTTMP)/test_an_indexed_static_class_property26 | diff test/test_an_indexed_static_class_property.expected -
+	@for t in i386 arm32 riscv32 wasm32; do \
+	  p=; [ $$t = riscv32 ] && p=--platform=posix; \
+	  ./$(COMPILER) --target=$$t $$p test/test_an_indexed_static_class_property.pas $(TESTTMP)/test_an_indexed_static_class_property_$$t > /dev/null && tools/run_target.sh $$t $(TESTTMP)/test_an_indexed_static_class_property_$$t | diff test/test_an_indexed_static_class_property.expected - || exit 1; \
+	done
+	./$(COMPILER) test/test_indexed_properties_with_overloaded_accessors.pas $(TESTTMP)/test_indexed_properties_with_overloaded_accessors26 > /dev/null
+	$(TESTTMP)/test_indexed_properties_with_overloaded_accessors26 | diff test/test_indexed_properties_with_overloaded_accessors.expected -
+	./$(COMPILER) test/test_push_and_pop_of_switches.pas $(TESTTMP)/test_push_and_pop_of_switches26 > /dev/null
+	$(TESTTMP)/test_push_and_pop_of_switches26 | diff test/test_push_and_pop_of_switches.expected -
+	./$(COMPILER) test/test_complete_boolean_evaluation.pas $(TESTTMP)/test_complete_boolean_evaluation26 > /dev/null
+	$(TESTTMP)/test_complete_boolean_evaluation26 | diff test/test_complete_boolean_evaluation.expected -
+	@for t in i386 arm32 riscv32 wasm32; do \
+	  p=; [ $$t = riscv32 ] && p=--platform=posix; \
+	  ./$(COMPILER) --target=$$t $$p test/test_complete_boolean_evaluation.pas $(TESTTMP)/test_complete_boolean_evaluation_$$t > /dev/null && tools/run_target.sh $$t $(TESTTMP)/test_complete_boolean_evaluation_$$t | diff test/test_complete_boolean_evaluation.expected - || exit 1; \
+	done
+	./$(COMPILER) test/test_fpexprpars.pas $(TESTTMP)/test_fpexprpars26 > /dev/null
+	$(TESTTMP)/test_fpexprpars26 | diff test/test_fpexprpars.expected -
+	./$(COMPILER) test/test_fpexprpars_aggregates.pas $(TESTTMP)/test_fpexprpars_aggregates26 > /dev/null
+	$(TESTTMP)/test_fpexprpars_aggregates26 | diff test/test_fpexprpars_aggregates.expected -
+	./$(COMPILER) test/test_range_checks_of_arguments_and_results.pas $(TESTTMP)/test_range_checks_of_arguments_and_results26 > /dev/null
+	$(TESTTMP)/test_range_checks_of_arguments_and_results26 | diff test/test_range_checks_of_arguments_and_results.expected -
+	@for t in i386 arm32 riscv32 wasm32; do \
+	  p=; [ $$t = riscv32 ] && p=--platform=posix; \
+	  ./$(COMPILER) --target=$$t $$p test/test_range_checks_of_arguments_and_results.pas $(TESTTMP)/test_range_checks_of_arguments_and_results_$$t > /dev/null && tools/run_target.sh $$t $(TESTTMP)/test_range_checks_of_arguments_and_results_$$t | diff test/test_range_checks_of_arguments_and_results.expected - || exit 1; \
+	done
+	./$(COMPILER) test/test_range_checks_of_for_bounds.pas $(TESTTMP)/test_range_checks_of_for_bounds26 > /dev/null
+	$(TESTTMP)/test_range_checks_of_for_bounds26 | diff test/test_range_checks_of_for_bounds.expected -
+	./$(COMPILER) test/test_with_fields_come_before_constants.pas $(TESTTMP)/test_with_fields_come_before_constants26 > /dev/null
+	$(TESTTMP)/test_with_fields_come_before_constants26 | diff test/test_with_fields_come_before_constants.expected -
+	./$(COMPILER) test/test_with_fields_come_before_every_kind_of_constant.pas $(TESTTMP)/test_with_fields_come_before_every_kind_of_constant26 > /dev/null
+	$(TESTTMP)/test_with_fields_come_before_every_kind_of_constant26 | diff test/test_with_fields_come_before_every_kind_of_constant.expected -
+	./$(COMPILER) test/test_with_methods_of_a_helper_named_as_intrinsics.pas $(TESTTMP)/test_with_methods_of_a_helper_named_as_intrinsics26 > /dev/null
+	$(TESTTMP)/test_with_methods_of_a_helper_named_as_intrinsics26 | diff test/test_with_methods_of_a_helper_named_as_intrinsics.expected -
+	./$(COMPILER) test/test_record_helper_constructors.pas $(TESTTMP)/test_record_helper_constructors26 > /dev/null
+	$(TESTTMP)/test_record_helper_constructors26 | diff test/test_record_helper_constructors.expected -
+	@for t in i386 arm32 riscv32 wasm32; do \
+	  p=; [ $$t = riscv32 ] && p=--platform=posix; \
+	  ./$(COMPILER) --target=$$t $$p test/test_record_helper_constructors.pas $(TESTTMP)/test_record_helper_constructors_$$t > /dev/null && tools/run_target.sh $$t $(TESTTMP)/test_record_helper_constructors_$$t | diff test/test_record_helper_constructors.expected - || exit 1; \
+	done
+	./$(COMPILER) test/test_helpers_of_all_kinds.pas $(TESTTMP)/test_helpers_of_all_kinds26 > /dev/null
+	$(TESTTMP)/test_helpers_of_all_kinds26 | diff test/test_helpers_of_all_kinds.expected -
+	./$(COMPILER) test/test_hexstr_takes_exactly_the_digits.pas $(TESTTMP)/test_hexstr_takes_exactly_the_digits26 > /dev/null
+	$(TESTTMP)/test_hexstr_takes_exactly_the_digits26 | diff test/test_hexstr_takes_exactly_the_digits.expected -
+	./$(COMPILER) test/test_ifopt_of_long_strings_and_boolean_evaluation.pas $(TESTTMP)/test_ifopt_of_long_strings_and_boolean_evaluation26 > /dev/null
+	$(TESTTMP)/test_ifopt_of_long_strings_and_boolean_evaluation26 | diff test/test_ifopt_of_long_strings_and_boolean_evaluation.expected -
+	./$(COMPILER) test/test_delphi_classes_and_overloads.pas $(TESTTMP)/test_delphi_classes_and_overloads26 > /dev/null
+	$(TESTTMP)/test_delphi_classes_and_overloads26 | diff test/test_delphi_classes_and_overloads.expected -
+	./$(COMPILER) test/c_width_generic_bit_builtins.c $(TESTTMP)/c_width_generic_bit_builtins26 > /dev/null
+	$(TESTTMP)/c_width_generic_bit_builtins26 | diff test/c_width_generic_bit_builtins.expected -
+	@for t in i386 aarch64 arm32 riscv32; do \
+	  p=; [ $$t = riscv32 ] && p=--platform=posix; \
+	  ./$(COMPILER) --target=$$t $$p test/c_width_generic_bit_builtins.c $(TESTTMP)/c_width_generic_bit_builtins_$$t > /dev/null && tools/run_target.sh $$t $(TESTTMP)/c_width_generic_bit_builtins_$$t | diff test/c_width_generic_bit_builtins.expected - || exit 1; \
+	done
+	./$(COMPILER) test/c_width_generic_bit_builtins_128.c $(TESTTMP)/c_width_generic_bit_builtins_12826 > /dev/null
+	$(TESTTMP)/c_width_generic_bit_builtins_12826 | diff test/c_width_generic_bit_builtins_128.expected -
+	./$(COMPILER) test/c_builtin_cpu_supports.c $(TESTTMP)/c_builtin_cpu_supports26 > /dev/null
+	$(TESTTMP)/c_builtin_cpu_supports26 | diff test/c_builtin_cpu_supports.expected -
+	./$(COMPILER) test/c_sizeof_128_bit_expressions.c $(TESTTMP)/c_sizeof_128_bit_expressions26 > /dev/null
+	$(TESTTMP)/c_sizeof_128_bit_expressions26 | diff test/c_sizeof_128_bit_expressions.expected -
 	./$(COMPILER) test/c_library_builtins_without_a_header.c $(TESTTMP)/c_library_builtins_without_a_header26 > /dev/null
 	$(TESTTMP)/c_library_builtins_without_a_header26 | diff test/c_library_builtins_without_a_header.expected -
 	@for t in i386 aarch64 arm32 riscv32; do \

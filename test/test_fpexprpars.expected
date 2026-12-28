@@ -1,0 +1,218 @@
+[] EExprParser: Cannot evaluate: empty expression
+[1] rtInteger 1
+[1+2*3] rtInteger 7
+[(1+2)*3] rtInteger 9
+[7/2] rtFloat 3.500000
+[6/2] rtFloat 3.000000
+[7 mod 3] rtInteger 1
+[-5] rtInteger -5
+[--5] EExprParser: Unknown token at pos 3 : -
+[2^10] rtFloat 1024.000000
+[2^3^2] rtFloat 512.000000
+[-2^2] rtFloat -4.000000
+[1.5+1] rtFloat 2.500000
+[1e3] rtFloat 1000.000000
+[1.5e-2] rtFloat 0.015000
+[$ff] rtInteger 255
+[&17] rtInteger 15
+[%101] rtInteger 5
+[1 = 1] rtBoolean TRUE
+[1 <> 2] rtBoolean TRUE
+[1 < 2] rtBoolean TRUE
+[2 <= 2] rtBoolean TRUE
+[3 > 4] rtBoolean FALSE
+[3 >= 4] rtBoolean FALSE
+[1.5 > 1] rtBoolean TRUE
+['abc'] rtString "abc"
+['a''b'] rtString "a'b"
+['a'+'b'] rtString "ab"
+['a' < 'b'] rtBoolean TRUE
+[true] rtBoolean TRUE
+[True and false] rtBoolean FALSE
+[true or false] rtBoolean TRUE
+[true xor true] rtBoolean FALSE
+[not true] rtBoolean FALSE
+[not 5] rtInteger -6
+[5 and 3] rtInteger 1
+[5 or 2] rtInteger 7
+[5 xor 1] rtInteger 4
+[1 < 2 and 3 < 4] rtBoolean TRUE
+[(1 < 2) and (3 < 4)] rtBoolean TRUE
+[1+] EExprParser: Unexpected end of expression
+[+1] rtInteger 1
+[(1] EExprParser: Expected ) bracket at position 3, but got 
+[1)] EExprParser: Badly terminated expression. Found token at position 3 : )
+[1 2] EExprParser: Badly terminated expression. Found token at position 4 : 2
+[foo] EExprParser: Unknown identifier: foo
+[foo(1)] EExprParser: Unknown identifier: foo
+[1 + 'a'] EExprParser: Type mismatch: rtInteger<>rtString for expressions "1" and "'a'".
+['abc] EExprScanner: Unterminated string
+[1..2] EExprScanner: Invalid numerical value : 1..2
+[1.2.3] EExprScanner: Invalid numerical value : 1.2.3
+[@] EExprScanner: Unknown character at pos 1: "@"
+[1 +* 2] EExprParser: Unknown token at pos 5 : *
+[1/0] EExprParser: rtInteger division by zero
+[1 mod 0] EDivByZero: Division by zero
+[true + false] EExprParser: Node type (rtBoolean) not in allowed types (rtInteger,rtFloat,rtDateTime,rtString,rtCurrency) for expression: True
+[-true] EExprParser: Cannot negate expression of type rtBoolean : True
+[-'a'] EExprParser: Cannot negate expression of type rtString : 'a'
+[1 = 'a'] EExprParser: Type mismatch: rtInteger<>rtString for expressions "1" and "'a'".
+[*2] EExprParser: Unknown token at pos 2 : *
+[()] EExprParser: Unknown token at pos 3 : )
+[5 !] EExprScanner: Unknown character at pos 3: "!"
+[1a] EExprScanner: Unexpected character in number : a
+[a.b] EExprParser: Unknown identifier: a.b
+["id"] EExprParser: Unknown identifier: id
+[not 1 = 2] rtBoolean TRUE
+[not true and false] rtBoolean FALSE
+[true and not false] EExprParser: Unknown token at pos 13 : not
+[2*-3] rtInteger -6
+[2--3] rtInteger 5
+[2^-1] rtFloat 0.500000
+[-2*3] rtInteger -6
+[1-2-3] rtInteger -4
+[100/10/5] rtFloat 2.000000
+[7 mod 4 mod 2] rtInteger 1
+[2*3 mod 4] rtInteger 2
+[1 < 2 < 3] EExprParser: Badly terminated expression. Found token at position 8 : <
+[true = false] rtBoolean FALSE
+[true < false] EExprParser: Node type (rtBoolean) not in allowed types (rtInteger,rtFloat,rtDateTime,rtString,rtCurrency) for expression: True
+[1 and true] EExprParser: Type mismatch: rtInteger<>rtBoolean for expressions "1" and "True".
+[1.5 mod 2] EExprParser: Node type (rtFloat) not in allowed types (rtInteger) for expression:  1.5000000000000000E+000
+['a' - 'b'] EExprParser: Node type (rtString) not in allowed types (rtInteger,rtFloat,rtDateTime,rtCurrency) for expression: 'a'
+['a' * 2] EExprParser: Node type (rtString) not in allowed types (rtInteger,rtFloat,rtCurrency) for expression: 'a'
+['a' ^ 2] EExprParser: Node type (rtString) not in allowed types (rtInteger,rtFloat,rtCurrency) for expression: 'a'
+[not 'a'] EExprParser: Cannot perform "not" on expression of type rtString: 'a'
+[not 1.5] EExprParser: Cannot perform "not" on expression of type rtFloat:  1.5000000000000000E+000
+[1.5 and 1] EExprParser: Node type (rtFloat) not in allowed types (rtBoolean,rtInteger) for expression:  1.5000000000000000E+000
+[-1.5] rtFloat -1.500000
+[9223372036854775807] rtInteger 9223372036854775807
+[$] EExprScanner: Invalid numerical value : $
+[1e] EExprScanner: Invalid numerical value : 1e
+[1 + (2 * (3 + 4)) - 5] rtInteger 10
+[.5] rtFloat 0.500000
+[5.] rtFloat 5.000000
+[1.5e+2] rtFloat 150.000000
+[_a] EExprScanner: Unknown character at pos 1: "_"
+[MOD] EExprParser: Unknown token at pos 4 : MOD
+[1 MOD 2] rtInteger 1
+[NOT TRUE] rtBoolean FALSE
+[4 mod 1.5] EExprParser: Node type (rtFloat) not in allowed types (rtInteger) for expression: 4
+[pi] rtFloat 3.141593
+[cos(0)] rtFloat 1.000000
+[sin(1)] rtFloat 0.841471
+[sqr(3)] rtFloat 9.000000
+[sqrt(16)] rtFloat 4.000000
+[abs(-3)] rtFloat 3.000000
+[abs(-2.5)] rtFloat 2.500000
+[int(2.7)] rtFloat 2.000000
+[frac(2.75)] rtFloat 0.750000
+[trunc(2.7)] rtInteger 2
+[round(2.5)] rtInteger 2
+[exp(1)] rtFloat 2.718282
+[ln(10)] rtFloat 2.302585
+[log(100)] rtFloat 2.000000
+[arctan(1)] rtFloat 0.785398
+[sin(1, 2)] EExprParser: Expected ) bracket at position 7, but got ,
+[sin()] EExprParser: Unknown token at pos 6 : )
+[sin] EExprParser: Expected ( bracket at position 4, but got 
+[sin('a')] EExprParser: Invalid type for argument 1: Expected rtFloat, got rtString
+[length('abc')] rtInteger 3
+[copy('abcdef', 2, 3)] rtString "bcd"
+[delete('abcdef', 2, 3)] rtString "aef"
+[pos('c', 'abc')] rtInteger 3
+[lowercase('ABC')] rtString "abc"
+[uppercase('abc')] rtString "ABC"
+[stringreplace('aXbX', 'x', '-', true, true)] rtString "a-b-"
+[comparetext('a', 'B')] rtInteger -1
+[encodedate(2020, 2, 29)] rtDateTime 2020-02-29 00:00:00
+[encodetime(1, 2, 3, 0)] rtDateTime 1899-12-30 01:02:03
+[encodedatetime(2020, 2, 29, 4, 5, 6, 7)] rtDateTime 2020-02-29 04:05:06
+[yearof(encodedate(2020, 2, 29))] EExprParser: Unknown identifier: yearof
+[monthof(encodedate(2020, 2, 29))] EExprParser: Unknown identifier: monthof
+[dayofweek(encodedate(2020, 2, 29))] rtInteger 7
+[incday(encodedate(2020, 2, 29), 1)] EExprParser: Unknown identifier: incday
+[encodedate(2020, 2, 29) + 1] rtDateTime 2020-03-01 00:00:00
+[inttostr(5)] rtString "5"
+[strtoint('12')] rtInteger 12
+[strtointdef('x', 3)] rtInteger 3
+[floattostr(1.5)] rtString "1.5"
+[strtofloat('1.5')] rtFloat 1.500000
+[booltostr(true)] rtString "-1"
+[strtobool('true')] rtBoolean TRUE
+[datetostr(encodedate(2020, 2, 29))] rtString "29-2-20"
+[formatdatetime('yyyy', encodedate(2020, 2, 29))] rtString "2020"
+[strtodate('x')] EConvertError: "x" is not a valid date format
+[shl(1, 4)] rtInteger 16
+[shr(16, 2)] rtInteger 4
+[iffs(true, 'a', 'b')] EExprParser: Unknown identifier: iffs
+[ifff(false, 1.5, 2.5)] EExprParser: Unknown identifier: ifff
+[iffi(true, 1, 2)] EExprParser: Unknown identifier: iffi
+[ifS(true, 'a', 'b')] rtString "a"
+[ifI(false, 1, 2)] rtInteger 2
+[if(1 < 2, 3, 4)] rtInteger 3
+[if(false, 3, 4.5)] EExprParser: Type mismatch: rtInteger<>rtFloat for expressions "3" and " 4.5000000000000000E+000".
+[if(1, 2, 3)] EExprParser: First argument to IF must be of type boolean: 1
+[if(true, 1, 'a')] EExprParser: Type mismatch: rtInteger<>rtString for expressions "1" and "'a'".
+[case(2, 0, 1, 10, 2, 20)] rtInteger 20
+[case(5, 0, 1, 10, 2, 20)] rtInteger 0
+[case(2, 0, 1, 10, 2)] EExprParser: Case statement needs to have an even number of arguments
+[case(2, 0)] EExprParser: Expected comma (,) at position 11, but got )
+[case('b', 1, 'a', 10, 'b', 20)] rtInteger 20
+[x*2] rtInteger 14
+[X+y] rtFloat 9.500000
+[s+'q'] rtString "strq"
+[b and (x > 3)] rtBoolean TRUE
+[dt + 1] rtDateTime 2021-01-03 00:00:00
+[cu * 2] rtCurrency 25
+[cu + 1] rtCurrency 13.5
+[cu + y] rtFloat 15.000000
+[cu / 2] rtCurrency 6.25
+[x = y] rtBoolean FALSE
+[cb(4, 5)] rtInteger 42
+[cf(1, 2)] rtFloat 3.000000
+[ev('hi')] rtString "hi!"
+[vv + 1] rtInteger 3
+[cb(1)] EExprParser: Expected comma (,) at position 6, but got )
+[cb(1, 2, 3)] EExprParser: Expected ) bracket at position 9, but got ,
+[cb(1.5, 2)] EExprParser: Invalid type for argument 1: Expected rtInteger, got rtFloat
+[ev(3)] EExprParser: Invalid type for argument 1: Expected rtString, got rtInteger
+[Cb (1 , 2)] rtInteger 12
+[if(b, x, 2)] rtInteger 7
+[if(b, cu, 2)] EExprParser: Type mismatch: rtCurrency<>rtInteger for expressions "cu" and "2".
+[if (b, 1, 2)] rtInteger 1
+[case(x, 0, x, 1)] EExprParser: Case label 1 "x" is not a constant expression
+[case(x, 0, 1, 'a')] EExprParser: Case value 1 "'a'" needs type rtInteger, but has type rtString
+[case(x, 0, 'a', 1)] EExprParser: Case label 1 "'a'" needs type rtInteger, but has type rtString
+[case(y, 0, 1.5, 1, 2.5, 2)] rtInteger 2
+[ifF(b, 1, 2)] rtFloat 1.000000
+[dt - dt] rtDateTime 1899-12-30 00:00:00
+[dt * 2] EExprParser: Node type (rtDateTime) not in allowed types (rtInteger,rtFloat,rtCurrency) for expression: dt
+[dt > encodedate(2020, 1, 1)] rtBoolean TRUE
+[dt + 0.5] rtDateTime 2021-01-02 12:00:00
+[dt + x] rtDateTime 2021-01-09 00:00:00
+[cu ^ 2] rtFloat 156.250000
+[cu = 12.5] rtBoolean TRUE
+[-cu] rtCurrency -12.5
+[-dt] EExprParser: Cannot negate expression of type rtDateTime : dt
+[s < 'z'] rtBoolean TRUE
+[pi()] EExprParser: Badly terminated expression. Found token at position 4 : (
+[date() > 0] EExprParser: Badly terminated expression. Found token at position 6 : (
+[date() > encodedate(2020, 1, 1)] EExprParser: Badly terminated expression. Found token at position 6 : (
+[strtofloatdef('x', 1)] rtFloat 1.000000
+[formatfloat('0.00', 2)] rtString "2.00"
+[shortdayname(1)] rtString "Sun"
+[longmonthname(3)] rtString "March"
+[extracthour(encodetime(5, 6, 7, 8))] rtInteger 5
+[extractmsec(encodetime(5, 6, 7, 8))] rtInteger 8
+8
+101 TRUE
+Invalid result type: rtInteger
+101.00
+An identifier with name "X" already exists.
+x1001-1TRUE
+y 2.50 2.5 2 
+Invalid result type: rtInteger
+Unknown identifier: zz
+70 pi
+FALSE

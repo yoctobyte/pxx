@@ -8074,6 +8074,14 @@ begin
      TypeIsFrozenString(IntToTypeKind(Result)) and
      (IntToTypeKind(IRTk[value]) = tyAnsiString) then
     Result := IRTk[value];
+  { An array node carries its ELEMENT's kind, and what is passed is its address:
+    tagged as a Double or an Int64 a 32-bit target pushed eight bytes for it.
+    bug-p-an-array-of-doubles-for-a-procedural-variable-crashes-on-32-bit }
+  if (value >= 0) and (argAST >= 0) and
+     (TypeIsFloat(IntToTypeKind(Result)) or
+      (IntToTypeKind(Result) in [tyInt64, tyUInt64])) and
+     ((IntToTypeKind(IRTk[value]) = tyPointer) or IsNodeArray(argAST)) then
+    Result := Ord(tyPointer);
 end;
 
 { Is this argument a WHOLE ARRAY OBJECT rather than one record value? An array
@@ -11769,14 +11777,24 @@ end;
   fresh scalar temp (left-to-right, before the body) and the placeholder bound to
   that temp — so evaluation order and side effects are preserved without
   re-evaluating a multiply-used param. }
+function IRArgRangeOf(cpi, pathIdx, item: Integer; var lo, hi: Int64): Boolean; forward;
+
 function IRInlineExpand(callNode, cpi: Integer): Integer;
-var item, n, clonedRoot, tsym, identNode, aval, resSym, savedRetRecId: Integer;
+var rcLo, rcHi: Int64;
+    item, n, clonedRoot, tsym, identNode, aval, resSym, savedRetRecId: Integer;
     rawArg: array[0..MAX_PROC_PARAMS-1] of Integer;
     boundAST: array[0..MAX_PROC_PARAMS-1] of Integer;
     ptk: TTypeKind; anyImpure, argBoxed, argClassOk: Boolean;
     condNode, condF, condT: Integer;
 begin
   IRInlineExpand := -1;
+  { the store into a result of a subrange type is checked under R+, and the
+    forms of a body without one (`Exit(x)`) lose that here }
+  if IsPascalFrontend and (ProcRetSubAi[cpi] >= 0) then
+  begin
+    IRCondCallNode := -1;
+    Exit;
+  end;
   { taken and cleared on entry, before the arguments lower: they may contain
     inlinable calls of their own }
   condNode := IRCondCallNode; condF := IRCondFalseLbl; condT := IRCondTrueLbl;
@@ -11790,6 +11808,8 @@ begin
     if ASTKind[item] <> AN_ARG then Exit;
     if (ASTLeft[item] < 0) or (n >= MAX_PROC_PARAMS) then Exit;
     rawArg[n] := ASTLeft[item];
+    { an argument to check under R+ goes the ordinary way }
+    if ASTRChk[item] and IRArgRangeOf(cpi, n, item, rcLo, rcHi) then Exit;
     if not InlineArgIsPure(rawArg[n]) then anyImpure := True;
     Inc(n);
     item := ASTRight[item];
@@ -11925,6 +11945,12 @@ begin
     if Procs[cpi].RetType = tyRecord then LastTypeRecId := ProcRetRecId[cpi];
     resSym := AllocVar('', Procs[cpi].RetType);
     LastTypeRecId := savedRetRecId;
+    if ProcRetSubAi[cpi] >= 0 then
+    begin
+      SymIsSub[resSym] := True;
+      SymSubLo[resSym] := AliasSubLo[ProcRetSubAi[cpi]];
+      SymSubHi[resSym] := AliasSubHi[ProcRetSubAi[cpi]];
+    end;
     InlineResultSym := resSym;
     for n := 0 to InlineLocalCnt[cpi] - 1 do
       InlineLocalSym[n] := AllocVar('', IntToTypeKind(InlineLocalTk[cpi*MAX_INLINE_LOCALS + n]));
@@ -12380,6 +12406,114 @@ begin
     Exit;
   end;
   Result := IRWrapChkBounds(value, lo, hi);
+end;
+
+function OrdKindRange(tk: TTypeKind; var lo, hi: Int64): Boolean;
+begin
+  OrdKindRange := True;
+  case tk of
+    tyInt8:    begin lo := -128; hi := 127; end;
+    tyUInt8, tyChar: begin lo := 0; hi := 255; end;
+    tyInt16:   begin lo := -32768; hi := 32767; end;
+    tyUInt16, tyWideChar: begin lo := 0; hi := 65535; end;
+    tyInteger, tyInt32: begin lo := -2147483648; hi := 2147483647; end;
+    tyUInt32:  begin lo := 0; hi := 4294967295; end;
+    tyBoolean: begin lo := 0; hi := 1; end;
+    { of the 64-bit pair it is the sign that is checked, see IRWrapRangeChk }
+    tyInt64:   begin lo := Low(Int64); hi := High(Int64); end;
+    tyUInt64:  begin lo := 0; hi := High(Int64); end;
+  else
+    OrdKindRange := False;
+  end;
+end;
+
+function IRFitRangeOf(src: Integer; destTk: TTypeKind; isSub: Boolean; var lo, hi: Int64): Boolean;
+{ Whether R+ has to check the value of `src` for a place of the kind destTk --
+  of a subrange lo..hi when isSub -- that is neither a variable nor a field: an
+  argument, a function's result, the counter of a for loop. False when the
+  value fits by its type or is a literal that fits. }
+var srcTk: TTypeKind; slo, shi: Int64; sym: Integer;
+begin
+  IRFitRangeOf := False;
+  srcTk := IntToTypeKind(ASTTk[src]);
+  if (srcTk = tyPointer) or (destTk = tyPointer) or IsNodeArray(src) then Exit;
+  if not OrdKindRange(srcTk, slo, shi) then Exit;
+  if not isSub then
+  begin
+    if (destTk = tyBoolean) or (destTk = tyWideChar) then Exit;
+    if not OrdKindRange(destTk, lo, hi) then Exit;
+    { unsigned to unsigned, signed to signed: nothing to check at 64 bits }
+    if (destTk = tyUInt64) and not IsSignedOrdKind(srcTk) then Exit;
+    if (destTk = tyInt64) and (srcTk <> tyUInt64) then Exit;
+    if destTk = tyInt64 then lo := 0;
+  end;
+  if ASTKind[src] = AN_INT_LIT then
+  begin
+    IRFitRangeOf := (ASTIVal[src] < lo) or (ASTIVal[src] > hi);
+    Exit;
+  end;
+  if ASTKind[src] <> AN_BINOP then
+  begin
+    if (ASTKind[src] = AN_IDENT) then
+    begin
+      sym := Integer(ASTIVal[src]);
+      if (sym >= 0) and (sym < SymCount) and SymIsSub[sym] then
+      begin
+        slo := SymSubLo[sym]; shi := SymSubHi[sym];
+      end;
+    end;
+    if (srcTk <> tyUInt64) and (slo >= lo) and (shi <= hi) then Exit;
+  end;
+  IRFitRangeOf := True;
+end;
+
+function IRArgRangeOf(cpi, pathIdx, item: Integer; var lo, hi: Int64): Boolean;
+{ ...for argument number pathIdx of a call of cpi, `item` its AN_ARG }
+var ai: Integer; isSub: Boolean; un: AnsiString;
+begin
+  IRArgRangeOf := False;
+  if (not IsPascalFrontend) or PyExprMode then Exit;
+  if (cpi < 0) or (cpi >= ProcCount) or (pathIdx < 0) or (pathIdx >= MAX_PROC_PARAMS) then Exit;
+  if pathIdx >= Procs[cpi].ParamCount then Exit;
+  if Procs[cpi].Params[pathIdx].IsRef or Procs[cpi].Params[pathIdx].IsArray then Exit;
+  if not TypeIsOrdinal(Procs[cpi].Params[pathIdx].TypeKind) then Exit;
+  { the runtime's own routines take what the compiler hands them }
+  if (Copy(Procs[cpi].Name, 1, 5) = '__pxx') or (Copy(Procs[cpi].Name, 1, 3) = 'PXX') then Exit;
+  if ProcUnitIdx[cpi] >= 0 then
+  begin
+    un := Strs[ProcUnitIdx[cpi]].Text;
+    if CaseEqual(un, 'builtin') or CaseEqual(un, 'builtinheap') or CaseEqual(un, 'textfile') then Exit;
+  end;
+  isSub := False;
+  ai := ProcParamSubAi[cpi * MAX_PROC_PARAMS + pathIdx];
+  if (ai >= 0) and (ai < AliasCount) then
+    if AliasIsSub[ai] then
+    begin
+      isSub := True;
+      lo := AliasSubLo[ai]; hi := AliasSubHi[ai];
+    end;
+  IRArgRangeOf := IRFitRangeOf(ASTLeft[item], Procs[cpi].Params[pathIdx].TypeKind, isSub, lo, hi);
+end;
+
+function IRArgRangeChk(cpi, pathIdx, item, value: Integer): Integer;
+var lo, hi: Int64;
+begin
+  IRArgRangeChk := value;
+  if ASTRChk[item] and (value >= 0) then
+    if IRArgRangeOf(cpi, pathIdx, item, lo, hi) then
+      IRArgRangeChk := IRWrapChkBounds(value, lo, hi);
+end;
+
+function IRSymRangeChk(sym, src, value: Integer): Integer;
+{ ...for a value that goes into the variable `sym` other than by an assignment }
+var lo, hi: Int64;
+begin
+  IRSymRangeChk := value;
+  if (not IsPascalFrontend) or PyExprMode or (sym < 0) or (sym >= SymCount) or (value < 0) then Exit;
+  if Syms[sym].IsArray or not TypeIsOrdinal(Syms[sym].TypeKind) then Exit;
+  if SymIsSub[sym] then begin lo := SymSubLo[sym]; hi := SymSubHi[sym]; end;
+  if IRFitRangeOf(src, Syms[sym].TypeKind, SymIsSub[sym], lo, hi) then
+    IRSymRangeChk := IRWrapChkBounds(value, lo, hi);
 end;
 
 { Code pointer for an AN_METHODREF (`@obj.Method`). For a NON-virtual method
@@ -14671,7 +14805,7 @@ function IRIsShortCircuitBool(n: Integer): Boolean;
 begin
   Result := (n >= 0) and (ASTKind[n] = AN_BINOP) and
     ((Integer(ASTIVal[n]) = Ord(tkAnd)) or (Integer(ASTIVal[n]) = Ord(tkOr))) and
-    (IntToTypeKind(ASTTk[n]) = tyBoolean) and
+    (IntToTypeKind(ASTTk[n]) = tyBoolean) and not ASTQChk[n] and
     (IntToTypeKind(ASTTk[ASTLeft[n]]) = tyBoolean) and
     (IntToTypeKind(ASTTk[ASTRight[n]]) = tyBoolean);
 end;
@@ -14868,7 +15002,7 @@ begin
   begin
     IRCoerceCharArgToString(cpi, pathIdx, item);
     isRefArg := (pathIdx < Procs[cpi].ParamCount) and Procs[cpi].Params[pathIdx].IsRef;
-    value := IRLowerCallArg(cpi, pathIdx, ASTLeft[item], isRefArg);
+    value := IRArgRangeChk(cpi, pathIdx, item, IRLowerCallArg(cpi, pathIdx, ASTLeft[item], isRefArg));
     argIsManagedTemp :=
       (not isRefArg) and ParamWantsManagedStrTemp(cpi, pathIdx) and
       (ASTKind[ASTLeft[item]] <> AN_IDENT) and
@@ -17266,7 +17400,7 @@ begin
       begin
         IRCoerceCharArgToString(cpi, pathIdx, item);
         isRefArg := (pathIdx < Procs[cpi].ParamCount) and Procs[cpi].Params[pathIdx].IsRef;
-        value := IRLowerCallArg(cpi, pathIdx, ASTLeft[item], isRefArg);
+        value := IRArgRangeChk(cpi, pathIdx, item, IRLowerCallArg(cpi, pathIdx, ASTLeft[item], isRefArg));
         argNode := IRVirtualArgNode(cpi, pathIdx, item, value, isRefArg);
         if first < 0 then first := argNode else IRB[last] := argNode;
         last := argNode;
@@ -18796,6 +18930,7 @@ begin
         linear statement stream and is skipped at runtime. }
       if ((Integer(ASTIVal[node]) = Ord(tkAnd)) or (Integer(ASTIVal[node]) = Ord(tkOr))) and
          (IntToTypeKind(ASTTk[node]) = tyBoolean) and
+         not ASTQChk[node] and   { set by the parser under B+: both sides }
          (not TkIsRecordOrClass(ASTTk[ASTLeft[node]])) and
          (not TkIsRecordOrClass(ASTTk[ASTRight[node]])) then
       begin
@@ -22147,7 +22282,11 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
               (uforth /STRING -> wild jump through the word list). }
             value := -1
           else
-          value := IRLowerAST(ASTLeft[node]);
+          begin
+            value := IRLowerAST(ASTLeft[node]);
+            if ASTRChk[node] and (CurProc >= 0) then
+              value := IRSymRangeChk(Procs[CurProc].RetSymIdx, ASTLeft[node], value);
+          end;
           { A C function returning `char*` (any pointer) that returns a string
             literal must yield the char data at Offset+8, not the frozen string's
             length prefix — the same +8 decay the call-argument and assign paths
@@ -22882,7 +23021,7 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
               reasons (see the comments there). }
             IRCoerceCharArgToString(cpi, pathIdx, item);
             isRefArg := (pathIdx < Procs[cpi].ParamCount) and Procs[cpi].Params[pathIdx].IsRef;
-            value := IRLowerCallArg(cpi, pathIdx, ASTLeft[item], isRefArg);
+            value := IRArgRangeChk(cpi, pathIdx, item, IRLowerCallArg(cpi, pathIdx, ASTLeft[item], isRefArg));
             argIsManagedTemp :=
               (not isRefArg) and ParamWantsManagedStrTemp(cpi, pathIdx) and
               (ASTKind[ASTLeft[item]] <> AN_IDENT) and
@@ -23095,7 +23234,7 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
             if ctorArgSlot >= 0 then ctorArgCpi := UMthProc_[ctorArgSlot];
           end;
           IRArgsBehindP1 := ASTRight[item] + 1;
-          value := IRLowerCallArg(ctorArgCpi, pathIdx, ASTLeft[item], isRefArg);
+          value := IRArgRangeChk(ctorArgCpi, pathIdx, item, IRLowerCallArg(ctorArgCpi, pathIdx, ASTLeft[item], isRefArg));
         end;
 
         { Site class 2 of feature-a-emitted-nil-checks, NON-virtual half — and the
@@ -23664,7 +23803,7 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
       begin
         IRCoerceCharArgToString(cpi, pathIdx, item);
         isRefArg := (pathIdx < Procs[cpi].ParamCount) and Procs[cpi].Params[pathIdx].IsRef;
-        value := IRLowerCallArg(cpi, pathIdx, ASTLeft[item], isRefArg);
+        value := IRArgRangeChk(cpi, pathIdx, item, IRLowerCallArg(cpi, pathIdx, ASTLeft[item], isRefArg));
         { Same auto const char* marshalling the direct AN_CALL path applies: a
           frozen string literal handed to a Pointer param (or a variadic slot)
           needs the +8 length-prefix skip so the callee sees char data, not the
@@ -23805,7 +23944,7 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
       begin
         IRCoerceCharArgToString(cpi, pathIdx, item);
         isRefArg := (pathIdx < Procs[cpi].ParamCount) and Procs[cpi].Params[pathIdx].IsRef;
-        value := IRLowerCallArg(cpi, pathIdx, ASTLeft[item], isRefArg);
+        value := IRArgRangeChk(cpi, pathIdx, item, IRLowerCallArg(cpi, pathIdx, ASTLeft[item], isRefArg));
         argIsManagedTemp :=
           (not isRefArg) and ParamWantsManagedStrTemp(cpi, pathIdx) and
           (ASTKind[ASTLeft[item]] <> AN_IDENT) and
@@ -24434,6 +24573,9 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
         WriteLn('PXXDBG a.forinit init=', ASTKind[initNode],
                 ' limit=', ASTKind[limitNode]);
       initValNode := IRLowerAST(initNode);
+      { under R+ both bounds have to be values of the counter's type, a loop
+        that does not run included }
+      if ASTRChk[node] then initValNode := IRSymRangeChk(varIdx, initNode, initValNode);
       { -O3: skip the capture when BOTH bounds are a literal or a plain scalar
         variable. Then re-emitting the initial bound at the store observes
         exactly what capturing it would have — nothing it reads can be written
@@ -24449,6 +24591,7 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
       end;
 
       limitValNode := IRLowerAST(limitNode);
+      if ASTRChk[node] then limitValNode := IRSymRangeChk(varIdx, limitNode, limitValNode);
 
       { EVALUATE THE LIMIT EXACTLY ONCE (Pascal requires it; FPC does it).
 
@@ -25453,7 +25596,7 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
             value := IRWrapNilChk(IRLowerAST(ASTLeft[item]), node, True);
         end
         else
-          value := IRLowerCallArg(cpi, pathIdx, ASTLeft[item], isRefArg);
+          value := IRArgRangeChk(cpi, pathIdx, item, IRLowerCallArg(cpi, pathIdx, ASTLeft[item], isRefArg));
         argNode := IRVirtualArgNode(cpi, pathIdx, item, value, isRefArg);
         if first < 0 then first := argNode
         else IRB[last] := argNode;
@@ -25573,7 +25716,7 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
           argument-specific. }
         IRCoerceCharArgToString(cpi, pathIdx, item);
         isRefArg := (pathIdx < Procs[cpi].ParamCount) and Procs[cpi].Params[pathIdx].IsRef;
-        value := IRLowerCallArg(cpi, pathIdx, ASTLeft[item], isRefArg);
+        value := IRArgRangeChk(cpi, pathIdx, item, IRLowerCallArg(cpi, pathIdx, ASTLeft[item], isRefArg));
         argIsManagedTemp :=
           (not isRefArg) and ParamWantsManagedStrTemp(cpi, pathIdx) and
           (ASTKind[ASTLeft[item]] <> AN_IDENT) and

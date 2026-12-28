@@ -1107,6 +1107,19 @@ begin
     WithHelperRecFor := REC_UCLASS_BASE + h;
 end;
 
+function RecHelperCtorCi(recId: Integer; const nm: AnsiString): Integer;
+{ The helper of the record type recId that declares a constructor `nm`, or -1 }
+var h, m: Integer;
+begin
+  RecHelperCtorCi := -1;
+  if (recId = REC_NONE) or not PasSourceNow then Exit;
+  h := WithHelperRecFor(recId, nm);
+  if h < REC_UCLASS_BASE then Exit;
+  m := FindUMeth(h - REC_UCLASS_BASE, nm);
+  if m >= 0 then
+    if UMthIsCtor[m] and not UMthIsStatic[m] then RecHelperCtorCi := h - REC_UCLASS_BASE;
+end;
+
 function WithScopeTakesName(const nm: AnsiString): Boolean;
 { A bare `nm` is a member of the operand of an enclosing `with`: the innermost
   scope, ahead of every routine. `with r do WriteLn(Date)` printed today.
@@ -2027,6 +2040,9 @@ begin
         ASTLeft[mselfArg] := selfNode;
         ASTLeft[mcallNode] := mselfArg;
         ASTRight[mselfArg] := margIdx;   { self, index... }
+        { a `static` accessor of a class property takes no Self
+          bug-p-an-indexed-static-class-property-is-passed-self }
+        if ProcNoSelf[mpi] then ASTLeft[mcallNode] := margIdx;
         if isAssign then
         begin
           Expect(tkAssign, ':=');

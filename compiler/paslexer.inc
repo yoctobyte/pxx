@@ -460,15 +460,55 @@ var
   ProbeSaveHMinus, ProbeSaveScopedEnums, ProbeSaveQChecks, ProbeSaveAssertions: Boolean;
   ProbeSaveRChecks, ProbeSaveIChecks, ProbeSaveInterfacesCom: Boolean;
   ProbeSaveNestedComments, ProbeSaveDelphiMode, ProbeSaveCaseMode: Boolean;
-  ProbeSaveDefineCount, ProbeSaveDefineCharLen: Integer;
+  ProbeSaveDefineCount, ProbeSaveDefineCharLen, ProbeSaveDirStackN: Integer;
   ProbeSaveUnitDir: AnsiString;
   ProbeSaveDefineActive: array[0..MAX_PAS_DEFINES-1] of Boolean;
   ProbeSaveDefineHasValue: array[0..MAX_PAS_DEFINES-1] of Boolean;
   ProbeSaveDefineValue: array[0..MAX_PAS_DEFINES-1] of Int64;
 
+{ The push and pop directives: every switch that holds from here on, saved and
+  put back. They were accepted and did nothing, so what stood between them --
+  a packing, range checks, short strings -- went on to the end of the file.
+  bug-p-the-push-and-pop-directives-do-nothing }
+const DIRSTACK_W = 9;
+procedure PasDirPush;
+var b: Integer;
+begin
+  b := DirStackN * DIRSTACK_W;
+  if b + DIRSTACK_W > Length(DirStack) then SetLength(DirStack, (b + DIRSTACK_W) * 2);
+  DirStack[b] := PackRecordsVal;
+  DirStack[b + 1] := PackEnumVal;
+  DirStack[b + 2] := Ord(HMinusVal);
+  DirStack[b + 3] := Ord(ScopedEnumsVal);
+  DirStack[b + 4] := Ord(QChecksVal);
+  DirStack[b + 5] := Ord(AssertionsVal);
+  DirStack[b + 6] := Ord(RChecksVal);
+  DirStack[b + 7] := NChecksVal;
+  DirStack[b + 8] := Ord(IChecksVal);
+  Inc(DirStackN);
+end;
+
+procedure PasDirPop;
+var b: Integer;
+begin
+  if DirStackN = 0 then ErrorAt(SrcLine, 'a pop directive without a push before it');
+  Dec(DirStackN);
+  b := DirStackN * DIRSTACK_W;
+  PackRecordsVal := DirStack[b];
+  PackEnumVal := DirStack[b + 1];
+  HMinusVal := DirStack[b + 2] <> 0;
+  ScopedEnumsVal := DirStack[b + 3] <> 0;
+  QChecksVal := DirStack[b + 4] <> 0;
+  AssertionsVal := DirStack[b + 5] <> 0;
+  RChecksVal := DirStack[b + 6] <> 0;
+  NChecksVal := DirStack[b + 7];
+  IChecksVal := DirStack[b + 8] <> 0;
+end;
+
 procedure PasProbeSaveLexState;
 var i: Integer;
 begin
+  ProbeSaveDirStackN := DirStackN;
   ProbeSavePackRecords := PackRecordsVal;
   ProbeSavePackEnum := PackEnumVal;
   ProbeSaveHMinus := HMinusVal;
@@ -504,6 +544,7 @@ end;
 procedure PasProbeRestoreLexState;
 var i: Integer;
 begin
+  DirStackN := ProbeSaveDirStackN;
   PackRecordsVal := ProbeSavePackRecords;
   PackEnumVal := ProbeSavePackEnum;
   HMinusVal := ProbeSaveHMinus;
@@ -3546,11 +3587,10 @@ function PasDirectiveClass(const command, name: AnsiString; sign: Char): Integer
 
   A one-polarity switch splits on `sign`, not on name: `{$H+}` is pxx behaviour
   and inert, `{$H-}` asks for a shortstring default we do not implement. Same
-  shape for {$A} (record alignment) and for {$B}, where it is `+` that asks for
-  something we do not do -- pxx short-circuits, which is FPC's {$B-}.
+  shape for {$A} (record alignment).
   THE LONG SPELLINGS SPLIT THE SAME WAY AND ARE THE ONES REAL SOURCE USES:
-  {$BOOLEVAL ON} is {$B+} and {$LONGSTRINGS OFF} is {$H-}, so they read `name`
-  where the letters read `sign`. Listing either as flatly inert would put the
+  {$LONGSTRINGS OFF} is {$H-}, so it reads `name`
+  where the letter reads `sign`. Listing it as flatly inert would put the
   consequential polarity back in the silent set through its other spelling --
   the sibling-path miss this repo names normalise-dont-special-case.
 
@@ -3682,21 +3722,13 @@ begin
     they never reach this classifier. Leaving the row would have been harmless
     and wrong -- a rule that cannot fire still tells the next reader that the
     directive is ignored, which is the thing that stopped being true. }
-  if lower = 'b' then
-  begin
-    if sign = '+' then Result := 1 else Result := 0;
-    Exit;
-  end;
+  if lower = 'b' then begin Result := 0; Exit; end;
   { {$C+}/{$C-} is dispatched above the chain, like {$Q} and {$I}, so it reaches
     the terminal arm and must not be read as an unknown name. }
   if lower = 'c' then begin Result := 0; Exit; end;
   { …and its long spelling with it: {$LONGSTRINGS OFF} is {$H-}. }
   if lower = 'longstrings' then begin Result := 0; Exit; end;
-  if lower = 'booleval' then
-  begin
-    if CaseEqual(name, 'on') then Result := 1 else Result := 0;
-    Exit;
-  end;
+  if lower = 'booleval' then begin Result := 0; Exit; end;
   if Pos(' ' + lower + ' ', PAS_INERT_DIRECTIVES) > 0 then Result := 0
   else if Pos(' ' + lower + ' ', PAS_UNIMPL_DIRECTIVES) > 0 then Result := 1
   else Result := 2;
@@ -3840,6 +3872,10 @@ begin
   if CaseEqual(letter, 'r') then isOn := RChecksVal
   else if CaseEqual(letter, 'q') then isOn := QChecksVal
   else if CaseEqual(letter, 'i') then isOn := IChecksVal
+  { H and B move something, so they answer from it
+    bug-p-ifopt-says-no-to-long-strings }
+  else if CaseEqual(letter, 'h') then isOn := not HMinusVal
+  else if CaseEqual(letter, 'b') then isOn := (NChecksVal and TOKN_BOOLEVAL) <> 0
   { Z is the enum minimum size: ON means 4, the default. See the table above --
     this is a MEASURED mapping, not the obvious reading of a numeric switch, and
     A one letter away is the same shape with the opposite answer. }
@@ -3922,6 +3958,12 @@ begin
   begin
     if Source[SrcPos] = '+' then QChecksVal := True
     else if Source[SrcPos] = '-' then QChecksVal := False;
+  end;
+  { `and` and `or` evaluate both sides under B+ }
+  if CaseEqual(command, 'B') and PasDirectiveActive and (SrcPos <= Length(Source)) then
+  begin
+    if Source[SrcPos] = '+' then NChecksVal := NChecksVal or TOKN_BOOLEVAL
+    else if Source[SrcPos] = '-' then NChecksVal := NChecksVal and not TOKN_BOOLEVAL;
   end;
   if CaseEqual(command, 'T') and PasDirectiveActive and (SrcPos <= Length(Source)) and
      (Source[SrcPos] = '+') then PasTypedAddrSeen := True;
@@ -4053,6 +4095,8 @@ begin
         else PasSetDefineText(name, '');
       end;
     end
+    else if CaseEqual(command, 'push') then PasDirPush
+    else if CaseEqual(command, 'pop') then PasDirPop
     else if CaseEqual(command, 'macro') then PasMacroOn := (dsign = '+') or CaseEqual(name, 'on')
     else if CaseEqual(command, 'claim') then PasClaim(name)
     else if CaseEqual(command, 'undef') then PasUndefine(name)
@@ -4103,9 +4147,15 @@ begin
         OFF turns off the ones that are on by default (calls). There is no way
         back to "default" mid-file and that is fine -- the author who wrote the
         directive has an opinion. feature-a-emitted-nil-checks }
-      if CaseEqual(name, 'on') then NChecksVal := NILCHK_ON
-      else if CaseEqual(name, 'off') then NChecksVal := NILCHK_OFF
+      if CaseEqual(name, 'on') then NChecksVal := (NChecksVal and TOKN_BOOLEVAL) or NILCHK_ON
+      else if CaseEqual(name, 'off') then NChecksVal := (NChecksVal and TOKN_BOOLEVAL) or NILCHK_OFF
       else ErrorAt(SrcLine, 'nilchecks requires on or off');
+    end
+    else if CaseEqual(command, 'booleval') then
+    begin
+      if CaseEqual(name, 'on') then NChecksVal := NChecksVal or TOKN_BOOLEVAL
+      else if CaseEqual(name, 'off') then NChecksVal := NChecksVal and not TOKN_BOOLEVAL
+      else ErrorAt(SrcLine, 'booleval requires on or off');
     end
     else if CaseEqual(command, 'iochecks') then
     begin

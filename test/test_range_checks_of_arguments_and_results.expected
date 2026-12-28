@@ -1,0 +1,90 @@
+ s9 ok
+ s10 ok
+ 0ERangeError
+ 1ERangeError
+ 1ERangeError
+ 1ERangeError
+ 2ERangeError
+ 2ERangeError
+ 2ERangeError
+ 3ERangeError
+ 3ERangeError
+ 3ERangeError
+ 4ERangeError
+ 4ERangeError
+ 4ERangeError
+ e1 ok
+ 5ERangeError
+ 5ERangeError
+ he ok
+ hf ok
+ 6ERangeError
+ 7ERangeError
+ l0 ok
+ l1 ok
+ 8ERangeError
+ 8ERangeError
+ 8ERangeError
+ 9ERangeError
+ q0 ok
+ q1 ok
+9 ok
+10 ok
+ 10ERangeError
+9 ok
+10 ok
+ 11ERangeError
+9 ok
+10 ok
+ 12ERangeError
+ 13ERangeError
+ 13ERangeError
+ 13ERangeError
+1 ok
+ 14ERangeError
+ 14ERangeError
+ m9 ok
+ m10 ok
+ 15ERangeError
+ 16ERangeError
+ 16ERangeError
+ 16ERangeError
+9 ok
+10 ok
+ 17ERangeError
+ m9 ok
+ m10 ok
+ 18ERangeError
+ s9 ok
+ s10 ok
+ 19ERangeError
+ d3 ok
+ d3 ok
+ d3 ok
+10 ok
+10 ok
+10 ok
+ 22ERangeError
+ 22ERangeError
+ 22ERangeError
+9 ok
+10 ok
+ 23ERangeError
+ l2700000000 ok
+ l3000000000 ok
+ l3300000000 ok
+123456789 ok
+12345678910 ok
+ 25ERangeError
+9 ok
+109 ok
+ 26ERangeError
+ a9 ok
+ a10 ok
+ a11 ok
+ 28ERangeError
+ 28ERangeError
+ 28ERangeError
+ s1 ok
+ s2 ok
+ s3 ok

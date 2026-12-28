@@ -1979,6 +1979,27 @@ begin
   EmitB($C6); EmitB($04); EmitB($08); EmitB($00);                  { mov byte [eax+ecx], 0 }
 end;
 
+procedure I386FloatResult(procIdx: Integer);
+{ A pxx routine returns a float's bits in eax(:edx); the value model wants them
+  in xmm0, a Single widened to a double. Asked behind every kind of call: the
+  virtual and the indirect ones left out this step, and `f(2.0, 1.0)` through a
+  procedural variable was whatever xmm0 held last.
+  bug-p-a-double-result-of-an-indirect-or-virtual-call-is-garbage-on-32-bit }
+begin
+  if Procs[procIdx].RetType = tySingle then
+    EmitAsm386([
+      'movd xmm0, eax',
+      'cvtss2sd xmm0, xmm0'
+    ])
+  else if TypeIsFloat(Procs[procIdx].RetType) then
+    EmitAsm386([
+      'push edx',                        { hi }
+      'push eax',                        { lo }
+      'movsd xmm0, [esp]',
+      'add esp, 8'
+    ]);
+end;
+
 procedure IREmitNode386(node: Integer);
 var
   valNode, si, left, right, op, procIdx, argNode, nArgs, argBytes, wid, sz, i, j, base: Integer;
@@ -4954,24 +4975,7 @@ begin
         begin
           EmitB($81); EmitB($C4); EmitI32(argBytes); { add esp, argBytes }
         end;
-        { Float result: the callee returned the bits in eax(:edx); move into xmm0
-          for the SSE value model. A Single (eax) is widened to double. }
-        if Procs[procIdx].RetType = tySingle then
-        begin
-          EmitAsm386([
-            'movd xmm0, eax',
-            'cvtss2sd xmm0, xmm0'
-          ]);
-        end
-        else if TypeIsFloat(Procs[procIdx].RetType) then
-        begin
-          EmitAsm386([
-            'push edx',                        { hi }
-            'push eax',                        { lo }
-            'movsd xmm0, [esp]',
-            'add esp, 8'
-          ]);
-        end;
+        I386FloatResult(procIdx);
       end;
 
     IR_CALL_IND:
@@ -5163,6 +5167,7 @@ begin
         begin
           EmitB($81); EmitB($C4); EmitI32(argBytes); { add esp, argBytes }
         end;
+        if (procIdx >= 0) and not CProcUsesCAbi(procIdx) then I386FloatResult(procIdx);
         if I386RegStructRet(procIdx) and (IRCallDest[node] >= 0) then
           I386StoreRegStructRet(IRCallDest[node], RecSize(ProcRetRecId[procIdx]));
         { cdecl signature (a dlsym'd C function): the arg marshalling above is
@@ -5319,6 +5324,7 @@ begin
         begin
           EmitB($81); EmitB($C4); EmitI32(argBytes); { add esp, argBytes }
         end;
+        if procIdx >= 0 then I386FloatResult(procIdx);
       end;
 
     IR_SET_SIGNAL:

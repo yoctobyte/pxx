@@ -1803,6 +1803,7 @@ begin
   if (Copy(name, 1, 10) = '__builtin_') and
      ((CLibBltProto(Copy(name, 11, Length(name))) <> '') or
       (CStaticBltBody(Copy(name, 11, Length(name))) <> '') or (name = '__builtin_trap') or
+      ((not CSourceIsCxx) and ((name = '__builtin_LINE') or (name = '__builtin_FILE') or (name = '__builtin_FUNCTION'))) or
       (name = '__builtin_expect_with_probability') or (name = '__builtin_speculation_safe_value')) then
   begin
     Result := 1;
@@ -3228,6 +3229,27 @@ begin
       end
       else if (mi < 0) and CPRangeIsLit(src, a, b, '__FILE__') then
         dst := dst + '"' + CPMapPrefix(CPCurPath) + '"'
+      { gcc's call forms of the two: `__builtin_LINE()`. In C++ they mean the
+        caller's place in a default argument and stay for the front end }
+      else if (mi < 0) and (not CSourceIsCxx) and (p + 1 <= last) and (src[p] = '(') and (src[p + 1] = ')') and
+              CPRangeIsLit(src, a, b, '__builtin_LINE') then
+      begin
+        if CPLineMapOn then dst := dst + AIntToStr(CPTokLine)
+        else dst := dst + AIntToStr(CPCurLine);
+        p := p + 2;
+      end
+      else if (mi < 0) and (not CSourceIsCxx) and (p + 1 <= last) and (src[p] = '(') and (src[p + 1] = ')') and
+              CPRangeIsLit(src, a, b, '__builtin_FILE') then
+      begin
+        dst := dst + '"' + CPMapPrefix(CPCurPath) + '"';
+        p := p + 2;
+      end
+      else if (mi < 0) and (not CSourceIsCxx) and (p + 1 <= last) and (src[p] = '(') and (src[p + 1] = ')') and
+              CPRangeIsLit(src, a, b, '__builtin_FUNCTION') then
+      begin
+        dst := dst + '__func__';
+        p := p + 2;
+      end
       { gcc's __COUNTER__ and __INCLUDE_LEVEL__ (0 in the main file, 1 in what
         it includes or what -include names, ...): NetBSD's __CTASSERT made
         its struct names from __INCLUDE_LEVEL__ and __LINE__, and with the
@@ -6106,6 +6128,57 @@ begin
     end;
     Exit;
   end;
+  { gcc 14's clzg, ctzg, popcountg and ffsg take a value of any width: the
+    parser puts the width in front (CWidthBuiltin), clzg's and ctzg's second
+    argument is the answer for 0 }
+  if (b = 'clzg') or (b = 'ctzg') or (b = 'popcountg') or (b = 'ffsg') then
+  begin
+    if (TargetArch = TARGET_X86_64) or (TargetArch = TARGET_AARCH64) then t := 'unsigned __int128'
+    else t := 'unsigned long long';
+    n := '(unsigned long long)(v >> 32 >> 32)';
+    if b = 'popcountg' then
+      Result := 'int __pxx_popcountg(int w, ' + t + ' v) { return __builtin_popcountll((unsigned long long)v) + ' +
+        '(w > 64 ? __builtin_popcountll(' + n + ') : 0); }'
+    else if b = 'clzg' then
+      Result := 'int __pxx_clzg(int w, ' + t + ' v, int z) { if (!v) return z; ' +
+        'if (w > 64 && ' + n + ') return __builtin_clzll(' + n + '); return __builtin_clzll((unsigned long long)v) + w - 64; }'
+    else if b = 'ctzg' then
+      Result := 'int __pxx_ctzg(int w, ' + t + ' v, int z) { if (!v) return z; ' +
+        'if (!(unsigned long long)v) return 64 + __builtin_ctzll(' + n + '); return __builtin_ctzll((unsigned long long)v); }'
+    else
+      Result := 'int __pxx_ffsg(int w, ' + t + ' v) { if (!v) return 0; ' +
+        'if (!(unsigned long long)v) return 65 + __builtin_ctzll(' + n + '); return 1 + __builtin_ctzll((unsigned long long)v); }';
+    Exit;
+  end;
+  { gcc's run-time processor test: cpuid each time, no table at start-up.
+    AVX counts only when the system saves its registers (xgetbv) }
+  if (b = 'cpu_init') or (b = 'cpu_supports') or (b = 'cpu_is') then
+  begin
+    if (TargetArch <> TARGET_X86_64) and (TargetArch <> TARGET_I386) then Exit;
+    t := '__asm__ volatile("cpuid" : "=a"(a), "=b"(b), "=c"(c), "=d"(d) : "0"(';
+    if b = 'cpu_init' then Result := 'int __builtin_cpu_init(void) { return 0; }'
+    else if b = 'cpu_is' then
+      Result := 'int __builtin_cpu_is(const char *f) { unsigned a, b, c, d; ' + t + '0), "2"(0)); ' +
+        'if (f[0] == ''i'' && f[1] == ''n'' && f[2] == ''t'' && f[3] == ''e'' && f[4] == ''l'' && !f[5]) return b == 0x756e6547; ' +
+        'if (f[0] == ''a'' && f[1] == ''m'' && f[2] == ''d'' && !f[3]) return b == 0x68747541; return 0; }'
+    else
+      Result := 'int __builtin_cpu_supports(const char *f) { ' +
+        'static const struct { char n[16]; unsigned char leaf, reg, bit, avx; } t[] = { ' +
+        '{"cmov", 1, 3, 15, 0}, {"mmx", 1, 3, 23, 0}, {"sse", 1, 3, 25, 0}, {"sse2", 1, 3, 26, 0}, {"sse3", 1, 2, 0, 0}, ' +
+        '{"pclmul", 1, 2, 1, 0}, {"ssse3", 1, 2, 9, 0}, {"fma", 1, 2, 12, 1}, {"sse4.1", 1, 2, 19, 0}, {"sse4.2", 1, 2, 20, 0}, ' +
+        '{"movbe", 1, 2, 22, 0}, {"popcnt", 1, 2, 23, 0}, {"aes", 1, 2, 25, 0}, {"avx", 1, 2, 28, 1}, {"f16c", 1, 2, 29, 1}, ' +
+        '{"rdrnd", 1, 2, 30, 0}, {"bmi", 7, 1, 3, 0}, {"avx2", 7, 1, 5, 1}, {"bmi2", 7, 1, 8, 0}, {"avx512f", 7, 1, 16, 2}, ' +
+        '{"avx512dq", 7, 1, 17, 2}, {"adx", 7, 1, 19, 0}, {"avx512cd", 7, 1, 28, 2}, {"sha", 7, 1, 29, 0}, {"avx512bw", 7, 1, 30, 2}, ' +
+        '{"avx512vl", 7, 1, 31, 2}, {"avx512vbmi", 7, 2, 1, 2}, {"vaes", 7, 2, 9, 1}, {"vpclmulqdq", 7, 2, 10, 1}, ' +
+        '{"lzcnt", 129, 2, 5, 0}, {"sse4a", 129, 2, 6, 0}, {"xop", 129, 2, 11, 1}, {"fma4", 129, 2, 16, 1} }; ' +
+        'unsigned a, b, c, d, i, k, m, x, y; ' +
+        'for (i = 0; i < sizeof t / sizeof t[0]; i++) { for (k = 0; f[k] && f[k] == t[i].n[k]; k++) ; if (f[k] || t[i].n[k]) continue; ' +
+        'k = t[i].leaf == 129 ? 0x80000001u : t[i].leaf; ' + t + 'k & 0x80000000u), "2"(0)); if (a < k) return 0; ' +
+        'if (t[i].avx) { ' + t + '1), "2"(0)); if (!(c >> 27 & 1)) return 0; ' +
+        '__asm__ volatile("xgetbv" : "=a"(x), "=d"(y) : "c"(0)); m = t[i].avx == 2 ? 0xe6 : 6; if ((x & m) != m) return 0; } ' +
+        t + 'k), "2"(0)); m = t[i].reg == 1 ? b : t[i].reg == 2 ? c : d; return m >> t[i].bit & 1; } return 0; }';
+    Exit;
+  end;
   if b = 'bcmp' then
     Result := 'int __builtin_bcmp(const void *a, const void *b, __typeof__(sizeof 0) n) { const unsigned char *p = a, *q = b; ' +
       'while (n--) if (*p++ != *q++) return 1; return 0; }'
@@ -6280,6 +6353,10 @@ begin
       if lw = '64' then want[f * 2 + 1] := True else want[f * 2] := True;
     end;
   end;
+  if CBuiltinSaw('clzg', '(') or CBuiltinSaw('clzg', ' ') then want[1] := True;
+  if CBuiltinSaw('ctzg', '(') or CBuiltinSaw('ctzg', ' ') or
+     CBuiltinSaw('ffsg', '(') or CBuiltinSaw('ffsg', ' ') then want[3] := True;
+  if CBuiltinSaw('popcountg', '(') or CBuiltinSaw('popcountg', ' ') then want[5] := True;
   if CBuiltinSawPrefix('bswap16') then want[10] := True;
   if CBuiltinSawPrefix('bswap32') then want[11] := True;
   if CBuiltinSawPrefix('bswap64') then begin want[11] := True; want[12] := True; end;

@@ -1689,6 +1689,8 @@ var
   ptypesSetElemTk : array[0..MAX_PROC_PARAMS-1] of Integer;  { set param: element TTypeKind ordinal; 0 = not a set }
   ptypesSetElemLo : array[0..MAX_PROC_PARAMS-1] of Int64;    { …and the element subrange bounds, Hi < Lo = none }
   ptypesSetElemHi : array[0..MAX_PROC_PARAMS-1] of Int64;
+  ptypesSub : array[0..MAX_PROC_PARAMS-1] of Integer;  { the alias row of a subrange type, else -1 }
+  ptypesBnd : array[0..MAX_PROC_PARAMS-1] of Integer;  { ...of an array parameter, that of its elements }
   ptypesSem : array[0..MAX_PROC_PARAMS-1] of Integer;  { a param's SEMANTIC IDENTITY (the ELEMENT's, for an array param), SEM_NONE otherwise -- an enum type index, or the width of a sized boolean. Was ptypesEnum and held only the first; enum SemIds are numerically unchanged. Staged here and persisted at the three registration sites, for the reason ProcParamRecId's note gives: a caller cannot ask the param symbol }
   ptypesStrElemTk : array[0..MAX_PROC_PARAMS-1] of Integer;  { managed-string param: the ELEMENT width, Ord(tyChar) or Ord(tyWideChar); 0 = not a managed string. Staged here and persisted to ProcParamStrElemTk, for the reason ptypesSetEnum's twin gives: a caller cannot read it back off the param symbol. }
   { a pointer parameter's pointee: its ArrType row or -1, its string capacity.
@@ -1754,6 +1756,7 @@ var
   retStrElemTk : Integer;   { managed-string result: element width ord, 0 = not one }
   retStrCap    : Integer;   { frozen-string result: declared capacity N, 0 = none }
   retSem : Integer;   { enum-typed result: its enum index, else -1 }
+  retSubAi : Integer; { subrange result: its alias row, else -1 }
   retPtrDepth, retPtrBaseTk, retPtrBaseRec : Integer;
   retDynDepth : Integer;   { `array of` levels of a dyn-array result }
   savedSC, savedFS, savedCurProc : Integer;
@@ -2062,6 +2065,7 @@ begin
   for i := 0 to MAX_PROC_PARAMS - 1 do ptypesSetElemTk[i] := 0;
   for i := 0 to MAX_PROC_PARAMS - 1 do begin ptypesSetElemLo[i] := 0; ptypesSetElemHi[i] := -1; end;
   for i := 0 to MAX_PROC_PARAMS - 1 do ptypesSem[i] := -1;
+  for i := 0 to MAX_PROC_PARAMS - 1 do begin ptypesSub[i] := -1; ptypesBnd[i] := -1; end;
   for i := 0 to MAX_PROC_PARAMS - 1 do ptypesStrElemTk[i] := 0;
   retIsDynArr := False; retElemTk := tyUnknown; retElemRec := REC_NONE;
   retSetEnumId := -1; retSetElemTk := 0;
@@ -2072,6 +2076,7 @@ begin
   retStrElemTk := 0;
   retStrCap := 0;
   retSem := -1;
+  retSubAi := -1;
   retPtrDepth := 0; retPtrBaseTk := Ord(tyUnknown); retPtrBaseRec := REC_NONE;
 
   { Lambda-lift: a nested routine lifted to top level (matched by its mangled
@@ -2429,6 +2434,8 @@ begin
           decide-how-a-type-carries-an-identity-its-kind-cannot-hold }
         if SemKindMatches(tk, LastTypeSemId) then ptypesSem[i] := LastTypeSemId
         else ptypesSem[i] := SEM_NONE;
+        if isArr then ptypesSub[i] := -1 else ptypesSub[i] := ParamSubAlias(tk);
+        ptypesBnd[i] := ParamSubAlias(tk);
         { ...and the same rule a third time for a managed string's ELEMENT
           WIDTH -- the window read and the normalisation are both stated where
           ParamStrElemOf is defined (symtab.inc), because ParseTypeSection's
@@ -2527,6 +2534,7 @@ begin
                              retRecId, retProcSig,
                              retPtrElemTk, retPtrStrElemTk, retPtrElemRec,
                              retPtrDepth, retPtrBaseTk, retPtrBaseRec, retPtrAlias);
+    retSubAi := ParamSubAlias(retType);
   end;
 
   Eat(tkSemicolon);
@@ -2780,6 +2788,7 @@ begin
     ProcRetStrElemTk[procIdx] := retStrElemTk;
     ProcRetStrCap[procIdx] := retStrCap;
     ProcRetSemId[procIdx] := retSem;
+    if retSubAi >= 0 then ProcRetSubAi[procIdx] := retSubAi;
     ProcRetPtrElemRec[procIdx] := retPtrElemRec;
     ProcRetPtrDepth[procIdx] := retPtrDepth;
     ProcRetPtrBaseTk[procIdx] := retPtrBaseTk;
@@ -2836,6 +2845,7 @@ begin
           begin ProcParamSetEnumId[procIdx * MAX_PROC_PARAMS + i] := ptypesSetEnum[i]; ProcParamSetElemTk[procIdx * MAX_PROC_PARAMS + i] := ptypesSetElemTk[i]; end;
           ProcParamAliasIdx[procIdx * MAX_PROC_PARAMS + i] := ptypesAlias[i];
           ProcParamSemId[procIdx * MAX_PROC_PARAMS + i] := ptypesSem[i];
+          ProcParamSubAi[procIdx * MAX_PROC_PARAMS + i] := ptypesSub[i];
         if ptypes[i] = tyAnsiString then
           ProcParamStrElemTk[procIdx * MAX_PROC_PARAMS + i] := ptypesStrElemTk[i];
         { The capacity twin of the width above, and NOT under that `if`: the width
@@ -2947,6 +2957,7 @@ begin
       ptypesSetElemLo[i] := ptypesSetElemLo[i-1];
       ptypesSetElemHi[i] := ptypesSetElemHi[i-1];
       ptypesSem[i] := ptypesSem[i-1];
+      ptypesSub[i] := ptypesSub[i-1]; ptypesBnd[i] := ptypesBnd[i-1];
       ptypesStrElemTk[i] := ptypesStrElemTk[i-1];
       ptypesPtrArr[i] := ptypesPtrArr[i-1]; ptypesPtrStr[i] := ptypesPtrStr[i-1]; ptypesPtrLink[i] := ptypesPtrLink[i-1];
       ptypesStrCap[i] := ptypesStrCap[i-1];   { shifts like every other per-param column -- pconst's note above is about the one time this was forgotten }
@@ -3053,6 +3064,7 @@ begin
       ptypesRec[0] := REC_NONE;
       ptypesAlias[0] := -1;   { not the first parameter's, which moved up }
       ptypesSem[0] := SEM_NONE;
+      ptypesSub[0] := -1; ptypesBnd[0] := -1;
       pbyref[0] := False;
     end
     else if isStaticMethod and (methOwnerCi >= 0) and (UClsHelperTk[methOwnerCi] >= 0) then
@@ -3063,6 +3075,7 @@ begin
       ptypesRec[0] := UClsHelperRec[methOwnerCi];
       ptypesAlias[0] := -1;   { not the first parameter's, which moved up }
       ptypesSem[0] := SEM_NONE;
+      ptypesSub[0] := -1; ptypesBnd[0] := -1;
       if UClsHelperArrAi[methOwnerCi] > 0 then
       begin
         hlpAi := UClsHelperArrAi[methOwnerCi] - 1;
@@ -3070,6 +3083,7 @@ begin
         ptypesRec[0] := ArrTypeElemRec[hlpAi];
         ptypesAlias[0] := -1;   { not the first parameter's, which moved up }
         ptypesSem[0] := SEM_NONE;
+        ptypesSub[0] := -1; ptypesBnd[0] := -1;
       end;
       pbyref[0] := False;
     end
@@ -3080,6 +3094,7 @@ begin
       ptypesRec[0] := REC_NONE;
       ptypesAlias[0] := -1;   { not the first parameter's, which moved up }
       ptypesSem[0] := SEM_NONE;
+      ptypesSub[0] := -1; ptypesBnd[0] := -1;
       pbyref[0] := False;
     end
     else if (methOwnerCi >= 0) and (UClsHelperTk[methOwnerCi] >= 0) then
@@ -3092,6 +3107,7 @@ begin
       ptypesRec[0] := UClsHelperRec[methOwnerCi];
       ptypesAlias[0] := -1;   { not the first parameter's, which moved up }
       ptypesSem[0] := UClsHelperSem[methOwnerCi];
+      ptypesSub[0] := -1; ptypesBnd[0] := -1;
       { …and the ARRAY target, which UClsHelperTk structurally cannot carry: see
         the matching fork on the decl side, which this must agree with. }
       if UClsHelperArrAi[methOwnerCi] > 0 then
@@ -3101,6 +3117,7 @@ begin
         ptypesRec[0] := ArrTypeElemRec[hlpAi];
         ptypesAlias[0] := -1;   { not the first parameter's, which moved up }
         ptypesSem[0] := SEM_NONE;
+        ptypesSub[0] := -1; ptypesBnd[0] := -1;
       end;
       pbyref[0] := ptypes[0] <> tyClass;
     end
@@ -3114,6 +3131,7 @@ begin
       ptypesRec[0] := methOwnerRec;
       ptypesAlias[0] := -1;   { not the first parameter's, which moved up }
       ptypesSem[0] := SEM_NONE;
+      ptypesSub[0] := -1; ptypesBnd[0] := -1;
       pbyref[0] := True;
     end
     else
@@ -3122,6 +3140,7 @@ begin
       ptypesRec[0] := REC_NONE;   { Self's RecName is wired to the owner class below }
       ptypesAlias[0] := -1;   { not the first parameter's, which moved up }
       ptypesSem[0] := SEM_NONE;
+      ptypesSub[0] := -1; ptypesBnd[0] := -1;
       pbyref[0] := False;
     end;
     if isStaticMethod then
@@ -3223,6 +3242,7 @@ begin
       ptypesSetElemLo[i] := ptypesSetElemLo[i-1];
       ptypesSetElemHi[i] := ptypesSetElemHi[i-1];
       ptypesSem[i] := ptypesSem[i-1];
+      ptypesSub[i] := ptypesSub[i-1]; ptypesBnd[i] := ptypesBnd[i-1];
       ptypesStrElemTk[i] := ptypesStrElemTk[i-1];
       ptypesPtrElemTk[i] := ptypesPtrElemTk[i-1];
       ptypesPtrElemRec[i] := ptypesPtrElemRec[i-1];
@@ -3278,6 +3298,7 @@ begin
     ptypesRec[0] := REC_NONE;
     ptypesAlias[0] := -1;   { not the first parameter's, which moved up }
     ptypesSem[0] := SEM_NONE;
+    ptypesSub[0] := -1; ptypesBnd[0] := -1;
     ptypesPtrElemTk[0] := tyUnknown;
     ptypesPtrElemRec[0] := REC_NONE;
     ptypesPtrDepth[0] := 0;
@@ -3414,6 +3435,7 @@ begin
               begin ProcParamSetEnumId[procIdx * MAX_PROC_PARAMS + i] := ptypesSetEnum[i]; ProcParamSetElemTk[procIdx * MAX_PROC_PARAMS + i] := ptypesSetElemTk[i]; end;
               ProcParamAliasIdx[procIdx * MAX_PROC_PARAMS + i] := ptypesAlias[i];
               ProcParamSemId[procIdx * MAX_PROC_PARAMS + i] := ptypesSem[i];
+              ProcParamSubAi[procIdx * MAX_PROC_PARAMS + i] := ptypesSub[i];
             if ptypes[i] = tyAnsiString then
               ProcParamStrElemTk[procIdx * MAX_PROC_PARAMS + i] := ptypesStrElemTk[i];
             { The capacity twin of the width above, and NOT under that `if`: the width
@@ -3466,6 +3488,7 @@ begin
       ProcRetStrElemTk[procIdx] := retStrElemTk;
       ProcRetStrCap[procIdx] := retStrCap;
       ProcRetSemId[procIdx] := retSem;
+      if retSubAi >= 0 then ProcRetSubAi[procIdx] := retSubAi;
       ProcRetPtrElemRec[procIdx] := retPtrElemRec;
       ProcRetPtrDepth[procIdx] := retPtrDepth;
       ProcRetPtrBaseTk[procIdx] := retPtrBaseTk;
@@ -3537,6 +3560,7 @@ begin
   ProcRetStrElemTk[procIdx] := retStrElemTk;
   ProcRetStrCap[procIdx] := retStrCap;
   ProcRetSemId[procIdx] := retSem;
+  if retSubAi >= 0 then ProcRetSubAi[procIdx] := retSubAi;
   ProcRetPtrElemRec[procIdx] := retPtrElemRec;
   ProcRetPtrDepth[procIdx] := retPtrDepth;
   ProcRetPtrBaseTk[procIdx] := retPtrBaseTk;
@@ -3804,7 +3828,16 @@ begin
     LastTypePointerStrCap := ptypesPtrStr[i];
     LastTypePointerElemAlias := ptypesPtrLink[i];
     LastTypeRecId := ptypesRec[i];   { sizes the slot of a record: a method pointer before a TObject got 4 bytes }
+    { its own bounds, not those of the type read last: that is the result's
+      bug-p-a-parameter-has-the-bounds-of-the-functions-result }
+    LastTypeIsSub := ptypesBnd[i] >= 0;
+    if LastTypeIsSub then
+    begin
+      LastTypeSubLo := AliasSubLo[ptypesBnd[i]];
+      LastTypeSubHi := AliasSubHi[ptypesBnd[i]];
+    end;
     idx := AllocParam(pnames[i], ptypes[i], pbyref[i], parr[i]);
+    LastTypeIsSub := False;
     Procs[procIdx].Params[i].SymIdx := idx;
     { AllocParam set SymStrCap from LastTypeStrCap, which by now describes the
       LAST parameter parsed rather than this one. Overwrite it with the value
@@ -3946,6 +3979,7 @@ begin
         begin ProcParamSetEnumId[procIdx * MAX_PROC_PARAMS + i] := ptypesSetEnum[i]; ProcParamSetElemTk[procIdx * MAX_PROC_PARAMS + i] := ptypesSetElemTk[i]; end;
         ProcParamAliasIdx[procIdx * MAX_PROC_PARAMS + i] := ptypesAlias[i];
         ProcParamSemId[procIdx * MAX_PROC_PARAMS + i] := ptypesSem[i];
+        ProcParamSubAi[procIdx * MAX_PROC_PARAMS + i] := ptypesSub[i];
       if ptypes[i] = tyAnsiString then
         ProcParamStrElemTk[procIdx * MAX_PROC_PARAMS + i] := ptypesStrElemTk[i];
       { The capacity twin of the width above, and NOT under that `if`: the width
@@ -4319,6 +4353,13 @@ begin
         decide-how-a-type-carries-an-identity-its-kind-cannot-hold }
       if ProcRetSemId[procIdx] <> SEM_NONE then
         SymSemId[SymCount-1] := ProcRetSemId[procIdx];
+      { ...and the bounds of a subrange, not those of the type parsed last }
+      SymIsSub[SymCount-1] := ProcRetSubAi[procIdx] >= 0;
+      if SymIsSub[SymCount-1] then
+      begin
+        SymSubLo[SymCount-1] := AliasSubLo[ProcRetSubAi[procIdx]];
+        SymSubHi[SymCount-1] := AliasSubHi[ProcRetSubAi[procIdx]];
+      end;
     end;
     LastTypeRecId := savedLastTypeRecId;
     if not retIsDynArr and (RetViaHiddenDest(retType) or (retFixedArrBytes > 0)) then

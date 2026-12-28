@@ -1,0 +1,7 @@
+sum(z) TRUE 11.000
+count TRUE 3.000
+sum(z) + count TRUE 13.000
+avg(z) TRUE 5.500
+min(z) TRUE 3.000
+max(z * 2) TRUE 12.000
+max(z) - min(z) TRUE 6.000

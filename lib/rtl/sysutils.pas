@@ -617,10 +617,11 @@ function IntToHex(value: Int64; digits: Integer): AnsiString; overload;
 function IntToHex(value: LongInt; digits: Integer): AnsiString; overload;
 function IntToHex(value: LongWord; digits: Integer): AnsiString; overload;
 
-{ FPC System.HexStr(Value, Digits): uppercase hex, left-zero-padded to Digits. Same result
-  as IntToHex; declared because FPC code calls it by this name (fpjson escapes a character
+{ FPC System.HexStr(Value, Digits): uppercase hex, exactly Digits of them, where
+  IntToHex takes as many as the value needs; declared because FPC code calls it by this name (fpjson escapes a character
   as `'\u' + HexStr(Ord(S[I]), 4)`). }
 function HexStr(Value: Int64; Digits: Integer): AnsiString;
+function HexStr(Value: Pointer): AnsiString;
 
 { A string of Count copies of ch (FPC SysUtils.StringOfChar; '' if Count<=0). }
 { StringOfChar stays HERE, with LowerCase / StrLen / StrPas / SysBackTraceStr,
@@ -2422,6 +2423,13 @@ end;
 function HexStr(Value: Int64; Digits: Integer): AnsiString;
 begin
   Result := IntToHex(Value, Digits);
+  if Length(Result) > Digits then
+    Result := Copy(Result, Length(Result) - Digits + 1, Digits);
+end;
+
+function HexStr(Value: Pointer): AnsiString;
+begin
+  Result := HexStr(Int64(PtrUInt(Value)), SizeOf(Pointer) * 2);
 end;
 
 

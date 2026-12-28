@@ -1130,7 +1130,7 @@ var negConstVal: Int64;   { value of a negated CONSTANT — types the AN_NEG nod
     aliasIdx, fieldNode, indexNode, baseNode, baseRec, fIdx, mci, margSeq, margIdx, mexprNode, mai, pri, qUnit: Integer;
     fieldName, methName: AnsiString; isAssign: Boolean; castTk: TTypeKind;
     liftedVar, identNode, addrNode: Integer;
-    rcCi, rcMmi, rcPi, rcTmp, rcSelf, rcSelfArg, savedRecId: Integer;   { advanced-record ctor call }
+    rcRec, rcCi, rcMmi, rcPi, rcTmp, rcSelf, rcSelfArg, savedRecId: Integer;   { advanced-record ctor call }
     rcMai, rcSelfBase: Integer;   { ...and its argument slot / Self-offset, for the shared loop }
     rcArityBad: Boolean;          { ...and its arity pre-check verdict }
     rcNm: AnsiString;   { the record method's name, captured before the cursor moves past it }
@@ -6177,6 +6177,21 @@ begin
       if qUnit < 0 then idx := OwnFieldBeatsSym(idx, name);
       if (procIdx >= 0) and (qUnit = -1) and (WithStackDepth > 0) then
         if WithScopeTakesName(name) then procIdx := -1;
+      { ...and nearer than a constant, whose value was taken here
+        bug-p-a-constant-hides-a-field-of-the-with-operand }
+      if (qUnit = -1) and (WithStackDepth > 0) and PasSourceNow then
+        if WithScopeTakesName(name) then
+        begin
+          if idx >= 0 then
+            if Syms[idx].Kind = skConst then idx := -1;
+          { ...and than string and set constants and the intrinsics, all of which
+            are asked for by name below: `with a do WriteLn(Abs(2))`
+            bug-p-an-intrinsic-hides-a-helpers-method-of-the-with-operand }
+          Next;
+          CurASTNode := ParseLValueAST(idx, TokPos - 2);
+          LastExprTk := IntToTypeKind(ASTTk[CurASTNode]);
+          Exit;
+        end;
 
       { A NilPy program's OWN class beats a pylib routine of the same name.
         Shadowing a builtin is ordinary Python — `class Counter:`, `def list(...)`
@@ -8223,7 +8238,8 @@ begin
         LastExprTk := tyPointer;
         Exit;
       end;
-      if CaseEqual(name, 'Copy') and ((qUnit = -2) or (procIdx < 0)) and (Tokens[TokPos].Kind = tkLParen) then
+      if CaseEqual(name, 'Copy') and ((qUnit = -2) or ((procIdx < 0) and not (PasSourceNow and IntrinsicShadowedByMember(name)))) and
+         (Tokens[TokPos].Kind = tkLParen) then
       begin
         Next; Expect(tkLParen, '(');
         ParseExpr; exprNode := CurASTNode;            { source array }
@@ -9477,10 +9493,15 @@ begin
       if (idx < 0) and (procIdx < 0) and (IsRecordType(name) <> REC_NONE) and
          (CurTok.Kind = tkIdent) and (Tokens[TokPos].Kind = tkDot) and
          (Tokens[TokPos+1].Kind = tkIdent) and
-         (FindUMeth(IsRecordType(name) - REC_UCLASS_BASE, GetTokenStr(TokPos+1)) >= 0) then
+         ((FindUMeth(IsRecordType(name) - REC_UCLASS_BASE, GetTokenStr(TokPos+1)) >= 0) or
+          (RecHelperCtorCi(IsRecordType(name), GetTokenStr(TokPos+1)) >= 0)) then
       begin
-        rcCi := IsRecordType(name) - REC_UCLASS_BASE;
+        rcRec := IsRecordType(name);
         rcNm := GetTokenStr(TokPos+1);
+        { the constructor of a helper of the record comes first
+          feature-p-a-record-helpers-constructor-by-the-types-name }
+        rcCi := RecHelperCtorCi(rcRec, rcNm);
+        if rcCi < 0 then rcCi := rcRec - REC_UCLASS_BASE;
 
         Next; { record type name }
         Next; { dot }
@@ -9536,7 +9557,7 @@ begin
           ErrorRecover('wrong number of parameters in call to ' + rcNm);
         rcPi := UMthProc_[rcMmi];
 
-        if (UClsHelperTk[rcCi] >= 0) or UMthIsStatic[rcMmi] then
+        if ((UClsHelperTk[rcCi] >= 0) and not UMthIsCtor[rcMmi]) or UMthIsStatic[rcMmi] then
         begin
           { A STATIC method through the type name — a TYPE HELPER's
             (TU32Helper.GetSignMask) or a plain record's
@@ -9593,7 +9614,7 @@ begin
         else
         begin
           savedRecId := LastTypeRecId;
-          LastTypeRecId := REC_UCLASS_BASE + rcCi;
+          LastTypeRecId := rcRec;
           rcTmp := AllocVar('', tyRecord);          { the fresh receiver }
           LastTypeRecId := savedRecId;
 
@@ -9646,7 +9667,7 @@ begin
                               rcArityBad, rcSelfBase);
         end;
 
-        if (UClsHelperTk[rcCi] >= 0) or UMthIsStatic[rcMmi] then
+        if ((UClsHelperTk[rcCi] >= 0) and not UMthIsCtor[rcMmi]) or UMthIsStatic[rcMmi] then
         begin
           LastExprTk := Procs[rcPi].RetType;
           { `TR.Mk(5).x`, `TR.Names[1]`.
@@ -9661,7 +9682,7 @@ begin
         end
         else
         begin
-          LastTypeRecId := REC_UCLASS_BASE + rcCi;
+          LastTypeRecId := rcRec;
           LastExprTk := tyRecord;
           { postfix chaining on the ctor result: TPt.Create(7,8).Sum — the
             lifted temp is an addressable record, so the ordinary selector
@@ -9670,7 +9691,7 @@ begin
           if CurTok.Kind in [tkDot, tkLBrack] then
           begin
             castTk2 := tyRecord;
-            mcallNode := ParseClassRecordSelectors(mcallNode, REC_UCLASS_BASE + rcCi, castTk2);
+            mcallNode := ParseClassRecordSelectors(mcallNode, rcRec, castTk2);
             LastExprTk := castTk2;
           end;
         end;
@@ -12410,6 +12431,7 @@ var op: TTokenKind; left, right, node, opSOffset, opSLen, opci: Integer;
     nwoName: AnsiString;
     ixTry: Integer;   { a repeat count coerced through __index__ }
     blv: Boolean;                 { a constant left operand of `and` }
+    bothSides: Boolean;           { the operator stands under B+ }
     shiftLitLeft: Boolean;        { shift over an operand with no DECLARED width }
     shiftPromoS, shiftPromoU: TTypeKind;
 begin
@@ -12426,6 +12448,7 @@ begin
   begin
     opSOffset := Tokens[TokPos - 1].SOffset;
     opSLen := Tokens[TokPos - 1].SLen;
+    bothSides := (TokNChecks[TokPos - 1] and TOKN_BOOLEVAL) <> 0;
     op := CurTok.Kind; Next;
     { The loop condition above admits tkIdent only when its text is 'shr', so
       here tkIdent IS `shr` and nothing else. Rename it on the way in, once, so
@@ -12445,9 +12468,8 @@ begin
       it as a bare integer makes it bitwise -- see SemBoolNormalisePair. }
     if op = tkAnd then SemBoolNormalisePair(left, right);
     { A CONSTANT LEFT OPERAND OF `and`, folded HERE because it is LOWERING and
-      not an optimisation. Pascal `and`/`or` short-circuit -- this compiler has
-      no {$BOOLEVAL} and measured 0 calls for `False and Bump` -- so dropping
-      the right operand is the language's own rule rather than a liberty.
+      not an optimisation. Pascal `and`/`or` short-circuit (not under B+), so
+      dropping the right operand is the language's own rule rather than a liberty.
 
       What it costs to skip: the right arm is still EMITTED, so a call in it to
       a declared-but-never-defined external becomes a real reference and the
@@ -12458,7 +12480,7 @@ begin
       a load_sym. The C sibling of this is 88ef1232f; the parser is duplicated
       per language by design, so this is its own fold and not a shared helper.
       feature-a-fold-the-consensus-dead-branch-core-at-every-level }
-    if (op = tkAnd) and (ASTTk[right] = Ord(tyBoolean)) and PasBoolLit(left, blv) then
+    if (op = tkAnd) and not bothSides and (ASTTk[right] = Ord(tyBoolean)) and PasBoolLit(left, blv) then
     begin
       if blv then CurASTNode := right else CurASTNode := PasMakeBoolLit(False);
       continue;
@@ -12688,7 +12710,10 @@ begin
       continue;
     end
     else if (op = tkAnd) and (ASTTk[left] = Ord(tyBoolean)) and (ASTTk[right] = Ord(tyBoolean)) then
-      ASTTk[node] := Ord(tyBoolean)
+    begin
+      ASTTk[node] := Ord(tyBoolean);
+      ASTQChk[node] := bothSides;
+    end
     else if (ASTTk[left] = Ord(tySet)) or (ASTTk[right] = Ord(tySet)) then
       ASTTk[node] := Ord(tySet)
     else if op = tkSlash then
@@ -12844,6 +12869,7 @@ end;
 procedure ParseSimpleExpr;
 var op: TTokenKind; neg: Boolean; left, right, node, opci: Integer;
     blv: Boolean;                 { a constant left operand of `or` }
+    bothSides: Boolean;           { the operator stands under B+ }
     hadPos: Boolean; posOvl: Integer;
 begin
   { Unary minus binds TIGHTER than the multiplicative level in EVERY frontend
@@ -12907,6 +12933,7 @@ begin
   while (CurTok.Kind in [tkPlus, tkMinus, tkOr, tkXor, tkSymDiff]) and
         not (PyExprMode and (CurTok.Kind in [tkOr, tkXor])) do
   begin
+    bothSides := (TokNChecks[TokPos - 1] and TOKN_BOOLEVAL) <> 0;
     op := CurTok.Kind; Next;
     left := CurASTNode;
     ParseTerm;
@@ -13021,7 +13048,7 @@ begin
       DELIBERATELY NOT FOLDED here: it does not short-circuit, so both operands
       are evaluated whatever the left one is, and dropping the right would
       remove side effects the language promises to run. }
-    if ((op = tkOr) and (ASTTk[right] = Ord(tyBoolean)) and PasBoolLit(left, blv)) then
+    if ((op = tkOr) and not bothSides and (ASTTk[right] = Ord(tyBoolean)) and PasBoolLit(left, blv)) then
     begin
       if blv then CurASTNode := PasMakeBoolLit(True) else CurASTNode := right;
       continue;
@@ -13274,7 +13301,10 @@ begin
     else if (ASTTk[left] = Ord(tySet)) or (ASTTk[right] = Ord(tySet)) then
       ASTTk[node] := Ord(tySet)
     else if ((op = tkOr) or (op = tkXor)) and (ASTTk[left] = Ord(tyBoolean)) and (ASTTk[right] = Ord(tyBoolean)) then
-      ASTTk[node] := Ord(tyBoolean)
+    begin
+      ASTTk[node] := Ord(tyBoolean);
+      ASTQChk[node] := bothSides and (op = tkOr);
+    end
     else if (ASTTk[left] = Ord(tySingle)) or (ASTTk[left] = Ord(tyDouble)) or (ASTTk[left] = Ord(tyExtended)) or
             (ASTTk[right] = Ord(tySingle)) or (ASTTk[right] = Ord(tyDouble)) or (ASTTk[right] = Ord(tyExtended)) then
     begin
@@ -14937,6 +14967,7 @@ var r: Int64; idx: Integer; castBytes: Integer; castEnumId: Integer; castSigned:
     cName: AnsiString; cQUnit, ceOrd: Integer; hasConstCast, hlHigh: Boolean; sofTk: TTypeKind;
   sofSize: Integer;
     ccBaseCi, ccReg: Integer;
+    half: Integer; lowPart, hiPart: Int64;
 begin
   r := 0;
   CEOrdTk := tyInteger; CEEnumId := -1;
@@ -15188,7 +15219,8 @@ begin
   else if (CurTok.Kind = tkIdent) and PasSourceNow and
           (CaseEqual(CurTok.SVal, 'trunc') or CaseEqual(CurTok.SVal, 'round') or
            CaseEqual(CurTok.SVal, 'abs') or CaseEqual(CurTok.SVal, 'sqr') or
-           CaseEqual(CurTok.SVal, 'odd')) and
+           CaseEqual(CurTok.SVal, 'hi') or CaseEqual(CurTok.SVal, 'lo') or
+           CaseEqual(CurTok.SVal, 'swap') or CaseEqual(CurTok.SVal, 'odd')) and
           (TokPos < TokCount) and (Tokens[TokPos].Kind = tkLParen) then
   begin
     cName := CurTok.SVal;
@@ -15200,6 +15232,19 @@ begin
     CEOrdTk := tyInteger; CEEnumId := -1;
     if CaseEqual(cName, 'abs') then begin if r < 0 then r := -r; end
     else if CaseEqual(cName, 'sqr') then r := r * r
+    { Hi, Lo and Swap take a constant for the smallest type that holds it: a
+      16-bit, a 32-bit or a 64-bit number, whose halves they mean }
+    else if CaseEqual(cName, 'hi') or CaseEqual(cName, 'lo') or CaseEqual(cName, 'swap') then
+    begin
+      half := 32;
+      if (r >= -32768) and (r <= 65535) then half := 8
+      else if (r >= -Int64(2147483648)) and (r <= Int64(4294967295)) then half := 16;
+      lowPart := r and ((Int64(1) shl half) - 1);
+      hiPart := (r shr half) and ((Int64(1) shl half) - 1);
+      if CaseEqual(cName, 'hi') then r := hiPart
+      else if CaseEqual(cName, 'lo') then r := lowPart
+      else r := (lowPart shl half) or hiPart;
+    end
     else if CaseEqual(cName, 'odd') then begin r := r and 1; CEOrdTk := tyBoolean; end;
   end
   else if (CurTok.Kind = tkIdent) and CaseEqual(CurTok.SVal, 'length') and

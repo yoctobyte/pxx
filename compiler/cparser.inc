@@ -6802,6 +6802,54 @@ begin
   Expect(tkRParen, ')');
 end;
 
+procedure CWidthBuiltin(const nm: AnsiString);
+{ `__builtin_clzg(x)` and its kin: puts `8 * sizeof(x), ` in front of the
+  arguments and, for the two that take one, `, 0` behind a lone argument. The
+  callee is CStaticBltBody's __pxx_clzg, so a second reading of the tokens
+  does nothing. CurTok is the name. }
+var out: array of TRawToken; n, i, d, open, e: Integer; two: Boolean; t: TRawToken;
+begin
+  open := TokPos;
+  if (open >= TokCount) or (Tokens[open].Kind <> tkLParen) then Exit;
+  d := 0; e := open; two := False;
+  i := open;
+  while i < TokCount do
+  begin
+    if Tokens[i].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+    else if Tokens[i].Kind in [tkRParen, tkRBrack, tkEnd] then
+    begin
+      Dec(d);
+      if d = 0 then Break;
+    end
+    else if (Tokens[i].Kind = tkComma) and (d = 1) and not two then begin two := True; e := i; end;
+    Inc(i);
+  end;
+  if i >= TokCount then Exit;
+  if (not two) and ((nm = '__builtin_clzg') or (nm = '__builtin_ctzg')) then
+  begin
+    SetLength(out, 2);
+    out[0] := Tokens[i]; out[0].Kind := tkComma;
+    out[1] := Tokens[i]; out[1].Kind := tkInteger; out[1].IVal := 0;
+    InsertTokens(i, out, 2);
+  end;
+  if not two then e := i;
+  SetLength(out, e - open + 6);
+  t := Tokens[open];
+  t.Kind := tkInteger; t.IVal := 8; t.SLen := 0; out[0] := t;
+  t := Tokens[open];
+  t.Kind := tkStar; out[1] := t;
+  t.Kind := tkIdent; t.SOffset := StoredName('sizeof'); t.SLen := 6; out[2] := t;
+  out[3] := Tokens[open];
+  n := 4;
+  for d := open + 1 to e - 1 do begin out[n] := Tokens[d]; Inc(n); end;
+  out[n] := Tokens[open]; out[n].Kind := tkRParen; Inc(n);
+  out[n] := Tokens[open]; out[n].Kind := tkComma; Inc(n);
+  InsertTokens(open + 1, out, n);
+  Tokens[open - 1].SOffset := StoredName('__pxx_' + Copy(nm, 11, 9));
+  Tokens[open - 1].SLen := Length(nm) - 4;
+  Dec(TokPos); Next;
+end;
+
 { gcc's `__builtin_types_compatible_p(T1, T2)`: 1 when the two type NAMES
   are the same type once typedefs are seen through and top-level qualifiers
   dropped, else 0 -- a constant, so it also works in a constant expression.
@@ -7006,7 +7054,8 @@ begin
   else if tk = tyPointer then Result := TARGET_PTR_SIZE
   else if TypeIsFloat(tk) then Result := TypeSlotSize(tk)
   else if tk = tyBoolean then Result := 4
-  else if TypeIsOrdinal(tk) then Result := TypeSlotSize(tk)
+  { bug-c-sizeof-of-a-128-bit-expression-is-4 }
+  else if TypeIsOrdinal(tk) or TypeIsInt128(tk) then Result := TypeSlotSize(tk)
   else Result := 4;
 end;
 
@@ -7594,7 +7643,7 @@ begin
         else if tk = tyPointer then sz := TARGET_PTR_SIZE
         else if TypeIsFloat(tk) then sz := TypeSlotSize(tk)
         else if tk = tyBoolean then sz := 4   { C `!`/comparisons yield int }
-        else if TypeIsOrdinal(tk) then sz := TypeSlotSize(tk)  { long->8, short->2, char->1; NOT a flat 4 }
+        else if TypeIsOrdinal(tk) or TypeIsInt128(tk) then sz := TypeSlotSize(tk)  { long->8, short->2, char->1; NOT a flat 4 }
         else sz := 4;
       end;
     end;
@@ -8452,6 +8501,10 @@ begin
     Result := ParseCSizeof();
     Exit;
   end;
+  if (CurTok.Kind = tkIdent) and (Length(CurTok.SVal) <= 19) and (Copy(CurTok.SVal, 1, 10) = '__builtin_') and
+     ((CurTok.SVal = '__builtin_clzg') or (CurTok.SVal = '__builtin_ctzg') or
+      (CurTok.SVal = '__builtin_ffsg') or (CurTok.SVal = '__builtin_popcountg')) then
+    CWidthBuiltin(CurTok.SVal);
   if (CurTok.Kind = tkIdent) and (CurTok.SVal = '__builtin_types_compatible_p') then
   begin
     Result := AllocNode(AN_INT_LIT);

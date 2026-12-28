@@ -538,6 +538,7 @@ function DynArraySize(P: Pointer): Int64;
 { FPC System.HexStr(Val, cnt): Val as cnt hex digits, truncating on the left
   (HexStr($1234, 2) = '34'), zero-padding on the right ('0012'). }
 function HexStr(Val: Int64; cnt: Integer): AnsiString;
+function HexStr(Val: Pointer): AnsiString;
 
 { FPC System.OctStr/BinStr: the same shape as HexStr above, in base 8 and
   base 2 — truncating on the left, zero-padding on the right. Measured against
@@ -783,6 +784,11 @@ begin
     Result[i] := digits[Integer(Val and $F) + 1];
     Val := Val shr 4;
   end;
+end;
+
+function HexStr(Val: Pointer): AnsiString;
+begin
+  Result := HexStr(Int64(PtrUInt(Val)), SizeOf(Pointer) * 2);
 end;
 
 { OctStr/BinStr: HexStr's loop with a different mask and shift. Kept as three

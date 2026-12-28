@@ -3408,6 +3408,7 @@ begin
     UPropSetEnumId[dst] := UPropSetEnumId[src];
     UPropTiCat[dst] := UPropTiCat[src]; UPropTiKey[dst] := UPropTiKey[src]; UPropRttiOff[dst] := 0;
     UPropIsIndexed[dst] := UPropIsIndexed[src];
+    UPropIdxCnt[dst] := UPropIdxCnt[src]; UPropIdxSig[dst] := UPropIdxSig[src];
     UPropHasIndex[dst] := UPropHasIndex[src];
     UPropVis[dst] := UPropVis[src];  UPropIsClass[dst] := UPropIsClass[src];
     UPropIndexVal[dst] := UPropIndexVal[src];
@@ -3443,6 +3444,7 @@ begin
   UPropSetEnumId[pri] := -1;
   UPropTiCat[pri] := 0; UPropTiKey[pri] := 0; UPropRttiOff[pri] := 0;
   UPropIsIndexed[pri] := False;
+  UPropIdxCnt[pri] := 0; UPropIdxSig[pri] := 0;
   UPropIsDefault[pri] := False;
   UPropCount := UPropCount + 1;
   UClsPCount[ci] := UClsPCount[ci] + 1;
@@ -6687,11 +6689,12 @@ begin
     Exit;
   end;
   { A by-reference parameter is the ADDRESS: always one word, whatever it points
-    at. The IsArray exception is load-bearing and predates this helper — an open
-    array carries IsRef but its 64-bit ELEMENT type is still marshalled as a
-    pair by the direct path, so the two flags are not interchangeable. }
-  if Procs[procIdx].Params[paramIdx].IsRef and
-     (not Procs[procIdx].Params[paramIdx].IsArray) then Exit;
+    at. So is an array, open or fixed: its TypeKind is the ELEMENT's, and taking
+    that for the argument's pushed two words of a Double where the callee (and
+    the direct path) has one.
+    bug-p-an-array-of-doubles-for-a-procedural-variable-crashes-on-32-bit }
+  if Procs[procIdx].Params[paramIdx].IsRef or
+     Procs[procIdx].Params[paramIdx].IsArray then Exit;
   ptk := Procs[procIdx].Params[paramIdx].TypeKind;
   { A by-value RECORD of 5..8 bytes, and THE BAND IS THE WHOLE RULE rather than
     a shortcut. Outside it the old A32_WORD answer is right for a reason:
@@ -13525,6 +13528,14 @@ begin
                        ProcShapeDiffers(ALIAS_PROC - a, 0, ALIAS_PROC - b, 0);
 end;
 
+function ParamSubAlias(tk: TTypeKind): Integer;
+{ The alias row of the type just parsed when it is a subrange, else -1. }
+begin
+  ParamSubAlias := -1;
+  if LastTypeIsSub and (LastTypeAlias >= 0) and TypeIsOrdinal(tk) and (tk <> tyPointer) then
+    if AliasIsSub[LastTypeAlias] then ParamSubAlias := LastTypeAlias;
+end;
+
 function ParamSigAlias(tk: TTypeKind; isArr: Boolean): Integer;
 { What a parameter's type is besides its kind, for a method DECLARATION, in the
   terms ptypesAlias has for a routine header: a distinct type's alias, an
@@ -15100,14 +15111,22 @@ end;
 function FindPropMeth(ci, pri: Integer; const name: AnsiString; setter: Boolean): Integer;
 { The accessor of property pri: the method `name`, and of several with that name
   the one whose parameters are the property's. The first declared was taken.
-  bug-p-a-property-with-an-overloaded-accessor-calls-the-first }
-var c, i, k, p, last: Integer; lo, nm: AnsiString;
+  bug-p-a-property-with-an-overloaded-accessor-calls-the-first
+  Of several with index parameters the ones of the property's own kinds win
+  (pass 1), then the right number of them (pass 2), then any (pass 3).
+  bug-p-two-indexed-properties-with-overloads-of-one-getter }
+var c, i, k, p, last, pass, q: Integer; lo, nm: AnsiString; sig: Int64; fits: Boolean;
 begin
   c := PropAccessorClass(ci, pri);
   Result := FindUMeth(c, name);
   if Result < 0 then Exit;
   nm := name;
   lo := ULower(nm);
+  pass := 3;
+  if UPropIsIndexed[pri] and (UPropIdxCnt[pri] > 0) then pass := 1;
+  while pass <= 3 do
+  begin
+  c := PropAccessorClass(ci, pri);
   while c >= 0 do
   begin
     for i := UClsMBase[c] to UClsMBase[c] + UClsMCount[c] - 1 do
@@ -15116,7 +15135,17 @@ begin
         p := UMthProc_[i];
         last := Procs[p].ParamCount - 1;
         k := last + Ord(UMthNoSelf[i]) - Ord(setter) - Ord(UPropHasIndex[pri]);   { index parameters }
-        if (UPropIsIndexed[pri] and (k > 0)) or ((not UPropIsIndexed[pri]) and (k = 0)) then
+        fits := (UPropIsIndexed[pri] and (k > 0)) or ((not UPropIsIndexed[pri]) and (k = 0));
+        if pass < 3 then fits := fits and (k = UPropIdxCnt[pri]);
+        if fits and (pass = 1) then
+        begin
+          sig := 0;
+          for q := 0 to k - 1 do
+            if q < 8 then
+              sig := sig or (Int64(Ord(Procs[p].Params[last - Ord(setter) - k + 1 + q].TypeKind)) shl (q * 8));
+          fits := sig = UPropIdxSig[pri];
+        end;
+        if fits then
         begin
           if not setter then begin Result := i; Exit; end;
           if (Ord(Procs[p].Params[last].TypeKind) = UPropTk[pri]) and
@@ -15129,6 +15158,8 @@ begin
         end;
       end;
     c := UClsParent[c];
+  end;
+  Inc(pass);
   end;
 end;
 
@@ -17802,7 +17833,7 @@ begin
   SetLength(ProcRetStrElemTk, n);  SetLength(ProcRetStrCap, n);
   SetLength(ProcRetElemRec, n);  SetLength(ProcRetPtrElemTk, n);  SetLength(ProcRetProcSig, n);  SetLength(ProcRetPtrElemProcSig, n);  SetLength(ProcRetPtrAlias, n);
   SetLength(ProcRetPtrElemStrTk, n);
-  SetLength(ProcRetSemId, n);
+  SetLength(ProcRetSemId, n);         SetLength(ProcRetSubAi, n);
   SetLength(ProcRetSetEnumId, n);  SetLength(ProcRetSetElemTk, n);
   SetLength(ProcRetPtrDepth, n); SetLength(ProcRetPtrBaseTk, n); SetLength(ProcRetPtrBaseRec, n);
   SetLength(ProcRetPtrElemArrLen, n); SetLength(ProcRetPtrElemNDims, n);
@@ -17815,7 +17846,7 @@ begin
   SetLength(InlineLocalTk, n*MAX_INLINE_LOCALS);
   SetLength(DceEdgeHead, n+1);
   SetLength(ProcParamPtrDepth, n*MAX_PROC_PARAMS);  SetLength(ProcParamRecId, n*MAX_PROC_PARAMS);  SetLength(ProcParamSetEnumId, n*MAX_PROC_PARAMS);  SetLength(ProcParamSetElemTk, n*MAX_PROC_PARAMS);
-  SetLength(ProcParamAliasIdx, n*MAX_PROC_PARAMS);
+  SetLength(ProcParamAliasIdx, n*MAX_PROC_PARAMS);  SetLength(ProcParamSubAi, n*MAX_PROC_PARAMS);
   SetLength(ProcParamSemId, n*MAX_PROC_PARAMS);
   SetLength(ProcParamPtrElemTk, n*MAX_PROC_PARAMS);  SetLength(ProcParamPtrElemRec, n*MAX_PROC_PARAMS);
   SetLength(ProcParamDynDepth, n*MAX_PROC_PARAMS);  SetLength(ProcParamIsConst, n*MAX_PROC_PARAMS);  SetLength(ProcParamExplicitByRef, n*MAX_PROC_PARAMS);
@@ -17911,7 +17942,7 @@ begin
   ProcRetPtrElemStrTk[ProcCount] := 0;   { the POINTEE's width, same recycled-slot rule }
   ProcRetStrElemTk[ProcCount]  := 0;
   ProcRetStrCap[ProcCount]     := 0;
-  ProcRetSemId[ProcCount]     := -1;
+  ProcRetSemId[ProcCount]     := -1;  ProcRetSubAi[ProcCount] := -1;
   ProcRetSetEnumId[ProcCount]  := -1;
   ProcRetSetElemTk[ProcCount]  := 0;
   ProcRetPtrDepth[ProcCount]   := 0;
@@ -17963,6 +17994,7 @@ begin
     ProcParamSetEnumId[ProcCount * MAX_PROC_PARAMS + i] := -1;
     ProcParamSetElemTk[ProcCount * MAX_PROC_PARAMS + i] := 0;
     ProcParamAliasIdx[ProcCount * MAX_PROC_PARAMS + i] := -1;
+    ProcParamSubAi[ProcCount * MAX_PROC_PARAMS + i] := -1;
     ProcParamSemId[ProcCount * MAX_PROC_PARAMS + i] := SEM_NONE;
     ProcParamDynDepth[ProcCount * MAX_PROC_PARAMS + i] := 0;
     ProcParamElemRowLen[ProcCount * MAX_PROC_PARAMS + i] := 0;

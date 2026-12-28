@@ -6294,6 +6294,36 @@ end;
   (ParseTypeKind's tkRecord/tkPacked case — feature-anonymous-record-type).
   Handles comma field lists, nested fixed/dynamic array fields, and
   case/variant sections; sets UClsSize_/UClsAlign. }
+procedure ParsePropIndexDecl(var cnt: Integer; var sig: Int64);
+{ `[const a, b: T; c: U]` behind an indexed property's name: how many index
+  parameters and, a byte each, their kinds. The names mean nothing. }
+var names, k: Integer; tk: TTypeKind;
+begin
+  Expect(tkLBrack, '[');
+  cnt := 0; sig := 0;
+  while (CurTok.Kind <> tkRBrack) and (CurTok.Kind <> tkEOF) do
+  begin
+    names := 1;
+    while not (CurTok.Kind in [tkColon, tkRBrack, tkSemicolon, tkEOF]) do
+    begin
+      if CurTok.Kind = tkComma then Inc(names);
+      Next;
+    end;
+    if CurTok.Kind = tkColon then
+    begin
+      Next;
+      tk := ParseTypeKind;
+      for k := 1 to names do
+      begin
+        if cnt < 8 then sig := sig or (Int64(Ord(tk)) shl (cnt * 8));
+        Inc(cnt);
+      end;
+    end;
+    if CurTok.Kind = tkSemicolon then Next;
+  end;
+  Expect(tkRBrack, ']');
+end;
+
 procedure ParseRecordPropertyDecl(ci: Integer);
 { `property Height: Longint read cy write cy;` inside a record. FPC's own RTL uses this —
   typshrdh.inc's TSize and TRect are records with properties — so nothing that includes them
@@ -6314,9 +6344,8 @@ procedure ParseRecordPropertyDecl(ci: Integer);
   them without caring whether the owner is a class or a record. Only the DECLARATION was
   class-only, so `property Test[Index: Integer]: Integer read GetTest; default;` failed at
   `expected ':' before '['` -- a parse error standing in for a feature that was otherwise
-  complete. The index clause is parsed and DISCARDED, exactly as ParsePropertyDecl discards
-  it: the index parameter's name and type come from the accessor's own signature, and the
-  only thing the property row needs to remember is that a subscript must be passed on.
+  complete. Of the index clause the row remembers the parameters' number and kinds
+  (ParsePropIndexDecl), which choose between overloaded accessors.
   bug-p-a-record-property-cannot-be-indexed-or-default }
 var
   pnOff, pnLen, pri: Integer;
@@ -6325,6 +6354,7 @@ var
   pTk: TTypeKind;
   pRec: Integer;
   rPropIsIndexed, rPropIsDefault: Boolean;
+  idxCnt: Integer; idxSig: Int64;
     pathDone: Boolean; accNm: AnsiString;   { an accessor path: ParseAccessorPath }
 begin
   pathDone := False;
@@ -6337,12 +6367,11 @@ begin
   { The index clause, mirrored from ParsePropertyDecl including its discard. }
   rPropIsIndexed := False;
   rPropIsDefault := False;
+  idxCnt := 0; idxSig := 0;
   if CurTok.Kind = tkLBrack then
   begin
     rPropIsIndexed := True;
-    Next;
-    while (CurTok.Kind <> tkRBrack) and (CurTok.Kind <> tkEOF) do Next;
-    Expect(tkRBrack, ']');
+    ParsePropIndexDecl(idxCnt, idxSig);
   end;
 
   Expect(tkColon, ':');
@@ -6433,6 +6462,7 @@ begin
   UPropWriteFOff[pri] := wFOff; UPropWriteFLen[pri] := wFLen;
   UPropWriteMOff[pri] := wMOff; UPropWriteMLen[pri] := wMLen;
   UPropIsIndexed[pri] := rPropIsIndexed;
+  UPropIdxCnt[pri] := idxCnt; UPropIdxSig[pri] := idxSig;
   UPropIsDefault[pri] := rPropIsDefault;
   UPropPub[pri] := 0;
 end;
@@ -8435,6 +8465,7 @@ var
   mPConstPT: array[0..MAX_PROC_PARAMS-1] of Boolean;   { `const` per parameter -- see the note at the row-write below }
   mPDynA: array[0..MAX_PROC_PARAMS-1] of Integer;   { see rmDynA }
   mDyn: Integer;   { ParamNamedArrayType's dynamic depth -- see the note there }
+  mSubAi: Integer; mPSubPT: array[0..MAX_PROC_PARAMS-1] of Integer;  { the alias row of a subrange type, else -1 }
   mPStrCapPT: array[0..MAX_PROC_PARAMS-1] of Integer;  { the frozen `string[N]` capacity of each param, 0 = none. See the note at its fill site. }
   { A DEFAULT VALUE per parameter -- the fifth dropped column of this routine,
     and the only one that was not dropped but MISSING: this was the one of the
@@ -8517,6 +8548,7 @@ begin
             mIsArr := True
           else
             mTk := ParseTypeKind;
+          if mIsArr then mSubAi := -1 else mSubAi := ParamSubAlias(mTk);
           { Default value: `n: Integer = 5` — mirror the three sibling parsers,
             including the open-array refusal flag they pass. `mIsArr and (mDyn
             <= 0)` and not the bare flag: IsArray is true for a NAMED array type
@@ -8566,6 +8598,7 @@ begin
               Read in ParseTypeKind's window, like every other field here.
               bug-p-a-string-n-value-parameter-does-not-truncate-to-its-own-capacity }
             mPStrCapPT[i] := ParamStrCapOf(mTk);
+            mPSubPT[i] := mSubAi;
           end;
           if not Eat(tkSemicolon) then mDoneArgs := True;
         end;
@@ -8716,6 +8749,7 @@ begin
           bug-p-a-string-n-value-parameter-does-not-truncate-to-its-own-capacity }
         if i < MAX_PROC_PARAMS then
           ProcParamStrCap[mpi * MAX_PROC_PARAMS + i] := mPStrCapPT[i];
+          ProcParamSubAi[mpi * MAX_PROC_PARAMS + i] := mPSubPT[i];
       end;
   Result := mpi;
 end;
@@ -9121,6 +9155,7 @@ var
   propTyTok, propTiCat, propTiKey: Integer;
   propTyName: AnsiString;
   propIsIndexed, propIsDefault, propHasIndex, propRedecl: Boolean;
+  idxCnt: Integer; idxSig: Int64;
   implIntf: array[0..15] of Integer; implCnt: Integer;   { `implements I1, I2` }
 
   procedure ReadAccessors;
@@ -9228,6 +9263,7 @@ begin
     UPropSetEnumId[i] := UPropSetEnumId[propBase];
     UPropTiCat[i] := UPropTiCat[propBase]; UPropTiKey[i] := UPropTiKey[propBase];
     UPropIsIndexed[i] := UPropIsIndexed[propBase];
+    UPropIdxCnt[i] := UPropIdxCnt[propBase]; UPropIdxSig[i] := UPropIdxSig[propBase];
     UPropIsDefault[i] := propIsDefault or UPropIsDefault[propBase];
     UPropHasIndex[i] := UPropHasIndex[propBase];
     UPropIndexVal[i] := UPropIndexVal[propBase];
@@ -9237,12 +9273,11 @@ begin
   end
   else
   begin
+  idxCnt := 0; idxSig := 0;
   if CurTok.Kind = tkLBrack then
   begin
     propIsIndexed := True;
-    Next;
-    while (CurTok.Kind <> tkRBrack) and (CurTok.Kind <> tkEOF) do Next;
-    Expect(tkRBrack, ']');
+    ParsePropIndexDecl(idxCnt, idxSig);
   end;
   Expect(tkColon, ':');
   LastTypeSetEnumId := -1;
@@ -9292,6 +9327,7 @@ begin
   UPropSetEnumId[i] := propSetEnumId;
   UPropTiCat[i] := propTiCat; UPropTiKey[i] := propTiKey;
   UPropIsIndexed[i] := propIsIndexed;
+  UPropIdxCnt[i] := idxCnt; UPropIdxSig[i] := idxSig;
   UPropIsDefault[i] := propIsDefault;
   UPropHasIndex[i] := propHasIndex;
   UPropIndexVal[i] := propIndexVal;
