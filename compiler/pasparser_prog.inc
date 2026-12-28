@@ -687,6 +687,7 @@ begin
       else lenVal := PendingInitValAux[i];
       ASTSLen[valNode] := lenVal;
       ASTTk[valNode] := Ord(tyString);
+      if PendingInitKind[i] = 1 then CharInitLit(valNode, initTk);
     end
     else if PendingInitKind[i] = 2 then
     begin

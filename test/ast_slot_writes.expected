@@ -411,6 +411,7 @@ AN_ASSIGN Left CFloatRef(sym)
 AN_ASSIGN Left CInitBuildTarget
 AN_ASSIGN Left CVarRef(Result, tk)
 AN_ASSIGN Left CVarRef(sym, tyRecord)
+AN_ASSIGN Left CloneAST(left)
 AN_ASSIGN Left CloneAST(lhsNode)
 AN_ASSIGN Left CloneAST(target)
 AN_ASSIGN Left CloneAST(valNode)
@@ -708,6 +709,7 @@ AN_BINOP Left CloneAST(SetLenDimNode[0])
 AN_BINOP Left CloneAST(SetLenDimNode[k])
 AN_BINOP Left DRef
 AN_BINOP Left PyClsAttrOvrGet(node, fieldName, cvIdx)
+AN_BINOP Left PyForceVariant(left)
 AN_BINOP Left PyMakeDynAttrGet(node, fieldName)
 AN_BINOP Left PyMakeIdent(ASTIVal[node])
 AN_BINOP Left PyMakeIdent(bSym)
@@ -787,6 +789,7 @@ AN_BINOP Right AllocNode(AN_INT_LIT)
 AN_BINOP Right CurASTNode
 AN_BINOP Right ParseSetLiteralAST
 AN_BINOP Right PyClsRefIsaNode(vtTmpSym, clsCarCi[clsCarK])
+AN_BINOP Right PyForceVariant(right)
 AN_BINOP Right PyMakeIdent(accSym)
 AN_BINOP Right PyMakeIdent(cbN)
 AN_BINOP Right PyMakeIdent(nSym)

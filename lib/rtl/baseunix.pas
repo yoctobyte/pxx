@@ -203,6 +203,8 @@ function fpGeteuid: TUid;
 function fpGetgid: TGid;
 function fpGetegid: TGid;
 function fpGetpgrp: TPid;
+function fpSetPgid(pid, pgid: TPid): cint;
+function fpGetPgid(pid: TPid): TPid;
 function fpSetsid: TPid;
 function fpGetsid(pid: TPid): TPid;
 function fpFork: TPid;
@@ -702,6 +704,16 @@ end;
 function fpGetpgrp: TPid;
 begin
   Result := SysRet(PalGetPgid(0));
+end;
+
+function fpSetPgid(pid, pgid: TPid): cint;
+begin
+  Result := SysRet(PalSetPgid(pid, pgid));
+end;
+
+function fpGetPgid(pid: TPid): TPid;
+begin
+  Result := SysRet(PalGetPgid(pid));
 end;
 
 function fpSetsid: TPid;

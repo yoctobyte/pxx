@@ -1289,7 +1289,7 @@ end;
 
 procedure TStream.InvalidSeek;
 begin
-  raise EStreamError.Create(ClassName + ': Invalid stream operation: Seek');
+  raise EStreamError.Create('Invalid stream operation ' + ClassName + '.Seek');
 end;
 
 procedure TStream.Discard(const Count: Int64);
@@ -3067,13 +3067,19 @@ procedure TStrings.LoadFromStream(Stream: TStream; AEncoding: TEncoding);
   none is given, and is not part of the first line }
 var
   buf: TBytes;
-  n, bom: Integer;
+  n, got, bom: Integer;
 begin
+  { a pipe has no size: read until nothing comes }
   n := Stream.Size - Stream.Position;
   if n < 0 then n := 0;
+  SetLength(buf, n + 1);
+  n := 0;
+  repeat
+    if n >= Length(buf) then SetLength(buf, n * 2 + 1024);
+    got := Stream.Read(buf[n], Length(buf) - n);
+    if got > 0 then n := n + got;
+  until got <= 0;
   SetLength(buf, n);
-  if n > 0 then
-    Stream.Read(buf[0], n);
   bom := TEncoding.GetBufferEncoding(buf, AEncoding, DefaultEncoding);
   FWriteBOM := bom > 0;
   FEncoding := AEncoding;

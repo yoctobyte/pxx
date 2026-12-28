@@ -25,6 +25,18 @@ function LinkLibForSymbol(const sym: AnsiString): AnsiString; forward;
 
 { ===== Procedure/function parser ===== }
 
+procedure CharInitLit(node, initTk: Integer);
+{ `var c: Char = 'x'`: the literal of one character is the character }
+begin
+  if CProgramMode or (ASTSLen[node] <> 1) or
+     not (IntToTypeKind(initTk) in [tyChar, tyWideChar]) then Exit;
+  ASTIVal[node] := Ord(TokChars[ASTSOffset[node]]);
+  ASTKind[node] := AN_INT_LIT;
+  ASTSOffset[node] := 0;
+  ASTSLen[node] := 0;
+  ASTTk[node] := initTk;
+end;
+
 function InitTarget(symIdx, elemIdx, fOff, fLen, pStart, pCount, initTk: Integer): Integer;
 { The lvalue a recorded initialiser stores into: the symbol, its element, a
   field of that, and then the path's names and indexes. One builder for the
@@ -112,6 +124,7 @@ begin
       ASTSOffset[valNode] := LocalInitVal[i];
       ASTSLen[valNode] := LocalInitValAux[i];
       ASTTk[valNode] := Ord(tyString);
+      CharInitLit(valNode, initTk);
     end
     else if LocalInitKind[i] = 5 then
     begin

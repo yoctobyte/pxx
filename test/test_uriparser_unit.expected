@@ -1,0 +1,52 @@
+http://user:pass@www.example.com:8080/a/b/doc.html?x=1&y=2#mark => http|user|pass|www.example.com|8080|/a/b/|doc.html|x=1&y=2|mark|TRUE => http://user:pass@www.example.com:8080/a/b/doc.html?x=1&y=2#mark
+http://host => http|||host|0|||||TRUE => http://host
+http://host/ => http|||host|0|/||||TRUE => http://host/
+https://host/path/ => https|||host|0|/path/||||TRUE => https://host/path/
+ftp://me@h/x%20y/z%2B.txt?q=%26a#b%20c => ftp|me||h|0|/x y/|z+.txt|q=&a|b c|TRUE => ftp://me@h/x%20y/z+.txt?q=&a#b%20c
+mailto:joe@example.com => mailto||||0||joe@example.com|||FALSE => mailto:joe@example.com
+file:///etc/passwd => file||||0|/etc/|passwd|||TRUE => file:///etc/passwd
+/rel/path?x => ||||0|/rel/|path|x||FALSE => /rel/path?x
+doc.html => ||||0||doc.html|||FALSE => doc.html
+a/b/../c => ||||0|a/b/../|c|||FALSE => a/b/../c
+http://[::1]:81/x => http|||[::1]|81|/|x|||TRUE => http://[::1]:81/x
+http://h:abc/x => http|||h:abc|0|/|x|||TRUE => http://h:abc/x
+//host/x => |||host|0|/|x|||TRUE => //host/x
+ => ||||0|||||FALSE => 
+#frag => ||||0||||frag|FALSE => #frag
+?q => ||||0|||q||FALSE => ?q
+http://h?q=1 => http|||h|0|||q=1||TRUE => http://h?q=1
+c:\dir\x.txt => c||||0||\dir\x.txt|||FALSE => c:%5Cdir%5Cx.txt
+x-y.z+1:rest => x-y.z+1||||0||rest|||FALSE => x-y.z+1:rest
+http://a@b@c/x => http|a||b@c|0|/|x|||TRUE => http://a@b@c/x
+http://h/a:b => http|||h|0|/a:b||||TRUE => http://h/a:b
+http://u:p:q@h:1/ => http|u|p:q|h|1|/||||TRUE => http://u:p:q@h:1/
+http://h/p?a?b#c#d => http|||h|0|/|p?a|b#c|d|TRUE => http://h/p%3Fa?b%23c#d
+http80host/doc
+a%20bhttp://h/a%2520b
+http://a/b/c/d;p?q + g = TRUE http://a/b/c/g
+http://a/b/c/d;p?q + ./g = TRUE http://a/b/c/g
+http://a/b/c/d;p?q + g/ = TRUE http://a/b/c/g/
+http://a/b/c/d;p?q + /g = TRUE http://a/g
+http://a/b/c/d;p?q + //g = TRUE http://g
+http://a/b/c/d;p?q + ?y = TRUE http://a/b/c/d;p?y
+http://a/b/c/d;p?q + g?y = TRUE http://a/b/c/g?y
+http://a/b/c/d;p?q + #s = TRUE http://a/b/c/d;p?q#s
+http://a/b/c/d;p?q + .. = TRUE http://a/b/
+http://a/b/c/d;p?q + ../g = TRUE http://a/b/g
+http://a/b/c/d;p?q + ../../g = TRUE http://a/g
+http://a/b/c/d;p?q + ../../../g = TRUE http://a/g
+http://a/b/c/d;p?q +  = TRUE http://a/b/c/d;p?q
+http://a/b/c/d;p?q + . = TRUE http://a/b/c/
+http://a/b/c/d;p?q + http://z/y = TRUE http://z/y
+http://a/b/c/d;p?q + mailto:x = TRUE mailto:x
+rel/a + b = FALSE 
+ + b = FALSE 
+/etc/a b#c.txt TRUE /etc/a b file:///etc/a%20b%23c.txt file:///etc/a b#c.txt FALSE
+file:///etc/a%20b TRUE /etc/a b file:file:///etc/a%2520b file:file:///etc/a%20b TRUE
+file://localhost/x TRUE /x file:file://localhost/x file:file://localhost/x TRUE
+x.txt TRUE x.txt file:x.txt file:x.txt FALSE
+http://h/x FALSE  file:http://h/x file:http://h/x TRUE
+../y TRUE ../y file:../y file:../y FALSE
+c:/x FALSE  file:///c:/x file:///c:/x TRUE
+file:/etc/q TRUE /etc/q file:file:/etc/q file:file:/etc/q TRUE
+file://srv/x TRUE /x file:file://srv/x file:file://srv/x TRUE

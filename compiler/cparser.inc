@@ -29829,6 +29829,18 @@ var i, n, k, sym, par, nn: Integer;
     Result := (node >= 0) and (node < ASTNodeCount) and (ASTKind[node] = AN_INT_LIT);
     if Result then v := ASTIVal[node];
   end;
+  function AsStored(v: Int64; tk: TTypeKind): Int64;
+  { what a variable of the type holds after `= v`: `signed char s = 200` is -56 }
+  var bits: Integer;
+  begin
+    Result := v;
+    if (tk = tyBoolean) or (tk = tyBool8) then begin Result := Ord(v <> 0); Exit; end;
+    bits := TypeSlotSize(tk) * 8;
+    if (bits <= 0) or (bits >= 64) then Exit;
+    Result := v and ((Int64(1) shl bits) - 1);
+    if not KindIsUnsignedInt(tk) and (((Result shr (bits - 1)) and 1) = 1) then
+      Result := Result - (Int64(1) shl bits);
+  end;
   procedure MakeLit(node: Integer; v: Int64);
   begin
     ASTKind[node] := AN_INT_LIT;
@@ -29869,8 +29881,9 @@ begin
       AN_ASSIGN:
         if ASTLeft[par] = i then
         begin
-          if not Lit(ASTRight[par], cv) then state[sym] := 2
-          else if state[sym] = 0 then begin state[sym] := 1; val[sym] := cv; end
+          if not Lit(ASTRight[par], cv) then begin state[sym] := 2; Continue; end;
+          cv := AsStored(cv, Syms[sym].TypeKind);
+          if state[sym] = 0 then begin state[sym] := 1; val[sym] := cv; end
           else if val[sym] <> cv then state[sym] := 2;
         end;
     end;

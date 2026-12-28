@@ -1,0 +1,55 @@
+-a -b x y S => a [] 2 ?
+b [x] 4 ?
+end 4 5
+-abx -d S => a [] 1 ?
+b [x] 2 ?
+d [] 3 ?
+end 3 3
+x -a y -d z S => a [] 3 ?
+d [] 5 ?
+end 3 6
+-cfoo -c bar S => c [foo] 2 ?
+c [bar] 4 ?
+end 4 4
+-c -a S => c [] 2 ?
+a [] 3 ?
+end 3 3
+-q -a S => ? [] 2 q
+a [] 3 q
+end 3 3
+-a -- -d x S => a [] 2 ?
+end 3 5
+- -a S => a [] 3 ?
+end 2 3
+S => end 1 1
+-ab S => a [] 1 ?
+b [S] 3 ?
+end 3 2
+--verbose --file=x --file y => 118TRUE [] 2 1 -
+70TRUE [x] 3 2 -
+70TRUE [y] 5 2 -
+end 5 4
+--ver => 63TRUE [] 2 0 -
+end 2 1
+--verb -a => 118TRUE [] 2 1 -
+97TRUE [] 3 1 -
+end 3 2
+--fil => 63TRUE [] 2 0 -
+end 2 1
+--level --level=3 --flagged => 108TRUE [] 2 3 -
+108TRUE [3] 3 3 -
+0FALSE [] 4 4 x
+end 4 3
+--verbose=1 => 63TRUE [] 2 0 -
+end 2 1
+--nope => 63TRUE [] 2 0 -
+end 2 1
+x --verbose y -a => 118TRUE [] 3 1 -
+97TRUE [] 5 1 -
+end 3 4
+-a --version z -- --file => 97TRUE [] 2 0 -
+86TRUE [] 3 5 -
+end 4 5
+-bfoo --file => 98TRUE [foo] 2 0 -
+63TRUE [] 3 0 -
+end 3 2

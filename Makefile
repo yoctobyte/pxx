@@ -23815,6 +23815,20 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_eoln_and_seekeof_without_a_file26 | diff test/test_eoln_and_seekeof_without_a_file.expected -
 	./$(COMPILER) test/test_text_output_is_buffered.pas $(TESTTMP)/test_text_output_is_buffered26 > /dev/null
 	$(TESTTMP)/test_text_output_is_buffered26 | diff test/test_text_output_is_buffered.expected -
+	./$(COMPILER) test/test_initialised_char_variables.pas $(TESTTMP)/test_initialised_char_variables26 > /dev/null
+	$(TESTTMP)/test_initialised_char_variables26 | diff test/test_initialised_char_variables.expected -
+	./$(COMPILER) test/test_process_and_pipes.pas $(TESTTMP)/test_process_and_pipes26 > /dev/null
+	$(TESTTMP)/test_process_and_pipes26 | diff test/test_process_and_pipes.expected -
+	./$(COMPILER) test/test_system_qualified_name_beside_a_member.pas $(TESTTMP)/test_system_qualified_name_beside_a_member26 > /dev/null
+	$(TESTTMP)/test_system_qualified_name_beside_a_member26 | diff test/test_system_qualified_name_beside_a_member.expected -
+	./$(COMPILER) test/test_md5_sha1_crc_units.pas $(TESTTMP)/test_md5_sha1_crc_units26 > /dev/null
+	$(TESTTMP)/test_md5_sha1_crc_units26 | diff test/test_md5_sha1_crc_units.expected -
+	./$(COMPILER) test/test_uriparser_unit.pas $(TESTTMP)/test_uriparser_unit26 > /dev/null
+	$(TESTTMP)/test_uriparser_unit26 | diff test/test_uriparser_unit.expected -
+	./$(COMPILER) test/test_getopts_unit.pas $(TESTTMP)/test_getopts_unit26 > /dev/null
+	$(TESTTMP)/test_getopts_unit26 | diff test/test_getopts_unit.expected -
+	./$(COMPILER) test/c_constant_local_keeps_its_type.c $(TESTTMP)/c_clkt26 > /dev/null
+	$(TESTTMP)/c_clkt26 | diff test/c_constant_local_keeps_its_type.expected -
 	./$(COMPILER) test/test_currency_expressions_keep_their_digits.pas $(TESTTMP)/test_currency_expressions_keep_their_digits26 > /dev/null
 	$(TESTTMP)/test_currency_expressions_keep_their_digits26 | diff test/test_currency_expressions_keep_their_digits.expected -
 	./$(COMPILER) test/test_currency_constants_without_a_unit.pas $(TESTTMP)/test_currency_constants_without_a_unit26 > /dev/null

@@ -6809,6 +6809,10 @@ begin
   Result := idx;
   if idx < 0 then Exit;
   if Syms[idx].Kind in [skLocal, skParam] then Exit;
+  { `System.Output`: CurTok is what follows the qualifier }
+  if PasSourceNow and (TokPos >= 3) and (Tokens[TokPos - 2].Kind = tkDot) and
+     TokenCaseEqual(TokPos - 3, 'System') and TokenCaseEqual(TokPos - 1, nm) and
+     ((TokPos < 4) or (Tokens[TokPos - 4].Kind <> tkDot)) then Exit;
   { needs a real Self to hang the field off: an instance/advanced-record method,
     never a class procedure (no Self) or a plain routine. }
   if (CurProc < 0) or ((CurSelfClass < REC_UCLASS_BASE) and (CurMethClass < REC_UCLASS_BASE)) then Exit;

@@ -3862,6 +3862,7 @@ begin
 	          LocalInitKind[LocalInitCount] := 1;
 	          LocalInitVal[LocalInitCount]  := Tokens[TokPos - 1].SOffset;
 	          LocalInitValAux[LocalInitCount] := Tokens[TokPos - 1].SLen;
+	          LocalInitTk[LocalInitCount]     := Ord(tk);
 	          Next;
 	        end
 	        else if TryParseInitValForm(tk, Ord(Syms[idx].PtrElemTk),
