@@ -1,0 +1,11 @@
+# a value that an annotated parameter has no room for is refused, never its raw bits (CPython takes it)
+class P:
+    def __init__(self, v: int = 0): self.v = v
+    def m(self, k: int): return k, self.v
+def mk(x): return x
+def t(f):
+    try: return f()
+    except TypeError as e: return "TypeError"
+class I:
+    def __index__(self): return 7
+print(t(lambda: P(1).m(5 / 2)), t(lambda: P(str(5)).v), t(lambda: P(mk("x")).v), t(lambda: P(1).m(4 / 2)), t(lambda: P(1).m(I())), t(lambda: P(True).m(3)))

@@ -3022,6 +3022,8 @@ function pyvar_to_int(const v: Variant): Int64;
 function pyvar_to_index(const v: Variant): Int64;
 { The int of a value that must be one: range(), chr(). A float or None raises;
   the second asks __index__ too. }
+function pyparam_misfit(const v: Variant): Int64;
+function pyvar_param_int(const v: Variant): Int64;   { an int parameter: 2.0 is 2, 2.5 is refused }
 function pyvar_as_int(const v: Variant): Int64;
 function pyvar_as_index(const v: Variant): Int64;
 function pydck_str(const v: Variant; rep: Integer): AnsiString;
@@ -20376,6 +20378,25 @@ function pyvar_to_index(const v: Variant): Int64;
 begin
   if PPyVarRec(@v)^.VType = 7 then pyvar_to_index := PyObjToIndex(v)
   else pyvar_to_index := pyvar_to_int(v);
+end;
+
+{ A value that a parameter with an annotation has no room for. An object may
+  stand for one (__index__), what unboxes it asks. }
+function pyparam_misfit(const v: Variant): Int64;
+begin
+  Result := 0;
+  if (pyvartag(v) = 3) and (pyvar_to_float(v) = Int(pyvar_to_float(v))) then Exit;
+  if pyvartag(v) <> 7 then
+    raise TypeError.Create(#39 + pytype_name_v(v) + #39 + ' object given for a parameter that is annotated with another type');
+end;
+
+function pyvar_param_int(const v: Variant): Int64;
+var t: Int64;
+begin
+  t := PPyVarRec(@v)^.VType;
+  if (t = 1) or (t = 2) or (t = 4) then begin Result := PPyVarRec(@v)^.Payload; Exit; end;
+  if t = 3 then pyparam_misfit(v);
+  Result := pyvar_to_int(v);
 end;
 
 function pyvar_as_int(const v: Variant): Int64;

@@ -1,0 +1,13 @@
+(1, 3, [1], 1.5, True, None, {}) 1 3 [1] True {}
+([1], 'x', [1], 1.5, True, None, {}) [1] x [1] True {}
+('w', 2.5, 'q', 1.5, True, None, {}) w 2.5 q True {}
+('w', 3, 5, 1.5, 7, None, 4) w 3 5 7 4
+('w', 3, [1], 'x', 'y', None, {}) w 3 [1] y {}
+(None, None, [1], 1.5, True, None, [1]) None None [1] True [1]
+(3, 'w', [1], 1.5, True, None, {}) 3 w [1] True {}
+('z', 'z', [1], 'z', True, None, {}) z z [1] True {}
+('w', 3.25, [1], 1.5, True, None, {}) w 3.25 [1] True {}
+('w', 1.5, [1], 1.5, True, None, {}) w 1.5 [1] True {}
+('w', 'b', [1], 1.5, True, None, {}) w b [1] True {}
+('w', 'x', [1], 1.5, True, None, {}) w x [1] True {}
+('w', 1180591620717411303424, [1], 1.5, True, None, {}) w 1180591620717411303424 [1] True {}

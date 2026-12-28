@@ -1,0 +1,12 @@
+# self.i = "x" in a class whose base, in another module, has an int there
+from py_lender import ty
+from py_lender.ty import A as Base
+class B(ty.A):
+    def go(self): self.i = "x"; self.s = [2]
+class C(Base):
+    def go(self): self.f = "f"; self.i += 0.5
+class D(C):
+    def go2(self): self.l = 7
+b = B(); b.go(); print(b.show())
+c = D(); c.go(); c.go2(); print(c.show())
+print(ty.A().show())

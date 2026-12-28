@@ -1,0 +1,21 @@
+# a literal of another type than the annotation says
+from py_lender import fn, dcm
+from py_lender.fn import P, T, g
+from py_lender.dcm import V
+print(fn.g("x"))
+print(g(None))
+print(g(1, 5))
+print(g(1, "a", "q"))
+print(fn.P("x").v)
+print(P(2.5).v)
+print(P(1).m("s"))
+print(P(1).m(2.5))
+print(P(1).m([2]))
+print(T("x", 3))
+print(fn.T(1, None))
+print(T(1, 2).b)
+print(V("hi", "n", 5, 2).tot())
+print(V(1.5, 2.5).tot())
+print(V(1.5, s=None).tot())
+print(V(x=None, n=None).tot())
+print(dcm.V("w").x)

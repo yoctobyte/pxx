@@ -6375,6 +6375,14 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_a_value_an_annotation_has_no_room_for.npy $(TESTTMP)/test_nilpy_b88_76_1_26
+	$(TESTTMP)/test_nilpy_b88_76_1_26 | diff -u test/test_nilpy_a_value_an_annotation_has_no_room_for.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_call_that_contradicts_an_annotation.npy $(TESTTMP)/test_nilpy_b88_75_1_26
+	$(TESTTMP)/test_nilpy_b88_75_1_26 | diff -u test/test_nilpy_a_call_that_contradicts_an_annotation.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_another_type_into_an_inherited_field_of_a_module.npy $(TESTTMP)/test_nilpy_b88_74_1_26
+	$(TESTTMP)/test_nilpy_b88_74_1_26 | diff -u test/test_nilpy_another_type_into_an_inherited_field_of_a_module.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_another_type_into_a_field_of_a_module.npy $(TESTTMP)/test_nilpy_b88_73_1_26
+	$(TESTTMP)/test_nilpy_b88_73_1_26 | diff -u test/test_nilpy_another_type_into_a_field_of_a_module.expected -
 	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_test_that_exits.npy $(TESTTMP)/test_nilpy_b88_72_1_26
 	$(TESTTMP)/test_nilpy_b88_72_1_26 | diff -u test/test_nilpy_a_test_that_exits.expected -
 	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_new_of_a_module_class_with_its_own.npy $(TESTTMP)/test_nilpy_b88_71_1_26

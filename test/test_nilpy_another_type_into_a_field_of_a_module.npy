@@ -1,0 +1,41 @@
+# stores of another type than the module that has the class makes
+from py_lender import ty
+a = ty.A()
+a.s = 1
+print(a.show(), a.s, a.i, a.l, a.b, a.d)
+a = ty.A()
+a.s = [1]; a.i = "x"
+print(a.show(), a.s, a.i, a.l, a.b, a.d)
+a = ty.A()
+a.i = 2.5; a.l = "q"
+print(a.show(), a.s, a.i, a.l, a.b, a.d)
+a = ty.A()
+a.l = 5; a.d = 4; a.b = 7
+print(a.show(), a.s, a.i, a.l, a.b, a.d)
+a = ty.A()
+a.f = "x"; a.b = "y"
+print(a.show(), a.s, a.i, a.l, a.b, a.d)
+a = ty.A()
+a.i = None; a.s = None; a.d = [1]
+print(a.show(), a.s, a.i, a.l, a.b, a.d)
+a = ty.A()
+a.i, a.s = a.s, a.i
+print(a.show(), a.s, a.i, a.l, a.b, a.d)
+a = ty.A()
+a.i = a.s = a.f = "z"
+print(a.show(), a.s, a.i, a.l, a.b, a.d)
+a = ty.A()
+a.i += 0.25
+print(a.show(), a.s, a.i, a.l, a.b, a.d)
+a = ty.A()
+a.i /= 2
+print(a.show(), a.s, a.i, a.l, a.b, a.d)
+a = ty.A()
+for a.i in "ab": pass
+print(a.show(), a.s, a.i, a.l, a.b, a.d)
+a = ty.A()
+setattr(a, "i", "x")
+print(a.show(), a.s, a.i, a.l, a.b, a.d)
+a = ty.A()
+a.i = 1 << 70
+print(a.show(), a.s, a.i, a.l, a.b, a.d)

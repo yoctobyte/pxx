@@ -1433,6 +1433,7 @@ var
 procedure IREmitCaughtExcFree(ownTmp, clsTmp: Integer; onUnwind: Boolean); forward;   { declared further down; IRLowerCleanupToDepth needs it to free a caught exception on an early exit OUT of its handler }
 function IRLowerVariantAsScalar(argAST: Integer; target: TTypeKind): Integer; forward;
 var PyStrictIndex: Boolean;   { the next unboxing to an integer takes integers only }
+var PyParamInt: Boolean;      { ..for an int parameter of a Python def: 2.5 is refused }
 function IRLowerVariantAsStr(argAST: Integer): Integer; forward;
 function IRLowerBoxOperand(argAST: Integer): Integer; forward;
 function IRVariantAddr(argAST: Integer): Integer; forward;
@@ -8688,6 +8689,81 @@ begin
   end;
 end;
 
+{ Is cpi a def or a method of a Python source, the program or a module? }
+function IRCalleeIsPyDef(cpi: Integer): Boolean;
+var k: Integer;
+begin
+  Result := False;
+  if (cpi < 0) or (cpi >= ProcCount) then Exit;
+  if ProcUnitIdx[cpi] < 0 then begin Result := True; Exit; end;
+  for k := 0 to PyModUnitCount - 1 do
+    if PyModUnitIdx[k] = ProcUnitIdx[cpi] then begin Result := True; Exit; end;
+end;
+
+{ Can a value of argAST's static type not stand in a scalar slot of type t? }
+function IRPyParamMisfit(argAST: Integer; t: TTypeKind): Boolean;
+var a: TTypeKind; isNil: Boolean;
+begin
+  Result := False;
+  a := IntToTypeKind(ASTTk[argAST]);
+  isNil := (ASTKind[argAST] = AN_INT_LIT) and (a = tyPointer) and (ASTIVal[argAST] = 0);
+  if TypeIsFloat(t) then Result := (a = tyAnsiString) or (a = tyString) or (a = tyClass) or isNil
+  else if (t = tyInt64) or (t = tyInteger) or (t = tyBoolean) then
+    Result := (a = tyAnsiString) or (a = tyString) or (a = tyClass) or TypeIsFloat(a) or isNil
+  else if (t = tyAnsiString) or (t = tyString) then
+    Result := (a = tyInt64) or (a = tyInteger) or (a = tyBoolean) or (a = tyClass) or TypeIsFloat(a);
+end;
+
+{ `P(1).m(5 / 2)` where m says `k: int`: the bits of the float went into the
+  int, the address of a text did. Python pays no heed to the annotation; here it
+  is the slot's type, so the call says what does not fit. (A literal that
+  contradicts an annotation has struck it out before: PyAnnLower.) What is given
+  back is the argument as a variant, for the usual way into a scalar slot. }
+function IRPyMisfitArg(cpi, pathIdx, argAST: Integer): Integer;
+var v, n, asg, arg, chk: Integer;
+begin
+  Result := argAST;
+  if (cpi < 0) or (pathIdx < 0) or (argAST < 0) then Exit;
+  if pathIdx >= Procs[cpi].ParamCount then Exit;
+  if Procs[cpi].Params[pathIdx].IsRef or Procs[cpi].Params[pathIdx].IsArray then Exit;
+  if not IRPyParamMisfit(argAST, Procs[cpi].Params[pathIdx].TypeKind) then Exit;
+  chk := FindProc('pyparam_misfit');
+  if (chk < 0) or not IRCalleeIsPyDef(cpi) then Exit;
+  v := AllocVar('', tyVariant);
+  if ASTKind[argAST] = AN_INT_LIT then
+    if IntToTypeKind(ASTTk[argAST]) = tyPointer then
+    begin
+      argAST := AllocNode(AN_CALL);
+      ASTIVal[argAST] := FindProc('pynone');
+      ASTTk[argAST] := Ord(tyVariant);
+      ASTLeft[argAST] := -1;
+    end;
+  asg := AllocNode(AN_ASSIGN);
+  ASTLeft[asg] := AllocNode(AN_IDENT);
+  ASTIVal[ASTLeft[asg]] := v;
+  ASTTk[ASTLeft[asg]] := Ord(tyVariant);
+  ASTRight[asg] := argAST;
+  IRLowerAST(asg);
+  arg := AllocNode(AN_ARG);
+  ASTLeft[arg] := AllocNode(AN_IDENT);
+  ASTIVal[ASTLeft[arg]] := v;
+  ASTTk[ASTLeft[arg]] := Ord(tyVariant);
+  ASTRight[arg] := -1;
+  n := AllocNode(AN_CALL);
+  ASTIVal[n] := chk;
+  ASTLeft[n] := arg;
+  ASTTk[n] := Ord(tyInt64);
+  asg := AllocNode(AN_ASSIGN);
+  ASTLeft[asg] := AllocNode(AN_IDENT);
+  ASTIVal[ASTLeft[asg]] := AllocVar('', tyInt64);
+  ASTTk[ASTLeft[asg]] := Ord(tyInt64);
+  ASTRight[asg] := n;
+  IRLowerAST(asg);
+  Result := AllocNode(AN_IDENT);
+  ASTIVal[Result] := v;
+  ASTTk[Result] := Ord(tyVariant);
+end;
+
 function IRLowerCallArg(cpi: Integer; pathIdx: Integer; argAST: Integer; isRefArg: Boolean): Integer;
 var argTk: TTypeKind;
     pcNode: Integer;
@@ -8715,6 +8791,7 @@ var argTk: TTypeKind;
 begin
   behind := IRArgsBehindP1 - 1;
   IRArgsBehindP1 := 0;
+  if PyProgramMode and NilPyUserCode then argAST := IRPyMisfitArg(cpi, pathIdx, argAST);
   if isNilPy then argAST := IRHoldArg(cpi, pathIdx, argAST);
   if DelphiMode and (cpi >= 0) and (pathIdx >= 0) and (argAST >= 0) then
     if RoutineFitsParam(BareCallRoutine(argAST), cpi, pathIdx) then
@@ -9753,7 +9830,10 @@ begin
     PyStrictIndex := PyProgramMode and NilPyUserCode and
       (Procs[cpi].Params[pathIdx].TypeKind in [tyInteger, tyInt64]) and (ProcUnitIdx[cpi] >= 0) and
       ((ProcUnitIdx[cpi] = InternStr('pylib')) or (ProcUnitIdx[cpi] = InternStr('re')));
+    if PyProgramMode and NilPyUserCode and not PyStrictIndex and (Procs[cpi].Params[pathIdx].TypeKind = tyInt64) then
+      PyParamInt := IRCalleeIsPyDef(cpi);
     Result := IRLowerVariantAsScalar(argAST, Procs[cpi].Params[pathIdx].TypeKind);
+    PyParamInt := False;
     PyStrictIndex := False;
     Exit;
   end;
@@ -13453,6 +13533,8 @@ begin
       if PyAnyIndexDunder then vuName := 'pyvar_to_index' else vuName := 'pyvar_to_int';
       if PyStrictIndex then
         if PyAnyIndexDunder then vuName := 'pyvar_as_index' else vuName := 'pyvar_as_int';
+      if PyParamInt and not PyAnyIndexDunder and (FindProc('pyvar_param_int') >= 0) then vuName := 'pyvar_param_int';
+      PyParamInt := False;
       PyStrictIndex := False;
       vuRet := tyInt64;
     end;

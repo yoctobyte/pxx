@@ -649,3 +649,290 @@ begin
       if Tokens[i].Kind = tkNewline then WriteLn('PXXDBG n.clsown ', i, ' ', Tokens[i].Line, ' NEWLINE')
       else WriteLn('PXXDBG n.clsown ', i, ' ', Tokens[i].Line, ' ', Ord(Tokens[i].Kind), ' ', PyLexTokText(i));
 end;
+
+{ --- an annotation that a call contradicts ----------------------------------- }
+
+{ What a call passes at [s, e), told by the tokens alone: 'i' an int, 'f' a
+  float, 's' a str, 'b' a bool, 'n' None, 'c' a list, dict or tuple; ' ' anything
+  else. }
+function PyAnnArgKind(s, e: Integer): Char;
+var d, k: Integer; comma: Boolean;
+begin
+  Result := ' ';
+  if (e = s + 2) and (Tokens[s].Kind = tkMinus) and (Tokens[s + 1].Kind in [tkInteger, tkFloat]) then Inc(s);
+  if e = s + 1 then
+    case Tokens[s].Kind of
+      tkInteger: Result := 'i';
+      tkFloat: Result := 'f';
+      tkString: Result := 's';
+      tkTrue, tkFalse: Result := 'b';
+      tkNil: Result := 'n';
+    end
+  else if (e > s + 1) and (Tokens[s].Kind in [tkLBrack, tkBegin, tkLParen]) then
+  begin
+    d := 0;
+    comma := False;
+    for k := s to e - 1 do
+    begin
+      if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+      else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then
+      begin
+        Dec(d);
+        if (d = 0) and (k < e - 1) then Exit;
+      end
+      else if (d = 1) and (Tokens[k].Kind = tkComma) then comma := True;
+    end;
+    if (Tokens[s].Kind <> tkLParen) or comma then Result := 'c';
+  end;
+end;
+
+{ `P("x")` where __init__ says `v: int`: Python pays no heed to an annotation,
+  and a slot that was laid out by one took the text's address for a number. An
+  int, float, str or bool that some call of the program contradicts by a literal
+  is struck out here: that parameter holds anything. An int for a float is no
+  contradiction. Annotations that no call contradicts keep their meaning, see
+  nilpy-an-annotation-is-a-declaration-not-a-hint. }
+procedure PyAnnLower;
+const BUCKETS = 1024;
+var head: array[0..BUCKETS - 1] of Integer;
+    dDef, dNext, dName: array of Integer; dSkip: array of Integer;   { Skip: 1 behind self }
+    n, idx, lo, hi, k, d, c, s, e, z, a, h, posn, kw, line: Integer; ch: Char; star: Boolean;
+
+  function Bucket(t: Integer): Integer;
+  begin
+    Result := (Tokens[t].SLen * 131 + Ord(TokChars[Tokens[t].SOffset]) * 17 +
+               Ord(TokChars[Tokens[t].SOffset + Tokens[t].SLen - 1])) mod BUCKETS;
+  end;
+
+  function Same(a, b: Integer): Boolean;
+  var i: Integer;
+  begin
+    Result := Tokens[a].SLen = Tokens[b].SLen;
+    i := 0;
+    while Result and (i < Tokens[a].SLen) do
+    begin
+      if TokChars[Tokens[a].SOffset + i] <> TokChars[Tokens[b].SOffset + i] then Result := False;
+      Inc(i);
+    end;
+  end;
+
+  { a parameter of the def at p that says `: int`, `: float`, `: str`, `: bool` }
+  function Says(p: Integer): Boolean;
+  begin
+    Result := (Tokens[p].Kind = tkColon) and (Tokens[p + 1].Kind = tkIdent) and
+              (Tokens[p + 2].Kind in [tkComma, tkRParen, tkAssign]) and
+              (PyNcIs(p + 1, 'int') or PyNcIs(p + 1, 'float') or PyNcIs(p + 1, 'str') or PyNcIs(p + 1, 'bool'));
+  end;
+
+  procedure Add(def, nmTok, skip: Integer);
+  var p, q, b: Integer; any: Boolean;
+  begin
+    any := Tokens[def].Kind = tkClass;
+    if any then q := 0 else q := PySubClose(def + 2);
+    for p := def + 3 to q - 1 do if Says(p) then any := True;
+    if not any then Exit;
+    if n > High(dDef) then
+    begin
+      SetLength(dDef, 2 * n + 64);
+      SetLength(dNext, 2 * n + 64);
+      SetLength(dName, 2 * n + 64);
+      SetLength(dSkip, 2 * n + 64);
+    end;
+    b := Bucket(nmTok);
+    dDef[n] := def;
+    dName[n] := nmTok;
+    dSkip[n] := skip;
+    dNext[n] := head[b];
+    head[b] := n;
+    Inc(n);
+  end;
+
+  { the annotation at i, given a ch }
+  procedure Judge(i: Integer; ch: Char);
+  var bad: Boolean;
+  begin
+    if PyNcIs(i, 'int') then bad := ch in ['f', 's', 'n', 'c']
+    else if PyNcIs(i, 'float') then bad := ch in ['s', 'n', 'c']
+    else if PyNcIs(i, 'str') then bad := ch in ['i', 'f', 'b', 'n', 'c']
+    else if PyNcIs(i, 'bool') then bad := ch in ['i', 'f', 's', 'n', 'c']
+    else bad := False;
+    if not bad then Exit;
+    if PxxDbgEnabled('n.annstrike') then
+      WriteLn('PXXDBG n.annstrike line ', Tokens[i].Line, ' ', PyLexTokText(i - 2), ': ', PyLexTokText(i), ' given ', ch);
+    PyNcSetName(i, 'object');
+  end;
+
+  { ..of the generated constructor of the dataclass at c: its fields. The
+    calls of its own module are PyFJJoinDataclassCtorCalls's. }
+  procedure StrikeField(c, posn, kw: Integer; ch: Char);
+  var p, e, nth, d: Integer;
+  begin
+    if (Tokens[c + 2].Kind = tkLParen) and (kw < 0) then Exit;
+    p := PySubBody(c);
+    e := PyNcEnd(c);
+    if p < 0 then Exit;
+    nth := 0;
+    d := 0;
+    while p < e - 3 do
+    begin
+      if Tokens[p].Kind = tkIndent then Inc(d)
+      else if Tokens[p].Kind = tkDedent then Dec(d)
+      else if (d = 0) and (Tokens[p].Kind = tkIdent) and (Tokens[p + 1].Kind = tkColon) and
+              (Tokens[p - 1].Kind in [tkNewline, tkIndent, tkDedent]) and not PyNcIs(p + 2, 'ClassVar') then
+      begin
+        if (kw >= 0) and Same(p, kw) or (kw < 0) and (nth = posn) then
+        begin
+          if Tokens[p + 3].Kind in [tkNewline, tkAssign] then Judge(p + 2, ch);
+          Exit;
+        end;
+        Inc(nth);
+      end;
+      Inc(p);
+    end;
+  end;
+
+  { the argument number posn, or the one named at kw, of the def at def }
+  procedure Strike(def, skip, posn, kw: Integer; ch: Char);
+  var p, q, i, nth: Integer;
+  begin
+    q := PySubClose(def + 2);
+    p := def + 3;
+    nth := 0;
+    while p < q do
+    begin
+      if Tokens[p].Kind <> tkIdent then
+      begin
+        { `*`, `/`: what is behind goes by name }
+        if Tokens[p].Kind in [tkStar, tkPow] then begin if kw < 0 then Exit; end
+        else Dec(nth);
+      end
+      else if (kw >= 0) and Same(p, kw) or (kw < 0) and (nth = posn + skip) then
+      begin
+        if not Says(p + 1) then Exit;
+        i := p + 2;
+        Judge(i, ch);
+        Exit;
+      end;
+      Inc(nth);
+      p := PySubTop(p, q, tkComma, '');
+      if p < 0 then Exit;
+      Inc(p);
+    end;
+  end;
+
+begin
+  n := 0;
+  for k := 0 to BUCKETS - 1 do head[k] := -1;
+  SetLength(dDef, 64);
+  SetLength(dNext, 64);
+  SetLength(dName, 64);
+  SetLength(dSkip, 64);
+  idx := 0;
+  while PyPyRangeAt(idx, lo, hi) do
+  begin
+    k := lo;
+    while k < hi - 4 do
+    begin
+      if (Tokens[k].Kind = tkFunction) and (Tokens[k + 1].Kind = tkIdent) and (Tokens[k + 2].Kind = tkLParen) then
+        if PySubInClassBody(k, lo) then
+        begin
+          s := Ord((k < 2) or not PyNcIs(k - 2, 'staticmethod'));
+          if PyNcIs(k + 1, '__init__') then
+          begin
+            c := PySubOuter(k, lo);
+            if c >= 0 then if Tokens[c].Kind = tkClass then Add(k, c + 1, 1);
+          end
+          else Add(k, k + 1, s);
+        end
+        else Add(k, k + 1, 0);
+      if (Tokens[k].Kind = tkClass) and (Tokens[k + 1].Kind = tkIdent) then
+      begin
+        z := PySubDecorated(k, lo);
+        if z < k then
+        begin
+          while (z < k) and not (PyNcIs(z, 'dataclass') and (Tokens[z - 1].Kind in [tkAt, tkDot])) do Inc(z);
+          if z < k then if PySubOwnDef(k, '__init__', lo) < 0 then Add(k, k + 1, 1);
+        end;
+      end;
+      Inc(k);
+    end;
+    Inc(idx);
+  end;
+  if n = 0 then Exit;
+  { a class with no __init__ of its own is constructed by its base's }
+  for d := 1 to 4 do
+  begin
+    a := n;
+    idx := 0;
+    while PyPyRangeAt(idx, lo, hi) do
+    begin
+      for k := lo to hi - 5 do
+        if (Tokens[k].Kind = tkClass) and (Tokens[k + 2].Kind = tkLParen) and (Tokens[k + 3].Kind = tkIdent) then
+        begin
+          h := head[Bucket(k + 1)];
+          while h >= 0 do
+          begin
+            if Same(dName[h], k + 1) then Break;     { has one already }
+            h := dNext[h];
+          end;
+          if h >= 0 then Continue;
+          if PySubOwnDef(k, '__init__', lo) >= 0 then Continue;
+          s := k + 3;
+          while (Tokens[s + 1].Kind = tkDot) and (Tokens[s + 2].Kind = tkIdent) do s := s + 2;
+          h := head[Bucket(s)];
+          while h >= 0 do
+          begin
+            if Same(dName[h], s) and (Tokens[dName[h] - 1].Kind = tkClass) and (Tokens[dDef[h]].Kind <> tkClass) then
+            begin
+              Add(dDef[h], k + 1, 1);
+              Break;
+            end;
+            h := dNext[h];
+          end;
+        end;
+      Inc(idx);
+    end;
+    if n = a then Break;
+  end;
+  idx := 0;
+  while PyPyRangeAt(idx, lo, hi) do
+  begin
+    for k := lo + 1 to hi - 3 do
+      if (Tokens[k + 1].Kind = tkLParen) and (Tokens[k].Kind = tkIdent) and not (Tokens[k - 1].Kind in [tkFunction, tkClass]) then
+      begin
+        h := head[Bucket(k)];
+        while h >= 0 do
+        begin
+          if Same(dName[h], k) then
+            { a method is called on something, a plain def is not, but as `mod.f` }
+            if (dSkip[h] = 0) or (Tokens[k - 1].Kind = tkDot) or (Tokens[dName[h] - 1].Kind = tkClass) then
+            begin
+              e := PySubClose(k + 1);
+              s := k + 2;
+              posn := 0;
+              star := False;
+              while s < e do
+              begin
+                z := PySubTop(s, e, tkComma, '');
+                if z < 0 then z := e;
+                kw := -1;
+                a := s;
+                if (Tokens[s].Kind = tkIdent) and (Tokens[s + 1].Kind = tkAssign) then begin kw := s; a := s + 2; end;
+                if Tokens[s].Kind in [tkStar, tkPow] then star := True
+                else if (kw >= 0) or not star then
+                begin
+                  ch := PyAnnArgKind(a, z);
+                  if ch = ' ' then
+                  else if Tokens[dDef[h]].Kind <> tkClass then Strike(dDef[h], dSkip[h], posn, kw, ch)
+                  else if (dDef[h] < lo) or (dDef[h] >= hi) then StrikeField(dDef[h], posn, kw, ch);
+                end;
+                Inc(posn);
+                s := z + 1;
+              end;
+            end;
+          h := dNext[h];
+        end;
+      end;
+    Inc(idx);
+  end;
+end;

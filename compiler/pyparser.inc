@@ -62232,6 +62232,175 @@ begin
   PyPSMemoN := memoN;
 end;
 
+{ Does a class named w, wherever it is written, stand on a class of the name
+  own? By the names in the headers, `import A as B` followed. }
+function PyFJNameStandsOn(const w, own: AnsiString; depth: Integer): Boolean;
+var idx, lo, hi, k, d: Integer; found: Boolean; b: AnsiString;
+begin
+  Result := False;
+  if depth > 10 then Exit;
+  idx := 0;
+  found := False;
+  while PyPyRangeAt(idx, lo, hi) do
+  begin
+    for k := lo to hi - 4 do
+      if (Tokens[k].Kind = tkClass) and (Tokens[k + 1].Kind = tkIdent) then
+        if (Tokens[k + 1].SLen = Length(w)) and PyNcIs(k + 1, w) then
+        begin
+          found := True;
+          if Tokens[k + 2].Kind <> tkLParen then Continue;
+          d := k + 3;
+          while (d < hi) and not (Tokens[d].Kind in [tkRParen, tkAssign, tkNewline]) do
+          begin
+            if (Tokens[d].Kind = tkIdent) and (Tokens[d + 1].Kind in [tkComma, tkRParen]) then
+            begin
+              b := PyLexTokText(d);
+              if b = own then begin Result := True; Exit; end;
+              if b <> w then
+                if PyFJNameStandsOn(b, own, depth + 1) then begin Result := True; Exit; end;
+            end;
+            Inc(d);
+          end;
+        end;
+    Inc(idx);
+  end;
+  if found then Exit;
+  idx := 0;
+  while PyPyRangeAt(idx, lo, hi) do
+  begin
+    for k := lo + 1 to hi - 2 do
+      if (Tokens[k].Kind = tkIdent) and (Tokens[k].SLen = Length(w)) then
+        if PyNcIs(k, w) and PyNcIs(k - 1, 'as') and (Tokens[k - 2].Kind = tkIdent) then
+        begin
+          b := PyLexTokText(k - 2);
+          if (b = own) or (b <> w) and PyFJNameStandsOn(b, own, depth + 1) then begin Result := True; Exit; end;
+        end;
+    Inc(idx);
+  end;
+end;
+
+procedure PyFJJoinOutsideStores;
+{ The stores of the OTHER modules, the main file among them, into the fields of
+  the classes of this one: `a.n = "x"` where a's class only ever stores an int
+  there, and `self.n = "x"` in a class that has it for a base. The slot was
+  laid out for the int, and the text's address went into it. Every Python module
+  the program reaches is lexed by now. A value of a type the tokens do not tell
+  widens as it does in PyFJJoinForeignStores, but not a float field: what is
+  stored there is a number nearly always, and the store itself checks it. }
+var q, j, ent, idx, lo, hi, k, d, e, st, n, sLo, sHi, own, rec: Integer; tk, ft: TTypeKind; nm, cls, memo: AnsiString;
+    selfRecv, hit: Boolean;
+begin
+  if PyFJCount = 0 then Exit;
+  PyIndexAttrStores;
+  sLo := PyScanLo;
+  sHi := MainProgramTokCount;
+  memo := ':';
+  for q := 0 to PyAttrStoreCount - 1 do
+  begin
+    j := PyAttrStoreTok[q];
+    if (j >= sLo) and (j < sHi) then Continue;
+    hit := False;
+    nm := '';
+    for ent := 0 to PyFJCount - 1 do
+      if (Length(PyFJName[ent]) = Tokens[j].SLen) and (PyFJTk[ent] <> Ord(tyVariant)) then
+        if PyNcIs(j, PyFJName[ent]) then hit := True;
+    if not hit then Continue;
+    nm := PyLexTokText(j);
+    lo := -1;
+    idx := 0;
+    while PyPyRangeAt(idx, k, d) do
+    begin
+      if (j >= k) and (j < d) then begin lo := k; hi := d; Break; end;
+      Inc(idx);
+    end;
+    if lo < 0 then Continue;
+    st := j;
+    while (st > lo) and not (Tokens[st - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon, tkEOF]) do Dec(st);
+    selfRecv := PyNcIs(j - 2, 'self') and (Tokens[j - 3].Kind <> tkDot);
+    { the class around a `self` }
+    cls := '';
+    if selfRecv then
+    begin
+      d := 0;
+      k := st;
+      while k > lo do
+      begin
+        Dec(k);
+        if Tokens[k].Kind = tkDedent then Inc(d)
+        else if Tokens[k].Kind = tkIndent then
+          if d > 0 then Dec(d)
+          else
+          begin
+            n := k;
+            while (n > lo) and not (Tokens[n - 1].Kind in [tkIndent, tkDedent]) and
+                  not ((Tokens[n - 1].Kind = tkNewline) and (n < k - 1)) do Dec(n);
+            if Tokens[n].Kind = tkClass then
+            begin
+              if Tokens[n + 2].Kind = tkLParen then cls := PyLexTokText(n + 1);
+              Break;
+            end;
+            k := n;
+          end;
+      end;
+      if cls = '' then Continue;
+    end;
+    { the value }
+    tk := tyUnknown;
+    rec := REC_NONE;
+    e := j + 2;
+    while (e < hi) and not (Tokens[e].Kind in [tkNewline, tkSemicolon, tkDedent, tkEOF]) do Inc(e);
+    own := -1;
+    PyScanLo := lo;
+    MainProgramTokCount := hi;
+    if (Tokens[j + 1].Kind = tkAssign) and (Tokens[st].Kind = tkIdent) then
+    begin
+      PyInferLastCi := -1;
+      k := j + 2;
+      { `a.x = b.x = 0` }
+      n := 0;
+      for d := j + 2 to e - 1 do
+        if Tokens[d].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(n)
+        else if Tokens[d].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(n)
+        else if (n = 0) and (Tokens[d].Kind = tkAssign) then k := d + 1;
+      tk := PyFJForeignRhsTk(k, e, st);
+      if (tk = tyClass) and (PyInferLastCi >= 0) then rec := REC_UCLASS_BASE + PyInferLastCi;
+      if tk = tyString then tk := tyAnsiString;
+    end;
+    if not selfRecv and (Tokens[j - 2].Kind = tkIdent) and (Tokens[j - 3].Kind <> tkDot) then
+      own := PyFJRecvCi(st, PyLexTokText(j - 2));
+    PyScanLo := sLo;
+    MainProgramTokCount := sHi;
+    n := -1;
+    if own >= 0 then
+    begin
+      n := PyFJDeclaringEntry(own, nm);
+      if n < 0 then Continue;
+    end;
+    for ent := 0 to PyFJCount - 1 do
+    begin
+      if (PyFJName[ent] <> nm) or (n >= 0) and (ent <> n) then Continue;
+      ft := IntToTypeKind(PyFJTk[ent]);
+      if ft = tyVariant then Continue;
+      if selfRecv then
+      begin
+        k := PyFJCls[ent];
+        if Pos(':' + cls + '>' + AIntToStr(k) + ':', memo) > 0 then
+        else if Pos(':' + cls + '!' + AIntToStr(k) + ':', memo) > 0 then Continue
+        else if PyFJNameStandsOn(cls, PyRawName(UClsNOff[k], UClsNLen[k]), 0) then memo := memo + cls + '>' + AIntToStr(k) + ':'
+        else begin memo := memo + cls + '!' + AIntToStr(k) + ':'; Continue; end;
+      end;
+      if PxxDbgEnabled('n.fjoutside') then
+        WriteLn('PXXDBG n.fjoutside line ', Tokens[j].Line, ' ', PyLexTokText(j - 2), '.', nm, ' rhs tk=', Ord(tk), ' field tk=', Ord(ft), ' of ',
+                PyRawName(UClsNOff[PyFJCls[ent]], UClsNLen[PyFJCls[ent]]));
+      if tk = tyUnknown then
+      begin
+        if PyFJWidensOnUnknown(ft) and not TypeIsFloat(ft) then PyFJTk[ent] := Ord(tyVariant);
+      end
+      else PyFJJoinAt(ent, tk, rec);
+    end;
+  end;
+end;
+
 procedure PyFJJoinDataclassCtorCalls;
 { A @dataclass's GENERATED constructor stores each argument into its field,
   but those stores are not `self.NAME = ...` statements, so neither
@@ -66135,6 +66304,7 @@ begin
   PyClassHeaderSweep(0);
   PyFJJoinForeignStores;
   PyFJJoinAugStores;
+  PyFJJoinOutsideStores;
   PyFJJoinDataclassCtorCalls;
   PyFJPropagate;
   PyInHeaderSweep := True;
@@ -71205,6 +71375,7 @@ begin
   PyEnumLower;          { ..and their enumerations made ordinary classes }
   PyOwnLower;           { ..and subclasses given the attributes stored through them }
   PyHasLower;           { ..and hasattr() a flag to ask }
+  PyAnnLower;           { ..and an annotation that a call contradicts struck out }
   PyParseImportRun;
 
   { Module-local type collection runs AFTER the units above so proc return

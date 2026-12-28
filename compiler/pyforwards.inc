@@ -572,3 +572,4 @@ function PySubSplitWord(const m, nm: AnsiString): Boolean; forward;
 procedure PySubSpellNames(p, lo: Integer); forward;
 function PySubClassAt(const nm: AnsiString; lo: Integer): Integer; forward;
 function PySubOwnDef(c: Integer; const nm: AnsiString; lo: Integer): Integer; forward;
+function PySubDecorated(i, lo: Integer): Integer; forward;
