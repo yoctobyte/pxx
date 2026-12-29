@@ -653,6 +653,18 @@ begin
   end;
 end;
 
+{ the parser's lookup from scope sc, which follows using-directives }
+function CxeLookupDirectives(sc: Integer; const name: AnsiString): Integer;
+var save: Boolean;
+begin
+  Result := -1;
+  if sc < 0 then Exit;
+  save := CpWantTypeOrNs;
+  CpWantTypeOrNs := False;
+  Result := CpLookupFrom(sc, name);
+  CpWantTypeOrNs := save;
+end;
+
 function CxeTemplateName(n: Integer): Integer;
 var p, c: Integer;
 begin
@@ -684,6 +696,15 @@ begin
       is<N> folded N to 0 and was is<Float> }
     if (Result < 0) and (CtNScope[n] >= 0) then Result := CxeLookupWithBases(CtNScope[n], CtNStr[n]);
     if (Result < 0) and (CxtArgNodeScope >= 0) then Result := CxeLookupWithBases(CxtArgNodeScope, CtNStr[n]);
+    { a name a using-directive brings in: `using namespace std; template
+      <class T, enable_if_t<is_arithmetic_v<T>, int> = 0>`. Not found, the
+      argument folded to 0, or the constraint held for every T
+      bug-cxx17-a-template-argument-does-not-see-through-a-using-directive }
+    if Result < 0 then Result := CxeLookupDirectives(CtNScope[n], CtNStr[n]);
+    if Result < 0 then Result := CxeLookupDirectives(CxtArgNodeScope, CtNStr[n]);
+    if Result < 0 then Result := CxeLookupDirectives(CxtCtxScope, CtNStr[n]);
+    if Result < 0 then Result := CxeLookupDirectives(CxeScope, CtNStr[n]);
+    if (Result < 0) and (CxiInBody > 0) then Result := CxeLookupDirectives(CxiCurScope, CtNStr[n]);
     Exit;
   end;
   c := -1;
