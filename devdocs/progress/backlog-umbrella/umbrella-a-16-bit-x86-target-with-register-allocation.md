@@ -101,6 +101,28 @@ code, which also pays for the prefixes. gcc -m16 writes these files in
 8. **realmode/rm** (arch/x86/realmode/rm, also 16-bit).
 
 ## Log
+- 2026-12-29 evening (branch m16-setup, 45a7a5c217 and 5f1e1de64a, both
+  fixedpoint-verified): the 20 files with `--dce --no-nil-check
+  --no-div-check -mpreferred-stack-boundary=2 -fno-pic -mregparm=3` give
+  code 23932, .data 1453, .bss 6144. Linked with the tree's asm objects
+  under the real setup.ld, every ASSERT passes: _end 0x7ff0. That is in
+  32-bit ENCODING. The -m16 prefixes (0x66 operand, 0x67 address) would add
+  about 10.5 KB by an objdump count (m16est), so ~34 KB of text against
+  gcc's real -m16 text of 11973 and a text budget of about 22 KB. Done:
+  DCE shrinks live bodies (unused callee-saved saves, imm8 frames, rel8
+  jumps); -fno-pic `call ext` by R_386_PC32; dead result stores before a
+  return; scaled-index lea, store-through-pointer, regparm last word in
+  its register, byte store/reload, in-memory `x op= k`, xor for zero,
+  movsx for the sign-extension idiom, loads through fixed addresses.
+  Objects: imports take no .bss, unnamed unreferenced .data runs and GOT
+  slots only direct calls name are dropped; `register ... asm("esp")` is
+  rewritten like "rsp" (no current_stack_pointer in every object; a read
+  was 0); a freestanding main roots no finalizers. The Linux build needs
+  `--no-div-check` for the setup (census.py does not pass flags yet).
+  Next: step "-m16 mode" -- an encoder pass that inserts the prefixes and
+  re-aims branches and fixups (the shrinker's decoder can drive it; jumps
+  become rel16), then measure for real; then register allocation, which
+  cuts instruction COUNT, the thing the prefixes multiply.
 - 2026-12-29 afternoon (branch m16-setup): code 45252 -> 36737 without
   register allocation. -fno-pic externs by symbol (2.2 KB); a 32-bit-typed
   binop with a 64-bit constant stays 32-bit (2.7 KB); a store's value is
