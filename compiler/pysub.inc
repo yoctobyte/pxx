@@ -14956,7 +14956,7 @@ begin
         if ok and before then
         begin
           for k := a + 1 to e - 1 do
-            if PyNcIs(k, nm) and (Tokens[k - 1].Kind <> tkDot) and
+            if PyNcIs(k, nm) and not (Tokens[k - 1].Kind in [tkDot, tkUses]) and not PyNcIs(k - 1, 'from') and
                not ((Tokens[k + 1].Kind = tkAssign) and (Tokens[k - 1].Kind in [tkLParen, tkComma])) then
             begin
               q := PySubDefOf(k, lo);
