@@ -108,8 +108,10 @@ function a85decode(const b: Variant; foldspaces: Boolean = False; adobe: Boolean
 function z85encode(const s: Variant): TPyBytes;
 function z85decode(const s: Variant): TPyBytes;
 { whole files, open for bytes }
+{$ifdef PXX_NILPY}   { a file object is called through pyeval, which a Pascal program has not }
 procedure encode(const input, output: Variant);
 procedure decode(const input, output: Variant);
+{$endif}
 function b85decode(const b: Variant): TPyBytes;
 
 type
@@ -575,6 +577,7 @@ begin
   Result := Dec85(Swap85(PyToText(s), Z85, B85, 'bad z85 character at position '), 'z85');
 end;
 
+{$ifdef PXX_NILPY}
 procedure encode(const input, output: Variant);
 var chunk, line, more, enc: Variant; t: AnsiString;
 begin
@@ -606,6 +609,7 @@ begin
     pydyn_meth1(output, 'write', raw);
   end;
 end;
+{$endif}
 
 function b85decode(const b: Variant): TPyBytes;
 begin

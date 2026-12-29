@@ -1986,6 +1986,8 @@ test-nilpy: $(COMPILER)
 	# (decide-merge-variant-c-with-bare-name-collision, option A: merge now,
 	# the collision is only reachable from a program importing both pylib and
 	# sysutils, which no real Python program does).
+	./$(COMPILER) test/test_base64_zlib_from_pascal.pas $(TESTTMP)/test_base64_zlib_from_pascal26
+	$(TESTTMP)/test_base64_zlib_from_pascal26 | diff -u test/test_base64_zlib_from_pascal.expected -
 	./$(COMPILER) test/test_uses_order_pylib_exception_a.pas $(TESTTMP)/test_uses_order_pylib_exc_a26
 	tools/expect_same.sh test_uses_order_pylib_exc_a26.1 "$$($(TESTTMP)/test_uses_order_pylib_exc_a26)" "$$(printf '%b' 'su hi\ncaught: \042abc\042 is an invalid integer\n[    3]\npy hi\nException Exception\nend')"
 	./$(COMPILER) test/test_uses_order_pylib_exception_b.pas $(TESTTMP)/test_uses_order_pylib_exc_b26
