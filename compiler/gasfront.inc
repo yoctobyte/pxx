@@ -91,7 +91,14 @@ var
   GasSecLen: array of Int64;
   GasSecSize: array of Int64;
   GasSecType: array of Integer;      { 1 PROGBITS, 8 NOBITS, 7 NOTE }
-  GasSecFlags: array of Integer;     { SHF_WRITE 1, SHF_ALLOC 2, SHF_EXECINSTR 4 }
+  GasSecFlags: array of Integer;     { SHF_WRITE 1, SHF_ALLOC 2, SHF_EXECINSTR 4, SHF_MERGE $10, SHF_STRINGS $20 }
+  { sh_entsize, the fourth `.section` argument of an "M" section: Linux's
+    `.pushsection .discard.annotate_insn,"M",@progbits,8`. Without the flag
+    and the size, ld -r kept gas's (and pxx's C) section apart from
+    gasfront's, and objtool read one of the two: "unannotated
+    intra-function call" in vmlinux.o. }
+  GasSecEntSize: array of Int64;
+  GasPendingEntSize: Int64;
   GasSecAlign: array of Integer;
   { gas pads code alignment after a data directive with one 0x90 before its
     nop pattern; this records whether the section's last bytes were data.
@@ -354,6 +361,8 @@ begin
   SetLength(GasSecAlign, GasSecCount);
   SetLength(GasSecTailData, GasSecCount);
   SetLength(GasSecFrag, GasSecCount);
+  SetLength(GasSecEntSize, GasSecCount);
+  GasSecEntSize[k] := 0;
   GasSecName[k] := nm;
   GasSecData[k] := '';
   GasSecLen[k] := 0;
@@ -445,7 +454,9 @@ begin
           'a': flags := flags or 2;
           'w': flags := flags or 1;
           'x': flags := flags or 4;
-          'M', 'S', 'G', 'T', 'o', 'R', 'd', 'e': ;
+          'M': flags := flags or $10;
+          'S': flags := flags or $20;
+          'G', 'T', 'o', 'R', 'd', 'e': ;
         else
           GasError('section flag ''' + flagStr[i] + ''' is not supported');
         end;
@@ -473,7 +484,9 @@ begin
       else GasError('section type @' + typStr + ' is not supported');
     end;
     k := GasAddSec(nm, typ, flags);
+    if (flags and $10) <> 0 then GasSecEntSize[k] := GasPendingEntSize;
   end;
+  GasPendingEntSize := 0;
   GasSubClose;
   if k <> GasCur then begin GasPrev := GasCur; GasCur := k; end;
   GasSubOpen(GasSubPending);
@@ -1260,6 +1273,36 @@ begin
 end;
 
 { ---- strings ---- }
+
+{ `.base64 "..."`: the bytes a base64 string decodes to (standard
+  alphabet, `=` padding), as gas 2.43 reads it. gcc 15 writes a long byte
+  array so: Linux's vdso-image-64.c, the vDSO image as a C array. }
+procedure GasEmitBase64(const s: AnsiString);
+var i, acc, nbits, v: Integer; t: AnsiString; c: Char;
+begin
+  t := GasTrim(s);
+  if (Length(t) < 2) or (t[1] <> '"') or (t[Length(t)] <> '"') then
+    GasError('.base64 expects a "string": ' + s);
+  acc := 0; nbits := 0;
+  for i := 2 to Length(t) - 1 do
+  begin
+    c := t[i];
+    if (c >= 'A') and (c <= 'Z') then v := Ord(c) - Ord('A')
+    else if (c >= 'a') and (c <= 'z') then v := Ord(c) - Ord('a') + 26
+    else if (c >= '0') and (c <= '9') then v := Ord(c) - Ord('0') + 52
+    else if c = '+' then v := 62
+    else if c = '/' then v := 63
+    else if c = '=' then Break
+    else begin GasError('.base64: ''' + c + ''' is not a base64 digit'); v := 0; end;
+    acc := ((acc shl 6) or v) and $FFFFFF;
+    nbits := nbits + 6;
+    if nbits >= 8 then
+    begin
+      nbits := nbits - 8;
+      GasEmitByte((acc shr nbits) and $FF);
+    end;
+  end;
+end;
 
 procedure GasEmitString(const s: AnsiString; zero: Boolean);
 var i, v, k: Integer; t: AnsiString;
@@ -2380,10 +2423,13 @@ begin
   if (mn = 'lock') or (mn = 'rep') or (mn = 'repe') or (mn = 'repz') or
      (mn = 'repne') or (mn = 'repnz') or
      { a segment override as a word: `ds call *%rax` (nospec-branch.h) }
-     (mn = 'cs') or (mn = 'ds') or (mn = 'es') or (mn = 'ss') or (mn = 'fs') or (mn = 'gs') then
+     (mn = 'cs') or (mn = 'ds') or (mn = 'es') or (mn = 'ss') or (mn = 'fs') or (mn = 'gs') or
+     { CET's `notrack jmp *%rcx`, gcc's switch jump under -fcf-protection:
+       the ds byte (Linux's compressed/misc.c) }
+     (mn = 'notrack') then
   begin
     if mn = 'cs' then GasEmitByte($2E)
-    else if mn = 'ds' then GasEmitByte($3E)
+    else if (mn = 'ds') or (mn = 'notrack') then GasEmitByte($3E)
     else if mn = 'es' then GasEmitByte($26)
     else if mn = 'ss' then GasEmitByte($36)
     else if mn = 'fs' then GasEmitByte($64)
@@ -3200,7 +3246,7 @@ begin
     (dir = '.8byte') or (dir = '.octa') or (dir = '.value') or (dir = '.ascii') or (dir = '.asciz') or
     (dir = '.string') or (dir = '.skip') or (dir = '.space') or (dir = '.zero') or (dir = '.fill') or
     (dir = '.incbin') or (dir = '.uleb128') or (dir = '.sleb128') or (dir = '.single') or
-    (dir = '.float') or (dir = '.double');
+    (dir = '.float') or (dir = '.double') or (dir = '.base64');
   if (dir = '.text') or (dir = '.data') or (dir = '.bss') then
   begin
     if GasTrim(rest) <> '' then GasSubPending := GasEvalConst(GasTrim(rest));
@@ -3259,6 +3305,10 @@ begin
       if (t <> '') and ((t[1] = '@') or (t[1] = '%')) then typ := GasLower(Copy(t, 2, Length(t) - 1))
       else typ := GasLower(t);
     end;
+    { an "M" section's entry size, after the type }
+    GasPendingEntSize := 0;
+    if haveF and (Pos('M', flags) > 0) and (GasSplitCount(rest) >= i + 3) then
+      GasPendingEntSize := GasEvalConst(GasTrim(GasSplitItem(rest, i + 2)));
     if a = '' then GasError('.section needs a name');
     GasSwitchTo(a, flags, typ, haveF);
     Exit;
@@ -3375,6 +3425,12 @@ begin
     else k := 4;
     n := GasSplitCount(rest);
     for i := 0 to n - 1 do GasEmitValue(GasSplitItem(rest, i), k);
+    Exit;
+  end;
+  if dir = '.base64' then
+  begin
+    n := GasSplitCount(rest);
+    for i := 0 to n - 1 do GasEmitBase64(GasSplitItem(rest, i));
     Exit;
   end;
   if (dir = '.ascii') or (dir = '.asciz') or (dir = '.string') then
@@ -4650,7 +4706,7 @@ begin
   for k := 0 to nSec - 1 do
   begin
     if GasSecType[k] = 8 then i := GasSecSize[k] else i := Integer(GasSecLen[k]);
-    GasPutShdr(secNameOff[k], GasSecType[k], GasSecFlags[k], secOff[k], i, 0, 0, GasSecAlign[k], 0);
+    GasPutShdr(secNameOff[k], GasSecType[k], GasSecFlags[k], secOff[k], i, 0, 0, GasSecAlign[k], GasSecEntSize[k]);
   end;
   for k := 0 to nSec - 1 do
     if relCnt[k] > 0 then

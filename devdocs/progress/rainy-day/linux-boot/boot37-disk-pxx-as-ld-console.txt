@@ -1,0 +1,15 @@
+Run /init as init process
+PXX-SHELL: Linux 6.18.0 on 6 words
+pxx disk file
+line two
+d632eba71107bf7bc3ec423eab256d78  -
+written by the pxx kernel
+8
+PXX-VDSO: vdso at 7f6da158b000
+PXX-VDSO: clock 0: 1798523470.268416250 (0 0)
+PXX-VDSO: clock 1: 8.272416500 (0 0)
+PXX-VDSO: clock 7: 8.272416500 (0 0)
+PXX-VDSO: clock 4: 8.276416750 (0 0)
+PXX-VDSO: time 1798523470 1798523470 1798523470 cpu 0/0 node 0/0
+PXX-VDSO: ok
+PXX-SHELL: done

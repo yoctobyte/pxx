@@ -208,8 +208,34 @@ of the boot 35 run:
 
     seven -w -c 8 -t 60m -- 'JOBS=8 bash tools/nodisx/linux/.boot-ld-job.sh'
 
-Left: the assembler (ASPXX=1 in the same job: gasfront for every .S),
-and the 16-bit setup's C (below).
+## Boot 37 (2026-12-29): pxx's assembler too
+
+The boot 36 job with ASPXX=1: an `as` wrapper (gcc -B through KAFLAGS,
+and COMPILER_PATH for arch/x86/boot, compressed/ and realmode/rm, which
+build their AFLAGS without KAFLAGS) runs pxx's gasfront for all 42 .S
+objects of the disk config and for gcc's own output of the 16-bit
+setup's C: 175 assemblies, no kernel object left to GNU as. Every link
+is nld's (30). PXX-SHELL: done, PXX-VDSO: ok, init 908K
+(linux-boot/boot37-disk-pxx-as-ld-console.txt).
+
+    seven -w -c 8 -t 90m -- 'ASPXX=1 JOBS=8 bash tools/nodisx/linux/.boot-ld-job.sh'
+
+What gasfront needed on the way:
+
+- `"M"`/`"S"` sections keep SHF_MERGE/SHF_STRINGS and their entry size.
+  Without them ld -r kept gasfront's `.discard.annotate_insn` apart from
+  the C objects' and objtool stopped: "unannotated intra-function call".
+- `.base64`, which gcc 15 writes for a long byte array (vdso-image-64.c).
+- `notrack`, the 3E prefix of gcc's switch jump under -fcf-protection
+  (compressed/misc.c).
+
+objtool also warns "data relocation to !ENDBR" for pxx-compiled C
+functions whose address sits in data (pci_root_ops, kobj_sysfs_ops):
+pxx starts no function with endbr64. Harmless where IBT is not
+enforced (QEMU without CET); a real IBT machine would trap. Ticket:
+backlog/bug-c-no-endbr64-under-fcf-protection.md.
+
+Left: the 16-bit setup's C, compiled by gcc (assembled by pxx), below.
 
 ## The 16-bit setup (arch/x86/boot/*.c): what it needs
 

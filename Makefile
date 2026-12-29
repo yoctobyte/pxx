@@ -22208,6 +22208,14 @@ test-core: $(COMPILER)
 	  ./$(COMPILER) --target=i386 --emit-obj -O2 -fno-pic test/c_i386_a_no_pic_object_addresses_its_data_absolutely.c $(TESTTMP)/c_i386np.o > /dev/null && \
 	  gcc -m32 -no-pie -o $(TESTTMP)/c_i386np $(TESTTMP)/c_i386np.o $(TESTTMP)/c_i386np_h.o && \
 	  tools/expect_same.sh c_i386_a_no_pic_object_addresses_its_data_absolutely "$$($(TESTTMP)/c_i386np) $$(readelf -rW $(TESTTMP)/c_i386np.o | awk '/R_386_PC32/' | wc -l)" "105 7 106 two zero 42 3"
+	@./$(COMPILER) --emit-obj test/gas_a_merge_section_keeps_its_flags_and_entry_size.s $(TESTTMP)/gas_ms.o > /dev/null && \
+	  tools/expect_same.sh gas_a_merge_section_keeps_its_flags_and_entry_size "$$(readelf -SW $(TESTTMP)/gas_ms.o | grep -E 'annotate_insn|str1\.1|plain_table' | grep -v rela | sed -E 's/.*\] ([^ ]+) +[^ ]+ +[^ ]+ +[^ ]+ +[^ ]+ +([^ ]+) +([^ ]+) .*/\1 \2 \3/' | tr '\n' ' ')" ".discard.annotate_insn 08 M .rodata.str1.1 01 AMS .plain_table 00 A "
+	@./$(COMPILER) --emit-obj test/gas_base64_decodes_its_strings.s $(TESTTMP)/gas_b64.o > /dev/null && \
+	  objcopy -O binary -j .data $(TESTTMP)/gas_b64.o $(TESTTMP)/gas_b64.bin && \
+	  tools/expect_same.sh gas_base64_decodes_its_strings "$$(od -An -tx1 $(TESTTMP)/gas_b64.bin | tr -s ' \n' ' ')" " 48 65 6c 6c 6f 70 78 78 41 00 "
+	@./$(COMPILER) --emit-obj test/gas_notrack_prefixes_an_indirect_jump.s $(TESTTMP)/gas_nt.o > /dev/null && \
+	  objcopy -O binary -j .text $(TESTTMP)/gas_nt.o $(TESTTMP)/gas_nt.bin && \
+	  tools/expect_same.sh gas_notrack_prefixes_an_indirect_jump "$$(od -An -tx1 $(TESTTMP)/gas_nt.bin | tr -s ' \n' ' ')" " 3e ff e1 3e ff 10 c3 "
 	@./$(COMPILER) test/c_asm_emms.c $(TESTTMP)/c_aemms > /dev/null && \
 	  tools/expect_same.sh c_asm_emms "$$($(TESTTMP)/c_aemms)" "42"
 	@./$(COMPILER) -O2 test/c_asm_immediate_specialised.c $(TESTTMP)/c_ais > /dev/null && \
