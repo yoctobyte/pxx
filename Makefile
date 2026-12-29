@@ -24390,6 +24390,12 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_fptemplate26 | diff test/test_fptemplate.expected -
 	./$(COMPILER) test/test_hmac.pas $(TESTTMP)/test_hmac26 > /dev/null
 	$(TESTTMP)/test_hmac26 | diff test/test_hmac.expected -
+	./$(COMPILER) test/c_wrong_argument_counts_are_errors.c $(TESTTMP)/c_wrong_argument_counts_are_errors26 > /dev/null
+	$(TESTTMP)/c_wrong_argument_counts_are_errors26 | diff test/c_wrong_argument_counts_are_errors.expected -
+	@for n in 1 2 3 4 5 6; do if ./$(COMPILER) -DCASE=$$n test/c_wrong_argument_counts_are_errors.c $(TESTTMP)/c_wrong_argument_counts_are_errors26_n > /dev/null 2>&1; then echo "case $$n compiled"; exit 1; fi; done
+	./$(COMPILER) test/c_const_stores_and_duplicate_cases_are_errors.c $(TESTTMP)/c_const_stores_and_duplicate_cases_are_errors26 > /dev/null
+	$(TESTTMP)/c_const_stores_and_duplicate_cases_are_errors26 | diff test/c_const_stores_and_duplicate_cases_are_errors.expected -
+	@for n in 1 2 3 4 5 6 7 8 9; do if ./$(COMPILER) -DCASE=$$n test/c_const_stores_and_duplicate_cases_are_errors.c $(TESTTMP)/c_const_stores_and_duplicate_cases_are_errors26_n > /dev/null 2>&1; then echo "case $$n compiled"; exit 1; fi; done
 	./$(COMPILER) test/c_search_error_and_small_headers.c $(TESTTMP)/c_search_error_and_small_headers26 > /dev/null
 	$(TESTTMP)/c_search_error_and_small_headers26 | diff test/c_search_error_and_small_headers.expected -
 	@for t in i386 aarch64; do ./$(COMPILER) --target=$$t test/c_search_error_and_small_headers.c $(TESTTMP)/c_search_error_and_small_headers_$$t > /dev/null && tools/run_target.sh $$t $(TESTTMP)/c_search_error_and_small_headers_$$t | diff test/c_search_error_and_small_headers.expected - || exit 1; done

@@ -2263,8 +2263,10 @@ end;
   (C11 6.5.2.2p7), through a function pointer as well: `cexp(1)` and a float
   _Complex parameter given a double one passed the argument's own bytes.
   bug-c-an-argument-for-a-complex-parameter-is-not-converted }
+var CKnRDefined: AnsiString;   { ' name ' of each function CRewriteKnRDefs gave a prototype }
+
 procedure CConvertArgs(procIdx, argHead: Integer);
-var a, k: Integer;
+var a, k: Integer; many: AnsiString;
 begin
   a := argHead; k := 0;
   while (a >= 0) and (k < Procs[procIdx].ParamCount) and (k < MAX_PROC_PARAMS) do
@@ -2276,6 +2278,20 @@ begin
         ASTLeft[a] := CComplexConvert(ProcParamRecId[procIdx * MAX_PROC_PARAMS + k], ASTLeft[a]);
     end;
     a := ASTRight[a]; Inc(k);
+  end;
+  { C11 6.5.2.2p2: as many arguments as the prototype has parameters. No
+    parameter at all may be `T f()`, which takes any; so does an old-style
+    definition. Not for C++: its front end has matched the arguments already,
+    and lib/cxxrt's __throw_out_of_range_fmt stands in for a variadic function
+    with five fixed parameters. bug-c-constraint-violations-are-accepted }
+  if CProgramMode and not Cxx17 and (Procs[procIdx].ParamCount > 0) and (k < MAX_PROC_PARAMS) and
+     not ProcVariadic[procIdx] and ((a >= 0) or (k < Procs[procIdx].ParamCount)) and
+     (Pos(' ' + Procs[procIdx].Name + ' ', CKnRDefined) = 0) then
+  begin
+    if a >= 0 then many := 'many' else many := 'few';
+    if Copy(Procs[procIdx].Name, 1, 1) = '$' then
+      Error('C: too ' + many + ' arguments in a call through a function pointer');
+    Error('C: too ' + many + ' arguments to function ''' + Procs[procIdx].Name + '''');
   end;
 end;
 
@@ -2477,10 +2493,26 @@ begin
   if up < 0 then lv := repl else ASTLeft[up] := repl;
 end;
 
+{ an assignment to a file-scope const object or an element of one: it sits in
+  read-only memory, and the store crashed at run time }
+procedure CCheckNotConst(lv: Integer);
+var i: Integer;
+begin
+  i := lv;
+  while (i >= 0) and (ASTKind[i] = AN_INDEX) and (ASTLeft[i] >= 0) and
+        (IntToTypeKind(ASTTk[i]) <> tyPointer) do i := ASTLeft[i];
+  if (i < 0) or (ASTKind[i] <> AN_IDENT) or not CProgramMode then Exit;
+  i := ASTIVal[i];
+  if (i < 0) or (i >= Length(SymCConstObj)) or not SymCConstObj[i] then Exit;
+  if (Syms[i].Kind <> skGlobal) or ((ASTKind[lv] = AN_INDEX) and not Syms[i].IsArray) then Exit;
+  Error('C: assignment to the const object ''' + Syms[i].Name + '''');
+end;
+
 function CMakeIncDec(lv: Integer; isInc, isPre: Boolean): Integer;
 var node, bfPrec, bfW, one, sum, asn, back: Integer; bfSigned: Boolean;
     resTk: TTypeKind;
 begin
+  CCheckNotConst(lv);
   bfW := 0;
   if (ASTKind[lv] = AN_FIELD) and (ASTLeft[lv] >= 0) then
     bfW := RecFieldBitWidth(ResolveNodeRec(ASTLeft[lv]), GetASTIdentName(lv));
@@ -10953,6 +10985,7 @@ begin
     begin
       cTok := Ord(CurTok.Kind);
       cplxPre := -1;
+      CCheckNotConst(left);
       Next;
       rhs := ParseCExpr();   { right-associative }
       if cTok <> Ord(tkAssign) then
@@ -19597,6 +19630,37 @@ begin
   Result := (CurTok.Kind = tkIdent) and ((CurTok.SVal = 'case') or (CurTok.SVal = 'default'));
 end;
 
+var
+  { the labels of the open switches; the innermost one's start at CSwLabBase }
+  CSwLabLo, CSwLabHi: array of Int64;
+  CSwLabCount, CSwLabBase: Integer;
+  CSwLabMax: Int64;                 { the innermost one's highest value so far }
+  CSwHasDefault: Boolean;
+
+{ C 6.8.4.2p3: no two labels of a switch alike. The second was never reached,
+  without a word. bug-c-constraint-violations-are-accepted }
+procedure CNoteCaseLabel(lo, hi: Int64);
+var i: Integer;
+begin
+  if hi < lo then Exit;          { an empty range matches nothing }
+  if (CSwLabCount > CSwLabBase) and (lo <= CSwLabMax) then
+    for i := CSwLabBase to CSwLabCount - 1 do
+      if (lo <= CSwLabHi[i]) and (hi >= CSwLabLo[i]) then
+      begin
+        if (lo >= -2147483647) and (lo <= 2147483647) then
+          Error('C: duplicate case value ' + AIntToStr(Integer(lo)));
+        Error('C: duplicate case value');
+      end;
+  if (CSwLabCount = CSwLabBase) or (hi > CSwLabMax) then CSwLabMax := hi;
+  if CSwLabCount >= Length(CSwLabLo) then
+  begin
+    SetLength(CSwLabLo, CSwLabCount * 2 + 64);
+    SetLength(CSwLabHi, CSwLabCount * 2 + 64);
+  end;
+  CSwLabLo[CSwLabCount] := lo; CSwLabHi[CSwLabCount] := hi;
+  Inc(CSwLabCount);
+end;
+
 { one `case`/`default` label, as the marker node the switch lowering turns
   into a dispatch target; CurTok is the keyword }
 function CParseSwitchLabel: Integer;
@@ -19605,6 +19669,8 @@ begin
   if CurTok.SVal = 'default' then
   begin
     Next;
+    if CSwHasDefault then Error('C: two default labels in one switch');
+    CSwHasDefault := True;
     Expect(tkColon, ':');
     node := AllocNode(AN_DEFAULT);
     ASTSLen[node] := 1;   { C switch-default MARKER flag (distinct from the Default(T)
@@ -19627,7 +19693,10 @@ begin
     Next; Expect(tkDot, '...'); Expect(tkDot, '...');
     ASTLeft[node] := AllocNode(AN_INT_LIT);
     ASTIVal[ASTLeft[node]] := CEvalConstExpr;
-  end;
+    CNoteCaseLabel(ASTIVal[node], ASTIVal[ASTLeft[node]]);
+  end
+  else
+    CNoteCaseLabel(ASTIVal[node], ASTIVal[node]);
   Expect(tkColon, ':');
   Result := node;
 end;
@@ -20765,7 +20834,7 @@ begin
   Result := CStmtEndsInJump(last, depth + 1);
 end;
 
-function ParseCSwitchAST: Integer;
+function ParseCSwitchAST0: Integer;
 var node, selNode, bodyNode, seqNode, stmtNode, lastSeq: Integer;
     constSel, reachable, anyMatch, outerDead, thisDead: Boolean;
     selV: Int64;
@@ -20871,6 +20940,16 @@ begin
   ASTLeft[node] := CPromoteChar(selNode);
   ASTRight[node] := bodyNode;
   Result := node;
+end;
+
+function ParseCSwitchAST: Integer;
+var base: Integer; max: Int64; def: Boolean;
+begin
+  base := CSwLabBase; max := CSwLabMax; def := CSwHasDefault;
+  CSwLabBase := CSwLabCount; CSwHasDefault := False;
+  Result := ParseCSwitchAST0;
+  CSwLabCount := CSwLabBase;
+  CSwLabBase := base; CSwLabMax := max; CSwHasDefault := def;
 end;
 
 { True iff the brace initializer at CurTok (the open brace) holds ONLY a flat list
@@ -27728,6 +27807,7 @@ begin
         end;
       end;
       Put(Tokens[j]);                             { ) }
+      CKnRDefined := CKnRDefined + ' ' + CKnRName(i) + ' ';
       cnt := brIdx - i - 1;
       RemoveTokens(i + 1, cnt);
       InsertTokens(i + 1, out, n);
