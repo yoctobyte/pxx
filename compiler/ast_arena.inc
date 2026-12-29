@@ -245,6 +245,7 @@ begin
   ASTTok[Result]      := ASTTok[node];
   ASTQChk[Result]     := ASTQChk[node];
   ASTUnaligned[Result] := ASTUnaligned[node];
+  ASTLogical[Result] := ASTLogical[node];
   ASTRChk[Result]     := ASTRChk[node];
   ASTIChk[Result]     := ASTIChk[node];
   ASTNilChk[Result]   := ASTNilChk[node];

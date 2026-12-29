@@ -2173,6 +2173,8 @@ begin
       ptypesPtrBaseRec[nparams] := LiftCapPtrBaseRec[lcb + i];
       ptypesProcSig[nparams] := LiftCapProcSig[lcb + i];
       parr[nparams] := LiftCapArr[lcb + i];
+      { bug-p-a-captured-subrange-variable-is-not-range-checked }
+      if LiftCapIsSub[lcb + i] then ptypesBnd[nparams] := -2 - (lcb + i) else ptypesBnd[nparams] := -1;
       ptypesPtrArr[nparams] := LiftCapPtrArr[lcb + i]; ptypesPtrStr[nparams] := 0; ptypesPtrLink[nparams] := LiftCapPtrLink[lcb + i];
       ptypesStrCap[nparams] := 0;   { a lifted capture carries no declared capacity }
       pbyref[nparams] := True;            { captured by reference }
@@ -3830,8 +3832,13 @@ begin
     LastTypeRecId := ptypesRec[i];   { sizes the slot of a record: a method pointer before a TObject got 4 bytes }
     { its own bounds, not those of the type read last: that is the result's
       bug-p-a-parameter-has-the-bounds-of-the-functions-result }
-    LastTypeIsSub := ptypesBnd[i] >= 0;
-    if LastTypeIsSub then
+    LastTypeIsSub := ptypesBnd[i] <> -1;
+    if ptypesBnd[i] < -1 then     { a capture: those of the variable }
+    begin
+      LastTypeSubLo := LiftCapSubLo[-2 - ptypesBnd[i]];
+      LastTypeSubHi := LiftCapSubHi[-2 - ptypesBnd[i]];
+    end
+    else if LastTypeIsSub then
     begin
       LastTypeSubLo := AliasSubLo[ptypesBnd[i]];
       LastTypeSubHi := AliasSubHi[ptypesBnd[i]];

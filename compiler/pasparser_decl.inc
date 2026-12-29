@@ -12755,6 +12755,8 @@ var
   capRec, capDyn, capPtrRec, capProcSig: array[0..MAX_NEST_CAPS-1] of Integer;
   capPtrDepth, capPtrBaseTk, capPtrBaseRec: array[0..MAX_NEST_CAPS-1] of Integer;
   capPtrArr, capPtrLink, capNDims: array[0..MAX_NEST_CAPS-1] of Integer;
+  capIsSub: array[0..MAX_NEST_CAPS-1] of Boolean;
+  capSubLo, capSubHi: array[0..MAX_NEST_CAPS-1] of Int64;
   capDimLo, capDimSpan: array[0..MAX_NEST_CAPS * MAX_ARR_DIMS - 1] of Integer;
   capD: Integer;
   capPtrTk: array[0..MAX_NEST_CAPS-1] of TTypeKind;
@@ -13142,6 +13144,7 @@ begin
               capPtrDepth[capCount]   := SymPtrDepth[sidx];
               capPtrBaseTk[capCount]  := SymPtrBaseTk[sidx];
               capPtrBaseRec[capCount] := SymPtrBaseRec[sidx];
+              capIsSub[capCount] := SymIsSub[sidx]; capSubLo[capCount] := SymSubLo[sidx]; capSubHi[capCount] := SymSubHi[sidx];
               capPtrArr[capCount] := SymPtrElemArrAi[sidx]; capPtrLink[capCount] := SymPtrElemAlias[sidx]; capNDims[capCount] := 0;
               capProcSig[capCount]    := SymProcSig[sidx];
               Inc(capCount);
@@ -13265,7 +13268,8 @@ begin
             capPtrDepth[capCount] := SymPtrDepth[sidx];
             capPtrBaseTk[capCount] := SymPtrBaseTk[sidx];
             capPtrBaseRec[capCount] := SymPtrBaseRec[sidx];
-            capPtrArr[capCount] := SymPtrElemArrAi[sidx]; capPtrLink[capCount] := SymPtrElemAlias[sidx];
+            capIsSub[capCount] := SymIsSub[sidx]; capSubLo[capCount] := SymSubLo[sidx]; capSubHi[capCount] := SymSubHi[sidx];
+              capPtrArr[capCount] := SymPtrElemArrAi[sidx]; capPtrLink[capCount] := SymPtrElemAlias[sidx];
             capNDims[capCount] := 0;
             if Syms[sidx].IsArray and (SymDynDepth[sidx] = 0) and (SymArrNDims[sidx] >= 2) then
             begin
@@ -13469,6 +13473,7 @@ begin
     LiftCapPtrBaseTk[LiftCapTot]  := capPtrBaseTk[k];
     LiftCapPtrBaseRec[LiftCapTot] := capPtrBaseRec[k];
     LiftCapPtrArr[LiftCapTot] := capPtrArr[k];
+    LiftCapIsSub[LiftCapTot] := capIsSub[k]; LiftCapSubLo[LiftCapTot] := capSubLo[k]; LiftCapSubHi[LiftCapTot] := capSubHi[k];
     LiftCapPtrLink[LiftCapTot] := capPtrLink[k];
     LiftCapNDims[LiftCapTot] := capNDims[k];
     for capD := 0 to capNDims[k] - 1 do

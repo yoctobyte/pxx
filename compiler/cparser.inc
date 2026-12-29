@@ -7120,6 +7120,7 @@ end;
   kept by index) must not move.
   bug-c-sizeof-of-a-parenthesised-array-name-gives-the-pointer-size }
 function ParseCSizeofOperand: Integer; forward;
+function CVlaSizeofAhead(var sz, ext, n: Integer): Boolean; forward;
 
 function ParseCSizeof: Integer;
 var n, i, q, m, depth, back: Integer; inner: Boolean;
@@ -7178,7 +7179,9 @@ begin
   node := -1;
   vlaSz := -1;
   vlaExt := -1;
-  if CSizeofOperandHasTrailingPostfix then
+  if CVlaSizeofAhead(sz, vlaExt, si) then
+    for depth := 1 to si do Next
+  else if CSizeofOperandHasTrailingPostfix then
   begin
     node := ParseCUnary;
     sz := CSizeofNodeBytes(node);
@@ -8276,6 +8279,150 @@ begin
 end;
 
 
+function CVlaNew(rank: Integer): Integer;
+{ a row for a C array with run-time bounds behind the first; row 0 is `none` }
+begin
+  Inc(CVlaCount);
+  if CVlaCount >= Length(CVlaRank) then
+  begin
+    SetLength(CVlaRank, CVlaCount * 2 + 16);
+    SetLength(CVlaDim, (CVlaCount * 2 + 16) * MAX_ARR_DIMS);
+  end;
+  CVlaRank[CVlaCount] := rank;
+  Result := CVlaCount;
+end;
+
+function CVlaElemSize(si: Integer): Integer;
+begin
+  if Syms[si].PtrElemTk = tyRecord then Result := RecSize(Syms[si].PtrElemRec)
+  else Result := TypeSlotSize(Syms[si].PtrElemTk);
+end;
+
+function CVlaDimNode(si, k: Integer): Integer;
+{ the bound of dimension k behind the first }
+begin
+  Result := AllocNode(AN_IDENT);
+  ASTIVal[Result] := CVlaDim[SymCVla[si] * MAX_ARR_DIMS + k];
+  ASTTk[Result] := Ord(tyInteger);
+end;
+
+function CVlaSizeofAhead(var sz, ext, n: Integer): Boolean;
+{ `sizeof a[0]`, `sizeof(*a)` of an array with run-time bounds: the size of an
+  element in sz, the bounds left multiplied in ext (-1: none), n tokens. The
+  whole array and a parameter's pointer are for the caller. }
+var k, si, subs, depth, d, mul: Integer; par: Boolean;
+begin
+  Result := False;
+  k := TokPos - 1;
+  par := Tokens[k].Kind = tkLParen;
+  if par then Inc(k);
+  subs := 0;
+  while Tokens[k].Kind = tkStar do begin Inc(subs); Inc(k); end;
+  if Tokens[k].Kind <> tkIdent then Exit;
+  si := CFindSymFromModule(GetTokenStr(k));
+  if si < 0 then Exit;
+  if SymCVla[si] = 0 then Exit;
+  Inc(k);
+  while Tokens[k].Kind = tkLBrack do
+  begin
+    depth := 0;
+    repeat
+      if Tokens[k].Kind = tkLBrack then Inc(depth)
+      else if Tokens[k].Kind = tkRBrack then Dec(depth);
+      Inc(k);
+    until (depth = 0) or (k >= TokCount);
+    Inc(subs);
+  end;
+  if par then
+  begin
+    if Tokens[k].Kind <> tkRParen then Exit;
+    Inc(k);
+  end;
+  if (Tokens[k].Kind = tkDot) or (Tokens[k].Kind = tkLBrack) then Exit;
+  if (subs = 0) or (subs > CVlaRank[SymCVla[si]] + 1) then Exit;
+  sz := CVlaElemSize(si);
+  ext := -1;
+  for d := subs - 1 to CVlaRank[SymCVla[si]] - 1 do
+    if ext < 0 then ext := CVlaDimNode(si, d)
+    else
+    begin
+      mul := AllocNode(AN_BINOP); ASTIVal[mul] := Ord(tkStar);
+      ASTLeft[mul] := ext; ASTRight[mul] := CVlaDimNode(si, d);
+      ASTTk[mul] := Ord(tyNativeUInt);
+      ext := mul;
+    end;
+  n := k - (TokPos - 1);
+  Result := True;
+end;
+
+function CVlaSubscript(node, idx: Integer): Integer;
+{ `a[i][j]..` of such an array, the first subscript read already: the element
+  when every dimension has one, the address of the row when one is left. }
+var si, rank, ndi, mul, add, lit: Integer;
+begin
+  si := Integer(ASTIVal[node]);
+  rank := CVlaRank[SymCVla[si]];
+  ndi := 0;
+  while (CurTok.Kind = tkLBrack) and (ndi < rank) do
+  begin
+    Next;
+    mul := AllocNode(AN_BINOP); ASTIVal[mul] := Ord(tkStar);
+    ASTLeft[mul] := idx; ASTRight[mul] := CVlaDimNode(si, ndi); ASTTk[mul] := Ord(tyInteger);
+    add := AllocNode(AN_BINOP); ASTIVal[add] := Ord(tkPlus);
+    ASTLeft[add] := mul; ASTTk[add] := Ord(tyInteger);
+    lit := ParseCExpr;
+    ASTRight[add] := lit;
+    Expect(tkRBrack, ']');
+    idx := add;
+    Inc(ndi);
+  end;
+  if ndi = rank then
+  begin
+    Result := AllocNode(AN_INDEX);
+    ASTLeft[Result] := node; ASTRight[Result] := idx;
+    ASTTk[Result] := Ord(Syms[si].PtrElemTk);
+    Exit;
+  end;
+  if ndi < rank - 1 then
+    Error('C: a sub-array of two or more dimensions of a variable-length array is not supported');
+  mul := AllocNode(AN_BINOP); ASTIVal[mul] := Ord(tkStar);
+  ASTLeft[mul] := idx; ASTRight[mul] := CVlaDimNode(si, ndi); ASTTk[mul] := Ord(tyInt64);
+  lit := AllocNode(AN_INT_LIT); ASTIVal[lit] := CVlaElemSize(si); ASTTk[lit] := Ord(tyInt64);
+  add := AllocNode(AN_BINOP); ASTIVal[add] := Ord(tkStar);
+  ASTLeft[add] := mul; ASTRight[add] := lit; ASTTk[add] := Ord(tyInt64);
+  Result := AllocNode(AN_BINOP);
+  ASTIVal[Result] := Ord(tkPlus);
+  ASTLeft[Result] := node; ASTRight[Result] := add;
+  ASTTk[Result] := Ord(tyPointer);
+  ASTSLen[Result] := CVlaElemSize(si);      { scaled already; steps by an element }
+  if Syms[si].PtrElemTk = tyRecord then ASTSOffset[Result] := Syms[si].PtrElemRec;
+end;
+
+function CParamDimIsConst(k, nBefore: Integer; const names: array of AnsiString): Boolean;
+{ Is the bound whose tokens start at k a constant? A name is one when it is an
+  enumeration constant that no parameter before it hides. }
+var depth, i, si: Integer;
+begin
+  Result := False;
+  depth := 0;
+  while k < TokCount do
+  begin
+    case Tokens[k].Kind of
+      tkLBrack: Inc(depth);
+      tkRBrack: begin if depth = 0 then begin Result := True; Exit; end; Dec(depth); end;
+      tkIdent:
+      begin
+        if GetTokenStr(k) = 'sizeof' then begin Result := True; Exit; end;
+        for i := 0 to nBefore - 1 do if names[i] = GetTokenStr(k) then Exit;
+        si := CFindSymFromModule(GetTokenStr(k));
+        if si < 0 then Exit;
+        if Syms[si].Kind <> skConst then Exit;
+      end;
+    end;
+    Inc(k);
+  end;
+end;
+
 { `*operand` as ParseCUnary's `*` arm builds it for a data pointer: the
   no-op decay of a pointer to an array (CDerefDecayStride), else a load
   of the pointee }
@@ -8316,6 +8463,14 @@ begin
     if (k > 0) and (CDerefDecayStride(ASTRight[ASTRight[node]]) = k) then Result := k;
     if Result > 0 then Exit;
   end;
+  if (node >= 0) and (ASTKind[node] = AN_IDENT) then
+    if (ASTIVal[node] >= 0) and (SymCVla[ASTIVal[node]] > 0) then
+    begin
+      if CVlaRank[SymCVla[ASTIVal[node]]] > 1 then
+        Error('C: a sub-array of two or more dimensions of a variable-length array is not supported');
+      Result := CVlaElemSize(ASTIVal[node]);
+      Exit;
+    end;
   { A FUNCTION POINTER is never an array row: `*fp` is the function. A field
     one whose parameter is `va_list *` (va_list is an array type) read here as
     a pointer to an array, so `(*p->fp) (&ap)` became a row decay with no call
@@ -9523,7 +9678,12 @@ begin
       idxExpr := ParseCExpr;
       Expect(tkRBrack, ']');
       if CNodeDecaysToPointer(node) then CRefuseIncompletePtrArith(node);
-      if (ASTKind[node] = AN_IDENT) and NodeArrNDInfo(node) then
+      missKind := 0;
+      if ASTKind[node] = AN_IDENT then
+        if (ASTIVal[node] >= 0) and (SymCVla[ASTIVal[node]] > 0) then missKind := 1;
+      if missKind = 1 then
+        node := CVlaSubscript(node, idxExpr)
+      else if (ASTKind[node] = AN_IDENT) and NodeArrNDInfo(node) then
       begin
         { Local/global multidimensional C array `a[i][j]..`: flatten the chained
           subscripts to one AN_INDEX over the row-major storage. A single
@@ -13114,6 +13274,7 @@ var baseTk, declTk, scalarTk: TTypeKind;
     hadArrDesig: Boolean;
     cliBase, cliOuterTop: Integer;
     dimSpan: array[0..MAX_ARR_DIMS-1] of Integer;
+    vlaDims: array[0..MAX_ARR_DIMS-1] of Integer;   { the bounds that are not constant, else -1 }
     vlaDim, vlaPos, vlaElemSz, vlaSzSym, vlaAlloc, vlaMul, vlaSzLit: Integer;
     alN, alBuf: Integer;
     lParenName: Boolean; lParenEnd: Integer;   { `T *(name[N])`, see CParenDeclNameEnd }
@@ -13739,6 +13900,7 @@ begin
       dimCount := 0;
       flatLen := 1;
       vlaDim := -1;
+      for di := 0 to MAX_ARR_DIMS - 1 do vlaDims[di] := -1;
       while CurTok.Kind = tkLBrack do
       begin
         Next;
@@ -13770,6 +13932,7 @@ begin
               which was honest but not finished. feature-c-vla-via-alloca. }
             TokPos := vlaPos - 1; Next;
             vlaDim := ParseCExpr;
+            if dimCount < MAX_ARR_DIMS then vlaDims[dimCount] := vlaDim;
             dimVal := 1;
           end
           else
@@ -14237,7 +14400,7 @@ begin
       end;
       if vlaDim >= 0 then
       begin
-        if (dimCount <> 1) or ((tdArrLen >= 1) and (lclVlaTd < 0)) then
+        if (dimSpan[0] < 0) or ((tdArrLen >= 1) and (lclVlaTd < 0)) then
           Error('C: a multi-dimensional variable-length array is not supported'
                 + ' — only the first dimension may be a runtime value');
         if CurTok.Kind = tkAssign then
@@ -14251,6 +14414,33 @@ begin
         idx := CAllocDeclVar(name, tyPointer);
         SetSymPointerType(idx, declTk, scalarRec,
                           declPtrDepth + 1, declBaseTk, declBaseRec);
+        { the bounds behind the first, read once: `$vladim$name$k`
+          feature-c-a-multi-dimensional-variable-length-array }
+        if dimCount > 1 then
+        begin
+          SymCVla[idx] := CVlaNew(dimCount - 1);
+          for di := 0 to dimCount - 1 do
+          begin
+            if vlaDims[di] < 0 then
+            begin
+              vlaDims[di] := AllocNode(AN_INT_LIT); ASTIVal[vlaDims[di]] := dimSpan[di];
+              ASTTk[vlaDims[di]] := Ord(tyInteger);
+            end;
+            if di = 0 then begin vlaDim := vlaDims[0]; Continue; end;
+            vlaSzSym := CAllocDeclVar('$vladim$' + name + '$' + AIntToStr(di), tyInteger);
+            CVlaDim[SymCVla[idx] * MAX_ARR_DIMS + di - 1] := vlaSzSym;
+            idn := AllocNode(AN_IDENT); ASTIVal[idn] := vlaSzSym; ASTTk[idn] := Ord(tyInteger);
+            asn := AllocNode(AN_ASSIGN); ASTLeft[asn] := idn; ASTRight[asn] := vlaDims[di];
+            ASTTk[asn] := Ord(tyInteger);
+            seq := AllocNode(AN_SEQ); ASTLeft[seq] := asn; ASTRight[seq] := -1;
+            if head = -1 then head := seq else ASTRight[tail] := seq;
+            tail := seq;
+            vlaMul := AllocNode(AN_BINOP); ASTIVal[vlaMul] := Ord(tkStar);
+            ASTLeft[vlaMul] := vlaDim; ASTRight[vlaMul] := CVlaDimNode(idx, di - 1);
+            ASTTk[vlaMul] := Ord(tyInt64);
+            vlaDim := vlaMul;
+          end;
+        end;
         { $vlasz$name := <dim> * sizeof(elem) }
         vlaSzSym := CAllocDeclVar('$vlasz$' + name, tyInt64);
         vlaSzLit := AllocNode(AN_INT_LIT); ASTIVal[vlaSzLit] := vlaElemSz;
@@ -31073,8 +31263,12 @@ var
   pptrelemsig: array[0..MAX_PROC_PARAMS-1] of Integer;  { pointee fn-ptr sig for a `ft *pf` param (`(*pf)()`), else -1 }
   pptrpte:    array[0..MAX_PROC_PARAMS-1] of Integer;   { pointer-to-array-of-pointers param: the elements' pointee, else 0 }
   pptrarrlen: array[0..MAX_PROC_PARAMS-1] of Integer;   { pointer-to-array param `elem (*q)[N]`: flattened pointee row length, else 0 }
+  pvlaRank:   array[0..MAX_PROC_PARAMS-1] of Integer;   { `T a[n][m]`: the dimensions behind the first when one is not constant, else 0 }
+  pvlaPos:    array[0..MAX_PROC_PARAMS * MAX_ARR_DIMS - 1] of Integer;  { ...and the token each bound starts at }
   pptrndims:  array[0..MAX_PROC_PARAMS-1] of Integer;   { pointer-to-array param: pointee array dim count (>1 -> multi-dim, spans in pptrdims) }
   pptrdims:   array[0..MAX_PROC_PARAMS * MAX_ARR_DIMS - 1] of Integer; { pointee per-dim spans for a `(*q)[A][B]..` param }
+  vlaHead, vlaTail, vlaSym, vlaTok, vlaN: Integer;
+  apPtrRow: Boolean;     { `E *a[n][3]`: a pointer to rows of pointers }
   savedSC, savedFS, node, savedCurProc, pmi: Integer;
   pArrOfPtr2: Boolean;   { a `T **t` param over an array typedef of pointers }
   vaSaveSym, vaSaveRec, vaOverflowSym: Integer;
@@ -31208,6 +31402,7 @@ begin
     are why only this one was reachable.
     bug-c-a-function-returning-a-function-pointer-is-refused-as-having-16-parameters }
   paramsOverflow := False;
+  for i := 0 to MAX_PROC_PARAMS - 1 do pvlaRank[i] := 0;
   if fnRetIsFunc then
   begin
     name := CTypeFnPtrName;
@@ -31511,7 +31706,23 @@ begin
                 apDims[apN] := 0;
                 if (TokPos + 1 < TokCount) and (Tokens[TokPos].Kind = tkInteger) and
                    (Tokens[TokPos + 1].Kind = tkRBrack) then
-                  apDims[apN] := Integer(Tokens[TokPos].IVal);
+                  apDims[apN] := Integer(Tokens[TokPos].IVal)
+                else if apN > 0 then
+                begin
+                  { `[N]` of an enumeration, `[2 * 3]`: the row had length 1.
+                    A bound of the call is read at the function's entry.
+                    bug-c-a-matrix-parameter-with-a-computed-bound-crashes }
+                  sz := TokPos;
+                  if CParamDimIsConst(sz, nparams, pnames) then
+                  begin
+                    Next;
+                    apDims[apN] := Integer(CEvalConstExpr);
+                    TokPos := sz - 1; Next;
+                  end
+                  else
+                    pvlaRank[nparams] := 1;
+                end;
+                pvlaPos[nparams * MAX_ARR_DIMS + apN] := TokPos;
                 Inc(apN);
               end;
               sz := 0;   { reuse as bracket depth }
@@ -31527,8 +31738,38 @@ begin
                 apDims[apN] := apTdDims[apK];
                 Inc(apN);
               end;
+            if pvlaRank[nparams] > 0 then
+            begin
+              pvlaRank[nparams] := apN - 1;
+              if apTdN > 0 then
+                Error('C: a variable-length array of an array typedef is not supported as a parameter');
+            end;
             { the FIRST dimension decays away; the rest are the pointee's shape }
-            if (apN >= 2) and (pdepths[nparams] = 0) then
+            { `char *a[2][3]` is `char *(*a)[3]`: the shape `T *q` has over
+              `typedef E *T[3]` above. It was taken for a char** and a[1][2]
+              read a[0][2]. bug-c-a-matrix-of-pointers-as-a-parameter-reads-the-wrong-row }
+            apPtrRow := (apN >= 2) and (pdepths[nparams] >= 1) and (apTdN = 0) and
+                        (pptrarrlen[nparams] = 0) and (pprocsig[nparams] < 0) and (pvlaRank[nparams] = 0);
+            if apPtrRow then
+              for apK := 1 to apN - 1 do if apDims[apK] <= 0 then apPtrRow := False;
+            if apPtrRow then
+            begin
+              { a pointer to a pointer keeps its whole chain as a plain E**, with
+                the bounds in locals as for a variable-length array }
+              if pdepths[nparams] >= 2 then
+              begin
+                pvlaRank[nparams] := apN - 1;
+                apPtrRow := False;
+              end;
+            end;
+            if apPtrRow then
+            begin
+              pptrpte[nparams] := pbasetk[nparams];
+              pbasetk[nparams] := Ord(tyPointer);
+              pelemtk[nparams] := Ord(tyPointer);
+              pdepths[nparams] := 1;
+            end;
+            if (apN >= 2) and ((pdepths[nparams] = 0) or apPtrRow) then
             begin
               apProd := 1;
               for apK := 1 to apN - 1 do
@@ -31542,7 +31783,9 @@ begin
                     pptrdims[nparams * MAX_ARR_DIMS + (apK - 1)] := apDims[apK];
               end;
             end;
-            if pdepths[nparams] = 0 then
+            if apPtrRow then
+              { done above }
+            else if pdepths[nparams] = 0 then
             begin
               pelemtk[nparams] := Ord(ptypes[nparams]);
               pelemrec[nparams] := CTypeBaseRec;
@@ -33119,11 +33362,39 @@ begin
   sspFirstNode := ASTNodeCount;
   savedPeak := CFramePeak;
   CFramePeak := FrameSize;
+  { the bounds of `T a[n][m]`, read once on entry (C11 6.9.1p10) }
+  vlaHead := -1; vlaTail := -1;
+  for i := 0 to nparams - 1 do
+    if (pvlaRank[i] > 0) and (ptypes[i] = tyPointer) then
+    begin
+      vlaSym := Procs[procIdx].Params[i].SymIdx;
+      SymCVla[vlaSym] := CVlaNew(pvlaRank[i]);
+      for pmi := 1 to pvlaRank[i] do
+      begin
+        vlaTok := TokPos;
+        TokPos := pvlaPos[i * MAX_ARR_DIMS + pmi]; Next;
+        vlaN := ParseCExpr;
+        TokPos := vlaTok - 1; Next;
+        CVlaDim[SymCVla[vlaSym] * MAX_ARR_DIMS + pmi - 1] := AllocVar('', tyInteger);
+        vlaTok := AllocNode(AN_ASSIGN);
+        ASTLeft[vlaTok] := CVlaDimNode(vlaSym, pmi - 1); ASTRight[vlaTok] := vlaN;
+        ASTTk[vlaTok] := Ord(tyInteger);
+        vlaN := AllocNode(AN_SEQ); ASTLeft[vlaN] := vlaTok; ASTRight[vlaN] := -1;
+        if vlaHead < 0 then vlaHead := vlaN else ASTRight[vlaTail] := vlaN;
+        vlaTail := vlaN;
+      end;
+    end;
   dfLo := TokPos - 1;
   dfSavedAllowed := CDeferAllowed;
   CDeferAllowed := False;   { a nested definition compiles where it stands }
   node := ParseCBlockAST;
   CDeferAllowed := dfSavedAllowed;
+  if vlaHead >= 0 then
+  begin
+    ASTRight[vlaTail] := AllocNode(AN_SEQ);
+    ASTLeft[ASTRight[vlaTail]] := node; ASTRight[ASTRight[vlaTail]] := -1;
+    node := vlaHead;
+  end;
   CNoteBodyRange(dfLo, TokPos - 1);
   CCleanFixGotos;
   CFoldConstLocals(sspFirstNode, node);

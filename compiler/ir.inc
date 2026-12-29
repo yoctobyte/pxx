@@ -5160,6 +5160,9 @@ begin
         one element, so `*(r+2)` read m[0][2]. `r[i][j]` is unaffected — that
         path flattens the subscripts itself and multiplies by the element size
         explicitly. bug-c-deref-of-a-pointer-to-array-loads-instead-of-decaying }
+      if CProgramMode and (SymCVla[ASTIVal[node]] > 0) then
+        Error('C: arithmetic on a multi-dimensional variable-length array is not supported'
+              + ' -- write the subscript');
       if CProgramMode and (SymPtrElemArrLen[ASTIVal[node]] > 0) and
          (SymPtrDepth[ASTIVal[node]] <= 1) then
       begin

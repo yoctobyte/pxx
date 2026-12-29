@@ -24159,6 +24159,32 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_fptemplate26 | diff test/test_fptemplate.expected -
 	./$(COMPILER) test/test_hmac.pas $(TESTTMP)/test_hmac26 > /dev/null
 	$(TESTTMP)/test_hmac26 | diff test/test_hmac.expected -
+	./$(COMPILER) test/test_a_captured_subrange_keeps_its_bounds.pas $(TESTTMP)/test_a_captured_subrange_keeps_its_bounds26 > /dev/null
+	$(TESTTMP)/test_a_captured_subrange_keeps_its_bounds26 | diff test/test_a_captured_subrange_keeps_its_bounds.expected -
+	@for t in i386 arm32 riscv32 wasm32; do \
+	  p=; [ $$t = riscv32 ] && p=--platform=posix; \
+	  ./$(COMPILER) --target=$$t $$p test/test_a_captured_subrange_keeps_its_bounds.pas $(TESTTMP)/test_a_captured_subrange_keeps_its_bounds_$$t > /dev/null && tools/run_target.sh $$t $(TESTTMP)/test_a_captured_subrange_keeps_its_bounds_$$t | diff test/test_a_captured_subrange_keeps_its_bounds.expected - || exit 1; \
+	done
+	./$(COMPILER) test/c_vla_with_more_than_one_bound.c $(TESTTMP)/c_vla_with_more_than_one_bound26 > /dev/null
+	$(TESTTMP)/c_vla_with_more_than_one_bound26 | diff test/c_vla_with_more_than_one_bound.expected -
+	@for t in i386 aarch64 arm32 riscv32; do \
+	  p=; [ $$t = riscv32 ] && p=--platform=posix; \
+	  ./$(COMPILER) --target=$$t $$p test/c_vla_with_more_than_one_bound.c $(TESTTMP)/c_vla_with_more_than_one_bound_$$t > /dev/null && tools/run_target.sh $$t $(TESTTMP)/c_vla_with_more_than_one_bound_$$t | diff test/c_vla_with_more_than_one_bound.expected - || exit 1; \
+	done
+	./$(COMPILER) test/c_matrix_parameters_with_constant_expression_bounds.c $(TESTTMP)/c_matrix_parameters_with_constant_expression_bounds26 > /dev/null
+	$(TESTTMP)/c_matrix_parameters_with_constant_expression_bounds26 | diff test/c_matrix_parameters_with_constant_expression_bounds.expected -
+	@for t in i386 aarch64 arm32 riscv32; do \
+	  p=; [ $$t = riscv32 ] && p=--platform=posix; \
+	  ./$(COMPILER) --target=$$t $$p test/c_matrix_parameters_with_constant_expression_bounds.c $(TESTTMP)/c_matrix_parameters_with_constant_expression_bounds_$$t > /dev/null && tools/run_target.sh $$t $(TESTTMP)/c_matrix_parameters_with_constant_expression_bounds_$$t | diff test/c_matrix_parameters_with_constant_expression_bounds.expected - || exit 1; \
+	done
+	./$(COMPILER) test/c_matrix_of_pointers_parameters.c $(TESTTMP)/c_matrix_of_pointers_parameters26 > /dev/null
+	$(TESTTMP)/c_matrix_of_pointers_parameters26 | diff test/c_matrix_of_pointers_parameters.expected -
+	@for t in i386 aarch64 arm32 riscv32; do \
+	  p=; [ $$t = riscv32 ] && p=--platform=posix; \
+	  ./$(COMPILER) --target=$$t $$p test/c_matrix_of_pointers_parameters.c $(TESTTMP)/c_matrix_of_pointers_parameters_$$t > /dev/null && tools/run_target.sh $$t $(TESTTMP)/c_matrix_of_pointers_parameters_$$t | diff test/c_matrix_of_pointers_parameters.expected - || exit 1; \
+	done
+	./$(COMPILER) test/c_a_bit_of_everything.c $(TESTTMP)/c_a_bit_of_everything26 > /dev/null
+	$(TESTTMP)/c_a_bit_of_everything26 | diff test/c_a_bit_of_everything.expected -
 	./$(COMPILER) test/test_parameters_keep_their_own_bounds.pas $(TESTTMP)/test_parameters_keep_their_own_bounds26 > /dev/null
 	$(TESTTMP)/test_parameters_keep_their_own_bounds26 | diff test/test_parameters_keep_their_own_bounds.expected -
 	@for t in i386 arm32 riscv32 wasm32; do \

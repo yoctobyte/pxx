@@ -416,6 +416,7 @@ AN_ASSIGN Left CFloatRef(sym)
 AN_ASSIGN Left CInitBuildTarget
 AN_ASSIGN Left CVarRef(Result, tk)
 AN_ASSIGN Left CVarRef(sym, tyRecord)
+AN_ASSIGN Left CVlaDimNode(vlaSym, pmi - 1)
 AN_ASSIGN Left CloneAST(left)
 AN_ASSIGN Left CloneAST(lhsNode)
 AN_ASSIGN Left CloneAST(target)
@@ -698,7 +699,9 @@ AN_ASSIGN Right vals[i]
 AN_ASSIGN Right value
 AN_ASSIGN Right valueNode
 AN_ASSIGN Right vlaAlloc
+AN_ASSIGN Right vlaDims[di]
 AN_ASSIGN Right vlaMul
+AN_ASSIGN Right vlaN
 AN_ASSIGN Right vlaSzLit
 AN_ASSIGN Right x
 AN_ASSIGN Right z
@@ -748,6 +751,7 @@ AN_BINOP Left e
 AN_BINOP Left elem
 AN_BINOP Left eqN
 AN_BINOP Left exprNode
+AN_BINOP Left ext
 AN_BINOP Left first
 AN_BINOP Left flGuardCall
 AN_BINOP Left flat
@@ -756,6 +760,7 @@ AN_BINOP Left guard
 AN_BINOP Left hi
 AN_BINOP Left identN
 AN_BINOP Left idn
+AN_BINOP Left idx
 AN_BINOP Left incNode
 AN_BINOP Left l
 AN_BINOP Left left
@@ -768,6 +773,7 @@ AN_BINOP Left lhsValIncNode
 AN_BINOP Left lhsValNode
 AN_BINOP Left lnA
 AN_BINOP Left mbZero
+AN_BINOP Left mul
 AN_BINOP Left mulNode
 AN_BINOP Left n
 AN_BINOP Left n1
@@ -794,6 +800,9 @@ AN_BINOP Right ASTLeft[node]
 AN_BINOP Right ASTRight[node]
 AN_BINOP Right ASTRight[nx]
 AN_BINOP Right AllocNode(AN_INT_LIT)
+AN_BINOP Right CVlaDimNode(idx, di - 1)
+AN_BINOP Right CVlaDimNode(si, d)
+AN_BINOP Right CVlaDimNode(si, ndi)
 AN_BINOP Right CurASTNode
 AN_BINOP Right ParseSetLiteralAST
 AN_BINOP Right PyClsRefIsaNode(vtTmpSym, clsCarCi[clsCarK])
@@ -807,6 +816,7 @@ AN_BINOP Right PyMakeTruthy(right)
 AN_BINOP Right TwoTo63
 AN_BINOP Right WsMkInt(0)
 AN_BINOP Right acc
+AN_BINOP Right add
 AN_BINOP Right andN
 AN_BINOP Right atDflt
 AN_BINOP Right atRecv
@@ -885,6 +895,7 @@ AN_BLOCK Left seq2
 AN_BLOCK Left stmtList
 AN_BLOCK Right -1
 AN_CALL Left -1
+AN_CALL Left ASTLeft[node]
 AN_CALL Left ASTRight[lnArg]
 AN_CALL Left AllocNode(AN_ARG)
 AN_CALL Left PyKwTakeArg(lastArg, PyMakeIdent(i), tyUnknown)
@@ -1053,6 +1064,7 @@ AN_COMMA Left GenMakeAssign(GenMakeIdent(t, tk), node)
 AN_COMMA Left IRStrAssignTo(tOld, lhs)
 AN_COMMA Left ParseReallocMem(valNode)
 AN_COMMA Left PyOrdItem[i]
+AN_COMMA Left argNode2
 AN_COMMA Left arm
 AN_COMMA Left asg
 AN_COMMA Left asgn
@@ -1081,6 +1093,7 @@ AN_COMMA Left soAsn
 AN_COMMA Left tmpAssign
 AN_COMMA Left valNode
 AN_COMMA Left wAsg
+AN_COMMA Right ASTLeft[item]
 AN_COMMA Right ASTLeft[lastArg]
 AN_COMMA Right ASTLeft[n]
 AN_COMMA Right ASTRight[val]
@@ -1088,6 +1101,7 @@ AN_COMMA Right AllocNode(AN_COMMA)
 AN_COMMA Right AllocNode(AN_INT_LIT)
 AN_COMMA Right CConvertAsIfAssigned(tk, CVecMember(CVarRef(sym, tyRecord), rec, 1))
 AN_COMMA Right CMakeBinop(Ord(tkNeq), fraArg, fraIdn)
+AN_COMMA Right CVarRef(sym, tyRecord)
 AN_COMMA Right CVecIntLit(0)
 AN_COMMA Right CZeroOf(IntToTypeKind(ASTTk[node]))
 AN_COMMA Right CurASTNode
@@ -1195,6 +1209,7 @@ AN_EXIT Left PyStrDunderChecked(PyMakeNone)
 AN_EXIT Left RMakeIdent(tmpSym)
 AN_EXIT Left ZParseExpr
 AN_EXIT Left valNode
+AN_FIELD Left CVarRef(sym, tyRecord)
 AN_FIELD Left CloneAST(baseNode)
 AN_FIELD Left GenMakeIdent(cselfSym, tyClass)
 AN_FIELD Left GenMakeIdent(eSym, eTk)
@@ -1573,6 +1588,7 @@ AN_SEQ Left stmt
 AN_SEQ Left stmtNode
 AN_SEQ Left strAssign
 AN_SEQ Left strLoop
+AN_SEQ Left vlaTok
 AN_SEQ Left wAssign
 AN_SEQ Right -1
 AN_SEQ Right ASTLeft[Result]
