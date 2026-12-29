@@ -1,0 +1,11 @@
+# utc = UTC() and super(utc.__class__, self) in class UTC
+class Z:
+    def __init__(self): self.n = 1
+    def go(self, x): return "Z", x
+class UTC(Z):
+    def go(self, x):
+        if x == 0: return "zero"
+        return super(utc.__class__, self).go(x)
+    def __reduce__(self): return str, ()
+UTC = utc = UTC()
+print(utc.go(3), UTC is utc, UTC.go(0), UTC.n)

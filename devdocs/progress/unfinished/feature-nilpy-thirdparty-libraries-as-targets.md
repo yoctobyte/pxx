@@ -1274,7 +1274,7 @@ pyee, autocommand, identify and shellingham run as they are. The first stops of 
 others are common shapes (`class A():`, `a, b = o = f()`, `object.__getattribute__`,
 `ABC.register`, exception classes with two built-in bases); next batch.
 
-## Batch 112 (2026-12-27, commit PENDING-COMMIT)
+## Batch 112 (2026-12-27, commit 93a05a8142)
 
 The second list of 38 libraries (`mklib.py`, `/data/tmp/testtmp/nilpylibs`): annotated_types,
 inflection, cycler, termcolor, reedsolo, pyee, pathvalidate, autocommand, identify, jaconv,
@@ -1308,7 +1308,7 @@ typing_inspection, svgwrite, et_xmlfile, tinyhtml5, bytecode, colorlog, email_va
 (members or modules missing in the library), `super().make()` of a classmethod in a second base
 (refused by name), `pkg.sub.member` where the package binds a member of that name.
 
-## State 2026-12-29 (batches 112-118, commit PENDING-COMMIT)
+## State 2026-12-29 (batches 112-118, commit 93a05a8142)
 
 The driver output is CPython's for these, unmodified. First set: cachetools
 dotenv pathable iniconfig pluggy pycparser webencodings cssselect2 isodate

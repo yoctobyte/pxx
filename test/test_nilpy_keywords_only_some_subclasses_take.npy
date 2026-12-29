@@ -1,0 +1,28 @@
+# self.m(k=1) and self.m(**k) where only some of the subclasses have a k
+class B:
+    def go(self, t):
+        if t: return self.ren(dw=False)
+        return self.ren()
+class G(B):
+    def ren(self): return "g"
+class H(B):
+    def ren(self, dw=True): return "h", dw
+class I(B):
+    def ren(self): return "i"
+print(G().go(0), H().go(1), H().go(0), I().go(0))
+try: G().go(1)
+except TypeError: print("TypeError")
+class B2:
+    T = []
+    def __init__(self, d, **kw): self.v = self.parse(d, **kw)
+    def none(self, **kw): return zero(**kw)
+def zero(): return "zero"
+class G2(B2):
+    def parse(self, d): return ("g", d)
+class H2(B2):
+    def parse(self, d, dw=True): return ("h", d, dw)
+print(G2(1).v, H2(2).v, H2(3, dw=False).v, G2(0).none())
+try: G2(1, dw=2)
+except TypeError as e: print("TypeError")
+try: G2(1).none(a=2)
+except TypeError as e: print("TypeError")

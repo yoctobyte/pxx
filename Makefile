@@ -6375,6 +6375,20 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_typing_names_through_a_module.npy $(TESTTMP)/test_nilpy_b88_9G_1_26
+	$(TESTTMP)/test_nilpy_b88_9G_1_26 | diff -u test/test_nilpy_typing_names_through_a_module.expected -
+	./$(COMPILER) test/test_nilpy_keywords_only_some_subclasses_take.npy $(TESTTMP)/test_nilpy_b88_9F_1_26
+	$(TESTTMP)/test_nilpy_b88_9F_1_26 | diff -u test/test_nilpy_keywords_only_some_subclasses_take.expected -
+	./$(COMPILER) test/test_nilpy_raw_f_strings_with_escaped_quotes.npy $(TESTTMP)/test_nilpy_b88_9E_1_26
+	$(TESTTMP)/test_nilpy_b88_9E_1_26 | diff -u test/test_nilpy_raw_f_strings_with_escaped_quotes.expected -
+	./$(COMPILER) test/test_nilpy_bound_methods_as_arguments_of_a_nested_def.npy $(TESTTMP)/test_nilpy_b88_9D_1_26
+	$(TESTTMP)/test_nilpy_b88_9D_1_26 | diff -u test/test_nilpy_bound_methods_as_arguments_of_a_nested_def.expected -
+	./$(COMPILER) test/test_nilpy_oserror_with_another_strerror.npy $(TESTTMP)/test_nilpy_b88_9C_1_26
+	$(TESTTMP)/test_nilpy_b88_9C_1_26 | diff -u test/test_nilpy_oserror_with_another_strerror.expected -
+	./$(COMPILER) test/test_nilpy_super_of_the_class_of_a_singleton.npy $(TESTTMP)/test_nilpy_b88_9B_1_26
+	$(TESTTMP)/test_nilpy_b88_9B_1_26 | diff -u test/test_nilpy_super_of_the_class_of_a_singleton.expected -
+	./$(COMPILER) test/test_nilpy_getattribute_of_a_built_in_base.npy $(TESTTMP)/test_nilpy_b88_9A_1_26
+	$(TESTTMP)/test_nilpy_b88_9A_1_26 | diff -u test/test_nilpy_getattribute_of_a_built_in_base.expected -
 	./$(COMPILER) test/test_nilpy_type_with_three_arguments_at_run_time.npy $(TESTTMP)/test_nilpy_b88_99_1_26
 	$(TESTTMP)/test_nilpy_b88_99_1_26 | diff -u test/test_nilpy_type_with_three_arguments_at_run_time.expected -
 	./$(COMPILER) test/test_nilpy_metaclass_iteration_len_and_instancecheck.npy $(TESTTMP)/test_nilpy_b88_98_1_26

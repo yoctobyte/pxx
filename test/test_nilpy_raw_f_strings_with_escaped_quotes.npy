@@ -1,0 +1,4 @@
+# a backslash in a raw f-string keeps the quote behind it
+d = "ab"
+print(rf'`{d}\'', rf"{d}\"x", rf'\n{d}\\', rf'\'{d}')
+print(rf'''{d}\'''' + "e")

@@ -733,7 +733,18 @@ begin
             Inc(nlHeld); Inc(ln); Inc(i);
             continue;
           end;
-          if (c = '\') and fraw then begin lit := lit + '\\'; Inc(i); continue; end;
+          if (c = '\') and fraw then
+          begin
+            lit := lit + '\\';
+            Inc(i);
+            { the quote behind it, or a second one, does not end the string }
+            if (i <= n) and (Source[i] in ['\', '''', '"']) then
+            begin
+              lit := lit + '\' + Source[i];
+              Inc(i);
+            end;
+            continue;
+          end;
           if (c = '\') and (i + 1 <= n) and (Source[i + 1] = #10) then
           begin
             Inc(nlHeld); Inc(ln); Inc(i, 2);     { a line continued }

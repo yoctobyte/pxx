@@ -1,0 +1,12 @@
+# Annotated by way of a compat module; an alias of TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
+from py_retype.compat import Annotated
+_CHECKING = TYPE_CHECKING
+if _CHECKING:
+    Word = Annotated[str, "x"]
+else:
+    class Field(object):
+        pass
+    Word = Annotated[str, Field()]
+def f(a: Word) -> Any: return a
+print(f("q"), _CHECKING)

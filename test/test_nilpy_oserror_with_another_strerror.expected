@@ -1,0 +1,4 @@
+[Errno 2] Error writing: No such file or directory: '/nonexistent/x' (2, 'No such file or directory') 2 Error writing: No such file or directory /nonexistent/x
+[Errno 7] Error writing: No such file or directory: '/nonexistent/x' 7
+[Errno 5] new (5, 'abc')
+[Errno 2] no: 'p.txt' no

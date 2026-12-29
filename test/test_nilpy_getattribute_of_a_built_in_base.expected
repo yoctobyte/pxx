@@ -1,0 +1,5 @@
+T.Abc.Def True True
+AttributeError 'T' object has no attribute 'zz'
+False 5
+1
+AttributeError 'D' object has no attribute 'b'

@@ -1,0 +1,15 @@
+# errno and strerror of an OSError can be stored
+try: open("/nonexistent/x")
+except OSError as err:
+    err.strerror = "Error writing: " + err.strerror
+    print(err, err.args, err.errno, err.strerror, err.filename)
+    err.errno = 7
+    print(err, err.errno)
+e = OSError(5, "abc"); e.strerror = "new"; print(e, e.args)
+def f():
+    try: raise FileNotFoundError(2, "gone", "p.txt")
+    except Exception as x:
+        x.strerror = "no"
+        raise
+try: f()
+except OSError as y: print(y, y.strerror)

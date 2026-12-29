@@ -775,8 +775,10 @@ type
       exception -- `except Exception as e` -- reaches it. }
     function __prop_get_errno: Variant;
     function __prop_get_strerror: Variant;
-    property errno: Variant read __prop_get_errno;
-    property strerror: Variant read __prop_get_strerror;
+    procedure __prop_set_errno(const v: Variant);
+    procedure __prop_set_strerror(const v: Variant);
+    property errno: Variant read __prop_get_errno write __prop_set_errno;
+    property strerror: Variant read __prop_get_strerror write __prop_set_strerror;
   end;
   AttributeError    = class(Exception) end;
   FrozenInstanceError = class(AttributeError) end;   { dataclasses }
@@ -8889,6 +8891,12 @@ begin
     SyntaxError(obj).__prop_set_msg(val);
     Exit(True);
   end;
+  if (name = 'strerror') or (name = 'errno') then
+    if TObject(obj) is OSError then
+    begin
+      if name = 'errno' then OSError(obj).__prop_set_errno(val) else OSError(obj).__prop_set_strerror(val);
+      Exit(True);
+    end;
   cls := GetInstanceRTTI(obj);
   if cls = nil then Exit;
   fi := PyFindFieldCI(cls, name);
@@ -27667,6 +27675,42 @@ begin
   if PyKept then Result := PyKeptStrerror
   else if (argsv <> nil) and (TPyList(argsv).count >= 2) then
     Result := TPyList(argsv).at(1);
+end;
+
+procedure PyOsErrKeep(e: OSError);
+var one, two: Variant;
+begin
+  if e.PyKept then Exit;
+  one := e.errno;
+  two := e.strerror;
+  e.PyKeptErrno := one;
+  e.PyKeptStrerror := two;
+  e.PyKept := True;
+end;
+
+{ its str() after a store to one of them }
+procedure PyOsErrText(e: OSError);
+begin
+  if (pyvartag(e.filename) = 0) and ((pyvartag(e.PyKeptErrno) = 0) or (pyvartag(e.PyKeptStrerror) = 0)) then Exit;
+  ExceptionBase(e).msg := '[Errno ' + pyexc_msgstr(e.PyKeptErrno) + '] ' + pyexc_msgstr(e.PyKeptStrerror);
+  if pyvartag(e.filename) = 0 then Exit;
+  ExceptionBase(e).msg := ExceptionBase(e).msg + ': ' + pyvar_repr(e.filename);
+  if pyvartag(e.filename2) <> 0 then
+    ExceptionBase(e).msg := ExceptionBase(e).msg + ' -> ' + pyvar_repr(e.filename2);
+end;
+
+procedure OSError.__prop_set_errno(const v: Variant);
+begin
+  PyOsErrKeep(Self);
+  PyKeptErrno := v;
+  PyOsErrText(Self);
+end;
+
+procedure OSError.__prop_set_strerror(const v: Variant);
+begin
+  PyOsErrKeep(Self);
+  PyKeptStrerror := v;
+  PyOsErrText(Self);
 end;
 
 procedure BaseException.SetArgsV(const v: Variant);

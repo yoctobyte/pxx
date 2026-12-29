@@ -1,0 +1,23 @@
+# tuple.__getattribute__(self, n) in a __getattr__ is the plain read
+class T(tuple):
+    parent = None
+    def __getattr__(self, val):
+        if not val or not val[0].isupper():
+            return tuple.__getattribute__(self, val)
+        new = T(self + (val,))
+        setattr(self, val, new)
+        new.parent = self
+        return new
+    def __repr__(self): return "T" + (self and "." or "") + ".".join(self)
+t = T()
+print(t.Abc.Def, t.Abc is t.Abc, t.Abc.parent is t)
+try: t.zz
+except AttributeError as e: print("AttributeError", e)
+print(hasattr(t, "qq"), getattr(t, "qq", 5))
+class D(dict):
+    def __getattr__(self, n):
+        try: return self[n]
+        except KeyError: return dict.__getattribute__(self, n)
+d = D(a=1); print(d.a)
+try: d.b
+except AttributeError as e: print("AttributeError", e)

@@ -1,0 +1,30 @@
+# a bound method handed to a nested def is no instance of its class
+class Box:
+    def __init__(self): self.v = 3
+    def m(self, a): return self.v + a
+def fill():
+    s = Box()
+    def get(f): return f(1)
+    print(get(s.m))
+fill()
+def get(f): return f(1)
+def fill2():
+    s = Box()
+    print(get(s.m))
+fill2()
+import struct
+def g3(f): return f(b"ab")
+def fill3():
+    s = struct.Struct("<h")
+    print(g3(s.unpack), g3(s.unpack)[0])
+    u = s.unpack
+    print(u(b"ab"))
+fill3()
+class In:
+    def __init__(self): self.b = Box()
+    def go(self):
+        def ap(f): return f(4)
+        h = self.b.m
+        return ap(self.b.m), h(5), ap(self.two)
+    def two(self, x): return x * 2
+print(In().go())

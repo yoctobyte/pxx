@@ -9967,6 +9967,22 @@ begin
               end;
             end;
           end;
+          { `s.unpack`, `self.inner.get` and no call: the method itself, not
+            something of the class of `s` }
+          if (fldCi >= 0) and (fldAt + 2 < endIdx) and (Tokens[fldAt + 1].Kind = tkDot) and
+             (Tokens[fldAt + 2].Kind = tkIdent) then
+          begin
+            si := -1;
+            if (fldAt + 3 >= endIdx) or (Tokens[fldAt + 3].Kind <> tkLParen) then
+              si := FindUMeth(fldCi, GetTokenStr(fldAt + 2));
+            if si >= 0 then
+              if (PyClsBodyS[fldCi] >= 0) or (Procs[UMthProc_[si]].ParamCount > 1) then
+              begin
+                fldTk := tyVariant;
+                PyInferLastCi := -1;
+                fldAt := fldAt + 2;
+              end;
+          end;
           if (fldAt > i) and (fldTk <> tyUnknown) then
           begin
             { An UNRESOLVED trailing selector -- `self.inner.z` where `z` is not
@@ -27382,9 +27398,6 @@ begin
           + 'supported yet — pass the keywords one by one');
   declTotal := Procs[procIdx].ParamCount;
   if kwIdx >= 0 then declTotal := kwIdx;
-  if (declTotal <= firstSlot) and (kwIdx < 0) and (PyKwTakeList = 0) then
-    Error('Nil Python: **unpacking has no parameter left to fill in .'
-          + Procs[procIdx].Name + '()');
   PyKwTakeDict := dictSym;
   PyKwTakeBase := firstSlot;
   if PyKwTakeList > 0 then
@@ -72961,6 +72974,30 @@ begin
       end;
 end;
 
+function PyCallNamesOther(pi: Integer): Boolean;
+{ Does the call whose '(' is CurTok name a keyword that proc pi has no parameter
+  for? }
+var k, d: Integer;
+begin
+  Result := False;
+  if ProcPyKwIdx[pi] >= 0 then Exit;
+  k := TokPos;
+  d := 1;
+  while (k < TokCount - 1) and (d > 0) do
+  begin
+    if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+    else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d)
+    else if (d = 1) and (Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind = tkAssign) and
+            (Tokens[k - 1].Kind in [tkLParen, tkComma]) then
+      if not PyProcParamNamed(pi, GetTokenStr(k)) then
+      begin
+        Result := True;
+        Exit;
+      end;
+    Inc(k);
+  end;
+end;
+
 function PyLateBoundMethodCall(baseNode, ci: Integer; const mname: AnsiString): Integer;
 { `self.hook()` in a class that does not declare hook, where a SUBCLASS does --
   the template-method shape (micropython-lib drivers: a base's write routine
@@ -72996,6 +73033,15 @@ begin
   if (nC = 0) and not PyLoMixedBelow(PyRawName(UClsNOff[ci], UClsNLen[ci]), 0) then Exit;
   if ASTKind[baseNode] <> AN_IDENT then baseNode := PyEvalOnce(baseNode);
   savedTok := TokPos;                    { CurTok is the call's '(' }
+  { a method without a parameter of that name is left to the dynamic call }
+  k := 0;
+  for d := 0 to nC - 1 do
+    if not PyCallNamesOther(UMthProc_[FindUMeth(cands[d], mname)]) then
+    begin
+      cands[k] := cands[d];
+      Inc(k);
+    end;
+  nC := k;
   hs := PyHoistTail;
   elseArm := PyMakeDynCall(PyMakeDynAttrGet(baseNode, mname));
   elseArm := PyFoldHoistSince(hs, elseArm);
