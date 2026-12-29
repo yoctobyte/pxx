@@ -22462,6 +22462,14 @@ test-core: $(COMPILER)
 	@if command -v qemu-i386 > /dev/null; then \
 	  ./$(COMPILER) --target=i386 -O0 test/c_i386_inline_asm_local_labels.c $(TESTTMP)/c_i386_ll_O0 > /dev/null && \
 	  tools/expect_same.sh c_i386_inline_asm_local_labels_O0 "$$(qemu-i386 $(TESTTMP)/c_i386_ll_O0)" "1 7 3 3 113 110"; fi
+	@if command -v qemu-i386 > /dev/null; then \
+	  ./$(COMPILER) --target=i386 -O2 test/c_i386_inline_asm_forms_of_linuxs_setup.c $(TESTTMP)/c_i386_lsf > /dev/null && \
+	  tools/expect_same.sh c_i386_inline_asm_forms_of_linuxs_setup "$$(qemu-i386 $(TESTTMP)/c_i386_lsf)" "1 8 42 17942688 720 0"; fi
+	@if command -v qemu-i386 > /dev/null; then \
+	  ./$(COMPILER) --target=i386 -O0 test/c_i386_inline_asm_forms_of_linuxs_setup.c $(TESTTMP)/c_i386_lsf_O0 > /dev/null && \
+	  tools/expect_same.sh c_i386_inline_asm_forms_of_linuxs_setup_O0 "$$(qemu-i386 $(TESTTMP)/c_i386_lsf_O0)" "1 8 42 17942688 720 0"; fi
+	@./$(COMPILER) --target=i386 --emit-obj -O2 -ffreestanding test/c_i386_inline_asm_privileged_forms_encode_as_gas.c $(TESTTMP)/c_i386_pfe.o > /dev/null && \
+	  tools/expect_same.sh c_i386_inline_asm_privileged_forms_encode_as_gas "$$(objdump -d $(TESTTMP)/c_i386_pfe.o | sed -n '/<encodings>:/,/ret/p' | grep -E 'cr[034]|lcall|ljmp|(push|pop)w? +%[defgcs]s$$' | cut -f2 | tr -s ' ' | tr '\n' '|')" "0f 20 c0 |0f 22 c0 |0f 20 d9 |0f 22 e2 |66 ff 18 |ff 1a |66 ff 29 |ff 2b |66 06 |66 07 |66 0f a0 |66 0f a9 |1e |1f |0f a8 |0f a1 |"
 	@if gcc -m32 -c -x c /dev/null -o $(TESTTMP)/c_i386nsw_probe.o 2> /dev/null; then \
 	  ./$(COMPILER) --target=i386 --emit-obj -O2 -ffreestanding -fno-pic test/c_i386_a_named_section_global_that_code_writes.c $(TESTTMP)/c_i386nsw.o > /dev/null && \
 	  gcc -m32 -no-pie -o $(TESTTMP)/c_i386nsw $(TESTTMP)/c_i386nsw.o && \
