@@ -38636,9 +38636,31 @@ begin
           ftPTypes[ftNParams] := ftPType;
           ftPRecIds[ftNParams] := CTypeBaseRec;  { WHICH record, not just "a record" }
           ftPNames[ftNParams] := 'a';
+          { an ARRAY parameter is a pointer (C 6.7.6.3p7), as the
+            function-pointer form decays it: `va_list`, __pxx_va_elem[1].
+            ntfs-3g's `typedef int (ntfs_log_handler)(..., va_list)` used as
+            `ntfs_log_handler *` passed the 24-byte block by value and
+            vfprintf read gp_offset as the pointer.
+            bug-c-an-array-parameter-of-a-function-type-typedef-does-not-decay }
+          if (CTypePtrDepth = 0) and ((CTypeTypedefArrLen >= 0) or CTypeTypedefUnsized) then
+          begin
+            ftPTypes[ftNParams] := tyPointer;
+            ftPRecIds[ftNParams] := REC_NONE;
+          end;
           Inc(ftNParams);
         end;
         if CurTok.Kind = tkIdent then Next;   { optional parameter name }
+        { `T a[]` / `T a[N]`: a pointer too }
+        if (CurTok.Kind = tkLBrack) and (ftNParams > 0) and (ftNParams <= MAX_PROC_PARAMS) then
+        begin
+          ftPTypes[ftNParams - 1] := tyPointer;
+          ftPRecIds[ftNParams - 1] := REC_NONE;
+          while CurTok.Kind = tkLBrack do
+          begin
+            while (CurTok.Kind <> tkRBrack) and (CurTok.Kind <> tkEOF) do Next;
+            if CurTok.Kind = tkRBrack then Next;
+          end;
+        end;
       end
       else if CurTok.Kind = tkLParen then
       begin
