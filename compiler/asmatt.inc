@@ -164,6 +164,12 @@ end;
 
 var
   AttSinkText: Boolean;   { render Intel lines for asmtext_386 instead of bytes }
+  { i386 numeric local labels: the k-th definition of `N:` in a template is
+    the text label `.LattN_k`; `Nb` names the latest one, `Nf` the next.
+    asmtext_386 scopes labels to the asm block (Asm386BlockBegin), so the
+    names only have to differ inside one template. }
+  AttSinkLblNum, AttSinkLblDefs: array[0..31] of Integer;
+  AttSinkLblCount: Integer;
   { Set by the C parser around a template of a routine gcc may never emit (a
     `static` one, or one from an imported header): an instruction the encoder
     does not know is then RECORDED in AttUnknown (the first one) instead of
@@ -2044,6 +2050,37 @@ begin
   Result := True;
 end;
 
+
+{ the number of `N:` definitions seen so far in this template (i386 sink) }
+function AttSinkLblSeen(num: Integer): Integer;
+var k: Integer;
+begin
+  Result := 0;
+  for k := 0 to AttSinkLblCount - 1 do
+    if AttSinkLblNum[k] = num then Result := AttSinkLblDefs[k];
+end;
+
+procedure AttSinkLblDefine(num: Integer);
+var k: Integer;
+begin
+  for k := 0 to AttSinkLblCount - 1 do
+    if AttSinkLblNum[k] = num then
+    begin
+      Inc(AttSinkLblDefs[k]);
+      Exit;
+    end;
+  if AttSinkLblCount > High(AttSinkLblNum) then
+    Error('C: inline asm template defines more than 32 distinct local labels');
+  AttSinkLblNum[AttSinkLblCount] := num;
+  AttSinkLblDefs[AttSinkLblCount] := 1;
+  Inc(AttSinkLblCount);
+end;
+
+function AttSinkLblName(num, k: Integer): AnsiString;
+begin
+  Result := '.Latt' + AIntToStr(num) + '_' + AIntToStr(k);
+end;
+
 procedure AttEncodeOne;
 var mn, base: AnsiString;
     size, nops, i, n, tmpKind, tmpReg, tmpIdx, tmpScale, tmpSize, callProc, savePos: Integer;
@@ -2221,8 +2258,12 @@ begin
      (Length(mn) <= 9) and (AttReadLabelNum(mn) >= 0) then
   begin
     if AttSinkText then
-      Error('C: inline asm template defines a local label, which the i386'
-            + ' path does not support');
+    begin
+      AttSinkLblDefine(AttReadLabelNum(mn));
+      AsmAddInlineLine(AttSinkLblName(AttReadLabelNum(mn), AttSinkLblSeen(AttReadLabelNum(mn))) + ':', 0, 0);
+      Inc(AttPos);
+      Exit;
+    end;
     if AttLblCount >= ATT_MAX_LABELS then
       Error('C: inline asm template defines more than '
             + AIntToStr(ATT_MAX_LABELS) + ' local labels');
@@ -2421,8 +2462,8 @@ begin
       (AsmStartsWith(mn, 'j') and (AsmCC(AsmTail(mn, 1)) >= 0))) and
      AttIsDigit(AttPeek) then
   begin
-    if AttSinkText then
-      Error('C: inline asm template branches to a local label, which the i386'
+    if AttSinkText and CaseEqual(mn, 'call') then
+      Error('C: inline asm template calls a local label, which the i386'
             + ' path does not support');
     i := 0;
     while AttIsDigit(AttPeek) do
@@ -2439,6 +2480,19 @@ begin
     AttSkipSpace;
     if not AttAtSeparator then
       Error('C: inline asm template has trailing text after ' + mn);
+    if AttSinkText then
+    begin
+      { rel32 like the byte path (asmtext_386: `near`) }
+      if AttPendLblFwd then
+        AsmAddInlineLine(mn + ' near ' + AttSinkLblName(AttPendLblNum, AttSinkLblSeen(AttPendLblNum) + 1), 0, 0)
+      else
+      begin
+        if AttSinkLblSeen(AttPendLblNum) = 0 then
+          Error('C: inline asm template branches back to local label ' + AIntToStr(AttPendLblNum) + ', which it has not defined');
+        AsmAddInlineLine(mn + ' near ' + AttSinkLblName(AttPendLblNum, AttSinkLblSeen(AttPendLblNum)), 0, 0);
+      end;
+      Exit;
+    end;
     if CaseEqual(mn, 'jmp') then
       AsmB($E9)
     else if CaseEqual(mn, 'call') then
@@ -2699,6 +2753,7 @@ begin
   AttBeginBlock(startOff);
   AttInstrOrd := 0;
   AttLblCount := 0;
+  AttSinkLblCount := 0;
   { The named labels of an EARLIER template whose bytes are not blitted yet
     stay: they are made aliases when their bytes are (the loop after the
     blit), and a template encoded in between (alternative.c's BUG_ON after

@@ -22239,6 +22239,32 @@ test-core: $(COMPILER)
 	@if command -v qemu-i386 > /dev/null; then \
 	  ./$(COMPILER) --target=i386 -O0 test/c_i386_a_64_bit_op_with_a_32_bit_constant.c $(TESTTMP)/c_i386_c64_O0 > /dev/null && \
 	  tools/expect_same.sh c_i386_a_64_bit_op_with_a_32_bit_constant_O0 "$$(qemu-i386 $(TESTTMP)/c_i386_c64_O0)" "$$(printf 'f0 9abcdef0 80000000 d0f0\n123456789abcdef4 123456789abcdef0 123456789abcdef1\n123456786543210f 123456789abcdef1 123456781abcdef0\n100000000 123456791abcdeef 123456799abcdeef 100000004\n-13 16 240\n15 48879 239 3735928576')"; fi
+	@if command -v qemu-i386 > /dev/null; then \
+	  ./$(COMPILER) --target=i386 -O2 test/c_i386_a_compare_branches_on_its_own_flags.c $(TESTTMP)/c_i386_cbr > /dev/null && \
+	  tools/expect_same.sh c_i386_a_compare_branches_on_its_own_flags "$$(qemu-i386 $(TESTTMP)/c_i386_cbr)" "$$(printf '1352494936\n56 56 28 56 61 42 49 \n15 0 27 16\n5 6 12\n42 48 6')"; fi
+	@if command -v qemu-i386 > /dev/null; then \
+	  ./$(COMPILER) --target=i386 -O0 test/c_i386_a_compare_branches_on_its_own_flags.c $(TESTTMP)/c_i386_cbr_O0 > /dev/null && \
+	  tools/expect_same.sh c_i386_a_compare_branches_on_its_own_flags_O0 "$$(qemu-i386 $(TESTTMP)/c_i386_cbr_O0)" "$$(printf '1352494936\n56 56 28 56 61 42 49 \n15 0 27 16\n5 6 12\n42 48 6')"; fi
+	@if command -v qemu-i386 > /dev/null; then \
+	  ./$(COMPILER) --target=i386 -O2 test/c_i386_returns_share_one_epilogue.c $(TESTTMP)/c_i386_rse > /dev/null && \
+	  tools/expect_same.sh c_i386_returns_share_one_epilogue "$$(qemu-i386 $(TESTTMP)/c_i386_rse)" "$$(printf '1F -1? 2F 0F 2F 3F -1? \n1311768467463790325 -6597069766656 1311768467463790327 8000000056 \n4 -1.25 4 3 -2.5\n5 10 15 -1 -2 -3 1 2 99\n4 -1 4 -101 1007\n156 27 77')"; fi
+	@if command -v qemu-i386 > /dev/null; then \
+	  ./$(COMPILER) --target=i386 -O0 test/c_i386_returns_share_one_epilogue.c $(TESTTMP)/c_i386_rse_O0 > /dev/null && \
+	  tools/expect_same.sh c_i386_returns_share_one_epilogue_O0 "$$(qemu-i386 $(TESTTMP)/c_i386_rse_O0)" "$$(printf '1F -1? 2F 0F 2F 3F -1? \n1311768467463790325 -6597069766656 1311768467463790327 8000000056 \n4 -1.25 4 3 -2.5\n5 10 15 -1 -2 -3 1 2 99\n4 -1 4 -101 1007\n156 27 77')"; fi
+	@if command -v qemu-i386 > /dev/null; then \
+	  ./$(COMPILER) --target=i386 -O2 test/c_i386_inline_asm_local_labels.c $(TESTTMP)/c_i386_ll > /dev/null && \
+	  tools/expect_same.sh c_i386_inline_asm_local_labels "$$(qemu-i386 $(TESTTMP)/c_i386_ll)" "1 7 3 3 113 110"; fi
+	@if command -v qemu-i386 > /dev/null; then \
+	  ./$(COMPILER) --target=i386 -O0 test/c_i386_inline_asm_local_labels.c $(TESTTMP)/c_i386_ll_O0 > /dev/null && \
+	  tools/expect_same.sh c_i386_inline_asm_local_labels_O0 "$$(qemu-i386 $(TESTTMP)/c_i386_ll_O0)" "1 7 3 3 113 110"; fi
+	@if gcc -m32 -c -x c /dev/null -o $(TESTTMP)/c_i386nsw_probe.o 2> /dev/null; then \
+	  ./$(COMPILER) --target=i386 --emit-obj -O2 -ffreestanding -fno-pic test/c_i386_a_named_section_global_that_code_writes.c $(TESTTMP)/c_i386nsw.o > /dev/null && \
+	  gcc -m32 -no-pie -o $(TESTTMP)/c_i386nsw $(TESTTMP)/c_i386nsw.o && \
+	  tools/expect_same.sh c_i386_a_named_section_global_that_code_writes "$$($(TESTTMP)/c_i386nsw; readelf -SW $(TESTTMP)/c_i386nsw.o | grep -c relpxxgadgets)" "$$(printf 'alpha 7 5 1 2\nbeta 111 7 30 6\n2 32\n2')"; fi
+	@if gcc -m32 -c -x c /dev/null -o $(TESTTMP)/c_i386nsw_probe.o 2> /dev/null; then \
+	  ./$(COMPILER) --target=i386 --emit-obj -O2 -ffreestanding  test/c_i386_a_named_section_global_that_code_writes.c $(TESTTMP)/c_i386nsw_pic.o > /dev/null && \
+	  gcc -m32 -no-pie -o $(TESTTMP)/c_i386nsw_pic $(TESTTMP)/c_i386nsw_pic.o && \
+	  tools/expect_same.sh c_i386_a_named_section_global_that_code_writes_pic "$$($(TESTTMP)/c_i386nsw_pic; readelf -SW $(TESTTMP)/c_i386nsw_pic.o | grep -c relpxxgadgets)" "$$(printf 'alpha 7 5 1 2\nbeta 111 7 30 6\n2 32\n2')"; fi
 	@./$(COMPILER) test/c_asm_emms.c $(TESTTMP)/c_aemms > /dev/null && \
 	  tools/expect_same.sh c_asm_emms "$$($(TESTTMP)/c_aemms)" "42"
 	@./$(COMPILER) -O2 test/c_asm_immediate_specialised.c $(TESTTMP)/c_ais > /dev/null && \

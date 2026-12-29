@@ -1721,10 +1721,15 @@ begin
       { ...and crtl's weak `__pxx_` helpers (stdarg.c's __pxx_va_arg_*,
         8.5 KB): pxx's own calls, never a C API, so an object that calls one
         reaches its copy through that call. Rooted, every i386 object of
-        Linux's 16-bit setup carried them past its 32 KB limit. }
+        Linux's 16-bit setup carried them past its 32 KB limit. i386 only,
+        and never under --shared-runtime: the runtime that --link builds and
+        caches must export every helper, and its units call
+        __pxx_builtin_clz32 and the rest across objects (a census row and
+        c_shared_runtime_main lost 23 of them when this applied everywhere). }
       if ObjProcIsDefined(i) and ObjProcIsExported(i) and
          not ObjProcIsBuiltinRtl(i) and
-         not ((Copy(Procs[i].Name, 1, 6) = '__pxx_') and
+         not ((TargetArch = TARGET_I386) and (not SharedRuntime) and
+              (Copy(Procs[i].Name, 1, 6) = '__pxx_') and
               (i < Length(ProcObjRuntimeCopy)) and ProcObjRuntimeCopy[i]) then DceMark(i);
       Inc(i);
     end;

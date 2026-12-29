@@ -9553,6 +9553,29 @@ begin
   ObjGotLocalName := '.pxxgot.' + ExternalLinkName(extIdx);
 end;
 
+{ named data sections on i386: see Obj386NsCollect }
+var
+  Obj386NsSym, Obj386NsOff, Obj386NsLen, Obj386NsNameOff, Obj386NsFileOff: array of Integer;
+  Obj386NsCount, Obj386NsSym0: Integer;
+  { a named section's own relocations: the .rel.data entries whose site lies
+    in its bytes, copied into `.rel<name>` at the offset within the section
+    (the .data twin keeps its entries). -1 = none for that section. }
+  Obj386NsRelCnt, Obj386NsRelFileOff, Obj386NsRelNameOff, Obj386NsRelSec: array of Integer;
+  Obj386NsShndx0: Integer;   { the first named section's header index }
+
+{ k when a .data offset lies in named section k's bytes, else -1 }
+function Obj386NsFor(off: Integer): Integer;
+var k: Integer;
+begin
+  Result := -1;
+  for k := 0 to Obj386NsCount - 1 do
+    if (off >= Obj386NsOff[k]) and (off < Obj386NsOff[k] + Obj386NsLen[k]) then
+    begin
+      Result := k;
+      Exit;
+    end;
+end;
+
 procedure ObjBuildTextRelocs386(firstGlobal, impSym0, numExportProcs: Integer);
 { Everything that goes into .rel.text for an i386 object, lifted out of
   writeELFRel386General UNCHANGED so the arm32 sibling below it could be added
@@ -9571,7 +9594,10 @@ procedure ObjBuildTextRelocs386(firstGlobal, impSym0, numExportProcs: Integer);
 var i, dsym, n, p: Integer; expIdx: array of Integer;
 begin
   for i := 0 to FixCount-1 do
-    ObjRelPush(Fixups[i].CodePos, 2, Rel386Type(FixupPCRel[i]), 0);
+    if Obj386NsFor(Fixups[i].DataOff) >= 0 then
+      ObjRelPush(Fixups[i].CodePos, Obj386NsSym0 + Obj386NsFor(Fixups[i].DataOff), Rel386Type(FixupPCRel[i]), 0)
+    else
+      ObjRelPush(Fixups[i].CodePos, 2, Rel386Type(FixupPCRel[i]), 0);
   for i := 0 to GlobFixCount-1 do
   begin
     { An IMPORTED global relocates against its OWN symbol here too. REL (not
@@ -9589,6 +9615,9 @@ begin
     end;
     if dsym >= 0 then
       ObjRelPush(GlobFix[i].CodePos, dsym, Rel386Type(GlobFixPCRel[i]), 0)
+    else if SymOffIsData(GlobFix[i].BSSoff) and (Obj386NsFor(SymOffDataPart(GlobFix[i].BSSoff)) >= 0) then
+      ObjRelPush(GlobFix[i].CodePos, Obj386NsSym0 + Obj386NsFor(SymOffDataPart(GlobFix[i].BSSoff)),
+                 Rel386Type(GlobFixPCRel[i]), 0)
     else if SymOffIsData(GlobFix[i].BSSoff) then
       ObjRelPush(GlobFix[i].CodePos, 2, Rel386Type(GlobFixPCRel[i]), 0)
     else
@@ -9814,10 +9843,17 @@ end;
   left in .data, as the ESP path keeps one. A named global that code or data
   here DOES refer to would need its references relocated against the new
   section, so it is refused rather than half done.
-  feature-c-section-attribute-on-i386-objects }
-var
-  Obj386NsSym, Obj386NsOff, Obj386NsLen, Obj386NsNameOff, Obj386NsFileOff: array of Integer;
-  Obj386NsCount: Integer;
+  feature-c-section-attribute-on-i386-objects
+  CODE REFERENCES (Fixups, GlobFix) are relocated: each named section has
+  a local STT_SECTION symbol (Obj386NsSym0 + k, after the local data
+  symbols), a reference into its range names that symbol, and the in-place
+  addend is the offset within the section. Linux's 16-bit setup keeps its
+  video card drivers in `.videocards` and writes their fields from code
+  (video-vga.c, video-vesa.c, video-bios.c). The .data twin stays, now
+  unread. A named global that is EXPORTED, or that data holds the address
+  of, is still refused: its symbol and its data relocations would still
+  name the twin. }
+{ the tables and Obj386NsFor are declared before ObjBuildTextRelocs386, which reads them }
 
 procedure Obj386NsCollect;
 var i, k, o, n: Integer;
@@ -9841,28 +9877,40 @@ begin
       o := SymOffDataPart(Syms[i].Offset);
       n := SymAllocSize[i];
       for k := 0 to FixCount - 1 do
-        if NsInRange(Fixups[k].DataOff) then Refuse('code refers to it');
+        if NsInRange(Fixups[k].DataOff) and (ObjDataExportSymForOff(Syms[i].Offset) >= 0) then
+          Refuse('code refers to it and it is exported');
       for k := 0 to GlobFixCount - 1 do
-        if SymOffIsData(GlobFix[k].BSSoff) and NsInRange(SymOffDataPart(GlobFix[k].BSSoff)) then
-          Refuse('code refers to it');
+        if SymOffIsData(GlobFix[k].BSSoff) and NsInRange(SymOffDataPart(GlobFix[k].BSSoff)) and
+           ((ObjDataExportSymForOff(Syms[i].Offset) >= 0) or ObjDataRelocIsSymbolic(GlobFix[k].BSSoff)) then
+          Refuse('code refers to it and it is exported');
       for k := 0 to DataPtrFixCount - 1 do
-        if NsInRange(DataPtrFix[k].TargetOff) or NsInRange(DataPtrFix[k].DataPos) then
-          Refuse('it holds or is the target of an address');
-      for k := 0 to MethodFixCount - 1 do
-        if NsInRange(MethodFixups[k].DataPos) then Refuse('it holds an address');
+        if NsInRange(DataPtrFix[k].TargetOff) then
+          Refuse('it is the target of an address');
       for k := 0 to CDRCount - 1 do
-        if NsInRange(CDRPos[k]) or ((CDRKind[k] = CDR_SYM) and (CDRTarget[k] = i))
+        if ((CDRKind[k] = CDR_SYM) and (CDRTarget[k] = i))
            or ((CDRKind[k] = CDR_DATA) and NsInRange(CDRTarget[k])) then
-          Refuse('it holds or is the target of an address');
+          Refuse('it is the target of an address');
+      for k := 0 to ExternalCount - 1 do
+        if NsInRange(ExternalGotOff[k]) then Refuse('it holds a GOT slot');
       if Obj386NsCount >= Length(Obj386NsSym) then
       begin
         SetLength(Obj386NsSym, Obj386NsCount + 8); SetLength(Obj386NsOff, Obj386NsCount + 8);
         SetLength(Obj386NsLen, Obj386NsCount + 8); SetLength(Obj386NsNameOff, Obj386NsCount + 8);
         SetLength(Obj386NsFileOff, Obj386NsCount + 8);
+        SetLength(Obj386NsRelCnt, Obj386NsCount + 8); SetLength(Obj386NsRelFileOff, Obj386NsCount + 8);
+        SetLength(Obj386NsRelNameOff, Obj386NsCount + 8); SetLength(Obj386NsRelSec, Obj386NsCount + 8);
       end;
       Obj386NsSym[Obj386NsCount] := i;
       Obj386NsOff[Obj386NsCount] := o;
       Obj386NsLen[Obj386NsCount] := n;
+      Obj386NsRelCnt[Obj386NsCount] := 0;
+      for k := 0 to DataPtrFixCount - 1 do
+        if NsInRange(DataPtrFix[k].DataPos) then Inc(Obj386NsRelCnt[Obj386NsCount]);
+      for k := 0 to MethodFixCount - 1 do
+        if NsInRange(MethodFixups[k].DataPos) then Inc(Obj386NsRelCnt[Obj386NsCount]);
+      for k := 0 to CDRCount - 1 do
+        if NsInRange(CDRPos[k]) then Inc(Obj386NsRelCnt[Obj386NsCount]);
+      Obj386NsRelSec[Obj386NsCount] := -1;
       Inc(Obj386NsCount);
     end;
 end;
@@ -10128,7 +10176,9 @@ begin
     middle of .symtab, with the other locals, and st_name is an offset so the
     two orders need not agree. }
   gotSymCount := 0;
-  gotSym0 := 4 + numLocalProcs + numLocalData;
+  if isArm then Obj386NsCount := 0 else Obj386NsCollect;
+  Obj386NsSym0 := 4 + numLocalProcs + numLocalData;   { one STT_SECTION local per named section }
+  gotSym0 := 4 + numLocalProcs + numLocalData + Obj386NsCount;
   if isArm then
   begin
     gotSymCount := ExternalCount;
@@ -10205,10 +10255,14 @@ begin
     are kept apart because reading `+ PicDelta` on a row typed R_386_32 would
     suggest the addend has a PC term there, and it must not. }
   for i := 0 to FixCount-1 do
+  begin
+    j := 0;   { a named section's reference counts from that section's start }
+    if Obj386NsFor(Fixups[i].DataOff) >= 0 then j := Obj386NsOff[Obj386NsFor(Fixups[i].DataOff)];
     if FixupPCRel[i] then
-      Patch32(Fixups[i].CodePos, Fixups[i].DataOff + FixupPicDelta[i])
+      Patch32(Fixups[i].CodePos, Fixups[i].DataOff - j + FixupPicDelta[i])
     else
-      Patch32(Fixups[i].CodePos, Fixups[i].DataOff);
+      Patch32(Fixups[i].CodePos, Fixups[i].DataOff - j);
+  end;
   for i := 0 to GlobFixCount-1 do
   begin
     { REL carries no addend field, so the in-place code word IS the addend. For
@@ -10226,10 +10280,13 @@ begin
     end
     else if SymOffIsData(GlobFix[i].BSSoff) then
     begin
+      j := 0;
+      if Obj386NsFor(SymOffDataPart(GlobFix[i].BSSoff)) >= 0 then
+        j := Obj386NsOff[Obj386NsFor(SymOffDataPart(GlobFix[i].BSSoff))];
       if GlobFixPCRel[i] then
-        Patch32(GlobFix[i].CodePos, SymOffDataPart(GlobFix[i].BSSoff) + GlobFixPicDelta[i])
+        Patch32(GlobFix[i].CodePos, SymOffDataPart(GlobFix[i].BSSoff) - j + GlobFixPicDelta[i])
       else
-        Patch32(GlobFix[i].CodePos, SymOffDataPart(GlobFix[i].BSSoff));
+        Patch32(GlobFix[i].CodePos, SymOffDataPart(GlobFix[i].BSSoff) - j);
     end
     else
     begin
@@ -10296,8 +10353,14 @@ begin
   numSects := 9;
   if hasInitArr then begin initArrSec := numSects; numSects := numSects + 2; end;
   if hasFiniArr then begin finiArrSec := numSects; numSects := numSects + 2; end;
-  if isArm then Obj386NsCount := 0 else Obj386NsCollect;
-  numSects := numSects + Obj386NsCount;
+  Obj386NsShndx0 := numSects;
+  numSects := numSects + Obj386NsCount;   { Obj386NsCollect ran before the symbol bases }
+  for i := 0 to Obj386NsCount - 1 do
+    if Obj386NsRelCnt[i] > 0 then
+    begin
+      Obj386NsRelSec[i] := numSects;
+      Inc(numSects);
+    end;
 
   { Names appended only for sections that exist, so an object without a thunk is
     byte-identical to what this writer produced before. 12 = len('.init_array')+1,
@@ -10320,6 +10383,12 @@ begin
     Obj386NsNameOff[i] := shstrSize;
     shstrSize := shstrSize + Length(SymSectionName[Obj386NsSym[i]]) + 1;
   end;
+  for i := 0 to Obj386NsCount - 1 do
+    if Obj386NsRelCnt[i] > 0 then
+    begin
+      Obj386NsRelNameOff[i] := shstrSize;
+      shstrSize := shstrSize + 4 + Length(SymSectionName[Obj386NsSym[i]]) + 1;   { .rel<name> }
+    end;
 
   initArrOff    := relDataOff + relDataCount * 8;
   relInitArrOff := initArrOff;
@@ -10330,11 +10399,19 @@ begin
   if hasFiniArr then relFiniArrOff := finiArrOff + 4;
   shstrOff := relFiniArrOff;
   if hasFiniArr then shstrOff := relFiniArrOff + 8;
-  for i := 0 to Obj386NsCount - 1 do   { the named sections' bytes, then .shstrtab }
+  for i := 0 to Obj386NsCount - 1 do   { the named sections' bytes, their relocations, then .shstrtab }
   begin
     Obj386NsFileOff[i] := shstrOff;
     shstrOff := shstrOff + Obj386NsLen[i];
   end;
+  j := shstrOff;
+  for i := 0 to Obj386NsCount - 1 do
+    if Obj386NsRelCnt[i] > 0 then
+    begin
+      if shstrOff = j then shstrOff := AlignTo(shstrOff, 4);
+      Obj386NsRelFileOff[i] := shstrOff;
+      shstrOff := shstrOff + Obj386NsRelCnt[i] * 8;
+    end;
   shOff := AlignTo(shstrOff + shstrSize, 4);
 
 {$ifdef FPC}
@@ -10394,6 +10471,10 @@ begin
     slot is 8 bytes wide because the .data layout is shared with the 64-bit
     targets, even though a 32-bit pointer read only reaches the low word. The
     loop runs zero times on i386, so that object is unchanged byte for byte. }
+  { the named sections' STT_SECTION locals (Obj386NsSym0); their sections
+    are the last Obj386NsCount headers }
+  for i := 0 to Obj386NsCount - 1 do
+    writeSym32(f, 0, 0, 0, 3, Obj386NsShndx0 + i);
   for i := 0 to gotSymCount-1 do
     writeSym32(f, ObjGotStrOff[i], ExternalGotOff[i], 8, $01, 3);
   { THE LOCAL/GLOBAL BOUNDARY, COUNTED RATHER THAN DERIVED. sh_info below is
@@ -10405,7 +10486,7 @@ begin
     has every global index shifted by N, and each relocation then names a
     NEIGHBOURING symbol and links. A wrong answer that is structurally valid is
     the failure mode this whole ticket is about. }
-  nSym := 4 + numLocalProcs + numLocalData + gotSymCount;
+  nSym := 4 + numLocalProcs + numLocalData + Obj386NsCount + gotSymCount;   { + the named sections' STT_SECTION locals }
   if nSym <> firstGlobal then
     ErrorNoPos('--emit-obj: internal -- the ELF32 symbol table emitted ' +
         AIntToStr(nSym) + ' local symbols but sh_info says ' +
@@ -10545,6 +10626,31 @@ begin
   for i := 0 to Obj386NsCount - 1 do
     for j := 0 to Obj386NsLen[i] - 1 do
       writeU8(f, Data[Obj386NsOff[i] + j]);
+  { .rel<name>: the same entries .rel.data has for these bytes, counted from
+    the section's start. The addends are already in the copied bytes. }
+  dsym := 0;
+  for i := 0 to Obj386NsCount - 1 do
+    if Obj386NsRelCnt[i] > 0 then
+    begin
+      if dsym = 0 then
+      begin
+        dsym := 1;
+        j := Obj386NsFileOff[Obj386NsCount - 1] + Obj386NsLen[Obj386NsCount - 1];
+        writePad(f, Obj386NsRelFileOff[i] - j);
+      end;
+      for j := 0 to DataPtrFixCount-1 do
+        if Obj386NsFor(DataPtrFix[j].DataPos) = i then
+          writeRel32(f, DataPtrFix[j].DataPos - Obj386NsOff[i], 2, rAbs32);
+      for j := 0 to MethodFixCount-1 do
+        if Obj386NsFor(MethodFixups[j].DataPos) = i then
+          writeRel32(f, MethodFixups[j].DataPos - Obj386NsOff[i], 1, rAbs32);
+      for j := 0 to CDRCount-1 do
+        if Obj386NsFor(CDRPos[j]) = i then
+        begin
+          Obj386CDataRel(j, firstGlobal, numExportProcs, extSym0, impSym0, cdrSym, cdrVal);
+          writeRel32(f, CDRPos[j] - Obj386NsOff[i], cdrSym, rAbs32);
+        end;
+    end;
 
   { .shstrtab: 64-byte base blob, plus 28 bytes per array pair that exists. }
   writeU8(f, 0);
@@ -10567,6 +10673,8 @@ begin
     writeStrZ(f, '.rel.fini_array');
   end;
   for i := 0 to Obj386NsCount - 1 do writeStrZ(f, SymSectionName[Obj386NsSym[i]]);
+  for i := 0 to Obj386NsCount - 1 do
+    if Obj386NsRelCnt[i] > 0 then writeStrZ(f, '.rel' + SymSectionName[Obj386NsSym[i]]);
   writePad(f, shOff - (shstrOff + shstrSize));
 
   { shdrs. SHT_REL = 9, entsize 8. $40 = SHF_INFO_LINK; 6 = ALLOC|EXEC,
@@ -10614,6 +10722,13 @@ begin
       writeShdrA(f, Obj386NsNameOff[i], 1, 3, Obj386NsFileOff[i], Obj386NsLen[i]);
     writeShdrB(f, 0, 0, 4, 0);
   end;
+  { their .rel<name>: SHT_REL, INFO_LINK, linked to .symtab (6) }
+  for i := 0 to Obj386NsCount - 1 do
+    if Obj386NsRelCnt[i] > 0 then
+    begin
+      writeShdrA(f, Obj386NsRelNameOff[i], 9, $40, Obj386NsRelFileOff[i], Obj386NsRelCnt[i] * 8);
+      writeShdrB(f, 6, Obj386NsShndx0 + i, 4, 8);
+    end;
 
 {$ifdef FPC}
   Close(f);

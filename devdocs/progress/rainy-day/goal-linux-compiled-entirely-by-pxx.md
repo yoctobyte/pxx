@@ -329,6 +329,14 @@ Measured with pxx --target=i386 --emit-obj -mregparm=3 (2026-12-29):
    allocation; the last two want the body's register use and its jump
    targets known at the prologue and at the end. Step 3's prefixes then
    add to whatever is left.
+   Later the same day: compare-and-branch on the compare's flags, a local
+   as the right operand, no dead final epilogue, one epilogue per
+   function: 31823. The three video drivers now compile too (named data
+   sections that code writes): 39289 for 17 files. The room for the C code
+   is about 25.0 KB (gcc's setup.elf less its C code). The rest of this
+   work is backlog-umbrella/umbrella-a-16-bit-x86-target-with-register-allocation.md
+   (owner decision 2026-12-29: a 16-bit target, register allocation, int
+   stays 32 bits as under gcc -m16).
 3. Then the 16-bit encoding itself. pxx's i386 code generator writes
    bytes directly (about 640 raw EmitB beside EmitAsm386), so the prefixes
    cannot be added at one place in the encoder. The contained way is a

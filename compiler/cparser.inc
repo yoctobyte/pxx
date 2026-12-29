@@ -33525,7 +33525,7 @@ begin
     label after it: nothing can reach a fall-through epilogue there, and every
     C function that ends in `return e;` carried a dead copy of it. -O1 and up
     (-g is -O0, so no line row points at the skipped bytes). }
-  if (OptLevel >= 1) and (TargetArch = TARGET_X86_64) and
+  if (OptLevel >= 1) and ((TargetArch = TARGET_X86_64) or (TargetArch = TARGET_I386)) and
      (X64BodyEndDeadAt >= 0) and (X64BodyEndDeadAt = CodeLen) then
   begin
     if PxxDbgWants('a.deadepi', '*') then

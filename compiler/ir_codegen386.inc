@@ -3601,6 +3601,25 @@ begin
            (not TypeIsFloat(IntToTypeKind(IRTk[right]))) and
            (not Is64Bit386(IntToTypeKind(IRTk[right]))) then
           EmitAsm386(['mov ecx, %', IRIVal[right]])
+        { a 4-byte local or by-value parameter on the right: loaded straight
+          into ecx, `mov ecx, [ebp+off]` (3 bytes), where the general form
+          was push eax; mov eax, [ebp+off]; mov ecx, eax; pop eax (7). The
+          same load IR_LOAD_SYM makes for such a slot. }
+        else if (IRKind[right] = IR_LOAD_SYM) and (IRA[right] >= 0) and
+           ((Syms[IRA[right]].Kind = skLocal) or
+            ((Syms[IRA[right]].Kind = skParam) and not Syms[IRA[right]].IsRef)) and
+           (not Syms[IRA[right]].IsArray) and
+           (TypeSlotSize(Syms[IRA[right]].TypeKind) = 4) and
+           (not TypeIsFloat(Syms[IRA[right]].TypeKind)) and
+           (not Is64Bit386(Syms[IRA[right]].TypeKind)) and
+           (Syms[IRA[right]].TypeKind <> tyRecord) and
+           (Syms[IRA[right]].TypeKind <> tyVariant) and
+           (not TypeIsFloat(IntToTypeKind(IRTk[right]))) and
+           (not Is64Bit386(IntToTypeKind(IRTk[right]))) then
+        begin
+          IREmit386CheckScalarSym(IRA[right], 'load');
+          EmitB($8B); EmitFrameDisp386($8D, Syms[IRA[right]].Offset);   { mov ecx, [ebp+off] }
+        end
         else
         begin
           EmitAsm386('push eax');
@@ -6532,8 +6551,27 @@ begin
         end
         else
         begin
-          if CurProc >= 0 then
-            EmitProcEpilog(Procs[CurProc].RetSymIdx)
+          { C, -O1 and up: a second return in the same body jumps back to the
+            first one's epilogue instead of writing its own (the callee-saved
+            reloads, the result reload, leave, ret: 14 bytes or more, where
+            the jump is 2 or 5). The value is already in the Result slot,
+            which that epilogue reads, and `leave` drops whatever the stack
+            held. I386EpiAt is reset at the start of every
+            IREmitMachineCode386, so the target is in this code buffer. }
+          if (CurProc >= 0) and CProgramMode and (OptLevel >= 1) and
+             (I386EpiProc = CurProc) and (I386EpiAt >= 0) then
+          begin
+            if I386EpiAt - (CodeLen + 2) >= -128 then
+              begin EmitB($EB); EmitB((I386EpiAt - (CodeLen + 1)) and $FF); end   { jmp rel8 }
+            else
+              begin EmitB($E9); EmitI32(I386EpiAt - (CodeLen + 4)); end;      { jmp rel32 }
+          end
+          else if CurProc >= 0 then
+          begin
+            I386EpiProc := CurProc;
+            I386EpiAt := CodeLen;
+            EmitProcEpilog(Procs[CurProc].RetSymIdx);
+          end
           else
             EmitExit(0);
         end;
@@ -6812,8 +6850,8 @@ begin
 end;
 
 procedure IREmitMachineCode386;
-var parked: Boolean;
-    i, lblId, pos, targetOffset, f, si, classIdx, sz, procIdx: Integer;
+var parked, fused386: Boolean;
+    lastNoFallEnd, j, i, lblId, pos, targetOffset, f, si, classIdx, sz, procIdx: Integer;
     tk: TTypeKind;
     LabelFixupCount: Integer;
 begin
@@ -6910,6 +6948,8 @@ begin
             EmitZeroLocalSlotForTarget(i, TypeStorageSize(Syms[i].TypeKind, SymTR[i].RecId));
       end;
 
+  lastNoFallEnd := -1;
+  I386EpiProc := -1; I386EpiAt := -1;
   for i := 0 to IRCount - 1 do
   begin
     DbgRecordRow(i);   { DWARF -g line table }
@@ -6946,6 +6986,45 @@ begin
         begin
           lblId := IRA[i];
           IREmitNode386(IRB[i]);                     { condition -> eax (edx:eax if 64-bit) }
+          { a 32-bit integer comparison as the condition: its own
+            `setcc al; movzx eax, al` (the last six bytes, just written) is
+            taken back and the inverse condition jumps instead: `cmp; jcc`,
+            not `cmp; setcc; movzx; test; jz` (8 bytes fewer a branch, ~110
+            in Linux's 16-bit setup). Ordinal 32-bit operands only: a 64-bit
+            compare jumps into its setcc from the high-word test, and string,
+            set and float compares have their own sequences. }
+          if (IRKind[IRB[i]] = IR_BINOP) and
+             ((IRC[IRB[i]] = Ord(tkEq)) or (IRC[IRB[i]] = Ord(tkNeq)) or
+              (IRC[IRB[i]] = Ord(tkLt)) or (IRC[IRB[i]] = Ord(tkLe)) or
+              (IRC[IRB[i]] = Ord(tkGt)) or (IRC[IRB[i]] = Ord(tkGe))) and
+             (IRA[IRB[i]] >= 0) and (IRB[IRB[i]] >= 0) and
+             (not Is64Bit386(IntToTypeKind(IRTk[IRA[IRB[i]]]))) and
+             (not Is64Bit386(IntToTypeKind(IRTk[IRB[IRB[i]]]))) and
+             TypeIsOrdinal(IntToTypeKind(IRTk[IRA[IRB[i]]])) and
+             TypeIsOrdinal(IntToTypeKind(IRTk[IRB[IRB[i]]])) and
+             (not Is64Bit386(IntToTypeKind(IRTk[IRB[i]]))) and
+             (CodeLen >= 6) and (Code[CodeLen - 6] = $0F) and
+             ((Code[CodeLen - 5] and $F0) = $90) and (Code[CodeLen - 4] = $C0) and
+             (Code[CodeLen - 3] = $0F) and (Code[CodeLen - 2] = $B6) and (Code[CodeLen - 1] = $C0) then
+          begin
+            j := (Code[CodeLen - 5] and $0F) xor 1;    { the inverse condition }
+            CodeLen := CodeLen - 6;
+            EmitB($0F); EmitB($80 + j);                { jcc rel32 }
+            if LabelPositions[lblId] <> -1 then
+              EmitI32(LabelPositions[lblId] - (CodeLen + 4))
+            else
+            begin
+              LabelFixupPos[LabelFixupCount] := CodeLen;
+              LabelFixupTarget[LabelFixupCount] := lblId;
+              Inc(LabelFixupCount);
+              EmitI32(0);
+            end;
+            fused386 := True;
+          end
+          else
+            fused386 := False;
+          if not fused386 then
+          begin
           { A 64-bit condition lives in edx:eax, so `test eax, eax` alone ignores the
             HIGH half: any nonzero value whose low dword happens to be zero (e.g.
             0xabcd00000000) tested as FALSE. `while (v)` / `if (v)` / `(v) ? :` all
@@ -6966,6 +7045,7 @@ begin
             LabelFixupTarget[LabelFixupCount] := lblId;
             Inc(LabelFixupCount);
             EmitI32(0);
+          end;
           end;
         end;
 
@@ -7151,6 +7231,23 @@ begin
         if IRKindIsStatement(IRKind[i]) then
           IREmitNode386(i);
     end;
+    { the end of a statement that never falls through, as x86-64's loop
+      marks it: the C body's fall-through epilogue after it is dead }
+    if ((IRKind[i] = IR_TERMINATE) and (IRIVal[i] <> AN_HALT)) or (IRKind[i] = IR_JUMP) then
+      lastNoFallEnd := CodeLen;
+  end;
+
+  X64BodyEndDeadAt := -1;
+  if lastNoFallEnd = CodeLen then
+  begin
+    X64BodyEndDeadAt := CodeLen;
+    for f := 0 to IRCount - 1 do
+      if (IRKind[f] = IR_LABEL) and (IRIVal[f] >= 0) and (IRIVal[f] < MAX_IR) and
+         (LabelPositions[Integer(IRIVal[f])] = CodeLen) then
+      begin
+        X64BodyEndDeadAt := -1;
+        Break;
+      end;
   end;
 
   for f := 0 to LabelFixupCount - 1 do

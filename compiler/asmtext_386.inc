@@ -58,6 +58,7 @@ procedure AsmTextLine386(const line: AnsiString; const holes: array of Int64; nH
 var
   mnem, rest, op0, op1: AnsiString;
   i, n, holeCur, commaPos: Integer;
+  scc: Integer;   { set<cc> r/m8: the condition code }
   k0, k1, r0, s0, r1, s1, mb0, md0, mb1, md1: Integer;
   ssePfx, sseOp: Integer;
   imm0, imm1: Int64;
@@ -548,11 +549,14 @@ begin
   end;
 
   { set<cc> r/m8: 0F 90+cc /0. Linux's CC_SET (`setc %[_cc_c]`). }
-  if AsmStartsWith(mnem, 'set') and (Length(mnem) > 3) and (AsmCC(AsmTail(mnem, 3)) >= 0) then
+  { the cc through the jcc table, as the register-only setcc above does:
+    asmenc's AsmCC is not in test_asm_emit_386's harness }
+  if (Length(mnem) > 3) and (AsmTextCharAt(mnem, 1) = 's') and (AsmTextCharAt(mnem, 2) = 'e') and
+     (AsmTextCharAt(mnem, 3) = 't') and AsmTextJccCode('j' + AsmTextSlice(mnem, 4, Length(mnem) - 3), scc) then
   begin
     if ((k0 <> 0) and (k0 <> 2)) or ((k0 = 0) and (s0 <> 1)) then
       Error('EmitAsm386: ' + mnem + ' writes an 8-bit register or a byte of memory');
-    EncB($0F); EncB($90 + AsmCC(AsmTail(mnem, 3)));
+    EncB($0F); EncB($90 + scc);
     if k0 = 2 then EncModRMMem(0, mb0, md0, False) else EncModRMReg(0, r0);
     Exit;
   end;
