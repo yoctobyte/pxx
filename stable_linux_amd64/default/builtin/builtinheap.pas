@@ -16,6 +16,9 @@ unit builtinheap;
   under IDF compiled all of them, which is the proof the bodies are fine on an
   ESP target. feature-a-complete-the-builtin-unit-on-the-esp-class-targets }
 {$ifdef PXX_ESP_BARE}{$define PXX_ESP}{$endif}
+{ Big blocks mapped and unmapped one by one (HEAP_DIRECT_MIN): x86-64 hosted,
+  not under the heap debugger, whose quarantine holds freed blocks. }
+{$ifdef CPUX86_64}{$ifndef PXX_ESP}{$ifndef PXX_HEAP_DEBUG}{$define HEAP_DIRECT}{$endif}{$endif}{$endif}
 
 { Heap allocator + managed-string runtime helpers, split out of `builtin` so a
   program that only needs the heap (New/Dispose/GetMem) or the managed-string
@@ -47,6 +50,8 @@ type
   PVarRecInt64  = ^Int64;
   PVarRecQWord  = ^QWord;
   PVarRecDouble = ^Double;
+  PVarRecVariant = ^Variant;
+  TPXXVarRecProc = procedure(p: Pointer; what: Integer; var s: AnsiString; var i: Int64; var d: Double);
   PVarRecStr    = ^string;
 
   TVarRec = record
@@ -93,9 +98,9 @@ type
     VClass: TClass;
     VString: PVarRecStr;       { FPC's PShortString; a string pointer here }
     VCurrency: PVarRecDouble;  { FPC's PCurrency; this RTL models Currency as Double }
-    VVariant: Pointer;
+    VVariant: PVarRecVariant;
     VInterface: Pointer;
-    VWideChar: Word;
+    VWideChar: WideChar;
     VPWideChar: Pointer;
     VWideString: Pointer;
     VUnicodeString: Pointer;
@@ -188,6 +193,12 @@ procedure PXXStrAppend(strSlot: Pointer; srcB: Pointer; lenB: NativeInt);
   emitting a call is the one thing every backend already does. }
 procedure PXXStrAppendStr(strSlot: Pointer; srcH: Pointer);
 procedure PXXStrAppendChar(strSlot: Pointer; chCode: NativeInt);
+{ `X := X + a + b` for a destination that is not a plain variable, and for one
+  whose added part is more than a variable or a literal: see
+  IRStrAppendRewrite. }
+procedure PXXStrAddStr(var s: AnsiString; const x: AnsiString);
+procedure PXXStrAddHeld(var s, old: AnsiString; const x: AnsiString);
+procedure PXXStrAddChar(var s: AnsiString; c: Char);
 { Word-at-a-time forward block copy; answers $80 if any byte copied had its high
   bit set (the one bit PXXStrMeta reads), else 0. Word loop only when both ends
   are machine-word aligned — ARM32 faults otherwise. }
@@ -415,6 +426,11 @@ type
     CurrHeapUsed,
     CurrHeapFree  : NativeUInt;
   end;
+  { System.THeapStatus, Delphi's older record, in fpc's order and widths }
+  THeapStatus = record
+    TotalAddrSpace, TotalUncommitted, TotalCommitted, TotalAllocated,
+    TotalFree, FreeSmall, FreeBig, Unused, Overhead, HeapErrorCode: LongWord;
+  end;
 var
   { System.ExitCode. FPC declares it in System scope, so it is spelled without
     a unit qualifier anywhere in a program; builtinheap is linked into every
@@ -460,6 +476,7 @@ var
     are kept as a belt on any profile whose unit initialization does not run.
     feature-nilpy-object-reclamation }
   PXXObjFinalizeHook: TPXXObjFinalize;
+  PXXObjRevived: Boolean;   { the finalizer found the object alive again: keep it }
 {$ifdef PXX_CYCLE_GC}
   PXXGcTraverseHook: TPXXGcTraverse;
 {$endif}
@@ -485,6 +502,7 @@ function PXXGcEnabled: Boolean;
   profile, and why the calloc-backed profiles report no reserve rather than a
   plausible-looking one. }
 function GetFPCHeapStatus: TFPCHeapStatus;
+function GetHeapStatus: THeapStatus;
 function PXXObjAlloc(size: NativeInt): Pointer;
 function PXXObjAllocRaw(size: NativeInt): Pointer;
 function PXXObjAllocRaw2(size: NativeInt): Pointer;
@@ -509,6 +527,9 @@ procedure PXXClassRunDestructor(inst: Pointer);
   normally answer this question).
   feature-nilpy-callable-value-unified-dispatch }
 function PXXObjIsBoundPair(p: Pointer): Boolean;
+{ ...and one of the closure objects pyeval makes }
+function PXXObjIsClosure(p: Pointer): Boolean;
+function PXXObjIsInstance(p: Pointer): Boolean;
 { COM/ARC interface ARC helpers dispatch through the IMT via an indirect call,
   which the ESP (xtensa/riscv32) backends cannot lower yet; ESP has no COM
   interfaces anyway, so exclude them there (their RegisterProc is likewise
@@ -580,9 +601,10 @@ type
     function QueryInterface(constref IID: TGuid; out Obj): HResult;
     function _AddRef: Integer;
     function _Release: Integer;
-    { Virtual so a descendant's `destructor Destroy; override;` runs when the
-      last interface reference drops (_Release dispatches Free -> Destroy). }
-    destructor Destroy; virtual;
+    { TObject's Destroy slot, so a descendant's destructor also runs when the
+      object is freed through a TObject reference; `virtual` made a new slot }
+    destructor Destroy; override;
+    property RefCount: Integer read FRefCount;
   end;
 {$endif}
 function PXXStrUnique(strSlot: Pointer): Pointer;
@@ -649,6 +671,7 @@ procedure PXXDynArrayRelease(arrData: Pointer; desc: Pointer);
 function PXXVarBinOp(dest: Pointer; left: Pointer; right: Pointer; opTk: NativeInt; isCompare: NativeInt): Int64;
 function PXXVarNot(dest: Pointer; src: Pointer): Int64;
 function PXXVarStrAppend(dest: Pointer; right: Pointer): Int64;
+function PXXVarStrAugAdd(dest: Pointer; right: Pointer): Int64;
 procedure PXXVarClear(v: Pointer);
 { A variant just filled from a CLASS pointer: a nil one is Python's None and
   retags as VT_EMPTY. Called by every backend's variant fill except x86-64's,
@@ -676,6 +699,7 @@ procedure PxxSciDigits17(value: Double; var mant17: Int64; var decExp: Integer);
   run-once guarded, so a Halt reached from inside a finalization does not
   re-enter it; it simply exits with the newer code, which is what FPC does. }
 procedure PXXExitProcess;
+procedure PXXUnhandledExit;
 { TObject.Destroy's DEFAULT body: nothing to do. It exists so slot
   ROOT_VMT_DESTROY is never nil, which is what lets `Free` dispatch Destroy
   VIRTUALLY for every class instead of deciding at parse time from the
@@ -747,6 +771,11 @@ var
     overflow into a raised, catchable EIntOverflow — same design as
     PXXDivZeroHook above. Default nil = FPC-without-sysutils behavior. }
   PXXOverflowHook: TPXXDivZeroProc;
+  { Converts the Variant at p for a reader of an array of const: what = 0 to
+    text, 1 to an integer, 2 to a float. Set by PXXVarRecUse, which the compiler
+    calls where a Variant goes into such an array: a program that has none keeps
+    the conversions out (40 KB on riscv32). }
+  PXXVarRecHook: TPXXVarRecProc;
 
 var
   { Installed by sysutils' initialization to convert a {$R+} range violation
@@ -764,6 +793,10 @@ var
 
 procedure PXXDivZero;
 procedure PXXVariantError(const msg: AnsiString);
+function PXXVarNoValueCmp(left: Pointer; right: Pointer; opTk: NativeInt): Int64;
+{$ifndef PXX_ESP}
+function PXXVarNoValueOp(dest: Pointer; left: Pointer; right: Pointer; opTk: NativeInt): Int64;
+{$endif}
 procedure PXXInvalidCast;
 procedure PXXOverflow;
 { {$Q+} checked 64x64 multiply for the 32-bit targets, where the IR lowers the
@@ -773,6 +806,8 @@ function PXXMulOvfU64(a, b: QWord): QWord;
 procedure PXXNilRef;
 function PXXRangeChkI64(v, lo, hi: Int64): Int64;
 function PXXDynIdxChkI64(dataPtr: Pointer; idx: Int64): Int64;
+function PXXDynElemChk(dataPtr: Pointer; idx, size: Int64): Pointer;
+function PXXStrIdxChkI64(dataPtr: Pointer; idx: Int64): Int64;
 function PXXDynLen(srcData: Pointer): NativeInt;
 function PXXDynDelNewLen(srcData: Pointer; index: NativeInt; count: NativeInt): NativeInt;
 function PXXDynDelFill(destData: Pointer; srcData: Pointer; index: NativeInt; count: NativeInt; elemSize: NativeInt): Pointer;
@@ -793,6 +828,21 @@ procedure PXXDynArrayRetainImmediate(arrData: Pointer; len: NativeInt; depth: In
   CALLER is already guarded, so nothing under PXX_ESP loses a symbol it uses. }
 procedure PXXClassFinalize(inst: Pointer);
 {$endif}
+{$ifdef PXX_FREEINSTANCE}
+{ TObject.FreeInstance and its dispatch on the RUNTIME class: the tail of
+  Free/Destroy in a program where some class overrides FreeInstance. }
+procedure PXXFreeInstanceDefault(inst: Pointer);
+procedure PXXFreeInstance(inst: Pointer);
+{$endif}
+{ TObject.AfterConstruction for an object made through a class reference, and
+  the VMT's Destroy of a class with a BeforeDestruction }
+procedure PXXDispatch(inst: Pointer; var msg);
+procedure PXXDispatchDefault(inst: Pointer; var msg);
+procedure PXXDispatchStr(inst: Pointer; var msg);
+procedure PXXDefaultHandler(inst: Pointer; var msg);
+procedure PXXNoHandler(inst: Pointer; var msg);
+procedure PXXAfterConstruction(inst: Pointer);
+procedure PXXDestroyOuter(inst: Pointer);
 { Run the record Initialize operators of a fresh instance's kind-8 fields
   (base class first), between the VMT stamp and the constructor body. feature-pascal-management-operators-on-a-class-field }
 procedure PXXClassInitialize(inst: Pointer);
@@ -1056,6 +1106,12 @@ const
     the RARE big blocks only. 64 bins x one word = 512 bytes of BSS, which the
     ESP static-arena build can afford too. }
   HEAP_BIN_MAX   = 512;                     { largest size with its own bin }
+  HEAP_LCLASS_COUNT = 48;                   { large size classes (LargeBins) }
+  { A request this big (payload) gets a mapping of its own, and free unmaps it:
+    the memory goes back to the kernel instead of waiting in a size class for
+    a request of its size. x86-64 hosted only (HEAP_DIRECT below), where
+    syscall 11 is munmap on every port's translator. }
+  HEAP_DIRECT_MIN = 1048576;
   CEN_BIG_MIN    = 65536;                   { -dPXX_ALLOC_BIG traces at or above this }
   { Span at which `rep stosb` starts beating the word loop in PXXMemZero. Swept
     on x86-64 (see the note there); a wrong value costs throughput, never
@@ -1115,7 +1171,12 @@ var
     and PXXFree are heap_caps calls: there these were 520 bytes of SRAM that
     nothing read, and DCE drops code, not globals (owner 2026-10-12: RAM
     outranks flash on ESP). }
-  FreeList : Int64;   { head of the LARGE (> HEAP_BIN_MAX) free list, 0 = empty }
+  { The LARGE (> HEAP_BIN_MAX) free blocks, by size class: class c holds
+    sizes 512 shl c .. (1024 shl c) - 1 (HeapLClass). One list for all of
+    them handed a 600-byte request a 2 MB block whole and walked every large
+    block on every miss (perf-heap-large-blocks-first-fit-without-split-or-
+    coalesce). 0 = empty. }
+  LargeBins : array[0..HEAP_LCLASS_COUNT-1] of Int64;
   { bin[i] holds blocks of exactly (i+1)*8 bytes. BSS-zeroed = all empty. }
   FreeBins : array[0..HEAP_BIN_COUNT-1] of Int64;
 {$endif}
@@ -1770,10 +1831,40 @@ begin
   Halt(203);
 end;
 
+{ The large size class of a block of sz bytes (sz > HEAP_BIN_MAX): 0 for
+  513..1023, 1 for 1024..2047, and so on, the last class taking the rest. }
+function HeapLClass(sz: Int64): Integer;
+var c: Integer; v: Int64;
+begin
+  c := 0;
+  v := sz shr 10;
+  while (v > 0) and (c < HEAP_LCLASS_COUNT - 1) do
+  begin
+    c := c + 1;
+    v := v shr 1;
+  end;
+  Result := c;
+end;
+
+{$ifndef PXX_ESP}
+{ A large request rounded up to one of eight sizes per power of two. Kept
+  exact, a block that grows step by step (`t := s + x; s := t`) never fits the
+  one freed before it: 20000 steps to 380 KB took 3.7 GB, and take a few MB so.
+  At most an eighth is lost, on requests of 0.5 KB to 1 MB; ESP keeps them exact. }
+function HeapRoundLarge(sz: NativeInt): NativeInt;
+var step: NativeInt;
+begin
+  step := HEAP_BIN_MAX div 8;
+  while sz > step * 16 do step := step * 2;
+  Result := (sz + step - 1) and (not (step - 1));
+end;
+{$endif}
+
 function PXXAlloc(size: NativeInt; align: Integer): Pointer;
 var
   cur, prev, base, need, arena, i, oldPtr, oldEnd: Int64;
   bin: Integer;
+  cls, top: Integer;
 {$ifdef PXX_THREADSAFE}
   tsIgnore: Int64;
 {$endif}
@@ -1785,6 +1876,9 @@ begin
 {$endif}
   if size <= 0 then size := 8;
   size := (size + 7) and (not NativeInt(7));   { round up to 8 -- see the note at PXXAlloc }
+{$ifndef PXX_ESP}
+  if (size > HEAP_BIN_MAX) and (size < HEAP_DIRECT_MIN) then size := HeapRoundLarge(size);
+{$endif}
   HeapLiveBytes := HeapLiveBytes + size;
   if HeapLiveBytes > HeapPeakBytes then HeapPeakBytes := HeapLiveBytes;
 {$ifdef PXX_ALLOC_CENSUS}
@@ -1873,15 +1967,57 @@ begin
   end
   else
   begin
-    { Large blocks keep the old first-fit list. The walk survives only here, where
-      the blocks are rare. }
+{$ifdef HEAP_DIRECT}
+    if size >= HEAP_DIRECT_MIN then
+    begin
+      { its own mapping: [size header][payload], page-rounded. Zero, like
+        the arena. Freed by munmap in PXXFree. }
+      need := (size + 8 + 4095) and (not Int64(4095));
+      base := HeapMmap(need);
+      if HeapMmapFailed(base) and ((align and PXX_ALLOC_MAYFAIL) <> 0) then
+      begin
+        HeapLiveBytes := HeapLiveBytes - size;
+{$ifdef PXX_THREADSAFE}
+        PXXHeapSpin := 0;
+{$endif}
+        Result := nil;
+        Exit;
+      end;
+      if HeapMmapFailed(base) then PXXHeapExhausted;
+      HeapMappedBytes := HeapMappedBytes + need;
+      if (HeapLow = 0) or (base < HeapLow) then HeapLow := base;
+      if base + need > HeapHigh then HeapHigh := base + need;
+      PMachineWord(base)^ := size;
+      Result := Pointer(base + 8);
+{$ifdef PXX_ALLOC_CENSUS}
+      CensusArenas := CensusArenas + 1;
+{$endif}
+{$ifdef PXX_THREADSAFE}
+      PXXHeapSpin := 0;
+{$endif}
+{$ifdef PXX_ALLOC_CENSUS}
+      if CensusAllocs >= CensusNext then PXXCensusReport;
+{$endif}
+      Exit;
+    end;
+{$endif}
+    { Large blocks: first fit within the request's own size class, then the
+      class above, whose every block fits. No further: a block from higher
+      up would be handed out WHOLE (nothing splits it), so a request takes
+      at most 4x its size and otherwise bumps fresh memory, leaving the big
+      block for a big request. }
+    cls := HeapLClass(size);
+    top := cls + 1;
+    if top > HEAP_LCLASS_COUNT - 1 then top := HEAP_LCLASS_COUNT - 1;
+    while cls <= top do
+    begin
     prev := 0;
-    cur := FreeList;
+    cur := LargeBins[cls];
     while cur <> 0 do
     begin
       if PMachineWord(cur - 8)^ >= size then
       begin
-        if prev = 0 then FreeList := PMachineWord(cur)^
+        if prev = 0 then LargeBins[cls] := PMachineWord(cur)^
         else PMachineWord(prev)^ := PMachineWord(cur)^;
 {$ifdef PXX_ALLOC_CENSUS}
         CensusList := CensusList + 1;
@@ -1916,6 +2052,8 @@ begin
       end;
       prev := cur;
       cur := PMachineWord(cur)^;
+    end;
+    cls := cls + 1;
     end;
   end;
 
@@ -2364,11 +2502,15 @@ begin
     PMachineWord(addr)^ := FreeBins[bin];
     FreeBins[bin] := addr;
   end
-  else
+  else if (sz > HEAP_BIN_MAX) and ((sz and 7) = 0) then
   begin
-    PMachineWord(addr)^ := FreeList;               { large (or a header we cannot trust) }
-    FreeList := addr;
+    bin := HeapLClass(sz);                         { large: its size class }
+    PMachineWord(addr)^ := LargeBins[bin];
+    LargeBins[bin] := addr;
   end;
+  { else a header we cannot trust: the block is dropped, not reused. On the
+    old single list such a block could never match a request anyway (a size
+    below 8) or could hand out memory it does not own (garbage above). }
 end;
 {$endif}
 
@@ -2424,11 +2566,25 @@ begin
     PMachineWord(addr)^ := FreeBins[bin];
     FreeBins[bin] := addr;
   end
-  else
+{$ifdef HEAP_DIRECT}
+  else if (sz >= HEAP_DIRECT_MIN) and ((sz and 7) = 0) then
   begin
-    PMachineWord(addr)^ := FreeList;               { large (or a header we cannot trust) }
-    FreeList := addr;
+    { a block with its own mapping (PXXAlloc's HEAP_DIRECT arm; nothing
+      else makes a block this big): back to the kernel }
+    sz := (sz + 8 + 4095) and (not Int64(4095));
+    HeapMappedBytes := HeapMappedBytes - sz;
+    sz := __pxxrawsyscall(11, addr - 8, sz, 0, 0, 0, 0);   { munmap; nothing to do if it refuses }
+  end
+{$endif}
+  else if (sz > HEAP_BIN_MAX) and ((sz and 7) = 0) then
+  begin
+    bin := HeapLClass(sz);                         { large: its size class }
+    PMachineWord(addr)^ := LargeBins[bin];
+    LargeBins[bin] := addr;
   end;
+  { else a header we cannot trust: the block is dropped, not reused. On the
+    old single list such a block could never match a request anyway (a size
+    below 8) or could hand out memory it does not own (garbage above). }
 {$endif}
 {$ifdef PXX_THREADSAFE}
   PXXHeapSpin := 0;
@@ -2442,6 +2598,9 @@ function PXXRealloc(p: Pointer; newSize: NativeInt; align: Integer): Pointer;
 var
   addr, oldSize, i, src, dst: Int64;
   np: Pointer;
+{$ifdef PXX_THREADSAFE}
+  tsIgnore: Int64;
+{$endif}
 begin
   addr := Int64(p);
   if addr = 0 then
@@ -2457,6 +2616,38 @@ begin
     Result := p;                            { shrink/no-op: keep the block }
     Exit;
   end;
+  { The block that ends at the bump pointer grows where it is: the bytes
+    after it are virgin arena (zero, as PXXAlloc promises), so a buffer that
+    keeps growing at the end of the heap -- a string built by appending, a
+    vector doubling -- is neither copied nor left behind as a free block
+    nothing that size will ask for again. Not under PXX_HEAP_DEBUG, whose
+    quarantine and poisoning see a block only through alloc and free. }
+{$ifndef PXX_HEAP_DEBUG}
+{$ifdef PXX_THREADSAFE}
+  tsIgnore := 0;
+  while Integer(__pxxatomic_xchg(@PXXHeapSpin, 1)) <> 0 do
+    tsIgnore := tsIgnore + 1;
+{$endif}
+  if (addr + oldSize = HeapPtr) and (HeapEnd - HeapPtr >= newSize - oldSize)
+{$ifdef HEAP_DIRECT}
+     and (newSize < HEAP_DIRECT_MIN)      { past it, the block must be its own mapping }
+{$endif}
+     then
+  begin
+    HeapPtr := HeapPtr + (newSize - oldSize);
+    PMachineWord(addr - 8)^ := newSize;
+    HeapLiveBytes := HeapLiveBytes + (newSize - oldSize);
+    if HeapLiveBytes > HeapPeakBytes then HeapPeakBytes := HeapLiveBytes;
+{$ifdef PXX_THREADSAFE}
+    PXXHeapSpin := 0;
+{$endif}
+    Result := p;
+    Exit;
+  end;
+{$ifdef PXX_THREADSAFE}
+  PXXHeapSpin := 0;
+{$endif}
+{$endif}
   np := PXXAlloc(newSize, align);
   if np = nil then
   begin
@@ -2510,6 +2701,22 @@ begin
   Result.CurrHeapSize := NativeUInt(mapped);
   Result.MaxHeapSize  := NativeUInt(mapped);
   Result.CurrHeapFree := NativeUInt(mapped - live);
+end;
+
+function GetHeapStatus: THeapStatus;
+var f: TFPCHeapStatus;
+begin
+  f := GetFPCHeapStatus;
+  Result.TotalAddrSpace := LongWord(f.CurrHeapSize);
+  Result.TotalUncommitted := 0;
+  Result.TotalCommitted := 0;
+  Result.FreeSmall := 0;
+  Result.FreeBig := 0;
+  Result.Unused := 0;
+  Result.Overhead := 0;
+  Result.HeapErrorCode := 0;
+  Result.TotalAllocated := LongWord(f.CurrHeapUsed);
+  Result.TotalFree := LongWord(f.CurrHeapFree);
 end;
 
 { THE ESP LEAN DYNAMIC-ARRAY ARM WAS DELETED HERE, 2026-09-21, AND IT WAS NEVER
@@ -2705,6 +2912,21 @@ begin
   acc := 0;
   i := 0;
   w := SizeOf(NativeInt);
+{$ifdef CPUX86_64}
+  { a long one: the processor's own block move, and the words OR-ed four at a
+    time; what is left goes through the loops below }
+  if nn >= 256 then
+  begin
+    v := NativeInt(__pxxblockmove(dd, ss, nn));
+    lim := nn - 32;
+    while i <= lim do
+    begin
+      acc := acc or PMachineWord(ss + i)^ or PMachineWord(ss + i + 8)^ or
+             PMachineWord(ss + i + 16)^ or PMachineWord(ss + i + 24)^;
+      i := i + 32;
+    end;
+  end;
+{$endif}
   if PXXWordCopyOk(d, s, n) then
   begin
     lim := nn - w;
@@ -2828,6 +3050,27 @@ end;
 { Append one character, passed by CODE rather than by address: a backend has the
   char in a register and would otherwise have to spill it somewhere addressable
   to hand over a pointer. The byte to copy is this routine's own local. }
+procedure PXXStrAddStr(var s: AnsiString; const x: AnsiString);
+begin
+  PXXStrAppend(@s, Pointer(x), Length(x));
+end;
+
+{ s := old + x, where old holds the string s had before x was computed: when s
+  still has it, old lets go and s is appended to in place. }
+procedure PXXStrAddHeld(var s, old: AnsiString; const x: AnsiString);
+begin
+  if Pointer(s) <> Pointer(old) then s := old;
+  old := '';
+  PXXStrAppend(@s, Pointer(x), Length(x));
+end;
+
+procedure PXXStrAddChar(var s: AnsiString; c: Char);
+var b: Byte;
+begin
+  b := Ord(c);
+  PXXStrAppend(@s, @b, 1);
+end;
+
 procedure PXXStrAppendChar(strSlot: Pointer; chCode: NativeInt);
 var b: Byte;
 begin
@@ -3424,8 +3667,18 @@ var
     bug-p-eof-of-input-on-a-pipe-loses-the-first-line-and-never-ends }
   PXXStdinTakeHook: TPXXStdinTake;
 
+const
+  PXX_IN_BUF_SIZE = 4096;
+var
+  { Bytes read from fd 0 and seen by nobody, the newest of all that are held.
+    Only PXXStdinNextByte, that is textfile's Input, reads more than one byte at
+    a time, as FPC's Input does; everybody else takes from here first. }
+  PXXInBuf: Pointer;
+  PXXInPos: Int64;
+  PXXInEnd: Int64;
+
 { One byte of stdin for the console reader: textfile's held byte first, then
-  fd 0. Same answer shape as PXXSysRead(0, @b, 1). }
+  the chunk, then fd 0. Same answer shape as PXXSysRead(0, @b, 1). }
 function PXXStdinReadByte(var b: Byte): Int64;
 var v: Int64;
 begin
@@ -3438,6 +3691,13 @@ begin
       Result := 1;
       Exit;
     end;
+  end;
+  if PXXInPos < PXXInEnd then
+  begin
+    b := PByte(Int64(PXXInBuf) + PXXInPos)^;
+    PXXInPos := PXXInPos + 1;
+    Result := 1;
+    Exit;
   end;
   Result := PXXSysRead(0, Int64(@b), 1);
 end;
@@ -3457,9 +3717,41 @@ begin
     Result := PXXPeekByte;
     PXXPeekValid := 0;
   end
+  else if PXXInPos < PXXInEnd then
+  begin
+    Result := PByte(Int64(PXXInBuf) + PXXInPos)^;
+    PXXInPos := PXXInPos + 1;
+  end
   else
     Result := -1;
 end;
+
+{$ifndef PXX_ESP}
+{ The next byte of stdin for textfile: what is held, else a new chunk. -2 at the
+  end of the input, -1 when it cannot be read. }
+function PXXStdinNextByte: Int64;
+begin
+  Result := PXXStdinTakeConsole;
+  if Result >= 0 then Exit;
+  { a hook may hold keys, or has to give the terminal its line editor back }
+  if PXXStdinTakeHook <> nil then
+  begin
+    Result := PXXStdinTakeHook();
+    if Result >= 0 then Exit;
+  end;
+  if PXXInBuf = nil then PXXInBuf := PXXAlloc(PXX_IN_BUF_SIZE, 8);
+  PXXInPos := 0;
+  PXXInEnd := PXXSysRead(0, Int64(PXXInBuf), PXX_IN_BUF_SIZE);
+  if PXXInEnd <= 0 then
+  begin
+    if PXXInEnd = 0 then Result := -2;
+    PXXInEnd := 0;
+    Exit;
+  end;
+  Result := PByte(PXXInBuf)^;
+  PXXInPos := 1;
+end;
+{$endif}
 
 { Take back the byte textfile holds BEFORE reading our own pending bytes. That
   byte is always the OLDEST unread one: textfile only holds a byte it took from
@@ -4484,10 +4776,21 @@ begin
                      (Int64(p) >= HeapLow + 24) and (Int64(p) < HeapHigh);
 end;
 
+function PXXObjIsClosure(p: Pointer): Boolean;
+begin
+  PXXObjIsClosure := (p <> nil) and PXXObjPlausible(p) and
+                     (PMachineWord(Int64(p) - 8)^ = PXX_OBJ_MAGIC_RAW2);
+end;
 function PXXObjIsBoundPair(p: Pointer): Boolean;
 begin
   PXXObjIsBoundPair := (p <> nil) and PXXObjPlausible(p) and
                        (PMachineWord(Int64(p) - 8)^ = PXX_OBJ_MAGIC_RAW);
+end;
+
+function PXXObjIsInstance(p: Pointer): Boolean;
+begin
+  PXXObjIsInstance := (p <> nil) and PXXObjPlausible(p) and
+                      (PMachineWord(Int64(p) - 8)^ = PXX_OBJ_MAGIC);
 end;
 
 function PXXObjAllocRaw2(size: NativeInt): Pointer;
@@ -4643,6 +4946,11 @@ begin
         PXXObjFinalizeHook(p, 3)
       else
         PXXObjFinalizeHook(p, 0);
+      if PXXObjRevived then
+      begin
+        PXXObjRevived := False;
+        Exit;
+      end;
     end;
 {$ifdef PXX_CYCLE_GC}
     PXXGcUnlink(PXXHdrBase(p) - PXX_GC_PREFIX);
@@ -5044,6 +5352,156 @@ end;
     - headered -> PXXObjRelease only; it finalizes at rc=0 and NOT before, so
       an instance still referenced elsewhere also stops being finalized early;
     - plain GetMem -> finalize here, then free, exactly the old inline order. }
+{$ifdef PXX_FREEINSTANCE}
+{ TObject.FreeInstance: the managed fields by the runtime class, then the
+  memory -- exactly the inline tail Free has in a program without an
+  override. `inherited FreeInstance` at the root lands here. }
+procedure PXXFreeInstanceDefault(inst: Pointer);
+begin
+  if inst = nil then Exit;
+{$ifndef PXX_ESP}
+  PXXClassFinalize(inst);
+{$endif}
+  FreeMem(inst);
+end;
+
+type
+  TPXXFreeInstProc = procedure(inst: Pointer);
+
+{ Free's tail when some class overrides FreeInstance (FreeInstDispatch):
+  [inst] = VMT, [VMT-8] = the class RTTI. Its flatCount word's bit 25
+  (RTTI_FLAT_HAS_EXT) says an EXTENDED CLASS DATA block sits below the VMT;
+  ext slot 1 (VMT-32) is the effective FreeInstance, called with the
+  instance as Self. Owner's design, 2026-12-10;
+  decide-a-tobject-freeinstance-needs-a-root-slot }
+procedure PXXFreeInstance(inst: Pointer);
+var vmt, rtti: Int64; fi: Pointer;
+begin
+  if inst = nil then Exit;
+  vmt := Int64(PMachineWord(inst)^);
+  rtti := Int64(PMachineWord(vmt - 8)^);
+  if (rtti <> 0) and ((PMachineWord(rtti + 112)^ and $2000000) <> 0) then
+  begin
+    fi := Pointer(PMachineWord(vmt - 24 - 8 * 1)^);
+    if fi <> nil then begin TPXXFreeInstProc(fi)(inst); Exit; end;
+  end;
+  PXXFreeInstanceDefault(inst);
+end;
+{$endif}
+
+type
+  TPXXHookProc = procedure(inst: Pointer);
+
+function PXXExtSlot(inst: Pointer; slot: Integer): Pointer;
+{ word `slot` of the extended class data (EXT_SLOT_* in defs.inc) of inst's
+  class, nil if it has none; see PXXFreeInstance }
+var vmt, rtti: Int64;
+begin
+  Result := nil;
+  vmt := Int64(PMachineWord(inst)^);
+  rtti := Int64(PMachineWord(vmt - 8)^);
+  if (rtti <> 0) and ((PMachineWord(rtti + 112)^ and $2000000) <> 0) then
+    Result := Pointer(PMachineWord(vmt - 24 - 8 * slot)^);
+end;
+
+procedure PXXAfterConstruction(inst: Pointer);
+var p: Pointer;
+begin
+  p := PXXExtSlot(inst, 2);
+  if p <> nil then TPXXHookProc(p)(inst);
+end;
+
+type
+  TPXXMsgProc = procedure(inst, msg: Pointer);
+
+{ TObject.DefaultHandler: a class's override, else nothing }
+procedure PXXDefaultHandler(inst: Pointer; var msg);
+var p: Pointer;
+begin
+  p := PXXExtSlot(inst, 5);
+  if p <> nil then TPXXMsgProc(p)(inst, @msg);
+end;
+
+{ TObject.Dispatch: the message starts with its number. The class's
+  (number, code) pairs follow the fixed slots of its extended data, a
+  descendant's before its ancestors', so the first match is the one. }
+procedure PXXDispatchDefault(inst: Pointer; var msg);
+var n, i: Integer; id: LongWord; p: Pointer;
+begin
+  n := Integer(PtrInt(PXXExtSlot(inst, 0)));
+  id := PLongWord(@msg)^;
+  i := 7;
+  while i < n do
+  begin
+    p := PXXExtSlot(inst, i + 1);
+    if p = nil then i := n   { the texts follow, see PXXDispatchStr }
+    else if LongWord(PtrInt(PXXExtSlot(inst, i))) = id then
+    begin
+      TPXXMsgProc(p)(inst, @msg);
+      Exit;
+    end;
+    i := i + 2;
+  end;
+  PXXDefaultHandler(inst, msg);
+end;
+
+{ TObject.DispatchStr: the message starts with its text, a ShortString. The
+  pairs of the methods with a text follow the (0, nil) one; the id word holds
+  the distance from itself to the text. DefaultHandlerStr does nothing. }
+procedure PXXDispatchStr(inst: Pointer; var msg);
+var n, i, j: Integer; p: Pointer; w: Int64; a, b: PByte; texts, same: Boolean;
+begin
+  n := Integer(PtrInt(PXXExtSlot(inst, 0)));
+  a := PByte(@msg);
+  i := 7;
+  texts := False;
+  while i < n do
+  begin
+    p := PXXExtSlot(inst, i + 1);
+    if p = nil then texts := True
+    else if texts then
+    begin
+      w := Int64(PMachineWord(inst)^) - 24 - 8 * i;
+      b := PByte(w + PMachineWord(w)^);
+      same := a^ = b^;
+      j := a^;
+      while same and (j > 0) do
+      begin
+        same := PByte(Int64(a) + j)^ = PByte(Int64(b) + j)^;
+        Dec(j);
+      end;
+      if same then
+      begin
+        TPXXMsgProc(p)(inst, @msg);
+        Exit;
+      end;
+    end;
+    i := i + 2;
+  end;
+end;
+
+{ `inherited DefaultHandler(m)` at the root }
+procedure PXXNoHandler(inst: Pointer; var msg);
+begin
+end;
+
+procedure PXXDispatch(inst: Pointer; var msg);
+var p: Pointer;
+begin
+  p := PXXExtSlot(inst, 6);
+  if p <> nil then TPXXMsgProc(p)(inst, @msg)
+  else PXXDispatchDefault(inst, msg);
+end;
+
+procedure PXXDestroyOuter(inst: Pointer);
+var p: Pointer;
+begin
+  p := PXXExtSlot(inst, 3);
+  if p <> nil then TPXXHookProc(p)(inst);
+  p := PXXExtSlot(inst, 4);
+  if p <> nil then TPXXHookProc(p)(inst);
+end;
+
 procedure PXXObjFree(p: Pointer);
 begin
   if p = nil then Exit;
@@ -5131,6 +5589,11 @@ const
     helpers silently became no-ops -- measured, not anticipated. }
   PXXH_IF_ID_MASK   = $FFFFFF;
   PXXH_IF_ID_COM    = $1000000;
+  { a property implements it: slot 0 is the routine that hands the interface out }
+  PXXH_IF_ID_DELEG  = $2000000;
+
+type
+  TPXXIntfGetter = procedure(inst, slot: Pointer);
 
 function PXXIntfIMTOf(inst: Pointer; ifaceId: NativeInt): Pointer;
 var rtti, ifaces, e, vmt: Pointer; cnt, i: NativeInt;
@@ -5191,7 +5654,7 @@ begin
       for i := 0 to cnt - 1 do
       begin
         e := Pointer(Int64(ifaces) + i * PXXH_RTTI_IFSIZE);
-        if (NativeInt(PMachineWord(Pointer(Int64(e) + PXXH_RTTI_IF_ID))^) and PXXH_IF_ID_COM) <> 0 then
+        if (NativeInt(PMachineWord(Pointer(Int64(e) + PXXH_RTTI_IF_ID))^) and (PXXH_IF_ID_COM or PXXH_IF_ID_DELEG)) = PXXH_IF_ID_COM then
         begin
           Result := Pointer(PMachineWord(Pointer(Int64(e) + PXXH_RTTI_IF_IMT))^);
           Exit;
@@ -5270,6 +5733,39 @@ begin
   PMachineWord(dest)^ := PMachineWord(src)^;
 end;
 
+procedure PXXIntfCast(inst, slot: Pointer; ifaceId: NativeInt);
+{ slot := inst as interface ifaceId, counted; for an interface that some class
+  hands out by a property (RTTI_IF_ID_DELEG) }
+var rtti, ifaces, e: Pointer; cnt, i, id: NativeInt;
+begin
+  PMachineWord(slot)^ := 0;
+  if inst = nil then Exit;
+  rtti := Pointer(PMachineWord(Pointer(Int64(PMachineWord(inst)^) - 8))^);
+  while rtti <> nil do
+  begin
+    cnt := NativeInt(PMachineWord(Pointer(Int64(rtti) + PXXH_RTTI_IFCOUNT))^);
+    ifaces := Pointer(PMachineWord(Pointer(Int64(rtti) + PXXH_RTTI_IFACES))^);
+    if ifaces <> nil then
+      for i := 0 to cnt - 1 do
+      begin
+        e := Pointer(Int64(ifaces) + i * PXXH_RTTI_IFSIZE);
+        id := NativeInt(PMachineWord(Pointer(Int64(e) + PXXH_RTTI_IF_ID))^);
+        if (id and PXXH_IF_ID_MASK) = ifaceId then
+        begin
+          if (id and PXXH_IF_ID_DELEG) <> 0 then
+            TPXXIntfGetter(Pointer(PMachineWord(Pointer(PMachineWord(Pointer(Int64(e) + PXXH_RTTI_IF_IMT))^))^))(inst, slot)
+          else
+          begin
+            PMachineWord(slot)^ := NativeInt(inst);
+            if (id and PXXH_IF_ID_COM) <> 0 then PXXIntfAddRefRaw(inst, ifaceId);
+          end;
+          Exit;
+        end;
+      end;
+    rtti := Pointer(PMachineWord(Pointer(Int64(rtti) + PXXH_RTTI_PARENT))^);
+  end;
+end;
+
 { GUID-keyed interface lookup for TInterfacedObject.QueryInterface — the same
   RTTI-blob walk as PXXIntfIMTOf, but matched on the 16-byte GUID at entry
   offset 0 instead of the interface id (a duplicate of builtin's
@@ -5305,7 +5801,18 @@ begin
         end;
         if same then
         begin
-          if objOut <> nil then PMachineWord(objOut)^ := NativeInt(inst);
+          if (objOut <> nil) and ((NativeInt(PMachineWord(Pointer(Int64(e) + PXXH_RTTI_IF_ID))^) and PXXH_IF_ID_DELEG) <> 0) then
+          begin
+            PMachineWord(objOut)^ := 0;
+            TPXXIntfGetter(Pointer(PMachineWord(Pointer(PMachineWord(Pointer(Int64(e) + PXXH_RTTI_IF_IMT))^))^))(inst, objOut);
+          end
+          else if objOut <> nil then
+          begin
+            PMachineWord(objOut)^ := NativeInt(inst);
+            { the caller owns what it is handed }
+            if (NativeInt(PMachineWord(Pointer(Int64(e) + PXXH_RTTI_IF_ID))^) and PXXH_IF_ID_COM) <> 0 then
+              PXXIntfAddRefRaw(inst, NativeInt(PMachineWord(Pointer(Int64(e) + PXXH_RTTI_IF_ID))^) and PXXH_IF_ID_MASK);
+          end;
           Result := 1;
           Exit;
         end;
@@ -5969,11 +6476,15 @@ begin
     typeRef := PInt32(memberPtr + 12)^;
     memberAddr := Pointer(Int64(recAddr) + offset);
     if kind = 4 then
-{$ifndef PXX_ESP}
-      PXXIntfAddRef(memberAddr, typeRef)
-{$else}
-      memberAddr := memberAddr   { ESP: no COM interfaces; see the decl guard }
-{$endif}
+    begin
+      { a fixed array of them is one member with its length in arrayCount }
+      j := 0;
+      while j < arrayCount do
+      begin
+        PXXIntfAddRef(Pointer(Int64(memberAddr) + j * SizeOf(Pointer)), typeRef);
+        j := j + 1;
+      end;
+    end
     else if kind = 3 then
     begin
       subDesc := Pointer(memberPtr + 12 + typeRef);
@@ -6021,11 +6532,15 @@ begin
     typeRef := PInt32(memberPtr + 12)^;
     memberAddr := Pointer(Int64(recAddr) + offset);
     if kind = 4 then
-{$ifndef PXX_ESP}
-      PXXIntfRelease(memberAddr, typeRef)
-{$else}
-      memberAddr := memberAddr   { ESP: no COM interfaces; see the decl guard }
-{$endif}
+    begin
+      { a fixed array of them is one member with its length in arrayCount }
+      j := 0;
+      while j < arrayCount do
+      begin
+        PXXIntfRelease(Pointer(Int64(memberAddr) + j * SizeOf(Pointer)), typeRef);
+        j := j + 1;
+      end;
+    end
     else if kind = 3 then
     begin
       subDesc := Pointer(memberPtr + 12 + typeRef);
@@ -6059,7 +6574,7 @@ var
   offset, kind, arrayCount, typeRef: Integer;
   memberAddr, itemAddr: Pointer;
   subDesc: Pointer;
-  memberSize: Int64;
+  memberSize, w0, w1: Int64;
 begin
   if (recAddr = nil) or (desc = nil) then Exit;
   memberCount := PInt32(Int64(desc) + 8)^;
@@ -6112,7 +6627,16 @@ begin
              through PXXObjRelease's finalizer for a held container
              (feature-nilpy-object-reclamation) }
 {$ifndef PXX_ESP}
-          PXXVarClear(itemAddr);
+          begin
+            { the slot keeps its bytes, as every other kind's does: for `a := a`
+              the copy that follows reads them
+              bug-p-assigning-a-record-to-itself-empties-its-variants }
+            w0 := PInt64(itemAddr)^;
+            w1 := PInt64(Int64(itemAddr) + 8)^;
+            PXXVarClear(itemAddr);
+            PInt64(itemAddr)^ := w0;
+            PInt64(Int64(itemAddr) + 8)^ := w1;
+          end;
 {$else}
           itemAddr := itemAddr   { ESP: no variants; see the decl guard }
 {$endif}
@@ -6142,25 +6666,17 @@ begin
 end;
 
 procedure PXXClassFinalizeManaged(inst: Pointer);
-{ The kinds-1/2/3/5/6 half of PXXClassFinalize — string, dynarray, record,
-  variant and NilPy-object fields — split out because it is the half whose LOCK
-  DISCIPLINE differs from the kind-4 (COM interface) half above it, and the two
-  therefore cannot share a caller on every target.
+{ The kinds-1/2/3/5/6 half of PXXClassFinalize: string, dynarray, record,
+  variant and NilPy-object fields. The kind-4 half (COM interfaces) stays in
+  PXXClassFinalize.
 
-  Nothing here runs user code: the whole subtree is PXXStrDecRef,
-  PXXDynArrayRelease, PXXRecordRelease, PXXVarClear and PXXObjRelease, all
-  runtime, none of them taking a lock of its own on x86-64. That is what makes
-  it safe to call with the heap lock ALREADY HELD, which is how the x86-64
-  --threadsafe path reaches it: the lock there is the codegen BSS spinlock,
-  unreachable from Pascal, so the acquire is emitted at the CALL SITE
-  (ir_codegen.inc, HeapLockedCallProcIdx) rather than taken here.
-
-  The kind-4 half must NOT be under the lock — it runs the referenced object's
-  destructor chain and a self-locking FreeMem — which is the whole reason for
-  the split. It stays in PXXClassFinalize, unlocked, exactly as before.
+  NO LOCK AROUND IT. The x86-64 --threadsafe call used to be emitted under the
+  heap lock, from before PXXAlloc and PXXFree took that lock themselves and the
+  counts were atomic. A NilPy field's release can run a __del__, which may wait
+  for a list whose holder waits for the heap: a deadlock (Runtime error 212).
 
   It re-derives the descriptor from [inst] rather than taking it as a parameter
-  because the emitted call site has only the instance pointer. Two loads.
+  because it once had a call site with only the instance pointer. Two loads.
   bug-a-threadsafe-on-x86-64-leaks-every-managed-class-field-and-it-is-not-benign }
 var
   vmt, desc: Pointer;
@@ -6282,7 +6798,7 @@ procedure PXXClassFinalize(inst: Pointer);
     double-released. }
 var
   vmt, desc: Pointer;
-  memberCount, i, offset, kind, typeRef: Integer;
+  memberCount, i, j, offset, kind, typeRef: Integer;
   memberPtr: Int64;
 begin
   if inst = nil then Exit;
@@ -6301,11 +6817,27 @@ begin
     begin
       offset := PInt32(memberPtr)^;
       typeRef := PInt32(memberPtr + 12)^;
+      { a fixed array of them: one member, its length beside the kind }
+      for j := 0 to PInt32(memberPtr + 8)^ - 1 do
+      begin
 {$ifndef PXX_ESP}
-      PXXIntfRelease(Pointer(Int64(inst) + offset), typeRef);
+        PXXIntfRelease(Pointer(Int64(inst) + offset + j * SizeOf(Pointer)), typeRef);
 {$endif}
-      PMachineWord(Pointer(Int64(inst) + offset))^ := 0;
-    end;
+        PMachineWord(Pointer(Int64(inst) + offset + j * SizeOf(Pointer)))^ := 0;
+      end;
+    end
+{$ifndef PXX_ESP}
+    else if kind = 3 then
+    begin
+      { the interfaces inside a record field
+        bug-p-an-interface-in-a-record-field-of-an-object-is-never-released }
+      desc := Pointer(memberPtr + 12 + PInt32(memberPtr + 12)^);
+      for j := 0 to PInt32(memberPtr + 8)^ - 1 do
+        PXXRecordReleaseIntf(Pointer(Int64(inst) + PInt32(memberPtr)^ +
+          Int64(j) * PInt32(Int64(desc) + 4)^), desc);
+    end
+{$endif}
+    ;
     memberPtr := memberPtr + 16;
     i := i + 1;
   end;
@@ -6324,9 +6856,7 @@ begin
     PXXClassFinalize did not do -- so every managed field of an instance
     finalized any other way leaked. The lock is reentrant since
     feature-a-make-the-heap-lock-reentrant, so the call belongs here, once,
-    for every route. HeapLockedCallProcIdx1 still wraps it: the walk must
-    be mutually excluded, it just no longer has to be the OUTERMOST thing
-    holding the lock. }
+    for every route. }
   PXXClassFinalizeManaged(inst);
 end;
 
@@ -6642,6 +7172,16 @@ begin
   Result := count;
 end;
 
+{ PXXClampLen for a source whose length is known: Copy of a fixed array. }
+function PXXClampCount(len, index, count: NativeInt): NativeInt;
+begin
+  if index < 0 then index := 0;
+  if index >= len then begin Result := 0; Exit; end;
+  if count > len - index then count := len - index;
+  if count < 0 then count := 0;
+  Result := count;
+end;
+
 { Raw forward byte copy. Copy always writes into a freshly allocated block, so
   source and destination never overlap. }
 function PXXMemCopy(dest: Pointer; src: Pointer; n: NativeInt): Pointer;
@@ -6789,6 +7329,82 @@ begin
   Halt(219);
 end;
 
+{ ORDERING when either side holds no value: Unassigned < Null < every value,
+  numbers and strings alike, and each no-value equals only itself -- fpc 3.2.2,
+  measured (`Null < -5`, `Unassigned < Null`, `Null >= Null` all True). The
+  payload of a no-value slot is never read. Pascal only; x86-64's EmitVarBinOp
+  and PXXVarBinOpPas both call here, so the two cannot drift.
+  feature-a-a-variant-has-no-null-tag }
+function PXXVarNoValueCmp(left: Pointer; right: Pointer; opTk: NativeInt): Int64;
+var lr, rr: Int64;
+begin
+  lr := PMachineWord(left)^;
+  if lr = 0 then lr := 0 else if lr = 16 then lr := 1 else lr := 2;
+  rr := PMachineWord(right)^;
+  if rr = 0 then rr := 0 else if rr = 16 then rr := 1 else rr := 2;
+  if opTk = 64 then Result := Int64(lr = rr)            { = }
+  else if opTk = 65 then Result := Int64(lr <> rr)      { <> }
+  else if opTk = 66 then Result := Int64(lr < rr)       { < }
+  else if opTk = 67 then Result := Int64(lr <= rr)      { <= }
+  else if opTk = 68 then Result := Int64(lr > rr)       { > }
+  else Result := Int64(lr >= rr);                       { >= }
+end;
+
+{ An OPERATOR with a no-value operand. Unassigned wins over Null and over any
+  value (`Unassigned + Null` is Unassigned). Otherwise a Null makes the result
+  Null -- except that FPC's `or` and `and` are three-valued: `Null or x` is x
+  when x is non-zero (True, 1, 1.5, -1) and `Null and x` is x when x is zero or
+  False, in either operand order, keeping x's own type. fpc 3.2.2, measured.
+  Writes the result into dest (a scratch slot whose old payload is released
+  AFTER the operands are read: dest may be one of them) and returns dest.
+  feature-a-a-variant-has-no-null-tag }
+{$ifndef PXX_ESP}   { calls PXXVarReleasePayload, which ESP compiles out }
+function PXXVarNoValueOp(dest: Pointer; left: Pointer; right: Pointer; opTk: NativeInt): Int64;
+var lt, rt, ot, op, rtag: Int64; otherZero, keepOther: Boolean;
+begin
+  lt := PMachineWord(left)^;
+  rt := PMachineWord(right)^;
+  rtag := 16;
+  op := 0;
+  if (lt = 0) or (rt = 0) then rtag := 0
+  else if ((opTk = 30) or (opTk = 31)) and ((lt = 16) <> (rt = 16)) then
+  begin
+    { exactly one Null, under `and` / `or`: the other operand may decide it }
+    if lt = 16 then
+    begin
+      ot := rt; op := PInt64(Int64(right) + 8)^;
+    end
+    else
+    begin
+      ot := lt; op := PInt64(Int64(left) + 8)^;
+    end;
+    keepOther := False;
+    if (ot = 1) or (ot = 2) or (ot = 15) or (ot = 4) then
+    begin
+      otherZero := op = 0;
+      keepOther := True;
+    end
+    else if ot = 3 then
+    begin
+      otherZero := PDouble(@op)^ = 0.0;
+      keepOther := True;
+    end;
+    if keepOther then
+    begin
+      if opTk = 31 then keepOther := not otherZero    { or: a non-zero decides }
+      else keepOther := otherZero;                    { and: a zero decides }
+    end;
+    if keepOther then rtag := ot;
+  end;
+  PXXVarReleasePayload(dest);
+  PMachineWord(dest)^ := rtag;
+  if rtag = 0 then op := 0
+  else if rtag = 16 then op := 0;
+  PInt64(Int64(dest) + 8)^ := op;
+  Result := Int64(dest);
+end;
+{$endif}
+
 { Failed `as` downcast: the instance is not of the requested class. FPC raises
   EInvalidCast (Runtime error 219 without sysutils). Never returns unless a
   hook raises past it. }
@@ -6884,6 +7500,12 @@ begin
   Halt(ExitCode);
 end;
 
+{ the end of a raise nobody handles, called by the exception runtime }
+procedure PXXUnhandledExit;
+begin
+  Halt(217);
+end;
+
 procedure PXXNilRef;
 begin
   if PXXNilRefHook <> nil then PXXNilRefHook();
@@ -6902,12 +7524,28 @@ end;
 
 { {$R+} dynamic-array index guard: count lives at [data-8] (the dyn-array
   header), nil = length 0. Returns the index unchanged when in range. }
+{ the address of an element, checked: for a base that may be computed only once }
+function PXXDynElemChk(dataPtr: Pointer; idx, size: Int64): Pointer;
+begin
+  Result := Pointer(NativeInt(dataPtr) + NativeInt(PXXDynIdxChkI64(dataPtr, idx) * size));
+end;
+
 function PXXDynIdxChkI64(dataPtr: Pointer; idx: Int64): Int64;
 var cnt: Int64;
 begin
   if dataPtr = nil then cnt := 0
   else cnt := PInt64(Int64(dataPtr) - 8)^;
   if (idx < 0) or (idx >= cnt) then PXXRangeError;
+  Result := idx;
+end;
+
+function PXXStrIdxChkI64(dataPtr: Pointer; idx: Int64): Int64;
+{ s[idx] under R+: 1..Length }
+var cnt: Int64;
+begin
+  if dataPtr = nil then cnt := 0
+  else cnt := PInt64(Int64(dataPtr) - 8)^;
+  if (idx < 1) or (idx > cnt) then PXXRangeError;
   Result := idx;
 end;
 
@@ -7301,7 +7939,12 @@ begin
   { the destination may be a reused temp still holding a string handle }
   if PMachineWord(dest)^ = 6 then
     PXXStrDecRef(Pointer(PMachineWord(Int64(dest) + 8)^));
-  if tag = 4 then                       { VT_BOOL }
+  if tag = 16 then                      { VT_NULL: `not Null` is Null }
+  begin
+    PMachineWord(dest)^ := 16;
+    PInt64(Int64(dest) + 8)^ := 0;
+  end
+  else if tag = 4 then                  { VT_BOOL }
   begin
     v := PInt64(Int64(src) + 8)^;
     PMachineWord(dest)^ := 4;
@@ -7350,6 +7993,20 @@ end;
   Only string-into-string and char-into-string are taken; everything else —
   numbers, objects, an unset dest — answers 0 and keeps the general path, which
   stays the single definition of what `+` means on variants. }
+function PXXVarStrAugAdd(dest: Pointer; right: Pointer): Int64;
+{ PXXVarStrAppend for a string that nobody else holds; 0 when somebody does,
+  and dest is as it was. }
+var h: Int64;
+begin
+  Result := 0;
+  if PMachineWord(dest)^ <> 6 then Exit;
+  h := PMachineWord(Int64(dest) + 8)^;
+  if h = 0 then Exit;
+  if PMachineWord(h - 16)^ <> 1 then Exit;
+  if (PXXHdrMeta(Pointer(h)) and PXX_FLAG_STATIC) <> 0 then Exit;
+  Result := PXXVarStrAppend(dest, right);
+end;
+
 function PXXVarStrAppend(dest: Pointer; right: Pointer): Int64;
 var dTag, rTag: Int64; rp: Pointer; rLen: Int64;
 begin
@@ -8292,6 +8949,8 @@ begin
     iv := PInt64(Int64(v) + 8)^;
     PXXWriteDecW(iv, 0, 0);
   end
+  else if tag = 16 then                        { VT_NULL prints as '' (converts quietly, owner 2026-12-10) }
+    begin end
   else if tag = 15 then                        { VT_QWORD: the payload, unsigned }
     PXXWriteDecW(PInt64(Int64(v) + 8)^, 1, 0)
   else if tag = 3 then  { VT_DOUBLE }

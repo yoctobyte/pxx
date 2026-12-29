@@ -158,6 +158,10 @@ function max(it: TPyIter; key: Pointer = nil): Variant; overload;
 { ...and over a RANGE, which is a sequence rather than a cursor but reaches
   these the same way: materialise once, then the routine that already exists. }
 function sorted(r: TPyRange; key: Pointer = nil; reverse: Boolean = False): TPyList; overload;
+function min(f: TPyFile; key: Pointer = nil): Variant; overload;
+function max(f: TPyFile; key: Pointer = nil): Variant; overload;
+function min(q: TPyDeque; key: Pointer = nil): Variant; overload;
+function max(q: TPyDeque; key: Pointer = nil): Variant; overload;
 function min(r: TPyRange; key: Pointer = nil): Variant; overload;
 function max(r: TPyRange; key: Pointer = nil): Variant; overload;
 
@@ -325,6 +329,9 @@ function pyvar_callv_kw(const cb: Variant; nPos: Integer;
                        const a0, a1, a2, a3: Variant;
                        kwNames, kwVals: TPyList): Variant;
 function pyvar_callv_kw_star(const cb: Variant; args, kwNames, kwVals: TPyList): Variant;
+function pyvar_callv_kw8(const cb: Variant; nPos: Integer;
+                        const a0, a1, a2, a3, a4, a5, a6, a7: Variant;
+                        kwNames, kwVals: TPyList): Variant;
 function pyvar_callv2(const cb: Variant; const a0, a1: Variant): Variant;
 { The four-argument dispatcher. Past arity 3 the old lowering calls through the
   callee's payload as a code ADDRESS — a segfault for a lambda, whose value is
@@ -425,14 +432,38 @@ function pydyn_methkw4(const recv: Variant; const name, kwspec: AnsiString;
   args is the CALLER's and is not freed here; the rungs free the one they
   build. kwspec is '|'-separated, one field per argument, empty for a positional
   one, exactly as before. }
+{ print(*args, sep=, end=, file=) where the inline write does not do; None for
+  a keyword not given. }
+function pydc_post(const v: Variant): Variant;   { dataclasses.replace: the __post_init__ of the copy }
+procedure pyprint_to(args: TPyList; const sep, end_, dest: Variant);
+{ `sys.stdout = v` (fd 1) and `sys.stderr = v` (fd 2) }
+procedure pysys_assign(fd: Int64; const v: Variant);
+function pywith_enter(const cm: Variant): Variant;   { `with cm:`, cm of no known type }
 function pydyn_methl(const recv: Variant; const name, kwspec: AnsiString;
                      args: TPyList): Variant;
+{ ...and the form for `o.m(a, *xs, k=v, **d)`: the keywords in a dict. }
+function pydyn_methd(const recv: Variant; const name: AnsiString;
+                     args: TPyList; kw: TPyDict): Variant;
+{ .format() with names or stars on a receiver only known now: a string is
+  formatted, anything else has its own method called. }
+function pyfmt_call(const c: Variant): Variant;
+
+{ `__new__` of an ordinary class (compiler/pysub.inc, PySubNew) }
+function pynew_raw(const cls: Variant): Variant;
+{ BaseException.__new__(cls, *t) }
+function pynew_exc(const cls: Variant; t: TPyList): Variant;
+{ the BaseException.__init__ of what a __new__ answered, for a class with no __init__ }
+procedure pynew_excargs(const o, cls: Variant; t: TPyList);
+function pynew_init(const o, cls: Variant): Boolean;
 
 implementation
 
 const
   { Ord(TTypeKind) codes (defs.inc); the enum itself is compiler-internal and not
     visible to a builtin unit, so the reflection blob's numeric kinds are used raw. }
+  TK_BOOL    = 2;
+  TK_CLASS   = 6;
+  TK_INT64   = 13;
   TK_DOUBLE  = 19;
   TK_VARIANT = 22;
   TK_ANSISTR = 23;   { Ord(tyAnsiString) — Exception.Create's one parameter }
@@ -451,13 +482,16 @@ const
   PK_DEDENT = 8;
   PK_BIGINT = 9;   { integer/hex literal that overflows Int64; TkText = its text }
 
-{ Targets whose narrowed reflected host calls go through the WORD family (see
-  the TPW* types): the 32-bit ones whose word layout was measured. xtensa and
-  wasm32 were not, and keep the refusals in PyHostCall.
+{ Targets whose reflected host calls go through the WORD family (see the TPW*
+  types): those whose word layout was measured. wasm32 was not, and
+  keeps the older route with its refusals in PyHostCall.
   bug-a-pyeval-host-calls-pass-int64-words-to-one-word-params-on-32-bit-targets }
 {$ifdef CPUI386}{$define PY_HOST_WORDS}{$define PY_HOST_WORDS_HIFIRST}{$endif}
 {$ifdef CPUARM}{$define PY_HOST_WORDS}{$endif}
 {$ifdef CPURISCV32}{$define PY_HOST_WORDS}{$endif}
+{$ifdef CPUXTENSA}{$define PY_HOST_WORDS}{$endif}
+{$ifdef CPUX86_64}{$define PY_HOST_WORDS}{$endif}
+{$ifdef CPUAARCH64}{$define PY_HOST_WORDS}{$endif}
 type
   { Its own alias, not `builtin`'s. Every unit that needs a pointer alias
     declares one: they are deliberately NOT exported, because an alias in an
@@ -521,6 +555,47 @@ type
   TVPrS1 = procedure(self: Pointer; l: TPyList);
   TVPrS2 = procedure(self: Pointer; const a: Variant; l: TPyList);
   TVPrS3 = procedure(self: Pointer; const a, b: Variant; l: TPyList);
+  TVPrS4 = procedure(self: Pointer; const a, b, c: Variant; l: TPyList);
+  TVPrS5 = procedure(self: Pointer; const a, b, c, d: Variant; l: TPyList);
+  TVPr9 = procedure(self: Pointer; const a, b, c, d, e, f, g, h, i: Variant);
+  TVPr10 = procedure(self: Pointer; const a, b, c, d, e, f, g, h, i, j: Variant);
+  TVPr11 = procedure(self: Pointer; const a, b, c, d, e, f, g, h, i, j, k: Variant);
+  TVPr12 = procedure(self: Pointer; const a, b, c, d, e, f, g, h, i, j, k, l: Variant);
+  { ...then `*args` and `**kw` both; with one of them, TVPrS*: both are pointers }
+  TPyCtorPtrs = array[0..25] of Pointer;
+  TVPrD0 = procedure(self: Pointer; l: TPyList; d: TPyDict);
+  TVPrD1 = procedure(self: Pointer; const a: Variant; l: TPyList; d: TPyDict);
+  TVPrD2 = procedure(self: Pointer; const a, b: Variant; l: TPyList; d: TPyDict);
+  TVPrD3 = procedure(self: Pointer; const a, b, c: Variant; l: TPyList; d: TPyDict);
+  TVPrD4 = procedure(self: Pointer; const a, b, c, d: Variant; l: TPyList; d: TPyDict);
+
+  { a constructor call through a class value: its arguments, then the ctor's }
+  TPyCtorArgv = array[0..23] of Variant;
+  TPyCtorP2 = procedure(p0, p1: Pointer);
+  TPyCtorP3 = procedure(p0, p1, p2: Pointer);
+  TPyCtorP4 = procedure(p0, p1, p2, p3: Pointer);
+  TPyCtorP5 = procedure(p0, p1, p2, p3, p4: Pointer);
+  TPyCtorP6 = procedure(p0, p1, p2, p3, p4, p5: Pointer);
+  TPyCtorP7 = procedure(p0, p1, p2, p3, p4, p5, p6: Pointer);
+  TPyCtorP8 = procedure(p0, p1, p2, p3, p4, p5, p6, p7: Pointer);
+  TPyCtorP9 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8: Pointer);
+  TPyCtorP10 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9: Pointer);
+  TPyCtorP11 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10: Pointer);
+  TPyCtorP12 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11: Pointer);
+  TPyCtorP13 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12: Pointer);
+  TPyCtorP14 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13: Pointer);
+  TPyCtorP15 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14: Pointer);
+  TPyCtorP16 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15: Pointer);
+  TPyCtorP17 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16: Pointer);
+  TPyCtorP18 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17: Pointer);
+  TPyCtorP19 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18: Pointer);
+  TPyCtorP20 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19: Pointer);
+  TPyCtorP21 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20: Pointer);
+  TPyCtorP22 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21: Pointer);
+  TPyCtorP23 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22: Pointer);
+  TPyCtorP24 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23: Pointer);
+  TPyCtorP25 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23, p24: Pointer);
+  TPyCtorP26 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23, p24, p25: Pointer);
   { AnsiString-return (e.g. next_token_strict), N Variant args (0..2). }
   TSFn0 = function(self: Pointer): AnsiString;
   TSFn1 = function(self: Pointer; const a: Variant): AnsiString;
@@ -532,6 +607,17 @@ type
     Variant and void ones went to 5, so an ordinary three-parameter method was
     refused by ARITY — `pyeval: int-return arity 3 unsupported for put` — with
     all-positional arguments. bug-pyeval-three-param-host-method-unsupported }
+  { the same with the arguments' addresses, which is what `const Variant` hands over }
+  TAIFn0 = function(self: Pointer): Int64;
+  TAIFn1 = function(self, a: Pointer): Int64;
+  TAIFn2 = function(self, a, b: Pointer): Int64;
+  TAIFn3 = function(self, a, b, c: Pointer): Int64;
+  TAIFn4 = function(self, a, b, c, d: Pointer): Int64;
+  TASFn0 = function(self: Pointer): AnsiString;
+  TASFn1 = function(self, a: Pointer): AnsiString;
+  TASFn2 = function(self, a, b: Pointer): AnsiString;
+  TASFn3 = function(self, a, b, c: Pointer): AnsiString;
+  TASFn4 = function(self, a, b, c, d: Pointer): AnsiString;
   TIFn0 = function(self: Pointer): Int64;
   TIFn1 = function(self: Pointer; const a: Variant): Int64;
   TIFn2 = function(self: Pointer; const a, b: Variant): Int64;
@@ -592,9 +678,10 @@ type
   TPSFn4 = function(self: Pointer; a, b, c, d: Int64): AnsiString;
   TPSFn5 = function(self: Pointer; a, b, c, d, e: Int64): AnsiString;
 {$ifdef PY_HOST_WORDS}
-  { THE WORD FAMILY, 32-bit only. pxx's own convention on i386, arm32 and
-    riscv32 passes every parameter as consecutive machine WORDS in declaration
-    order: one per pointer-sized kind, two per Int64 AND per Double, packed --
+  { THE WORD FAMILY. pxx's own convention passes every parameter as consecutive
+    machine WORDS in declaration order. On x86-64 and aarch64 that is one word
+    each, a Double's bits included (measured 2026-12-26). On i386, arm32 and
+    riscv32 (xtensa: see PyHostPut64) it is one per pointer-sized kind, two per Int64 AND per Double, packed --
     no even-pair padding, no separate float file. The two halves of an 8-byte
     value go lo-first on arm32 and riscv32 and HI-first on i386, whose
     left-to-right pushes put the first word highest. Measured with a probe
@@ -604,10 +691,7 @@ type
     its four argument registers, the callee addresses its parameters from the
     far end, so a trailing filler word shifts every argument by one.
 
-    This replaces BOTH 32-bit refusal faces. The width face is the 8-byte slot
-    that the pointer family gave a 4-byte parameter; the order face is the
-    mixed family passing doubles after non-doubles. Words in declaration order
-    have neither problem. }
+    So any order and any width of parameters goes. }
   TPWI_0 = function(self: Pointer): Int64;
   TPWI_1 = function(self: Pointer; w0: NativeInt): Int64;
   TPWI_2 = function(self: Pointer; w0, w1: NativeInt): Int64;
@@ -619,6 +703,13 @@ type
   TPWI_8 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7: NativeInt): Int64;
   TPWI_9 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8: NativeInt): Int64;
   TPWI_10 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9: NativeInt): Int64;
+  TPWI_11 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10: NativeInt): Int64;
+  TPWI_12 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11: NativeInt): Int64;
+  TPWI_13 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12: NativeInt): Int64;
+  TPWI_14 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13: NativeInt): Int64;
+  TPWI_15 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14: NativeInt): Int64;
+  TPWI_16 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15: NativeInt): Int64;
+  TPWI_17 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16: NativeInt): Int64;
   TPWV_0 = function(self: Pointer): Variant;
   TPWV_1 = function(self: Pointer; w0: NativeInt): Variant;
   TPWV_2 = function(self: Pointer; w0, w1: NativeInt): Variant;
@@ -630,6 +721,13 @@ type
   TPWV_8 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7: NativeInt): Variant;
   TPWV_9 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8: NativeInt): Variant;
   TPWV_10 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9: NativeInt): Variant;
+  TPWV_11 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10: NativeInt): Variant;
+  TPWV_12 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11: NativeInt): Variant;
+  TPWV_13 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12: NativeInt): Variant;
+  TPWV_14 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13: NativeInt): Variant;
+  TPWV_15 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14: NativeInt): Variant;
+  TPWV_16 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15: NativeInt): Variant;
+  TPWV_17 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16: NativeInt): Variant;
   TPWS_0 = function(self: Pointer): AnsiString;
   TPWS_1 = function(self: Pointer; w0: NativeInt): AnsiString;
   TPWS_2 = function(self: Pointer; w0, w1: NativeInt): AnsiString;
@@ -641,6 +739,13 @@ type
   TPWS_8 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7: NativeInt): AnsiString;
   TPWS_9 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8: NativeInt): AnsiString;
   TPWS_10 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9: NativeInt): AnsiString;
+  TPWS_11 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10: NativeInt): AnsiString;
+  TPWS_12 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11: NativeInt): AnsiString;
+  TPWS_13 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12: NativeInt): AnsiString;
+  TPWS_14 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13: NativeInt): AnsiString;
+  TPWS_15 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14: NativeInt): AnsiString;
+  TPWS_16 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15: NativeInt): AnsiString;
+  TPWS_17 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16: NativeInt): AnsiString;
   TPWD_0 = function(self: Pointer): Double;
   TPWD_1 = function(self: Pointer; w0: NativeInt): Double;
   TPWD_2 = function(self: Pointer; w0, w1: NativeInt): Double;
@@ -652,6 +757,13 @@ type
   TPWD_8 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7: NativeInt): Double;
   TPWD_9 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8: NativeInt): Double;
   TPWD_10 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9: NativeInt): Double;
+  TPWD_11 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10: NativeInt): Double;
+  TPWD_12 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11: NativeInt): Double;
+  TPWD_13 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12: NativeInt): Double;
+  TPWD_14 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13: NativeInt): Double;
+  TPWD_15 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14: NativeInt): Double;
+  TPWD_16 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15: NativeInt): Double;
+  TPWD_17 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16: NativeInt): Double;
 {$endif}
 
   { THE MIXED FAMILY: a host method with DOUBLE parameters beside pointer-class
@@ -779,6 +891,7 @@ var r: PPyRec;
 begin
   r := PPyRec(@Result);
   r^.VType := 7; r^.Payload := Int64(p);
+  if p = nil then r^.VType := 0;
   { slot takes its own +1 (magic-guarded; see the borrow-everywhere note in
     feature-nilpy-object-reclamation slice 2) }
   PXXObjRetain(p);
@@ -794,6 +907,7 @@ var r: PPyRec;
 begin
   r := PPyRec(@Result);
   r^.VType := 7; r^.Payload := Int64(p);
+  if p = nil then r^.VType := 0;
 end;
 
 { ---- promotable-int (bignum) integer layer --------------------------------
@@ -927,23 +1041,29 @@ begin
   else res := pyvar_of_int(r);
 end;
 
+{ Python's floor division and modulo, big integers and a zero divisor included. }
 procedure PyIFloorDiv(const a, b: Variant; var res: Variant);
+var r: Variant;
 begin
-  if IsPromoV(a) or IsPromoV(b) then PromoOp(a, b, 4, res)
-  { Low(Int64) // -1 = 2^63, past Int64 — and the hardware idiv traps SIGFPE
-    on exactly that pair, so it must promote BEFORE reaching pyfloordiv_v. }
-  else if (pyvar_to_int(a) = Low(Int64)) and (pyvar_to_int(b) = -1) then
-    PromoOp(a, b, 4, res)
-  else res := pyfloordiv_v(a, b);
+  if (not IsPromoV(a)) and (not IsPromoV(b)) and (pyvar_to_int(b) = -1) then
+    PyISub(pyvar_of_int(0), a, res)   { Low(Int64) // -1 is past Int64 }
+  else
+  begin
+    r := pyfloordiv_v(a, b);
+    res := r;
+  end;
 end;
 
 procedure PyIMod(const a, b: Variant; var res: Variant);
+var r: Variant;
 begin
-  if IsPromoV(a) or IsPromoV(b) then PromoOp(a, b, 5, res)
-  { same idiv SIGFPE pair as PyIFloorDiv (the result is simply 0) }
-  else if (pyvar_to_int(a) = Low(Int64)) and (pyvar_to_int(b) = -1) then
-    PromoOp(a, b, 5, res)
-  else res := pymod_v(a, b);
+  if (not IsPromoV(a)) and (not IsPromoV(b)) and (pyvar_to_int(b) = -1) then
+    res := pyvar_of_int(0)
+  else
+  begin
+    r := pymod_v(a, b);
+    res := r;
+  end;
 end;
 
 { `a << n` == a * 2^n; routed through PyIMul so overflow auto-promotes. }
@@ -989,12 +1109,6 @@ begin
     res := pyvar_of_int(pyvar_to_int(a) xor pyvar_to_int(b))
   else
     PromoOp(a, b, 8, res);
-end;
-
-function PyICmp(const a, b: Variant): Int64;
-begin
-  if IsPromoV(a) or IsPromoV(b) then PyICmp := PromoCmp(a, b)
-  else PyICmp := pycmp_v(a, b);
 end;
 
 function PyIEq(const a, b: Variant): Boolean;
@@ -1123,15 +1237,12 @@ procedure PyLkPut(idx: NativeInt; cls, hit: Pointer; kind: NativeInt;
 var r: PPyLkRec; n: NativeInt; np: Pointer;
 begin
   if PyLkSlot[idx] <> nil then Exit;
-  np := nil;
-  if hit = nil then
-  begin
-    { a cached MISS verifies against its own copy of the name }
-    n := Length(name);
-    np := GetMem(8 + n);
-    PInt64(np)^ := n;
-    if n > 0 then Move(Pointer(name)^, PByte(NativeInt(np) + 8)^, n);
-  end;
+  { verified against its own copy of the name: a miss has no other, and a
+    method may have been found under another spelling }
+  n := Length(name);
+  np := GetMem(8 + n);
+  PInt64(np)^ := n;
+  if n > 0 then Move(Pointer(name)^, PByte(NativeInt(np) + 8)^, n);
   r := PPyLkRec(GetMem(SizeOf(TPyLkRec)));
   r^.Cls := cls;
   r^.Hit := hit;
@@ -1151,17 +1262,11 @@ begin
   idx := PyLkIndex(cls, name, 0);
   r := PyLkSlot[idx];
   if (r <> nil) and (r^.Cls = Pointer(cls)) and (r^.Kind = 0) then
-  begin
-    if r^.Hit = nil then
-    begin
-      if PyNameEqAt(r^.NameP, name, True) then begin Result := nil; Exit; end;
-    end
-    else if PyNameEqAt(PMethInfo(r^.Hit)^.NamePtr, name, True) then
+    if PyNameEqAt(r^.NameP, name, False) then
     begin
       Result := PMethInfo(r^.Hit);
       Exit;
     end;
-  end;
   Result := PyFindMethCISlow(cls, name);
   PyLkPut(idx, cls, Result, 0, name);
 end;
@@ -1190,28 +1295,31 @@ begin
 end;
 
 function PyFindMethCISlow(cls: PClassRTTI; const name: AnsiString): PMethInfo;
-var curr: PClassRTTI; meths: PMethInfo; i: Integer;
+var curr: PClassRTTI; meths: PMethInfo; i, fold: Integer;
 begin
   PyFindMethCISlow := nil;
-  curr := cls;
-  while curr <> nil do
+  for fold := 0 to 1 do
   begin
-    if curr^.MethCount > 0 then
+    curr := cls;
+    while curr <> nil do
     begin
-      meths := curr^.MethsPtr;
-      for i := 0 to Integer(curr^.MethCount) - 1 do
-        { The `meths[i].NamePtr^` (^AnsiString deref) to a `const AnsiString`
-          param no longer leaks: the isNilPy arg lowering now owns a
-          managed-string deref arg via a hidden local (ir.inc,
-          bug-a-nilpy-managed-deref-to-const-arg-leaks). The earlier per-site
-          `mn := NamePtr^` bind is therefore unnecessary. }
-        if PyNameEqAt(meths[i].NamePtr, name, True) then
-        begin
-          PyFindMethCISlow := @meths[i];
-          Exit;
-        end;
+      if curr^.MethCount > 0 then
+      begin
+        meths := curr^.MethsPtr;
+        for i := 0 to Integer(curr^.MethCount) - 1 do
+          { The `meths[i].NamePtr^` (^AnsiString deref) to a `const AnsiString`
+            param no longer leaks: the isNilPy arg lowering now owns a
+            managed-string deref arg via a hidden local (ir.inc,
+            bug-a-nilpy-managed-deref-to-const-arg-leaks). The earlier per-site
+            `mn := NamePtr^` bind is therefore unnecessary. }
+          if PyNameEqAt(meths[i].NamePtr, name, fold = 1) then
+          begin
+            PyFindMethCISlow := PyGenTwin(curr, @meths[i]);
+            Exit;
+          end;
+      end;
+      curr := PClassRTTI(curr^.ParentRTTI);
     end;
-    curr := PClassRTTI(curr^.ParentRTTI);
   end;
 end;
 
@@ -1243,6 +1351,7 @@ var i, p, cnt, arity, tgt, nextPos, maxIdx: Integer;
     pk: PInt64;
     sig: Pointer;
     src: TPyList;
+    rest: TPyDict; restv: Variant;
     seen: array[0..31] of Boolean;
 begin
   if (kwNames = nil) or (args = nil) then Exit;
@@ -1264,6 +1373,16 @@ begin
   for p := 0 to n - 1 do seen[p] := False;
   src := TPyList.Create;
   for i := 0 to cnt - 1 do src.append(args.at(i));
+  { a runtime method that collects (its last parameter is `pykw: TPyDict`): the
+    keywords it does not name go there, and the list ends with that dict }
+  rest := nil;
+  if (pk[n] = TK_CLASS) and (PString(NativeInt(pk[arity + n]))^ = 'pykw') then
+  begin
+    rest := TPyDict.Create;
+    restv := rest;
+    PXXObjRelease(Pointer(rest));
+    for i := 0 to n - 1 do if i >= args.count then args.append(pynone);
+  end;
 
   { positionals first, in the order written }
   nextPos := 0;
@@ -1295,6 +1414,11 @@ begin
       only wrong when it runs, and a driver that spells one in a branch it never
       takes must run (st7789's `s.init(m, baudrate=..)` behind `try: s.MASTER`).
       This used to halt the process. The compiled-call twin is PyBindKwArgs. }
+    if (rest <> nil) and ((tgt < 0) or (tgt = n - 1)) then
+    begin
+      rest.store(kwNames.at(i), src.at(i));
+      Continue;
+    end;
     if tgt < 0 then
     begin
       src.Free;
@@ -1332,6 +1456,13 @@ begin
   end;
   src.Free;
 
+  if rest <> nil then
+  begin
+    while args.count > n do args.pop;
+    args.put(n - 1, restv);
+    seen[n - 1] := True;
+    maxIdx := n - 1;
+  end;
   { every slot up to the highest one used must have a value: its own, or the
     callee's default }
   for p := 0 to maxIdx do
@@ -1342,6 +1473,10 @@ begin
     end;
   for p := 0 to maxIdx do
     if not seen[p] then
+      if sig <> nil then
+        raise TypeError.Create(mname + '() missing a required argument (number ' +
+                               pystr_of(Int64(p + 1)) + ')')
+      else
       EvalError('cannot bind keyword args to ' + mname +
                 ': parameter ' + pystr_of(Int64(p)) +
                 ' has no value and this call shape cannot omit a middle one');
@@ -1355,20 +1490,138 @@ begin
   if cls^.NamePtr <> nil then Result := cls^.NamePtr^ else Result := '<unnamed class>';
 end;
 
-{$ifdef PY_HOST_WORDS}
-type TPyHostWords = array[0..9] of NativeInt;
-
-{ One 8-byte value as two words, in this target's order. }
-procedure PyHostPut64(v: Int64; var w: TPyHostWords; var nw: Integer);
+{ Do all n parameters of a method take any value? }
+function PyMethTakesAny(mi: PMethInfo; n: Integer): Boolean;
+var pk: PInt64; i: Integer;
 begin
-{$ifdef PY_HOST_WORDS_HIFIRST}
-  w[nw] := NativeInt(v shr 32);
-  w[nw + 1] := NativeInt(v and $FFFFFFFF);
-{$else}
-  w[nw] := NativeInt(v and $FFFFFFFF);
-  w[nw + 1] := NativeInt(v shr 32);
+  PyMethTakesAny := False;
+  pk := PInt64(mi^.ParamKinds);
+  if (pk = nil) and (n > 0) then Exit;
+  for i := 1 to n do
+    if pk[i] <> TK_VARIANT then Exit;
+  PyMethTakesAny := True;
+end;
+
+{ The overload of a Pascal method that takes n arguments, the one for any value
+  if it has that, or nil. }
+function PyFindMethTaking(cls: PClassRTTI; const name: AnsiString; n: Integer): PMethInfo;
+var meths: PMethInfo; i: Integer;
+begin
+  Result := nil;
+  while cls <> nil do
+  begin
+    meths := cls^.MethsPtr;
+    for i := 0 to Integer(cls^.MethCount) - 1 do
+      if (Integer(meths[i].Arity) = n + 1) and PyNameEqAt(meths[i].NamePtr, name, True) then
+      begin
+        if Result = nil then Result := @meths[i];
+        if PyMethTakesAny(@meths[i], n) then
+        begin
+          Result := @meths[i];
+          Exit;
+        end;
+      end;
+    if Result <> nil then Exit;
+    cls := PClassRTTI(cls^.ParentRTTI);
+  end;
+end;
+
+{ `Two.go`: the class named is the one that defines the method. }
+function PyMethQualName(cls: PClassRTTI; const name: AnsiString; mi: PMethInfo): AnsiString;
+var up: PClassRTTI;
+begin
+  up := PClassRTTI(cls^.ParentRTTI);
+  while (up <> nil) and (PyFindMethCI(up, name) = mi) do
+  begin
+    cls := up;
+    up := PClassRTTI(cls^.ParentRTTI);
+  end;
+  Result := PyHostClsName(cls) + '.' + name;
+end;
+
+{ A call no signature takes: CPython's TypeErrors, which count self. }
+procedure PyRaiseSurplus(const qual: AnsiString; sig: Pointer; n, nargs: Integer);
+var lo: Integer; m: AnsiString;
+begin
+  lo := n;
+  while (lo > 0) and (pysig_default_slot(sig, lo - 1) <> nil) do Dec(lo);
+  m := qual + '() takes ';
+  if lo < n then m := m + 'from ' + pystr_of(Int64(lo + 1)) + ' to ';
+  m := m + pystr_of(Int64(n + 1)) + ' positional argument';
+  if n > 0 then m := m + 's';
+  raise TypeError.Create(m + ' but ' + pystr_of(Int64(nargs + 1)) + ' were given');
+end;
+
+procedure PyRaiseMissing(const qual: AnsiString; mi: PMethInfo; sig: Pointer; n, nargs: Integer);
+var i, k, left: Integer; pk: PInt64; m, names: AnsiString;
+begin
+  pk := PInt64(mi^.ParamKinds);
+  k := 0;
+  for i := nargs to n - 1 do
+    if pysig_default_slot(sig, i) = nil then Inc(k);
+  left := k;
+  names := '';
+  for i := nargs to n - 1 do
+    if pysig_default_slot(sig, i) = nil then
+    begin
+      if left < k then
+        if left > 1 then names := names + ', '
+        else if k = 2 then names := names + ' and '
+        else names := names + ', and ';
+      names := names + Chr(39) + PString(NativeInt(pk[Integer(mi^.Arity) + i + 1]))^ + Chr(39);
+      Dec(left);
+    end;
+  m := qual + '() missing ' + pystr_of(Int64(k)) + ' required positional argument';
+  if k > 1 then m := m + 's';
+  raise TypeError.Create(m + ': ' + names);
+end;
+
+{$ifdef PY_HOST_WORDS}
+type TPyHostWords = array[0..16] of NativeInt;
+
+{ One 8-byte value as this target passes it. }
+procedure PyHostPut64(v: Int64; var w: TPyHostWords; var nw: Integer; hidden: Boolean);
+{$ifdef CPUXTENSA}var slot: Integer;{$endif}
+begin
+{$ifdef CPUXTENSA}
+  { it starts at an even slot everywhere, registers and stack. Self is slot 0;
+    the address of a Variant result comes before it in the windowed ABI, and
+    in a register of its own under Call0. (Measured 2026-12-28, 27 shapes for
+    each kind of result.) }
+  slot := nw + 1;
+{$ifdef PXX_XTENSA_WINDOWED}
+  if hidden then Inc(slot);
 {$endif}
-  Inc(nw, 2);
+  if Odd(slot) and (nw < 17) then
+  begin
+    w[nw] := 0;
+    Inc(nw);
+  end;
+{$endif}
+{$ifdef CPURISCV32}
+  { on the stack (self and seven words are in registers) it starts at an even
+    slot: Rv32PadStackPair }
+  if (nw >= 8) and (nw < 17) and not Odd(nw) then
+  begin
+    w[nw] := 0;
+    Inc(nw);
+  end;
+{$endif}
+  if nw + 8 div SizeOf(Pointer) <= 17 then
+  begin
+{$ifdef PY_HOST_WORDS_HIFIRST}
+    w[nw] := NativeInt(v shr 32);
+    w[nw + 1] := NativeInt(v and $FFFFFFFF);
+{$else}
+    if SizeOf(Pointer) = 8 then w[nw] := NativeInt(v)
+    else
+    begin
+      w[nw] := NativeInt(v and $FFFFFFFF);
+      w[nw + 1] := NativeInt(v shr 32);
+    end;
+{$endif}
+  end;
+  Inc(nw, 8 div SizeOf(Pointer));
 end;
 
 function PyHostWordsI(code, self: Pointer; const w: TPyHostWords; nw: Integer): Int64;
@@ -1385,6 +1638,13 @@ begin
     8: Result := TPWI_8(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7]);
     9: Result := TPWI_9(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8]);
     10: Result := TPWI_10(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9]);
+    11: Result := TPWI_11(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10]);
+    12: Result := TPWI_12(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11]);
+    13: Result := TPWI_13(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12]);
+    14: Result := TPWI_14(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13]);
+    15: Result := TPWI_15(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14]);
+    16: Result := TPWI_16(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15]);
+    17: Result := TPWI_17(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], w[16]);
   end;
 end;
 
@@ -1402,6 +1662,13 @@ begin
     8: Result := TPWV_8(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7]);
     9: Result := TPWV_9(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8]);
     10: Result := TPWV_10(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9]);
+    11: Result := TPWV_11(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10]);
+    12: Result := TPWV_12(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11]);
+    13: Result := TPWV_13(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12]);
+    14: Result := TPWV_14(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13]);
+    15: Result := TPWV_15(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14]);
+    16: Result := TPWV_16(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15]);
+    17: Result := TPWV_17(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], w[16]);
   end;
 end;
 
@@ -1419,6 +1686,13 @@ begin
     8: Result := TPWS_8(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7]);
     9: Result := TPWS_9(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8]);
     10: Result := TPWS_10(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9]);
+    11: Result := TPWS_11(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10]);
+    12: Result := TPWS_12(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11]);
+    13: Result := TPWS_13(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12]);
+    14: Result := TPWS_14(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13]);
+    15: Result := TPWS_15(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14]);
+    16: Result := TPWS_16(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15]);
+    17: Result := TPWS_17(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], w[16]);
   end;
 end;
 
@@ -1436,6 +1710,200 @@ begin
     8: Result := TPWD_8(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7]);
     9: Result := TPWD_9(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8]);
     10: Result := TPWD_10(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9]);
+    11: Result := TPWD_11(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10]);
+    12: Result := TPWD_12(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11]);
+    13: Result := TPWD_13(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12]);
+    14: Result := TPWD_14(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13]);
+    15: Result := TPWD_15(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14]);
+    16: Result := TPWD_16(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15]);
+    17: Result := TPWD_17(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], w[16]);
+  end;
+end;
+
+{ Call the method mi of vmobj with the first nargs of its n parameters. }
+procedure PyHostByWords(cls: PClassRTTI; mi: PMethInfo; const name: AnsiString; vmobj: Pointer;
+                        args: TPyList; n, nargs: Integer; rk: Int64; owned: Boolean; var res: Variant);
+var pk: PInt64; i, nw: Integer; kind, q: Int64; d: Double; a: Variant;
+    w: TPyHostWords;
+    { VARIANT args, whose ADDRESS is what travels. A raw record, deliberately not
+      a Variant: a marshalling buffer, not an owner. `args` owns the value for
+      the whole call }
+    hold: array[0..16] of TPyRec;
+    texts: array of AnsiString;     { AnsiString-by-value args, kept alive across the call }
+    why: AnsiString;
+begin
+  pk := PInt64(mi^.ParamKinds);
+  nw := 0;
+  for i := 1 to n do
+  begin
+    kind := TK_VARIANT;
+    if pk <> nil then kind := pk[i];
+    if (nw >= 17) or not (kind in [1, 2, 3, 6, 13, 17, 23, TK_VARIANT, TK_DOUBLE]) then
+    begin
+      why := ' is refused: its parameter shape is not one this bridge can pass (arity ' + pystr_of(Int64(n)) + '), kinds:';
+      if pk <> nil then
+        for nw := 1 to n do why := why + ' [param ' + pystr_of(Int64(nw)) + ' kind ' + pystr_of(pk[nw]) + ']';
+      raise TypeError.Create('reflected call to ' + PyHostClsName(cls) + '.' + name + why);
+    end;
+    if i <= nargs then a := args.at(i - 1);
+    if kind = TK_VARIANT then
+    begin
+      { an omitted one is a real None, not a nil address }
+      hold[i - 1].VType := 0;
+      hold[i - 1].Payload := 0;
+      if i <= nargs then
+      begin
+        hold[i - 1].VType := PPyRec(@a)^.VType;       { RAW copy: no retain, }
+        hold[i - 1].Payload := PPyRec(@a)^.Payload;   { and so no release }
+      end;
+      w[nw] := NativeInt(@hold[i - 1]);
+      Inc(nw);
+    end
+    else if kind = TK_DOUBLE then
+    begin
+      d := 0;
+      if i <= nargs then d := pyvar_to_float(a);
+      Move(d, q, 8);
+      PyHostPut64(q, w, nw, rk = TK_VARIANT);
+    end
+    else if kind = 13 then
+    begin
+      q := 0;
+      if i <= nargs then q := pyvar_to_int(a);
+      PyHostPut64(q, w, nw, rk = TK_VARIANT);
+    end
+    else
+    begin
+      w[nw] := 0;               { omitted -> per-kind zero default }
+      if i > nargs then
+      else if kind = 23 then
+      begin
+        if Length(texts) = 0 then SetLength(texts, n);
+        texts[i - 1] := pystr_of(a);
+        w[nw] := NativeInt(Pointer(texts[i - 1]));
+      end
+      else if (kind = 17) or (kind = 6) then
+        { a Pointer/Callable/class param: a closure -> its object pointer, an
+          object/function value -> its payload pointer, None -> nil }
+        case PPyRec(@a)^.VType of
+          VT_PYCLOSURE, 7: w[nw] := NativeInt(PPyRec(@a)^.Payload);
+          0: ;
+        else
+          { a number or a str read as an object's address was a crash }
+          if (kind = 6) and (PPyRec(@a)^.VType in [1, 2, 3, 4, 5, 6]) then
+            raise TypeError.Create(PyHostClsName(cls) + '.' + name + '(): argument ' + pystr_of(Int64(i)) +
+                                   ' must not be ''' + pytype_name_v(a) + '''');
+          w[nw] := NativeInt(pyvar_to_int(a));
+        end
+      else w[nw] := NativeInt(pyvar_to_int(a));       { int/bool/char }
+      Inc(nw);
+    end;
+  end;
+  if nw > 17 then
+    raise TypeError.Create('reflected call to ' + PyHostClsName(cls) + '.' + name + ' is refused: arity '
+            + pystr_of(Int64(n)) + ' is more than this bridge has thunks for');
+  if rk = TK_VARIANT then res := PyHostWordsV(mi^.Code, vmobj, w, nw)
+  else if rk = 23 then res := MakeStr(PyHostWordsS(mi^.Code, vmobj, w, nw))
+  else if rk = TK_DOUBLE then res := MakeFloat(PyHostWordsD(mi^.Code, vmobj, w, nw))
+  else
+  begin
+    q := PyNarrowRet(PyHostWordsI(mi^.Code, vmobj, w, nw), rk);   { the callee set only its own width }
+    if (rk = 6) or (rk = 17) then
+    begin
+      PPyRec(@res)^.VType := 7;
+      PPyRec(@res)^.Payload := q;
+      if q = 0 then PPyRec(@res)^.VType := 0;      { a None in the slot of a class }
+      if not owned then PXXObjRetain(Pointer(NativeInt(q)));      { slot owns +1 (magic-guarded) }
+    end
+    else if rk = 0 then res := MakeNone
+    else if rk = 2 then res := pyvar_of_bool(q <> 0)
+    else res := pyvar_of_int(q);
+  end;
+end;
+
+{$else}
+type
+  { methods of 9 to 12 parameters, each of them a Variant and so an address }
+  TPLongV_9 = function(self: Pointer; p1, p2, p3, p4, p5, p6, p7, p8, p9: NativeInt): Variant;
+  TPLongV_10 = function(self: Pointer; p1, p2, p3, p4, p5, p6, p7, p8, p9, p10: NativeInt): Variant;
+  TPLongV_11 = function(self: Pointer; p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11: NativeInt): Variant;
+  TPLongV_12 = function(self: Pointer; p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12: NativeInt): Variant;
+  TPLongS_9 = function(self: Pointer; p1, p2, p3, p4, p5, p6, p7, p8, p9: NativeInt): AnsiString;
+  TPLongS_10 = function(self: Pointer; p1, p2, p3, p4, p5, p6, p7, p8, p9, p10: NativeInt): AnsiString;
+  TPLongS_11 = function(self: Pointer; p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11: NativeInt): AnsiString;
+  TPLongS_12 = function(self: Pointer; p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12: NativeInt): AnsiString;
+  TPLongD_9 = function(self: Pointer; p1, p2, p3, p4, p5, p6, p7, p8, p9: NativeInt): Double;
+  TPLongD_10 = function(self: Pointer; p1, p2, p3, p4, p5, p6, p7, p8, p9, p10: NativeInt): Double;
+  TPLongD_11 = function(self: Pointer; p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11: NativeInt): Double;
+  TPLongD_12 = function(self: Pointer; p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12: NativeInt): Double;
+  TPLongI_9 = function(self: Pointer; p1, p2, p3, p4, p5, p6, p7, p8, p9: NativeInt): Int64;
+  TPLongI_10 = function(self: Pointer; p1, p2, p3, p4, p5, p6, p7, p8, p9, p10: NativeInt): Int64;
+  TPLongI_11 = function(self: Pointer; p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11: NativeInt): Int64;
+  TPLongI_12 = function(self: Pointer; p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12: NativeInt): Int64;
+
+procedure PyHostCallLong(code, self: Pointer; args: TPyList; n: Integer; rk: Int64;
+                         owned: Boolean; var res: Variant);
+var a: array[0..11] of Variant; p: array[0..11] of NativeInt;
+    i: Integer; v: Variant; t: AnsiString; d: Double; q: Int64;
+begin
+  q := 0; d := 0;
+  for i := 0 to n - 1 do
+  begin
+    a[i] := args.at(i);
+    p[i] := NativeInt(@a[i]);
+  end;
+  if rk = TK_VARIANT then
+  begin
+    case n of
+      9: v := TPLongV_9(code)(self, p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8]);
+      10: v := TPLongV_10(code)(self, p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9]);
+      11: v := TPLongV_11(code)(self, p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10]);
+      12: v := TPLongV_12(code)(self, p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11]);
+    end;
+    res := v;
+  end
+  else if rk = 23 then
+  begin
+    case n of
+      9: t := TPLongS_9(code)(self, p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8]);
+      10: t := TPLongS_10(code)(self, p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9]);
+      11: t := TPLongS_11(code)(self, p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10]);
+      12: t := TPLongS_12(code)(self, p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11]);
+    end;
+    res := MakeStr(t);
+  end
+  else if rk = TK_DOUBLE then
+  begin
+    case n of
+      9: d := TPLongD_9(code)(self, p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8]);
+      10: d := TPLongD_10(code)(self, p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9]);
+      11: d := TPLongD_11(code)(self, p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10]);
+      12: d := TPLongD_12(code)(self, p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11]);
+    end;
+    res := MakeFloat(d);
+  end
+  else
+  begin
+    case n of
+      9: q := TPLongI_9(code)(self, p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8]);
+      10: q := TPLongI_10(code)(self, p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9]);
+      11: q := TPLongI_11(code)(self, p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10]);
+      12: q := TPLongI_12(code)(self, p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11]);
+    end;
+    if rk = 0 then res := MakeNone
+    else if (rk = 6) or (rk = 17) then
+    begin
+      q := PyNarrowRet(q, rk);
+      res := MakeNone;
+      if q <> 0 then
+      begin
+        PPyRec(@res)^.VType := 7; PPyRec(@res)^.Payload := q;
+        if q = 0 then PPyRec(@res)^.VType := 0;      { a None in the slot of a class }
+        if not owned then PXXObjRetain(Pointer(NativeInt(q)));
+      end;
+    end
+    else if rk = 2 then res := pyvar_of_bool(PyNarrowRet(q, rk) <> 0)
+    else res := pyvar_of_int(PyNarrowRet(q, rk));
   end;
 end;
 
@@ -1447,11 +1915,13 @@ var
   mi:  PMethInfo;
   fpushfn: TFpushFn; fpopfn: TFpopFn;
   n, nargs: Integer;    { n = user args (Arity - 1) }
-  a0, a1, a2, a3, a4, a5, a6, a7: Variant;
   pk: PInt64;
   allVariant: Boolean;
   i: Integer;
   rk: Int64;
+  owned: Boolean;
+{$ifndef PY_HOST_WORDS}
+  a0, a1, a2, a3, a4, a5, a6, a7: Variant;
   code: Pointer;
   vf0: TVFn0; vf1: TVFn1; vf2: TVFn2; vf3: TVFn3; vf4: TVFn4; vf5: TVFn5; vf6: TVFn6; vf7: TVFn7; vf8: TVFn8;
   vp0: TVPr0; vp1: TVPr1; vp2: TVPr2; vp3: TVPr3; vp4: TVPr4; vp5: TVPr5; vp6: TVPr6; vp7: TVPr7; vp8: TVPr8;
@@ -1540,9 +2010,6 @@ var
     into a variant array. `-dPXX_HEAP_DEBUG` says WRITE AFTER FREE. }
   pvHold: array[0..4] of TPyRec;
   pret: Int64;
-{$ifdef PY_HOST_WORDS}
-  pw: TPyHostWords; nw, wa, wd: Integer; dq: Int64;
-{$endif}
   { The measured shape refusal below. sawDouble tracks whether a double has been
     seen yet while scanning the parameters left to right, which is all the order
     rule needs; shapeBad is empty for a shape this bridge passes correctly and
@@ -1550,6 +2017,8 @@ var
     the older refusal here cost a bisect to read. }
   sawDouble: Boolean;
   shapeBad: AnsiString;
+{$endif}
+  sig: Pointer; other: PMethInfo;
 begin
   cls := GetInstanceRTTI(vmobj);
   { INVARIANT, AND DELIBERATELY STILL A HALT. No RTTI means the compiler did not
@@ -1566,11 +2035,17 @@ begin
     raise AttributeError.Create(Chr(39) + PyHostClsName(cls) + Chr(39) +
       ' object has no attribute ' + Chr(39) + name + Chr(39));
 
+  if (mi^.Flags and 4) <> 0 then vmobj := Pointer(cls);   { class-level: slot 0 is the class }
   n := Integer(mi^.Arity) - 1;   { drop Self }
   { `S.init`, as CPython names the callee in a call-shape TypeError }
   { The qualified name is only for its error messages, and building it was a
     concatenation on EVERY dynamic call; without keywords the binder returns
     before reading it. }
+  sig := nil;
+  if ((mi^.Flags and RTTI_METH_FLAG_HASSIG) <> 0) and (mi^.ParamKinds <> nil) then
+    sig := Pointer(NativeInt(PInt64(mi^.ParamKinds)[2 * (n + 1)]));
+  if (kwNames <> nil) or (args.count > n) or (args.count > PySigPosMax(sig)) then
+    if PySigBind(sig, args, kwNames, n) then kwNames := nil;
   if kwNames <> nil then
   begin
     if cls^.NamePtr <> nil then
@@ -1579,8 +2054,20 @@ begin
       PyBindHostKwArgs(args, kwNames, mi, n, name);
   end;
   nargs := args.count;
+  sig := nil;
+  if (mi^.Flags and RTTI_METH_FLAG_HASSIG) <> 0 then
+    sig := Pointer(NativeInt(PInt64(mi^.ParamKinds)[2 * (n + 1)]))
+  else if (nargs <> n) or not PyMethTakesAny(mi, n) then
+  begin
+    other := PyFindMethTaking(cls, name, nargs);
+    if other <> nil then begin mi := other; n := nargs; end;
+  end;
+  if nargs > n then PyRaiseSurplus(PyMethQualName(cls, name, mi), sig, n, nargs);
   pk := PInt64(mi^.ParamKinds);
   rk := mi^.RetKind;
+  { an object result of a NilPy def arrives with its reference, a Pascal
+    method's is borrowed (see PyUserObjNoArgMeth); the box takes one }
+  owned := (rk = 6) and ((mi^.Flags and RTTI_METH_FLAG_HASSIG) <> 0);
 
   { THE CALLEE'S OWN DEFAULTS, filled from ITS signature rather than from
     whichever same-named method the frontend's candidate scan happened to see
@@ -1608,8 +2095,12 @@ begin
     thing. }
   if (nargs < n) and (pk <> nil) and ((mi^.Flags and RTTI_METH_FLAG_HASSIG) <> 0) then
   begin
-    if pysig_fill_defaults(Pointer(NativeInt(pk[2 * (n + 1)])), args, n) then
-      nargs := args.count;
+    if pysig_fill_defaults(sig, args, n) then
+      nargs := args.count
+    else if (sig <> nil) and PySigBind(sig, args, nil, n) then   { its TypeError }
+      nargs := args.count
+    else if sig <> nil then
+      PyRaiseMissing(PyMethQualName(cls, name, mi), mi, sig, n, nargs);
   end;
 
   { --- Double param/return shapes (fpush/fpop): the one non-Variant family --- }
@@ -1635,6 +2126,13 @@ begin
     for i := 1 to n do
       if pk[i] <> TK_VARIANT then allVariant := False;
 
+{$ifdef PY_HOST_WORDS}
+  if allVariant and (nargs < n) then
+    raise TypeError.Create(name + '() missing positional argument(s): its '
+            + 'parameter list holds ' + pystr_of(Int64(n)) + ' and only '
+            + pystr_of(Int64(nargs)) + ' could be bound');
+  PyHostByWords(cls, mi, name, vmobj, args, n, nargs, rk, owned, res);
+{$else}
   { --- pointer-family shape: an annotated host method whose params are all
         pointer-sized register values (int/int64/bool/char/pointer/class/
         AnsiString-by-value). uforth's `define_word(name: str, native: Callable,
@@ -1770,9 +2268,6 @@ begin
                     + pystr_of(pk[i]) + ') is not 64-bit, so the arguments would '
                     + 'be misaligned: a reflected call with pointer-sized '
                     + 'parameters is not supported on 32-bit targets yet';
-{$ifdef PY_HOST_WORDS}
-    shapeBad := '';   { neither face exists for words in declaration order (TPW* types) }
-{$endif}
     if shapeBad <> '' then
       raise TypeError.Create('reflected call to ' + name + ' is refused: '
               + shapeBad + '. This shape returned WRONG VALUES, or crashed, '
@@ -1834,7 +2329,12 @@ begin
           VT_PYCLOSURE: pa[mc] := PPyRec(@a0)^.Payload;
           7:            pa[mc] := PPyRec(@a0)^.Payload;
           0:            pa[mc] := 0;
-        else            pa[mc] := pyvar_to_int(a0);
+        else
+          { a number or a str read as an object's address was a crash }
+          if (pk[i] = 6) and (PPyRec(@a0)^.VType in [1, 2, 3, 4, 5, 6]) then
+            raise TypeError.Create(PyHostClsName(cls) + '.' + name + '(): argument ' + pystr_of(Int64(i)) +
+                                   ' must not be ''' + pytype_name_v(a0) + '''');
+          pa[mc] := pyvar_to_int(a0);
         end;
       end
       else
@@ -1843,37 +2343,6 @@ begin
       end;
     end;
     code := mi^.Code;
-{$ifdef PY_HOST_WORDS}
-    { --- the WORD family (TPW* types): every parameter in declaration order,
-          non-doubles from pa[], doubles from pd[], each at its own width --- }
-    nw := 0; wa := 0; wd := 0;
-    for i := 1 to n do
-      if pk[i] = TK_DOUBLE then
-      begin
-        Move(pd[wd], dq, 8);
-        PyHostPut64(dq, pw, nw);
-        Inc(wd);
-      end
-      else
-      begin
-        if (pk[i] = 13) or (pk[i] = 14) then PyHostPut64(pa[wa], pw, nw)
-        else begin pw[nw] := NativeInt(pa[wa]); Inc(nw); end;
-        Inc(wa);
-      end;
-    if rk = TK_VARIANT then begin res := PyHostWordsV(code, vmobj, pw, nw); Exit; end;
-    if rk = 23 then begin res := MakeStr(PyHostWordsS(code, vmobj, pw, nw)); Exit; end;
-    if rk = TK_DOUBLE then begin res := MakeFloat(PyHostWordsD(code, vmobj, pw, nw)); Exit; end;
-    pret := PyNarrowRet(PyHostWordsI(code, vmobj, pw, nw), rk);
-    if (rk = 6) or (rk = 17) then
-    begin
-      PPyRec(@res)^.VType := 7; PPyRec(@res)^.Payload := pret;
-      PXXObjRetain(Pointer(NativeInt(pret)));   { slot owns +1 (magic-guarded) }
-    end
-    else if rk = 0 then res := MakeNone
-    else if rk = 2 then res := pyvar_of_bool(pret <> 0)
-    else res := pyvar_of_int(pret);
-    Exit;
-{$endif}
     { --- the mixed family (see the TPM* types): m pointer-class args in
           pa[], k doubles in pd[], one thunk per (m, k, result) --- }
     if hasDouble or ((rk = TK_DOUBLE) and (n > 0)) then
@@ -2012,7 +2481,8 @@ begin
         if (rk = 6) or (rk = 17) then
         begin
           PPyRec(@res)^.VType := 7; PPyRec(@res)^.Payload := pret;
-          PXXObjRetain(Pointer(NativeInt(pret)));
+          if pret = 0 then PPyRec(@res)^.VType := 0;      { a None in the slot of a class }
+          if not owned then PXXObjRetain(Pointer(NativeInt(pret)));
         end
         else if rk = 0 then res := MakeNone
         else if rk = 2 then res := pyvar_of_bool(pret <> 0)   { a Boolean shares the register, not the Python type }
@@ -2063,7 +2533,8 @@ begin
     if (rk = 6) or (rk = 17) then
     begin
       PPyRec(@res)^.VType := 7; PPyRec(@res)^.Payload := pret;
-      PXXObjRetain(Pointer(NativeInt(pret)));   { slot owns +1 (magic-guarded) }
+      if pret = 0 then PPyRec(@res)^.VType := 0;      { a None in the slot of a class }
+      if not owned then PXXObjRetain(Pointer(NativeInt(pret)));   { slot owns +1 (magic-guarded) }
     end
     else if rk = 0 then res := MakeNone
     else if rk = 2 then res := pyvar_of_bool(pret <> 0)
@@ -2100,6 +2571,12 @@ begin
             + 'parameter list holds ' + pystr_of(Int64(n)) + ' and only '
             + pystr_of(Int64(nargs)) + ' could be bound');
 
+  if (n > 8) and (n <= 12) then
+  begin
+    PyHostCallLong(mi^.Code, vmobj, args, n, rk, owned, res);
+    Exit;
+  end;
+
   if n >= 1 then a0 := args.at(0);
   if n >= 2 then a1 := args.at(1);
   if n >= 3 then a2 := args.at(2);
@@ -2108,17 +2585,6 @@ begin
   if n >= 6 then a5 := args.at(5);
   if n >= 7 then a6 := args.at(6);
   if n >= 8 then a7 := args.at(7);
-  { A host method (push/define_word/…) expects 64-bit cells: coerce any bignum
-    arg back to Int64 so a promo never leaks onto the Forth stack. The double-cell
-    words mask to 64 bits before push; this is the defensive belt. }
-  if IsPromoV(a0) then a0 := pyvar_of_int(PyToI64(a0));
-  if IsPromoV(a1) then a1 := pyvar_of_int(PyToI64(a1));
-  if IsPromoV(a2) then a2 := pyvar_of_int(PyToI64(a2));
-  if IsPromoV(a3) then a3 := pyvar_of_int(PyToI64(a3));
-  if IsPromoV(a4) then a4 := pyvar_of_int(PyToI64(a4));
-  if IsPromoV(a5) then a5 := pyvar_of_int(PyToI64(a5));
-  if IsPromoV(a6) then a6 := pyvar_of_int(PyToI64(a6));
-  if IsPromoV(a7) then a7 := pyvar_of_int(PyToI64(a7));
   code := mi^.Code;
 
   { Variant return }
@@ -2250,13 +2716,15 @@ begin
               + 'bridge has thunks for');
     end;
     PPyRec(@res)^.VType := 7; PPyRec(@res)^.Payload := pret;
-    PXXObjRetain(Pointer(NativeInt(pret)));
+    if pret = 0 then PPyRec(@res)^.VType := 0;      { a None in the slot of a class }
+    if not owned then PXXObjRetain(Pointer(NativeInt(pret)));
     Exit;
   end;
 
   raise TypeError.Create('reflected call to ' + PyHostClsName(cls) + '.' + name
           + ' is refused: this bridge cannot box a return value of kind '
           + pystr_of(Int64(rk)));
+{$endif}
 end;
 
 { ---- field (attribute) reflection: M2 ---- }
@@ -2334,6 +2802,7 @@ begin
       (no-op on unheadered Pascal instances; the variant's scope-exit release
       balances it once the object arms are live). }
     r^.VType := 7; r^.Payload := PInt64(p)^;
+    if r^.Payload = 0 then r^.VType := 0;
     PXXObjRetain(Pointer(NativeInt(r^.Payload)));
   end;
 end;
@@ -2520,6 +2989,9 @@ var
     that cost is not hypothetical. A miss here is one dict indexof.
     bug-n-exec-builtin-is-a-silent-no-op-and-eval-is-absent }
   EnvL: TPyDict;
+  { the last exec's two namespaces, held: `__body__` runs after exec returned, and
+    `exec(src, {"f": f}, ns)` has dropped the literal by then }
+  EnvHoldG, EnvHoldL: Variant;
 
   { Local scope kept as parallel arrays rather than a TPyDict: TPyDict keyed by a
     Variant boxed from an AnsiString is unreliable (store/indexof box the string
@@ -2544,7 +3016,10 @@ var
     A call saves/restores the local scope + cursor for a fresh function frame. }
   FnName:    array of AnsiString;
   FnBodyPos: array of Integer;
+  { comma-joined; `b=` is a parameter with a default, the k-th such one's value
+    being the k-th entry of the list in FnDflt }
   FnParams:  array of AnsiString;
+  FnDflt:    array of Variant;
   FnN:       Integer;
   ReturnFlag:  Boolean;
   ReturnValue: Variant;
@@ -2991,7 +3466,7 @@ begin
     { 1-char }
     case c of
       '+', '-', '*', '/', '%', '&', '|', '^', '~',
-      '<', '>', '=', '(', ')', '[', ']', ',', ':', '.', ';', '{', '}':
+      '<', '>', '=', '(', ')', '[', ']', ',', ':', '.', ';', '{', '}', '@':
         begin
           AddTok(PK_OP, Copy(Src, Pos, 1), 0, 0);
           Pos := Pos + 1;
@@ -3021,8 +3496,7 @@ end;
   it is not a tidy-up of this procedure. }
 procedure EvalError(const msg: AnsiString);
 begin
-  writeln(StdErr, 'pyeval: ', msg);
-  Halt(1);
+  raise SyntaxError.Create(msg);
 end;
 
 function CurKind: Integer;
@@ -3115,20 +3589,23 @@ begin
     if FnName[i] = name then begin FnFind := i; Exit; end;
 end;
 
-procedure FnRegister(const name: AnsiString; bodyPos: Integer; const params: AnsiString);
+procedure FnRegister(const name: AnsiString; bodyPos: Integer; const params: AnsiString;
+                     const dflt: Variant);
 var i: Integer;
 begin
   i := FnFind(name);
   if i >= 0 then
-  begin FnBodyPos[i] := bodyPos; FnParams[i] := params; Exit; end;
+  begin FnBodyPos[i] := bodyPos; FnParams[i] := params; FnDflt[i] := dflt; Exit; end;
   if FnN >= Length(FnName) then
   begin
     if Length(FnName) = 0 then SetLength(FnName, 8)
     else SetLength(FnName, Length(FnName) * 2);
     SetLength(FnBodyPos, Length(FnName));
     SetLength(FnParams, Length(FnName));
+    SetLength(FnDflt, Length(FnName));
   end;
   FnName[FnN] := name; FnBodyPos[FnN] := bodyPos; FnParams[FnN] := params;
+  FnDflt[FnN] := dflt;
   FnN := FnN + 1;
 end;
 
@@ -3190,6 +3667,10 @@ type
       which is what keeps the callback bridges working. }
     ReqN: Integer;
     TotN: Integer;
+    Dflt: Variant;      { the defaults of the `b=` parameters: see FnParams }
+    { exec's globals, for a def exec published: its body resolves names there,
+      at call time, as a Python function does. Unset for every other closure. }
+    Globals: Variant;
   end;
   { A closure passed to a Callable/Pointer host param (uforth's
     `define_word(name, native=_w)`) is stored in the class's Pointer-typed field
@@ -3252,6 +3733,8 @@ begin
   SetLength(Closures[c].CapVals, 0);
   Closures[c].CapN := 0;
   Closures[c].Params := '';
+  Closures[c].Dflt := 0;
+  Closures[c].Globals := 0;
   Closures[c].NTok := 0;
   if ClosureFreeN >= Length(ClosureFreeStk) then
   begin
@@ -3313,6 +3796,8 @@ begin
   Closures[c].FlatSrc := False;
   Closures[c].ReqN := -1;      { lenient unless the builder says otherwise }
   Closures[c].TotN := -1;
+  Closures[c].Dflt := 0;
+  Closures[c].Globals := 0;
   PyClosureAllocRow := c;
 end;
 
@@ -3369,6 +3854,7 @@ var o: PClosureObj;
 begin
   PXXObjFinalizeHook := @PyObjFinalize;
   PyClosureFinalizeHook := @PyEvalClosureFree;
+  PyCallListHook := @pyvar_callv_kw_star;
   { The interpreter becomes reachable HERE and nowhere else. NOT in
     pyboundfn_new beside the other two: a bound compiled fn is machine code
     and needs no evaluator, and installing it there would root the tree for
@@ -3444,8 +3930,14 @@ type
       compiler/defs.inc), or nil when the producer could not supply one. Read
       for parameter NAMES only -- see pyboundfn_setsig. }
     Sig: Pointer;
+    { A nested def that collects (`*a`, `**k`): its parameters are not plain
+      ones, then defaulted ones -- `def f(x, b=0, *a, sep=1, **k)` -- so each
+      slot is filled by its declared position (PyBoundFnCallLayout). 0 for
+      everything else. pyboundfn_setstar's argument, see there. }
+    Layout: Int64;
   end;
   PBoundFnObj = ^TBoundFnObj;
+  TPyBfnWords = array[0..31] of Int64;
   { The caller's arguments as the lifted bound-fn bridge sees them: up to
     PY_BFN_MAXARGS, the widest call a callable value can receive
     (pyvar_callv8). Slots past nargs hold None. }
@@ -3571,6 +4063,7 @@ begin
     a lifted bound-fn without ever building an interpreted closure. }
   PXXObjFinalizeHook := @PyObjFinalize;
   PyClosureFinalizeHook := @PyEvalClosureFree;
+  PyCallListHook := @pyvar_callv_kw_star;
   PyBoundFnSigHook := @PyBoundFnSigOf;   { f.__name__ on a lifted bound-fn }
   PyEvalDispatchWitness := @PyEvalDispatchMark;   { a callable value exists (see PyEvalDispatchMark) }
   o := PBoundFnObj(PXXObjAllocRaw2(SizeOf(TBoundFnObj)));
@@ -3588,6 +4081,7 @@ begin
   o^.BKindMask := 0;
   o^.StarIdx := -1;                                      { pyboundfn_setstar overrides }
   o^.Sig := nil;                                         { pyboundfn_setsig overrides }
+  o^.Layout := 0;
   for i := 0 to 19 do o^.Bound[i] := 0;
   pyboundfn_new := Pointer(o);
 end;
@@ -3606,10 +4100,17 @@ end;
 
 function pyboundfn_setstar(obj: Pointer; si: Int64): Pointer;
 { Chained like setown, and for the same reason. si is the own-parameter index
-  of the lambda's `*args` slot. }
+  of the lambda's `*args` slot. For a def that collects it is the whole
+  layout: bits 0-7 the star's index plus one, 8-15 the number of parameters,
+  16 always set, 20-35 the parameters with a default, 36-51 the variant ones. }
 var o: PBoundFnObj;
 begin
   o := PBoundFnObj(obj);
+  if si >= 65536 then
+  begin
+    o^.Layout := si;
+    si := (si and 255) - 1;
+  end;
   o^.StarIdx := si;
   pyboundfn_setstar := obj;
 end;
@@ -3637,6 +4138,9 @@ var o: PBoundFnObj;
 begin
   o := PBoundFnObj(obj);
   o^.Sig := sig;
+  { a nested def without defaults, not told of by setdefaults: called with too
+    few arguments its body read a parameter from address nil }
+  if (o^.NDefBase < 0) and (o^.StarIdx < 0) and (o^.Layout = 0) then o^.NDefBase := o^.NOwn;
   pyboundfn_setsig := obj;
 end;
 
@@ -3806,6 +4310,7 @@ begin
     without ever making a closure (a nested def called in place) }
   PXXObjFinalizeHook := @PyObjFinalize;
   PyClosureFinalizeHook := @PyEvalClosureFree;
+  PyCallListHook := @pyvar_callv_kw_star;
   c := PPyOwnedCell(PXXObjAllocRaw2(SizeOf(TPyOwnedCell)));
   c^.Payload[0] := 0;
   c^.Payload[1] := 0;
@@ -3921,10 +4426,163 @@ begin
   pyboundfn_callvn_mask(objptr, a0, a1, a2, nargs, -1, res);
 end;
 
+procedure PyBoundFnGo(code: Pointer; total: Int64; var p: TPyBfnWords; var rv: Variant);
+var
+    f0: TBF0; f1: TBF1; f2: TBF2; f3: TBF3; f4: TBF4; f5: TBF5;
+    f6: TBF6; f7: TBF7; f8: TBF8; f9: TBF9; f10: TBF10; f11: TBF11;
+    f12: TBF12; f13: TBF13; f14: TBF14; f15: TBF15; f16: TBF16; f17: TBF17;
+    f18: TBF18; f19: TBF19; f20: TBF20; f21: TBF21; f22: TBF22; f23: TBF23;
+    f24: TBF24; f25: TBF25; f26: TBF26; f27: TBF27; f28: TBF28; f29: TBF29;
+    f30: TBF30; f31: TBF31; f32: TBF32;
+begin
+  { EXACT arity only — see the TBF table. Never round up: a call with more
+    arguments than the body declares crashes it. }
+  case total of
+    0: begin f0 := TBF0(code); rv := f0(); end;
+    1: begin f1 := TBF1(code); rv := f1(p[0]); end;
+    2: begin f2 := TBF2(code); rv := f2(p[0], p[1]); end;
+    3: begin f3 := TBF3(code); rv := f3(p[0], p[1], p[2]); end;
+    4: begin f4 := TBF4(code); rv := f4(p[0], p[1], p[2], p[3]); end;
+    5: begin f5 := TBF5(code); rv := f5(p[0], p[1], p[2], p[3], p[4]); end;
+    6: begin f6 := TBF6(code); rv := f6(p[0], p[1], p[2], p[3], p[4], p[5]); end;
+    7: begin f7 := TBF7(code); rv := f7(p[0], p[1], p[2], p[3], p[4], p[5], p[6]); end;
+    8: begin f8 := TBF8(code); rv := f8(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]); end;
+    9: begin f9 := TBF9(code); rv := f9(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8]); end;
+    10: begin f10 := TBF10(code); rv := f10(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9]); end;
+    11: begin f11 := TBF11(code); rv := f11(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10]); end;
+    12: begin f12 := TBF12(code); rv := f12(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11]); end;
+    13: begin f13 := TBF13(code); rv := f13(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12]); end;
+    14: begin f14 := TBF14(code); rv := f14(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13]); end;
+    15: begin f15 := TBF15(code); rv := f15(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14]); end;
+    16: begin f16 := TBF16(code); rv := f16(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15]); end;
+    17: begin f17 := TBF17(code); rv := f17(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16]); end;
+    18: begin f18 := TBF18(code); rv := f18(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17]); end;
+    19: begin f19 := TBF19(code); rv := f19(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18]); end;
+    20: begin f20 := TBF20(code); rv := f20(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19]); end;
+    21: begin f21 := TBF21(code); rv := f21(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20]); end;
+    22: begin f22 := TBF22(code); rv := f22(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21]); end;
+    23: begin f23 := TBF23(code); rv := f23(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22]); end;
+    24: begin f24 := TBF24(code); rv := f24(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22], p[23]); end;
+    25: begin f25 := TBF25(code); rv := f25(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22], p[23], p[24]); end;
+    26: begin f26 := TBF26(code); rv := f26(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22], p[23], p[24], p[25]); end;
+    27: begin f27 := TBF27(code); rv := f27(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22], p[23], p[24], p[25], p[26]); end;
+    28: begin f28 := TBF28(code); rv := f28(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22], p[23], p[24], p[25], p[26], p[27]); end;
+    29: begin f29 := TBF29(code); rv := f29(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22], p[23], p[24], p[25], p[26], p[27], p[28]); end;
+    30: begin f30 := TBF30(code); rv := f30(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22], p[23], p[24], p[25], p[26], p[27], p[28], p[29]); end;
+    31: begin f31 := TBF31(code); rv := f31(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22], p[23], p[24], p[25], p[26], p[27], p[28], p[29], p[30]); end;
+    32: begin f32 := TBF32(code); rv := f32(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22], p[23], p[24], p[25], p[26], p[27], p[28], p[29], p[30], p[31]); end;
+  else
+    { unreachable: the frontend refuses a lifted signature past 32 parameters.
+      Say so rather than returning None — a silent wrong answer here is how the
+      rounded-up call above stayed hidden for so long. }
+    raise TypeError.Create('closure call needs ' + pystr_of(total)
+      + ' argument slots, past the 32 the runtime bridge can pass');
+  end;
+end;
+
+procedure PyBoundFnCallLayout(o: PBoundFnObj; var av: TPyBfnArgv; nPos: Integer;
+                              more, kwNames, kwVals: TPyList; var res: Variant);
+{ A call of a nested def that collects. The positional arguments are av's, or
+  more's when there are over eight. Every parameter has the slot it was
+  declared in; the captures follow. }
+var p: TPyBfnWords; va: array[0..15] of Variant; rv: Variant;
+    np, si, ks, lim, i, d, hit: Integer; defs, vars, got: Int64;
+    star: TPyList; kwd: TPyDict; kn: AnsiString; b: PInt64; lack: Int64;
+
+  function Word(j: Integer): Int64;
+  begin
+    if (PyBFGetKind(o, j) = BK_STRSLOT) and (b[j] <> 0) then
+      Result := PPyRec(Pointer(NativeInt(b[j])))^.Payload
+    else
+      Result := b[j];
+  end;
+
+  procedure Give(j: Integer; const v: Variant);
+  begin
+    p[j] := PyBoundFnDefWord(v, (vars shr j) and 1, @va[j]);
+    got := got or (Int64(1) shl j);
+  end;
+
+begin
+  rv := pynone;
+  np := (o^.Layout shr 8) and 255;
+  defs := (o^.Layout shr 20) and 65535;
+  vars := (o^.Layout shr 36) and 65535;
+  si := o^.StarIdx;
+  ks := PySigKwSlot(o^.Sig);
+  if ks >= np then ks := -1;
+  b := @o^.Bound[0];
+  for i := 0 to 31 do p[i] := 0;
+  got := 0;
+  lim := np;
+  if si >= 0 then lim := si
+  else if PySigKwOnlyAt(o^.Sig) >= 0 then lim := PySigKwOnlyAt(o^.Sig)
+  else if ks >= 0 then lim := ks;
+  if (nPos > lim) and (si < 0) then
+  begin
+    d := 0;
+    for i := 0 to lim - 1 do if (defs shr i) and 1 = 0 then Inc(d);
+    PySigKwCheck(o^.Sig, nPos, np, kwNames);
+    PySigSurplusOf(o^.Sig, d, lim, nPos);
+  end;
+  star := nil;
+  kwd := nil;
+  if si >= 0 then star := TPyList.Create;
+  if ks >= 0 then kwd := TPyDict.Create;
+  try
+    for i := 0 to nPos - 1 do
+      if i < lim then
+      begin
+        if more <> nil then Give(i, more.at(i)) else Give(i, av[i]);
+      end
+      else if more <> nil then star.append(more.at(i))
+      else star.append(av[i]);
+    if kwNames <> nil then
+      for i := 0 to kwNames.count - 1 do
+      begin
+        kn := pystr_of(kwNames.at(i));
+        hit := PySigFindParam(o^.Sig, kn);
+        if (hit < 0) or (hit >= np) or (hit = si) or (hit = ks) then
+        begin
+          if kwd = nil then
+            PySigNoKw(o^.Sig, kn);
+          kwd.store(kwNames.at(i), kwVals.at(i));
+        end
+        else if (got shr hit) and 1 = 1 then
+          raise TypeError.Create(PySigWho(o^.Sig) + 'got multiple values for argument ''' + kn + '''')
+        else
+          Give(hit, kwVals.at(i));
+      end;
+    d := 0;
+    lack := 0;
+    for i := 0 to np - 1 do
+      if (defs shr i) and 1 = 1 then
+      begin
+        if (got shr i) and 1 = 0 then p[i] := Word(d);
+        Inc(d);
+      end
+      else if i = si then
+      begin
+        pylist_mark_tuple(star);
+        p[i] := Int64(NativeInt(star));
+      end
+      else if i = ks then p[i] := Int64(NativeInt(kwd))
+      else if (got shr i) and 1 = 0 then lack := lack or (Int64(1) shl i);
+    if lack <> 0 then PySigMissing(o^.Sig, lack);
+    for i := d to o^.NBound - 1 do p[np + i - d] := Word(i);
+    PyBoundFnGo(o^.Code, np + o^.NBound - d, p, rv);
+  finally
+    if star <> nil then PXXObjRelease(Pointer(star));
+    if kwd <> nil then PXXObjRelease(Pointer(kwd));
+  end;
+  res := rv;
+end;
+
 procedure PyBoundFnCallvnMaskBody(objptr: Pointer; var av: TPyBfnArgv;
                                 nargs, suppliedMask: Int64; var res: Variant;
-                                kwd: TPyDict);
-{ Call code(own..., bound...). The own arguments come first because that is the
+                                kwd: TPyDict; more: TPyList);
+{ more: all the arguments of a call of more than eight, for a `*args`.
+  Call code(own..., bound...). The own arguments come first because that is the
   order the compiled body declares them in — its capture parameters were LIFTED
   onto the end of its own signature by the frontend.
 
@@ -3940,18 +4598,17 @@ var o: PBoundFnObj; b: PInt64; code: Pointer;
     dv, si, ks: Int64;
     star: TPyList;
     ownKwd: Boolean;
-    p: array[0..31] of Int64;
+    p: TPyBfnWords;
     n, i: Integer;
-    f0: TBF0; f1: TBF1; f2: TBF2; f3: TBF3; f4: TBF4; f5: TBF5;
-    f6: TBF6; f7: TBF7; f8: TBF8; f9: TBF9; f10: TBF10; f11: TBF11;
-    f12: TBF12; f13: TBF13; f14: TBF14; f15: TBF15; f16: TBF16; f17: TBF17;
-    f18: TBF18; f19: TBF19; f20: TBF20; f21: TBF21; f22: TBF22; f23: TBF23;
-    f24: TBF24; f25: TBF25; f26: TBF26; f27: TBF27; f28: TBF28; f29: TBF29;
-    f30: TBF30; f31: TBF31; f32: TBF32;
     rv: Variant;
 begin
   rv := pynone;
   o := PBoundFnObj(objptr);
+  if o^.Layout <> 0 then
+  begin
+    PyBoundFnCallLayout(o, av, nargs, nil, nil, nil, res);
+    Exit;
+  end;
   code := o^.Code;
   { the body takes what it declares, not what the caller happened to supply }
   n := o^.NOwn;
@@ -3990,7 +4647,8 @@ begin
     if si < nargs then
     begin
       for i := si to nargs - 1 do
-        if i <= 7 then star.append(av[i]);
+        if i <= 7 then star.append(av[i])
+        else if more <> nil then star.append(more.at(i));
     end;
     pylist_mark_tuple(star);
     if si <= 31 then p[si] := Int64(NativeInt(star));
@@ -4006,8 +4664,7 @@ begin
   if (ks >= 0) and (ks < o^.NOwn) and (ks <= 31) then
   begin
     if (si < 0) and (nargs > ks) then
-      raise TypeError.Create('takes ' + pystr_of(ks)
-        + ' positional argument(s) but ' + pystr_of(nargs) + ' were given');
+      PySigSurplusOf(o^.Sig, ks, ks, nargs);
     if kwd = nil then
     begin
       kwd := TPyDict.Create;
@@ -4042,49 +4699,7 @@ begin
       dv := (o^.DefVarMask shr i) and 1;
       p[n + i] := PyBoundFnDefWord(av[o^.NDefBase + i], dv, @vd[o^.NDefBase + i]);
     end;
-  { EXACT arity only — see the TBF table. Never round up: a call with more
-    arguments than the body declares crashes it. }
-  case n + o^.NBound of
-    0: begin f0 := TBF0(code); rv := f0(); end;
-    1: begin f1 := TBF1(code); rv := f1(p[0]); end;
-    2: begin f2 := TBF2(code); rv := f2(p[0], p[1]); end;
-    3: begin f3 := TBF3(code); rv := f3(p[0], p[1], p[2]); end;
-    4: begin f4 := TBF4(code); rv := f4(p[0], p[1], p[2], p[3]); end;
-    5: begin f5 := TBF5(code); rv := f5(p[0], p[1], p[2], p[3], p[4]); end;
-    6: begin f6 := TBF6(code); rv := f6(p[0], p[1], p[2], p[3], p[4], p[5]); end;
-    7: begin f7 := TBF7(code); rv := f7(p[0], p[1], p[2], p[3], p[4], p[5], p[6]); end;
-    8: begin f8 := TBF8(code); rv := f8(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]); end;
-    9: begin f9 := TBF9(code); rv := f9(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8]); end;
-    10: begin f10 := TBF10(code); rv := f10(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9]); end;
-    11: begin f11 := TBF11(code); rv := f11(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10]); end;
-    12: begin f12 := TBF12(code); rv := f12(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11]); end;
-    13: begin f13 := TBF13(code); rv := f13(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12]); end;
-    14: begin f14 := TBF14(code); rv := f14(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13]); end;
-    15: begin f15 := TBF15(code); rv := f15(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14]); end;
-    16: begin f16 := TBF16(code); rv := f16(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15]); end;
-    17: begin f17 := TBF17(code); rv := f17(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16]); end;
-    18: begin f18 := TBF18(code); rv := f18(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17]); end;
-    19: begin f19 := TBF19(code); rv := f19(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18]); end;
-    20: begin f20 := TBF20(code); rv := f20(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19]); end;
-    21: begin f21 := TBF21(code); rv := f21(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20]); end;
-    22: begin f22 := TBF22(code); rv := f22(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21]); end;
-    23: begin f23 := TBF23(code); rv := f23(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22]); end;
-    24: begin f24 := TBF24(code); rv := f24(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22], p[23]); end;
-    25: begin f25 := TBF25(code); rv := f25(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22], p[23], p[24]); end;
-    26: begin f26 := TBF26(code); rv := f26(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22], p[23], p[24], p[25]); end;
-    27: begin f27 := TBF27(code); rv := f27(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22], p[23], p[24], p[25], p[26]); end;
-    28: begin f28 := TBF28(code); rv := f28(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22], p[23], p[24], p[25], p[26], p[27]); end;
-    29: begin f29 := TBF29(code); rv := f29(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22], p[23], p[24], p[25], p[26], p[27], p[28]); end;
-    30: begin f30 := TBF30(code); rv := f30(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22], p[23], p[24], p[25], p[26], p[27], p[28], p[29]); end;
-    31: begin f31 := TBF31(code); rv := f31(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22], p[23], p[24], p[25], p[26], p[27], p[28], p[29], p[30]); end;
-    32: begin f32 := TBF32(code); rv := f32(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22], p[23], p[24], p[25], p[26], p[27], p[28], p[29], p[30], p[31]); end;
-  else
-    { unreachable: the frontend refuses a lifted signature past 32 parameters.
-      Say so rather than returning None — a silent wrong answer here is how the
-      rounded-up call above stayed hidden for so long. }
-    raise TypeError.Create('closure call needs ' + pystr_of(n + o^.NBound)
-      + ' argument slots, past the 32 the runtime bridge can pass');
-  end;
+  PyBoundFnGo(code, n + o^.NBound, p, rv);
   { the packed tuple's own +1, dropped like the hidden local a written call
     site gets: a body that KEEPS it has retained it by now }
   if star <> nil then PXXObjRelease(Pointer(star));
@@ -4130,7 +4745,7 @@ begin
   for i := 3 to 7 do av[i] := pynone;
   PXXObjRetain(objptr);
   try
-    PyBoundFnCallvnMaskBody(objptr, av, nargs, suppliedMask, res, nil);
+    PyBoundFnCallvnMaskBody(objptr, av, nargs, suppliedMask, res, nil, nil);
   finally
     PXXObjRelease(objptr);
   end;
@@ -4145,7 +4760,7 @@ procedure pyboundfn_call_argv(objptr: Pointer; var av: TPyBfnArgv;
 begin
   PXXObjRetain(objptr);
   try
-    PyBoundFnCallvnMaskBody(objptr, av, nargs, suppliedMask, res, kwd);
+    PyBoundFnCallvnMaskBody(objptr, av, nargs, suppliedMask, res, kwd, nil);
   finally
     PXXObjRelease(objptr);
   end;
@@ -4157,14 +4772,24 @@ procedure pyboundfn_call_wide(objptr: Pointer; args: TPyList; var res: Variant);
 var av: TPyBfnArgv; i, n: Integer;
 begin
   n := args.count;
-  if n > 8 then
+  if (n > 8) and (PBoundFnObj(objptr)^.Layout <> 0) then
+  begin
+    PXXObjRetain(objptr);
+    try
+      PyBoundFnCallLayout(PBoundFnObj(objptr), av, n, args, nil, nil, res);
+    finally
+      PXXObjRelease(objptr);
+    end;
+    Exit;
+  end;
+  if (n > 8) and ((PBoundFnObj(objptr)^.StarIdx < 0) or (PBoundFnObj(objptr)^.StarIdx > 8)) then
     raise TypeError.Create('a compiled closure takes at most 8 arguments, got '
       + pystr_of(Int64(n)));
   for i := 0 to 7 do
     if i < n then av[i] := args.at(i) else av[i] := pynone;
   PXXObjRetain(objptr);
   try
-    PyBoundFnCallvnMaskBody(objptr, av, n, -1, res, nil);
+    PyBoundFnCallvnMaskBody(objptr, av, n, -1, res, nil, args);
   finally
     PXXObjRelease(objptr);
   end;
@@ -4276,6 +4901,7 @@ begin
   if o = nil then Exit;
   if not pyboundfn_is(o) then Exit;
   b := PBoundFnObj(o);
+  if b^.Layout <> 0 then Exit;                    { PyBoundFnCallLayout counts }
   { a collecting lambda has no upper bound — `lambda *a:` takes anything, and
     a default written after the star is keyword-only, never positional }
   if b^.StarIdx >= 0 then
@@ -4307,6 +4933,16 @@ begin
     want := pystr_of(lo) + ' positional arguments';
   raise TypeError.Create('<lambda>() takes ' + want + ' but '
     + pystr_of(n) + ' were given');
+end;
+
+procedure PyBoundFnRaise(o: Pointer; n, lo, hi: Int64);
+var lack: Int64; i: Integer;
+begin
+  if PBoundFnObj(o)^.Sig = nil then PyRaiseArity(n, lo, hi);
+  if n > hi then PySigSurplusOf(PBoundFnObj(o)^.Sig, lo, hi, n);
+  lack := 0;
+  for i := Integer(n) to Integer(lo) - 1 do lack := lack or (Int64(1) shl i);
+  PySigMissing(PBoundFnObj(o)^.Sig, lack);
 end;
 
 function PyClassRefNewRaw(const cb: Variant): Variant;
@@ -4347,6 +4983,69 @@ begin
   Result := PyBoxObjNew(inst);
 end;
 
+function pynew_raw(const cls: Variant): Variant;
+begin
+  Result := PyClassRefNewRaw(cls);
+end;
+
+{ an __init__ of the program, not the constructor of a built-in exception }
+function PyHasOwnInit(c: PClassRTTI): Boolean;
+var mi: PMethInfo;
+begin
+  mi := PyFindMethCI(c, '__init__');
+  Result := (mi <> nil) and not (((mi^.Flags and RTTI_METH_FLAG_HASSIG) = 0) and PyRttiIsExc(c));
+end;
+
+{ does what `__new__` of cls answered get an __init__? }
+function pynew_init(const o, cls: Variant): Boolean;
+var c: PClassRTTI; p: Pointer;
+begin
+  pynew_init := False;
+  if (PPyRec(@o)^.VType <> 7) or (PPyRec(@o)^.Payload = 0) then Exit;
+  c := GetInstanceRTTI(Pointer(NativeInt(PPyRec(@o)^.Payload)));
+  p := Pointer(NativeInt(PPyRec(@cls)^.Payload));
+  if not PyHasOwnInit(c) then Exit;
+  while (c <> nil) and (Pointer(c) <> p) do c := PClassRTTI(c^.ParentRTTI);
+  pynew_init := c <> nil;
+end;
+
+function pynew_exc(const cls: Variant; t: TPyList): Variant;
+begin
+  Result := PyClassRefNewRaw(cls);
+  pyexc_init(TObject(NativeInt(PPyRec(@Result)^.Payload)), t);
+end;
+
+procedure pynew_excargs(const o, cls: Variant; t: TPyList);
+var c: PClassRTTI; p: Pointer;
+begin
+  if (PPyRec(@o)^.VType <> 7) or (PPyRec(@o)^.Payload = 0) then Exit;
+  c := GetInstanceRTTI(Pointer(NativeInt(PPyRec(@o)^.Payload)));
+  p := Pointer(NativeInt(PPyRec(@cls)^.Payload));
+  if PyHasOwnInit(c) then Exit;
+  while (c <> nil) and (Pointer(c) <> p) do c := PClassRTTI(c^.ParentRTTI);
+  if c <> nil then pyexc_init(TObject(NativeInt(PPyRec(@o)^.Payload)), t);
+end;
+
+type TPxxMake = function(hid: Pointer; const cls: Variant; a: TPyList; k: TPyDict): Variant;
+
+function PyClassMake(mi: PMethInfo; const cb: Variant; kwNames, kwVals: TPyList;
+                     nPos: Integer; const av: TPyCtorArgv; kwAll: TPyDict): Variant;
+{ construct through _pxx_make, the static method compiler/pysub.inc's PySubNew writes }
+var a: TPyList; k: TPyDict; i: Integer; f: TPxxMake;
+begin
+  a := TPyList.Create;
+  a.FKind := PYSEQ_TUPLE;
+  for i := 0 to nPos - 1 do a.append(av[i]);
+  k := TPyDict.Create;
+  if kwNames <> nil then
+    for i := 0 to kwNames.count - 1 do k.store(kwNames.at(i), kwVals.at(i));
+  if kwAll <> nil then k.update(kwAll);
+  f := TPxxMake(mi^.Code);
+  Result := f(Pointer(NativeInt(PPyRec(@cb)^.Payload)), cb, a, k);
+  PXXObjRelease(Pointer(a));
+  PXXObjRelease(Pointer(k));
+end;
+
 { The PYSIG record of a reflected method -- names, ReqN/TotN, defaults -- or
   nil when it has none. It rides as ONE EXTRA WORD after the `arity` kinds and
   `arity` names (RTTI_METH_FLAG_HASSIG); `n` is the user arity, Self excluded. }
@@ -4359,9 +5058,153 @@ begin
   PyMethSig := Pointer(NativeInt(pk[2 * (n + 1)]));
 end;
 
-procedure PyClassRefNew(const cb: Variant; nargs: Integer;
-                        const a0, a1, a2, a3: Variant; var res: Variant);
-{ `cls(args)` where `cls` holds a VT_CLASSREF variant — a NilPy class reached as
+function PyRttiIsExc(cls: PClassRTTI): Boolean;
+begin
+  while (cls <> nil) and (cls^.NamePtr^ <> 'ExceptionBase') do cls := PClassRTTI(cls^.ParentRTTI);
+  PyRttiIsExc := cls <> nil;
+end;
+
+{ A parameter typed by its default (`items=[]`, `sep=","`) takes an object of that
+  class, or a value of that type. An Int64 is one word on a 64-bit target only. }
+function PyCtorArgFits(kind: Int64; dp: Pointer; const v: Variant): Boolean;
+var d: PPyRec; o: Pointer; t: Int64;
+begin
+  t := PPyRec(@v)^.VType;
+  case kind of
+    TK_BOOL: Result := t = 4;
+    TK_INT64: Result := (SizeOf(Pointer) = 8) and ((t = 1) or (t = 2));
+    TK_ANSISTR: Result := (t = 5) or (t = 6);
+  else
+    Result := False;
+  end;
+  if kind <> TK_CLASS then Exit;
+  d := PPyRec(dp);
+  if (d = nil) or (d^.VType <> 7) or (d^.Payload = 0) or (PPyRec(@v)^.VType <> 7) then Exit;
+  o := Pointer(NativeInt(PPyRec(@v)^.Payload));
+  if o = nil then Exit;
+  Result := GetInstanceRTTI(o) = GetInstanceRTTI(Pointer(NativeInt(d^.Payload)));
+end;
+
+{ A constructor through its parameters' addresses: a `const v: Variant` travels as
+  the address of the variant on every target, the collectors are pointers. }
+procedure PyCtorCallP(code: Pointer; const p: TPyCtorPtrs; n: Integer);
+var
+  c2: TPyCtorP2;
+  c3: TPyCtorP3;
+  c4: TPyCtorP4;
+  c5: TPyCtorP5;
+  c6: TPyCtorP6;
+  c7: TPyCtorP7;
+  c8: TPyCtorP8;
+  c9: TPyCtorP9;
+  c10: TPyCtorP10;
+  c11: TPyCtorP11;
+  c12: TPyCtorP12;
+  c13: TPyCtorP13;
+  c14: TPyCtorP14;
+  c15: TPyCtorP15;
+  c16: TPyCtorP16;
+  c17: TPyCtorP17;
+  c18: TPyCtorP18;
+  c19: TPyCtorP19;
+  c20: TPyCtorP20;
+  c21: TPyCtorP21;
+  c22: TPyCtorP22;
+  c23: TPyCtorP23;
+  c24: TPyCtorP24;
+  c25: TPyCtorP25;
+  c26: TPyCtorP26;
+begin
+  case n of
+    2: begin c2 := TPyCtorP2(code); c2(p[0], p[1]); end;
+    3: begin c3 := TPyCtorP3(code); c3(p[0], p[1], p[2]); end;
+    4: begin c4 := TPyCtorP4(code); c4(p[0], p[1], p[2], p[3]); end;
+    5: begin c5 := TPyCtorP5(code); c5(p[0], p[1], p[2], p[3], p[4]); end;
+    6: begin c6 := TPyCtorP6(code); c6(p[0], p[1], p[2], p[3], p[4], p[5]); end;
+    7: begin c7 := TPyCtorP7(code); c7(p[0], p[1], p[2], p[3], p[4], p[5], p[6]); end;
+    8: begin c8 := TPyCtorP8(code); c8(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]); end;
+    9: begin c9 := TPyCtorP9(code); c9(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8]); end;
+    10: begin c10 := TPyCtorP10(code); c10(p[0], p[1], p[2], p[3],
+        p[4], p[5], p[6], p[7], p[8], p[9]); end;
+    11: begin c11 := TPyCtorP11(code); c11(p[0], p[1], p[2], p[3],
+        p[4], p[5], p[6], p[7], p[8], p[9], p[10]); end;
+    12: begin c12 := TPyCtorP12(code); c12(p[0], p[1], p[2], p[3],
+        p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11]); end;
+    13: begin c13 := TPyCtorP13(code); c13(p[0], p[1], p[2], p[3],
+        p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12]); end;
+    14: begin c14 := TPyCtorP14(code); c14(p[0], p[1], p[2], p[3],
+        p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13]); end;
+    15: begin c15 := TPyCtorP15(code); c15(p[0], p[1], p[2], p[3],
+        p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13],
+        p[14]); end;
+    16: begin c16 := TPyCtorP16(code); c16(p[0], p[1], p[2], p[3],
+        p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13],
+        p[14], p[15]); end;
+    17: begin c17 := TPyCtorP17(code); c17(p[0], p[1], p[2], p[3],
+        p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13],
+        p[14], p[15], p[16]); end;
+    18: begin c18 := TPyCtorP18(code); c18(p[0], p[1], p[2], p[3],
+        p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13],
+        p[14], p[15], p[16], p[17]); end;
+    19: begin c19 := TPyCtorP19(code); c19(p[0], p[1], p[2], p[3],
+        p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13],
+        p[14], p[15], p[16], p[17], p[18]); end;
+    20: begin c20 := TPyCtorP20(code); c20(p[0], p[1], p[2], p[3],
+        p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13],
+        p[14], p[15], p[16], p[17], p[18], p[19]); end;
+    21: begin c21 := TPyCtorP21(code); c21(p[0], p[1], p[2], p[3],
+        p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13],
+        p[14], p[15], p[16], p[17], p[18], p[19], p[20]); end;
+    22: begin c22 := TPyCtorP22(code); c22(p[0], p[1], p[2], p[3],
+        p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13],
+        p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21]); end;
+    23: begin c23 := TPyCtorP23(code); c23(p[0], p[1], p[2], p[3],
+        p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13],
+        p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22]); end;
+    24: begin c24 := TPyCtorP24(code); c24(p[0], p[1], p[2], p[3],
+        p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13],
+        p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22],
+        p[23]); end;
+    25: begin c25 := TPyCtorP25(code); c25(p[0], p[1], p[2], p[3],
+        p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13],
+        p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22],
+        p[23], p[24]); end;
+    26: begin c26 := TPyCtorP26(code); c26(p[0], p[1], p[2], p[3],
+        p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13],
+        p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22],
+        p[23], p[24], p[25]); end;
+  end;
+end;
+
+{ `def __init__(self, *args, level=1)`: parameters behind the star. The
+  signature of __init__ says where each argument goes. }
+function PyCtorBehindStar(cls: PClassRTTI; mi: PMethInfo; nPos: Integer; var av: TPyCtorArgv;
+                          kwNames, kwVals: TPyList; var res: Variant): Boolean;
+var star, i: Integer; inst: Pointer; l: TPyList; r: Variant;
+begin
+  Result := False;
+  star := Integer((mi^.Flags shr 8) and 255);
+  i := Integer(mi^.Arity) - 1;
+  if PySigKwSlot(PyMethSig(mi, i)) >= 0 then Dec(i);
+  if PySigKwOnlyAt(PyMethSig(mi, Integer(mi^.Arity) - 1)) < 0 then     { a bare star }
+    if (star = 0) or (star >= i + 1) then Exit;
+  inst := PXXObjAlloc(NativeInt(cls^.InstanceSize));
+  PPointer(inst)^ := cls^.VMTPtr;
+  l := TPyList.Create;
+  for i := 0 to nPos - 1 do l.append(av[i]);
+  r := PyBoxObjNew(inst);
+  try
+    Result := PyMethCallStagedL(inst, mi, l, kwNames, kwVals, res);
+    if Result then res := r else res := pynone;
+  finally
+    l.Free;
+  end;
+end;
+
+procedure PyClassRefNewV(const cb: Variant; nargs: Integer;
+                         var av: TPyCtorArgv; kwd: TPyDict; var res: Variant);
+{ kwd: what a `**kw` constructor collects, or nil; released here.
+  `cls(args)` where `cls` holds a VT_CLASSREF variant — a NilPy class reached as
   a VALUE. Allocates the DYNAMIC class the blob names (size@InstanceSize), stamps
   its VMT, and runs its `create` through the blob's own method table, so a value
   holding A and one holding B each construct their own class from one call site.
@@ -4381,25 +5224,101 @@ procedure PyClassRefNew(const cb: Variant; nargs: Integer;
   Result is a var-out parameter, not a function result: the same Variant-fn-
   return NRVO corruption PyClosureCall1 is written around. }
 var
+  byAddr: Boolean;
+  texts: array[0..23] of AnsiString;
+  ptrs: TPyCtorPtrs;
   cls: PClassRTTI;
   mi: PMethInfo;
   inst: Pointer;
   pk: PInt64;
+  ea: TPyList;
   i, n, starIdx, nFixed: Integer;
-  av: array[0..3] of Variant;    { the call's arguments, then the ctor's }
-  star: TPyList;
+  star, coll: TPyList;
+  kwIdx: Integer;                { the `**kw` parameter, 1-based like starIdx }
+  vd0: TVPrD0; vd1: TVPrD1; vd2: TVPrD2; vd3: TVPrD3; vd4: TVPrD4;
   vp0: TVPr0; vp1: TVPr1; vp2: TVPr2; vp3: TVPr3; vp4: TVPr4;
-  vs1: TVPrS1; vs2: TVPrS2; vs3: TVPrS3; sp1: TSPr1;
+  vp5: TVPr5; vp6: TVPr6; vp7: TVPr7; vp8: TVPr8;
+  vp9: TVPr9; vp10: TVPr10; vp11: TVPr11; vp12: TVPr12;
+  vs1: TVPrS1; vs2: TVPrS2; vs3: TVPrS3; vs4: TVPrS4; vs5: TVPrS5; sp1: TSPr1;
   strCtor, filled: Boolean;
   dp: Pointer;
 begin
   res := pynone;
   cls := PClassRTTI(Pointer(NativeInt(PPyRec(@cb)^.Payload)));
   if cls = nil then Exit;
-  av[0] := a0; av[1] := a1; av[2] := a2; av[3] := a3;
+  { collections.deque through a value }
+  if (nargs <= 2) and (cls^.NamePtr^ = 'TPyDeque') then
+  begin
+    if kwd <> nil then
+    begin
+      if kwd.indexof('maxlen') >= 0 then
+      begin
+        av[1] := kwd.fetch('maxlen');
+        if nargs = 0 then begin ea := TPyList.Create; PyObjAsVar(ea, av[0]); PXXObjRelease(Pointer(ea)); end;
+        nargs := 2;
+      end;
+      PXXObjRelease(Pointer(kwd));
+    end;
+    if nargs = 0 then inst := Pointer(TPyDeque.Create)
+    else if nargs = 1 then inst := Pointer(deque(av[0], pynone))
+    else inst := Pointer(deque(av[0], av[1]));
+    PyObjAsVar(TObject(inst), res);
+    PXXObjRelease(inst);
+    Exit;
+  end;
+  { an enumeration: Color(1) finds the member }
+  if (nargs = 1) and (kwd = nil) and (PyFindMethCI(cls, '_enum_call_') <> nil) then
+  begin
+    ea := TPyList.Create;
+    ea.append(av[0]);
+    try
+      res := pydyn_methl(cb, '_enum_call_', '', ea);
+    finally
+      ea.Free;
+    end;
+    Exit;
+  end;
+  mi := PyFindMethCI(cls, '_pxx_make');
+  if mi <> nil then
+  begin
+    res := PyClassMake(mi, cb, nil, nil, nargs, av, kwd);
+    if kwd <> nil then PXXObjRelease(Pointer(kwd));
+    Exit;
+  end;
   n := 0;
   starIdx := -1;
-  mi := PyFindMethCI(cls, 'create');
+  kwIdx := 0;
+  nFixed := 0;
+  star := nil;
+  mi := PyFindMethCI(cls, '__init__');
+  { a built-in exception, or one that inherits its constructor: args are
+    whatever is given }
+  if (mi <> nil) and (kwd = nil) and (mi^.Arity = 2) and (mi^.ParamKinds <> nil) and
+     ((mi^.Flags and RTTI_METH_FLAG_HASSIG) = 0) and PyRttiIsExc(cls) then
+  begin
+    inst := PXXObjAlloc(NativeInt(cls^.InstanceSize));
+    PPointer(inst)^ := cls^.VMTPtr;
+    if PInt64(mi^.ParamKinds)[1] = TK_VARIANT then
+    begin
+      vp1 := TVPr1(mi^.Code);
+      vp1(inst, av[0]);
+    end
+    else
+    begin
+      sp1 := TSPr1(mi^.Code);
+      if nargs > 0 then sp1(inst, pystr_of(av[0])) else sp1(inst, '');
+    end;
+    star := TPyList.Create;
+    star.FKind := PYSEQ_TUPLE;
+    for i := 0 to nargs - 1 do star.append(av[i]);
+    pyexc_init(TObject(inst), star);
+    PXXObjRelease(Pointer(star));
+    PPyRec(@res)^.VType := 7;
+    PPyRec(@res)^.Payload := Int64(NativeInt(inst));
+    Exit;
+  end;
+  if (mi <> nil) and (kwd = nil) then
+    if PyCtorBehindStar(cls, mi, nargs, av, nil, nil, res) then Exit;
   if mi <> nil then
   begin
     n := Integer(mi^.Arity) - 1;             { user args; index 0 is Self }
@@ -4408,34 +5327,38 @@ begin
       Flags word (RTTI_METH_STARIDX_SHIFT) because nothing else in the reflected
       signature distinguishes it from an ordinary parameter. }
     starIdx := Integer((mi^.Flags shr 8) and 255) - 1;
-    if n > 4 then
+    if n > 24 then
       raise TypeError.Create('constructing ' + cls^.NamePtr^ + ' through a '
-        + 'class value supports at most 4 constructor parameters');
-    if starIdx >= 0 then
-    begin
-      nFixed := starIdx - 1;                 { fixed user args before the star }
-      if nargs < nFixed then PyRaiseArity(nargs, nFixed, nFixed);
-      if starIdx > 3 then
-        raise TypeError.Create('constructing ' + cls^.NamePtr^ + ' through a '
-          + 'class value supports at most 2 fixed parameters before *args');
-      star := TPyList.Create;
-      for i := nFixed to nargs - 1 do star.append(av[i]);
-    end
-    else if n <> nargs then
+        + 'class value supports at most 24 constructor parameters');
+    kwIdx := PySigKwSlot(PyMethSig(mi, n)) + 1;
+    nFixed := n;
+    if kwIdx > 0 then Dec(nFixed);
+    if starIdx >= 0 then Dec(nFixed);
+    if ((kwIdx > 0) and (kwIdx <> n)) or ((starIdx >= 0) and (starIdx <> nFixed + 1)) then
+      raise TypeError.Create('constructing ' + cls^.NamePtr^ + ' through a '
+        + 'class value: a keyword-only constructor parameter is not supported');
+    if nargs < nFixed then
     begin
       { omitted trailing arguments take the ctor's OWN defaults, from its
         signature record -- `self.__class__(a)` against `__init__(self, a, b=2)`
         raised "takes 2 positional arguments but 1 were given".
         bug-n-a-keyword-argument-through-a-class-value-is-refused-at-runtime }
-      filled := nargs < n;
-      if filled then
-        for i := nargs to n - 1 do
-        begin
-          dp := pysig_default_slot(PyMethSig(mi, n), i);
-          if dp = nil then filled := False else av[i] := PVariant(dp)^;
-        end;
-      if not filled then PyRaiseArity(nargs, n, n);
+      filled := True;
+      for i := nargs to nFixed - 1 do
+      begin
+        dp := pysig_default_slot(PyMethSig(mi, n), i);
+        if dp = nil then filled := False else av[i] := PVariant(dp)^;
+      end;
+      if not filled then PyRaiseArity(nargs, nFixed, nFixed);
+    end
+    else if (nargs > nFixed) and (starIdx < 0) then PyRaiseArity(nargs, nFixed, nFixed);
+    if starIdx >= 0 then
+    begin
+      star := TPyList.Create;
+      star.FKind := PYSEQ_TUPLE;
+      for i := nFixed to nargs - 1 do star.append(av[i]);
     end;
+    if (kwIdx > 0) and (kwd = nil) then kwd := TPyDict.Create;
     pk := PInt64(mi^.ParamKinds);
     { `class E(Exception): pass` inherits Exception.Create(const msg:
       AnsiString) — a REAL signature this must marshal to, not a widening the
@@ -4443,9 +5366,13 @@ begin
       check below, because the check exists to catch exactly the case where the
       frontend DID forget. }
     strCtor := (n = 1) and (starIdx < 0) and (pk <> nil) and (pk[1] = TK_ANSISTR);
+    byAddr := False;
     if (pk <> nil) and (not strCtor) then
       for i := 1 to n do
-        if (pk[i] <> TK_VARIANT) and (i <> starIdx) then
+        if (i <= nFixed) and
+           PyCtorArgFits(pk[i], pysig_default_slot(PyMethSig(mi, n), i - 1), av[i - 1]) then
+          byAddr := True
+        else if (pk[i] <> TK_VARIANT) and (i <> starIdx) and (i <> kwIdx) then
           raise TypeError.Create('cannot construct ' + cls^.NamePtr^
             + ' through a class VALUE: its constructor takes '
             + pystr_of(pk[i]) + ' at position ' + pystr_of(Int64(i))
@@ -4462,12 +5389,46 @@ begin
       sp1 := TSPr1(mi^.Code);
       sp1(inst, pystr_of(av[0]));
     end
-    else if starIdx >= 0 then
-      case starIdx of
-        1: begin vs1 := TVPrS1(mi^.Code); vs1(inst, star); end;
-        2: begin vs2 := TVPrS2(mi^.Code); vs2(inst, av[0], star); end;
-        3: begin vs3 := TVPrS3(mi^.Code); vs3(inst, av[0], av[1], star); end;
+    else if byAddr or (nFixed > 12) or ((nFixed > 4) and ((starIdx >= 0) or (kwIdx > 0))) then
+    begin
+      ptrs[0] := inst;
+      for i := 0 to nFixed - 1 do
+        case pk[i + 1] of
+          TK_CLASS, TK_BOOL, TK_INT64:
+            ptrs[i + 1] := Pointer(NativeInt(PPyRec(@av[i])^.Payload));
+          TK_ANSISTR:
+            begin
+              texts[i] := pystr_of(av[i]);
+              ptrs[i + 1] := Pointer(texts[i]);
+            end;
+        else
+          ptrs[i + 1] := @av[i];
+        end;
+      i := nFixed + 1;
+      if starIdx >= 0 then begin ptrs[i] := Pointer(star); Inc(i); end;
+      if kwIdx > 0 then begin ptrs[i] := Pointer(kwd); Inc(i); end;
+      PyCtorCallP(mi^.Code, ptrs, i);
+    end
+    else if (starIdx >= 0) and (kwIdx > 0) then
+      case nFixed of
+        0: begin vd0 := TVPrD0(mi^.Code); vd0(inst, star, kwd); end;
+        1: begin vd1 := TVPrD1(mi^.Code); vd1(inst, av[0], star, kwd); end;
+        2: begin vd2 := TVPrD2(mi^.Code); vd2(inst, av[0], av[1], star, kwd); end;
+        3: begin vd3 := TVPrD3(mi^.Code); vd3(inst, av[0], av[1], av[2], star, kwd); end;
+        4: begin vd4 := TVPrD4(mi^.Code); vd4(inst, av[0], av[1], av[2], av[3], star, kwd); end;
       end
+    else if (starIdx >= 0) or (kwIdx > 0) then
+    begin
+      coll := star;
+      if kwIdx > 0 then coll := TPyList(Pointer(kwd));
+      case nFixed of
+        0: begin vs1 := TVPrS1(mi^.Code); vs1(inst, coll); end;
+        1: begin vs2 := TVPrS2(mi^.Code); vs2(inst, av[0], coll); end;
+        2: begin vs3 := TVPrS3(mi^.Code); vs3(inst, av[0], av[1], coll); end;
+        3: begin vs4 := TVPrS4(mi^.Code); vs4(inst, av[0], av[1], av[2], coll); end;
+        4: begin vs5 := TVPrS5(mi^.Code); vs5(inst, av[0], av[1], av[2], av[3], coll); end;
+      end;
+    end
     else
       case n of
         0: begin vp0 := TVPr0(mi^.Code); vp0(inst); end;
@@ -4475,61 +5436,106 @@ begin
         2: begin vp2 := TVPr2(mi^.Code); vp2(inst, av[0], av[1]); end;
         3: begin vp3 := TVPr3(mi^.Code); vp3(inst, av[0], av[1], av[2]); end;
         4: begin vp4 := TVPr4(mi^.Code); vp4(inst, av[0], av[1], av[2], av[3]); end;
+        5: begin vp5 := TVPr5(mi^.Code); vp5(inst, av[0], av[1], av[2], av[3], av[4]); end;
+        6: begin vp6 := TVPr6(mi^.Code); vp6(inst, av[0], av[1], av[2], av[3], av[4], av[5]); end;
+        7: begin vp7 := TVPr7(mi^.Code); vp7(inst, av[0], av[1], av[2], av[3], av[4], av[5], av[6]); end;
+        8: begin vp8 := TVPr8(mi^.Code); vp8(inst, av[0], av[1], av[2], av[3], av[4], av[5], av[6], av[7]); end;
+        9: begin vp9 := TVPr9(mi^.Code); vp9(inst, av[0], av[1], av[2], av[3], av[4], av[5], av[6], av[7], av[8]); end;
+        10: begin vp10 := TVPr10(mi^.Code); vp10(inst, av[0], av[1], av[2], av[3], av[4], av[5], av[6], av[7], av[8], av[9]); end;
+        11: begin vp11 := TVPr11(mi^.Code); vp11(inst, av[0], av[1], av[2], av[3], av[4], av[5], av[6], av[7], av[8], av[9], av[10]); end;
+        12: begin vp12 := TVPr12(mi^.Code); vp12(inst, av[0], av[1], av[2], av[3], av[4], av[5], av[6], av[7], av[8], av[9], av[10], av[11]); end;
       end;
   end;
+  { the constructor retained what it kept }
+  if star <> nil then PXXObjRelease(Pointer(star));
+  if kwd <> nil then PXXObjRelease(Pointer(kwd));
   { create(rc=1) and the slot ADOPTS it, the same as every other fresh-object
     site in this unit (the literal arms below): a second +1 here was never
     dropped, which is how an exec'd body's objects outlived their bindings. }
   res := PyBoxObjNew(inst);
 end;
 
+procedure PyClassRefNew(const cb: Variant; nargs: Integer;
+                        const a0, a1, a2, a3: Variant; var res: Variant);
+var  av: TPyCtorArgv;
+begin
+  av[0] := a0; av[1] := a1; av[2] := a2; av[3] := a3;
+  PyClassRefNewV(cb, nargs, av, nil, res);
+end;
 
 { `cls(x, b=99)` -- a keyword argument to a class reached as a VALUE. Matched
   against the ctor's own parameter names from its signature record, unsupplied
   parameters take its defaults, and the now-positional call goes through
   PyClassRefNew. bug-n-a-keyword-argument-through-a-class-value-is-refused-at-runtime }
-procedure PyClassRefNewKw(const cb: Variant; nPos: Integer;
-                          const a0, a1, a2, a3: Variant;
+procedure PyClassRefNewKwV(const cb: Variant; nPos: Integer;
+                          var av: TPyCtorArgv;
                           kwNames, kwVals: TPyList; var res: Variant);
 var cls: PClassRTTI; mi: PMethInfo; sig, dp: Pointer;
-    av: array[0..3] of Variant;
-    n, i, hit, nkw: Integer; supplied: Int64; kn: AnsiString;
+    n, i, hit, nkw: Integer; supplied: Int64; kn: AnsiString; kwIdx, star: Integer; kwd: TPyDict;
 begin
   res := pynone;
   cls := PClassRTTI(Pointer(NativeInt(PPyRec(@cb)^.Payload)));
   if cls = nil then Exit;
-  mi := PyFindMethCI(cls, 'create');
+  if (cls^.NamePtr^ = 'TPyDeque') and (kwNames <> nil) and (kwNames.count > 0) then
+  begin
+    if nPos < 2 then av[1] := pynone;
+    for i := 0 to kwNames.count - 1 do
+    begin
+      kn := AnsiString(kwNames.at(i));
+      if (kn = 'maxlen') and (nPos < 2) then av[1] := kwVals.at(i)
+      else if (kn = 'iterable') and (nPos < 1) then av[0] := kwVals.at(i)
+      else raise TypeError.Create('deque() got an unexpected keyword argument ''' + kn + '''');
+      if kn = 'iterable' then nPos := 1;
+    end;
+    if nPos = 0 then av[0] := AnsiString('');
+    PyClassRefNewV(cb, 2, av, nil, res);
+    Exit;
+  end;
+  mi := PyFindMethCI(cls, '_pxx_make');
+  if mi <> nil then
+  begin
+    res := PyClassMake(mi, cb, kwNames, kwVals, nPos, av, nil);
+    Exit;
+  end;
+  mi := PyFindMethCI(cls, '__init__');
   nkw := 0;
   if kwNames <> nil then nkw := kwNames.count;
   if mi = nil then
   begin
     if nkw > 0 then
       raise TypeError.Create(cls^.NamePtr^ + '() takes no keyword arguments');
-    PyClassRefNew(cb, nPos, a0, a1, a2, a3, res);
+    PyClassRefNewV(cb, nPos, av, nil, res);
     Exit;
   end;
   n := Integer(mi^.Arity) - 1;
-  if Integer((mi^.Flags shr 8) and 255) > 0 then
-    raise TypeError.Create('a keyword argument constructing ' + cls^.NamePtr^
-      + ' through a class value is not supported yet for a constructor that '
-      + 'collects *args');
-  if n > 4 then
+  if n > 24 then
     raise TypeError.Create('constructing ' + cls^.NamePtr^ + ' through a '
-      + 'class value supports at most 4 constructor parameters');
+      + 'class value supports at most 24 constructor parameters');
   sig := PyMethSig(mi, n);
   if sig = nil then
     raise TypeError.Create('constructing ' + cls^.NamePtr^ + ' through a '
       + 'class value: its constructor carries no parameter names, so a '
       + 'keyword argument cannot be matched');
-  if nPos > n then PyRaiseArity(nPos, n, n);
-  av[0] := a0; av[1] := a1; av[2] := a2; av[3] := a3;
-  for i := nPos to 3 do av[i] := pynone;
+  if PyCtorBehindStar(cls, mi, nPos, av, kwNames, kwVals, res) then Exit;
+  kwIdx := PySigKwSlot(sig) + 1;
+  star := Integer((mi^.Flags shr 8) and 255);
+  if kwIdx > 0 then Dec(n);
+  if star > 0 then Dec(n);
+  if (nPos > n) and (star = 0) then PyRaiseArity(nPos, n, n);
+  kwd := nil;
+  if kwIdx > 0 then kwd := TPyDict.Create;
+  for i := nPos to 23 do av[i] := pynone;
   supplied := 0;
   for i := 0 to nPos - 1 do supplied := supplied or (Int64(1) shl i);
   for i := 0 to nkw - 1 do
   begin
     kn := pystr_of(kwNames.at(i));
     hit := PySigFindParam(sig, kn);
+    if ((hit < 0) or (hit >= n)) and (kwd <> nil) then
+    begin
+      kwd.store(kwNames.at(i), kwVals.at(i));
+      Continue;
+    end;
     if (hit < 0) or (hit >= n) then
       raise TypeError.Create(cls^.NamePtr^ + '.__init__() got an unexpected '
         + 'keyword argument ''' + kn + '''');
@@ -4548,7 +5554,17 @@ begin
           + 'argument at position ' + pystr_of(Int64(i + 1)));
       av[i] := PVariant(dp)^;
     end;
-  PyClassRefNew(cb, n, av[0], av[1], av[2], av[3], res);
+  if nPos > n then n := nPos;            { the surplus is the `*args` }
+  PyClassRefNewV(cb, n, av, kwd, res);
+end;
+
+procedure PyClassRefNewKw(const cb: Variant; nPos: Integer;
+                          const a0, a1, a2, a3: Variant;
+                          kwNames, kwVals: TPyList; var res: Variant);
+var av: TPyCtorArgv;
+begin
+  av[0] := a0; av[1] := a1; av[2] := a2; av[3] := a3;
+  PyClassRefNewKwV(cb, nPos, av, kwNames, kwVals, res);
 end;
 
 function PyMakeClosure(fnIdx: Integer): Variant;
@@ -4568,6 +5584,7 @@ begin
   Closures[c].NTok    := TkN;
   Closures[c].BodyPos := FnBodyPos[fnIdx];
   Closures[c].Params  := FnParams[fnIdx];
+  Closures[c].Dflt    := FnDflt[fnIdx];
   SetLength(Closures[c].CapNames, LclN);
   SetLength(Closures[c].CapVals, LclN);
   for i := 0 to LclN - 1 do
@@ -4581,8 +5598,24 @@ begin
   r^.Payload := Int64(NativeInt(PyMakeClosureObj(c)));   { payload = closure-obj pointer }
 end;
 
+{ The mapping a caller put in globals as '__builtins__', which then holds all
+  the builtin names there are; nil when there is none. None is refused at the
+  first lookup, as in CPython. }
+function SuppliedBuiltins: TPyDict;
+var v: Variant; o: Pointer;
+begin
+  Result := nil;
+  if (EnvG = nil) or (EnvG.indexof('__builtins__') < 0) then Exit;
+  v := EnvG.fetch('__builtins__');
+  if pyvartag(v) = 0 then
+    raise TypeError.Create('''NoneType'' object is not subscriptable');
+  if pyvartag(v) <> 7 then Exit;
+  o := pyvarobj(v);
+  if (o <> nil) and (TObject(o) is TPyDict) then Result := TPyDict(o);
+end;
+
 procedure EnvGet(const name: AnsiString; var res: Variant);
-var i: Integer; tc: Int64;
+var i: Integer; tc: Int64; bd: TPyDict;
 begin
   i := LclFind(name);
   if i >= 0 then
@@ -4594,7 +5627,15 @@ begin
     res := EnvG.fetch(name)
   else
   begin
-    tc := PyTypeCode(name);
+    tc := -1;
+    bd := nil;
+    if Executing and (FnFind(name) < 0) then bd := SuppliedBuiltins;
+    if bd = nil then tc := PyTypeCode(name)
+    else if bd.indexof(name) >= 0 then
+    begin
+      res := bd.fetch(name);
+      Exit;
+    end;
     if tc >= 0 then
     begin PPyRec(@res)^.VType := PY_TYPETAG; PPyRec(@res)^.Payload := tc; end
     else if FnFind(name) >= 0 then
@@ -4605,8 +5646,8 @@ begin
       res := MakeNone      { walking a skipped branch — names may be undefined }
     else
     begin
-      EvalError('name not defined: ' + name);
       res := MakeNone;
+      raise NameError.Create('name ''' + name + ''' is not defined');
     end;
   end;
 end;
@@ -4828,6 +5869,8 @@ begin
   if IsOp('-') then
   begin
     Advance; ParseUnary(t);
+    { the branch not taken: its values are None }
+    if not Executing then begin res := MakeNone; Exit; end;
     { -a: promo-aware (0 - a) for a bignum — and for Low(Int64), whose plain
       neg wraps to itself while Python yields +2^63 }
     if IsPromoV(t) or (IsIntishV(t) and (PyToI64(t) = Low(Int64))) then
@@ -4840,6 +5883,7 @@ begin
   if IsOp('~') then
   begin
     Advance; ParseUnary(t);
+    if not Executing then begin res := MakeNone; Exit; end;
     { ~a = -a - 1; a bignum operand goes through the promo runtime }
     if IsPromoV(t) then
     begin
@@ -4878,7 +5922,7 @@ procedure ParseMul(var res: Variant);
 var a, b, t: Variant;
 begin
   ParseUnary(a);
-  while IsOp('*') or IsOp('/') or IsOp('//') or IsOp('%') do
+  while IsOp('*') or IsOp('/') or IsOp('//') or IsOp('%') or IsOp('@') do
   begin
     if IsOp('*') then
     begin Advance; ParseUnary(b);
@@ -4902,9 +5946,13 @@ begin
     begin Advance; ParseUnary(b);
       if not Executing then a := MakeNone
       else if IsIntishV(a) and IsIntishV(b) then begin PyIMod(a, b, t); a := t; end else a := pymod_v(a, b); end
+    else if IsOp('@') then
+    begin Advance; ParseUnary(b);
+      if not Executing then a := MakeNone
+      else begin t := pymatmul_v(a, b); a := t; end; end
     else begin Advance; ParseUnary(b);
       if not Executing then a := MakeNone
-      else a := MakeFloat(pyvar_to_float(a) / pyvar_to_float(b)); end;
+      else begin t := pytruediv_v(a, b); a := t; end; end;
   end;
   res := a;
 end;
@@ -4936,8 +5984,9 @@ begin
   ParseAdd(a);
   while IsOp('<<') or IsOp('>>') do
   begin
-    if IsOp('<<') then begin Advance; ParseAdd(b); PyIShl(a, b, t); a := t; end
-    else begin Advance; ParseAdd(b); PyIShr(a, b, t); a := t; end;
+    if IsOp('<<') then begin Advance; ParseAdd(b); if Executing then begin PyIShl(a, b, t); a := t; end; end
+    else begin Advance; ParseAdd(b); if Executing then begin PyIShr(a, b, t); a := t; end; end;
+    if not Executing then a := MakeNone;
   end;
   res := a;
 end;
@@ -4948,7 +5997,8 @@ begin
   ParseShift(a);
   while IsOp('&') do
   begin Advance; ParseShift(b);
-    if IsIntishV(a) and IsIntishV(b) then begin PyIBitAnd(a, b, t); a := t; end else a := pybitand_v(a, b); end;
+    if not Executing then a := MakeNone
+    else if IsIntishV(a) and IsIntishV(b) then begin PyIBitAnd(a, b, t); a := t; end else a := pybitand_v(a, b); end;
   res := a;
 end;
 
@@ -4958,7 +6008,8 @@ begin
   ParseBitAnd(a);
   while IsOp('^') do
   begin Advance; ParseBitAnd(b);
-    if IsIntishV(a) and IsIntishV(b) then begin PyIBitXor(a, b, t); a := t; end else a := pybitxor_v(a, b); end;
+    if not Executing then a := MakeNone
+    else if IsIntishV(a) and IsIntishV(b) then begin PyIBitXor(a, b, t); a := t; end else a := pybitxor_v(a, b); end;
   res := a;
 end;
 
@@ -4968,7 +6019,8 @@ begin
   ParseBitXor(a);
   while IsOp('|') do
   begin Advance; ParseBitXor(b);
-    if IsIntishV(a) and IsIntishV(b) then begin PyIBitOr(a, b, t); a := t; end else a := pybitor_v(a, b); end;
+    if not Executing then a := MakeNone
+    else if IsIntishV(a) and IsIntishV(b) then begin PyIBitOr(a, b, t); a := t; end else a := pybitor_v(a, b); end;
   res := a;
 end;
 
@@ -4980,7 +6032,7 @@ begin
 end;
 
 procedure ParseCompare(var res: Variant);
-var a, b: Variant; c: Int64; ok: Boolean;
+var a, b: Variant; ok: Boolean;
 begin
   ParseBitOr(a);
   if not PyCmpAhead then begin res := a; Exit; end;
@@ -4990,12 +6042,12 @@ begin
   ok := True;
   while PyCmpAhead do
   begin
-    if IsOp('==') then begin Advance; ParseBitOr(b); ok := ok and PyIEq(a, b); end
-    else if IsOp('!=') then begin Advance; ParseBitOr(b); ok := ok and (not PyIEq(a, b)); end
-    else if IsOp('<') then begin Advance; ParseBitOr(b); c := PyICmp(a, b); ok := ok and (c < 0); end
-    else if IsOp('>') then begin Advance; ParseBitOr(b); c := PyICmp(a, b); ok := ok and (c > 0); end
-    else if IsOp('<=') then begin Advance; ParseBitOr(b); c := PyICmp(a, b); ok := ok and (c <= 0); end
-    else if IsOp('>=') then begin Advance; ParseBitOr(b); c := PyICmp(a, b); ok := ok and (c >= 0); end
+    if IsOp('==') then begin Advance; ParseBitOr(b); if Executing then ok := ok and pyeq_v(a, b); end
+    else if IsOp('!=') then begin Advance; ParseBitOr(b); if Executing then ok := ok and (not pyeq_v(a, b)); end
+    else if IsOp('<') then begin Advance; ParseBitOr(b); if Executing then ok := ok and pylt_v(a, b); end
+    else if IsOp('>') then begin Advance; ParseBitOr(b); if Executing then ok := ok and pygt_v(a, b); end
+    else if IsOp('<=') then begin Advance; ParseBitOr(b); if Executing then ok := ok and pyle_v(a, b); end
+    else if IsOp('>=') then begin Advance; ParseBitOr(b); if Executing then ok := ok and pyge_v(a, b); end
     else if IsKw('is') then
     begin
       Advance;
@@ -5003,9 +6055,16 @@ begin
       else begin ParseBitOr(b); ok := ok and PyIsIdentity(a, b); end;
     end
     else if IsKw('in') then
-    begin Advance; ParseBitOr(b); ok := ok and pyvar_contains(b, a); end
+    begin
+      { skip-mode: names read as None, which is no container and raises }
+      Advance; ParseBitOr(b);
+      if Executing then ok := ok and pyvar_contains(b, a);
+    end
     else { not in }
-    begin Advance; Advance; ParseBitOr(b); ok := ok and (not pyvar_contains(b, a)); end;
+    begin
+      Advance; Advance; ParseBitOr(b);
+      if Executing then ok := ok and (not pyvar_contains(b, a));
+    end;
     a := b;
   end;
   res := pyvar_of_bool(ok);
@@ -5066,24 +6125,85 @@ begin
   res := a;
 end;
 
-{ ternary — lowest precedence. `A if C else B`. M1 evaluates all three eagerly
-  and selects (the corpus branches are side-effect-free); a documented deviation
-  mirroring pyor_v/pyand_v. }
-procedure ParseExpr(var res: Variant);
-var a, b, cond: Variant;
+{ Is the expression at Cur an `A if C else B`? Looks for its `if` before the
+  end of the expression, so that C can run before A. }
+function TernaryAhead: Boolean;
+var k, depth: Integer;
 begin
-  ParseOr(a);
-  if IsKw('if') then
+  Result := False;
+  depth := 0;
+  k := Cur;
+  while k < Length(TkKind) do
   begin
-    Advance;
-    ParseOr(cond);
-    if not IsKw('else') then EvalError('ternary missing else');
-    Advance;
-    ParseExpr(b);
-    if pyvar_to_bool(cond) then res := a else res := b;
+    if TkKind[k] = PK_OP then
+    begin
+      if (TkText[k] = '(') or (TkText[k] = '[') or (TkText[k] = '{') then Inc(depth)
+      else if (TkText[k] = ')') or (TkText[k] = ']') or (TkText[k] = '}') then
+      begin
+        if depth = 0 then Exit;
+        Dec(depth);
+      end
+      else if (depth = 0) and ((TkText[k] = ',') or (TkText[k] = ':') or (TkText[k] = '=')) then Exit;
+    end
+    else if TkKind[k] = PK_NAME then
+    begin
+      if depth = 0 then
+      begin
+        if TkText[k] = 'if' then begin Result := True; Exit; end;
+        if (TkText[k] = 'for') or (TkText[k] = 'else') then Exit;
+      end;
+    end
+    else if (TkKind[k] = PK_EOF) or (TkKind[k] = PK_NL) or (TkKind[k] = PK_INDENT) or
+            (TkKind[k] = PK_DEDENT) then Exit;
+    Inc(k);
+  end;
+end;
+
+{ `A if C else B`, the lowest precedence. C runs first, then one of the two; the
+  other is only walked over. }
+procedure ParseExpr(var res: Variant);
+var a, cond: Variant; start, after: Integer; run: Boolean;
+begin
+  if not (Executing and TernaryAhead) then
+  begin
+    ParseOr(res);
+    if IsKw('if') then
+    begin
+      { walked over: nothing of it runs }
+      Advance;
+      ParseOr(cond);
+      if not IsKw('else') then EvalError('ternary missing else');
+      Advance;
+      ParseExpr(a);
+    end;
     Exit;
   end;
-  res := a;
+  start := Cur;
+  run := Executing;
+  Executing := False;
+  ParseOr(a);
+  Executing := run;
+  if not IsKw('if') then EvalError('invalid syntax');
+  Advance;
+  ParseOr(cond);
+  if not IsKw('else') then EvalError('ternary missing else');
+  if pyvar_to_bool(cond) then
+  begin
+    after := Cur;
+    Cur := start;
+    ParseOr(a);
+    Cur := after;
+    Advance;
+    Executing := False;
+    ParseExpr(cond);
+    Executing := run;
+    res := a;
+  end
+  else
+  begin
+    Advance;
+    ParseExpr(res);
+  end;
 end;
 
 { ---- builtins ---- }
@@ -5169,6 +6289,12 @@ begin
     cand := args.at(0);
     { int() of a bignum is identity (stays arbitrary precision); else pyint_v }
     if IsPromoV(cand) then res := cand else res := pyint_v(cand);
+    Exit;
+  end;
+  if (name = 'pycomplex_make') and (nargs = 2) then
+  begin
+    { `2j`, as the lexer writes it }
+    res := PyBoxObjNew(Pointer(pycomplex_make(pyvar_to_float(args.at(0)), pyvar_to_float(args.at(1)))));
     Exit;
   end;
   if name = 'float' then
@@ -5365,7 +6491,7 @@ begin
     write(s); write(endc);
     res := MakeNone; Exit;
   end;
-  EvalError('unknown call: ' + name + '()');
+  raise NameError.Create('name ''' + name + ''' is not defined');
   res := MakeNone;
 end;
 
@@ -5375,6 +6501,18 @@ begin
              or (name = 'fpush') or (name = 'fpop');
 end;
 
+{ Is `name` a bound method of the globals? A plain def called `pop`, or no such
+  name at all, goes the way of any other call. }
+function PyEnvBoundMeth(const name: AnsiString): Boolean;
+var v: Variant;
+begin
+  Result := False;
+  if EnvG = nil then Exit;
+  if EnvG.indexof(name) < 0 then Exit;
+  v := EnvG.fetch(name);
+  if pycallback_is(v) then Result := pybound_recv(v) <> nil;
+end;
+
 procedure ParseCall(const callee: AnsiString; var res: Variant);
 var
   args: TPyList;
@@ -5382,6 +6520,7 @@ var
   kwname, endKw, sepKw: AnsiString;
   haveEnd, haveSep: Boolean;
   vmobj: Pointer;
+  bd: TPyDict;
 begin
   ExpectOp('(');
   args := TPyList.Create;
@@ -5418,7 +6557,7 @@ begin
   if FnFind(callee) >= 0 then
   begin CallUserFn(FnFind(callee), args, res); args.Free; Exit; end;
 
-  if IsHostName(callee) then
+  if IsHostName(callee) and PyEnvBoundMeth(callee) then
   begin
     { The receiver is not a separate "vm" global -- it is already IN the
       bound method `callee` itself resolves to (`env = {"push": b.push}`
@@ -5427,17 +6566,42 @@ begin
       any other caller's env (`{"draw": c.draw}`, no "vm" key at all)
       failed every host call with a message naming an identifier it never
       wrote (bug-pyeval-exec-requires-a-globals-key-named-vm). }
-    if (EnvG = nil) or (EnvG.indexof(callee) < 0) then
-      EvalError('host call ' + callee + ' but "' + callee + '" not in globals');
     vmv := EnvG.fetch(callee);
-    if not pycallback_is(vmv) then
-      EvalError('host call ' + callee + ' is not a bound method');
     vmobj := pybound_recv(vmv);
     { ParseCall's own loop above REFUSES any keyword it does not know, so a
       host call reached this way never carries an unbound keyword. }
     PyHostCall(vmobj, callee, args, TPyList(nil), res);
     args.Free;
     Exit;
+  end;
+  { a callable the scope or a namespace holds: a def exec published, or one the
+    host passed in. It shadows a builtin, as in Python. }
+  if (not haveEnd) and (not haveSep) and
+     ((LclFind(callee) >= 0) or
+      ((EnvL <> nil) and (EnvL.indexof(callee) >= 0)) or
+      ((EnvG <> nil) and (EnvG.indexof(callee) >= 0))) then
+  begin
+    EnvGet(callee, v);
+    res := pyvar_callv_kw_star(v, args, TPyList(nil), TPyList(nil));
+    args.Free;
+    Exit;
+  end;
+  bd := SuppliedBuiltins;
+  if bd <> nil then
+  begin
+    if bd.indexof(callee) < 0 then
+    begin
+      args.Free;
+      raise NameError.Create('name ''' + callee + ''' is not defined');
+    end;
+    { print with sep= or end= keeps the builtin's own path }
+    if (not haveEnd) and (not haveSep) then
+    begin
+      v := bd.fetch(callee);
+      res := pyvar_callv_kw_star(v, args, TPyList(nil), TPyList(nil));
+      args.Free;
+      Exit;
+    end;
   end;
   CallBuiltin(callee, args, endKw, sepKw, haveEnd, haveSep, res);
   args.Free;
@@ -5596,17 +6760,51 @@ end;
   bug-n-getattr-with-a-literal-method-name-on-a-builtin-container-or-str-is-refused }
 function PyStrMethodByName(const s, mname: AnsiString; args: TPyList;
                            var res: Variant): Boolean;
-var n: Integer; b2: TPyBytes;
-  function SArg(i: Integer): AnsiString; begin SArg := pystr_of(args.at(i)); end;
-  function IArg(k: Integer): Int64; begin IArg := pyvar_to_int(args.at(k)); end;
+var n, i: Integer; b2: TPyBytes; jl: TPyList;
+  function SArg(i: Integer): AnsiString; begin SArg := pystr_need_m(args.at(i), mname, i + 1); end;
+  function IArg(k: Integer): Int64; begin IArg := pyvar_as_index(args.at(k)); end;
   function NoneAt(k: Integer): Boolean;
   begin NoneAt := (args.count <= k) or (pyvartag(args.at(k)) = 0); end;
+  function Lo: Integer; begin if NoneAt(1) then Lo := 0 else Lo := Integer(IArg(1)); end;
+  function Hi: Integer;
+  begin
+    if NoneAt(2) then Hi := PY_SLICE_OMIT
+    else if IArg(2) > PY_SLICE_OMIT then Hi := PY_SLICE_OMIT
+    else Hi := Integer(IArg(2));
+  end;
+  { startswith / endswith: one str or a tuple of them, with bounds }
+  function AnyFix(front: Boolean): Boolean;
+  var t: AnsiString; k: Integer; l: TPyList; p: AnsiString;
+  begin
+    t := s;
+    AnyFix := False;
+    if n >= 2 then
+    begin
+      if pystr_find_range(s, '', Lo, Hi) < 0 then Exit;     { starts past the end }
+      t := pystr_slice(s, Lo, Hi);
+    end;
+    if pyvartag(args.at(0)) <> 7 then
+    begin
+      p := SArg(0);
+      if front then AnyFix := pystr_startswith(t, p) else AnyFix := pystr_endswith(t, p);
+      Exit;
+    end;
+    if not (TObject(pyvarobj(args.at(0))) is TPyList) then
+      raise TypeError.Create(mname + ' first arg must be str or a tuple of str, not ' + pytype_name_v(args.at(0)));
+    l := TPyList(pyvarobj(args.at(0)));
+    for k := 0 to l.count - 1 do
+    begin
+      p := pystr_need_m(l.at(k), mname, 1);
+      if front then begin if pystr_startswith(t, p) then AnyFix := True; end
+      else if pystr_endswith(t, p) then AnyFix := True;
+    end;
+  end;
 begin
   PyStrMethodByName := True;
   n := args.count;
   if mname = 'upper' then res := MakeStr(pystr_upper(s))
   else if mname = 'lower' then res := MakeStr(pystr_lower(s))
-  else if mname = 'casefold' then res := MakeStr(pystr_lower(s))
+  else if mname = 'casefold' then res := MakeStr(pystr_casefold(s))
   else if mname = 'title' then res := MakeStr(pystr_title(s))
   else if mname = 'capitalize' then res := MakeStr(pystr_capitalize(s))
   else if mname = 'swapcase' then res := MakeStr(pystr_swapcase(s))
@@ -5626,7 +6824,12 @@ begin
     else res := MakeStr(pystr_rstrip_chars(s, SArg(0)));
   end
   else if mname = 'join' then
-    res := MakeStr(pystr_join(s, TPyList(pyvarobj(args.at(0)))))
+  begin
+    { any iterable; the list made for it goes, the argument's own stays }
+    jl := pylist_v(args.at(0));
+    res := MakeStr(pystr_join(s, jl));
+    if Pointer(jl) <> pyvarobj(args.at(0)) then PXXObjRelease(Pointer(jl));
+  end
   else if mname = 'split' then
   begin
     if NoneAt(0) then
@@ -5659,30 +6862,26 @@ begin
     if n >= 3 then res := MakeStr(pystr_replace_n(s, SArg(0), SArg(1), IArg(2)))
     else res := MakeStr(pystr_replace(s, SArg(0), SArg(1)));
   end
-  else if mname = 'startswith' then res := pyvar_of_bool(pystr_startswith(s, SArg(0)))
-  else if mname = 'endswith' then res := pyvar_of_bool(pystr_endswith(s, SArg(0)))
+  else if mname = 'startswith' then res := pyvar_of_bool(AnyFix(True))
+  else if mname = 'endswith' then res := pyvar_of_bool(AnyFix(False))
   else if mname = 'removeprefix' then res := MakeStr(pystr_removeprefix(s, SArg(0)))
   else if mname = 'removesuffix' then res := MakeStr(pystr_removesuffix(s, SArg(0)))
-  else if mname = 'find' then
+  else if (mname = 'find') or (mname = 'index') then
   begin
-    if n >= 2 then res := pyvar_of_int(pystr_find_from(s, SArg(0), IArg(1)))
-    else res := pyvar_of_int(pystr_find(s, SArg(0)));
+    if n >= 2 then i := pystr_find_range(s, SArg(0), Lo, Hi) else i := pystr_find(s, SArg(0));
+    if (i < 0) and (mname = 'index') then raise ValueError.Create('substring not found');
+    res := pyvar_of_int(i);
   end
-  else if mname = 'rfind' then
+  else if (mname = 'rfind') or (mname = 'rindex') then
   begin
-    if n >= 2 then res := pyvar_of_int(pystr_rfind_from(s, SArg(0), IArg(1)))
-    else res := pyvar_of_int(pystr_rfind(s, SArg(0)));
+    if n >= 2 then i := pystr_rfind_range(s, SArg(0), Lo, Hi) else i := pystr_rfind(s, SArg(0));
+    if (i < 0) and (mname = 'rindex') then raise ValueError.Create('substring not found');
+    res := pyvar_of_int(i);
   end
-  else if mname = 'index' then
-  begin
-    { a miss is a ValueError instead of -1 }
-    if n >= 2 then res := pyvar_of_int(pystr_index_from(s, SArg(0), IArg(1)))
-    else res := pyvar_of_int(pystr_index(s, SArg(0)));
-  end
-  else if mname = 'rindex' then res := pyvar_of_int(pystr_rindex(s, SArg(0)))
   else if mname = 'count' then
   begin
-    if n >= 2 then res := pyvar_of_int(pystr_count_from(s, SArg(0), IArg(1)))
+    if n >= 3 then res := pyvar_of_int(pystr_count_from(pystr_slice(s, 0, Hi), SArg(0), Lo))
+    else if n >= 2 then res := pyvar_of_int(pystr_count_from(s, SArg(0), Lo))
     else res := pyvar_of_int(pystr_count(s, SArg(0)));
   end
   else if mname = 'ljust' then
@@ -5707,7 +6906,9 @@ begin
     else res := MakeStr(pystr_expandtabs(s));
   end
   else if mname = 'isdigit' then res := pyvar_of_bool(pystr_isdigit(s))
-  else if mname = 'isdecimal' then res := pyvar_of_bool(pystr_isdigit(s))
+  else if mname = 'isdecimal' then res := pyvar_of_bool(pystr_isdecimal(s))
+  else if mname = 'isidentifier' then res := pyvar_of_bool(pystr_isidentifier(s))
+  else if mname = 'isprintable' then res := pyvar_of_bool(pystr_isprintable(s))
   else if mname = 'isnumeric' then res := pyvar_of_bool(pystr_isnumeric(s))
   else if mname = 'isalpha' then res := pyvar_of_bool(pystr_isalpha(s))
   else if mname = 'isalnum' then res := pyvar_of_bool(pystr_isalnum(s))
@@ -5718,11 +6919,55 @@ begin
   else if mname = 'isascii' then res := pyvar_of_bool(pystr_isascii(s))
   else if mname = 'encode' then
   begin
-    if n >= 1 then b2 := pystr_encode_enc(s, SArg(0)) else b2 := pystr_encode(s);
+    if n >= 2 then b2 := pystr_encode_enc_err(s, SArg(0), SArg(1))
+    else if n >= 1 then b2 := pystr_encode_enc(s, SArg(0)) else b2 := pystr_encode(s);
     res := PyBoxObjNew(Pointer(b2));   { fresh: the slot takes its +1 }
   end
+  else if mname = 'translate' then
+  begin
+    if (n < 1) or (pyvartag(args.at(0)) <> 7) or not (TObject(pyvarobj(args.at(0))) is TPyDict) then
+      raise TypeError.Create('str.translate() takes a dict here');
+    res := MakeStr(pystr_translate(s, TPyDict(pyvarobj(args.at(0)))));
+  end
+  else if mname = 'maketrans' then
+  begin
+    if n = 1 then res := PyBoxObjNew(Pointer(pymaketrans_d(args.at(0))))
+    else if n = 2 then res := PyBoxObjNew(Pointer(pystr_maketrans(SArg(0), SArg(1))))
+    else res := PyBoxObjNew(Pointer(pystr_maketrans(SArg(0), SArg(1), SArg(2))));
+  end
+  else if mname = 'format_map' then res := MakeStr(pystr_format_map(s, args.at(0)))
   else
-    PyStrMethodByName := False;
+    PyStrMethodByName := PyDunderByName(MakeStr(s), mname, args, res);
+end;
+
+{ The arguments of a str method that was called with keywords, in the order of
+  its parameters; nil: it takes no keywords. }
+function PyStrKwArgs(const mname: AnsiString; args, kwNames: TPyList): TPyList;
+var n1, n2, kn: AnsiString; v1, v2: Variant; i, k, top: Integer;
+begin
+  Result := nil;
+  n2 := '';
+  if mname = 'encode' then begin n1 := 'encoding'; n2 := 'errors'; v1 := 'utf-8'; v2 := 'strict'; end
+  else if (mname = 'split') or (mname = 'rsplit') then
+  begin n1 := 'sep'; n2 := 'maxsplit'; v1 := pynone; v2 := -1; end
+  else if mname = 'splitlines' then begin n1 := 'keepends'; v1 := False; end
+  else if mname = 'expandtabs' then begin n1 := 'tabsize'; v1 := 8; end
+  else Exit;
+  top := 0;
+  for i := 0 to args.count - 1 do
+  begin
+    kn := '';
+    if (kwNames <> nil) and (i < kwNames.count) then kn := pystr_of(kwNames.at(i));
+    if kn = '' then k := i + 1
+    else if kn = n1 then k := 1
+    else if (n2 <> '') and (kn = n2) then k := 2
+    else raise TypeError.Create(mname + '() got an unexpected keyword argument ''' + kn + '''');
+    if k = 1 then v1 := args.at(i) else v2 := args.at(i);
+    if k > top then top := k;
+  end;
+  Result := TPyList.Create;
+  if top >= 1 then Result.append(v1);
+  if top >= 2 then Result.append(v2);
 end;
 
 { The method dispatch of ParseMethodCall, on already-parsed arguments, so a
@@ -5738,12 +6983,13 @@ var
   i: Integer;
   rvt: Int64;
   byRev: TPyBytes;   { the byte-reversed half of a big-endian to_bytes/from_bytes }
+  posArgs: TPyList;
 begin
     while kwNames.count < args.count do kwNames.append(MakeStr(''));
     rvt := PPyRec(@recv)^.VType;
 
     { int.to_bytes(length, byteorder, *, signed=…) -> bytes }
-    if (rvt = 1) or (rvt = 2) or (rvt = 4) then
+    if (rvt = 1) or (rvt = 2) or (rvt = 4) or (rvt = 8193) then
     begin
       if mname = 'to_bytes' then
       begin
@@ -5753,7 +6999,7 @@ begin
           (PyMakeBytesReversed wraps the call node when bigEnd); this arm did not,
           which is why `(5).to_bytes(2, "big")` answered `5 0` here and `0 5` when
           compiled, and why "little" passed for the wrong reason. }
-        by := pyint_to_bytes(pyvar_to_int(recv), pyvar_to_int(args.at(0)), signedKw);
+        by := pyint_to_bytes_v(recv, pyvar_to_int(args.at(0)), signedKw);
         if PyByteOrderIsBig(args, 1) then
         begin
           byRev := pybytes_reversed(by);
@@ -5769,11 +7015,14 @@ begin
       if mname = 'bit_length' then res := pyvar_of_int(pyint_bit_length(recv))
       else if mname = 'bit_count' then res := pyvar_of_int(pyint_bit_count(recv))
       else if mname = 'is_integer' then res := pyvar_of_bool(True)
-      else if mname = 'conjugate' then res := pyvar_of_int(pyvar_to_int(recv))
+      else if mname = 'conjugate' then
+      begin
+        if rvt = 8193 then res := recv else res := pyvar_of_int(pyvar_to_int(recv));
+      end
       else if mname = 'as_integer_ratio' then
-        res := PyBoxObjNew(Pointer(pyint_as_integer_ratio(pyvar_to_int(recv))))
+        res := PyBoxObjNew(Pointer(pyint_as_integer_ratio(recv)))
       else
-        EvalError('int method not supported: ' + mname);
+        if not PyDunderByName(recv, mname, args, res) then EvalError('int method not supported: ' + mname);
       Exit;
     end;
 
@@ -5786,7 +7035,8 @@ begin
       else if mname = 'as_integer_ratio' then
         res := PyBoxObjNew(Pointer(pyfloat_as_integer_ratio(pyvar_to_float(recv))))
       else
-        EvalError('float method not supported: ' + mname);
+        if (mname = 'fromhex') and (args.count = 1) then res := MakeFloat(pyfloat_fromhex(pystr_of(args.at(0))))
+        else if not PyDunderByName(recv, mname, args, res) then EvalError('float method not supported: ' + mname);
       Exit;
     end;
 
@@ -5806,13 +7056,13 @@ begin
         if PyByteOrderIsBig(args, 1) then
         begin
           byRev := pybytes_reversed(TPyBytes(pyvarobj(args.at(0))));
-          res := pyvar_of_int(pyint_from_bytes(byRev, signedKw));
+          res := pyint_from_bytes_v(byRev, signedKw);
           { byRev is ours alone: the caller's bytes are untouched and this copy was
             never boxed, so nothing else will release it. }
           byRev.Free;
         end
         else
-          res := pyvar_of_int(pyint_from_bytes(TPyBytes(pyvarobj(args.at(0))), signedKw));
+          res := pyint_from_bytes_v(TPyBytes(pyvarobj(args.at(0))), signedKw);
         Exit;
       end;
       EvalError('type method not supported: ' + mname);
@@ -5822,6 +7072,20 @@ begin
       bound method held as a value }
     if rvt = 6 then
     begin
+      posArgs := nil;
+      if kwNames <> nil then
+        for i := 0 to kwNames.count - 1 do
+          if pystr_of(kwNames.at(i)) <> '' then
+          begin
+            posArgs := PyStrKwArgs(mname, args, kwNames);
+            Break;
+          end;
+      if posArgs <> nil then
+      begin
+        PyStrMethodByName(PAnsiString(@PPyRec(@recv)^.Payload)^, mname, posArgs, res);
+        PXXObjRelease(Pointer(posArgs));
+        Exit;
+      end;
       if not PyStrMethodByName(PAnsiString(@PPyRec(@recv)^.Payload)^, mname, args, res) then
         EvalError('str method not supported: ' + mname);
       Exit;
@@ -6263,8 +7527,9 @@ end;
 
 { def name(p1, p2, ...): SUITE — registers the function and skips its body. }
 procedure ExecDef;
-var name, params, pname: AnsiString; bodyPos: Integer; dv: Variant;
+var name, params, pname: AnsiString; bodyPos: Integer; dv, dfl: Variant;
 begin
+  dfl := 0;
   Advance;   { def }
   if CurKind <> PK_NAME then EvalError('def: expected a name');
   name := TkText[Cur]; Advance;
@@ -6276,32 +7541,28 @@ begin
     pname := TkText[Cur]; Advance;
     if IsOp('=') then
     begin
-      { `def _const(v, _lo=lo):` — a DEFAULT bound at def time (the corpus's
-        capture idiom). Evaluate NOW and store as a LOCAL of the defining
-        scope: PyMakeClosure snapshots the scope, so the body resolves the
-        name through the capture. Not appended to params — the call site
-        never passes it. }
+      { `def _const(v, _lo=lo):` — a DEFAULT, evaluated once, now }
       Advance;
       ParseExpr(dv);
-      if Executing then LclSet(pname, dv);
-    end
-    else
-    begin
-      if params <> '' then params := params + ',';
-      params := params + pname;
+      if PPyRec(@dfl)^.VType <> 7 then dfl := PyBoxObjNew(Pointer(TPyList.Create));
+      TPyList(pyvarobj(dfl)).append(dv);
+      pname := pname + '=';
     end;
+    if params <> '' then params := params + ',';
+    params := params + pname;
     if IsOp(',') then Advance
     else if not IsOp(')') then EvalError('def: expected , or ) in params');
   end;
   ExpectOp(')');
   ExpectOp(':');
   bodyPos := Cur;
-  if Executing then FnRegister(name, bodyPos, params);
+  if Executing then FnRegister(name, bodyPos, params, dfl);
   ExecSuite(False);   { skip the body — it runs on call }
 end;
 
 procedure ExecStatement;
-var v: Variant;
+var t: TPyList;
+   v: Variant; nm: AnsiString;
 begin
   StmtWasCompound := False;
   { compound statements (self-terminating at DEDENT). Set the flag AFTER the call
@@ -6319,20 +7580,52 @@ begin
     if (CurKind = PK_NL) or (CurKind = PK_EOF) or (CurKind = PK_DEDENT) or IsOp(';') then
       v := MakeNone
     else
+    begin
       ParseExpr(v);
+      if IsOp(',') then               { return a, b }
+      begin
+        t := TPyList.Create;
+        t.FKind := PYSEQ_TUPLE;
+        t.append(v);
+        while IsOp(',') do
+        begin
+          Advance;
+          if (CurKind = PK_NL) or (CurKind = PK_EOF) or (CurKind = PK_DEDENT) or IsOp(';') then Break;
+          ParseExpr(v);
+          t.append(v);
+        end;
+        v := PyBoxObjNew(Pointer(t));
+      end;
+    end;
     if Executing then begin ReturnValue := v; ReturnFlag := True; end;
     Exit;
   end;
   if IsKw('pass') then begin Advance; Exit; end;
+  if IsKw('from') and Executing then
+    EvalError('from ... import inside exec() is not supported; import it in the' +
+              ' program and pass what the code needs in the namespace dict');
   if IsKw('import') then
   begin
-    { `import sys` / `import time` — the module NAMES resolve through the
-      targeted intercepts (sys.stdout.write etc.); the statement itself is
-      consumed and ignored. Dotted names allowed. }
+    { `import sys` is served by the sys.stdout intercept, and a name the
+      namespace already holds needs nothing. Any other module has to be handed
+      in: said here, where the program asked for it, and not as an undefined
+      name further on, or never.
+      bug-n-an-import-inside-exec-is-silently-skipped-and-execution-continues }
     Advance;
-    while (CurKind = PK_NAME) or ((CurKind = PK_OP) and (CurText = '.')) or
-          ((CurKind = PK_OP) and (CurText = ',')) do
+    while CurKind = PK_NAME do
+    begin
+      nm := CurText;
       Advance;
+      while IsOp('.') do begin Advance; Advance; end;
+      if IsKw('as') then begin Advance; nm := CurText; Advance; end
+      else if nm = 'sys' then nm := '';
+      if Executing and (nm <> '') and (LclFind(nm) < 0) and
+         not ((EnvL <> nil) and (EnvL.indexof(nm) >= 0)) and
+         not ((EnvG <> nil) and (EnvG.indexof(nm) >= 0)) then
+        EvalError('import of ' + nm + ' inside exec() is not supported; import it in the' +
+                  ' program and pass what the code needs in the namespace dict');
+      if IsOp(',') then Advance;
+    end;
     Exit;
   end;
   if IsKw('continue') or IsKw('elif') or IsKw('else') then
@@ -6345,6 +7638,31 @@ begin
   ParseExpr(v);
 end;
 
+{ Bind `params` (FnParams' spelling) in the current scope. Without a default and
+  without an argument: keep what a capture gave the name, else None. }
+procedure BindParams(const params: AnsiString; const dflt: Variant; args: TPyList);
+var i, ai, di, plen: Integer; pname: AnsiString; hasD: Boolean;
+begin
+  plen := Length(params); ai := 0; di := 0; pname := ''; hasD := False; i := 1;
+  while i <= plen + 1 do
+  begin
+    if (i > plen) or (params[i] = ',') then
+    begin
+      if pname <> '' then
+      begin
+        if ai < args.count then LclSet(pname, args.at(ai))
+        else if hasD then LclSet(pname, TPyList(pyvarobj(dflt)).at(di))
+        else if LclFind(pname) < 0 then LclSet(pname, MakeNone);
+        if hasD then di := di + 1;
+        ai := ai + 1; pname := ''; hasD := False;
+      end;
+    end
+    else if params[i] = '=' then hasD := True
+    else pname := pname + params[i];
+    i := i + 1;
+  end;
+end;
+
 { Call a nested `def` function: fresh local scope bound to the params, body run
   from its recorded token position, `return` value captured. The caller's scope,
   cursor, and return state are saved and restored so calls nest and re-enter. }
@@ -6352,10 +7670,9 @@ procedure CallUserFn(fnIdx: Integer; args: TPyList; var res: Variant);
 var
   savedNames: array of AnsiString;
   savedVals:  array of Variant;
-  savedN, savedCur, i, ai, plen: Integer;
+  savedN, savedCur, i: Integer;
   savedRF: Boolean;
   savedRV: Variant;
-  params, pname: AnsiString;
 begin
   { save the caller frame }
   savedN := LclN;
@@ -6365,22 +7682,7 @@ begin
 
   { fresh scope + bind params positionally }
   LclN := 0;
-  params := FnParams[fnIdx];
-  plen := Length(params); ai := 0; pname := ''; i := 1;
-  while i <= plen + 1 do
-  begin
-    if (i > plen) or (params[i] = ',') then
-    begin
-      if pname <> '' then
-      begin
-        if ai < args.count then LclSet(pname, args.at(ai)) else LclSet(pname, MakeNone);
-        ai := ai + 1; pname := '';
-      end;
-    end
-    else
-      pname := pname + params[i];
-    i := i + 1;
-  end;
+  BindParams(FnParams[fnIdx], FnDflt[fnIdx], args);
 
   { run the body }
   ReturnFlag := False; ReturnValue := MakeNone;
@@ -6406,12 +7708,31 @@ procedure PyClosureInvoke(cidx: Integer; args: TPyList; var res: Variant);
 var
   sKinds:  array of Integer;   sTexts: array of AnsiString;
   sInts:   array of Int64;     sFloats: array of Double;
-  sTkN, sCur, sLclN, sFnN, i, ai, plen: Integer;
+  sTkN, sCur, sLclN, sFnN, i: Integer;
   sLclNames: array of AnsiString; sLclVals: array of Variant;
   sFnName:  array of AnsiString;   sFnBodyPos: array of Integer;
-  sFnParams: array of AnsiString;
+  sFnParams: array of AnsiString;  sFnDflt: array of Variant;
+  sEnvG, sEnvL: TPyDict;
   sRF, sExec, sBreak: Boolean; sRV: Variant;
-  params, pname: AnsiString;
+
+  { on the way out of a raise too: the frame below is still running }
+  procedure RestoreCaller;
+  var i: Integer;
+  begin
+    TkKind := sKinds; TkText := sTexts; TkInt := sInts; TkFloat := sFloats;
+    TkN := sTkN; Cur := sCur;
+    FnN := sFnN;
+    if Length(FnName) < sFnN then
+    begin SetLength(FnName, sFnN); SetLength(FnBodyPos, sFnN); SetLength(FnParams, sFnN); SetLength(FnDflt, sFnN); end;
+    for i := 0 to sFnN - 1 do
+    begin FnName[i] := sFnName[i]; FnBodyPos[i] := sFnBodyPos[i]; FnParams[i] := sFnParams[i]; FnDflt[i] := sFnDflt[i]; end;
+    LclN := sLclN;
+    if Length(LclNames) < sLclN then begin SetLength(LclNames, sLclN); SetLength(LclVals, sLclN); end;
+    for i := 0 to sLclN - 1 do begin LclNames[i] := sLclNames[i]; LclVals[i] := sLclVals[i]; end;
+    ReturnFlag := sRF; ReturnValue := sRV; Executing := sExec; BreakFlag := sBreak;
+    EnvG := sEnvG; EnvL := sEnvL;
+  end;
+
 begin
   { save caller interpreter state }
   sKinds := TkKind; sTexts := TkText; sInts := TkInt; sFloats := TkFloat;
@@ -6419,8 +7740,10 @@ begin
   SetLength(sLclNames, LclN); SetLength(sLclVals, LclN);
   for i := 0 to LclN - 1 do begin sLclNames[i] := LclNames[i]; sLclVals[i] := LclVals[i]; end;
   SetLength(sFnName, FnN); SetLength(sFnBodyPos, FnN); SetLength(sFnParams, FnN);
+  SetLength(sFnDflt, FnN);
   for i := 0 to FnN - 1 do
-  begin sFnName[i] := FnName[i]; sFnBodyPos[i] := FnBodyPos[i]; sFnParams[i] := FnParams[i]; end;
+  begin sFnName[i] := FnName[i]; sFnBodyPos[i] := FnBodyPos[i]; sFnParams[i] := FnParams[i]; sFnDflt[i] := FnDflt[i]; end;
+  sEnvG := EnvG; sEnvL := EnvL;
   sRF := ReturnFlag; sRV := ReturnValue; sExec := Executing; sBreak := BreakFlag;
 
   { install the closure's snapshot token buffer }
@@ -6432,30 +7755,11 @@ begin
   LclN := 0; FnN := 0;
   for i := 0 to Closures[cidx].CapN - 1 do
     LclSet(Closures[cidx].CapNames[i], Closures[cidx].CapVals[i]);
-  params := Closures[cidx].Params;
-  plen := Length(params); ai := 0; pname := ''; i := 1;
-  while i <= plen + 1 do
+  BindParams(Closures[cidx].Params, Closures[cidx].Dflt, args);
+  if PPyRec(@Closures[cidx].Globals)^.VType = 7 then
   begin
-    if (i > plen) or (params[i] = ',') then
-    begin
-      if pname <> '' then
-      begin
-        { A DEFAULTED parameter is bound as a CAP under its own name — that is
-          how both lambda lowerings spell a build-time default — and the caps
-          were installed just above. So an UNSUPPLIED parameter must leave that
-          value alone; overwriting it with None is what stopped a defaulted name
-          from being listed as a parameter at all, and listing it is what makes a
-          caller's argument override the default
-          (bug-nilpy-a-lambda-call-is-not-arity-checked). A supplied argument
-          still wins: f(3, 4) is 12, f(3) is 3*k. A parameter with no default and
-          no argument still reads None, exactly as before. }
-        if ai < args.count then LclSet(pname, args.at(ai))
-        else if LclFind(pname) < 0 then LclSet(pname, MakeNone);
-        ai := ai + 1; pname := '';
-      end;
-    end
-    else pname := pname + params[i];
-    i := i + 1;
+    EnvG := TPyDict(pyvarobj(Closures[cidx].Globals));
+    EnvL := nil;
   end;
 
   Executing := True; BreakFlag := False;
@@ -6475,28 +7779,15 @@ begin
   else
     ExecSuite(True);
   except
-    { Three more of the same leftover probes: the first 40 tokens of the closure
-      body, every local with its type, and the exception message -- all to StdErr
-      on ANY exception out of a Nil Python closure, release builds included. Deleted
-      for the reason given at the one in ParseMethodCall, including why the frame
-      itself stays. }
     on E: Exception do
+    begin
+      RestoreCaller;
       raise;
+    end;
   end;
   res := ReturnValue;
 
-  { restore caller interpreter state }
-  TkKind := sKinds; TkText := sTexts; TkInt := sInts; TkFloat := sFloats;
-  TkN := sTkN; Cur := sCur;
-  FnN := sFnN;
-  if Length(FnName) < sFnN then
-  begin SetLength(FnName, sFnN); SetLength(FnBodyPos, sFnN); SetLength(FnParams, sFnN); end;
-  for i := 0 to sFnN - 1 do
-  begin FnName[i] := sFnName[i]; FnBodyPos[i] := sFnBodyPos[i]; FnParams[i] := sFnParams[i]; end;
-  LclN := sLclN;
-  if Length(LclNames) < sLclN then begin SetLength(LclNames, sLclN); SetLength(LclVals, sLclN); end;
-  for i := 0 to sLclN - 1 do begin LclNames[i] := sLclNames[i]; LclVals[i] := sLclVals[i]; end;
-  ReturnFlag := sRF; ReturnValue := sRV; Executing := sExec; BreakFlag := sBreak;
+  RestoreCaller;
 end;
 
 { ONE dispatcher for `<variant>(args)`, keeping the result. The four shapes a
@@ -6561,8 +7852,7 @@ begin
     NilPy TypeError matched by name. The class name is printed by the unhandled
     handler, so the text stays identical without the literal prefix. }
   if PPyRec(@cb)^.Payload = 0 then
-    raise TypeError.Create('object is not callable — the name is '
-      + 'None (an import that did not resolve, or a value never assigned)');
+    raise TypeError.Create('''' + pytype_name_v(cb) + ''' object is not callable');
 
   t := PPyRec(@cb)^.VType;
   if (t = VT_NC_BOUNDMETHOD) or (t = VT_PYCLOSURE) or (t = VT_BOUNDFN) or
@@ -6581,13 +7871,13 @@ begin
     if TObject(Pointer(NativeInt(PPyRec(@cb)^.Payload))) is TPyBuiltinMethod then Exit;
     if PyFindMethCI(GetInstanceRTTI(Pointer(NativeInt(PPyRec(@cb)^.Payload))),
                     '__call__') = nil then
-      raise TypeError.Create('object is not callable');
+      raise TypeError.Create('''' + pytype_name_v(cb) + ''' object is not callable');
     Exit;
   end;
 
   { the allow-list's closing arm: an int, a float, a string, a promo, a tag
     nobody has classified — none of them is code. }
-  raise TypeError.Create('object is not callable');
+  raise TypeError.Create('''' + pytype_name_v(cb) + ''' object is not callable');
 end;
 
 { Call a builtin's method held as a value (TPyBuiltinMethod) on an argument
@@ -6595,9 +7885,132 @@ end;
   dispatcher, a scalar one (str, int, float) through the evaluator's, which is
   the only by-name table for those. Shared by PyCallDunder (`f()` on a
   variant) and PyCallKey1 (map/filter/sorted handed `s.upper`). }
-procedure PyBuiltinMethodCallL(inst: Pointer; args: TPyList; var res: Variant);
-var kw: TPyList; brecv: Variant; nm: AnsiString; done: Boolean; dct: TPyDict;
+{ the optional start and stop of index(x, start, stop) }
+procedure PyIndexBounds(args: TPyList; var start, stop: Int64);
 begin
+  start := 0;
+  stop := 9223372036854775807;
+  if args.count > 1 then start := pyvar_to_int(args.at(1));
+  if args.count > 2 then stop := pyvar_to_int(args.at(2));
+end;
+
+function PyIntBytesL(const recv: Variant; const name: AnsiString;
+                     args, kwNames, kwVals: TPyList): Variant;
+{ int.to_bytes(length=1, byteorder='big', *, signed=False) and
+  int.from_bytes(bytes, byteorder='big', *, signed=False), held as a value }
+var v: array[0..2] of Variant; has: array[0..2] of Boolean; i, k: Integer; nm: AnsiString; sg: Boolean;
+begin
+  for i := 0 to 2 do begin has[i] := False; v[i] := pynone; end;
+  if args.count > 2 then
+    raise TypeError.Create(name + '() takes at most 2 positional arguments (' + pystr_of(Int64(args.count)) + ' given)');
+  for i := 0 to args.count - 1 do begin v[i] := args.at(i); has[i] := True; end;
+  if kwNames <> nil then
+    for i := 0 to kwNames.count - 1 do
+    begin
+      nm := pystr_of(kwNames.at(i));
+      k := -1;
+      if (nm = 'length') and (name = 'to_bytes') or (nm = 'bytes') and (name = 'from_bytes') then k := 0
+      else if nm = 'byteorder' then k := 1
+      else if nm = 'signed' then k := 2;
+      if k < 0 then raise TypeError.Create(name + '() got an unexpected keyword argument ''' + nm + '''');
+      if has[k] then
+        raise TypeError.Create('argument for ' + name + '() given by name (''' + nm + ''') and position (' + pystr_of(Int64(k + 1)) + ')');
+      v[k] := kwVals.at(i);
+      has[k] := True;
+    end;
+  if not has[1] then v[1] := 'big';
+  sg := has[2] and pyvar_to_bool(v[2]);
+  if name = 'to_bytes' then
+  begin
+    if not has[0] then v[0] := 1;
+    Result := PyBoxObjNew(Pointer(pybytes_in_order(pyint_to_bytes_v(recv, pyvar_to_int(v[0]), sg), v[1])));
+  end
+  else
+  begin
+    if not has[0] then raise TypeError.Create('from_bytes() missing required argument ''bytes'' (pos 1)');
+    if (pyvartag(v[0]) <> 7) or not (TObject(pyvarobj(v[0])) is TPyBytes) then
+      raise TypeError.Create('cannot convert ''' + pytype_name_v(v[0]) + ''' object to bytes');
+    Result := pyint_from_bytes_v(pybytes_in_order(TPyBytes(pyvarobj(v[0])), v[1]), sg);
+  end;
+end;
+
+procedure PyBuiltinMethodKw(m: TPyBuiltinMethod; args, kwNames, kwVals: TPyList;
+                            var res: Variant); forward;
+procedure PyBuiltinMethodCallL(inst: Pointer; args: TPyList; var res: Variant); forward;
+
+procedure PyTypeMethodL(m: TPyBuiltinMethod; args, kwNames, kwVals: TPyList; var res: Variant);
+{ `getattr(str, "upper")(s)`: a class method, or the method of the first argument }
+var t, an, nm: AnsiString; b: TPyBuiltinMethod; l: TPyList; i: Integer; r: Variant; by: TPyBytes;
+begin
+  r := m.FRecv;
+  t := pybtype_name(PPyRec(@r)^.Payload);
+  nm := m.FName;
+  if nm = 'from_bytes' then begin res := PyIntBytesL(m.FRecv, nm, args, kwNames, kwVals); Exit; end;
+  if (nm = 'fromhex') and (args.count = 1) then
+  begin
+    if t = 'float' then res := pyfloat_fromhex(pystr_of(args.at(0)))
+    else if t = 'bytes' then res := PyBoxObjNew(Pointer(pybytes_fromhex(pystr_of(args.at(0)))))
+    else 
+    begin
+      by := pybytes_fromhex(pystr_of(args.at(0)));
+      by.FIsByteArray := True;
+      res := PyBoxObjNew(Pointer(by));
+    end;
+    Exit;
+  end;
+  if (nm = 'fromkeys') and (args.count in [1, 2]) then
+  begin
+    if args.count = 1 then res := PyBoxObjNew(Pointer(pydict_fromkeys(args.at(0))))
+    else res := PyBoxObjNew(Pointer(pydict_fromkeys(args.at(0), args.at(1))));
+    Exit;
+  end;
+  if (nm = 'maketrans') and (args.count = 2) and pyvar_is_strtag(args.at(0)) and pyvar_is_strtag(args.at(1)) then
+  begin
+    res := PyBoxObjNew(Pointer(pystr_maketrans(pystr_of(args.at(0)), pystr_of(args.at(1)))));
+    Exit;
+  end;
+  if args.count = 0 then
+    raise TypeError.Create('unbound method ' + t + '.' + nm + '() needs an argument');
+  an := pytype_name_v(args.at(0));
+  if (an <> t) and not ((t = 'int') and (an = 'bool')) and
+     not ((pyvartag(args.at(0)) = 7) and PyIsSubObj(TObject(pyvarobj(args.at(0))))) then
+    raise TypeError.Create('descriptor ''' + nm + ''' for ''' + t + ''' objects doesn''t apply to a ''' + an + ''' object');
+  r := pydynattr_get_v(args.at(0), nm);
+  l := TPyList.Create;
+  for i := 1 to args.count - 1 do l.append(args.at(i));
+  try
+    if (pyvartag(r) = 7) and (TObject(pyvarobj(r)) is TPyBuiltinMethod) then
+    begin
+      b := TPyBuiltinMethod(pyvarobj(r));
+      if (kwNames <> nil) and (kwNames.count > 0) then PyBuiltinMethodKw(b, l, kwNames, kwVals, res)
+      else PyBuiltinMethodCallL(Pointer(b), l, res);
+    end
+    else res := pyvar_callv_kw_star(r, l, kwNames, kwVals);
+  finally
+    l.Free;
+  end;
+end;
+
+procedure PyBuiltinMethodCallL(inst: Pointer; args: TPyList; var res: Variant);
+var kw: TPyList; brecv: Variant; nm: AnsiString; done: Boolean; dct: TPyDict; rng: TPyRange;
+    i1, i2: Int64;
+begin
+    if pyvartag(TPyBuiltinMethod(inst).FFunc) <> 0 then
+    begin
+      PyBuiltinMethodKw(TPyBuiltinMethod(inst), args, nil, nil, res);
+      Exit;
+    end;
+    if TPyBuiltinMethod(inst).FMeth <> nil then
+    begin
+      kw := TPyList.Create;
+      try
+        brecv := pyunbound_bind(inst, args, kw);
+        res := pyvar_callv_kw_star(brecv, kw, TPyList(nil), TPyList(nil));
+      finally
+        kw.Free;
+      end;
+      Exit;
+    end;
     kw := TPyList.Create;
     try
       { an object receiver (list, dict, ...) has the compiled by-name dispatcher;
@@ -6605,6 +8018,21 @@ begin
         for those }
       brecv := TPyBuiltinMethod(inst).FRecv;
       nm := TPyBuiltinMethod(inst).FName;
+      if pyvartag(brecv) = 13 then
+      begin
+        PyTypeMethodL(TPyBuiltinMethod(inst), args, nil, nil, res);
+        Exit;
+      end;
+      if (nm = 'format') and (pyvartag(brecv) in [5, 6]) then
+      begin
+        PyBuiltinMethodKw(TPyBuiltinMethod(inst), args, nil, nil, res);
+        Exit;
+      end;
+      if nm = 'to_bytes' then
+      begin
+        res := PyIntBytesL(brecv, nm, args, nil, nil);
+        Exit;
+      end;
       done := False;
       { The RTTI lookup pydyn_methl does finds a method by NAME, so it cannot
         see dict's views (keylist/vallist/itemlist on the class) and takes the
@@ -6614,9 +8042,9 @@ begin
       begin
         dct := TPyDict(pyvarobj(brecv));
         done := True;
-        if (nm = 'keys') and (args.count = 0) then res := PyBoxObjNew(Pointer(dct.keylist))
-        else if (nm = 'values') and (args.count = 0) then res := PyBoxObjNew(Pointer(dct.vallist))
-        else if (nm = 'items') and (args.count = 0) then res := PyBoxObjNew(Pointer(dct.itemlist))
+        if (nm = 'keys') and (args.count = 0) then res := PyBoxObjNew(Pointer(dct.keyview))
+        else if (nm = 'values') and (args.count = 0) then res := PyBoxObjNew(Pointer(dct.valview))
+        else if (nm = 'items') and (args.count = 0) then res := PyBoxObjNew(Pointer(dct.itemview))
         else if (nm = 'get') and (args.count = 1) then res := dct.get(args.at(0))
         else if (nm = 'get') and (args.count = 2) then res := dct.get(args.at(0), args.at(1))
         else if (nm = 'pop') and (args.count = 1) then res := dct.pop(args.at(0))
@@ -6631,7 +8059,48 @@ begin
         if (nm = 'pop') and (args.count = 0) then res := TPyList(pyvarobj(brecv)).pop
         else if (nm = 'pop') and (args.count = 1) then
           res := TPyList(pyvarobj(brecv)).pop(pyvar_to_int(args.at(0)))
+        else if (nm = 'count') and (args.count = 1) then      { the first of its pair is the length }
+          res := Int64(TPyList(pyvarobj(brecv)).count(args.at(0)))
+        else if (nm = 'index') and (args.count in [1..3]) then
+        begin
+          PyIndexBounds(args, i1, i2);
+          res := Int64(TPyList(pyvarobj(brecv)).index(args.at(0), i1, i2));
+        end
         else done := False;
+      end
+      else if (nm = 'index') and (args.count in [2, 3]) and (PPyRec(@brecv)^.VType = 7) and
+              (TObject(pyvarobj(brecv)) is TPyDeque) then
+      begin
+        done := True;
+        PyIndexBounds(args, i1, i2);
+        res := Int64(TPyDeque(pyvarobj(brecv)).index(args.at(0), i1, i2));
+      end
+      { these answer a machine integer, or are no method of the class at all }
+      else if (PPyRec(@brecv)^.VType = 7) and (args.count = 1) and ((nm = 'count') or (nm = 'index')) then
+      begin
+        if (nm = 'count') and (TObject(pyvarobj(brecv)) is TPyBytes) then
+        begin
+          done := True;
+          res := Int64(TPyBytes(pyvarobj(brecv)).count(args.at(0)));
+        end
+        else if TObject(pyvarobj(brecv)) is TPyDeque then
+        begin
+          done := True;
+          if nm = 'count' then res := Int64(TPyDeque(pyvarobj(brecv)).count(args.at(0)))
+          else res := Int64(TPyDeque(pyvarobj(brecv)).index(args.at(0)));
+        end
+        else if TObject(pyvarobj(brecv)) is TPyRange then
+        begin
+          done := True;
+          rng := TPyRange(pyvarobj(brecv));
+          if pyvar_contains(brecv, args.at(0)) then
+          begin
+            if nm = 'count' then res := Int64(1)
+            else res := (pyvar_to_int(args.at(0)) - rng.FStart) div rng.FStep;
+          end
+          else if nm = 'count' then res := Int64(0)
+          else raise ValueError.Create(pyrepr_of(args.at(0)) + ' is not in range');
+        end;
       end;
       if done then
       else if PPyRec(@brecv)^.VType = 7 then
@@ -6669,6 +8138,7 @@ function PyCallDunder(const cb: Variant; n: Integer;
   after PyFindMethCI has confirmed the method, which is what makes PyHostCall's
   missing-method Halt unreachable from here. }
 var inst: Pointer; args: TPyList; mi: PMethInfo; pair: Variant;
+    sig: Pointer;
 begin
   PyCallDunder := False;
   if PPyRec(@cb)^.VType <> VT_NC_OBJECT then Exit;
@@ -6701,10 +8171,24 @@ begin
     for the same reason: `__call__` is always normalised to the all-variant
     ABI, PyMethodUsedAsValue). The star index is in SIGNATURE space in the
     Flags word, +1 so that 0 means none; the pair wants the callee's own. }
-  if ((mi^.Flags shr 8) and 255) > 0 then
+  sig := PyMethSig(mi, Integer(mi^.Arity) - 1);
+  if (sig <> nil) and not PyMethIsHost(mi) then
   begin
-    pair := pybound_new_star(mi^.Code, inst, mi^.RetKind <> 0,
-                             Integer((mi^.Flags shr 8) and 255) - 2);
+    PXXObjRetain(inst);
+    try
+      Result := pybound_direct(mi^.Code, inst, mi^.RetKind <> 0,
+                               Integer((mi^.Flags shr 8) and 255) - 2, sig, n, a0, a1, a2, res);
+    finally
+      PXXObjRelease(inst);
+    end;
+    if Result then Exit;
+  end;
+  if (((mi^.Flags shr 8) and 255) > 0) or (PySigKwSlot(sig) >= 0) or (PySigKwOnlyAt(sig) >= 0) then
+  begin
+    { the signature goes along: without it a `**kwargs` beside the star was not
+      filled and the body read whatever the slot held }
+    pair := pybound_new_sig(mi^.Code, inst, mi^.RetKind <> 0,
+                            Integer((mi^.Flags shr 8) and 255) - 2, sig);
     case n of
       0: res := pybound_callv0(pair);
       1: res := pybound_callv1(pair, a0);
@@ -6724,6 +8208,136 @@ begin
   PyCallDunder := True;
 end;
 
+procedure PySortByKey(l: TPyList; const key: Variant; rev: Boolean);
+{ list.sort with the key a value: sorts (key, place, item), the place counting
+  down for reverse so that equal keys keep their order }
+var w, t: TPyList; i, n: Integer; d: Variant;
+begin
+  if pyvartag(key) = 0 then begin d := l.sort(nil, rev); Exit; end;
+  n := l.count;
+  w := TPyList.Create;
+  for i := 0 to n - 1 do
+  begin
+    t := TPyList.Create;
+    t.append(pyvar_callv1(key, l.at(i)));
+    if rev then t.append(Int64(n - i)) else t.append(Int64(i));
+    t.append(l.at(i));
+    w.append(PyBoxObjNew(Pointer(t)));
+  end;
+  if l.count <> n then raise ValueError.Create('list modified during sort');
+  d := w.sort(nil, rev);
+  for i := 0 to n - 1 do
+    l.put(i, TPyList(pyvarobj(w.at(i))).at(2));
+  PXXObjRelease(Pointer(w));
+end;
+
+procedure PyBuiltinMethodKw(m: TPyBuiltinMethod; args, kwNames, kwVals: TPyList;
+                            var res: Variant);
+{ `f = s.split; f(",", maxsplit=1)`: the call by name, which knows the keywords
+  of the runtime's own methods. }
+var l, none: TPyList; spec: AnsiString; i: Integer; c: Variant; rev: Boolean;
+begin
+  if pyvartag(m.FFunc) <> 0 then
+  begin
+    l := TPyList.Create;
+    l.append(m.FRecv);
+    if args <> nil then
+      for i := 0 to args.count - 1 do l.append(args.at(i));
+    if kwNames <> nil then c := pyvar_callv_kw_star(m.FFunc, l, kwNames, kwVals)
+    else
+    begin
+      none := TPyList.Create;
+      c := pyvar_callv_kw_star(m.FFunc, l, none, none);
+      PXXObjRelease(Pointer(none));
+    end;
+    PXXObjRelease(Pointer(l));
+    res := c;
+    Exit;
+  end;
+  if pyvartag(m.FRecv) = 13 then
+  begin
+    PyTypeMethodL(m, args, kwNames, kwVals, res);
+    Exit;
+  end;
+  if (m.FName = 'format') and (pyvartag(m.FRecv) in [5, 6]) then
+  begin
+    c := pyfmt_beginv(m.FRecv);
+    for i := 0 to args.count - 1 do c := pyfmt_pos(c, args.at(i));
+    if kwNames <> nil then
+    for i := 0 to kwNames.count - 1 do
+      c := pyfmt_name(c, pystr_of(kwNames.at(i)), kwVals.at(i));
+    res := pyfmt_end(c);
+    Exit;
+  end;
+  if m.FName = 'to_bytes' then
+  begin
+    res := PyIntBytesL(m.FRecv, m.FName, args, kwNames, kwVals);
+    Exit;
+  end;
+  if (m.FName = 'sort') and (pyvartag(m.FRecv) = 7) and (TObject(pyvarobj(m.FRecv)) is TPyList) then
+  begin
+    c := pynone;
+    rev := False;
+    if args.count > 0 then raise TypeError.Create('sort() takes no positional arguments');
+    for i := 0 to kwNames.count - 1 do
+      if pystr_of(kwNames.at(i)) = 'key' then c := kwVals.at(i)
+      else if pystr_of(kwNames.at(i)) = 'reverse' then rev := pyvar_to_bool(kwVals.at(i))
+      else raise TypeError.Create('sort() got an unexpected keyword argument ''' + pystr_of(kwNames.at(i)) + '''');
+    PySortByKey(TPyList(pyvarobj(m.FRecv)), c, rev);
+    res := pynone;
+    Exit;
+  end;
+  l := TPyList.Create;
+  spec := '>';
+  for i := 0 to args.count - 1 do l.append(args.at(i));
+  for i := 0 to kwNames.count - 1 do
+  begin
+    if i > 0 then spec := spec + '|';
+    spec := spec + pystr_of(kwNames.at(i));
+    l.append(kwVals.at(i));
+  end;
+  res := pydyn_methl(m.FRecv, m.FName, spec, l);
+  l.Free;
+end;
+
+function PyCallDunderL(const cb: Variant; args, kwNames, kwVals: TPyList;
+                       var res: Variant): Boolean;
+{ PyCallDunder for any number of arguments, and keywords: the instance's own
+  `__call__` as a bound value. }
+var inst: Pointer; m: Variant; rest: TPyList;
+begin
+  Result := False;
+  if PPyRec(@cb)^.VType <> VT_NC_OBJECT then Exit;
+  inst := Pointer(NativeInt(PPyRec(@cb)^.Payload));
+  if (inst = nil) or pyclosure_is(inst) or pyboundfn_is(inst) then Exit;
+  if TObject(inst) is TPyBuiltinMethod then
+  begin
+    if (kwNames <> nil) and (kwNames.count > 0) then
+    begin
+      if TPyBuiltinMethod(inst).FMeth = nil then
+        PyBuiltinMethodKw(TPyBuiltinMethod(inst), args, kwNames, kwVals, res)
+      else
+      begin
+        rest := TPyList.Create;
+        try
+          m := pyunbound_bind(inst, args, rest);
+          res := pyvar_callv_kw_star(m, rest, kwNames, kwVals);
+        finally
+          rest.Free;
+        end;
+      end;
+    end
+    else
+      PyBuiltinMethodCallL(inst, args, res);
+    Result := True;
+    Exit;
+  end;
+  if PyFindMethCI(GetInstanceRTTI(inst), '__call__') = nil then Exit;
+  m := pydynattr_get_v(cb, '__call__');
+  res := pyvar_callv_kw_star(m, args, kwNames, kwVals);
+  Result := True;
+end;
+
 function pyvar_callv0(const cb: Variant): Variant;
 var o: Pointer; aLo, aHi: Int64; f0: TPyCallFn0; args: TPyList;
 begin
@@ -6736,11 +8350,11 @@ begin
   if pyclassref_is(cb) then begin PyClassRefNew(cb, 0, pynone, pynone, pynone, pynone, Result); Exit; end;
   { the zero-argument form of the same thing — `list()` through a binding }
   if pybtype_is(cb) then begin pybtype_call0(cb, Result); Exit; end;
+  if (PPyRec(@cb)^.VType = VT_NC_OBJECT) and PyCallDunder(cb, 0, pynone, pynone, pynone, Result) then Exit;
   PyNotCallable(cb);
-  if PyCallDunder(cb, 0, pynone, pynone, pynone, Result) then Exit;
   o := PyCallableObj(cb);
   if PyClosureArityBad(o, 0, aLo, aHi) then PyRaiseArity(0, aLo, aHi);
-  if PyBoundFnArityBad(o, 0, aLo, aHi) then PyRaiseArity(0, aLo, aHi);
+  if PyBoundFnArityBad(o, 0, aLo, aHi) then PyBoundFnRaise(o, 0, aLo, aHi);
   if o <> nil then
   begin
     if pyclosure_is(o) then
@@ -6776,7 +8390,8 @@ function PyBoundFnCallKwV(o: PBoundFnObj; nPos: Integer; var pos: TPyBfnArgv;
   is what CPython answers for a name that is not a parameter. }
 var av: TPyBfnArgv;
     supplied: Int64;
-    i, hit, nkw, visible, req, nargs, miss, si, ks: Integer;
+    i, hit, nkw, visible, req, nargs, si, ks: Integer;
+    lack: Int64;
     kn: AnsiString;
     kwd: TPyDict;
 begin
@@ -6796,6 +8411,16 @@ begin
   if o^.Sig = nil then
     raise TypeError.Create('this callable value carries no parameter names, '
             + 'so a keyword argument cannot be matched to a parameter');
+  if o^.Layout <> 0 then
+  begin
+    PXXObjRetain(Pointer(o));
+    try
+      PyBoundFnCallLayout(o, pos, nPos, nil, kwNames, kwVals, Result);
+    finally
+      PXXObjRelease(Pointer(o));
+    end;
+    Exit;
+  end;
   if nPos > 8 then
     raise TypeError.Create('a keyword argument through a callable value is '
             + 'not supported yet past eight positional arguments');
@@ -6814,6 +8439,11 @@ begin
   end;
   for i := 0 to 7 do
     if i < nPos then av[i] := pos[i] else av[i] := pynone;
+  if (nPos > visible) and (si < 0) and (o^.NDefBase >= 0) then
+  begin
+    PySigKwCheck(o^.Sig, nPos, visible, kwNames);
+    PySigSurplusOf(o^.Sig, req, visible, nPos);
+  end;
   supplied := 0;
   for i := 0 to nPos - 1 do supplied := supplied or (Int64(1) shl i);
   nargs := nPos;
@@ -6821,12 +8451,14 @@ begin
   begin
     kn := pystr_of(kwNames.at(i));
     hit := PySigFindParam(o^.Sig, kn);
+    { a lambda without a required parameter is lifted with a dummy first one }
+    if (o^.NDefBase = 0) and (o^.NOwn = 1) and (si < 0) then hit := hit - 1;
     if (hit < 0) or (hit >= visible) or (hit = ks) or
        ((si >= 0) and (hit >= si)) then
     begin
       { no parameter claims it: the collector's, when there is one }
       if ks < 0 then
-        raise TypeError.Create('unexpected keyword argument ''' + kn + '''');
+        PySigNoKw(o^.Sig, kn);
       if kwd = nil then kwd := TPyDict.Create;
       kwd.store(kwNames.at(i), kwVals.at(i));
       Continue;
@@ -6835,7 +8467,7 @@ begin
       raise TypeError.Create('a keyword argument through a callable value is '
               + 'not supported yet past eight parameters');
     if (supplied shr hit) and 1 = 1 then
-      raise TypeError.Create('got multiple values for argument ''' + kn + '''');
+      raise TypeError.Create(PySigWho(o^.Sig) + 'got multiple values for argument ''' + kn + '''');
     av[hit] := kwVals.at(i);
     supplied := supplied or (Int64(1) shl hit);
     if hit + 1 > nargs then nargs := hit + 1;
@@ -6843,14 +8475,13 @@ begin
   { counted AFTER the keywords are bound, because a keyword can supply a
     REQUIRED parameter -- `r(a=1, b=2)` supplies both and passes none
     positionally. The same rule the tag-8 path states. }
-  miss := 0;
+  lack := 0;
   for i := 0 to req - 1 do
-    if ((supplied shr i) and 1 = 0) and (i <> si) and (i <> ks) then Inc(miss);
-  if miss > 0 then
+    if ((supplied shr i) and 1 = 0) and (i <> si) and (i <> ks) then lack := lack or (Int64(1) shl i);
+  if lack <> 0 then
   begin
     if kwd <> nil then PXXObjRelease(Pointer(kwd));
-    raise TypeError.Create('missing ' + pystr_of(Int64(miss))
-            + ' required positional argument(s)');
+    PySigMissing(o^.Sig, lack);
   end;
   { A HOLE below nargs -- `f(0, c=9)` leaving b unsupplied -- must keep b's
     default, so the supplied mask travels with the call instead of the callee
@@ -6872,6 +8503,74 @@ begin
   Result := PyBoundFnCallKwV(o, nPos, pos, kwNames, kwVals);
 end;
 
+{ A builtin type held as a value, called with two arguments or with keywords:
+  `int(s, 2)`, `int(s, base=2)`, `dict(a=1)`, `dict(d, a=1)`. }
+procedure PyBTypeCallArgs(const cb: Variant; n: Integer; const a0, a1: Variant;
+                          kwNames, kwVals: TPyList; var res: Variant);
+var code: Int64; i, nk: Integer; base: Variant; d: TPyDict; z: TPyComplex; b: TPyBytes; enc, err, kn: AnsiString;
+begin
+  code := pybtype_code(cb);
+  nk := 0;
+  if kwNames <> nil then nk := kwNames.count;
+  if (code = PYBT_INT) and (n + nk = 2) and (n >= 1) then
+  begin
+    if nk = 0 then base := a1
+    else if pystr_of(kwNames.at(0)) = 'base' then base := kwVals.at(0)
+    else raise TypeError.Create('int() got an unexpected keyword argument ''' + pystr_of(kwNames.at(0)) + '''');
+    if pyvartag(a0) <> 6 then
+      raise TypeError.Create('int() can''t convert non-string with explicit base');
+    res := pyint_parse_v(pystr_of(a0), Integer(pyvar_to_int(base)));
+    Exit;
+  end;
+  if (code = PYBT_METHOD) and (nk = 0) and (n = 2) then
+  begin
+    PyBoundFuncNew(a0, a1, res);
+    Exit;
+  end;
+  if (code = PYBT_COMPLEX) and (nk = 0) and (n = 2) and (pyvartag(a0) <> 7) and (pyvartag(a1) <> 7) then
+  begin
+    z := pycomplex_make(pyvar_to_float(a0), pyvar_to_float(a1));
+    PyObjAsVar(z, res);
+    PXXObjRelease(Pointer(z));
+    Exit;
+  end;
+  { str(b, 'utf-8'), bytes(s, encoding='ascii') }
+  if (code in [PYBT_STR, PYBT_BYTES, PYBT_BYTEARRAY]) and (n in [1, 2]) then
+  begin
+    enc := 'utf-8';
+    err := 'strict';
+    if n = 2 then enc := pystr_of(a1);
+    for i := 0 to nk - 1 do
+    begin
+      kn := pystr_of(kwNames.at(i));
+      if kn = 'encoding' then enc := pystr_of(kwVals.at(i))
+      else if kn = 'errors' then err := pystr_of(kwVals.at(i))
+      else raise TypeError.Create(pybtype_name(code) + '() got an unexpected keyword argument ''' + kn + '''');
+    end;
+    if code = PYBT_STR then
+      res := pystr_decoded(a0, enc, err)
+    else
+    begin
+      if code = PYBT_BYTES then b := bytes(a0, enc, err) else b := bytearray(a0, enc, err);
+      PyObjAsVar(b, res);
+      PXXObjRelease(Pointer(b));
+    end;
+    Exit;
+  end;
+  if ((code = PYBT_DICT) or pybtype_isdict(code)) and (nk > 0) and (n <= 1) or
+     (code = PYBT_DEFDICT) and (n <= 2) then
+  begin
+    if n >= 1 then pybtype_call1(cb, a0, res) else pybtype_call0(cb, res);
+    d := TPyDict(pyvarobj(res));
+    if n = 2 then d.update(a1);
+    for i := 0 to nk - 1 do d.store(kwNames.at(i), kwVals.at(i));
+    Exit;
+  end;
+  if nk > 0 then
+    raise TypeError.Create(pybtype_name(code) + '() takes no keyword arguments');
+  raise TypeError.Create(pybtype_name(code) + ' expected at most 1 argument, got ' + pystr_of(Int64(n)));
+end;
+
 function pyvar_callv_kw(const cb: Variant; nPos: Integer;
                        const a0, a1, a2, a3: Variant;
                        kwNames, kwVals: TPyList): Variant;
@@ -6886,7 +8585,7 @@ function pyvar_callv_kw(const cb: Variant; nPos: Integer;
   still have no names get a NAMED refusal rather than a wrong answer -- a
   keyword silently dropped would bind the default and return something
   plausible, which is the failure mode worth avoiding most. }
-var o: Pointer;
+var o: Pointer; lst: TPyList;
 begin
   Result := pynone;
   if pycallback_is(cb) then
@@ -6897,6 +8596,7 @@ begin
                                    kwNames, kwVals);
     Exit;
   end;
+  if pybtype_is(cb) then begin PyBTypeCallArgs(cb, nPos, a0, a1, kwNames, kwVals, Result); Exit; end;
   o := PyCallableObj(cb);
   if (o <> nil) and pyboundfn_is(o) then
   begin
@@ -6908,6 +8608,19 @@ begin
   begin
     PyClassRefNewKw(cb, nPos, a0, a1, a2, a3, kwNames, kwVals, Result);
     Exit;
+  end;
+  if (o = nil) and (PPyRec(@cb)^.VType = VT_NC_OBJECT) then
+  begin
+    lst := TPyList.Create;
+    if nPos > 0 then lst.append(a0);
+    if nPos > 1 then lst.append(a1);
+    if nPos > 2 then lst.append(a2);
+    if nPos > 3 then lst.append(a3);
+    try
+      if PyCallDunderL(cb, lst, kwNames, kwVals, Result) then Exit;
+    finally
+      lst.Free;
+    end;
   end;
   raise TypeError.Create('a keyword argument through this kind of callable '
           + 'value is not supported yet (an interpreted closure still carries '
@@ -6927,13 +8640,44 @@ function pyvar_callv_kw_star(const cb: Variant; args, kwNames, kwVals: TPyList):
   the {code, recv} pair and the lifted bound-fn -- are served directly; the
   frontend also routes a plain `f(a, b, c, d, e, k=v)` here for that reason.
   bug-n-a-keyword-argument-through-a-callable-value-is-refused-above-four-positionals }
-var n: Integer; a: TPyBfnArgv; i: Integer; o: Pointer;
+var n: Integer; a: TPyBfnArgv; i: Integer; o: Pointer; cv: TPyCtorArgv;
 begin
   n := args.count;
+  if (n > 8) and (n <= 24) and pyclassref_is(cb) then
+  begin
+    Result := pynone;
+    for i := 0 to n - 1 do cv[i] := args.at(i);
+    PyClassRefNewKwV(cb, n, cv, kwNames, kwVals, Result);
+    Exit;
+  end;
   if n > 8 then
-    raise TypeError.Create('a call through a callable value with keyword '
-            + 'arguments takes at most 8 positional arguments, got '
+  begin
+    if pycallback_is(cb) then
+    begin
+      Result := pybound_pair_call_list(Pointer(NativeInt(PPyRec(@cb)^.Payload)),
+                                       args, kwNames, kwVals);
+      Exit;
+    end;
+    Result := pynone;
+    if PyCallDunderL(cb, args, kwNames, kwVals, Result) then Exit;
+    o := PyCallableObj(cb);
+    if (o <> nil) and pyboundfn_is(o) and (PBoundFnObj(o)^.Layout <> 0) then
+    begin
+      PXXObjRetain(o);
+      try
+        PyBoundFnCallLayout(PBoundFnObj(o), a, n, args, kwNames, kwVals, Result);
+      finally
+        PXXObjRelease(o);
+      end;
+      Exit;
+    end;
+    if ((kwNames = nil) or (kwNames.count = 0)) and
+       (o <> nil) then
+      if pyvar_wide_prelude(cb, n, args, Result) then Exit;
+    raise TypeError.Create('a call through this kind of callable value '
+            + 'takes at most 8 positional arguments, got '
             + pystr_of(Int64(n)));
+  end;
   for i := 0 to 7 do
     if i < n then a[i] := args.at(i) else a[i] := pynone;
   if (kwNames = nil) or (kwNames.count = 0) then
@@ -6964,14 +8708,39 @@ begin
                                    a[4], a[5], a[6], a[7], kwNames, kwVals);
     Exit;
   end;
+  if PyCallDunderL(cb, args, kwNames, kwVals, Result) then Exit;
   o := PyCallableObj(cb);
   if (o <> nil) and pyboundfn_is(o) then
   begin
     Result := PyBoundFnCallKwV(PBoundFnObj(o), n, a, kwNames, kwVals);
     Exit;
   end;
+  if pyclassref_is(cb) then
+  begin
+    for i := 0 to n - 1 do cv[i] := a[i];
+    PyClassRefNewKwV(cb, n, cv, kwNames, kwVals, Result);
+    Exit;
+  end;
   raise TypeError.Create('a keyword argument through this kind of callable '
           + 'value is not supported past 4 positional arguments');
+end;
+
+function pyvar_callv_kw8(const cb: Variant; nPos: Integer;
+                        const a0, a1, a2, a3, a4, a5, a6, a7: Variant;
+                        kwNames, kwVals: TPyList): Variant;
+{ pyvar_callv_kw for five to eight positional arguments }
+var args: TPyList;
+begin
+  args := TPyList.Create;
+  args.append(a0); args.append(a1); args.append(a2); args.append(a3); args.append(a4);
+  if nPos > 5 then args.append(a5);
+  if nPos > 6 then args.append(a6);
+  if nPos > 7 then args.append(a7);
+  try
+    Result := pyvar_callv_kw_star(cb, args, kwNames, kwVals);
+  finally
+    PXXObjRelease(Pointer(args));
+  end;
 end;
 
 function pyvar_callv1(const cb: Variant; const a0: Variant): Variant;
@@ -6988,11 +8757,11 @@ begin
     `text_type(x)`. Beside the class arm because it is the same concept: a type
     held as a value, called. bug-n-a-type-name-is-not-a-first-class-value }
   if pybtype_is(cb) then begin pybtype_call1(cb, a0, Result); Exit; end;
+  if (PPyRec(@cb)^.VType = VT_NC_OBJECT) and PyCallDunder(cb, 1, a0, pynone, pynone, Result) then Exit;
   PyNotCallable(cb);
-  if PyCallDunder(cb, 1, a0, pynone, pynone, Result) then Exit;
   o := PyCallableObj(cb);
   if PyClosureArityBad(o, 1, aLo, aHi) then PyRaiseArity(1, aLo, aHi);
-  if PyBoundFnArityBad(o, 1, aLo, aHi) then PyRaiseArity(1, aLo, aHi);
+  if PyBoundFnArityBad(o, 1, aLo, aHi) then PyBoundFnRaise(o, 1, aLo, aHi);
   if o <> nil then
   begin
     if pyclosure_is(o) then
@@ -7019,11 +8788,12 @@ begin
     indistinguishable from the code address a plain def rides as, and this
     site would have jumped into the RTTI blob). }
   if pyclassref_is(cb) then begin PyClassRefNew(cb, 2, a0, a1, pynone, pynone, Result); Exit; end;
+  if pybtype_is(cb) then begin PyBTypeCallArgs(cb, 2, a0, a1, nil, nil, Result); Exit; end;
+  if (PPyRec(@cb)^.VType = VT_NC_OBJECT) and PyCallDunder(cb, 2, a0, a1, pynone, Result) then Exit;
   PyNotCallable(cb);
-  if PyCallDunder(cb, 2, a0, a1, pynone, Result) then Exit;
   o := PyCallableObj(cb);
   if PyClosureArityBad(o, 2, aLo, aHi) then PyRaiseArity(2, aLo, aHi);
-  if PyBoundFnArityBad(o, 2, aLo, aHi) then PyRaiseArity(2, aLo, aHi);
+  if PyBoundFnArityBad(o, 2, aLo, aHi) then PyBoundFnRaise(o, 2, aLo, aHi);
   if o <> nil then
   begin
     if pyclosure_is(o) then
@@ -7061,8 +8831,18 @@ begin
   if pyclassref_is(cb) then begin PyClassRefNew(cb, 4, a0, a1, a2, a3, Result); Exit; end;
   PyNotCallable(cb);
   o := PyCallableObj(cb);
+  if (o = nil) and (PPyRec(@cb)^.VType = VT_NC_OBJECT) then
+  begin
+    args := TPyList.Create;
+    args.append(a0); args.append(a1); args.append(a2); args.append(a3);
+    try
+      if PyCallDunderL(cb, args, nil, nil, Result) then Exit;
+    finally
+      args.Free;
+    end;
+  end;
   if PyClosureArityBad(o, 4, aLo, aHi) then PyRaiseArity(4, aLo, aHi);
-  if PyBoundFnArityBad(o, 4, aLo, aHi) then PyRaiseArity(4, aLo, aHi);
+  if PyBoundFnArityBad(o, 4, aLo, aHi) then PyBoundFnRaise(o, 4, aLo, aHi);
   if o <> nil then
   begin
     if pyclosure_is(o) then
@@ -7095,11 +8875,11 @@ begin
     indistinguishable from the code address a plain def rides as, and this
     site would have jumped into the RTTI blob). }
   if pyclassref_is(cb) then begin PyClassRefNew(cb, 3, a0, a1, a2, pynone, Result); Exit; end;
+  if (PPyRec(@cb)^.VType = VT_NC_OBJECT) and PyCallDunder(cb, 3, a0, a1, a2, Result) then Exit;
   PyNotCallable(cb);
-  if PyCallDunder(cb, 3, a0, a1, a2, Result) then Exit;
   o := PyCallableObj(cb);
   if PyClosureArityBad(o, 3, aLo, aHi) then PyRaiseArity(3, aLo, aHi);
-  if PyBoundFnArityBad(o, 3, aLo, aHi) then PyRaiseArity(3, aLo, aHi);
+  if PyBoundFnArityBad(o, 3, aLo, aHi) then PyBoundFnRaise(o, 3, aLo, aHi);
   if o <> nil then
   begin
     if pyclosure_is(o) then
@@ -7129,18 +8909,22 @@ end;
   `args` stays the CALLER'S -- this does not free it. }
 function pyvar_wide_prelude(const cb: Variant; nargs: Integer; args: TPyList;
                            var res: Variant): Boolean;
-var o: Pointer; aLo, aHi: Int64;
+var o: Pointer; aLo, aHi: Int64; i: Integer; av: TPyCtorArgv;
 begin
   Result := True;
   { pycallback (the {code, recv} pair) is served by each rung itself, through
     pybound_callv5..8 -- it is the common carrier and the one that must work. }
   if pyclassref_is(cb) then
-    raise TypeError.Create('a class reached as a value constructs with at most '
-      + '4 arguments, got ' + pystr_of(Int64(nargs)));
+  begin
+    for i := 0 to nargs - 1 do av[i] := args.at(i);
+    PyClassRefNewV(cb, nargs, av, nil, res);
+    Exit;
+  end;
   PyNotCallable(cb);
+  if PyCallDunderL(cb, args, nil, nil, res) then Exit;
   o := PyCallableObj(cb);
   if PyClosureArityBad(o, nargs, aLo, aHi) then PyRaiseArity(nargs, aLo, aHi);
-  if PyBoundFnArityBad(o, nargs, aLo, aHi) then PyRaiseArity(nargs, aLo, aHi);
+  if PyBoundFnArityBad(o, nargs, aLo, aHi) then PyBoundFnRaise(o, nargs, aLo, aHi);
   if o <> nil then
   begin
     if pyclosure_is(o) then
@@ -7223,6 +9007,123 @@ begin
   Result := f8(a0, a1, a2, a3, a4, a5, a6, a7);
 end;
 
+function PyOwnIndexMeth(obj: Pointer): Boolean;
+{ Is obj a list, tuple or deque whose index() is pylib's, not a subclass's? }
+var cls, top: PClassRTTI;
+begin
+  Result := False;
+  if not ((TObject(obj) is TPyList) or (TObject(obj) is TPyDeque)) then Exit;
+  cls := GetInstanceRTTI(obj);
+  top := cls;
+  while (top <> nil) and (top^.NamePtr^ <> 'TPyList') and (top^.NamePtr^ <> 'TPyDeque') do
+    top := PClassRTTI(top^.ParentRTTI);
+  Result := (top <> nil) and (PyFindMethCI(cls, 'index') = PyFindMethCI(top, 'index'));
+end;
+
+{ s.update(xs, ys) and the other set methods that take any iterable. pylib
+  declares them for sets, some under names of its own. }
+function PySetMethodByName(l: TPyList; const name: AnsiString; args: TPyList; var res: Variant): Boolean;
+var i, n, op: Integer; r, t, x: TPyList; b: Boolean; mi: PMethInfo;
+begin
+  Result := False;
+  op := Pos(' ' + name + ' ', ' union intersection difference symmetric_difference update ' +
+             'intersection_update difference_update symmetric_difference_update issubset issuperset isdisjoint ');
+  if op = 0 then Exit;
+  { a class over set may have its own }
+  mi := PyFindMethCI(GetInstanceRTTI(Pointer(l)), name);
+  if (mi <> nil) and ((mi^.Flags and RTTI_METH_FLAG_HASSIG) <> 0) then Exit;
+  n := 0;
+  if args <> nil then n := args.count;
+  if (n <> 1) and ((Copy(name, 1, 2) = 'is') or (Copy(name, 1, 9) = 'symmetric')) then
+    raise TypeError.Create(pytype_name_v(PyBoxObj(l)) + '.' + name + '() takes exactly one argument (' +
+                           pystr_of(Int64(n)) + ' given)');
+  Result := True;
+  if Copy(name, 1, 2) = 'is' then
+  begin
+    x := pyset_of(args.at(0));
+    if name = 'issubset' then b := l.issubset(x)
+    else if name = 'issuperset' then b := l.issuperset(x)
+    else b := l.isdisjoint(x);
+    PXXObjRelease(Pointer(x));
+    res := pyvar_of_bool(b);
+    Exit;
+  end;
+  r := pyset_or(l, nil);
+  for i := 0 to n - 1 do
+  begin
+    x := pyset_of(args.at(i));
+    if (name = 'union') or (name = 'update') then t := pyset_or(r, x)
+    else if Copy(name, 1, 12) = 'intersection' then t := pyset_and(r, x)
+    else if Copy(name, 1, 10) = 'difference' then t := pyset_sub(r, x)
+    else t := pyset_xor(r, x);
+    PXXObjRelease(Pointer(x));
+    PXXObjRelease(Pointer(r));
+    r := t;
+  end;
+  if (name = 'update') or (Pos('_update', name) > 0) then
+  begin
+    l.clear;
+    for i := 0 to r.count - 1 do l.add(r.at(i));
+    res := pynone;
+  end
+  else
+  begin
+    r.FKind := l.FKind;
+    PyObjAsVar(r, res);
+  end;
+  PXXObjRelease(Pointer(r));
+end;
+
+{ A method of an int or a float, called by name: a class of the program declares
+  one as well. kwspec as in PyDynMethKw: a word per argument, '|' between. }
+function PyNumMethodByName(const recv: Variant; const name: AnsiString; args: TPyList;
+                           const kwspec: AnsiString; var res: Variant): Boolean;
+var a, kw: TPyList; i, k, at, n: Integer; signedKw: Boolean; w, rest: AnsiString;
+begin
+  Result := False;
+  if PPyRec(@recv)^.VType = 3 then
+  begin
+    if (name <> 'is_integer') and (name <> 'conjugate') and (name <> 'hex') and
+       (name <> 'as_integer_ratio') then Exit;
+  end
+  else if (name <> 'to_bytes') and (name <> 'bit_length') and (name <> 'bit_count') and
+          (name <> 'is_integer') and (name <> 'conjugate') and (name <> 'as_integer_ratio') then Exit;
+  if (kwspec <> '') and ((name <> 'to_bytes') or (kwspec[1] = '>')) then Exit;
+  a := TPyList.Create;
+  kw := TPyList.Create;
+  try
+    signedKw := False;
+    n := 0;
+    if args <> nil then n := args.count;
+    if name = 'to_bytes' then
+    begin
+      a.append(1);
+      a.append('big');
+      rest := kwspec;
+      for i := 0 to n - 1 do
+      begin
+        k := Pos('|', rest);
+        if k > 0 then begin w := Copy(rest, 1, k - 1); rest := Copy(rest, k + 1, Length(rest)); end
+        else begin w := rest; rest := ''; end;
+        at := i;
+        if w = 'length' then at := 0
+        else if w = 'byteorder' then at := 1
+        else if w = 'signed' then at := 2
+        else if w <> '' then raise TypeError.Create('to_bytes() got an unexpected keyword argument ''' + w + '''');
+        if at < 2 then a.put(at, args.at(i))
+        else signedKw := pyvar_to_bool(args.at(i));
+      end;
+    end
+    else if n > 0 then
+      raise TypeError.Create(PyVarTypeNameOf(recv) + '.' + name + '() takes no arguments (' + pystr_of(Int64(n)) + ' given)');
+    PyEvalMethodOn(recv, name, a, kw, signedKw, res);
+    Result := True;
+  finally
+    a.Free;
+    kw.Free;
+  end;
+end;
+
 function PyDynMethL(const recv: Variant; const name, kwspec: AnsiString;
                     args: TPyList): Variant;
 { The worker behind pydyn_methl AND behind pydyn_meth0..4. See the interface
@@ -7232,15 +9133,20 @@ function PyDynMethL(const recv: Variant; const name, kwspec: AnsiString;
   TPyDict and a pyeval closure are all VT_OBJECT, so a dynamically dispatched
   `.append` on a list resolves through exactly the same lookup as a user
   method -- pylib's containers ARE classes with RTTI. An int or a str receiver
-  is not an object and gets CPython's message naming its type. }
+  is not an object: a str goes to PyStrMethodByName, anything else gets
+  CPython's message naming its type. }
 var
   obj: Pointer;
   cls: PClassRTTI;
-  kwNames, kn, kv: TPyList;
+  mi: PMethInfo;
+  kwNames, kn, kv, posArgs: TPyList;
   res, cb: Variant;
   pa: array[0..3] of Variant;
   i, cut, nargs, first, nPos: Integer;
   rest: AnsiString;
+  i1, i2: Int64;
+  isCls, isFn, found: Boolean;
+  fake: Pointer;
 begin
   Result := pynone;
   nargs := 0;
@@ -7248,6 +9154,26 @@ begin
   obj := nil;
   if PPyRec(@recv)^.VType = 7 then
     obj := Pointer(NativeInt(PPyRec(@recv)^.Payload));
+  { `self.val.cache_clear()`: a bound method answers with its function's }
+  if (obj <> nil) and (Copy(name, 1, 2) <> '__') then
+    if pybuiltinmeth_is(obj) then
+      if pyvartag(TPyBuiltinMethod(obj).FFunc) <> 0 then
+      begin
+        Result := PyDynMethL(TPyBuiltinMethod(obj).FFunc, name, kwspec, args);
+        Exit;
+      end;
+  { its range has defaults, which a call through the class record does not know }
+  if (obj <> nil) and (name = 'index') and (kwspec = '') and (nargs in [1, 2]) then
+    if PyOwnIndexMeth(obj) then
+    begin
+      PyIndexBounds(args, i1, i2);
+      if TObject(obj) is TPyDeque then Result := Int64(TPyDeque(obj).index(args.at(0), i1, i2))
+      else Result := Int64(TPyList(obj).index(args.at(0), i1, i2));
+      Exit;
+    end;
+  if (obj <> nil) and (kwspec = '') and (TObject(obj) is TPyList) and
+     (TPyList(obj).FKind in [PYSEQ_SET, PYSEQ_FROZENSET]) then
+    if PySetMethodByName(TPyList(obj), name, args, Result) then Exit;
   { A None receiver reaches here as VT_NULL, not as a nil-payload object, and
     either way there is no class to look in. PyVarTypeNameOf answers
     'NoneType' for it, which is the name CPython puts in this message. }
@@ -7274,7 +9200,28 @@ begin
       Result := PyClassRefNewRaw(recv);
     Exit;
   end;
-  if obj = nil then
+  { a str: its method by name. A user class with a method of the same name
+    brings the call here when a subclass overrides it with other parameters. }
+  if (PPyRec(@recv)^.VType in [5, 6]) and (kwspec = '') then
+  begin
+    posArgs := args;
+    if posArgs = nil then posArgs := TPyList.Create;
+    if PyStrMethodByName(pystr_of(recv), name, posArgs, Result) then
+    begin
+      if args = nil then posArgs.Free;
+      Exit;
+    end;
+    if args = nil then posArgs.Free;
+  end;
+  if (PPyRec(@recv)^.VType in [1, 2, 3, 4]) or (PPyRec(@recv)^.VType = 8193) then
+    if PyNumMethodByName(recv, name, args, kwspec, Result) then Exit;
+  if (kwspec = '') and (PPyRec(@recv)^.VType in [1, 2, 3, 4]) or (PPyRec(@recv)^.VType = 8193) then
+    if PyDunderByName(recv, name, args, Result) then Exit;
+  { `f.reset()`, a function's attribute }
+  isFn := False;
+  if PPyRec(@recv)^.VType in [8, 9, 10, 12] then isFn := pydynattr_has_v(recv, name);
+  if (obj = nil) and (PPyRec(@recv)^.VType <> 11) and not isFn and
+     not ((kwspec <> '') and (PPyRec(@recv)^.VType in [5, 6])) then
     raise AttributeError.Create('''' + PyVarTypeNameOf(recv) +
       ''' object has no attribute ''' + name + '''');
 
@@ -7313,8 +9260,72 @@ begin
         end;
       end;
     end;
-  cls := GetInstanceRTTI(obj);
-  if (cls <> nil) and (PyFindMethCI(cls, name) <> nil) then
+  if (obj = nil) and (PPyRec(@recv)^.VType in [5, 6]) then
+  begin
+    posArgs := PyStrKwArgs(name, args, kwNames);
+    try
+      if (posArgs = nil) or not PyStrMethodByName(pystr_of(recv), name, posArgs, Result) then
+        raise AttributeError.Create('''' + PyVarTypeNameOf(recv) +
+          ''' object has no attribute ''' + name + '''');
+    finally
+      if posArgs <> nil then PXXObjRelease(Pointer(posArgs));
+      kwNames.Free;
+    end;
+    Exit;
+  end;
+  mi := nil;
+  isCls := (obj = nil) and not isFn;
+  if isFn then cls := nil
+  else if isCls then
+  begin
+    { a class: its static and class methods, looked up as an instance's are,
+      through a word that names its VMT }
+    cls := PClassRTTI(Pointer(NativeInt(PPyRec(@recv)^.Payload)));
+    fake := cls^.VMTPtr;
+    obj := @fake;
+  end
+  else
+  begin
+    cls := GetInstanceRTTI(obj);
+    if (kwspec = '') and (Copy(name, 1, 2) = '__') then
+      if PyFindMethCI(cls, name) = nil then
+        if PyDunderByName(recv, name, args, Result) then Exit;
+  end;
+  if cls <> nil then mi := PyFindMethCI(cls, name);
+  if isCls and (mi <> nil) and ((mi^.Flags and 4) = 0) then mi := nil;
+  { A method that COLLECTS (`*args`, `**kwargs`): PyHostCall fills slots one for
+    one and would hand the first surplus argument over as the tuple. The bound
+    value knows how to pack, so the call goes through that. }
+  if isFn or isCls and (mi = nil) or
+     (mi <> nil) and
+     (((mi^.Flags shr 8) and 255 <> 0) or
+      (PySigKwSlot(PyMethSig(mi, Integer(mi^.Arity) - 1)) >= 0)) then
+  begin
+    found := False;
+    if isCls and (mi <> nil) then cb := PyBindMethOf(obj, name, found);
+    if not found then cb := pydynattr_get_v(recv, name);
+    posArgs := TPyList.Create;
+    kn := TPyList.Create;
+    kv := TPyList.Create;
+    try
+      for i := 0 to nargs - 1 do
+        if (kwNames <> nil) and (pystr_of(kwNames.at(i)) <> '') then
+        begin
+          kn.append(kwNames.at(i));
+          kv.append(args.at(i));
+        end
+        else
+          posArgs.append(args.at(i));
+      Result := pyvar_callv_kw_star(cb, posArgs, kn, kv);
+    finally
+      posArgs.Free;
+      kn.Free;
+      kv.Free;
+      if kwNames <> nil then kwNames.Free;
+    end;
+    Exit;
+  end;
+  if mi <> nil then
   begin
     { PyHostCall marshals every parameter/return shape the RTTI records and
       halts if the method is absent -- which is why the lookup above is a
@@ -7342,9 +9353,10 @@ begin
       meaning — a mapping or an iterable of pairs — so `d.update(m, c=2)`
       merges `m` and then stores `c`, in the order written.
       bug-n-a-keyword-call-to-update-on-a-dynamic-receiver-is-routed-to-dict-update }
-    if (kwNames <> nil) and (name = 'update') and (TObject(obj) is TPyDict) then
+    if (kwNames <> nil) and ((name = 'update') or (name = 'subtract')) and (TObject(obj) is TPyDict) then
     begin
-      PyDictUpdateKw(TPyDict(obj), args, kwNames);
+      if name = 'update' then PyDictUpdateKw(TPyDict(obj), args, kwNames)
+      else PyCounterSubtractKw(TPyDict(obj), args, kwNames);
       kwNames.Free;
       Result := pynone;
       Exit;
@@ -7360,6 +9372,8 @@ begin
   { raises AttributeError on a genuine miss -- after the split above, so the
     split list is released on the way out }
   try
+    { a name its table has and no method answers: the value would come back here }
+    PyNoSuchMeth(obj, recv, name);
     cb := pydynattr_get(obj, name);
   except
     if kwNames <> nil then kwNames.Free;
@@ -7451,8 +9465,7 @@ end;
   caller's own `const` Variants are what a statically typed call would pass, by
   address, and the thunk is the same one PyHostCall picks. Measured at 18% of
   lekkerzeilen's frame. Anything else answers False and takes the full path
-  unchanged: keywords, defaults to fill, typed parameters, a promo-int argument
-  (PyHostCall narrows those), the other return kinds, a callable field, a
+  unchanged: keywords, typed parameters, the other return kinds, a callable field, a
   missing method and every error message. }
 function PyDynMethFast(const recv: Variant; const name: AnsiString; nargs: Integer;
                        const a0, a1, a2, a3: Variant; var res: Variant): Boolean;
@@ -7461,6 +9474,9 @@ var obj: Pointer; cls: PClassRTTI; mi: PMethInfo; pk: PInt64; rk: Int64;
     vf0: TVFn0; vf1: TVFn1; vf2: TVFn2; vf3: TVFn3; vf4: TVFn4;
     vp0: TVPr0; vp1: TVPr1; vp2: TVPr2; vp3: TVPr3; vp4: TVPr4;
     df0: TDFn0; df1: TDFn1; df2: TDFn2; df3: TDFn3; df4: TDFn4;
+    if0: TAIFn0; if1: TAIFn1; if2: TAIFn2; if3: TAIFn3; if4: TAIFn4;
+    sf0: TASFn0; sf1: TASFn1; sf2: TASFn2; sf3: TASFn3; sf4: TASFn4;
+    ret: Int64; str_: AnsiString;
 begin
   Result := False;
   if PPyRec(@recv)^.VType <> 7 then Exit;
@@ -7476,29 +9492,66 @@ begin
   if pk = nil then Exit;
   for i := 1 to n do
     if pk[i] <> TK_VARIANT then Exit;
-  if (nargs >= 1) and IsPromoV(a0) then Exit;
-  if (nargs >= 2) and IsPromoV(a1) then Exit;
-  if (nargs >= 3) and IsPromoV(a2) then Exit;
-  if (nargs >= 4) and IsPromoV(a3) then Exit;
   { The arguments by ADDRESS: the caller's own for the ones it passed, the
     signature's stored default for each trailing one it left out -- the same
     value pysig_fill_defaults would append, and the same object CPython passes
     (a mutable default is shared there too). `canopy.at(x, z)` against
     `at(self, x, z, outside=None)` is the hot call this exists for. }
   ap[0] := @a0; ap[1] := @a1; ap[2] := @a2; ap[3] := @a3;
+  sig := nil;
+  if (mi^.Flags and RTTI_METH_FLAG_HASSIG) <> 0 then sig := Pointer(NativeInt(pk[2 * (n + 1)]));
+  if (nargs > 0) and (sig <> nil) then
+    if nargs > PySigPosMax(sig) then Exit;
   if nargs < n then
   begin
-    if (mi^.Flags and RTTI_METH_FLAG_HASSIG) = 0 then Exit;
-    sig := Pointer(NativeInt(pk[2 * (n + 1)]));
+    if sig = nil then Exit;
     for i := nargs to n - 1 do
     begin
       ap[i] := pysig_default_slot(sig, i);
       if ap[i] = nil then Exit;
-      if IsPromoV(PVariant(ap[i])^) then Exit;
     end;
   end;
+  if (mi^.Flags and 4) <> 0 then obj := Pointer(cls);
   rk := mi^.RetKind;
   code := mi^.Code;
+  if (rk = 6) or (rk = 13) or (rk = 1) or (rk = 2) or (rk = 3) then
+  begin
+    { an object, a number, a truth value: in a register. Boxed as PyHostCall
+      does it, an object of a NilPy def arriving with its reference. }
+    ret := 0;
+    case n of
+      0: begin if0 := TAIFn0(code); ret := if0(obj); end;
+      1: begin if1 := TAIFn1(code); ret := if1(obj, ap[0]); end;
+      2: begin if2 := TAIFn2(code); ret := if2(obj, ap[0], ap[1]); end;
+      3: begin if3 := TAIFn3(code); ret := if3(obj, ap[0], ap[1], ap[2]); end;
+      4: begin if4 := TAIFn4(code); ret := if4(obj, ap[0], ap[1], ap[2], ap[3]); end;
+    end;
+    ret := PyNarrowRet(ret, rk);
+    if rk = 6 then
+    begin
+      res := MakeNone;
+      PPyRec(@res)^.VType := 7; PPyRec(@res)^.Payload := ret;
+      if ret = 0 then PPyRec(@res)^.VType := 0;      { a None in the slot of a class }
+      if (mi^.Flags and RTTI_METH_FLAG_HASSIG) = 0 then PXXObjRetain(Pointer(NativeInt(ret)));
+    end
+    else if rk = 2 then res := pyvar_of_bool(ret <> 0)
+    else res := pyvar_of_int(ret);
+    Result := True;
+    Exit;
+  end;
+  if rk = TK_ANSISTR then
+  begin
+    case n of
+      0: begin sf0 := TASFn0(code); str_ := sf0(obj); end;
+      1: begin sf1 := TASFn1(code); str_ := sf1(obj, ap[0]); end;
+      2: begin sf2 := TASFn2(code); str_ := sf2(obj, ap[0], ap[1]); end;
+      3: begin sf3 := TASFn3(code); str_ := sf3(obj, ap[0], ap[1], ap[2]); end;
+      4: begin sf4 := TASFn4(code); str_ := sf4(obj, ap[0], ap[1], ap[2], ap[3]); end;
+    end;
+    res := MakeStr(str_);
+    Result := True;
+    Exit;
+  end;
   { All passed: the caller's own Variants, by address, as a static call
     passes them. Only a call that left defaults out goes through ap[], whose
     dereference the managed-arg lowering copies. }
@@ -7577,11 +9630,60 @@ begin
   Result := True;
 end;
 
+function PyDynMethStaged(const recv: Variant; const name, kwspec: AnsiString; nargs: Integer;
+                         const a0, a1, a2, a3: Variant; var res: Variant): Boolean;
+{ The same for a method with *args, **kw or keyword parameters, and for a call
+  that passes keywords. }
+var obj: Pointer; cls: PClassRTTI; mi: PMethInfo; kn, kv: TPyList; n, i, p, np: Integer;
+begin
+  Result := False;
+  if PPyRec(@recv)^.VType <> 7 then Exit;
+  obj := Pointer(NativeInt(PPyRec(@recv)^.Payload));
+  if obj = nil then Exit;
+  cls := GetInstanceRTTI(obj);
+  if cls = nil then Exit;
+  mi := PyFindMethCI(cls, name);
+  if mi = nil then Exit;
+  if kwspec = '' then
+  begin
+    Result := PyMethCallStaged(obj, mi, nargs, a0, a1, a2, a3, nil, nil, res);
+    Exit;
+  end;
+  if (kwspec[1] = '>') or (nargs = 0) then Exit;
+  np := 0;                       { an empty field is a positional one }
+  while (np < Length(kwspec)) and (kwspec[np + 1] = '|') do Inc(np);
+  if np >= nargs then Exit;
+  kn := TPyList.Create;
+  kv := TPyList.Create;
+  try
+    p := np + 1;
+    for n := np to nargs - 1 do
+    begin
+      i := p;
+      while (i <= Length(kwspec)) and (kwspec[i] <> '|') do Inc(i);
+      if i = p then Exit;        { a positional one behind a keyword: *more }
+      kn.append(Copy(kwspec, p, i - p));
+      case n of
+        0: kv.append(a0);
+        1: kv.append(a1);
+        2: kv.append(a2);
+        3: kv.append(a3);
+      end;
+      p := i + 1;
+    end;
+    Result := PyMethCallStaged(obj, mi, np, a0, a1, a2, a3, kn, kv, res);
+  finally
+    kn.Free;
+    kv.Free;
+  end;
+end;
+
 function PyDynMethN(const recv: Variant; const name, kwspec: AnsiString;
                     nargs: Integer; const a0, a1, a2, a3: Variant): Variant;
 var args: TPyList;
 begin
   if (kwspec = '') and PyDynMethFast(recv, name, nargs, a0, a1, a2, a3, Result) then Exit;
+  if PyDynMethStaged(recv, name, kwspec, nargs, a0, a1, a2, a3, Result) then Exit;
   args := TPyList.Create;
   if nargs > 0 then args.append(a0);
   if nargs > 1 then args.append(a1);
@@ -7591,10 +9693,135 @@ begin
   args.Free;
 end;
 
+{ `with cm:`. Something that is no context manager says so before any of it runs. }
+function pywith_enter(const cm: Variant): Variant;
+var cls: PClassRTTI; why: AnsiString;
+begin
+  cls := nil;
+  if (pyvartag(cm) = 7) and (pyvarobj(cm) <> nil) then cls := GetInstanceRTTI(pyvarobj(cm));
+  why := ' (missed __exit__ method)';
+  if (cls <> nil) and (PyFindMethCI(cls, '__exit__') <> nil) then
+    if PyFindMethCI(cls, '__enter__') <> nil then why := '' else why := ' (missed __enter__ method)';
+  if (why <> '') and ((cls = nil) or not (pydynattr_has(pyvarobj(cm), '__enter__') and
+                                          pydynattr_has(pyvarobj(cm), '__exit__'))) then
+    raise TypeError.Create('''' + pytype_name_v(cm) + ''' object does not support the context manager protocol' + why);
+  Result := PyDynMethN(cm, '__enter__', '', 0, cm, cm, cm, cm);
+end;
+
 function pydyn_methl(const recv: Variant; const name, kwspec: AnsiString;
                      args: TPyList): Variant;
 begin
   Result := PyDynMethL(recv, name, kwspec, args);
+end;
+
+procedure PyStreamWrite(const target: Variant; const s: AnsiString);
+var a: TPyList; r, v: Variant; n: Int64;
+begin
+  if pyvartag(target) = 0 then Exit;                 { None: nothing is written }
+  if (pyvartag(target) = 7) and (TObject(pyvarobj(target)) is TPyFile) and
+     not PyFileOwnWrite(TPyFile(pyvarobj(target))) then
+  begin
+    n := TPyFile(pyvarobj(target)).write(s);
+    Exit;
+  end;
+  a := TPyList.Create;
+  try
+    v := s;
+    a.append(v);
+    r := PyDynMethL(target, 'write', '', a);
+  finally
+    a.Free;
+  end;
+end;
+
+procedure pysys_assign(fd: Int64; const v: Variant);
+begin
+  PySysWriteHook := @PyStreamWrite;
+  pysys_put(fd, v);
+end;
+
+function PyPrintOpt(const v: Variant; const name, dflt: AnsiString): AnsiString;
+begin
+  if pyvartag(v) = 0 then Result := dflt
+  else if pyvar_is_strtag(v) then Result := pystr_of(v)
+  else raise TypeError.Create(name + ' must be None or a string, not ' + pytype_name_v(v));
+end;
+
+function pydc_post(const v: Variant): Variant;
+{ Its arguments are the InitVars, kept in fields `_pxx_iv_NAME`, a base's first. }
+var c: PClassRTTI; chain: array[0..63] of PClassRTTI; n, i, j: Integer; f: PFieldInfo; l: TPyList; ok: Boolean;
+begin
+  Result := v;
+  c := PClassRTTI(GetInstanceRTTI(pyvarobj(v)));
+  if PyFindMethCI(c, '__post_init__') = nil then Exit;
+  n := 0;
+  while (c <> nil) and (n < 64) do begin chain[n] := c; Inc(n); c := PClassRTTI(c^.ParentRTTI); end;
+  l := TPyList.create;
+  for i := n - 1 downto 0 do
+  begin
+    f := chain[i]^.FieldsPtr;
+    for j := 0 to Integer(chain[i]^.FieldCount) - 1 do
+      if Copy(f[j].NamePtr^, 1, 8) = '_pxx_iv_' then l.append(PyBoxByKind(Pointer(NativeInt(pyvarobj(v)) + NativeInt(f[j].Offset)), f[j].TypeKind, ok));
+  end;
+  PyDynMethL(v, '__post_init__', '', l);
+end;
+
+procedure pyprint_to(args: TPyList; const sep, end_, dest: Variant);
+var i, n: Integer; se, en: AnsiString; target: Variant;
+begin
+  se := PyPrintOpt(sep, 'sep', ' ');
+  en := PyPrintOpt(end_, 'end', #10);
+  target := dest;
+  if (pyvartag(dest) = 0) and PySysMoved[1] then
+  begin
+    target := PySysObj[1];
+    if pyvartag(target) = 0 then Exit;
+  end;
+  if (pyvartag(target) = 0) or
+     ((pyvartag(target) = 7) and (TObject(pyvarobj(target)) is TPyFile) and
+      not PyFileOwnWrite(TPyFile(pyvarobj(target)))) then
+  begin
+    { a stream of ours: one write }
+    if pyvartag(target) = 0 then n := pystdout_write(pyprint_text(args, se, en))
+    else PyStreamWrite(target, pyprint_text(args, se, en));
+    Exit;
+  end;
+  { an object of the program's sees the pieces, as from CPython }
+  for i := 0 to args.count - 1 do
+  begin
+    if i > 0 then PyStreamWrite(target, se);
+    PyStreamWrite(target, pyvar_print_of(args.at(i)));
+  end;
+  PyStreamWrite(target, en);
+end;
+
+function pydyn_methd(const recv: Variant; const name: AnsiString;
+                     args: TPyList; kw: TPyDict): Variant;
+var spec: AnsiString; keys: TPyList; i: Integer;
+begin
+  spec := '';
+  if kw.count > 0 then
+  begin
+    spec := '>';
+    keys := kw.keylist;
+    for i := 0 to keys.count - 1 do
+    begin
+      if i > 0 then spec := spec + '|';
+      spec := spec + pystr_of(keys.at(i));
+      args.append(kw.fetch(keys.at(i)));
+    end;
+    keys.Free;
+  end;
+  Result := PyDynMethL(recv, name, spec, args);
+end;
+
+function pyfmt_call(const c: Variant): Variant;
+var l: TPyList;
+begin
+  l := TPyList(pyvarobj(c));
+  if pyvar_is_strtag(l.at(0)) then Result := pyfmt_end(c)
+  else Result := pydyn_methd(l.at(0), 'format', TPyList(pyvarobj(l.at(1))),
+                             TPyDict(pyvarobj(l.at(2))));
 end;
 
 function pydyn_meth0(const recv: Variant; const name: AnsiString): Variant;
@@ -7747,6 +9974,13 @@ begin
     PPyRec(@cref)^.VType := 11;
     PPyRec(@cref)^.Payload := Int64(NativeInt(pyclasscall_rtti(key)));
     res := pynone;
+    if NativeUInt(PPyRec(@cref)^.Payload) < 4096 then
+    begin
+      PPyRec(@cref)^.VType := 13;       { a builtin type's code }
+      pybtype_call1(cref, a0, res);
+      Result := res;
+      Exit;
+    end;
     PyClassRefNew(cref, 1, a0, pynone, pynone, pynone, res);
     Result := res;
     Exit;
@@ -7782,6 +10016,20 @@ begin
   begin
     res := pynone;
     pyboundfn_callv(key, a0, res);
+    Result := res;
+    Exit;
+  end;
+  { an instance with a __call__, out of a variable (written at the call it
+    arrives as a bound pair) }
+  if PXXObjIsInstance(key) then
+  begin
+    res := pynone;
+    cref := TObject(key);
+    if not PyCallDunder(cref, 1, a0, pynone, pynone, res) then
+    begin
+      res := cref;
+      raise TypeError.Create('''' + pytype_name_v(res) + ''' object is not callable');
+    end;
     Result := res;
     Exit;
   end;
@@ -7908,7 +10156,17 @@ begin
     end;
   end;
   if pyvartag(v) = 6 then begin Result := min(pystr_of(v), key); Exit; end;
-  raise ValueError.Create('min() iterable argument is empty');
+  seq := PyEnumMembersOf(v);
+  if seq <> nil then
+  begin
+    try
+      Result := min(seq, key);
+    finally
+      PXXObjRelease(Pointer(seq));
+    end;
+    Exit;
+  end;
+  raise TypeError.Create('''' + pytype_name_v(v) + ''' object is not iterable');
 end;
 
 function max(const v: Variant; key: Pointer): Variant; overload;
@@ -7929,8 +10187,47 @@ begin
     end;
   end;
   if pyvartag(v) = 6 then begin Result := max(pystr_of(v), key); Exit; end;
-  raise ValueError.Create('max() iterable argument is empty');
+  seq := PyEnumMembersOf(v);
+  if seq <> nil then
+  begin
+    try
+      Result := max(seq, key);
+    finally
+      PXXObjRelease(Pointer(seq));
+    end;
+    Exit;
+  end;
+  raise TypeError.Create('''' + pytype_name_v(v) + ''' object is not iterable');
 end;
+
+function min(f: TPyFile; key: Pointer): Variant; overload;
+var x: Variant;
+begin
+  PyObjAsVar(f, x);
+  Result := min(x, key);
+end;
+
+function min(q: TPyDeque; key: Pointer): Variant; overload;
+var x: Variant;
+begin
+  PyObjAsVar(q, x);
+  Result := min(x, key);
+end;
+
+function max(f: TPyFile; key: Pointer): Variant; overload;
+var x: Variant;
+begin
+  PyObjAsVar(f, x);
+  Result := max(x, key);
+end;
+
+function max(q: TPyDeque; key: Pointer): Variant; overload;
+var x: Variant;
+begin
+  PyObjAsVar(q, x);
+  Result := max(x, key);
+end;
+
 
 function sorted(d: TPyDict; key: Pointer; reverse: Boolean): TPyList; overload;
 var kl: TPyList;
@@ -7989,29 +10286,44 @@ begin
     end;
   end;
   if pyvartag(v) = 6 then begin Result := sorted(pystr_of(v), key, reverse); Exit; end;
-  Result := TPyList.Create;      { None / empty }
+  seq := PyEnumMembersOf(v);
+  if seq <> nil then
+  begin
+    try
+      Result := sorted(seq, key, reverse);
+    finally
+      PXXObjRelease(Pointer(seq));
+    end;
+    Exit;
+  end;
+  raise TypeError.Create('''' + pytype_name_v(v) + ''' object is not iterable');
 end;
 
 function sorted(l: TPyList; key: Pointer; reverse: Boolean): TPyList;
 var r, keys: TPyList; i, n: Integer; ev: Variant; idx: Pointer;
 begin
+  if l = nil then PyNilIter('iterable');
   r := TPyList.Create;
   Result := r;
   if l = nil then Exit;
-  keys := TPyList.Create;
+  keys := nil;
   idx := nil;
   try
     try
-      for i := 0 to l.count - 1 do
+     n := l.count;
+     GetMem(idx, n * 4 + 4);
+     if (key <> nil) or not PySortOrderFast(l, reverse, idx, n) then
+     begin
+      keys := TPyList.Create;
+      for i := 0 to n - 1 do
       begin
         ev := l.at(i);
         if key <> nil then keys.append(PyIterCallHook(key, ev))
         else keys.append(ev);
       end;
       { a stable merge order over the keys (PySortOrder), each key computed once }
-      n := l.count;
-      GetMem(idx, n * 4 + 4);
       PySortOrder(keys, reverse, idx, n);
+     end;
       for i := 0 to n - 1 do
         r.append(l.at(PInteger(NativeInt(idx) + i * 4)^));
     except
@@ -8023,7 +10335,7 @@ begin
     end;
   finally
     if idx <> nil then FreeMem(idx);
-    keys.Free;
+    if keys <> nil then keys.Free;
   end;
 end;
 
@@ -8224,9 +10536,11 @@ end;
 
 procedure EvalPyStmts(const src: AnsiString; g: TPyDict; l: TPyDict);
 var cslot, si: Integer;
-    bodyIdx: Integer;   { the pending `__body__` def, for the arity refusal below }
+    bodyIdx, LclHold: Integer; fnv: Variant;
 begin
   EnvG := g;
+  if g <> nil then EnvHoldG := TObject(g) else EnvHoldG := 0;
+  if l <> nil then EnvHoldL := TObject(l) else EnvHoldL := 0;
   { Locals live in pyeval's own arrays (see LclSet), and `l` is SEEDED FROM and
     FLUSHED BACK TO them — which is what makes exec bind anything at all.
 
@@ -8303,42 +10617,23 @@ begin
     (regression-test-uforth-00, bisected to the guard — the guard exposed this,
     it did not introduce it). pyvar_of_callable stamps VT_CALLABLE for a bare
     code address, which is what this is, and takes no phantom reference. }
-  bodyIdx := FnFind('__body__');
-  if (l <> nil) and (bodyIdx >= 0) then
-  begin
-    { A BARE PARAMETER IS REFUSED HERE, AT PUBLICATION, AT EVERY ARITY, because
-      PyBodyTramp above is PARAMETERLESS: it hands CallUserFn an empty TPyList, and
-      CallUserFn then fills every declared parameter with None because nothing bound
-      it. So `__body__("7")` did not fail -- it ran with the parameter None and
-      `int(s)` answered 0. Refusing where the arity is known beats returning a
-      plausible wrong number from a call the program cannot inspect.
-
-      ONLY BARE PARAMETERS, and that is measured rather than assumed. ExecDef
-      evaluates a DEFAULTED parameter at def time, stores it as a local of the
-      defining scope, and -- its own comment -- does "not append to params: the call
-      site never passes it". So FnParams holds exactly the parameters a call must
-      supply, which are exactly the ones this trampoline cannot, and the test is one
-      comparison: no '=' scanning, and no comma-inside-a-default hazard like
-      `a=(1,2)`. Measured on v451 d9b7226769cc before the rule was written:
-      `def __body__(a=5)` answers 5 and `def __body__(a=5,b=7)` answers 12, both
-      CORRECT, while a bare `a` answers None. A rule of "refuse any declared
-      parameter" would have broken those two working shapes -- which is the mistake
-      the host-call shape refusal made twice, both times caught by a control row.
-
-      EVERY ARITY, not just the ones that could be fixed. The sole N-arg route is
-      `PyClosureCall1`, hardwired at arity ONE in compiler/pyparser.inc with no
-      PyClosureCall2, so republishing `__body__` as a source closure would fix
-      `__body__(s)` and leave `__body__(a, b)` silently None. An arity-dependent
-      half-fix is the shape this unit keeps being burned by. }
-    if FnParams[bodyIdx] <> '' then
-      raise TypeError.Create('exec() cannot publish __body__ with parameters ('
-              + FnParams[bodyIdx] + '): it is reached through a parameterless '
-              + 'trampoline, so nothing would bind them and the call would return '
-              + 'a value computed from None rather than fail. Give the parameters '
-              + 'DEFAULTS, which are bound at def time and do work, or assign a '
-              + 'variable in the exec''d source instead of returning a def');
-    l.store(MakeStr('__body__'), pyvar_of_callable(Pointer(@PyBodyTramp)));
-  end;
+  if l <> nil then
+    for bodyIdx := 0 to FnN - 1 do
+      if (FnName[bodyIdx] = '__body__') and (FnParams[bodyIdx] = '') then
+        l.store(MakeStr('__body__'), pyvar_of_callable(Pointer(@PyBodyTramp)))
+      else
+      begin
+        { every other def, and a `__body__` with parameters, is a closure over
+          the source and exec's globals. It captures no top-level binding: the
+          body looks those up when it runs. }
+        LclHold := LclN;
+        LclN := 0;
+        fnv := PyMakeClosure(bodyIdx);
+        LclN := LclHold;
+        if g <> nil then
+          Closures[Integer(PClosureObj(Pointer(PPyRec(@fnv)^.Payload))^.Cidx)].Globals := TObject(g);
+        l.store(MakeStr(FnName[bodyIdx]), fnv);
+      end;
   { ...and every other top-level binding, which is the general case the
     `__body__` line above was the one hand-wired instance of. }
   if l <> nil then
@@ -8356,7 +10651,7 @@ end;
   flushed back — an expression binds no names. }
 procedure EvalPyExpr(const src: AnsiString; g: TPyDict; l: TPyDict;
                      var res: Variant);
-var cslot, si: Integer;
+var cslot, si: Integer; tup: TPyList; v: Variant;
 begin
   EnvG := g;
   LclN := 0;
@@ -8388,6 +10683,21 @@ begin
   Cur := 0;
   SkipSeparators;
   ParseExpr(res);
+  if IsOp(',') then
+  begin
+    { a bare tuple: eval("a, b") }
+    tup := TPyList.Create;
+    pylist_mark_tuple(tup);
+    tup.append(res);
+    while IsOp(',') do
+    begin
+      Advance;
+      if (CurKind = PK_EOF) or (CurKind = PK_NL) or (CurKind = PK_DEDENT) then Break;
+      ParseExpr(v);
+      tup.append(v);
+    end;
+    res := tup;
+  end;
   SkipSeparators;
   { CPython's eval takes an EXPRESSION, not a suite: `eval("x = 1")` is a
     SyntaxError there. Refusing trailing tokens keeps that, and keeps the much
@@ -8401,6 +10711,18 @@ begin
   EvalPyExpr(src, g, l, Result);
 end;
 
+function PyMethCallKwL(obj: Pointer; const name: AnsiString; args, kwNames: Pointer): Variant;
+begin
+  Result := pynone;
+  PyHostCall(obj, name, TPyList(args), TPyList(kwNames), Result);
+end;
+
+function PyMethCallL(obj: Pointer; const name: AnsiString; args: Pointer): Variant;
+begin
+  Result := pynone;
+  PyHostCall(obj, name, TPyList(args), TPyList(nil), Result);
+end;
+
 initialization
   { The ONE callable dispatcher, published to pylib for the whole run rather
     than only while a map/filter cursor is alive. pylib is the lower unit and
@@ -8412,5 +10734,7 @@ initialization
   PyIterCallHook := @PyCallKey1;
   { ...and the zero-argument call, for a defaultdict's factory }
   PyCall0Hook := @pyvar_callv0;
+  PyMethCallHook := @PyMethCallL;
+  PyMethCallKwHook := @PyMethCallKwL;
 
 end.

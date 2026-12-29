@@ -65,6 +65,9 @@ function PXXWideCat(a: Pointer; b: Pointer): Pointer;
   compiles, is one character of diff, and makes the bug invisible instead of
   fixing it. bug-p-length-of-any-pwidechar-reads-a-managed-length-header }
 function PXXWideFromPWChar(p: Pointer): UnicodeString;
+{ The same without PXX_WIDE_PAYLOAD, where a UnicodeString holds one byte per
+  unit. bug-p-a-pwidechar-reads-back-at-twice-its-length }
+function PXXNarrowFromPWChar(p: Pointer): UnicodeString;
 
 { ---- UTF-8 <-> UTF-16 over raw buffers: FPC declares these in `system` ----
   So FPC source calls them with no `uses` line (FPC widestr.pas:229), and the
@@ -93,6 +96,16 @@ function Utf8CodePointLen(P: PAnsiChar; MaxLookAhead: SizeInt;
   feature-b-defaultsystemcodepage-and-utf8codepointlen-in-the-system-surface }
 var
   DefaultSystemCodePage: Word = 65001;
+
+{ fpc's system-unit SetCodePage / StringCodePage, narrowed (owner,
+  2026-12-10, option b of feature-p-setcodepage-and-stringcodepage): this
+  RTL is byte-transparent and its strings carry no page, so the pages that
+  mean "these bytes, unchanged" are accepted -- CP_UTF8 (65001), CP_ACP (0)
+  and CP_NONE ($FFFF) -- and any other page is refused at run time, by
+  number, rather than answered with a page the string does not have.
+  StringCodePage is CP_UTF8 for every string. }
+procedure SetCodePage(var s: RawByteString; CodePage: Word; Convert: Boolean = True);
+function StringCodePage(const s: RawByteString): Word;
 
 implementation
 
@@ -439,6 +452,19 @@ end;
   with no terminator is a caller error in both widths and there is no length
   to bound it with. PU16 and not PByte is the entire difference between this
   and the narrow strlen that would answer 1 for 'abcd'. }
+function PXXNarrowFromPWChar(p: Pointer): UnicodeString;
+var n, i, s: Int64;
+begin
+  Result := '';
+  if p = nil then Exit;
+  s := Int64(p);
+  n := 0;
+  while PU16(s + n * 2)^ <> 0 do n := n + 1;
+  if n = 0 then Exit;
+  SetLength(Result, n);
+  for i := 0 to n - 1 do Result[i + 1] := WideChar(PU16(s + i * 2)^);
+end;
+
 function PXXWideFromPWChar(p: Pointer): UnicodeString;
 { Built on PXXWideAlloc, the one place that lays out a WIDE block (byte length
   in the header, two-byte NUL, PXX_KIND_WIDESTR), and the units copied as raw
@@ -730,6 +756,20 @@ begin
       if mark then Result := 0;
     end;
   end;
+end;
+
+procedure SetCodePage(var s: RawByteString; CodePage: Word; Convert: Boolean = True);
+begin
+  if (CodePage = 65001) or (CodePage = 0) or (CodePage = $FFFF) then Exit;
+  writeln('Runtime error: SetCodePage: code page ', CodePage,
+          ' is not supported -- pxx strings are UTF-8 bytes and carry no code page;',
+          ' CP_UTF8, CP_ACP and CP_NONE are accepted');
+  Halt(1);
+end;
+
+function StringCodePage(const s: RawByteString): Word;
+begin
+  Result := 65001;
 end;
 
 end.

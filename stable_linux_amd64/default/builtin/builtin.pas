@@ -134,6 +134,7 @@ procedure Prefetch(const mem);
   widths.
   umbrella-pxx-compiles-fpc-itself }
 function IndexByte(const buf; len: SizeInt; b: Byte): SizeInt;
+function IndexChar(const buf; len: SizeInt; b: Char): SizeInt;
 function IndexWord(const buf; len: SizeInt; b: Word): SizeInt;
 function IndexDWord(const buf; len: SizeInt; b: DWord): SizeInt;
 function IndexQWord(const buf; len: SizeInt; b: QWord): SizeInt;
@@ -147,6 +148,9 @@ function StrFloatSciW(v: Double; width: Integer; isSingle: Integer): AnsiString;
 procedure Val(const s: AnsiString; var v: Int64; var code: Integer);
 procedure ValQWord(const s: AnsiString; var v: QWord; var code: Integer);
 procedure ValFloat(const s: AnsiString; var v: Double; var code: Integer);
+{ the text of an object that is a str (NilPy's `class T(str)`), or '' }
+type TVarObjText = function(o: Pointer): AnsiString;
+var VarObjText: TVarObjText = nil;
 function VariantToStr(const v: Variant): AnsiString;
 { The PASCAL spelling of an empty variant, selected by name at the lowering
   seam (IRLowerVariantAsScalar / the str() lowering) the way VariantToCharFPC
@@ -156,6 +160,11 @@ function VariantToStr(const v: Variant): AnsiString;
   VariantToStr must keep saying None because pylib routes f-strings, join and
   startswith through it. bug-a-a-null-variant-renders-as-none-in-pascal }
 function VariantToStrPas(const v: Variant): AnsiString;
+{ A Double as Pascal writes it, at most sigDigits (1..15) of them: 20, 2.5,
+  0.00001, 1E15. FloatToStr of SysUtils is this with 15. }
+function PXXFloatText(value: Double; sigDigits: Integer): AnsiString;
+{ value in whole ten-thousandths, what a Currency holds }
+function PXXCurRound(value: Double): Double;
 function VariantTagName(t: Int64): AnsiString;
 { Variant -> SCALAR unboxing, the counterpart of IR_VAR_STORE/IR_VAR_BOX.
   Without these a variant reaching a scalar context (assignment, return,
@@ -170,6 +179,7 @@ function VariantToBool(const v: Variant): Boolean;
 function VariantToChar(const v: Variant): Char;
 { Pascal Variant ARITHMETIC operand coercion — see the implementation. }
 function PXXVarNumCoerce(src, dst: Pointer): Pointer;
+procedure PXXVarRecUse;
 { Pascal Variant binop: PXXVarBinOp with the Pascal string rule applied first. }
 function PXXVarBinOpPas(dest: Pointer; left: Pointer; right: Pointer; opTk: NativeInt; isCompare: NativeInt): Int64;
 { --strict-fpc ONLY: FPC's Variant->Char, which routes through the variant's
@@ -248,6 +258,8 @@ procedure __pxxStrInsert(const src: AnsiString; var s: AnsiString; index: Intege
   (enumerate, bind-and-call) lives in the RTL's `rtti` unit. }
 function __pxxMethodAddress(Instance: Pointer; const Name: AnsiString): Pointer;
 function __pxxMethodName(Instance: Pointer; Address: Pointer): AnsiString;
+function __pxxClassMethodAddress(rtti: Pointer; const Name: AnsiString): Pointer;
+function __pxxClassMethodName(rtti: Pointer; Address: Pointer): AnsiString;
 
 { FPC's TObject.GetInterface(const IID: TGUID; out Obj): Boolean — look an
   implemented interface up BY GUID at runtime and hand back the interface value.
@@ -260,6 +272,9 @@ function __pxxMethodName(Instance: Pointer; Address: Pointer): AnsiString;
   IID and Obj are passed as untyped pointers so the builtin unit does not need TGuid
   in scope; the parser hands over their addresses. }
 function __pxxGetInterface(Instance: Pointer; IID: Pointer; Obj: Pointer): Boolean;
+{ ...into a variable of a counted interface type: its old value is released,
+  after the lookup, which may be what keeps Instance alive. }
+function __pxxGetInterfaceVar(Instance: Pointer; IID: Pointer; Obj: Pointer): Boolean;
 
 { Bare `Abs(x)` / `Sqr(x)` lower to these (see ParseFactor) so the System
   intrinsics work with no `uses` and the argument is evaluated once (the naive
@@ -277,6 +292,8 @@ function __pxxPos(const sub, s: AnsiString): Integer;
 { `UpCase(s)`, `Pos(sub, s, offset)` and `Space(n)`: the rest of that System
   family (FPC 3.2.2 astrings.inc / sstrings.inc). }
 function __pxxUpCaseStr(const s: AnsiString): AnsiString;
+function __pxxLowCase(c: Char): Char;
+function __pxxLowCaseStr(const s: AnsiString): AnsiString;
 function __pxxPosFrom(const sub, s: AnsiString; offset: Integer): Integer;
 function __pxxSpace(n: Integer): AnsiString;
 
@@ -287,6 +304,31 @@ function __pxxSameNameCI(const a, b: AnsiString): Boolean;
 { FPC System bit rotates (RolDWord/RorDWord/RolQWord/RorQWord), reached through
   a parser soft-alias like UpCase/Pos so no real proc of those names exists to
   shadow a user's own. n is masked to the width like FPC/x86 do. }
+function RolByte(const v: Byte; const n: Byte = 1): Byte;
+function RorByte(const v: Byte; const n: Byte = 1): Byte;
+function RolWord(const v: Word; const n: Byte = 1): Word;
+function RorWord(const v: Word; const n: Byte = 1): Word;
+function PopCnt(const v: Byte): Byte; overload;
+function PopCnt(const v: Word): Word; overload;
+function PopCnt(const v: Cardinal): Cardinal; overload;
+function PopCnt(const v: QWord): QWord; overload;
+function GetMemory(size: PtrUInt): Pointer;
+procedure FreeMemory(p: Pointer);
+function StrPas(p: PChar): AnsiString;
+
+const
+  DirectorySeparator = '/';
+  PathSeparator = ':';
+  UnusedHandle = -1;
+  StdInputHandle = 0;
+  StdOutputHandle = 1;
+  StdErrorHandle = 2;
+
+{ The exit procedures of the program: run last first, each taken off before it
+  runs, ahead of every unit's finalization. The finalization runner calls
+  __pxxRunExitProcs, a Halt in one of them goes on with the rest. }
+procedure __pxxRunExitProcs;
+
 function __pxxRolDWord(v: Cardinal; n: Integer): Cardinal;
 function __pxxRorDWord(v: Cardinal; n: Integer): Cardinal;
 function __pxxRolQWord(v: QWord; n: Integer): QWord;
@@ -333,6 +375,8 @@ procedure __pxxAssert(cond: Boolean; const msg: AnsiString = ''; const pos: Ansi
 procedure __pxxMove(const Source; var Dest; Count: Integer);
 procedure __pxxFillChar(var X; Count: Integer; Value: Byte);
 procedure __pxxFillDWord(var X; Count: Integer; Value: Cardinal);
+procedure __pxxFillWord(var X; Count: Int64; Value: Word);
+procedure __pxxFillQWord(var X; Count: Int64; Value: QWord);
 function __pxxCompareByte(const Buf1, Buf2; Len: Int64): Int64;
 
 { FPC System PRNG surface (Random/Randomize/RandSeed), pulled via the bare-name
@@ -343,8 +387,10 @@ function __pxxCompareByte(const Buf1, Buf2; Len: Int64): Int64;
   names shadows, like the other System names in this unit. }
 var
   RandSeed: Cardinal;
+  ExitProc: CodePointer;   { see __pxxRunExitProcs }
 
 function Random(range: Int64): Int64;
+function Random: Double;     { 0 <= Random < 1, 53 random bits }
 procedure Randomize;
 
 { One reading of the wall/monotonic clock, mixed with the caller's stack
@@ -492,6 +538,7 @@ function DynArraySize(P: Pointer): Int64;
 { FPC System.HexStr(Val, cnt): Val as cnt hex digits, truncating on the left
   (HexStr($1234, 2) = '34'), zero-padding on the right ('0012'). }
 function HexStr(Val: Int64; cnt: Integer): AnsiString;
+function HexStr(Val: Pointer): AnsiString;
 
 { FPC System.OctStr/BinStr: the same shape as HexStr above, in base 8 and
   base 2 — truncating on the left, zero-padding on the right. Measured against
@@ -588,6 +635,7 @@ procedure UniqueString(var s: AnsiString);
   `__pxx` prefix is why exporting them from an ambient unit is safe -- it is
   not a spelling user code writes. }
 function __pxxInheritsFrom(Rtti, Other: Pointer): Boolean;
+function __pxxLaidOutAs(Rtti, Other: Pointer): Boolean;
 function __pxxClassParent(Rtti: Pointer): Pointer;
 function __pxxClassName(Rtti: Pointer): AnsiString;
 function __pxxUnitName(Rtti: Pointer): AnsiString;
@@ -629,6 +677,11 @@ begin
   v := ((Int64(__pxxRandNext32) shl 32) or Int64(__pxxRandNext32)) and
        $7FFFFFFFFFFFFFFF;
   Result := v mod range;
+end;
+
+function Random: Double;
+begin
+  Random := Double(Random(Int64(1) shl 53)) / 9007199254740992.0;
 end;
 
 function PXXEntropy64: Int64;
@@ -731,6 +784,11 @@ begin
     Result[i] := digits[Integer(Val and $F) + 1];
     Val := Val shr 4;
   end;
+end;
+
+function HexStr(Val: Pointer): AnsiString;
+begin
+  Result := HexStr(Int64(PtrUInt(Val)), SizeOf(Pointer) * 2);
 end;
 
 { OctStr/BinStr: HexStr's loop with a different mask and shift. Kept as three
@@ -1038,6 +1096,78 @@ begin
   Result := Int64(__pxxSwapU64(QWord(v)));
 end;
 
+function RolByte(const v: Byte; const n: Byte): Byte;
+begin
+  Result := Byte((v shl (n and 7)) or (v shr (8 - (n and 7))));
+end;
+
+function RorByte(const v: Byte; const n: Byte): Byte;
+begin
+  Result := Byte((v shr (n and 7)) or (v shl (8 - (n and 7))));
+end;
+
+function RolWord(const v: Word; const n: Byte): Word;
+begin
+  Result := Word((v shl (n and 15)) or (v shr (16 - (n and 15))));
+end;
+
+function RorWord(const v: Word; const n: Byte): Word;
+begin
+  Result := Word((v shr (n and 15)) or (v shl (16 - (n and 15))));
+end;
+
+function PopCnt(const v: Cardinal): Cardinal;
+var x: Cardinal;
+begin
+  x := v - ((v shr 1) and $55555555);
+  x := (x and $33333333) + ((x shr 2) and $33333333);
+  x := (x + (x shr 4)) and $0F0F0F0F;
+  x := x + (x shr 8);
+  Result := (x + (x shr 16)) and 63;
+end;
+
+function PopCnt(const v: Byte): Byte;
+begin
+  Result := Byte(PopCnt(Cardinal(v)));
+end;
+
+function PopCnt(const v: Word): Word;
+begin
+  Result := Word(PopCnt(Cardinal(v)));
+end;
+
+function PopCnt(const v: QWord): QWord;
+begin
+  Result := PopCnt(Cardinal(v and $FFFFFFFF)) + PopCnt(Cardinal(v shr 32));
+end;
+
+function GetMemory(size: PtrUInt): Pointer;
+begin
+  GetMem(Result, size);
+end;
+
+procedure FreeMemory(p: Pointer);
+begin
+  FreeMem(p);
+end;
+
+function StrPas(p: PChar): AnsiString;
+begin
+  Result := AnsiString(p);
+end;
+
+procedure __pxxRunExitProcs;
+type TExitHook = procedure;
+var h: TExitHook;
+begin
+  while ExitProc <> nil do
+  begin
+    h := TExitHook(ExitProc);
+    ExitProc := nil;
+    h();
+  end;
+end;
+
 function __pxxRolDWord(v: Cardinal; n: Integer): Cardinal;
 begin
   n := n and 31;
@@ -1176,6 +1306,20 @@ begin
 {$endif}
 end;
 
+procedure __pxxFillWord(var X; Count: Int64; Value: Word);
+var d: PWord; i: Int64;
+begin
+  d := PWord(@X);
+  for i := 0 to Count - 1 do d[i] := Value;
+end;
+
+procedure __pxxFillQWord(var X; Count: Int64; Value: QWord);
+var d: PInt64; i: Int64;
+begin
+  d := PInt64(@X);
+  for i := 0 to Count - 1 do d[i] := Int64(Value);
+end;
+
 procedure __pxxFillDWord(var X; Count: Integer; Value: Cardinal);
 var d: PInt32; i: Integer;
 begin
@@ -1214,6 +1358,11 @@ var
   p: PVariantRecord;
 begin
   p := @v;
+  if p^.VType = 16 then
+  begin
+    Result := '';     { VT_NULL converts quietly (owner 2026-12-10: keep the meta, convert on request) }
+    Exit;
+  end;
   if (p^.VType = 1) or (p^.VType = 2) then
     { VT_INT and VT_INT64 both hold an integer payload; VariantToInt64 already
       treats them alike — the str path must too, or a 64-bit-tagged int (e.g. a
@@ -1243,18 +1392,132 @@ begin
     Result := PAnsiString(@p^.Payload)^
   else if p^.VType = 0 then
     Result := 'None'
+  else if (p^.VType = 7) and Assigned(VarObjText) then
+    Result := VarObjText(Pointer(NativeInt(p^.Payload)))
   else
     Result := '';
 end;
 
 
+function PXXCurRound(value: Double): Double;
+begin
+  { beyond this a Double has no four decimals (and NaN fails both) }
+  if (value > -9.0E11) and (value < 9.0E11) then Result := Round(value * 10000.0) / 10000.0
+  else Result := value;
+end;
+
+function PXXFloatText(value: Double; sigDigits: Integer): AnsiString;
+var
+  neg: Boolean;
+  e10, p, i, k, sig: Integer;
+  m, scaleLo, scaleHi: Double;
+  p10: array[0..8] of Double;
+  digits: Int64;
+  ds, s: AnsiString;
+begin
+  sig := sigDigits;
+  if sig < 1 then sig := 1;
+  if value <> value then begin Result := 'NaN'; Exit; end;
+  { Infinity first: the normalise loop below would not terminate on it. }
+  if value > 1.7976931348623157e308 then begin Result := 'Inf'; Exit; end;
+  if value < -1.7976931348623157e308 then begin Result := '-Inf'; Exit; end;
+  if value = 0.0 then begin Result := '0'; Exit; end;
+  neg := value < 0.0;
+  if neg then value := -value;
+
+  { Normalise into [1,10) and record the decimal exponent. Scaling one decade
+    at a time would round up to 300 times on a denormal and lose the last
+    digits outright (1e-300 came out as 9.99999999999999E-301); stepping by
+    powers of two decades costs at most nine roundings for any finite double. }
+  p10[0] := 1.0e1;   p10[1] := 1.0e2;   p10[2] := 1.0e4;   p10[3] := 1.0e8;
+  p10[4] := 1.0e16;  p10[5] := 1.0e32;  p10[6] := 1.0e64;  p10[7] := 1.0e128;
+  p10[8] := 1.0e256;
+  m := value;
+  e10 := 0;
+  if m >= 10.0 then
+  begin
+    k := 256;
+    for i := 8 downto 0 do
+    begin
+      if m >= p10[i] then begin m := m / p10[i]; e10 := e10 + k; end;
+      k := k div 2;
+    end;
+  end
+  else if m < 1.0 then
+  begin
+    { multiply up. `m * p10[i] < 10` keeps the mantissa from overshooting the
+      window; the residual decade is settled by the loops below. }
+    k := 256;
+    for i := 8 downto 0 do
+    begin
+      if m * p10[i] < 10.0 then begin m := m * p10[i]; e10 := e10 - k; end;
+      k := k div 2;
+    end;
+  end;
+  { A scaled value can land a hair outside [1,10) — settle it exactly. }
+  while m >= 10.0 do begin m := m / 10.0; e10 := e10 + 1; end;
+  while m < 1.0 do begin m := m * 10.0; e10 := e10 - 1; end;
+
+  { `sig` significant digits as an integer. Rounding can carry into the next
+    power of ten (9.9999999999999999 -> 10), which is a shift, not a digit. }
+  scaleLo := 1.0;
+  for i := 2 to sig do scaleLo := scaleLo * 10.0;   { 10^(sig-1) }
+  scaleHi := scaleLo * 10.0;                        { 10^sig     }
+  digits := Round(m * scaleLo);
+  if digits >= Round(scaleHi) then
+  begin
+    digits := digits div 10;
+    e10 := e10 + 1;
+  end;
+  ds := StrInt(digits, 0);
+  { trailing zeros carry no information in either form }
+  i := Length(ds);
+  while (i > 1) and (ds[i] = '0') do i := i - 1;
+  ds := Copy(ds, 1, i);
+
+  { `p` is where the decimal point sits: the count of digits before it. }
+  p := e10 + 1;
+
+  if (p > sig) or (p < -4) then
+  begin
+    { exponential. FPC writes `1E20` / `1.23E-7` — a sign only when negative,
+      and no zero padding of the exponent. }
+    if Length(ds) > 1 then s := Copy(ds, 1, 1) + '.' + Copy(ds, 2, Length(ds) - 1)
+    else s := ds;
+    if p - 1 >= 0 then s := s + 'E' + StrInt(p - 1, 0)
+    else s := s + 'E-' + StrInt(1 - p, 0);
+  end
+  else if p <= 0 then
+  begin
+    { 0.000123456 — the leading zeros are part of the fixed form }
+    s := '0.';
+    for i := 1 to -p do s := s + '0';
+    s := s + ds;
+  end
+  else if p >= Length(ds) then
+  begin
+    { the significant digits ran out before the decimal point: pad with zeros
+      and emit no fraction at all (100.0 -> `100`, not `100.0`) }
+    s := ds;
+    for i := Length(ds) + 1 to p do s := s + '0';
+  end
+  else
+    s := Copy(ds, 1, p) + '.' + Copy(ds, p + 1, Length(ds) - p);
+
+  if neg then s := '-' + s;
+  Result := s;
+end;
+
 function VariantToStrPas(const v: Variant): AnsiString;
 { See the interface note. Built ON TOP of VariantToStr so the two cannot drift
-  on any tag but the one they are meant to differ on. }
+  on any tag but the two they are meant to differ on: nothing at all, and a
+  Double, which Python writes as 20.0 and 1e+20.
+  bug-p-a-double-in-a-variant-has-pythons-text }
 var p: PVariantRecord;
 begin
   p := @v;
   if p^.VType = 0 then Result := ''
+  else if p^.VType = 3 then Result := PXXFloatText(PDouble(@p^.Payload)^, 15)
   else Result := VariantToStr(v);
 end;
 
@@ -1263,6 +1526,7 @@ function VariantTagName(t: Int64): AnsiString;
 begin
   if t = 0 then Result := 'None'
   else if (t = 1) or (t = 2) or (t = 15) then Result := 'an integer'
+  else if t = 16 then Result := 'Null'
   else if t = 3 then Result := 'a float'
   else if t = 4 then Result := 'a boolean'
   else if t = 5 then Result := 'a character'
@@ -1324,6 +1588,18 @@ begin
   PXXVariantError('cannot convert string to a number');
 end;
 
+procedure PXXVarRecConv(p: Pointer; what: Integer; var s: AnsiString; var i: Int64; var d: Double);
+begin
+  if what = 0 then s := PVarRecVariant(p)^
+  else if what = 1 then i := PVarRecVariant(p)^
+  else d := PVarRecVariant(p)^;
+end;
+
+procedure PXXVarRecUse;
+begin
+  PXXVarRecHook := @PXXVarRecConv;
+end;
+
 function PXXVarBinOpPas(dest: Pointer; left: Pointer; right: Pointer; opTk: NativeInt; isCompare: NativeInt): Int64;
 { PASCAL's Variant binop. PXXVarBinOp is the raw dispatch that i386, arm32,
   aarch64 and riscv32 call for IR_VAR_BINOP; this wrapper puts FPC's rule in
@@ -1355,7 +1631,7 @@ function PXXVarBinOpPas(dest: Pointer; left: Pointer; right: Pointer; opTk: Nati
 var
   la, ra: TVariantRecord;
   lp, rp: Pointer;
-  lStr, rStr: Boolean;
+  lStr, rStr, bothBool: Boolean;
   dr: PVariantRecord;
   effOp: NativeInt;
 begin
@@ -1394,13 +1670,17 @@ begin
     VarIsNull/VarIsEmpty says True afterwards, and that approximation is
     pre-existing and already documented in lib/rtl/variants.pas' header.
     bug-a-null-does-not-propagate-through-variant-arithmetic }
-  if (isCompare = 0) and
-     ((PVariantRecord(left)^.VType = 0) or (PVariantRecord(right)^.VType = 0)) then
+  { ...and since VT_NULL exists, both no-value kinds go to one pair of helpers
+    that x86-64's inline EmitVarBinOp calls too: ordering for a comparison
+    (Unassigned < Null < any value) and FPC's propagation for an operator,
+    three-valued `and`/`or` included. feature-a-a-variant-has-no-null-tag }
+  if (PVariantRecord(left)^.VType = 0) or (PVariantRecord(right)^.VType = 0) or
+     (PVariantRecord(left)^.VType = 16) or (PVariantRecord(right)^.VType = 16) then
   begin
-    dr := PVariantRecord(dest);
-    dr^.VType := 0;                                   { VT_EMPTY }
-    dr^.Payload := 0;
-    Result := Int64(dest);
+    if isCompare = 1 then
+      Result := PXXVarNoValueCmp(left, right, opTk)
+    else
+      Result := PXXVarNoValueOp(dest, left, right, opTk);
     Exit;
   end;
   lStr := (PVariantRecord(left)^.VType = 5) or (PVariantRecord(left)^.VType = 6);
@@ -1437,7 +1717,11 @@ begin
       rp := PXXVarNumCoerce(right, @ra);
     end;
   end;
+  { two Booleans under and/or/xor stay a Boolean, as in FPC }
+  bothBool := (isCompare = 0) and ((opTk = 30) or (opTk = 31) or (opTk = 117)) and
+              (PVariantRecord(left)^.VType = 4) and (PVariantRecord(right)^.VType = 4);
   Result := PXXVarBinOp(dest, lp, rp, effOp, isCompare);
+  if bothBool then PVariantRecord(dest)^.VType := 4;
 end;
 
 function VariantToInt64(const v: Variant): Int64;
@@ -1462,6 +1746,8 @@ begin
     end
   else if (p^.VType = 1) or (p^.VType = 2) or (p^.VType = 15) then
     Result := p^.Payload       { VT_QWORD: the same 64 bits, which `q := v` wants }
+  else if p^.VType = 16 then
+    Result := 0       { VT_NULL converts quietly (owner 2026-12-10: keep the meta, convert on request) }
   else if p^.VType = 3 then
     { ROUND, not Trunc: FPC's variant conversion table rounds half-to-even, so
       `i := v` with v = 2.75 is 3 and with v = 3.5 is 4. Truncating answered 2
@@ -1538,6 +1824,8 @@ begin
     Result := p^.Payload
   else if p^.VType = 15 then
     Result := QWord(p^.Payload)                    { VT_QWORD: unsigned }
+  else if p^.VType = 16 then
+    Result := 0.0     { VT_NULL converts quietly (owner 2026-12-10: keep the meta, convert on request) }
   else if p^.VType = 0 then
     Result := 0.0
   else if (p^.VType = 6) or (p^.VType = 5) then
@@ -1579,6 +1867,8 @@ begin
     Result := PDouble(@p^.Payload)^ <> 0.0
   else if p^.VType = 0 then
     Result := False
+  else if p^.VType = 16 then
+    Result := False   { VT_NULL converts quietly (owner 2026-12-10: keep the meta, convert on request) }
   else if (p^.VType = 5) or (p^.VType = 6) then
   begin
     { STRINGY -> Boolean. This arm used to refuse every string outright, on the
@@ -1699,6 +1989,11 @@ begin
     if p[i] = b then begin IndexByte := i; Exit; end;
     i := i + 1;
   end;
+end;
+
+function IndexChar(const buf; len: SizeInt; b: Char): SizeInt;
+begin
+  IndexChar := IndexByte(buf, len, Byte(Ord(b)));
 end;
 
 function IndexWord(const buf; len: SizeInt; b: Word): SizeInt;
@@ -2203,34 +2498,32 @@ begin
     Result := ' ' + Result;
 end;
 
-procedure Val(const s: AnsiString; var v: Int64; var code: Integer);
+procedure ValScan(const s: AnsiString; unsign: Boolean; var n: QWord; var code: Integer);
+{ [blanks] [sign] [radix prefix] digits. n is the value's bits, 0 when code <> 0;
+  code is where the scan stopped, for a number that is too large at the digit
+  that made it so. The prefixes are fpc's: `$ff` `xFF` `0xFF` hex, `&17` octal,
+  `%1011` binary; hex, octal and binary may fill all 64 bits of an Int64.
+  bug-p-val-rejects-the-radix-prefixes
+  bug-p-val-of-a-qword-refuses-prefixes-and-a-too-large-int64-is-accepted }
 var
-  i, len, base, dv: Integer;
+  i, len, base, dv, last: Integer;
   neg, started: Boolean;
-  n: Int64;
+  top: QWord;
   c: Char;
 begin
-  v := 0;
-  code := 0;
   n := 0;
+  code := 0;
   neg := False;
   started := False;
   len := Length(s);
   i := 1;
-  while (i <= len) and (s[i] = ' ') do
+  while (i <= len) and ((s[i] = ' ') or (s[i] = #9)) do
     Inc(i);
   if (i <= len) and ((s[i] = '-') or (s[i] = '+')) then
   begin
     neg := s[i] = '-';
     Inc(i);
   end;
-  { FPC's RADIX PREFIXES, which this accepted none of: `$ff`, `xFF`, `0xFF`
-    (hex), `&17` (octal), `%1011` (binary). Val('$ff', v, code) answered 0 with
-    code=1 where FPC answers 255 — and `$`-prefixed constants are how Pascal
-    source spells hex, so a config parser reading them got a silent 0 and a
-    code its caller usually ignores. A bare prefix with no digits keeps FPC's
-    answer too: code = the position after it.
-    bug-p-val-rejects-the-radix-prefixes }
   base := 10;
   if i <= len then
   begin
@@ -2241,6 +2534,27 @@ begin
     else if (s[i] = '0') and (i < len) and ((s[i + 1] = 'x') or (s[i + 1] = 'X')) then
     begin base := 16; Inc(i, 2); end;
   end;
+  { the largest value is top * base + last }
+  last := base - 1;
+  if base = 16 then top := QWord($0FFFFFFFFFFFFFFF)
+  else if base = 8 then top := QWord($1FFFFFFFFFFFFFFF)
+  else if base = 2 then top := QWord($7FFFFFFFFFFFFFFF)
+  else if unsign then
+  begin
+    top := QWord(1844674407370955161);
+    last := 5;
+  end
+  else
+  begin
+    top := QWord(922337203685477580);
+    last := 7 + Ord(neg);
+  end;
+  if unsign and neg then
+  begin
+    while (i < len) and (s[i] = '0') do Inc(i);
+    code := i;
+    Exit;
+  end;
   while i <= len do
   begin
     c := s[i];
@@ -2248,77 +2562,34 @@ begin
     if (c >= '0') and (c <= '9') then dv := Ord(c) - Ord('0')
     else if (c >= 'a') and (c <= 'f') then dv := Ord(c) - Ord('a') + 10
     else if (c >= 'A') and (c <= 'F') then dv := Ord(c) - Ord('A') + 10;
-    if (dv >= 0) and (dv < base) then
-    begin
-      n := n * base + dv;
-      started := True;
-      Inc(i);
-    end
-    else
-      break;
+    if (dv < 0) or (dv >= base) then break;
+    if (n > top) or ((n = top) and (dv > last)) then break;
+    n := n * QWord(base) + QWord(dv);
+    started := True;
+    Inc(i);
   end;
   if (not started) or (i <= len) then
   begin
-    { 1-based position of the first character that stopped the conversion }
     code := i;
-    v := 0;
+    n := 0;
     Exit;
   end;
-  if neg then n := -n;
-  v := n;
-  code := 0;
+  if neg then n := QWord(-Int64(n));
+end;
+
+procedure Val(const s: AnsiString; var v: Int64; var code: Integer);
+var n: QWord;
+begin
+  ValScan(s, False, n, code);
+  v := Int64(n);
 end;
 
 procedure ValQWord(const s: AnsiString; var v: QWord; var code: Integer);
-{ Val() with a QWord destination: unsigned accumulation with RANGE DETECTION —
-  '18446744073709551616' (High(QWord)+1) must set code<>0, and the plain Int64
-  Val cannot know its caller's signedness (tint642's testqwordstr). The parser
-  routes Val(s, q, code) here when the destination is tyUInt64. }
-var
-  i, len, d: Integer;
-  started: Boolean;
-  n: QWord;
-  c: Char;
+{ Val with an unsigned destination, QWord or a narrower one }
+var n: QWord;
 begin
-  v := 0;
-  code := 0;
-  n := 0;
-  started := False;
-  len := Length(s);
-  i := 1;
-  while (i <= len) and (s[i] = ' ') do
-    Inc(i);
-  if (i <= len) and (s[i] = '+') then
-    Inc(i);
-  while i <= len do
-  begin
-    c := s[i];
-    if (c >= '0') and (c <= '9') then
-    begin
-      d := Ord(c) - Ord('0');
-      { n*10 + d must fit: High(QWord) = 18446744073709551615 }
-      if (n > QWord(1844674407370955161)) or
-         ((n = QWord(1844674407370955161)) and (d > 5)) then
-      begin
-        code := i;
-        v := 0;
-        Exit;
-      end;
-      n := n * 10 + QWord(d);
-      started := True;
-      Inc(i);
-    end
-    else
-      break;
-  end;
-  if (not started) or (i <= len) then
-  begin
-    code := i;
-    v := 0;
-    Exit;
-  end;
+  ValScan(s, True, n, code);
   v := n;
-  code := 0;
 end;
 
 procedure ValFloat(const s: AnsiString; var v: Double; var code: Integer);
@@ -2594,6 +2865,18 @@ begin
   Result := d * d;
 end;
 
+function __pxxLowCase(c: Char): Char;
+begin
+  if (c >= 'A') and (c <= 'Z') then Result := Chr(Ord(c) + 32) else Result := c;
+end;
+
+function __pxxLowCaseStr(const s: AnsiString): AnsiString;
+var i: Integer;
+begin
+  Result := s;
+  for i := 1 to Length(Result) do Result[i] := __pxxLowCase(Result[i]);
+end;
+
 function __pxxUpCase(c: Char): Char;
 begin
   if (c >= 'a') and (c <= 'z') then Result := Chr(Ord(c) - 32) else Result := c;
@@ -2689,6 +2972,18 @@ begin
     end;
   end;
   Result := s;
+end;
+
+function __pxxLaidOutAs(Rtti, Other: Pointer): Boolean;
+{ The parent walk alone: is an instance of Rtti laid out as an Other? A base
+  flattened into a class answers isinstance, but its fields and method slots
+  are elsewhere there, so typed code for Other must not touch the instance. }
+var cur: Pointer;
+begin
+  cur := Rtti;
+  while (cur <> nil) and (cur <> Other) do
+    cur := PPxxPtr_(PtrUInt(cur) + PXX_RTTI_PARENT)^;
+  Result := (cur <> nil) and (Other <> nil);
 end;
 
 function __pxxInheritsFrom(Rtti, Other: Pointer): Boolean;
@@ -2853,10 +3148,19 @@ begin
 end;
 
 function __pxxMethodAddress(Instance: Pointer; const Name: AnsiString): Pointer;
-var rtti, meths, e: Pointer; cnt, i: Integer;
+begin
+  Result := __pxxClassMethodAddress(__pxxRttiOf(Instance), Name);
+end;
+
+function __pxxMethodName(Instance: Pointer; Address: Pointer): AnsiString;
+begin
+  Result := __pxxClassMethodName(__pxxRttiOf(Instance), Address);
+end;
+
+function __pxxClassMethodAddress(rtti: Pointer; const Name: AnsiString): Pointer;
+var meths, e: Pointer; cnt, i: Integer;
 begin
   Result := nil;
-  rtti := __pxxRttiOf(Instance);
   while rtti <> nil do
   begin
     cnt := Integer(PPxxInt_(PtrUInt(rtti) + PXX_RTTI_METHCOUNT)^);
@@ -2877,12 +3181,11 @@ begin
   end;
 end;
 
-function __pxxMethodName(Instance: Pointer; Address: Pointer): AnsiString;
-var rtti, meths, e: Pointer; cnt, i: Integer;
+function __pxxClassMethodName(rtti: Pointer; Address: Pointer): AnsiString;
+var meths, e: Pointer; cnt, i: Integer;
 begin
   Result := '';
   if Address = nil then Exit;
-  rtti := __pxxRttiOf(Instance);
   while rtti <> nil do
   begin
     cnt := Integer(PPxxInt_(PtrUInt(rtti) + PXX_RTTI_METHCOUNT)^);
@@ -2923,6 +3226,8 @@ begin
     end;
 end;
 
+type TPxxIntfGetter_ = procedure(inst, slot: Pointer);
+
 function __pxxGetInterface(Instance: Pointer; IID: Pointer; Obj: Pointer): Boolean;
 var
   rtti, ifaces, e: Pointer;
@@ -2937,10 +3242,8 @@ begin
     behaviour in the one place both spellings already funnel through -- and a
     STALE interface surviving a failed Supports is a use-after-free waiting to
     happen, not a cosmetic difference.
-    Written as a plain store, deliberately: the success path below stores the
-    instance pointer WITHOUT an AddRef, so the slot holds a borrowed reference
-    and releasing the old value here would over-release it. Making this path
-    refcount-correct is a separate question -- feature-a-getinterface-refcounting.
+    A plain store: Obj may be an untyped pointer holding anything. The old value
+    of an interface VARIABLE is released by __pxxGetInterfaceVar.
     bug-a-a-failed-supports-left-the-out-interface-set }
   if Obj <> nil then PPxxPtr_(Obj)^ := nil;
   if (Instance = nil) or (IID = nil) then Exit;
@@ -2955,12 +3258,22 @@ begin
         e := Pointer(PtrUInt(ifaces) + PtrUInt(i * PXX_RTTI_IFSIZE));
         if __pxxGuidEq(e, IID) then
         begin
-          if Obj <> nil then
+          if (Obj <> nil) and ((Integer(PPxxInt_(PtrUInt(e) + PXX_RTTI_IF_ID)^) and $2000000) <> 0) then
+            { a property implements it: slot 0 hands it out (RTTI_IF_ID_DELEG) }
+            TPxxIntfGetter_(PPxxPtr_(PPxxPtr_(PtrUInt(e) + PXX_RTTI_IF_IMT)^)^)(Instance, Obj)
+          else if Obj <> nil then
           begin
             { a pxx interface value is ONE pointer: the instance (FPC's ABI).
               The IMT is recovered per call via __pxxIntfIMT. }
             outp := PPxxPtr_(Obj);
             outp^ := Instance;
+            { ...and it is a counted reference, as fpc's GetInterface hands out:
+              the variable is released at the end of its scope.
+              feature-a-getinterface-refcounting }
+{$ifndef PXX_ESP}
+            if (Integer(PPxxInt_(PtrUInt(e) + PXX_RTTI_IF_ID)^) and $1000000) <> 0 then
+              PXXIntfAddRefRaw(Instance, Integer(PPxxInt_(PtrUInt(e) + PXX_RTTI_IF_ID)^) and $FFFFFF);
+{$endif}
           end;
           Result := True;
           Exit;
@@ -2968,6 +3281,16 @@ begin
       end;
     rtti := PPxxPtr_(PtrUInt(rtti) + PXX_RTTI_PARENT)^;
   end;
+end;
+
+function __pxxGetInterfaceVar(Instance: Pointer; IID: Pointer; Obj: Pointer): Boolean;
+var old: Pointer;
+begin
+  old := PPxxPtr_(Obj)^;
+  Result := __pxxGetInterface(Instance, IID, Obj);
+{$ifndef PXX_ESP}
+  PXXIntfReleaseAny(old);
+{$endif}
 end;
 
 function StrLen(P: PAnsiChar): SizeInt;
