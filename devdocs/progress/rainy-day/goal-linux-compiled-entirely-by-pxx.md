@@ -139,3 +139,14 @@ realmode/rm, the vDSO images):
 The census tool now removes an object before compiling it: a failed
 compile had left the last run's object behind, and three bisects booted
 a stale fs/splice.o.
+
+## Boot 33 (2026-12-29, 29e7b4287a): every kernel C file of the disk config
+
+With 29e7b4287a (typeof keeps `long long`, `&"text"` is a constant
+address, an x86-64 "+m" output is evaluated once) blk-merge.c,
+virtio_blk.c and 8250_pci.c compile too: the census compiles 774 of 774,
+and the kernel built from them boots to "PXX-SHELL: done"
+(linux-boot/boot33-disk-console.txt). Still gcc's, as in boot 31: the
+directories kept by prefix (arch/x86/boot, realmode/rm, the vDSO images;
+scripts/, arch/x86/tools/ and usr/ are host tools), the assembler and
+the linker.
