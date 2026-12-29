@@ -15300,7 +15300,7 @@ var isUnit: Boolean;   { the compound target is a bitpacked field }
     ctorArgCpi, ctorArgSlot: Integer;   { construction: coerce ctor args by the ctor's param types }
     lenArg: Integer;   { Length(<wide string>): the arg node, to halve the byte count }
     dfltAST, dfltSym, dfltIdent, dfltAsgn: Integer;   { a filled default, materialised for IRLowerCallArg }
-    isRefArg: Boolean; argTk, stepTk: TTypeKind; callRetType: TTypeKind; callVal: Integer;
+    isRefArg: Boolean; argTk, stepTk, opTk: TTypeKind; callRetType: TTypeKind; callVal: Integer;
     hidDest: Integer;   { hidden aggregate/variant destination, BUILT BEFORE the call node -- see IRBuildHiddenDest }
     varFirst: Boolean;   { NilPy list-vs-variant equality }
     recCmpId, recCmpSymA, recCmpSymB: Integer;   { field-wise record equality — see the tkEq/tkNeq record arm }
@@ -24331,6 +24331,13 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
       IRAppend(IR_STORE_SYM, varIdx, IRAddressAsPointer(IRLowerAddress(left)), -1, 0, Ord(tyPointer));
       BitUnitWanted := False;
       right := IRLowerAST(ASTRight[node]);
+      { `s += 0.25` on a Single: the sum at the operand's depth, rounded by the
+        store, as `s := s + 0.25`. Typed Single, a target with native single
+        arithmetic took one word of the Double: riscv32 gave 0.000
+        bug-a-a-compound-assignment-of-a-double-to-a-single-is-wrong-on-riscv32 }
+      opTk := argTk;
+      if (argTk = tySingle) and (right >= 0) and (IntToTypeKind(IRTk[right]) in [tyDouble, tyExtended]) then
+        opTk := IntToTypeKind(IRTk[right]);
       if ASTIVal[node] = Ord(tkAssign) then
         value := right
       else if isUnit then
@@ -24341,7 +24348,7 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
         value := IRAppend(IR_BINOP,
           IRAppend(IR_LOAD_MEM, IRAppend(IR_LOAD_SYM, varIdx, -1, -1, 0, Ord(tyPointer)),
                    -1, -1, 0, Ord(argTk)),
-          right, ASTIVal[node], 0, Ord(argTk));
+          right, ASTIVal[node], 0, Ord(opTk));
       slot := AllocVar('', argTk);                       { stored value, yielded }
       IRAppend(IR_STORE_SYM, slot, value, -1, 0, Ord(argTk));
       if isUnit then

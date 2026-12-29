@@ -24225,6 +24225,14 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_fptemplate26 | diff test/test_fptemplate.expected -
 	./$(COMPILER) test/test_hmac.pas $(TESTTMP)/test_hmac26 > /dev/null
 	$(TESTTMP)/test_hmac26 | diff test/test_hmac.expected -
+	./$(COMPILER) test/test_arrays_with_large_low_bounds.pas $(TESTTMP)/test_arrays_with_large_low_bounds26 > /dev/null
+	$(TESTTMP)/test_arrays_with_large_low_bounds26 | diff test/test_arrays_with_large_low_bounds.expected -
+	./$(COMPILER) --target=riscv32 --platform=posix test/test_arrays_with_large_low_bounds.pas $(TESTTMP)/test_arrays_with_large_low_bounds_rv32 > /dev/null
+	tools/run_target.sh riscv32 $(TESTTMP)/test_arrays_with_large_low_bounds_rv32 | diff test/test_arrays_with_large_low_bounds.expected -
+	./$(COMPILER) test/test_compound_assignment_of_a_double_to_a_single.pas $(TESTTMP)/test_compound_assignment_of_a_double_to_a_single26 > /dev/null
+	$(TESTTMP)/test_compound_assignment_of_a_double_to_a_single26 | diff test/test_compound_assignment_of_a_double_to_a_single.expected -
+	./$(COMPILER) --target=riscv32 --platform=posix test/test_compound_assignment_of_a_double_to_a_single.pas $(TESTTMP)/test_compound_assignment_of_a_double_to_a_single_rv32 > /dev/null
+	tools/run_target.sh riscv32 $(TESTTMP)/test_compound_assignment_of_a_double_to_a_single_rv32 | diff test/test_compound_assignment_of_a_double_to_a_single.expected -
 	./$(COMPILER) test/test_one_cast_object_for_an_open_array.pas $(TESTTMP)/test_one_cast_object_for_an_open_array26 > /dev/null
 	$(TESTTMP)/test_one_cast_object_for_an_open_array26 | diff test/test_one_cast_object_for_an_open_array.expected -
 	@for t in i386; do \

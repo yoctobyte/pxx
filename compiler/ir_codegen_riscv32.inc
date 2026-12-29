@@ -30,6 +30,22 @@ begin
   Result := (v >= -2048) and (v <= 2047);
 end;
 
+{ rd = rd + v for any v; tmp is written when v is past addi's 12 bits, which
+  rv32_addi does not check: an array whose low bound was past +-2047 was
+  addressed 4 KB blocks away from its storage, over whatever was there
+  bug-a-riscv32-an-array-with-a-large-low-bound-is-addressed-wrongly }
+procedure EmitAddImmRISCV32(rd, tmp, v: Integer);
+begin
+  if v = 0 then Exit;
+  if FitsImm12RISCV32(v) then
+    rv32_addi(rd, rd, v)
+  else
+  begin
+    EmitLoadImmRISCV32(tmp, v);
+    rv32_add(rd, rd, tmp);
+  end;
+end;
+
 procedure EmitFrameAddrRISCV32(rd: Integer; off: Integer);
 { rd = s0 + off. One addi when the offset fits addi's signed 12 bits, which is
   every slot in a frame under 2 KiB; the li+add pair it replaces cost two
@@ -3520,8 +3536,7 @@ begin
         if (IRKind[right] = IR_LOAD_SYM) and LeafLoadSymFoldsRISCV32(IRA[right]) then
         begin
           EmitLoadVarToRegRISCV32(reg_a1, IRA[right]);
-          if lo <> 0 then
-            rv32_addi(reg_a1, reg_a1, -lo);
+          EmitAddImmRISCV32(reg_a1, reg_t0, -lo);
           EmitScaleIndexRISCV32(reg_a1, elemSize);
           rv32_add(reg_a0, reg_a0, reg_a1);
           Exit;
@@ -3537,8 +3552,7 @@ begin
         InLValueWrite := False;
         EmitLow32RISCV32(right);
         InLValueWrite := savedLVW;
-        if lo <> 0 then
-          rv32_addi(reg_a0, reg_a0, -lo);
+        EmitAddImmRISCV32(reg_a0, reg_t0, -lo);
         EmitScaleIndexRISCV32(reg_a0, elemSize);
 
         rv32_lw(reg_a1, reg_sp, 0);
@@ -3691,7 +3705,7 @@ begin
           end;
           i := Integer(IRIVal[node]);                { dest capacity }
           if i <= 0 then i := DEFAULT_STR_CAP;
-          rv32_addi(reg_t0, reg_zero, i);            { t0 = cap }
+          EmitLoadImmRISCV32(reg_t0, i);             { t0 = cap }
           rv32_slt(reg_t4, reg_t0, reg_t3);          { t4 = cap < len }
           rv32_beq(reg_t4, reg_zero, 8);             { cap >= len -> keep }
           rv32_addi(reg_t3, reg_t0, 0);              { len = cap }
