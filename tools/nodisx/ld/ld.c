@@ -1792,9 +1792,18 @@ static int osec_class(stmt *s)
     return -1;
 }
 
+/* GNU ld's orphan places (ldelf_place_orphan): code after .text,
+   read-only after .rodata, data after .data, bss after .bss, each later
+   orphan of the kind right after the one before it, so they keep input
+   order. "After the last output section of the kind" put Linux's
+   .data.<name> orphans past .init.begin: into the init memory the kernel
+   frees and poisons (0xcc) once it has booted. */
+static const char *orphan_anchor[5] = { NULL, ".text", ".rodata", ".data", ".bss" };
+
 static void place_orphans(void)
 {
     int oi, i, k;
+    stmt *after[5] = { NULL, NULL, NULL, NULL, NULL };
     for (oi = 0; oi < nobjs; oi++) {
         iobj *o = &objs[oi];
         for (i = 1; i < o->nsec; i++) {
@@ -1813,7 +1822,14 @@ static void place_orphans(void)
                 add_st(&st->items, &st->nitems, it);
                 cls = sec_class(s->flags, s->type);
                 at = ntop;
-                if (cls) {
+                if (cls && !after[cls])
+                    for (k = 0; k < ntop; k++)
+                        if (top[k]->kind == S_OSEC && !top[k]->discard && !strcmp(top[k]->name, orphan_anchor[cls])) {
+                            after[cls] = top[k]; break;
+                        }
+                if (cls && after[cls]) {
+                    for (k = 0; k < ntop; k++) if (top[k] == after[cls]) { at = k + 1; break; }
+                } else if (cls) {
                     int last = -1, lastalloc = -1;
                     for (k = 0; k < ntop; k++) {
                         int c;
@@ -1829,6 +1845,7 @@ static void place_orphans(void)
                 memmove(top + at + 1, top + at, (ntop - at) * sizeof *top);
                 top[at] = st;
                 ntop++;
+                if (cls) after[cls] = st;
             }
             for (k = 0; k < st->nitems; k++) if (st->items[k]->kind == S_INPUT) break;
             if (k == st->nitems) { it = mkst(S_INPUT); add_st(&st->items, &st->nitems, it); }

@@ -28485,6 +28485,10 @@ test-core: $(COMPILER)
 	  done; \
 	  tools/expect_same.sh pxx_ld_T_syms "$$(nm $(TESTTMP)/nld/sp | sort -k3)" "$$(nm $(TESTTMP)/nld/sg | sort -k3)"; \
 	fi
+	# ... and places an orphan as GNU ld does: .data.<name> after .data, not after the last writable section (Linux's init region, freed after boot)
+	gcc -O1 -fno-pie -fno-asynchronous-unwind-tables -c test/nodisx_ld/orphan.c -o $(TESTTMP)/nld/or.o
+	$(TESTTMP)/pxxld -m elf_x86_64 -e entry -T test/nodisx_ld/orphan.lds -o $(TESTTMP)/nld/or_p $(TESTTMP)/nld/or.o
+	tools/expect_same.sh pxx_ld_orphans_after_data "$$(readelf -SW $(TESTTMP)/nld/or_p | sed -n 's/^ *\[ *[0-9]*\] \([^ ]*\).*/\1/p' | grep -v '^\.\(sym\|str\|shstr\)tab$$\|^\.init\.\(begin\|end\)$$\|^$$' | tr '\n' ' ')" ".text .text.orphan_code .data .data.orphan_two .data.orphan_one .init.data .bss "
 	# ... and ld -r pads code between input sections with GNU ld's NOPs, not zeros (objtool decodes vmlinux.o's .text from its start)
 	gcc -O1 -falign-functions=64 -c test/nodisx_ld/a.c -o $(TESTTMP)/nld/al_a.o
 	gcc -O1 -falign-functions=64 -c test/nodisx_ld/c.c -o $(TESTTMP)/nld/al_c.o

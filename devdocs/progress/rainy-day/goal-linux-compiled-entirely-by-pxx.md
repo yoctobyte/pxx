@@ -185,6 +185,32 @@ decompressor's C from pxx boots to "PXX-SHELL: done" with "PXX-VDSO: ok"
 Left: the 16-bit setup (arch/x86/boot/*.c, -m16), realmode/rm, vdso32,
 the assembler and the linker.
 
+## Boot 36 (2026-12-29): every link by pxx's linker
+
+The boot 35 kernel (all kernel C, the vDSO's and the decompressor's by
+pxx) relinked with tools/nodisx/ld compiled by pxx, for all 23 links of
+the build: vmlinux.o, vmlinux, the vDSO (-shared), realmode.elf,
+setup.elf and the decompressor (-pie). An `ld` first in PATH answers
+--version from GNU ld, so the configuration stays, and sends the
+kernel's links to nld (host programs, objtool and scripts/, keep GNU
+ld). vdso-image-64.c and misc.c, made again from the new vmlinux, are
+compiled by pxx afterwards. PXX-SHELL: done, PXX-VDSO: ok
+(linux-boot/boot36-disk-pxx-ld-console.txt).
+
+The first try oopsed on 0xcccc...: nld put the ~10,000 `.data.<name>`
+orphan sections after the last writable output section, which in
+vmlinux.lds is inside the init region, so the kernel freed and poisoned
+live data after boot (init 6676K, GNU's 908K). nld now places orphans as
+GNU ld does: after .text, .rodata, .data or .bss, in input order.
+
+Job: tools/nodisx/linux/.boot-ld-job.sh (untracked), on the t64dp tree
+of the boot 35 run:
+
+    seven -w -c 8 -t 60m -- 'JOBS=8 bash tools/nodisx/linux/.boot-ld-job.sh'
+
+Left: the assembler (ASPXX=1 in the same job: gasfront for every .S),
+and the 16-bit setup's C (below).
+
 ## The 16-bit setup (arch/x86/boot/*.c): what it needs
 
 gcc builds these 20 files `-m16 -march=i386 -mregparm=3 -Os`: 32-bit code
