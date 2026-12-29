@@ -1,0 +1,18 @@
+# class D(self.kind) in a method: the class over the default
+class Mark: pass
+class T:
+    def __init__(self, kind=dict):
+        self.kind = kind
+    def new(self):
+        class D(self.kind, Mark):
+            """doc"""
+        return D()
+def mk(base=Mark):
+    class E(base):
+        def hi(self): return "hi"
+    return E()
+d = T().new()
+d["a"] = 1
+print(d, isinstance(d, dict), isinstance(d, Mark), type(d).__name__)
+e = mk()
+print(e.hi(), isinstance(e, Mark))

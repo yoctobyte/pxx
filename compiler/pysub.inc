@@ -10399,6 +10399,91 @@ begin
   PyTbInsert(at, b);
 end;
 
+{ The name that is the default of parameter nm of the def at f, or -1 }
+function PySubDefaultName(f: Integer; const nm: AnsiString): Integer;
+var k, z: Integer;
+begin
+  Result := -1;
+  z := PySubClose(f + 2);
+  k := f + 3;
+  while k < z do
+  begin
+    if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then k := PySubClose(k)
+    else if (Tokens[k].Kind = tkAssign) and (Tokens[k + 1].Kind = tkIdent) and (Tokens[k + 2].Kind in [tkComma, tkRParen]) and
+            (k + 2 <= z) then
+    begin
+      if PyNcIs(k - 1, nm) or ((Tokens[k - 2].Kind = tkColon) and PyNcIs(k - 3, nm)) then Result := k + 1;
+    end;
+    Inc(k);
+  end;
+end;
+
+{ A class in a def whose base is handed in, `class D(self.kind)` or
+  `class D(kind)`, with a default `kind=dict`: a class is made at compile time,
+  so it is the class over the default, and another one raises. }
+procedure PySubBaseDefaults(lo: Integer);
+var i, k, z, n, c, d, f, g, ini, cnt: Integer; nm: AnsiString; b: TPyTokBuf;
+begin
+  i := TokCount - 5;
+  while i > lo + 4 do
+  begin
+    Dec(i);
+    if (Tokens[i].Kind <> tkClass) or (Tokens[i + 1].Kind <> tkIdent) or (Tokens[i + 2].Kind <> tkLParen) then Continue;
+    if not PyNcLineStart(i, lo) or (PySubDecorated(i, lo) <> i) then Continue;
+    d := PySubDefOf(i, lo);
+    if d < 0 then Continue;
+    z := PySubClose(i + 2);
+    k := i + 3;
+    while k < z do
+    begin
+      n := 0;
+      g := -1;
+      if (Tokens[k].Kind = tkIdent) and (Tokens[k - 1].Kind in [tkLParen, tkComma]) then
+        if PyNcIs(k, 'self') and (Tokens[k + 1].Kind = tkDot) and (Tokens[k + 3].Kind in [tkComma, tkRParen]) then
+        begin
+          c := PySubOuter(d, lo);
+          if (c >= 0) and (Tokens[c].Kind = tkClass) then ini := PySubOwnDef(c, '__init__', lo) else ini := -1;
+          if ini >= 0 then
+          begin
+            nm := GetTokenStr(k + 2);
+            f := -1;
+            cnt := 0;
+            for g := c to PyNcEnd(c) - 4 do
+              if PyNcIs(g + 2, nm) and (Tokens[g + 3].Kind = tkAssign) and (Tokens[g + 1].Kind = tkDot) and PyNcIs(g, 'self') then
+              begin
+                Inc(cnt);
+                if (g > ini) and (g < PyNcEnd(ini)) and (Tokens[g + 4].Kind = tkIdent) and (Tokens[g + 5].Kind = tkNewline) then f := g + 4;
+              end;
+            g := -1;
+            if (cnt = 1) and (f >= 0) then g := PySubDefaultName(ini, GetTokenStr(f));
+            n := 3;
+          end;
+        end
+        else if (Tokens[k + 1].Kind in [tkComma, tkRParen]) and PySubHasParam(d, GetTokenStr(k)) then
+        begin
+          g := PySubDefaultName(d, GetTokenStr(k));
+          n := 1;
+        end;
+      if (n > 0) and (g >= 0) then
+      begin
+        nm := PyLexTokText(g);
+        PySubLo[0] := k;
+        PySubHi[0] := k + n;
+        PySubSnippet('if __a0__ is not ' + nm + ':' + #10 +
+                     '    raise NotImplementedError("a class over a base that is handed in: only over ' + nm + '")' + #10,
+                     Tokens[i].Line, b);
+        PyNcSetName(k, nm);
+        Tokens[k].Kind := tkIdent;
+        if n > 1 then RemoveTokens(k + 1, n - 1);
+        PyTbInsert(i, b);
+        i := i + b.N + 1;   { once more, for its other bases }
+        Break;
+      end;
+      Inc(k);
+    end;
+  end;
+end;
+
 { `on = classmethod(lambda cls, n: cls.put(n, 1))` in a class is
   `@classmethod` on `def on(cls, n): return cls.put(n, 1)`; with a def of the
   module in the brackets, the method hands its arguments on. }
@@ -28211,6 +28296,7 @@ begin
   PySubSortedKw(lo);
   PySubStarCalls(lo);
   PySubCollections(lo);
+  PySubBaseDefaults(lo);
   PySubClassLocals(lo);
   PySubClassMethodOf(lo);
   PySubClassStmts(lo);

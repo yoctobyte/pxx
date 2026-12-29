@@ -1498,13 +1498,13 @@ AN_PAIR Right AllocNode(AN_CALL)
 AN_PAIR Right AllocNode(AN_INT_LIT)
 AN_PAIR Right CurASTNode
 AN_PAIR Right DefaultArgValueNode(mpi, rbK)
-AN_PAIR Right DefaultArgValueNode(procIdx, k)
 AN_PAIR Right ParseSetElementAST
 AN_PAIR Right PyForceVariant(PyMakeDynAttrGet(baseNode, fname))
 AN_PAIR Right PyForceVariant(PyMakeDynAttrGet(baseNode, pname))
 AN_PAIR Right PyForceVariant(atDflt)
 AN_PAIR Right PyMakeIdent(accSym)
 AN_PAIR Right PyMakeIdent(cbN)
+AN_PAIR Right PyStarSlotDefault(procIdx, k, DefaultArgValueNode(procIdx, k))
 AN_PAIR Right Result
 AN_PAIR Right WriteLit('false')
 AN_PAIR Right addrNode
