@@ -137,8 +137,9 @@ function pack_list(const fmt: AnsiString; args: TPyList): TPyBytes;
   `{$PYSTAR}` (with a warning) and knows nothing about the promotion — under the
   pin this is just another overload nobody calls, and the ladder is still what
   serves every written-out call. }
+{ the format is a str or bytes }
 {$PYSTAR}
-function pack(const fmt: AnsiString; args: TPyList): TPyBytes; overload;
+function pack(const fmt: Variant; args: TPyList): TPyBytes; overload;
 { last: `f = struct.pack` takes the first }
 function pack(const fmt: AnsiString): TPyBytes; overload;
 
@@ -692,9 +693,15 @@ end;
 
 { The `*args` arm — see the `{$PYSTAR}` note in the interface. A straight
   delegation: the collector IS the argument list pack_list already takes. }
-function pack(const fmt: AnsiString; args: TPyList): TPyBytes;
+function pack(const fmt: Variant; args: TPyList): TPyBytes;
 begin
-  pack := pack_list(fmt, args);
+  if pyvartag(fmt) = 7 then
+    if TObject(pyvarobj(fmt)) is TPyBytes then
+    begin
+      pack := pack_list(TPyBytes(pyvarobj(fmt)).decode, args);
+      Exit;
+    end;
+  pack := pack_list(pystr_of(fmt), args);
 end;
 
 function pack(const fmt: AnsiString; const a1: Variant): TPyBytes;

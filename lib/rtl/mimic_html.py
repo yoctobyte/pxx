@@ -399,3 +399,8 @@ def unescape(s: str) -> str:
             out.append("&" + name)
     out.append(s[i:])
     return "".join(out)
+
+
+def _replace_charref(s) -> str:
+    """The text of a match of a character reference, its first group without the `&`."""
+    return unescape("&" + s.group(1))

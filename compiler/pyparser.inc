@@ -71010,6 +71010,15 @@ begin
   end;
 end;
 
+{ The source of the module `a.b.c` }
+function PyLateSource(const dotted: AnsiString): AnsiString;
+var i: Integer; p: AnsiString;
+begin
+  p := dotted;
+  for i := 1 to Length(p) do if p[i] = '.' then p[i] := '/';
+  Result := PySubSourceOf(p);
+end;
+
 { `import pytz` at the top of a module that pytz imports at its own top, and
   `pytz._p` in a def: `( _pxxlate_4 )`, as many tokens. }
 procedure PyLateAttrs(lo, hi: Integer);
@@ -71033,7 +71042,7 @@ begin
       nm := path;
       if PyNcIs(k, 'as') then begin nm := GetTokenStr(k + 1); Inc(k, 2); end;
       if (Tokens[k].Kind <> tkNewline) or (Pos('.', nm) > 0) or not PyLateOpen(path) then Continue;
-      text := PySubSourceOf(path);
+      text := PyLateSource(path);
       seen := ':';
       for j := k + 1 to last do
         if (Tokens[j].Kind = tkIdent) and (Tokens[j + 1].Kind = tkDot) and (Tokens[j + 2].Kind = tkIdent) and
@@ -71131,6 +71140,8 @@ begin
           end;
           Inc(n);
           PyTbTok(src, Tokens[k]);
+          { a submodule, which is there while its package is open }
+          if (PyLateSource(path + '.' + GetTokenStr(k)) <> '') and not PyLateHas(PyLateSource(path), GetTokenStr(k)) then ok := False;
           if PyNcIs(k + 1, 'as') and (Tokens[k + 2].Kind = tkIdent) then Inc(k, 2);
           PyTbTok(names, Tokens[k]);
         end
@@ -71143,7 +71154,7 @@ begin
       begin
         { `from pkg import version` at the top: this module waits }
         if PyLateWaits(path) < 0 then Continue;
-        nm := PySubSourceOf(path);
+        nm := PyLateSource(path);
         for p := 0 to src.N - 1 do
           if src.T[p].Kind = tkIdent then
           begin

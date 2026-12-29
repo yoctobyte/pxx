@@ -1,0 +1,82 @@
+# a == b == f() == c: every link is checked, each operand evaluated once
+def b5(l):
+    n = 0
+    for j in range(3):
+        if 0 == 0 == l[j] == l[j - 1]: n += 1
+    return n
+def b6(l, j):
+    n = 0
+    if 0 == 0 == l[j] == l[j - 1]: n += 1
+    return n
+def b7(l):
+    n = 0
+    for j in range(3):
+        if 0 == l[j] == l[j - 1]: n += 1
+    return n
+def b8(l):
+    n = 0
+    for j in range(3):
+        if l[j] == l[j - 1]: n += 1
+    return n
+def b9(a, b):
+    n = 0
+    for j in range(3):
+        if 0 == 0 == a == b: n += 1
+    return n
+def c1(l):
+    n = 0
+    for j in range(3):
+        x = 0 == 0 == l[j] == l[j - 1]
+        if x: n += 1
+    return n
+def c2(l):
+    n = 0
+    for j in range(3):
+        if 0 == l[0] == l[j] == l[j - 1]: n += 1
+    return n
+l = [1, 1, 0]
+print(b5(l), b6(l, 2), b7(l), b8(l), b9(0, 1), c1(l), c2(l))
+seen = []
+def t(x):
+    seen.append(x)
+    return x
+print(1 < t(2) < t(3) < t(3), seen); seen.clear()
+print(1 < t(2) < t(1) < t(3), seen); seen.clear()
+print(1 < t(2) < t(3) < t(4) < t(5) <= t(5), seen)
+print("a" < "b".lower() < "".join(["a"]) < "z", 0.5 < float("1") < float("0.7") < 9, [1] == [1][:] == [2][:] == [2])
+def a1(l, j, c, p):
+    if l and j and c == p == l[j] == l[j - 1]: return "yes"
+    return "no"
+def a2(l, j, c, p):
+    if j and c == p == l[j] == l[j - 1]: return "yes"
+    return "no"
+def a3(l, j, c, p):
+    if c == p == l[j] == l[j - 1]: return "yes"
+    return "no"
+def a4(l, j, c, p):
+    return j and c == p == l[j] == l[j - 1]
+def a5(l, j, c, p, q, r):
+    return j and c == p == q == r
+def a6(j, c, p, q): return j and c == p == q
+def a7(j, c, p, q): return j and c < p < q
+def a8(j, c, p, q): return j or c < p < q
+def a9(j, c, p, q): return not c < p < q
+def b1(j, c, p, q): return c < p < q and j
+def b2(j: int, c: int, p: int, q: int, r: int) -> bool: return j > 0 and c == p == q == r
+def b3(l, c):
+    p = -1
+    n = 0
+    for j in range(3):
+        if j and c == p == l[j] == l[j - 1]: n += 1
+        p = c
+    return n
+def b4(l, c):
+    p = -1
+    n = 0
+    for j in range(3):
+        if c == p == l[j] == l[j - 1]: n += 1
+        p = c
+    return n
+l = [1, 1, 0]
+print(a1(l, 2, 0, 0), a2(l, 2, 0, 0), a3(l, 2, 0, 0), a4(l, 2, 0, 0), a5(l, 2, 0, 0, 0, 1), a6(2, 0, 0, 1), a7(1, 1, 2, 2), a8(0, 1, 2, 2), a9(0, 1, 2, 2), b1(1, 1, 2, 2), b2(2, 0, 0, 0, 1))
+print(b3(l, 0), b4(l, 0))

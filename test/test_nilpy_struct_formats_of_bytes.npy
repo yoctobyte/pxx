@@ -1,0 +1,10 @@
+# struct with a format of bytes
+import struct
+from struct import pack, unpack, calcsize, Struct
+print(struct.pack(b">I", 5), pack(b"<2H", 1, 2), unpack(b">H", b"\x01\x02"), calcsize(b">IH"), Struct(b">B").pack(7), struct.unpack_from(b"<H", b"abcd", 2))
+print(*[pack(b">B", c) for c in (1, 2)], pack(b">3B", *[7, 8, 9]))
+def h(n, c):
+    fmt = f">{n}B".encode("ascii")
+    return pack(fmt, *c)
+print(h(3, (1, 2, 3)))
+print(struct.Struct("<4B").unpack_from(b"\x01\x02\x03\x04\x05"), Struct(b"<h").unpack(b"ab"), struct.unpack_from("<h", b"\x00\x01\x02", 1))

@@ -16756,6 +16756,36 @@ begin
   end;
 end;
 
+{ `struct.pack(b">I", n)`: a format is a str or bytes; the module takes a str }
+procedure PySubStructFormat(lo: Integer);
+var i: Integer; m: Boolean;
+begin
+  i := lo;
+  if i < 1 then i := 1;
+  m := False;
+  while (i < TokCount - 8) and not m do
+  begin
+    m := PyNcIs(i, 'struct') and ((Tokens[i - 1].Kind in [tkUses, tkComma]) or PyNcIs(i - 1, 'from'));
+    Inc(i);
+  end;
+  if not m then Exit;
+  if i < 4 then i := 4;
+  while i < TokCount - 6 do
+  begin
+    if PyNcIs(i, 'bytes') and (Tokens[i - 1].Kind = tkLParen) and (Tokens[i + 1].Kind = tkLParen) and
+       (Tokens[i + 2].Kind = tkString) and (Tokens[i + 3].Kind = tkRParen) then
+      { not `rec.unpack(b"..")` of a Struct, which takes the data }
+      if ((Tokens[i - 3].Kind <> tkDot) or PyNcIs(i - 4, 'struct')) and
+        (PyNcIs(i - 2, 'pack') or PyNcIs(i - 2, 'unpack') or PyNcIs(i - 2, 'calcsize') or PyNcIs(i - 2, 'Struct') or
+         PyNcIs(i - 2, 'pack_into') or PyNcIs(i - 2, 'unpack_from') or PyNcIs(i - 2, 'iter_unpack')) then
+      begin
+        RemoveTokens(i + 3, 1);
+        RemoveTokens(i, 2);
+      end;
+    Inc(i);
+  end;
+end;
+
 { `import pkg.sub` and `getattr(pkg.sub, name)`: the submodule as a value gets a
   name, `import pkg.sub as _pxxpm_sub`. }
 procedure PySubDottedValues(lo: Integer);
@@ -28107,6 +28137,7 @@ begin
   PySubImpRebound(lo);
   PySubWinCtypes(lo);
   PySubModNamed(lo);
+  PySubStructFormat(lo);
   PySubDottedValues(lo);
   PySubModValues(lo);
   PySubTargets(lo);

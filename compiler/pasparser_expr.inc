@@ -13553,7 +13553,7 @@ end;
 
 procedure ParseExpr;
 var op: TTokenKind; left, right, node, isci, isNode, isArg, isArg2: Integer; isIsTest: Boolean;
-    chMid, chSym, chAssign, chSeq, chRight, chCmp, chAnd: Integer;   { Python comparison chaining }
+    chMid, chSym, chAssign, chSeq, chRight, chCmp, chLast, chAnd: Integer;   { Python comparison chaining }
     spDepth, spI: Integer;
     ordDirect, ordRefl: AnsiString; ordLCi, ordRCi, ordErr, ordErr2: Integer;   { Python ordering dunders }
     caOp, caRhs: Integer;   { compound assignment: the binop token, and the NilPy variant rewrite }
@@ -14221,6 +14221,7 @@ begin
       This comment used to say "Pascal has no chained comparison (`a < b < c`
       is a type error there)"; that is true only where the third operand is not
       Boolean, and fpc compiles `i < 2 = b`. }
+    chLast := node;
     while PyExprMode and (CurTok.Kind in [tkEq, tkNeq, tkLt, tkLe, tkGt, tkGe]) do
     begin
       if (ASTKind[right] = AN_IDENT) or (ASTKind[right] = AN_INT_LIT) or
@@ -14240,7 +14241,7 @@ begin
         ASTLeft[chSeq] := chAssign;
         ASTRight[chSeq] := chMid;
         ASTTk[chSeq] := ASTTk[right];
-        ASTRight[node] := chSeq;    { the FIRST comparison consumes the binding }
+        ASTRight[chLast] := chSeq;    { the comparison before consumes the binding }
       end;
       op := CurTok.Kind; Next;
       PyParseCmpRight;
@@ -14261,6 +14262,7 @@ begin
       ASTRight[chAnd] := chCmp;
       ASTTk[chAnd] := Ord(tyBoolean);
       node := chAnd;
+      chLast := chCmp;
       right := chRight;
       CurASTNode := node;
     end;

@@ -6375,6 +6375,12 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_import_of_a_submodule_in_a_def_while_the_package_opens.npy $(TESTTMP)/test_nilpy_b89_1J_1_26
+	$(TESTTMP)/test_nilpy_b89_1J_1_26 | diff -u test/test_nilpy_import_of_a_submodule_in_a_def_while_the_package_opens.expected -
+	./$(COMPILER) test/test_nilpy_struct_formats_of_bytes.npy $(TESTTMP)/test_nilpy_b89_1H_1_26
+	$(TESTTMP)/test_nilpy_b89_1H_1_26 | diff -u test/test_nilpy_struct_formats_of_bytes.expected -
+	./$(COMPILER) test/test_nilpy_comparison_chains_of_four_with_a_computed_middle.npy $(TESTTMP)/test_nilpy_b89_1G_1_26
+	$(TESTTMP)/test_nilpy_b89_1G_1_26 | diff -u test/test_nilpy_comparison_chains_of_four_with_a_computed_middle.expected -
 	./$(COMPILER) test/test_nilpy_star_args_into_a_def_with_19_parameters.npy $(TESTTMP)/test_nilpy_b89_1F_1_26
 	$(TESTTMP)/test_nilpy_b89_1F_1_26 | diff -u test/test_nilpy_star_args_into_a_def_with_19_parameters.expected -
 	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_function_named_as_a_submodule_of_its_package.npy $(TESTTMP)/test_nilpy_b89_1E_1_26

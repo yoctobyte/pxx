@@ -1,0 +1,3 @@
+# from pkg import submodule in a def of another submodule
+from py_subm import utils
+print(utils.it(3))
