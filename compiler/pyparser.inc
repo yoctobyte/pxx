@@ -48416,8 +48416,8 @@ begin
   { PySubInitSub's `Q.__init_subclass__()` behind a class whose base comes from
     another module, and no class above it has the method }
   if (CurTok.Kind = tkIdent) and (Tokens[TokPos].Kind = tkDot) and (Tokens[TokPos + 1].Kind = tkIdent) and
-     (GetTokenStr(TokPos + 1) = '__init_subclass__') and (FindUClass(CurTok.SVal) >= 0) and
-     (FindUMeth(FindUClass(CurTok.SVal), '__init_subclass__') < 0) then
+     ((GetTokenStr(TokPos + 1) = '__init_subclass__') or (GetTokenStr(TokPos + 1) = '_pxxm_hook')) and
+     (FindUClass(CurTok.SVal) >= 0) and (FindUMeth(FindUClass(CurTok.SVal), GetTokenStr(TokPos + 1)) < 0) then
   begin
     while not (CurTok.Kind in [tkNewline, tkEOF]) do Next;
     Result := GenMakeSeq(-1, -1);

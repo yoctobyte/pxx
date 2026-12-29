@@ -4369,6 +4369,12 @@ function PyEnumMembersOf(const v: Variant): TPyList;
 function PyEnumCountOf(const v: Variant): Integer;   { how many, or -1 }
 function PyEnumNamesOf(const v: Variant): Variant;   { its __members__, or None }
 
+{ What a metaclass says of len(C), iter(C), C[k], k in C, repr(C) and
+  isinstance(x, C): f is lib/rtl/mimic__pxxmeta.py's, None without metaclasses. }
+var PyMetaV: Variant;
+procedure pymeta_set(const f: Variant);
+function PyMetaAsk(const c: Variant; const op: AnsiString; const arg: Variant; var res: Variant): Boolean;
+
 var PyDelOn: Boolean;   { a class of the program has a __del__ }
 procedure pydel_on;
 
@@ -9098,13 +9104,39 @@ begin
   end;
 end;
 
+procedure pymeta_set(const f: Variant);
+begin
+  PyMetaV := f;
+end;
+
+function PyMetaAsk(const c: Variant; const op: AnsiString; const arg: Variant; var res: Variant): Boolean;
+var l: TPyList; r: Variant;
+begin
+  Result := False;
+  if (pyvartag(PyMetaV) = 0) or (pyvartag(c) <> 11) then Exit;
+  l := TPyList.Create;
+  l.append(c);
+  l.append(op);
+  l.append(arg);
+  r := PyCallListHook(PyMetaV, l, nil, nil);
+  PXXObjRelease(Pointer(l));
+  { a tuple with the answer, or None }
+  if pyvartag(r) <> 7 then Exit;
+  res := TPyList(pyvarobj(r)).at(0);
+  Result := True;
+end;
+
 function PyEnumMembersOf(const v: Variant): TPyList;
 var slot: Pointer; kind: Int64; l: Variant; found: Boolean;
 begin
   Result := nil;
   if pyvartag(v) <> 11 then Exit;
   slot := PyClsAttrSlotOf(Pointer(PPyVarRec(@v)^.Payload), '_enum_list_', kind);
-  if slot = nil then Exit;
+  if slot = nil then
+  begin
+    if PyMetaAsk(v, 'iter', pynone, l) then Result := list(l);
+    Exit;
+  end;
   l := PyBoxByKind(slot, kind, found);
   if found and (pyvartag(l) = 7) then Result := list(TPyList(pyvarobj(l)));
 end;
@@ -9119,9 +9151,14 @@ begin
 end;
 
 function PyEnumCountOf(const v: Variant): Integer;
-var l: TPyList;
+var l: TPyList; r: Variant;
 begin
   Result := -1;
+  if PyMetaAsk(v, 'len', pynone, r) then
+  begin
+    Result := pydck_len(r);
+    Exit;
+  end;
   l := PyEnumMembersOf(v);
   if l = nil then Exit;
   Result := l.count;
@@ -11330,6 +11367,7 @@ begin
       res := TPyDict(pyvarobj(uv)).fetch(key);
       Exit;
     end;
+    if PyMetaAsk(v, 'getitem', key, res) then Exit;
     PyVarItemError(v, 0);
   end;
   o := TObject(pyvarobj(v));
@@ -15036,6 +15074,11 @@ begin
   Result := False;
   if pyvartag(c) = 11 then
   begin
+    if PyMetaAsk(c, 'contains', v, r) then
+    begin
+      Result := pyvar_to_bool(r);
+      Exit;
+    end;
     l := PyEnumMembersOf(c);
     if l <> nil then
     begin
@@ -42153,6 +42196,7 @@ function pyisinstance_v(const x: Variant; const t: Variant): Boolean;
   types are values too, which is the other half of the ticket.
   bug-n-a-type-name-is-not-a-first-class-value }
 var
+  mr: Variant;
   xo: TObject;
   want, curr: PClassRTTI;
   tl: TObject;
@@ -42218,6 +42262,12 @@ begin
   if pyvartag(t) <> 11 then Exit;                 { VT_CLASSREF }
   want := PClassRTTI(Pointer(NativeInt(PPyVarRec(@t)^.Payload)));
   if want = nil then Exit;
+  if pyvartag(PyMetaV) <> 0 then
+    if PyMetaAsk(t, 'instancecheck', x, mr) then
+    begin
+      Result := pyvar_to_bool(mr);
+      Exit;
+    end;
   if (pyvartag(x) = 7) and (PPyVarRec(@x)^.Payload <> 0) then    { only an object can be an instance }
   begin
     xo := TObject(Pointer(NativeInt(PPyVarRec(@x)^.Payload)));
@@ -42538,6 +42588,7 @@ begin
     Exit;
   end;
   Result := '<class ' + Chr(39) + nm + Chr(39) + '>';
+  if (cls <> nil) and PyMetaAsk(v, 'repr', pynone, own) then Result := pystr_of(own);
 end;
 
 { `__repr__` / `__str__` on a USER class instance that arrives only as a bare

@@ -24,6 +24,7 @@ var
   PyMvOwn: Boolean;           { ...a file of the program or of a package, no shim }
   PyUnboundSaid: AnsiString = '';     { tokens that name nothing, warned about }
   PyInhProps: AnsiString;       { `:Sub.f:`, a property from `@Base.f.getter` }
+  PyMetaCalled: AnsiString = ':';   { the classes whose metaclass has a __call__ (pymeta.inc) }
   PyBareNames: AnsiString;      { ':URIMixin:', imported, with no __new__ and no __init__ }
   PySubBusy: Boolean = False;                     { PyLexSnippet lexes as well }
   PySubN: Integer;                                { the fields }
@@ -7461,6 +7462,8 @@ begin
             '        if pynew_init(o, cls):' + #10 +
             '            o.__init__(*a, **k)' + #10 + w +
             '        return o' + #10, line, b);
+          { the metaclass has one that calls _pxx_new (type_call) }
+          if Pos(':' + nm + ':', PyMetaCalled) > 0 then PySubSnippet('class X:' + #10 + '    pass' + #10, line, b);
           { the class line with its Indent, and the last Dedent }
           k := 0;
           while b.T[k].Kind <> tkIndent do Inc(k);
@@ -26800,10 +26803,13 @@ begin
   end;
 end;
 
+{$I pymeta.inc}
+
 procedure PySubLower(lo: Integer);
 begin
   if not PySubBusy then
   begin
+    PySubMeta(lo);
     PySubStdDecos(lo);
     PySubAstModule(lo);
     PySubDeprecated(lo);
