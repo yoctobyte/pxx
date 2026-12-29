@@ -23603,6 +23603,49 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
         a two-pointer {Code@0, Data@TARGET_PTR_SIZE} record (16 bytes on
         64-bit, 8 on 32-bit): load Self (Data) as arg0, call Code. }
       cpi := ASTIVal[node];
+      { C: the callee is the address of the very function the signature
+        names, `(&f)(args)`, `(*f)(args)`, or the value of a comma or of a
+        statement expression: a direct call, as gcc makes it, after the
+        callee's side effects. Linux's static_call(name)(args) is
+        `({ ...; (&__SCT__name); })(args)`; called indirectly it was no
+        static call site for objtool, and a trap on an IBT CPU, the
+        trampoline having no endbr64 ("data relocation to !ENDBR").
+        bug-c-a-call-through-a-functions-own-address-is-indirect }
+      if CProgramMode and (ASTSLen[node] = 0) and (cpi >= 0) then
+      begin
+        item := ASTRight[node];
+        argNode2 := -1;      { the callee's side effects, run first }
+        while item >= 0 do
+        begin
+          if ASTKind[item] = AN_DEREF then item := ASTLeft[item]
+          { `&f` a statement expression yields: the address of the function's
+            address node }
+          else if (ASTKind[item] = AN_ADDR) and (ASTLeft[item] >= 0) and
+                  (ASTKind[ASTLeft[item]] = AN_PROCADDR) then item := ASTLeft[item]
+          else if ASTKind[item] = AN_COMMA then
+          begin
+            if argNode2 < 0 then argNode2 := ASTLeft[item]
+            else begin outNode := AllocNode(AN_COMMA); ASTLeft[outNode] := argNode2;
+                       ASTRight[outNode] := ASTLeft[item]; argNode2 := outNode; end;
+            item := ASTRight[item];
+          end
+          else Break;
+        end;
+        if (item >= 0) and (ASTKind[item] = AN_PROCADDR) and (ASTIVal[item] = cpi) then
+        begin
+          outNode := AllocNode(AN_CALL);
+          ASTIVal[outNode] := cpi;
+          ASTLeft[outNode] := ASTLeft[node];
+          ASTRight[outNode] := -1;
+          ASTTk[outNode] := ASTTk[node];
+          if argNode2 >= 0 then
+          begin
+            IRDiscardValue(argNode2, IRLowerForEffect(argNode2));
+          end;
+          Result := IRLowerAST(outNode);
+          Exit;
+        end;
+      end;
       first := -1; last := -1;
       pendBase := PendOAWBCount;   { open-array copy-out writebacks (see AN_CALL) }
       if ASTSLen[node] = 1 then

@@ -2818,8 +2818,8 @@ begin
           padding. }
         for j := 0 to ((RecSize(Syms[idx].RecName) + 3) div 4) - 1 do
         begin
-          EmitB($8B); EmitB($85); EmitI32(8 + sz + j * 4);        { mov eax, [ebp+disp] }
-          EmitB($89); EmitB($85); EmitI32(Syms[idx].Offset + j * 4);
+          EmitB($8B); EmitFrameDisp386($85, 8 + sz + j * 4);        { mov eax, [ebp+disp] }
+          EmitB($89); EmitFrameDisp386($85, Syms[idx].Offset + j * 4);
         end;
       end
       else if (not Syms[idx].IsRef) and (not Syms[idx].IsArray) and
@@ -2827,8 +2827,8 @@ begin
       begin
         for j := 0 to (TypeSlotSize(tySet) div 4) - 1 do
         begin
-          EmitB($8B); EmitB($85); EmitI32(8 + sz + j * 4);      { mov eax, [ebp+disp] }
-          EmitB($89); EmitB($85); EmitI32(Syms[idx].Offset + j * 4);
+          EmitB($8B); EmitFrameDisp386($85, 8 + sz + j * 4);      { mov eax, [ebp+disp] }
+          EmitB($89); EmitFrameDisp386($85, Syms[idx].Offset + j * 4);
         end;
       end
       else if (Syms[idx].TypeKind = tyExtended) and
@@ -2839,8 +2839,8 @@ begin
           bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc }
         for j := 0 to 2 do
         begin
-          EmitB($8B); EmitB($85); EmitI32(8 + sz + j * 4);      { mov eax, [ebp+disp] }
-          EmitB($89); EmitB($85); EmitI32(Syms[idx].Offset + j * 4);
+          EmitB($8B); EmitFrameDisp386($85, 8 + sz + j * 4);      { mov eax, [ebp+disp] }
+          EmitB($89); EmitFrameDisp386($85, Syms[idx].Offset + j * 4);
         end;
       end
       else if (Syms[idx].TypeKind = tyDouble) and
@@ -2855,24 +2855,24 @@ begin
           `const a: array of Double` is the same trap wearing the element type:
           its slot is a 4-byte HANDLE, so it is excluded here too, by the same
           oracle the width walk above asks. }
-        EmitB($8B); EmitB($85); EmitI32(8 + sz);     { mov eax, [ebp+disp] }
-        EmitB($89); EmitB($85); EmitI32(Syms[idx].Offset);
-        EmitB($8B); EmitB($85); EmitI32(12 + sz);    { mov eax, [ebp+disp+4] }
-        EmitB($89); EmitB($85); EmitI32(Syms[idx].Offset + 4);
+        EmitB($8B); EmitFrameDisp386($85, 8 + sz);     { mov eax, [ebp+disp] }
+        EmitB($89); EmitFrameDisp386($85, Syms[idx].Offset);
+        EmitB($8B); EmitFrameDisp386($85, 12 + sz);    { mov eax, [ebp+disp+4] }
+        EmitB($89); EmitFrameDisp386($85, Syms[idx].Offset + 4);
       end
       else if (not Syms[idx].IsRef) and (not Syms[idx].IsArray) and
               ((Syms[idx].TypeKind = tyInt64) or (Syms[idx].TypeKind = tyUInt64)) then
       begin
         { Int64/UInt64 by-value param: the caller pushes both dwords (8-byte arg
           slot), so copy the full 64-bit value into the frame slot. }
-        EmitB($8B); EmitB($85); EmitI32(8 + sz);     { mov eax, [ebp+disp] }
-        EmitB($89); EmitB($85); EmitI32(Syms[idx].Offset);            { mov [off], eax }
-        EmitB($8B); EmitB($85); EmitI32(12 + sz);    { mov eax, [ebp+disp+4] }
-        EmitB($89); EmitB($85); EmitI32(Syms[idx].Offset + 4);        { mov [off+4], eax }
+        EmitB($8B); EmitFrameDisp386($85, 8 + sz);     { mov eax, [ebp+disp] }
+        EmitB($89); EmitFrameDisp386($85, Syms[idx].Offset);            { mov [off], eax }
+        EmitB($8B); EmitFrameDisp386($85, 12 + sz);    { mov eax, [ebp+disp+4] }
+        EmitB($89); EmitFrameDisp386($85, Syms[idx].Offset + 4);        { mov [off+4], eax }
       end
       else
       begin
-        EmitB($8B); EmitB($85); EmitI32(8 + sz);     { mov eax, [ebp+disp] }
+        EmitB($8B); EmitFrameDisp386($85, 8 + sz);     { mov eax, [ebp+disp] }
         { Store at the param's type width: frame slots are packed by size, so a
           1-byte char/boolean sits adjacent to the next slot. A blanket 4-byte
           store would clobber that neighbour (e.g. a var-param pointer next to a
@@ -2884,9 +2884,9 @@ begin
         else if (not Syms[idx].IsRef) and (not Syms[idx].IsArray) and
            not (Syms[idx].TypeKind in [tyString, tyAnsiString, tyPointer, tyClass, tyVariant]) and
            (TypeSlotSize(Syms[idx].TypeKind) = 2) then
-          begin EmitB($66); EmitB($89); EmitB($85); EmitI32(Syms[idx].Offset); end { mov [ebp+off], ax }
+          begin EmitB($66); EmitB($89); EmitFrameDisp386($85, Syms[idx].Offset); end { mov [ebp+off], ax }
         else
-          begin EmitB($89); EmitB($85); EmitI32(Syms[idx].Offset); end;          { mov [ebp+off], eax }
+          begin EmitB($89); EmitFrameDisp386($85, Syms[idx].Offset); end;          { mov [ebp+off], eax }
       end;
     end;
   end

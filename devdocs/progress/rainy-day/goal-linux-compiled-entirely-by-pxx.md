@@ -237,6 +237,43 @@ done/bug-c-no-endbr64-under-fcf-protection.md (endbr64 at every entry; 0 warning
 
 Left: the 16-bit setup's C, compiled by gcc (assembled by pxx), below.
 
+## 2026-12-29: IBT, unsigned char, static calls
+
+The disk kernel rebuilt with -fcf-protection=branch (endbr64 at every
+entry, done/bug-c-no-endbr64-under-fcf-protection.md), -funsigned-char
+(Linux 6.2+ has every char unsigned; the census had dropped it, so every
+earlier pxx kernel had signed char), and static calls compiled direct
+(done/bug-c-a-call-through-a-functions-own-address-is-indirect.md). It
+boots to PXX-SHELL: done with GNU as/ld and with pxx's (30 nld links, 175
+pxx assemblies).
+
+On the way the direct static calls stopped the boot before any console
+line: a call into another object is `addr32 call` (67 E8), and the kernel
+checks for E8 at a static call site before it patches it. Bisect:
+arch/x86/events/core.o. A call to __SCT__* is now `call rel32; nop`.
+
+objtool's remaining 40 warnings are the trampolines themselves:
+backlog/bug-c-linuxs-static-call-trampolines-lose-their-section-and-noendbr-mark.md.
+The disk job's output goes to $SEVEN_CACHE/lx/dj.log and lj.log now: the
+make output it printed was cut to 8 lines, which once read as "no
+warnings".
+
+Kernel flags the census does not hand pxx (it gives pxx its own
+--emit-obj -O2 -ffreestanding -mcmodel=kernel -mno-red-zone
+-mgeneral-regs-only, then -I/-D/-U/-include, -fcf-protection and, since
+2026-12-29, -funsigned-char):
+
+- `-ftrivial-auto-var-init=zero` (CONFIG_INIT_STACK_ALL_ZERO): locals
+  without an initializer start zeroed. pxx refuses the flag; the kernel
+  works without it, but reads of uninitialised stack are not zero.
+- `-fzero-init-padding-bits=all`: `{}`/`= {0}` clear a union's padding
+  too. pxx refuses the flag; what it does today is unmeasured.
+- `-fmin-function-alignment=16`, `-falign-*`: placement only.
+- `-fshort-wchar`: wchar_t 16 bits (the EFI stub, not in the disk config).
+- `-fomit-frame-pointer`, `-fconserve-stack`, `-mskip-rax-setup`,
+  `-fstrict-flex-arrays=3`: code shape only, or diagnostics.
+
+
 ## The 16-bit setup (arch/x86/boot/*.c): what it needs
 
 gcc builds these 20 files `-m16 -march=i386 -mregparm=3 -Os`: 32-bit code

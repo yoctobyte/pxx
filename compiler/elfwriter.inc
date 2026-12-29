@@ -8305,6 +8305,24 @@ begin
        ((Code[DynCallCodePos[i] - 1] = $15) or (Code[DynCallCodePos[i] - 1] = $25)) and
        (ObjExtSym(extSym0, DynCallExtIdx[i]) >= 0) then
     begin
+      { a static call site, a call to Linux's trampoline __SCT__<name>:
+        `call rel32; nop`, the call first. The kernel patches the five bytes
+        at the site objtool recorded (__static_call_transform, after
+        __static_call_validate reads the opcode there): behind a 67 prefix
+        the site's first byte was no call, and the boot stopped at the first
+        static_call_update (arch/x86/events/core.o).
+        bug-c-a-call-through-a-functions-own-address-is-indirect }
+      if (Length(ExternalLinkName(DynCallExtIdx[i])) > 7) and
+         (Copy(ExternalLinkName(DynCallExtIdx[i]), 1, 7) = '__SCT__') then
+      begin
+        if Code[DynCallCodePos[i] - 1] = $25 then Code[DynCallCodePos[i] - 2] := $E9
+        else Code[DynCallCodePos[i] - 2] := $E8;
+        Code[DynCallCodePos[i] - 1] := 0; Code[DynCallCodePos[i]] := 0;
+        Code[DynCallCodePos[i] + 1] := 0; Code[DynCallCodePos[i] + 2] := 0;
+        Code[DynCallCodePos[i] + 3] := $90;
+        ObjRelPush(DynCallCodePos[i] - 1, ObjExtSym(extSym0, DynCallExtIdx[i]), 4, -4);
+        Continue;
+      end;
       Code[DynCallCodePos[i] - 2] := $67;
       { a `jmp` ($25) is EmitRetpolineSlot's }
       if Code[DynCallCodePos[i] - 1] = $25 then Code[DynCallCodePos[i] - 1] := $E9

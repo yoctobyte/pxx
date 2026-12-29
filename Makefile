@@ -22225,6 +22225,14 @@ test-core: $(COMPILER)
 	@if command -v qemu-i386 > /dev/null; then \
 	  ./$(COMPILER) --target=i386 -O2 -fcf-protection=branch test/c_cf_protection_marks_every_function_entry.c $(TESTTMP)/c_cfp32 > /dev/null && \
 	  tools/expect_same.sh c_cf_protection_marks_every_function_entry_i386 "$$(qemu-i386 $(TESTTMP)/c_cfp32 | awk '{print $$1, $$2, $$3, $$4, $$6, $$7}')" "20 30 15 12345 4 8"; fi
+	@./$(COMPILER) -O2 test/c_a_call_through_a_functions_own_address_is_direct.c $(TESTTMP)/c_cdir > /dev/null && \
+	  tools/expect_same.sh c_a_call_through_a_functions_own_address_is_direct "$$($(TESTTMP)/c_cdir)" "6 15 42 2 12 24"
+	@./$(COMPILER) test/c_a_call_through_a_functions_own_address_is_direct.c $(TESTTMP)/c_cdir0 > /dev/null && \
+	  tools/expect_same.sh c_a_call_through_a_functions_own_address_is_direct_O0 "$$($(TESTTMP)/c_cdir0)" "6 15 42 2 12 24"
+	@./$(COMPILER) --emit-obj -O2 -DNO_MAIN test/c_a_call_through_a_functions_own_address_is_direct.c $(TESTTMP)/c_cdir.o > /dev/null && \
+	  tools/expect_same.sh c_a_call_through_a_functions_own_address_is_direct_obj "$$(objdump -d $(TESTTMP)/c_cdir.o | awk '/^[0-9a-f]+ <(direct_|via_)/{f=$$2} /^[0-9a-f]+ <[^dv]/{f=""} /call +\*/{if (f != "") print f}' | tr '\n' ' ')" "<via_pointer>: "
+	@./$(COMPILER) --emit-obj -O2 -ffreestanding -mcmodel=kernel -mno-red-zone -mgeneral-regs-only test/c_a_static_call_site_starts_with_its_call.c $(TESTTMP)/c_sct.o > /dev/null && \
+	  tools/expect_same.sh c_a_static_call_site_starts_with_its_call "$$(objdump -d $(TESTTMP)/c_sct.o | sed -n '/<tick_then_other>:/,/^$$/p' | grep -oE '(67 )?e8 00 00 00 00|\s90\s' | tr -s ' \t\n' ' ')" "e8 00 00 00 00 90 67 e8 00 00 00 00 "
 	@./$(COMPILER) test/c_asm_emms.c $(TESTTMP)/c_aemms > /dev/null && \
 	  tools/expect_same.sh c_asm_emms "$$($(TESTTMP)/c_aemms)" "42"
 	@./$(COMPILER) -O2 test/c_asm_immediate_specialised.c $(TESTTMP)/c_ais > /dev/null && \
