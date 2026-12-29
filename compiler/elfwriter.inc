@@ -6845,6 +6845,7 @@ end;
   as before -- a bigger .bss, never a wrong address. Every other writer sees
   ObjBssHoleCount = 0, the identity. Gibux item 6. }
 function ObjDataSymIndexForOff(bssOff: Integer): Integer; forward;
+function ObjGlobFixDataSym(i: Integer; var add: Integer; var isImport: Boolean): Integer; forward;
 function ObjSecAlign(req: Integer): Integer; forward;
 
 var
@@ -6963,7 +6964,7 @@ function ObjBssKeepMask(var keep: array of Boolean): Boolean;
   An import's slot counts as kept: it has its own hole, which begins at its
   base, as its symbol needs. False when the plan cannot go: a reference
   lands inside a named global that is otherwise dead. }
-var i, o, lo, hi: Integer;
+var i, o, lo, hi, gAdd: Integer; gImp: Boolean;
     named: array of Boolean;
   procedure KeepRef(r: Integer; const why: AnsiString);
   var q: Integer;
@@ -6999,7 +7000,7 @@ begin
     end;
   for i := 0 to GlobFixCount - 1 do
     if (not SymOffIsData(GlobFix[i].BSSoff)) and (GlobFix[i].BSSoff >= 0) and
-       (ObjDataSymIndexForOff(GlobFix[i].BSSoff) < 0) then
+       not ((ObjGlobFixDataSym(i, gAdd, gImp) >= 0) and gImp) then
       KeepRef(GlobFix[i].BSSoff, 'code');
   for i := 0 to CDRCount - 1 do
     if (CDRKind[i] = CDR_SYM) and (not ObjDataIsImport(CDRTarget[i])) and
@@ -7051,7 +7052,7 @@ begin
 end;
 
 procedure ObjBssPlanImportDrops;
-var i, k, a, len, t: Integer;
+var i, k, a, len, t, gAdd: Integer; gImp: Boolean;
     ok: Boolean;
 begin
   ObjBssHoleCount := 0;
@@ -7073,7 +7074,7 @@ begin
   { every section-relative .bss reference must miss the holes }
   for i := 0 to GlobFixCount - 1 do
     if ok and (not SymOffIsData(GlobFix[i].BSSoff)) and
-       (ObjDataSymIndexForOff(GlobFix[i].BSSoff) < 0) and ObjBssInHole(GlobFix[i].BSSoff) then
+       not ((ObjGlobFixDataSym(i, gAdd, gImp) >= 0) and gImp) and ObjBssInHole(GlobFix[i].BSSoff) then
       ok := False;
   for i := 0 to SymCount - 1 do
     if ok and ObjDataIsCandidate(i) and (not ObjDataIsImport(i)) and
@@ -7900,6 +7901,33 @@ begin
     end;
   end;
   ObjDataExportOrdinal := -1;
+end;
+
+function ObjGlobFixDataSym(i: Integer; var add: Integer; var isImport: Boolean): Integer;
+{ The data symbol code fixup `i` relocates against -- an import or an export,
+  -1 for a section-relative one -- and the addend. At the symbol's exact start,
+  or INSIDE it when the fixup carries the symbol's start in GlobFixBase: an
+  element or field the code folded into the address (`mov eax, ext+12`), or
+  inline asm's `%a` of &var.field. The addend is the distance; 0 at the start. }
+var b: Integer;
+begin
+  add := 0;
+  isImport := True;
+  Result := ObjDataSymIndexForOff(GlobFix[i].BSSoff);
+  if Result >= 0 then Exit;
+  isImport := False;
+  Result := ObjDataExportSymForOff(GlobFix[i].BSSoff);
+  if Result >= 0 then Exit;
+  if (i >= Length(GlobFixBase)) or (GlobFixBase[i] < 0) then Exit;
+  b := GlobFixBase[i];
+  isImport := True;
+  Result := ObjDataSymIndexForOff(b);
+  if Result < 0 then
+  begin
+    isImport := False;
+    Result := ObjDataExportSymForOff(b);
+  end;
+  if Result >= 0 then add := GlobFix[i].BSSoff - b;
 end;
 
 function ObjDataRelocIsSymbolic(bssOff: Integer): Boolean;
@@ -9717,7 +9745,7 @@ procedure ObjBuildTextRelocs386(firstGlobal, impSym0, numExportProcs: Integer);
 
   The control for the lift is byte-identity: the i386 objects this produces
   must be the files they were before it. }
-var i, dsym, n, p: Integer; expIdx: array of Integer;
+var i, dsym, n, p, gAdd: Integer; gImp: Boolean; expIdx: array of Integer;
 begin
   for i := 0 to FixCount-1 do
     if Obj386NsFor(Fixups[i].DataOff) >= 0 then
@@ -9731,13 +9759,11 @@ begin
       word: the patch loop writes it, and for an import that must be 0 rather
       than this object's private .bss offset -- the linker supplies the address.
       Getting only one of the two right is the silent-wrong-read bug again. }
-    dsym := ObjDataSymIndexForOff(GlobFix[i].BSSoff);
-    if dsym >= 0 then dsym := impSym0 + ObjDataImportOrdinal(dsym)
-    else
+    dsym := ObjGlobFixDataSym(i, gAdd, gImp);
+    if dsym >= 0 then
     begin
-      dsym := ObjDataExportSymForOff(GlobFix[i].BSSoff);
-      if dsym >= 0 then
-        dsym := firstGlobal + numExportProcs + ObjDataExportOrdinal(dsym);
+      if gImp then dsym := impSym0 + ObjDataImportOrdinal(dsym)
+      else dsym := firstGlobal + numExportProcs + ObjDataExportOrdinal(dsym);
     end;
     if dsym >= 0 then
       ObjRelPush(GlobFix[i].CodePos, dsym, Rel386Type(GlobFixPCRel[i]), 0)
@@ -10224,7 +10250,7 @@ end;
 procedure writeELFRel386General(const outPath: AnsiString);
 var
   cdrSym: Integer; cdrVal: Int64;
-  i, j: Integer;
+  i, j, gAdd: Integer; gImp: Boolean;
   numLocalProcs, numExportProcs, numSyms, firstGlobal, extSym0: Integer;
   numLocalData, numExportData, numImportData, impSym0, dsym: Integer;
   textOff, dataOff, symOff, strOff, relTextOff, relDataOff: Integer;
@@ -10397,12 +10423,14 @@ begin
       import's symbol in .rel.text would resolve to the definition PLUS a
       private offset, which is a wrong address that still links.
       The x86-64 twin puts the same 0 in the RELA addend field. }
-    if ObjDataRelocIsSymbolic(GlobFix[i].BSSoff) then
+    if ObjGlobFixDataSym(i, gAdd, gImp) >= 0 then
     begin
+      { the addend: 0 at the symbol's start, the distance for an address
+        inside it (GlobFixBase) }
       if GlobFixPCRel[i] then
-        Patch32(GlobFix[i].CodePos, GlobFixPicDelta[i])
+        Patch32(GlobFix[i].CodePos, gAdd + GlobFixPicDelta[i])
       else
-        Patch32(GlobFix[i].CodePos, 0);
+        Patch32(GlobFix[i].CodePos, gAdd);
     end
     else if SymOffIsData(GlobFix[i].BSSoff) then
     begin

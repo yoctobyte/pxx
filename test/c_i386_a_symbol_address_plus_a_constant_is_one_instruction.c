@@ -3,7 +3,9 @@
    `mov eax, sym+k`. What must not change: an extern array of another
    object is still reached through its own symbol, and a pointer one past
    the end of a global stays one past it rather than binding to whatever
-   global follows. A -fno-pic object linked with a gcc -m32 main
+   global follows. An element inside an extern, or inside a weak definition
+   the other object replaces, relocates against that symbol with the offset
+   as the addend. A -fno-pic object linked with a gcc -m32 main
    (c_i386_a_symbol_address_plus_a_constant_is_one_instruction_main.c). */
 
 struct pt { int x, y; short tag; char name[6]; };
@@ -11,6 +13,7 @@ struct pt { int x, y; short tag; char name[6]; };
 extern int lp_shared[4];          /* defined by the gcc side */
 int lp_before[3] = {1, 2, 3};
 int lp_after = 99;
+__attribute__((weak)) int lp_weak[4];   /* the gcc side's strong one wins */
 struct pt lp_global = {5, 6, 7, "abc"};
 
 int lp_fields(void)
@@ -30,6 +33,7 @@ int lp_extern(void)
 {
     lp_shared[0] = 11;
     lp_shared[3] = lp_shared[1] + 40;
+    lp_weak[2] = 77;
     return lp_shared[0] + lp_shared[3];
 }
 

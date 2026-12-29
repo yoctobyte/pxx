@@ -2014,11 +2014,13 @@ function TryEmitLeaPlus386(base: Integer; k: Int64): Boolean;
   `mov eax, sym+k` for a global, where it was the symbol's address and then
   `add eax, k` (3 to 5 bytes more). Only what IR_LEA's plain tail emits: not
   a dynamic array, an AnsiString handle, or a slot that holds a pointer. A
-  global only when defined here (an import is referenced at its exact base),
-  only strictly inside its own storage (one past its end may be another
-  symbol's base), and not in a PIC object, whose data references go
-  through the anchor. }
-var si: Integer;
+  global only strictly inside its own storage (one past its end may be another
+  symbol's base), and not in a PIC object, whose data references go through
+  the anchor. The fixup keeps the global's own start (GlobFixBase), so an
+  import, or an export another object's definition may replace, relocates
+  against its symbol with k as the addend (ObjGlobFixDataSym). An import
+  only in an object: an executable has no definition for it. }
+var si, n: Integer;
 begin
   Result := False;
   if (base < 0) or (IRKind[base] <> IR_LEA) then Exit;
@@ -2029,9 +2031,11 @@ begin
   if Syms[si].Kind = skGlobal then
   begin
     if EmitObjMode and not C386NoPic then Exit;
-    if (si < Length(SymObjDataExternOnly)) and SymObjDataExternOnly[si] then Exit;
+    if (not EmitObjMode) and (si < Length(SymObjDataExternOnly)) and SymObjDataExternOnly[si] then Exit;
     if (k < 0) or (k >= SymAllocSize[si]) then Exit;
+    n := GlobFixCount;
     EmitB($B8); EmitGlobRef(Syms[si].Offset + Integer(k));   { mov eax, sym+k }
+    if (k <> 0) and (GlobFixCount = n + 1) then GlobFixBase[n] := Syms[si].Offset;
   end
   else if ABIParamSlotHoldsValueAddr(si) then
     Exit

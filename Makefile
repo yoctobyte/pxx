@@ -22511,7 +22511,7 @@ test-core: $(COMPILER)
 	  tools/expect_same.sh c_i386_constant_index_and_constant_store_code "$$(objdump -d --no-show-raw-insn $(TESTTMP)/c_i386_ci.o | sed -n '/<sum_mid>:/,/ret/p' | grep -c 'shl ')" "0"
 	@./$(COMPILER) --target=i386 --emit-obj -O2 -ffreestanding -fno-pic --dce test/c_i386_a_symbol_address_plus_a_constant_is_one_instruction.c $(TESTTMP)/c_i386_lp.o > /dev/null
 	@if gcc -m32 -no-pie -o $(TESTTMP)/c_i386_lp test/c_i386_a_symbol_address_plus_a_constant_is_one_instruction_main.c $(TESTTMP)/c_i386_lp.o 2> /dev/null; then \
-	  tools/expect_same.sh c_i386_a_symbol_address_plus_a_constant_is_one_instruction "$$($(TESTTMP)/c_i386_lp)" "172 26 abZ 53 42 3 23"; \
+	  tools/expect_same.sh c_i386_a_symbol_address_plus_a_constant_is_one_instruction "$$($(TESTTMP)/c_i386_lp)" "172 26 abZ 53 42 3 23 77"; \
 	else echo "SKIP: c_i386_a_symbol_address_plus_a_constant_is_one_instruction (no gcc -m32 link)"; fi
 	@tools/expect_same.sh c_i386_a_symbol_address_plus_a_constant_is_one_instruction_code "$$(objdump -d --no-show-raw-insn $(TESTTMP)/c_i386_lp.o | sed -n '/<lp_fields>:/,/ret/p' | grep -c 'add    .0x[0-9a-f]*,%eax')" "2"
 	@if gcc -m32 -c -x c /dev/null -o $(TESTTMP)/c_i386nsw_probe.o 2> /dev/null; then \
