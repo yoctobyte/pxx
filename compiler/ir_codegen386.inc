@@ -2088,6 +2088,7 @@ var
   k386, recDw386: Integer;   { by-value record argument: dword index and count }
   cvRegs386, cvPop386: Integer;   { I386ConvOf of the callee: regparm words, bytes gone after the call }
   argIsRec386: Boolean;
+  regFast386: Boolean;   { a regparm call whose words all go in registers: no argument block }
   vaTk: TTypeKind;   { holds IntToTypeKind(...) — keep it the enum so FPC's strict
                        enum/int boundary is satisfied (pxx erases it; FPC does not). }
   srcFrozenTk386: TTypeKind;  { frozen kind of a copy's SOURCE — its prefix width may differ from the dest's }
@@ -4553,11 +4554,34 @@ begin
             (IRCallRspSlot) is not needed: the restore is relative, and a
             second return comes back with the esp of the first. }
           flat386 := C386StackBound4 and (X386AllocaBaseOff = 0);
+          { REGPARM WITHOUT A BLOCK. When every argument is one plain word and
+            all of them go in registers, the block exists only to be popped
+            into eax/edx/ecx again: `sub esp, 4; mov eax, 13; mov [esp], eax;
+            pop eax` where `mov eax, 13` is the whole job. Each argument but
+            the last is pushed as it is evaluated (left to right, as before),
+            the last moves to its register, and the pushes are popped. The
+            pops are the callee's popBytes, so nothing is given back after. }
+          regFast386 := False;
+          if flat386 and (not sret386) and (nArgs >= 1) and (nArgs <= 3) and
+             (argBytes = 4 * nArgs) then
+          begin
+            I386ConvOf(procIdx, cvRegs386, cvPop386);
+            if (cvRegs386 = nArgs) and (cvPop386 = argBytes) then
+            begin
+              regFast386 := True;
+              for i := 0 to nArgs - 1 do
+                if (i >= Procs[procIdx].ParamCount) or
+                   TypeIsFloat(Procs[procIdx].Params[i].TypeKind) or
+                   Is64Bit386(Procs[procIdx].Params[i].TypeKind) or
+                   (Procs[procIdx].Params[i].TypeKind = tyRecord) then
+                  regFast386 := False;
+            end;
+          end;
           { Reserve a 16-rounded frame: arg block + 4-byte saved-esp slot. }
           base := ((argBytes + 4 + 15) div 16) * 16;
           if flat386 then
           begin
-            base := argBytes;
+            if regFast386 then base := 0 else base := argBytes;
             if (base > 0) and (base < 128) then
             begin
               EmitB($83); EmitB($EC); EmitB(base);       { sub esp, imm8 }
@@ -4589,6 +4613,20 @@ begin
           end;
           end;
           argNode := IRB[node];
+          if regFast386 then
+          begin
+            for i := 0 to nArgs - 1 do
+            begin
+              IREmitNode386(IRA[argNode]);               { eax = arg }
+              if i < nArgs - 1 then EmitPushArgEax386(IRA[argNode]);
+              argNode := IRB[argNode];
+            end;
+            if nArgs = 3 then
+              begin EmitB($89); EmitB($C1); EmitB($5A); EmitB($58); end   { mov ecx, eax; pop edx; pop eax }
+            else if nArgs = 2 then
+              begin EmitB($89); EmitB($C2); EmitB($58); end;              { mov edx, eax; pop eax }
+            argNode := -1;
+          end;
           i := 0;
           if sret386 then sz := 4 else sz := 0;          { running arg offset (past the hidden pointer) }
           while argNode <> -1 do
@@ -4718,9 +4756,12 @@ begin
           { regparm: the leading words go in eax, edx, ecx (I386ConvOf). ecx
             carried the saved esp, which is in its slot by now. }
           I386ConvOf(procIdx, cvRegs386, cvPop386);
-          if cvRegs386 >= 1 then EmitB($58);            { pop eax }
-          if cvRegs386 >= 2 then EmitB($5A);            { pop edx }
-          if cvRegs386 >= 3 then EmitB($59);            { pop ecx }
+          if not regFast386 then
+          begin
+            if cvRegs386 >= 1 then EmitB($58);            { pop eax }
+            if cvRegs386 >= 2 then EmitB($5A);            { pop edx }
+            if cvRegs386 >= 3 then EmitB($59);            { pop ecx }
+          end;
           if ProcExternal[procIdx] then
           begin
             X386ExtCallViaEbx := cvRegs386 > 0;
