@@ -23,8 +23,19 @@ PXX_FLAGS = ['--emit-obj', '-O2', '-ffreestanding', '-mcmodel=kernel',
 HOST_FLAGS = ['--emit-obj', '-O2']
 
 
+# a position-independent executable (arch/x86/boot/compressed: -fPIE,
+# -mcmodel=small, linked -pie with no run-time relocation allowed)
+PIE_FLAGS = ['--emit-obj', '-O2', '-ffreestanding', '-fPIE',
+             '-mno-red-zone', '-mgeneral-regs-only']
+
+
 def flags_for(cmd):
-    return PXX_FLAGS if '-nostdinc' in shlex.split(cmd) else HOST_FLAGS
+    toks = shlex.split(cmd)
+    if '-nostdinc' not in toks:
+        return HOST_FLAGS
+    if '-fPIE' in toks or '-fpie' in toks:
+        return PIE_FLAGS
+    return PXX_FLAGS
 
 
 def commands(build):

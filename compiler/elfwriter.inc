@@ -7090,6 +7090,17 @@ begin
   Result := CGccCmodelKernel and (ODCSec[c] <> 0);
 end;
 
+{ -fPIE (CGccPie): a load of an external function's address, `mov rax,
+  [rip+slot]` (48 8B 05), names the function through the GOT instead
+  (R_X86_64_REX_GOTPCRELX), and pxx's slot is not read. }
+function ObjDynSiteIsGotLoad(i: Integer): Boolean;
+var p: Integer;
+begin
+  p := DynCallCodePos[i];
+  Result := CGccPie and (TargetArch = TARGET_X86_64) and (p >= 3) and
+            (Code[p - 3] = $48) and (Code[p - 2] = $8B) and (Code[p - 1] = $05);
+end;
+
 { An inline asm section's cut (__pxx_asmsec_N): N, its data symbol; -1 if
   the cut is not one. Digits by hand, as the name is ours. }
 function ObjDCutAsmSecSym(c: Integer): Integer;
@@ -8312,6 +8323,12 @@ begin
       ObjRelPush(DynCallCodePos[i], ObjExtSym(extSym0, DynCallExtIdx[i]), 4, -4);
       Continue;
     end;
+    { -fPIE: `mov rax, f@GOTPCREL(%rip)`, R_X86_64_REX_GOTPCRELX (42) }
+    if ObjDynSiteIsGotLoad(i) and (ObjExtSym(extSym0, DynCallExtIdx[i]) >= 0) then
+    begin
+      ObjRelPush(DynCallCodePos[i], ObjExtSym(extSym0, DynCallExtIdx[i]), 42, -4);
+      Continue;
+    end;
     { `call qword ptr [rip+disp32]` naming our own GOT slot in .data: PC32, so
       the addend carries the -4 to the end of the instruction. }
     ObjDRef(0, ExternalGotOff[DynCallExtIdx[i]], csym, crel);
@@ -9011,7 +9028,8 @@ begin
       { 67 E8 / 67 E9 (rewritten slot calls and jmps) and the bare E8/E9 of
         CFsaResolveCalls slot 5 call the function directly }
       if not ((DynCallCodePos[i] >= 1) and
-              ((Code[DynCallCodePos[i] - 1] = $E8) or (Code[DynCallCodePos[i] - 1] = $E9))) then
+              ((Code[DynCallCodePos[i] - 1] = $E8) or (Code[DynCallCodePos[i] - 1] = $E9))) and
+         not (ObjDynSiteIsGotLoad(i) and (ObjExtSym(extSym0, DynCallExtIdx[i]) >= 0)) then
         slotRead[DynCallExtIdx[i]] := True;
   for i := 0 to CDRCount-1 do
     if CDRKind[i] = CDR_PROC then

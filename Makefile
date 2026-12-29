@@ -22181,6 +22181,10 @@ test-core: $(COMPILER)
 	  tools/expect_same.sh c_the_address_of_a_string_literal_in_a_static_table "$$($(TESTTMP)/c_strtab 2>&1 | tr '\n' '|')" "10:20 -|11:21 held by the parallel driver|12:22 OPTION_MISSING|"
 	@./$(COMPILER) -O2 test/c_asm_memory_output_whose_index_calls_a_function.c $(TESTTMP)/c_amidx > /dev/null && \
 	  tools/expect_same.sh c_asm_memory_output_whose_index_calls_a_function "$$($(TESTTMP)/c_amidx 2>&1)" "10 25 29 39 3"
+	@printf 'int twice_of(int x) { return x * 2; }\n' | gcc -c -O2 -fPIE -x c - -o $(TESTTMP)/c_fpie_h.o && \
+	  ./$(COMPILER) --emit-obj -O2 -fPIE test/c_fpie_takes_another_objects_function_address_through_the_got.c $(TESTTMP)/c_fpie.o > /dev/null && \
+	  gcc -pie -o $(TESTTMP)/c_fpie $(TESTTMP)/c_fpie.o $(TESTTMP)/c_fpie_h.o && \
+	  tools/expect_same.sh c_fpie_takes_another_objects_function_address_through_the_got "$$($(TESTTMP)/c_fpie 2>&1) $$(readelf -rW $(TESTTMP)/c_fpie.o | awk '/R_X86/ && /twice_of/ {print $$3}' | sort -u | tr '\n' ' ')" "42 8 1 R_X86_64_PLT32 R_X86_64_REX_GOTPCRELX "
 	@./$(COMPILER) test/c_asm_emms.c $(TESTTMP)/c_aemms > /dev/null && \
 	  tools/expect_same.sh c_asm_emms "$$($(TESTTMP)/c_aemms)" "42"
 	@./$(COMPILER) -O2 test/c_asm_immediate_specialised.c $(TESTTMP)/c_ais > /dev/null && \

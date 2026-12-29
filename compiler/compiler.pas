@@ -3208,6 +3208,17 @@ begin
         accepted and have no effect. -Werror itself is handled above. }
       Inc(i);
     end
+    else if (option = '-fPIE') or (option = '-fpie') then
+    begin
+      { an --emit-obj object for a position-independent EXECUTABLE (Linux's
+        decompressor, arch/x86/boot/compressed, linked -pie and asserting no
+        run-time relocation): `&f` of another object's function is
+        `mov f@GOTPCREL(%rip)` (R_X86_64_REX_GOTPCRELX), as gcc writes it,
+        not a load of pxx's own slot holding an absolute R_X86_64_64; ld
+        relaxes it to a lea when f is defined in the link. }
+      CGccPie := True;
+      Inc(i);
+    end
     else if (option = '-fno-pic') or (option = '-fno-PIC') or
             (option = '-fno-pie') or (option = '-fno-PIE') then
     begin

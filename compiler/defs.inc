@@ -8487,6 +8487,7 @@ var
   C386RegStructRet   : Boolean;     { -freg-struct-return: a C struct of 1, 2, 4 or 8 bytes comes back in eax / edx:eax (i386) }
   CGccHardFloat      : Boolean;     { -msse/-msse2/-mhard-float: --freestanding code may use SSE float (Linux's CC_FLAGS_FPU) }
   CGccCmodelKernel   : Boolean;     { -mcmodel=kernel }
+  CGccPie            : Boolean;     { -fPIE: another object's function address is a GOTPCRELX load, which ld relaxes to a lea }
   CRetpoline         : Boolean;     { -mindirect-branch=thunk-extern: an indirect call or jump goes through
                                       __x86_indirect_thunk_<reg> (EmitIndirectCallR11) }
   CGccCmodelSet      : Boolean;     { any accepted -mcmodel= }
