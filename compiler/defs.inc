@@ -4354,6 +4354,7 @@ var
   X64ArgIntactSym, X64ArgIntactReg : array[0..5] of Integer;   { an 8-byte integer param and its argument register (encoder number) }
   X64EpiTailPos, X64EpiTailLen, X64EpiTailProc : Integer;  { x86-64 -O1+: where this body's first epilogue TAIL starts (the r14/r15, xmm, r12/r13 restores, the stack-protector check, leave; ret), its length, and the body (CurProc) it belongs to. Every later return of the same body jumps there instead of repeating it. EmitProcPrologue resets Pos to -1, so a body emitted in the middle of another switches sharing off rather than ever jumping across functions. -1 = none. }
   I386StoreCandEnd, I386StoreCandOff : Integer;  { i386: CodeLen after the last `mov [ebp+off], eax` EmitFrameDisp386 wrote, and its off }
+  C386M16 : Boolean;   { -m16: the i386 code re-encoded as gas .code16gcc (I386M16Encode) }
   I386StoreW, I386StoreCandW : Integer;         { the store's width: 4 = `mov [ebp+off], eax`, 1 = `mov [ebp+off], al` }
   I386StoreEnd, I386StoreOff : Integer;          { ...committed: it ended an IR_STORE_SYM statement; a `mov eax, [ebp+off]` right behind it is dropped. -1 = none }
   I386ConstEaxEnd : Integer;  { i386: CodeLen after the `mov eax, imm32` of an IR_CONST_INT, -1 = none; an argument push right behind it becomes `push imm` }

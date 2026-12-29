@@ -3336,6 +3336,14 @@ begin
       CGccHardFloat := False;
       Inc(i);
     end
+    else if option = '-m16' then
+    begin
+      { gcc -m16: 32-bit code for real mode, every 32-bit operand and address
+        behind 0x66/0x67 (gas .code16gcc). Linux's 16-bit setup. i386 objects;
+        the re-encoding runs after DCE. feature-i386-m16-re-encoding }
+      C386M16 := True;
+      Inc(i);
+    end
     else if Copy(option, 1, 10) = '-mregparm=' then
     begin
       { gcc -m32 -mregparm=N: a C function's first N integer argument words
@@ -5019,6 +5027,8 @@ begin
     if (CProcDeferredErr[i] <> '') and (i < ProcCount) and
        ((not DceLiveValid) or (i >= Length(DceLive)) or DceLive[i]) then
       ErrorNoPos(CProcDeferredErr[i]);
+  { -m16: the finished code re-encoded for real mode, after DCE moved it }
+  if C386M16 then I386M16Encode;
   { AFTER DceRun for the same reason as the vector table below, and BEFORE it
     so that nothing reads BSSSize between the two. Drops the 64 KiB bare-ESP
     heap arena when DCE has proved HeapMmap -- its only reader -- dead. No-op

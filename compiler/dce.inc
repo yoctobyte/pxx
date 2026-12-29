@@ -3176,6 +3176,421 @@ begin
   end;
 end;
 
+{ ---- i386 -m16: the code re-encoded as gas .code16gcc encodes it ----------
+
+  gcc -m16 is 32-bit code run in real mode: the assembler puts 0x66 on every
+  instruction with a 32-bit operand and 0x67 on every one with a 32-bit
+  address, and drops the 0x66 a 16-bit operand had. pxx emits 32-bit code;
+  this pass turns the finished .text into that form, after DCE, so that
+  Linux's 16-bit setup can be built by pxx. The same rules hold for the
+  inline asm, which gas also assembles under .code16gcc.
+
+  Branches inside the code are re-aimed: a near jmp/jcc becomes rel16, a
+  short one widens when it no longer reaches, and calls keep rel32 behind
+  0x66 (a 32-bit return address, which `66 C3` pops). Every recorded code
+  position moves through one map: what DCE re-aims, the PIC deltas, the
+  calls and coderefs re-patched at the end. An instruction the decoder does
+  not know, an SSE one, or a branch into the middle of an instruction is an
+  error, not a guess. feature-i386-m16-re-encoding }
+
+function M16ByteOp1(b: Integer): Boolean;
+{ a one-byte opcode whose operand is a byte (or that has no operand size) }
+begin
+  if b < $40 then
+  begin
+    Result := ((b and 7) = 0) or ((b and 7) = 2) or ((b and 7) = 4) or
+              (b = $27) or (b = $2F) or (b = $37) or (b = $3F);
+    Exit;
+  end;
+  case b of
+    $6C, $6E, $70..$7F, $80, $82, $84, $86, $88, $8A, $8E, $90, $9B, $9E, $9F,
+    $A0, $A2, $A4, $A6, $A8, $AA, $AC, $AE, $B0..$B7, $C0, $C6, $CC, $CD, $CE,
+    $D0, $D2, $D4, $D5, $D7, $D8..$DF, $E0..$E4, $E6, $EB, $EC, $EE, $F4, $F5,
+    $F6, $F8..$FE:
+      Result := True;
+  else
+    Result := False;
+  end;
+end;
+
+function M16ModRM1(b: Integer): Boolean;
+begin
+  if b < $40 then begin Result := (b and 7) < 4; Exit; end;
+  case b of
+    $62, $63, $69, $6B, $80..$8F, $C0, $C1, $C4..$C7, $D0..$D3, $D8..$DF, $F6, $F7, $FE, $FF:
+      Result := True;
+  else
+    Result := False;
+  end;
+end;
+
+function M16ModRM0F(b2: Integer): Boolean;
+begin
+  case b2 of
+    $05..$0B, $30..$37, $77, $80..$8F, $A0..$A2, $A8..$AA, $C8..$CF:
+      Result := False;
+  else
+    Result := True;
+  end;
+end;
+
+function M16Sse0F(b2: Integer): Boolean;
+{ SSE/MMX two-byte opcodes, where 66 is not an operand size: refused }
+begin
+  case b2 of
+    $10..$17, $28..$2F, $38, $3A, $50..$7F, $C2, $C4..$C6, $D0..$FF:
+      Result := True;
+  else
+    Result := False;
+  end;
+end;
+
+var
+  M16Map: array of Integer;     { old code position -> new; [CodeLen] is the new length }
+
+procedure I386M16Encode;
+var
+  nI, i, k, p, len, m, jpos, jsize, q, b, b2, opAt, mrAt, d, tgt, oldEnd, newLen, pass: Integer;
+  had66, changed: Boolean;
+  iStart, iLen, iOp, iAdd66, iRm66, iAdd67, iRel, iTgt, iNew, iNewLen, iRelAt: array of Integer;
+  insAt: array of Integer;      { old position -> instruction index, -1 = inside one }
+  isRec: array of Boolean;      { old position holds a recorded field start }
+  nc: array of Byte;
+  w: Integer;
+
+  procedure Fail(const why: AnsiString; at: Integer);
+  begin
+    ErrorNoPos('-m16: ' + why + ' at code offset ' + AIntToStr(at));
+  end;
+
+  procedure MarkRec(pos: Integer);
+  begin
+    if (pos >= 0) and (pos < CodeLen) then isRec[pos] := True;
+  end;
+
+  function NewOf(pos: Integer): Integer;
+  begin
+    if pos < 0 then Result := pos
+    else if pos >= CodeLen then Result := M16Map[CodeLen] + (pos - CodeLen)
+    else Result := M16Map[pos];
+  end;
+
+  function InsLen(j: Integer): Integer;
+  { the new length of instruction j under its current rel form }
+  begin
+    Result := iLen[j] + iAdd66[j] + iAdd67[j] - iRm66[j];
+    case iRel[j] of
+      2: Result := Result - 2;                    { E9 rel32 -> E9 rel16 }
+      3: Result := Result - 2;                    { 0F 8x rel32 -> rel16 }
+      5: Result := Result + 1;                    { EB rel8 -> E9 rel16 }
+      6: Result := Result + 2;                    { 7x rel8 -> 0F 8x rel16 }
+    end;
+  end;
+
+begin
+  if TargetArch <> TARGET_I386 then ErrorNoPos('-m16 is an i386 option (--target=i386)');
+  if DebugInfo then ErrorNoPos('-m16 does not take -g yet: the line table would need the map too');
+  if CodeLen <= 0 then Exit;
+  SetLength(isRec, CodeLen + 1);
+  SetLength(insAt, CodeLen + 1);
+  for p := 0 to CodeLen do begin isRec[p] := False; insAt[p] := -1; end;
+  for i := 0 to FixCount - 1 do MarkRec(Fixups[i].CodePos);
+  for i := 0 to GlobFixCount - 1 do MarkRec(GlobFix[i].CodePos);
+  for i := 0 to CallFixCount - 1 do MarkRec(CallFix[i].CodePos);
+  for i := 0 to ProcAddrFixCount - 1 do MarkRec(ProcAddrFix[i].CodePos);
+  for i := 0 to DynCallCount - 1 do MarkRec(DynCallCodePos[i]);
+  for i := 0 to LibcSyscallCallCount - 1 do MarkRec(LibcSyscallCallPos[i]);
+  for i := 0 to CodeRefCount - 1 do MarkRec(CodeRefPos[i]);
+
+  { decode }
+  w := 1024;
+  SetLength(iStart, w); SetLength(iLen, w); SetLength(iOp, w); SetLength(iAdd66, w);
+  SetLength(iRm66, w); SetLength(iAdd67, w); SetLength(iRel, w); SetLength(iTgt, w);
+  SetLength(iNew, w); SetLength(iNewLen, w); SetLength(iRelAt, w);
+  nI := 0;
+  p := 0;
+  while p < CodeLen do
+  begin
+    m := 0;
+    if not I386SbInsn(p, CodeLen, len, m, jpos, jsize) then
+    begin
+      { the shrinker's decoder refuses FF /3, /5 /7 (far calls and jumps it
+        does not follow); their length is the opcode and the ModRM }
+      q := p;
+      while (q < CodeLen) and ((Code[q] = $66) or (Code[q] = $26) or (Code[q] = $2E) or (Code[q] = $36) or
+            (Code[q] = $3E) or (Code[q] = $64) or (Code[q] = $65)) do Inc(q);
+      len := -1;
+      if (q + 1 < CodeLen) and (Code[q] = $FF) then
+      begin
+        k := I386SbModRM(q + 1, CodeLen, False, False, m);
+        if k > 0 then len := q + 1 + k - p;
+      end;
+      if len <= 0 then
+        Fail('an instruction the re-encoder does not know (byte ' + AIntToStr(Code[p]) + ')', p);
+    end;
+    if len <= 0 then Fail('an empty instruction', p);
+    if nI >= w then
+    begin
+      w := w * 2;
+      SetLength(iStart, w); SetLength(iLen, w); SetLength(iOp, w); SetLength(iAdd66, w);
+      SetLength(iRm66, w); SetLength(iAdd67, w); SetLength(iRel, w); SetLength(iTgt, w);
+      SetLength(iNew, w); SetLength(iNewLen, w); SetLength(iRelAt, w);
+    end;
+    { prefixes }
+    q := p; had66 := False;
+    while (q < p + len) and ((Code[q] = $66) or (Code[q] = $67) or (Code[q] = $F2) or (Code[q] = $F3) or
+          (Code[q] = $F0) or (Code[q] = $2E) or (Code[q] = $36) or (Code[q] = $3E) or (Code[q] = $26) or
+          (Code[q] = $64) or (Code[q] = $65)) do
+    begin
+      if Code[q] = $66 then had66 := True;
+      if Code[q] = $67 then Fail('an address-size prefix in 32-bit code', p);
+      Inc(q);
+    end;
+    opAt := q;
+    b := Code[q];
+    iStart[nI] := p; iLen[nI] := len; iOp[nI] := opAt;
+    iAdd66[nI] := 0; iRm66[nI] := 0; iAdd67[nI] := 0; iRel[nI] := 0; iTgt[nI] := -1; iRelAt[nI] := -1;
+    mrAt := -1;
+    if b = $0F then
+    begin
+      b2 := Code[q + 1];
+      if M16Sse0F(b2) and not ((b2 = $1E) or (b2 = $1F) or (b2 = $18)) then
+        Fail('an SSE/MMX instruction has no 16-bit form here', p);
+      if M16ModRM0F(b2) then mrAt := q + 2;
+      if (b2 >= $80) and (b2 <= $8F) then
+      begin
+        iRelAt[nI] := q + 2;
+        iTgt[nI] := p + len + I386SbRead32(q + 2);
+        if isRec[q + 2] then begin iRel[nI] := 4; iAdd66[nI] := 1; end   { relocated: 66 0F 8x rel32 }
+        else iRel[nI] := 3;
+      end
+      else if (b2 >= $90) and (b2 <= $9F) then
+        { setcc: a byte }
+      else if ((b2 >= $20) and (b2 <= $23)) or (b2 = $0B) or (b2 = $A2) or (b2 = $31) or
+              (b2 = $1E) or (b2 = $1F) or (b2 = $18) or (b2 = $00) or (b2 = $B0) or (b2 = $C0) then
+        { no operand size }
+      else if (b2 = $01) and (mrAt >= 0) and ((((Code[mrAt] shr 3) and 7) = 4) or (((Code[mrAt] shr 3) and 7) = 6)) then
+        { smsw / lmsw: 16-bit }
+      else if had66 then iRm66[nI] := 1
+      else iAdd66[nI] := 1;
+    end
+    else
+    begin
+      if M16ModRM1(b) then mrAt := q + 1;
+      if b = $E9 then
+      begin
+        iRelAt[nI] := q + 1;
+        iTgt[nI] := p + len + I386SbRead32(q + 1);
+        if isRec[q + 1] then begin iRel[nI] := 4; iAdd66[nI] := 1; end
+        else iRel[nI] := 2;
+      end
+      else if b = $E8 then
+      begin
+        iAdd66[nI] := 1;                                   { calll: a 32-bit return address }
+        iRelAt[nI] := q + 1;
+        if not isRec[q + 1] then
+        begin
+          iRel[nI] := 7;                                   { an in-code call: re-aimed here }
+          iTgt[nI] := p + len + I386SbRead32(q + 1);
+        end;
+      end
+      else if (b = $EB) or ((b >= $70) and (b <= $7F)) then
+      begin
+        iRelAt[nI] := q + 1;
+        d := Code[q + 1];
+        if d > 127 then d := d - 256;
+        iTgt[nI] := p + len + d;
+        iRel[nI] := 1;
+      end
+      else if (b >= $E0) and (b <= $E3) then
+        Fail('loop/jecxz: a short branch that cannot widen', p)
+      else if (b = $8E) and had66 then iRm66[nI] := 1        { mov sreg, r16: no 66 in 16-bit code }
+      else if M16ByteOp1(b) then
+        { a byte or no operand size }
+      else if had66 then iRm66[nI] := 1
+      else iAdd66[nI] := 1;
+      { implicit memory: moffs, string ops, xlat }
+      if ((b >= $A0) and (b <= $A7)) or ((b >= $AA) and (b <= $AF)) or ((b >= $6C) and (b <= $6F)) or (b = $D7) then
+        iAdd67[nI] := 1;
+    end;
+    if (mrAt >= 0) and (mrAt < p + len) and ((Code[mrAt] shr 6) <> 3) then iAdd67[nI] := 1;
+    insAt[p] := nI;
+    Inc(nI);
+    p := p + len;
+  end;
+
+  { every in-code branch lands on an instruction start (or the very end) }
+  for i := 0 to nI - 1 do
+    if (iRel[i] = 1) or (iRel[i] = 2) or (iRel[i] = 3) or (iRel[i] = 7) then
+    begin
+      tgt := iTgt[i];
+      if (tgt < 0) or (tgt > CodeLen) or ((tgt < CodeLen) and (insAt[tgt] < 0)) then
+        Fail('a branch into the middle of an instruction or outside the code', iStart[i]);
+    end;
+
+  { layout, to a fixed point: a short branch that stops reaching widens }
+  pass := 0;
+  repeat
+    Inc(pass);
+    changed := False;
+    newLen := 0;
+    for i := 0 to nI - 1 do
+    begin
+      iNew[i] := newLen;
+      iNewLen[i] := InsLen(i);
+      newLen := newLen + iNewLen[i];
+    end;
+    for i := 0 to nI - 1 do
+      if iRel[i] = 1 then
+      begin
+        tgt := iTgt[i];
+        if tgt = CodeLen then d := newLen else d := iNew[insAt[tgt]];
+        d := d - (iNew[i] + iNewLen[i]);
+        if (d < -128) or (d > 127) then
+        begin
+          if Code[iOp[i]] = $EB then iRel[i] := 5 else iRel[i] := 6;
+          changed := True;
+        end;
+      end;
+    if pass > 64 then Fail('the branch layout does not settle', 0);
+  until not changed;
+
+  { the map: each old byte to where it lands }
+  SetLength(M16Map, CodeLen + 1);
+  for i := 0 to nI - 1 do
+  begin
+    oldEnd := iStart[i] + iLen[i];
+    { prefixes go first, then any 66/67 added; the opcode and what follows keep their order }
+    k := iNew[i] + iNewLen[i] - (oldEnd - iOp[i]);
+    case iRel[i] of
+      2, 3: k := k + 2;
+      5: k := k - 1;
+      6: k := k - 2;
+    end;
+    for p := iStart[i] to iOp[i] - 1 do M16Map[p] := iNew[i];
+    for p := iOp[i] to oldEnd - 1 do M16Map[p] := k + (p - iOp[i]);
+    { an instruction's start -- a body, a branch target -- is its new start,
+      ahead of the prefixes put in front; a recorded field is never there }
+    M16Map[iStart[i]] := iNew[i];
+  end;
+  M16Map[CodeLen] := newLen;
+
+  { the new bytes }
+  SetLength(nc, newLen + 16);
+  for i := 0 to nI - 1 do
+  begin
+    q := iNew[i];
+    if iAdd66[i] = 1 then begin nc[q] := $66; Inc(q); end;
+    if iAdd67[i] = 1 then begin nc[q] := $67; Inc(q); end;
+    for p := iStart[i] to iOp[i] - 1 do
+      if not ((Code[p] = $66) and (iRm66[i] = 1)) then begin nc[q] := Code[p]; Inc(q); end;
+    b := Code[iOp[i]];
+    case iRel[i] of
+      2, 5:
+        begin
+          tgt := iTgt[i];
+          if tgt = CodeLen then d := newLen else d := iNew[insAt[tgt]];
+          d := d - (q + 3);
+          nc[q] := $E9; nc[q + 1] := Byte(d and $FF); nc[q + 2] := Byte((d shr 8) and $FF);
+          q := q + 3;
+        end;
+      3, 6:
+        begin
+          tgt := iTgt[i];
+          if tgt = CodeLen then d := newLen else d := iNew[insAt[tgt]];
+          d := d - (q + 4);
+          nc[q] := $0F;
+          if iRel[i] = 3 then nc[q + 1] := Code[iOp[i] + 1] else nc[q + 1] := Byte($80 + (b - $70));
+          nc[q + 2] := Byte(d and $FF); nc[q + 3] := Byte((d shr 8) and $FF);
+          q := q + 4;
+        end;
+      1:
+        begin
+          tgt := iTgt[i];
+          if tgt = CodeLen then d := newLen else d := iNew[insAt[tgt]];
+          d := d - (q + 2);
+          nc[q] := Byte(b); nc[q + 1] := Byte(d and $FF);
+          q := q + 2;
+        end;
+    else
+      begin
+        for p := iOp[i] to iStart[i] + iLen[i] - 1 do begin nc[q] := Code[p]; Inc(q); end;
+        if iRel[i] = 7 then
+        begin
+          tgt := iTgt[i];
+          if tgt = CodeLen then d := newLen else d := iNew[insAt[tgt]];
+          d := d - q;
+          nc[q - 4] := Byte(d and $FF); nc[q - 3] := Byte((d shr 8) and $FF);
+          nc[q - 2] := Byte((d shr 16) and $FF); nc[q - 1] := Byte((d shr 24) and $FF);
+        end;
+      end;
+    end;
+    if q <> iNew[i] + iNewLen[i] then
+      Fail('internal: an instruction re-encoded to ' + AIntToStr(q - iNew[i]) + ' bytes, planned ' +
+           AIntToStr(iNewLen[i]), iStart[i]);
+  end;
+
+  { every recorded position moves; a PIC delta is field minus anchor, both moved }
+  for i := 0 to FixCount - 1 do
+  begin
+    if FixupPCRel[i] then
+      FixupPicDelta[i] := NewOf(Fixups[i].CodePos) - NewOf(Fixups[i].CodePos - FixupPicDelta[i]);
+    Fixups[i].CodePos := NewOf(Fixups[i].CodePos);
+  end;
+  for i := 0 to GlobFixCount - 1 do
+  begin
+    if GlobFixPCRel[i] then
+      GlobFixPicDelta[i] := NewOf(GlobFix[i].CodePos) - NewOf(GlobFix[i].CodePos - GlobFixPicDelta[i]);
+    GlobFix[i].CodePos := NewOf(GlobFix[i].CodePos);
+  end;
+  for i := 0 to CallFixCount - 1 do
+  begin
+    CallFix[i].CodePos := NewOf(CallFix[i].CodePos);
+    if (i < Length(CallFixTarget)) and (CallFixTarget[i] >= 0) then CallFixTarget[i] := NewOf(CallFixTarget[i]);
+  end;
+  for i := 0 to ProcAddrFixCount - 1 do
+  begin
+    if ProcAddrPCRel[i] then
+      ProcAddrPicDelta[i] := NewOf(ProcAddrFix[i].CodePos) - NewOf(ProcAddrFix[i].CodePos - ProcAddrPicDelta[i]);
+    ProcAddrFix[i].CodePos := NewOf(ProcAddrFix[i].CodePos);
+  end;
+  for i := 0 to DynCallCount - 1 do
+  begin
+    if DynCallPCRel[i] then
+      DynCallPicDelta[i] := NewOf(DynCallCodePos[i]) - NewOf(DynCallCodePos[i] - DynCallPicDelta[i]);
+    DynCallCodePos[i] := NewOf(DynCallCodePos[i]);
+  end;
+  for i := 0 to LibcSyscallCallCount - 1 do LibcSyscallCallPos[i] := NewOf(LibcSyscallCallPos[i]);
+  for i := 0 to CodeRefCount - 1 do
+  begin
+    CodeRefPos[i] := NewOf(CodeRefPos[i]);
+    CodeRefTarget[i] := NewOf(CodeRefTarget[i]);
+    if CodeRefAnchor[i] >= 0 then CodeRefAnchor[i] := NewOf(CodeRefAnchor[i]);
+  end;
+  for i := 0 to ProcCount - 1 do
+    if Procs[i].BodyAddr >= 0 then
+    begin
+      if (Procs[i].BodyAddr < CodeLen) and (insAt[Procs[i].BodyAddr] < 0) then
+        Fail('a body that starts inside an instruction (' + Procs[i].Name + ')', Procs[i].BodyAddr);
+      Procs[i].BodyAddr := NewOf(Procs[i].BodyAddr);
+      if (i < Length(ProcBodyEnd)) and (ProcBodyEnd[i] >= 0) then ProcBodyEnd[i] := NewOf(ProcBodyEnd[i]);
+    end;
+  DbgMainBodyStart := NewOf(DbgMainBodyStart);
+  DbgMainBodyEnd := NewOf(DbgMainBodyEnd);
+  if InitThunkOff >= 0 then InitThunkOff := NewOf(InitThunkOff);
+  if FiniThunkOff >= 0 then FiniThunkOff := NewOf(FiniThunkOff);
+
+  while CodeCapacity < newLen do GrowCode;
+  for p := 0 to newLen - 1 do Code[p] := nc[p];
+  if PxxDbgEnabled('i386.m16') then
+    writeln(StdErr, 'i386.m16: ', nI, ' instructions, code ', CodeLen, ' -> ', newLen, ' bytes');
+  CodeLen := newLen;
+
+  ApplyCallFixups;
+  for i := 0 to CodeRefCount - 1 do
+    PatchCodeRefSlot(CodeRefPos[i], CodeRefTarget[i], CodeRefLink[i], CodeRefAnchor[i]);
+end;
+
 procedure DropEspArenaIfAllocatorDead;
 { The bare-ESP static heap arena is 64 KiB of SRAM. If DCE has proved its only
   reader dead, punch it out of BSS rather than reserving it for nobody.

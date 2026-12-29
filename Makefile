@@ -22552,6 +22552,9 @@ test-core: $(COMPILER)
 	  tools/expect_same.sh c_i386_short_operand_forms_keep_their_values_O0 "$$(qemu-i386 $(TESTTMP)/c_i386_so_O0)" "$$(printf '697 715 11 33 77\n41 42\n9417 -196\n2050 44894 1100\n-1 0 150 21 4818')"; fi
 	@./$(COMPILER) --target=i386 --emit-obj -O2 -ffreestanding test/c_i386_short_operand_forms_keep_their_values.c $(TESTTMP)/c_i386_so.o > /dev/null && \
 	  tools/expect_same.sh c_i386_short_operand_forms_keep_their_values_code "$$(objdump -d --no-show-raw-insn $(TESTTMP)/c_i386_so.o | sed -n '/<idx>:/,/ret/p' | grep -c 'lea  *(%eax,%ecx,[248]),%eax') $$(objdump -d --no-show-raw-insn $(TESTTMP)/c_i386_so.o | sed -n '/<through>:/,/ret/p' | grep -c 'mov  *%[a-z]*,(%ecx)')" "6 3"
+	@./$(COMPILER) --target=i386 --emit-obj -O2 -ffreestanding -fno-pic --dce test/c_i386_m16_object_is_code16gcc.c $(TESTTMP)/c_i386_m16_32.o > /dev/null && \
+	  ./$(COMPILER) --target=i386 --emit-obj -O2 -ffreestanding -fno-pic --dce -m16 test/c_i386_m16_object_is_code16gcc.c $(TESTTMP)/c_i386_m16_16.o > /dev/null && \
+	  tools/expect_same.sh c_i386_m16_object_is_code16gcc "$$(python3 tools/m16cmp.py $(TESTTMP)/c_i386_m16_32.o $(TESTTMP)/c_i386_m16_16.o | tail -1)" "m16cmp: 0 differ"
 	@if command -v qemu-i386 > /dev/null; then \
 	  ./$(COMPILER) --target=i386 -O2 test/c_i386_a_compound_assignment_works_in_memory.c $(TESTTMP)/c_i386_ca > /dev/null && \
 	  tools/expect_same.sh c_i386_a_compound_assignment_works_in_memory "$$(qemu-i386 $(TESTTMP)/c_i386_ca)" "$$(printf '7 7\n-299952 812 1894838512 4294967301 8 12\n812')"; fi
