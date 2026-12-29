@@ -48,13 +48,13 @@ begin
   {$minfpconstprec}{$minstacksize}{$mmx}{$modeswitch}{$namespace}
   {$nodefine}{$notes}{$objectchecks}{$objectpath}{$objexportall}
   {$openstrings}{$optimization}{$output_format}{$pascalmainname}{$pic}
-  {$pointermath}{$pop}{$profile}{$push}{$pyextension}{$referenceinfo}
+  {$pointermath}{$push}{$pop}{$profile}{$pyextension}{$referenceinfo}
   {$region}{$resource}{$rtti}{$safefpuexceptions}{$saturation}
   {$screenname}{$setpeflags}{$setpeoptflags}{$setpeosversion}
   {$setpesubsysversion}{$setpeuserversion}{$smartlink}{$stackframes}
   {$static}{$stringchecks}{$syscalls}{$targetswitch}{$threading}
   {$threadname}
-  {$typedaddress}{$typeinfo}{$unitpath}{$varpropsetter}{$varstringchecks}
+  {$typedaddress}{$typeinfo on}{$unitpath}{$varpropsetter}{$varstringchecks}
   {$version}{$wait}{$warn}{$warnings}{$weakpackageunit}{$writeableconst}
   {$zerobasedstrings}
   WriteLn('ok');

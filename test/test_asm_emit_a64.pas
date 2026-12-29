@@ -41,6 +41,15 @@ begin
   Code[pos+3] := (v shr 24) and $FF;
 end;
 
+{ as in compiler/emit.inc, without the flags of the fixup }
+procedure EmitLoadDataRefA64(rd, dataOff: Integer);
+begin
+  Fixups[FixCount].CodePos := CodeLen; Fixups[FixCount].DataOff := dataOff;
+  Inc(FixCount);
+  EmitI32($90000000 or rd);                 { adrp xD, D }
+  EmitI32($91000000 or (rd shl 5) or rd);   { add xD, xD, #lo12(D) }
+end;
+
 procedure Error(const msg: AnsiString);
 begin
   writeln(StdErr, 'ERROR: ', msg);
