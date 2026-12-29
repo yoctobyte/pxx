@@ -12819,10 +12819,16 @@ begin
     CTypeTypedefNDims := 0;
     { likewise a pointer-to-array PARAM (`va_list *`, `char (*)[1]`): its row
       length made the declarator take the `(*name)[N]` branch, which records
-      no call signature }
-    CTypePtrElemArrLen := 0;
-    CTypePtrArrElemPteTk := 0;
-    CTypePtrElemNDims := 0;
+      no call signature. NOT for `ret (*f (params))[M][N]`: those are the
+      dimensions of the array f returns a pointer to, just read above, and
+      clearing them made `(*f ())[1][3]` index a one-dimensional row
+      (bug-c-a-function-returning-a-pointer-to-a-2d-array-loses-a-dimension) }
+    if not fnRetArr then
+    begin
+      CTypePtrElemArrLen := 0;
+      CTypePtrArrElemPteTk := 0;
+      CTypePtrElemNDims := 0;
+    end;
     { an abstract `ret (*[N])(params)` has only its dimensions: a compound
       literal's array of function pointers (the cast reads CTypeFnPtrArrLen) }
     if (fpName = '') and (fpNDims > 0) then CTypeFnPtrArrLen := fpArrLen;
