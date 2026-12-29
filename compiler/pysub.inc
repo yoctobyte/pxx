@@ -7458,6 +7458,7 @@ begin
             w := ':' + PyLexTokText(k) + ':';
             if (Tokens[k - 1].Kind <> tkDot) and (Pos(w, PyExcNames) > 0) then exc := True
             else if (Tokens[k - 1].Kind = tkDot) or (Pos(w, PyPlainNames) = 0) and (w <> ':ABC:') and
+               (w <> ':dict:') and (w <> ':list:') and (w <> ':set:') and
                not ((Pos(w, ':Number:Complex:Real:Rational:Integral:') > 0) and PySubImports(lo, 'numbers', PyLexTokText(k))) and
                not ((Pos(w, ':Sequence:MutableSequence:Mapping:MutableMapping:Set:MutableSet:Collection:Container:Sized:Iterable:Hashable:') > 0) and
                     PySubImports(lo, 'collections.abc', PyLexTokText(k))) then
@@ -7560,7 +7561,7 @@ begin
       else
       begin
         exc := Pos(w, PyExcNames) > 0;
-        if exc or (Pos(w, PyPlainNames) > 0) then Raw(i, i + 3);
+        if exc or (Pos(w, PyPlainNames) > 0) or (Pos(w, ':dict:list:set:') > 0) then Raw(i, i + 3);
       end;
     end;
 end;
@@ -21710,6 +21711,14 @@ var i, z, k, h, d_, line: Integer; w, tx: AnsiString; b: TPyTokBuf; obj, two: Bo
       else if w = 'getattribute' then Result := '(lambda _pxxa, _pxxb: pyobj_getattribute(_pxxa, _pxxb))';
       Exit;
     end;
+    if (t_ = 'dict') or (t_ = 'list') then
+    begin
+      { the base's own, whatever a class over it has }
+      if (w = 'delitem') or (w = 'getitem') or (w = 'contains') then
+        Result := '(lambda _pxxa, _pxxb: ' + t_ + '.__' + w + '__(_pxxa, _pxxb))'
+      else if w = 'setitem' then Result := '(lambda _pxxa, _pxxb, _pxxc: ' + t_ + '.__setitem__(_pxxa, _pxxb, _pxxc))';
+      Exit;
+    end;
     a := t_ + '(_pxxa)';
     b := '_pxxb';
     if (t_ = 'int') and ((w = 'trunc') or (w = 'ceil') or (w = 'floor')) then x := '__a0__'
@@ -21772,7 +21781,8 @@ begin
     end;
     if (Length(w) >= 6) and (Copy(w, 1, 2) = '__') and (Copy(w, Length(w) - 1, 2) = '__') and
        not (Tokens[i + 3].Kind in [tkLParen, tkAssign, tkDot]) and
-       (PyNcIs(i, 'object') or PyNcIs(i, 'int') or PyNcIs(i, 'float') or PyNcIs(i, 'str') or PyNcIs(i, 'tuple') or PyNcIs(i, 'bytes')) then
+       (PyNcIs(i, 'object') or PyNcIs(i, 'int') or PyNcIs(i, 'float') or PyNcIs(i, 'str') or PyNcIs(i, 'tuple') or PyNcIs(i, 'bytes') or
+        PyNcIs(i, 'dict') or PyNcIs(i, 'list')) then
     begin
       tx := Value_(PyLexTokText(i), Copy(w, 3, Length(w) - 4));
       if tx <> '' then
@@ -25438,6 +25448,13 @@ begin
   end;
 end;
 
+function PySubDots(const path: AnsiString): AnsiString;
+var i: Integer;
+begin
+  Result := path;
+  for i := 1 to Length(Result) do if Result[i] = '/' then Result[i] := '.';
+end;
+
 { Is md, `a.b.c`, a module of the package in the folder dir, `../a/b/`? }
 function PySubNamesDir(const md, dir: AnsiString): Boolean;
 var i, d: Integer; w: AnsiString;
@@ -25655,7 +25672,7 @@ end;
 
 { ...and `import pkg`, `class C(pkg.A)`: outside the defs, which run later }
 procedure PySubOwnPkgAttrs(lo: Integer);
-var i, k, e, level: Integer; nm, src, t, md, org, x, seen: AnsiString; b: TPyTokBuf;
+var i, k, e, d, level: Integer; nm, src, t, md, org, x, seen, dir: AnsiString; b: TPyTokBuf;
 begin
   if CurUnitDir = '' then Exit;
   i := lo;
@@ -25677,7 +25694,25 @@ begin
         begin
           if PyNcIs(k, nm) and (Tokens[k + 1].Kind = tkDot) and (Tokens[k + 2].Kind = tkIdent) and (Tokens[k - 1].Kind <> tkDot) and
              (Tokens[k + 3].Kind <> tkAssign) and not PyNcIs(k - 1, 'from') and (Tokens[k - 1].Kind <> tkUses) then
-            if PySubDefOf(k, lo) < 0 then
+            if PySubDefOf(k, lo) >= 0 then
+            begin
+              { `pkg.sub.f()` in a def, sub a module of pkg: an import in the def }
+              x := PyLexTokText(k + 2);
+              dir := PyRelativeDir(CurUnitDir, level) + x;
+              d := PySubBody(PySubDefOf(k, lo));
+              if (Tokens[k + 3].Kind = tkDot) and (d > 0) and (Pos(':' + PySubReexport(src, x, org) + ':', '::.:' + nm + ':') > 0) and not PyLateHas(src, x) and
+                 (PySourceExists(dir + '.py') or PySourceExists(dir + '/__init__.py')) and
+                 not PySubDefBinds(PySubDefOf(k, lo), PyNcEnd(PySubDefOf(k, lo)), -1, -1, nm) then
+              begin
+                PyNcSetName(k, '_pxxpk_' + x);
+                RemoveTokens(k + 1, 2);
+                PySubSnippet('import ' + nm + '.' + x + ' as _pxxpk_' + x + #10, Tokens[k].Line, b);
+                while b.T[b.N - 1].Kind = tkEOF do Dec(b.N);
+                PyTbInsert(d, b);
+                k := k + b.N;
+              end;
+            end
+            else
             begin
               x := PyLexTokText(k + 2);
               md := PySubOwnPkgModule(PySubReexport(src, x, org), level);
@@ -26438,9 +26473,14 @@ var i, k, p, c, e, d, n, line: Integer; w, t: AnsiString; b, v: TPyTokBuf;
       if not PySubBasesIn(PyMvText, w, bases) or (Length(bases) < 3) then Exit;
       base := Copy(bases, 2, Length(bases) - 2);
       if Pos(':', base) > 0 then Exit;
-      while level > 0 do begin path := '.' + path; Dec(level); end;
-      path := 'from ' + path + ' import ' + base + ' as _pxxsb_' + base;
-      base := '_pxxsb_' + base;
+      if Pos(':' + base + ':', ':object:dict:list:set:tuple:str:int:float:bytes:Exception:') > 0 then path := ''
+      else
+      begin
+        path := PySubDots(path);
+        while level > 0 do begin path := '.' + path; Dec(level); end;
+        path := 'from ' + path + ' import ' + base + ' as _pxxsb_' + base;
+        base := '_pxxsb_' + base;
+      end;
     end;
     w := PyLexTokText(i + 4);
     { super ( B , self ) . f ( }
@@ -26489,6 +26529,36 @@ var i, k, p, c, e, d, n, line: Integer; w, t: AnsiString; b, v: TPyTokBuf;
     end;
   end;
 
+  procedure DunderDef(c, k: Integer);
+  { `__delitem__ = _view_delitem` at k in the class c with a base, a def of the
+    module: a method that calls it }
+  const NMS = ':__getitem__:__setitem__:__delitem__:__contains__:__len__:__iter__:__call__:__eq__:__lt__:__le__:__gt__:__ge__:__hash__:';
+  var d, q, z: Integer; f, ps, w: AnsiString;
+  begin
+    if (Tokens[c + 2].Kind <> tkLParen) or (Pos(':' + PyLexTokText(k) + ':', NMS) = 0) then Exit;
+    f := PyLexTokText(k + 2);
+    if PySubOwnDef(c, f, lo) > 0 then Exit;
+    d := c - 1;
+    while (d > lo) and not ((Tokens[d].Kind = tkFunction) and PyNcIs(d + 1, f) and PyNcLineStart(d, lo) and (PySubOuter(d, lo) < 0)) do Dec(d);
+    if (d < lo) or (Tokens[d].Kind <> tkFunction) or (Tokens[d + 2].Kind <> tkLParen) then Exit;
+    z := PySubClose(d + 2);
+    ps := '';
+    for q := d + 3 to z - 1 do
+      if Tokens[q].Kind = tkIdent then
+      begin
+        if not (Tokens[q + 1].Kind in [tkComma, tkRParen]) then Exit;
+        if ps <> '' then ps := ps + ', ';
+        ps := ps + PyLexTokText(q);
+      end
+      else if Tokens[q].Kind <> tkComma then Exit;
+    if ps = '' then Exit;
+    w := PyLexTokText(k);
+    PySubSnippet('def ' + w + '(' + ps + '):' + #10 + '    return ' + f + '(' + ps + ')' + #10, Tokens[k].Line, b);
+    while b.T[b.N - 1].Kind = tkEOF do Dec(b.N);
+    RemoveTokens(k, 4);
+    PyTbInsert(k, b);
+  end;
+
   procedure StarAlias(c: Integer);
   { `__and__ = intersection` of a `def intersection(self, *others)`: a def with
     the one operand that calls it }
@@ -26518,6 +26588,8 @@ var i, k, p, c, e, d, n, line: Integer; w, t: AnsiString; b, v: TPyTokBuf;
       if (dep = 1) and (Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind = tkAssign) and (Tokens[k + 2].Kind = tkIdent) and
          (Tokens[k + 3].Kind = tkNewline) and PyNcLineStart(k, lo) then
       begin
+        DunderDef(c, k);
+        if Tokens[k].Kind = tkFunction then begin Inc(k); Continue; end;
         w := PyLexTokText(k);
         o := Copy(w, 3, Length(w) - 4);
         m := PyLexTokText(k + 2);
@@ -27524,6 +27596,52 @@ begin
   PySubInsertTop(k, lo, b);
 end;
 
+{ `del v[a:b]` in a file with a class that has a __delitem__: that takes a slice }
+procedure PySubDelSlices(lo: Integer);
+var i, a, z, c1, c2: Integer; has: Boolean;
+
+  procedure Put(at: Integer; k1: TTokenKind; const t: AnsiString; k2: TTokenKind);
+  var b: TPyTokBuf;
+  begin
+    PyTbInit(b);
+    PyTbAdd(b, k1, t, Tokens[at - 1].Line);
+    if k2 <> tkEOF then PyTbAdd(b, k2, '', Tokens[at - 1].Line);
+    PyTbInsert(at, b);
+  end;
+
+begin
+  if lo < 0 then lo := 0;
+  has := False;
+  for i := lo + 1 to TokCount - 2 do
+    if PyNcIs(i, '__delitem__') and ((Tokens[i - 1].Kind = tkFunction) or (Tokens[i + 1].Kind = tkAssign)) then has := True;
+  if not has then Exit;
+  for i := TokCount - 6 downto lo do
+    if PyNcIs(i, 'del') and (Tokens[i + 1].Kind = tkIdent) and PyNcLineStart(i, lo) then
+    begin
+      a := i + 2;
+      while (Tokens[a].Kind = tkDot) and (Tokens[a + 1].Kind = tkIdent) do a := a + 2;
+      if Tokens[a].Kind <> tkLBrack then Continue;
+      z := PySubClose(a);
+      if (Tokens[z + 1].Kind <> tkNewline) or (PySubTop(a + 1, z, tkComma, '') >= 0) then Continue;
+      c1 := PySubTop(a + 1, z, tkColon, '');
+      if c1 < 0 then Continue;
+      c2 := PySubTop(c1 + 1, z, tkColon, '');
+      { from the back: `slice(a or None, b or None, c or None)` }
+      Tokens[z].Kind := tkRParen;
+      Put(z + 1, tkRBrack, '', tkEOF);
+      if c2 >= 0 then
+      begin
+        if c2 = z - 1 then Put(z, tkNil, 'None', tkEOF);
+        Tokens[c2].Kind := tkComma;
+        z := c2;
+      end;
+      if c1 = z - 1 then Put(z, tkNil, 'None', tkEOF);
+      Tokens[c1].Kind := tkComma;
+      if c1 = a + 1 then Put(c1, tkNil, 'None', tkEOF);
+      Put(a + 1, tkIdent, 'slice', tkLParen);
+    end;
+end;
+
 procedure PySubLower(lo: Integer);
 begin
   if not PySubBusy then
@@ -27538,6 +27656,7 @@ begin
     PySubPropAliases(lo);
     PySubDelDefs(lo);
     PySubLocals(lo);
+    PySubDelSlices(lo);
   end;
   { before the passes that write down what a def shares with the module }
   if not PySubBusy and not PyLexAppending then

@@ -6375,6 +6375,16 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_dunders_that_are_module_defs.npy $(TESTTMP)/test_nilpy_b88_9T_1_26
+	$(TESTTMP)/test_nilpy_b88_9T_1_26 | diff -u test/test_nilpy_dunders_that_are_module_defs.expected -
+	./$(COMPILER) test/test_nilpy_slices_given_to_delitem.npy $(TESTTMP)/test_nilpy_b88_9S_1_26
+	$(TESTTMP)/test_nilpy_b88_9S_1_26 | diff -u test/test_nilpy_slices_given_to_delitem.expected -
+	./$(COMPILER) test/test_nilpy_super_calls_that_no_parent_can_take.npy $(TESTTMP)/test_nilpy_b88_9R_1_26
+	$(TESTTMP)/test_nilpy_b88_9R_1_26 | diff -u test/test_nilpy_super_calls_that_no_parent_can_take.expected -
+	./$(COMPILER) test/test_nilpy_new_of_a_class_over_dict.npy $(TESTTMP)/test_nilpy_b88_9Q_1_26
+	$(TESTTMP)/test_nilpy_b88_9Q_1_26 | diff -u test/test_nilpy_new_of_a_class_over_dict.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_names_of_the_own_package_and_a_module_called_dict.npy $(TESTTMP)/test_nilpy_b88_9P_1_26
+	$(TESTTMP)/test_nilpy_b88_9P_1_26 | diff -u test/test_nilpy_names_of_the_own_package_and_a_module_called_dict.expected -
 	./$(COMPILER) test/test_nilpy_metaclass_through_six.npy $(TESTTMP)/test_nilpy_b88_9O_1_26
 	$(TESTTMP)/test_nilpy_b88_9O_1_26 | diff -u test/test_nilpy_metaclass_through_six.expected -
 	./$(COMPILER) test/test_nilpy_locals_in_a_def.npy $(TESTTMP)/test_nilpy_b88_9N_1_26

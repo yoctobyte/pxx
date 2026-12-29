@@ -275,6 +275,7 @@ function ASTStrElemTkOf(node: Integer): Integer; forward;
   CStaticDataMode in defs.inc. }
 function CTryBakeGlobalInit(asn: Integer): Boolean; forward;
 function PyModuleNameOfUnit: AnsiString; forward;
+function PyTypeNotUnit(const nm: AnsiString): Boolean; forward;
 function PyDcParamDefault(procIdx, slot: Integer; var node: Integer): Boolean; forward;
 procedure PyDefaultSymFix(slot: Integer); forward;
 function ASTCharArrayCap(node: Integer): Integer; forward;

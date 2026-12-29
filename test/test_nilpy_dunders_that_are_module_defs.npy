@@ -1,0 +1,57 @@
+# __delitem__ = f in a class with an imported or built-in base
+from collections.abc import KeysView, Sequence
+def _vd1(self, i):
+    m = self._mapping
+    dd = dict.__delitem__
+    dd(m, i)
+class M(dict):
+    def __delitem__(self, k): raise RuntimeError("mine")
+    def keys(self): return KV(self)
+class KV(KeysView, Sequence):
+    __slots__ = ()
+    def __getitem__(self, i): return list(self._mapping)[i]
+    __delitem__ = _vd1
+d = M(a=1, b=2)
+k = d.keys(); print(k[0], len(k), "a" in k); del k["a"]; print(d)
+
+from collections.abc import KeysView
+def _vd2(self, i): print("del", i)
+class K1(KeysView):
+    def __delitem__(self, i): print("own", i)
+class K2(KeysView):
+    __delitem__ = _vd2
+class K3(KeysView):
+    dz = _vd2
+a = K1({"a": 1})
+del a["a"]
+c = K3({"a": 1})
+c.dz(4)
+b = K2({"a": 1})
+b.__delitem__(3)
+del b["a"]
+
+def _vd3(self, i): print("del", i)
+class B:
+    pass
+class K(B):
+    __delitem__ = _vd3
+class J(list):
+    __delitem__ = _vd3
+k = K()
+del k["a"]
+j = J()
+del j[0]
+
+class J(list):
+    def __delitem__(self, i): print("own", i)
+j = J()
+del j[0]
+j.append(1)
+del j[0]
+from py_gbase import GJ
+class GC(GJ):
+    def __getitem__(self, key):
+        try: return self.get("geometries", ())[key]
+        except (KeyError, TypeError, IndexError): return super(GJ, self).__getitem__(key)
+g = GC(geometries=(1, 2), t=5)
+print(g[1], g["t"])

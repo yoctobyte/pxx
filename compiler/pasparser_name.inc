@@ -440,6 +440,9 @@ begin
   if not ((TokPos + 1 < TokCount) and (Tokens[TokPos].Kind = tkDot) and
           ((Tokens[TokPos + 1].Kind = tkIdent) or
            (isNilPy and (Tokens[TokPos + 1].Kind = tkEnd)))) then Exit;
+  { `dict.get(d, k)` in a program that has a module dict.py }
+  if isNilPy then
+    if PyTypeNotUnit(name) then Exit;
 
   { A local/param/global SYMBOL shadows a same-named unit (FPC scoping):
     `function NetToHost(Net: in_addr)...` must keep `Net.s_addr` a record

@@ -1,0 +1,23 @@
+# a keyword or a method that no parent class has raises when the call runs
+class B:
+    def cur(self, val, cents=True): return val, cents
+class C(B):
+    def cur(self, val, old=False):
+        if old: return "old"
+        return super(C, self).cur(val, joint="in", cents=False)
+print(C().cur(1, True))
+try: C().cur(1)
+except TypeError as e: print(e)
+
+class A(dict):
+    def go(self):
+        try: s = super().iteritems()
+        except AttributeError as e: s = str(e)
+        return s
+class B:
+    def k(self): return 1
+class C(B):
+    def k(self): return super().zz(1, a=2)
+print(A().go())
+try: C().k()
+except AttributeError as e: print(e)

@@ -15297,7 +15297,7 @@ begin
       CurASTNode := PyCallProc1('pysuper_' + Copy(sdName, 3, Length(sdName) - 4),
                                 PyForceVariant(PyMakeIdent(PyProgSym('self'))));
     end
-    else if sdOwn and ((sdName = '__eq__') or (sdName = '__ne__') or (sdName = '__format__')) then
+    else if sdOwn and ((sdName = '__eq__') or (sdName = '__ne__') or (sdName = '__format__') or (sdName = '__getattribute__')) then
     begin
       PyParseBoolExpr;
       sdArg := AllocNode(AN_ARG);
@@ -15307,6 +15307,18 @@ begin
       CurASTNode := PyCallProc1('pysuper_' + Copy(sdName, 3, Length(sdName) - 4),
                                 PyForceVariant(PyMakeIdent(PyProgSym('self'))));
       ASTRight[ASTLeft[CurASTNode]] := sdArg;
+    end
+    else if PySuperBadKw(sdName) <> '' then
+    begin
+      { CPython's TypeError when the call runs }
+      sdArg := AllocNode(AN_STR_LIT);
+      sdName := PySuperBadKw(sdName);
+      ASTSOffset[sdArg] := StoredName(sdName);
+      ASTSLen[sdArg] := Length(sdName);
+      ASTTk[sdArg] := Ord(tyString);
+      TokPos := PyEndOfGroup(TokPos - 2, TokCount) + 1;
+      Next;
+      CurASTNode := PyCallProc1('pysuper_badkw', sdArg);
     end
     else
     begin
@@ -15335,7 +15347,15 @@ begin
         CurASTNode := PyCallProc1('pysuper_missing', sdArg);
       end;
     if CurASTNode < 0 then
-      Error('Nil Python: super().' + sdName + ' — no such method on the parent class');
+    begin
+      { CPython's AttributeError when the call runs; code asks this way, in a try: }
+      WarnAt(CurTok.Line, 'Nil Python: super().' + sdName + ': no parent class has such a method; the call raises AttributeError');
+      sdArg := AllocNode(AN_STR_LIT);
+      ASTSOffset[sdArg] := StoredName(sdName);
+      ASTSLen[sdArg] := Length(sdName);
+      ASTTk[sdArg] := Ord(tyString);
+      CurASTNode := PyCallProc1('pysuper_missing', sdArg);
+    end;
     LastExprTk := IntToTypeKind(ASTTk[CurASTNode]);
     Exit;
   end;
@@ -34833,6 +34853,42 @@ begin
   ASTLeft[node] := selfArg;
 end;
 
+{ `super().m(a, k=1)`, where the parent's m has no parameter k: the text of the
+  TypeError, or ''. CurTok is the token behind the '('. }
+function PySuperBadKw(const name: AnsiString): AnsiString;
+var ci, mmi, mpi, i, j, d: Integer; w: AnsiString; has: Boolean;
+begin
+  Result := '';
+  if CurSelfClass < REC_UCLASS_BASE then Exit;
+  ci := UClsParent[CurSelfClass - REC_UCLASS_BASE];
+  if ci < 0 then Exit;
+  if not UClsCaseSensFields[ci] then Exit;      { a class of the runtime }
+  mmi := FindUMeth(ci, name);
+  if mmi < 0 then Exit;
+  mpi := UMthProc_[mmi];
+  if mpi < 0 then Exit;
+  if ProcPyKwIdx[mpi] >= 0 then Exit;
+  i := TokPos - 1;
+  d := 0;
+  while (i < TokCount) and (d >= 0) do
+  begin
+    if Tokens[i].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+    else if Tokens[i].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d)
+    else if (d = 0) and (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkAssign) and (Tokens[i - 1].Kind in [tkLParen, tkComma]) then
+    begin
+      w := GetTokenStr(i);
+      has := False;
+      for j := 0 to Procs[mpi].ParamCount - 1 do if Procs[mpi].Params[j].Name = w then has := True;
+      if not has then
+      begin
+        Result := Procs[mpi].Name + '() got an unexpected keyword argument ''' + w + '''';
+        Exit;
+      end;
+    end;
+    Inc(i);
+  end;
+end;
+
 function PyMakeSuperCall(const name: AnsiString): Integer;
 { `super().<name>(args)` — Pascal's `inherited <name>(args)`. CurTok is the '('
   that opens the argument list; the caller has consumed `super ( ) . name`.
@@ -47701,7 +47757,7 @@ begin
   nTgts := 0;
   if CurTok.Kind <> tkIdent then Exit;
   i := TokPos - 1;                 { CurTok is Tokens[TokPos - 1] }
-  while nTgts < 8 do
+  while nTgts < 32 do
   begin
     j := PySkipChainTarget(i);
     if j < 0 then Break;
@@ -47751,12 +47807,12 @@ end;
   a NAME (`f()[k] = g()[j] = v`) is not one of these shapes, so it still takes
   the nested reading and still stores right to left. }
 function PyParseChainAssign(nTgts: Integer): Integer;
-var names: array[0..7] of AnsiString;
-    flds: array[0..7] of AnsiString;      { LAST attribute level, or '' for a name }
-    recvs: array[0..7] of Integer;        { receiver node when flds[] is not the FIRST level; else -1 }
-    subBase: array[0..7] of Integer;      { -1 unless the target ends in [...] }
-    subIdx: array[0..7] of Integer;
-    holds: array[0..7] of Integer;        { what evaluates the target's own index }
+var names: array[0..31] of AnsiString;
+    flds: array[0..31] of AnsiString;      { LAST attribute level, or '' for a name }
+    recvs: array[0..31] of Integer;        { receiver node when flds[] is not the FIRST level; else -1 }
+    subBase: array[0..31] of Integer;      { -1 unless the target ends in [...] }
+    subIdx: array[0..31] of Integer;
+    holds: array[0..31] of Integer;        { what evaluates the target's own index }
     outer: Integer;
     i, symIdx, node, seq, chainTmp, tgtBase, clsVar: Integer;
 begin
@@ -48702,6 +48758,15 @@ begin
     if (symIdx >= 0) and (ASTKind[delBase] = AN_CALL) and
        (ASTIVal[delBase] = UMthProc_[symIdx]) then
     begin
+      { a class over list with a __delitem__ of its own }
+      delRecv := ASTLeft[ASTLeft[delBase]];
+      j := ResolveNodeRec(delRecv);
+      if j >= REC_UCLASS_BASE then
+        if UClsCaseSensFields[j - REC_UCLASS_BASE] and (FindUMeth(j - REC_UCLASS_BASE, '__delitem__') >= 0) then
+        begin
+          Result := PyCallMeth1(j - REC_UCLASS_BASE, '__delitem__', delRecv, ASTLeft[ASTRight[ASTLeft[delBase]]]);
+          if Result >= 0 then Exit;
+        end;
       symIdx := FindProc('pylist_del_at');
       if symIdx < 0 then Error('Nil Python: pylib (pylist_del_at) not loaded');
       ASTIVal[delBase] := symIdx;
@@ -59659,6 +59724,13 @@ begin
   Result := u >= 0;
   if Result and (SymUnitIdx[u] >= 0) and (SymUnitIdx[u] <> CurrentUnitIdx) then
     Result := not ((PyFindUnitDotted(nm) >= 0) and PyImportsHere(nm));
+end;
+
+{ Is nm a built-in type here, whatever module of that name the program has? }
+function PyTypeNotUnit(const nm: AnsiString): Boolean;
+begin
+  Result := (Pos(':' + nm + ':', ':dict:list:set:tuple:str:int:float:bytes:type:object:') > 0) and NilPyUserCode and
+            not PyNameIsImportedModule(nm, PyScanLo, MainProgramTokCount);
 end;
 
 function PyNameIsImportedModule(const q: AnsiString; lo, hi: Integer): Boolean;
@@ -70906,13 +70978,16 @@ end;
 { `import pytz` at the top of a module that pytz imports at its own top, and
   `pytz._p` in a def: `( _pxxlate_4 )`, as many tokens. }
 procedure PyLateAttrs(lo, hi: Integer);
-var i, k, j, d: Integer; path, nm, text, x, seen, v: AnsiString;
+var i, k, j, d, di, last: Integer; path, nm, text, x, seen, v, org: AnsiString;
 begin
   if PyOpenN < 2 then Exit;
   for i := lo to hi - 3 do
     if (i >= 0) and (Tokens[i].Kind = tkUses) and PyNcLineStart(i, lo) then
     begin
-      if PySubDefOf(i, lo) >= 0 then Continue;
+      { an import in a def is for that def }
+      di := PySubDefOf(i, lo);
+      last := hi - 3;
+      if di >= 0 then last := PyNcEnd(di) - 1;
       k := i + 1;
       path := '';
       while (k < hi) and (Tokens[k].Kind in [tkIdent, tkDot]) and not PyNcIs(k, 'as') do
@@ -70925,7 +71000,7 @@ begin
       if (Tokens[k].Kind <> tkNewline) or (Pos('.', nm) > 0) or not PyLateOpen(path) then Continue;
       text := PySubSourceOf(path);
       seen := ':';
-      for j := k + 1 to hi - 3 do
+      for j := k + 1 to last do
         if (Tokens[j].Kind = tkIdent) and (Tokens[j + 1].Kind = tkDot) and (Tokens[j + 2].Kind = tkIdent) and
            (Tokens[j - 1].Kind <> tkDot) and (GetTokenStr(j) = nm) then
         begin
@@ -70936,6 +71011,10 @@ begin
             { `mutagen.version_string` in a class body: this module waits }
             if (PyLateWaits(path) < 0) or not PyLateHas(text, GetTokenStr(j + 2)) then Continue;
             PyLateWaitFor(PyLateWaits(path));
+          end
+          else if di >= 0 then
+          begin
+            if d <> di then Continue;
           end
           else if PySubBoundAt(j, d, PyNcEnd(d), nm) then Continue;
           x := GetTokenStr(j + 2);
@@ -70949,7 +71028,7 @@ begin
           else
           begin
             v := '-';
-            if PyLateHas(text, x) then
+            if PyLateHas(text, x) or (Pos(':' + PySubReexport(text, x, org) + ':', '::.:' + path + ':') = 0) then
             begin
               v := PyLateNew(path);
               PyTbAdd(PyLateBuf[PyLateN - 1], tkIdent, x, Tokens[j].Line);

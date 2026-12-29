@@ -1,0 +1,11 @@
+a 2 True
+{'b': 2}
+own a
+del 4
+del 3
+del a
+del a
+del 0
+own 0
+own 0
+2 5

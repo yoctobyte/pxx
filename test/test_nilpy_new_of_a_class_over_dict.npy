@@ -1,0 +1,28 @@
+# __new__ of a class over dict; nine targets in one assignment
+import math
+class G:
+    def f(self, m):
+        a12 = lat2 = lon2 = azi2 = s12 = m12 = M12 = M21 = S12 = math.nan
+        if m: S12 = 2.0; a12 = 1.0
+        return a12, S12
+print(G().f(1), G().f(0))
+
+class O(dict):
+    def __new__(cls, *a, **kw):
+        ret = super().__new__(cls)
+        ret._clear_ll()
+        return ret
+    def _clear_ll(self): self.ll = []
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self.ll.append(1)
+o = O(x=1); print(o, o.ll, len(o))
+
+class F(dict):
+    def __new__(cls, *args, **kwargs):
+        self = dict.__new__(cls, *args, **kwargs)
+        dict.__init__(self, *args, **kwargs)
+        self.h = -1
+        return self
+    def __init__(self, *args, **kwargs): pass
+f = F(a=1); print(f, f.h, F({"q": 2})["q"])

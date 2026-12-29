@@ -1,0 +1,48 @@
+# del v[a:b] with a __delitem__; dict.__delitem__ as a value
+class V:
+    def __init__(self): self.x = [1, 2, 3, 4, 5, 6, 7]
+    def __delitem__(self, i): print(i); del self.x[i]
+v = V()
+del v[0]
+print(v.x)
+del v[0:1]
+del v[:1]
+del v[1::2]
+print(v.x)
+def f(q, lo): del q[lo + 1:]
+l = [1, 2, 3, 4]
+del l[1:2]
+f(l, 0); f(v, 0)
+print(l, v.x)
+del v[:]
+print(v.x)
+
+class M(dict):
+    def __delitem__(self, k): raise RuntimeError("mine")
+def _view_delitem(self, index):
+    _mapping = self._mapping
+    dict_delitem = dict.__delitem__
+    if isinstance(index, slice):
+        for key in list(_mapping): dict_delitem(_mapping, key)
+    else:
+        dict_delitem(_mapping, index)
+class V:
+    def __init__(self, m): self._mapping = m
+    __delitem__ = _view_delitem
+m = M(a=1, b=2, c=3); v = V(m)
+del v["a"]
+print(m)
+del v[:]
+print(m)
+
+class SD(dict):
+    def __delitem__(self, k): raise RuntimeError("mine")
+    def __setitem__(self, k, v): raise RuntimeError("mine")
+    def drop(self, k):
+        f = lambda a, b: dict.__delitem__(a, b)
+        f(self, k)
+    def drop2(self, k, dd=dict.__delitem__):
+        dd(self, k)
+        put = dict.__setitem__; put(self, "z", 9)
+s = SD(a=1, b=2); s.drop("a"); print(s); s.drop2("b"); print(s)
+g = dict.__getitem__; h = list.__contains__; print(g(s, "z"), h([1, 2], 2), h([1], 3))

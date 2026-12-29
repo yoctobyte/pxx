@@ -1909,7 +1909,14 @@ begin
       if PyNcIs(j, 'for') or (Tokens[j].Kind = tkFor) or (Tokens[j].Kind = tkUses) or
          ((j = k) and (PyNcIs(j, 'from') or PyNcIs(j, 'global') or PyNcIs(j, 'nonlocal'))) then hdr := True
       else if (Tokens[j].Kind = tkIn) or PyNcIs(j, 'in') then hdr := False
-      else if hdr and PyNcIs(j, nm) then Exit
+      else if hdr and PyNcIs(j, nm) then
+      begin
+        { `import a.b as c` binds no a }
+        br := j;
+        if Tokens[k].Kind = tkUses then
+          while (br + 2 < e) and (Tokens[br + 1].Kind = tkDot) do br := br + 2;
+        if (br = j) or not PyNcIs(br + 1, 'as') then Exit;
+      end
       { a walrus: `(n := v)` }
       else if PyNcIs(j, nm) and (j + 2 < e) and (Tokens[j + 1].Kind = tkColon) and
               (Tokens[j + 2].Kind = tkAssign) then Exit;

@@ -1,0 +1,10 @@
+# pkg.name inside pkg: re-exported, a submodule, in a def; dict beside a module dict.py
+import py_pgj
+print(py_pgj.Pt(), py_pgj.Enc().d(py_pgj.G()))
+
+import py_psq
+print(py_psq.fmt("a"), py_psq.cli.main("q"))
+print(py_psq.cli.ver(), py_psq.cli.ver2())
+
+import py_pdt
+print(py_pdt.go({1: 1, 2: 5}), py_pdt.ID.n)

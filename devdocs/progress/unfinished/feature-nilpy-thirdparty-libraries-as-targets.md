@@ -1343,4 +1343,10 @@ and raises when it is reached.
 sortedcontainers runs, `SortedList(key=..)` included (only the repr of `abs`
 differs), and so does parse (`locals()`). Waiting on `globals()`: pygments, mako,
 natsort, slugify, prettytable, pyasn1, and all that import six (ecdsa, treelib,
-transitions). mutagen compiles past its import cycle; not run to the end yet.
+transitions). mutagen compiles past its import cycle and waits on it, too. Same as CPython as
+well now: num2words, geographiclib. Further on, next obstacle: portion
+(`importlib.metadata` of the package itself), geojson and simplejson (a nested
+def with more than 20 captured names), sqlparse (a regular expression that
+`re` refuses), markdown2, pyte (`__getattribute__`), parso, boltons (class in an
+`except` block), frozendict (`c_ext`), toolz (ABSENT of itertools), cerberus
+("ErrorList has no method extend"), tinydb, anytree.

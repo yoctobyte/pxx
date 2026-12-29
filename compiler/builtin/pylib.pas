@@ -2664,6 +2664,8 @@ function pysuper_repr(const o: Variant): AnsiString;
 function pysuper_str(const o: Variant): AnsiString;
 function pysuper_hash(const o: Variant): Int64;
 function pysuper_eq(const o, x: Variant): Variant;
+function pysuper_badkw(const text: AnsiString): Variant;
+function pysuper_getattribute(const o, name: Variant): Variant;
 function pysuper_ne(const o, x: Variant): Variant;
 { object's __format__ }
 function pysuper_format(const o, spec: Variant): Variant;
@@ -29931,6 +29933,22 @@ begin
   if pystr_of(spec) <> '' then
     raise TypeError.Create('unsupported format string passed to ' + pytype_name_v(o) + '.__format__');
   Result := pystr_of(o);
+end;
+
+function pysuper_badkw(const text: AnsiString): Variant;
+var i, k: Integer; t: AnsiString;
+begin
+  { `B__pxxc1.cur()`: an earlier class of the same name }
+  t := text;
+  i := Pos('__pxxc', t);
+  k := Pos('.', t);
+  if (i > 1) and (k > i) then t := Copy(t, 1, i - 1) + Copy(t, k, Length(t));
+  raise TypeError.Create(t);
+end;
+
+function pysuper_getattribute(const o, name: Variant): Variant;
+begin
+  Result := pyobj_getattribute(o, pystr_of(name));
 end;
 
 function pysuper_ne(const o, x: Variant): Variant;

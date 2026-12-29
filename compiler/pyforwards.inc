@@ -346,6 +346,7 @@ procedure PyStarUnpackProcArgs(procIdx: Integer; var argsHead, lastArg, nArgs: I
 function PyImportedThrough(const nm: AnsiString; unitIdx, srcUnit, depth: Integer): Boolean; forward;
 function PyNcOpenOf(i: Integer): Integer; forward;
 function PySubAtTop(i, lo: Integer): Boolean; forward;
+function PySuperBadKw(const name: AnsiString): AnsiString; forward;
 function PyIsSetCall: Boolean; forward;   { Nil Python `set(...)` builtin, user definition permitting (pyparser.inc) }
 function PyParseEmptySet: Integer; forward; { Nil Python set() / set(iterable) (pyparser.inc) }
 
@@ -524,6 +525,7 @@ function PySubModuleThere(const nm: AnsiString): Boolean; forward;
 function PySubOwnImports(lo: Integer): Boolean; forward;
 function PySubSourceOf(const path: AnsiString): AnsiString; forward;
 function PyLateHas(const t, nm: AnsiString): Boolean; forward;
+function PySubReexport(const t, nm: AnsiString; var org: AnsiString): AnsiString; forward;
 function PySubNonlocalOf(f: Integer; const w: AnsiString): Boolean; forward;
 function PyNcLineOf(k: Integer): Integer; forward;
 function PySubIsFor(i: Integer): Boolean; forward;

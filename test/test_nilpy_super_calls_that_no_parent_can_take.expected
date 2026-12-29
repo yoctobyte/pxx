@@ -1,0 +1,4 @@
+old
+B.cur() got an unexpected keyword argument 'joint'
+'super' object has no attribute 'iteritems'
+'super' object has no attribute 'zz'
