@@ -168,3 +168,19 @@ the TSC and computes the time itself. gcc's and pxx's kernels both print
 Left: arch/x86/boot (16-bit setup, the decompressor), realmode/rm, the
 32-bit vDSO (vdso32, not in this config's use), the assembler and the
 linker.
+
+## Boot 35 (2026-12-29, 06fe793514): the decompressor's C is pxx's
+
+arch/x86/boot/compressed's eight C files (misc, string, cmdline, error,
+cpuflags, ident_map_64, idt_64, pgtable_64) compile with pxx's new -fPIE:
+an external function's address is a GOTPCRELX load that ld relaxes to a
+lea, so the -pie link keeps no run-time relocation (it asserts there is
+none). misc.c includes voffset.h, which make writes from the vmlinux
+being wrapped; the job compiles misc.c with pxx in the pxx tree after
+the first make and links again (gcc's misc.o would otherwise come back).
+The kernel with every kernel C object, the vDSO's C and the
+decompressor's C from pxx boots to "PXX-SHELL: done" with "PXX-VDSO: ok"
+(linux-boot/boot35-disk-decompressor-console.txt).
+
+Left: the 16-bit setup (arch/x86/boot/*.c, -m16), realmode/rm, vdso32,
+the assembler and the linker.
