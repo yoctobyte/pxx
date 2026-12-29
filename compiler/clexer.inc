@@ -1890,12 +1890,16 @@ begin
   begin
     numStart := SrcPos;
     Inc(SrcPos);
-    { `0.5` / `0e3` — a float beginning with 0 (but not `0x` hex) }
-    if (SrcPos <= Length(Source)) and
-       ((Source[SrcPos] = '.') or
-        ((Source[SrcPos] in ['e','E']) and (SrcPos < Length(Source)) and
-         (Source[SrcPos+1] in ['0'..'9','+','-']))) then
+    { `0.5` / `0e3` / `08.5` / `017e1` — a float beginning with 0 (but not
+      `0x` hex) }
+    i := SrcPos;
+    while (i <= Length(Source)) and (Source[i] in ['0'..'9']) do Inc(i);
+    if (i <= Length(Source)) and
+       ((Source[i] = '.') or
+        ((Source[i] in ['e','E']) and (i < Length(Source)) and
+         (Source[i+1] in ['0'..'9','+','-']))) then
     begin
+      SrcPos := i;
       CLexFloatTail(numStart);
       Exit;
     end;
@@ -1944,6 +1948,8 @@ begin
       if (SrcPos <= Length(Source)) and (Source[SrcPos] in ['0'..'7']) then CLexHexOctal := True;
       while (SrcPos <= Length(Source)) and (Source[SrcPos] in ['0'..'7']) do
         begin n := n * 8 + (Ord(Source[SrcPos]) - 48); Inc(SrcPos); end;
+      if (SrcPos <= Length(Source)) and (Source[SrcPos] in ['8', '9']) then
+        Error('invalid digit "' + Source[SrcPos] + '" in octal constant');
     end;
     { consume an integer suffix (u/U/l/L) on hex/octal/decimal-zero literals;
       u/U marks unsigned (SVal='u') -> parser tags tyUInt32 }

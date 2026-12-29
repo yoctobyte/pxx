@@ -24390,6 +24390,18 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_fptemplate26 | diff test/test_fptemplate.expected -
 	./$(COMPILER) test/test_hmac.pas $(TESTTMP)/test_hmac26 > /dev/null
 	$(TESTTMP)/test_hmac26 | diff test/test_hmac.expected -
+	./$(COMPILER) test/c_search_error_and_small_headers.c $(TESTTMP)/c_search_error_and_small_headers26 > /dev/null
+	$(TESTTMP)/c_search_error_and_small_headers26 | diff test/c_search_error_and_small_headers.expected -
+	@for t in i386 aarch64; do ./$(COMPILER) --target=$$t test/c_search_error_and_small_headers.c $(TESTTMP)/c_search_error_and_small_headers_$$t > /dev/null && tools/run_target.sh $$t $(TESTTMP)/c_search_error_and_small_headers_$$t | diff test/c_search_error_and_small_headers.expected - || exit 1; done
+	./$(COMPILER) test/c_stdbit_every_function.c $(TESTTMP)/c_stdbit_every_function26 > /dev/null
+	$(TESTTMP)/c_stdbit_every_function26 | diff test/c_stdbit_every_function.expected -
+	@for t in i386; do ./$(COMPILER) --target=$$t test/c_stdbit_every_function.c $(TESTTMP)/c_stdbit_every_function_$$t > /dev/null && tools/run_target.sh $$t $(TESTTMP)/c_stdbit_every_function_$$t | diff test/c_stdbit_every_function.expected - || exit 1; done
+	./$(COMPILER) test/c_sizeof_of_expressions_without_parentheses.c $(TESTTMP)/c_sizeof_of_expressions_without_parentheses26 > /dev/null
+	$(TESTTMP)/c_sizeof_of_expressions_without_parentheses26 | diff test/c_sizeof_of_expressions_without_parentheses.expected -
+	./$(COMPILER) test/c_floats_with_a_leading_zero.c $(TESTTMP)/c_floats_with_a_leading_zero26 > /dev/null
+	$(TESTTMP)/c_floats_with_a_leading_zero26 | diff test/c_floats_with_a_leading_zero.expected -
+	./$(COMPILER) test/c_missing_semicolons_are_errors.c $(TESTTMP)/c_missing_semicolons_are_errors26 > /dev/null
+	@for n in 1 2 3 4 5 6 7 8 9 10 11 12 13; do if ./$(COMPILER) -DCASE=$$n test/c_missing_semicolons_are_errors.c $(TESTTMP)/c_missing_semicolons_are_errors26_n > /dev/null 2>&1; then echo "case $$n compiled"; exit 1; fi; done
 	./$(COMPILER) test/c_wide_stdio_and_conversions.c $(TESTTMP)/c_wide_stdio_and_conversions26 > /dev/null
 	$(TESTTMP)/c_wide_stdio_and_conversions26 | diff test/c_wide_stdio_and_conversions.expected -
 	@for t in i386 aarch64; do ./$(COMPILER) --target=$$t test/c_wide_stdio_and_conversions.c $(TESTTMP)/c_wide_stdio_and_conversions_$$t > /dev/null && tools/run_target.sh $$t $(TESTTMP)/c_wide_stdio_and_conversions_$$t | diff test/c_wide_stdio_and_conversions.expected - || exit 1; done

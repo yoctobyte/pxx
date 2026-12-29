@@ -9,7 +9,7 @@
   every `identifier(` in the token stream. Regenerate after adding a crtl
   function; `python3 tools/gen_crtl_map.py --check` fails when stale.
 
-  1166 functions across 104 headers. }
+  1187 functions across 107 headers. }
 
 function CrtlNameBucket(c: Char): AnsiString;
 begin
@@ -36,14 +36,15 @@ begin
       ' capget:linux/capability.h capset:linux/capability.h carg:complex.h cargf:complex.h ' +
       ' cargl:complex.h casin:complex.h casinf:complex.h casinh:complex.h casinhf:complex.h ' +
       ' casinhl:complex.h casinl:complex.h catan:complex.h catanf:complex.h catanh:complex.h ' +
-      ' catanhf:complex.h catanhl:complex.h catanl:complex.h cbrt:math.h cbrtf:math.h ' +
-      ' ccos:complex.h ccosf:complex.h ccosh:complex.h ccoshf:complex.h ccoshl:complex.h ' +
-      ' ccosl:complex.h ceil:math.h ceilf:math.h ceill:math.h cexp:complex.h cexpf:complex.h ' +
-      ' cexpl:complex.h cfgetispeed:termios.h cfgetospeed:termios.h cfmakeraw:termios.h ' +
-      ' cfsetispeed:termios.h cfsetospeed:termios.h cfsetspeed:termios.h chdir:unistd.h ' +
-      ' chmod:sys/stat.h chown:unistd.h chroot:unistd.h cimag:complex.h cimagf:complex.h ' +
-      ' cimagl:complex.h clearenv:stdlib.h clearerr:stdio.h clearerr_unlocked:stdio.h ' +
-      ' clock:time.h clock_adjtime:sys/timex.h clock_getcpuclockid:time.h clock_getres:time.h ' +
+      ' catanhf:complex.h catanhl:complex.h catanl:complex.h catclose:nl_types.h ' +
+      ' catgets:nl_types.h catopen:nl_types.h cbrt:math.h cbrtf:math.h ccos:complex.h ' +
+      ' ccosf:complex.h ccosh:complex.h ccoshf:complex.h ccoshl:complex.h ccosl:complex.h ' +
+      ' ceil:math.h ceilf:math.h ceill:math.h cexp:complex.h cexpf:complex.h cexpl:complex.h ' +
+      ' cfgetispeed:termios.h cfgetospeed:termios.h cfmakeraw:termios.h cfsetispeed:termios.h ' +
+      ' cfsetospeed:termios.h cfsetspeed:termios.h chdir:unistd.h chmod:sys/stat.h ' +
+      ' chown:unistd.h chroot:unistd.h cimag:complex.h cimagf:complex.h cimagl:complex.h ' +
+      ' clearenv:stdlib.h clearerr:stdio.h clearerr_unlocked:stdio.h clock:time.h ' +
+      ' clock_adjtime:sys/timex.h clock_getcpuclockid:time.h clock_getres:time.h ' +
       ' clock_gettime:time.h clock_nanosleep:time.h clock_settime:time.h clog:complex.h ' +
       ' clogf:complex.h clogl:complex.h clone:sched.h close:unistd.h close_range:unistd.h ' +
       ' closedir:dirent.h closefrom:unistd.h closelog:syslog.h confstr:unistd.h conj:complex.h ' +
@@ -70,13 +71,14 @@ begin
       ' endutxent:utmpx.h epoll_create:sys/epoll.h epoll_create1:sys/epoll.h ' +
       ' epoll_ctl:sys/epoll.h epoll_pwait:sys/epoll.h epoll_pwait2:sys/epoll.h ' +
       ' epoll_wait:sys/epoll.h erand48:stdlib.h erf:math.h erfc:math.h erfcf:math.h erff:math.h ' +
-      ' err:err.h errx:err.h ether_aton:netinet/ether.h ether_aton_r:netinet/ether.h ' +
-      ' ether_hostton:netinet/ether.h ether_line:netinet/ether.h ether_ntoa:netinet/ether.h ' +
-      ' ether_ntoa_r:netinet/ether.h ether_ntohost:netinet/ether.h euidaccess:unistd.h ' +
-      ' eventfd:sys/eventfd.h eventfd_read:sys/eventfd.h eventfd_write:sys/eventfd.h ' +
-      ' execl:unistd.h execle:unistd.h execlp:unistd.h execv:unistd.h execve:unistd.h ' +
-      ' execvp:unistd.h exit:stdlib.h exp:math.h exp10:math.h exp10f:math.h exp2:math.h ' +
-      ' exp2f:math.h expf:math.h explicit_bzero:string.h expm1:math.h expm1f:math.h ';
+      ' err:err.h error:error.h error_at_line:error.h errx:err.h ether_aton:netinet/ether.h ' +
+      ' ether_aton_r:netinet/ether.h ether_hostton:netinet/ether.h ether_line:netinet/ether.h ' +
+      ' ether_ntoa:netinet/ether.h ether_ntoa_r:netinet/ether.h ether_ntohost:netinet/ether.h ' +
+      ' euidaccess:unistd.h eventfd:sys/eventfd.h eventfd_read:sys/eventfd.h ' +
+      ' eventfd_write:sys/eventfd.h execl:unistd.h execle:unistd.h execlp:unistd.h ' +
+      ' execv:unistd.h execve:unistd.h execvp:unistd.h exit:stdlib.h exp:math.h exp10:math.h ' +
+      ' exp10f:math.h exp2:math.h exp2f:math.h expf:math.h explicit_bzero:string.h expm1:math.h ' +
+      ' expm1f:math.h ';
     'f': Result :=
       ' fabs:math.h fabsf:math.h fabsl:math.h faccessat:unistd.h fallocate:fcntl.h ' +
       ' fchdir:unistd.h fchmod:sys/stat.h fchmodat:sys/stat.h fchown:unistd.h fchownat:unistd.h ' +
@@ -130,8 +132,9 @@ begin
       ' gmtime_r:time.h gnu_get_libc_release:gnu/libc-version.h ' +
       ' gnu_get_libc_version:gnu/libc-version.h grantpt:stdlib.h ';
     'h': Result :=
-      ' hasmntopt:mntent.h herror:netdb.h hstrerror:netdb.h htonl:netinet/in.h ' +
-      ' htons:netinet/in.h hypot:math.h hypotf:math.h ';
+      ' hasmntopt:mntent.h hcreate:search.h hcreate_r:search.h hdestroy:search.h ' +
+      ' hdestroy_r:search.h herror:netdb.h hsearch:search.h hsearch_r:search.h hstrerror:netdb.h ' +
+      ' htonl:netinet/in.h htons:netinet/in.h hypot:math.h hypotf:math.h ';
     'i': Result :=
       ' iconv:iconv.h iconv_close:iconv.h iconv_open:iconv.h if_freenameindex:net/if.h ' +
       ' if_indextoname:net/if.h if_nameindex:net/if.h if_nametoindex:net/if.h ilogb:math.h ' +
@@ -139,30 +142,30 @@ begin
       ' inet_aton:arpa/inet.h inet_ntoa:arpa/inet.h inet_ntop:arpa/inet.h inet_pton:arpa/inet.h ' +
       ' initgroups:unistd.h initstate:stdlib.h initstate_r:stdlib.h ' +
       ' inotify_add_watch:sys/inotify.h inotify_init:sys/inotify.h inotify_init1:sys/inotify.h ' +
-      ' inotify_rm_watch:sys/inotify.h ioctl:sys/ioctl.h ioperm:sys/io.h iopl:sys/io.h ' +
-      ' isalnum:ctype.h isalpha:ctype.h isascii:ctype.h isatty:unistd.h isblank:ctype.h ' +
-      ' iscntrl:ctype.h isdigit:ctype.h isgraph:ctype.h islower:ctype.h isnan:math.h ' +
-      ' isprint:ctype.h ispunct:ctype.h isspace:ctype.h isupper:ctype.h iswalnum:wctype.h ' +
-      ' iswalpha:wctype.h iswblank:wctype.h iswcntrl:wctype.h iswctype:wctype.h ' +
-      ' iswdigit:wctype.h iswgraph:wctype.h iswlower:wctype.h iswprint:wctype.h ' +
-      ' iswpunct:wctype.h iswspace:wctype.h iswupper:wctype.h iswxdigit:wctype.h ' +
-      ' isxdigit:ctype.h ';
+      ' inotify_rm_watch:sys/inotify.h insque:search.h ioctl:sys/ioctl.h ioperm:sys/io.h ' +
+      ' iopl:sys/io.h isalnum:ctype.h isalpha:ctype.h isascii:ctype.h isatty:unistd.h ' +
+      ' isblank:ctype.h iscntrl:ctype.h isdigit:ctype.h isgraph:ctype.h islower:ctype.h ' +
+      ' isnan:math.h isprint:ctype.h ispunct:ctype.h isspace:ctype.h isupper:ctype.h ' +
+      ' iswalnum:wctype.h iswalpha:wctype.h iswblank:wctype.h iswcntrl:wctype.h ' +
+      ' iswctype:wctype.h iswdigit:wctype.h iswgraph:wctype.h iswlower:wctype.h ' +
+      ' iswprint:wctype.h iswpunct:wctype.h iswspace:wctype.h iswupper:wctype.h ' +
+      ' iswxdigit:wctype.h isxdigit:ctype.h ';
     'j': Result :=
       ' jrand48:stdlib.h ';
     'k': Result :=
       ' kill:signal.h killpg:signal.h klogctl:sys/klog.h ';
     'l': Result :=
       ' labs:stdlib.h lchmod:sys/stat.h lchown:unistd.h lcong48:stdlib.h ldexp:math.h ' +
-      ' ldexpf:math.h ldexpl:math.h ldiv:stdlib.h lgamma:math.h lgamma_r:math.h lgammaf:math.h ' +
-      ' lgammaf_r:math.h lgetxattr:sys/xattr.h link:unistd.h linkat:unistd.h listen:sys/socket.h ' +
-      ' listxattr:sys/xattr.h llabs:stdlib.h lldiv:stdlib.h llistxattr:sys/xattr.h llrint:math.h ' +
-      ' llrintf:math.h llrintl:math.h llround:math.h llroundf:math.h llroundl:math.h ' +
-      ' localeconv:locale.h localtime:time.h localtime_r:time.h log:math.h log10:math.h ' +
-      ' log10f:math.h log1p:math.h log1pf:math.h log2:math.h log2f:math.h logb:math.h ' +
-      ' logbf:math.h logf:math.h login_tty:pty.h lrand48:stdlib.h lremovexattr:sys/xattr.h ' +
-      ' lrint:math.h lrintf:math.h lrintl:math.h lround:math.h lroundf:math.h lroundl:math.h ' +
-      ' lseek:unistd.h lseek64:unistd.h lsetxattr:sys/xattr.h lstat:sys/stat.h ' +
-      ' lstat64:sys/stat.h lutimes:sys/time.h ';
+      ' ldexpf:math.h ldexpl:math.h ldiv:stdlib.h lfind:search.h lgamma:math.h lgamma_r:math.h ' +
+      ' lgammaf:math.h lgammaf_r:math.h lgetxattr:sys/xattr.h link:unistd.h linkat:unistd.h ' +
+      ' listen:sys/socket.h listxattr:sys/xattr.h llabs:stdlib.h lldiv:stdlib.h ' +
+      ' llistxattr:sys/xattr.h llrint:math.h llrintf:math.h llrintl:math.h llround:math.h ' +
+      ' llroundf:math.h llroundl:math.h localeconv:locale.h localtime:time.h localtime_r:time.h ' +
+      ' log:math.h log10:math.h log10f:math.h log1p:math.h log1pf:math.h log2:math.h ' +
+      ' log2f:math.h logb:math.h logbf:math.h logf:math.h login_tty:pty.h lrand48:stdlib.h ' +
+      ' lremovexattr:sys/xattr.h lrint:math.h lrintf:math.h lrintl:math.h lround:math.h ' +
+      ' lroundf:math.h lroundl:math.h lsearch:search.h lseek:unistd.h lseek64:unistd.h ' +
+      ' lsetxattr:sys/xattr.h lstat:sys/stat.h lstat64:sys/stat.h lutimes:sys/time.h ';
     'm': Result :=
       ' madvise:sys/mman.h mallinfo:malloc.h mallinfo2:malloc.h malloc:stdlib.h ' +
       ' malloc_info:malloc.h malloc_trim:malloc.h malloc_usable_size:malloc.h mallopt:malloc.h ' +
@@ -232,13 +235,13 @@ begin
       ' realloc:stdlib.h reallocarray:stdlib.h realpath:stdlib.h reboot:sys/reboot.h ' +
       ' recv:sys/socket.h recvfrom:sys/socket.h recvmmsg:sys/socket.h recvmsg:sys/socket.h ' +
       ' regcomp:regex.h regerror:regex.h regexec:regex.h regfree:regex.h remainder:math.h ' +
-      ' remainderf:math.h remove:stdio.h removexattr:sys/xattr.h remquo:math.h remquof:math.h ' +
-      ' rename:stdio.h renameat:stdio.h renameat2:stdio.h res_close:resolv.h res_init:resolv.h ' +
-      ' res_mkquery:resolv.h res_nclose:resolv.h res_ninit:resolv.h res_nmkquery:resolv.h ' +
-      ' res_nquery:resolv.h res_nsearch:resolv.h res_nsend:resolv.h res_query:resolv.h ' +
-      ' res_randomid:resolv.h res_search:resolv.h res_send:resolv.h rewind:stdio.h ' +
-      ' rewinddir:dirent.h rint:math.h rintf:math.h rmdir:unistd.h round:math.h roundf:math.h ' +
-      ' roundl:math.h rpmatch:stdlib.h ';
+      ' remainderf:math.h remove:stdio.h removexattr:sys/xattr.h remque:search.h remquo:math.h ' +
+      ' remquof:math.h rename:stdio.h renameat:stdio.h renameat2:stdio.h res_close:resolv.h ' +
+      ' res_init:resolv.h res_mkquery:resolv.h res_nclose:resolv.h res_ninit:resolv.h ' +
+      ' res_nmkquery:resolv.h res_nquery:resolv.h res_nsearch:resolv.h res_nsend:resolv.h ' +
+      ' res_query:resolv.h res_randomid:resolv.h res_search:resolv.h res_send:resolv.h ' +
+      ' rewind:stdio.h rewinddir:dirent.h rint:math.h rintf:math.h rmdir:unistd.h round:math.h ' +
+      ' roundf:math.h roundl:math.h rpmatch:stdlib.h ';
     's': Result :=
       ' sbrk:unistd.h scalbln:math.h scalblnf:math.h scalbn:math.h scalbnf:math.h ' +
       ' scandir:dirent.h scanf:stdio.h sched_get_priority_max:sched.h ' +
@@ -290,14 +293,15 @@ begin
     't': Result :=
       ' tan:math.h tanf:math.h tanh:math.h tanhf:math.h tcdrain:termios.h tcflow:termios.h ' +
       ' tcflush:termios.h tcgetattr:termios.h tcgetpgrp:termios.h tcgetsid:termios.h ' +
-      ' tcsendbreak:termios.h tcsetattr:termios.h tcsetpgrp:termios.h tee:fcntl.h ' +
-      ' textdomain:libintl.h tgamma:math.h tgammaf:math.h timegm:time.h timer_create:time.h ' +
-      ' timer_delete:time.h timer_getoverrun:time.h timer_gettime:time.h timer_settime:time.h ' +
+      ' tcsendbreak:termios.h tcsetattr:termios.h tcsetpgrp:termios.h tdelete:search.h ' +
+      ' tdestroy:search.h tee:fcntl.h textdomain:libintl.h tfind:search.h tgamma:math.h ' +
+      ' tgammaf:math.h timegm:time.h timer_create:time.h timer_delete:time.h ' +
+      ' timer_getoverrun:time.h timer_gettime:time.h timer_settime:time.h ' +
       ' timerfd_create:sys/timerfd.h timerfd_gettime:sys/timerfd.h timerfd_settime:sys/timerfd.h ' +
       ' times:sys/times.h timespec_get:time.h tmpfile:stdio.h tmpnam:stdio.h toascii:ctype.h ' +
       ' tolower:ctype.h toupper:ctype.h towctrans:wctype.h towlower:wchar.h towupper:wchar.h ' +
-      ' trunc:math.h truncate:unistd.h truncf:math.h truncl:math.h ttyname:unistd.h ' +
-      ' ttyname_r:unistd.h tzset:time.h ';
+      ' trunc:math.h truncate:unistd.h truncf:math.h truncl:math.h tsearch:search.h ' +
+      ' ttyname:unistd.h ttyname_r:unistd.h twalk:search.h twalk_r:search.h tzset:time.h ';
     'u': Result :=
       ' ualarm:unistd.h ulimit:ulimit.h umask:sys/stat.h umount:sys/mount.h umount2:sys/mount.h ' +
       ' uname:sys/utsname.h ungetc:stdio.h ungetwc:wchar_io.h unlink:unistd.h unlinkat:unistd.h ' +
@@ -343,7 +347,7 @@ begin
     'e': Result := 32760;
     'f': Result := 65528;
     'g': Result := 1179632;
-    'h': Result := 608;
+    'h': Result := 2016;
     'i': Result := 229360;
     'j': Result := 128;
     'k': Result := 208;

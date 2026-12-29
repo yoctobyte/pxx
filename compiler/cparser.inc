@@ -854,6 +854,15 @@ end;
 
 function CIsComplexNode(e: Integer): Boolean; forward;
 function CMakeBinop(cTok, l, r: Integer): Integer; forward;
+
+{ The `;` that ends a statement or a declaration. It was optional: `x = 12 7;`,
+  `return x 5;` and a line without one compiled, and every configure test that
+  wants an error there was misled.
+  bug-c-a-missing-semicolon-is-accepted }
+procedure CEndStmt;
+begin
+  Expect(tkSemicolon, ';');
+end;
 function CExprLongRank(node: Integer): Integer; forward;
 
 { e a complex value and not an array of them }
@@ -7370,17 +7379,74 @@ begin
     begin
       { a function pointer, called: no arm below reads that }
       Result := (SymProcSig[depth] >= 0) and (Tokens[k + 1].Kind = tkLParen);
+      if Result then Exit;
+      { `sizeof n++`, `sizeof a[1]--`, `sizeof s.f(1)`: the descriptor walk
+        reads neither a step nor a call }
+      Inc(k);
+      while k + 1 < TokCount do
+        if Tokens[k].Kind = tkDot then k := k + 2
+        else if Tokens[k].Kind = tkLBrack then
+        begin
+          depth := 0;
+          while k < TokCount do
+          begin
+            if Tokens[k].Kind = tkLBrack then Inc(depth)
+            else if Tokens[k].Kind = tkRBrack then Dec(depth);
+            Inc(k);
+            if depth = 0 then Break;
+          end;
+        end
+        else
+          Break;
+      Result := (k < TokCount) and (Tokens[k].Kind in [tkPlusPlus, tkMinusMinus, tkLParen]);
       Exit;
     end
-    else if FindProc(CurTok.SVal) < 0 then Exit;
+    else if FindProc(CurTok.SVal) < 0 then
+    begin
+      { `sizeof _Generic(...)`, `sizeof __builtin_choose_expr(...)`, whatever
+        follows them }
+      Result := ((CurTok.SVal = '_Generic') or (Copy(CurTok.SVal, 1, 10) = '__builtin_')) and
+                (Tokens[k + 1].Kind = tkLParen);
+      Exit;
+    end;
     Inc(k);
     if (k >= TokCount) or (Tokens[k].Kind <> tkLParen) then Exit;
   end
   else if CurTok.Kind = tkLParen then
   begin
-    if CIsCastAhead then Exit;            { `sizeof (T)` / a cast operand }
-    { `sizeof (v)[i]` of a variable has its own arm (the descriptor walk) }
-    if (k + 2 < TokCount) and (Tokens[k + 1].Kind = tkIdent) and (Tokens[k + 2].Kind = tkRParen) then Exit;
+    if CIsCastAhead then
+    begin
+      { `sizeof (T)` / a cast operand, but `sizeof (T){...}.m` and
+        `sizeof (T[]){...}[0]` go on after the literal }
+      depth := 0;
+      while k < TokCount do
+      begin
+        if (Tokens[k].Kind = tkLParen) or (Tokens[k].Kind = tkBegin) then Inc(depth)
+        else if (Tokens[k].Kind = tkRParen) or (Tokens[k].Kind = tkEnd) then
+        begin
+          Dec(depth);
+          if (depth = 0) and not ((Tokens[k].Kind = tkRParen) and (k + 1 < TokCount) and
+                                  (Tokens[k + 1].Kind = tkBegin)) then Break;
+        end;
+        Inc(k);
+      end;
+      Result := (k + 1 < TokCount) and (Tokens[k].Kind = tkEnd) and
+                ((Tokens[k + 1].Kind = tkLBrack) or (Tokens[k + 1].Kind = tkDot));
+      Exit;
+    end;
+    { `sizeof (v)[i]` of a variable has its own arm (the descriptor walk);
+      `sizeof (f)(x)` is a call }
+    if (k + 2 < TokCount) and (Tokens[k + 1].Kind = tkIdent) and (Tokens[k + 2].Kind = tkRParen) then
+    begin
+      Result := (k + 3 < TokCount) and (Tokens[k + 3].Kind = tkLParen);
+      Exit;
+    end;
+  end
+  else if CurTok.Kind = tkString then
+  begin
+    while (k < TokCount) and (Tokens[k].Kind = tkString) do Inc(k);
+    Result := (k < TokCount) and (Tokens[k].Kind = tkLBrack);   { `sizeof "abc"[1]` }
+    Exit;
   end
   else
     Exit;
@@ -7971,6 +8037,21 @@ begin
       Next;
     end;
     Expect(tkRParen, ')');
+    { `sizeof (struct S){0}`: a compound literal, of the size just taken }
+    if (node < 0) and (CurTok.Kind = tkBegin) then
+    begin
+      depth := 0;
+      while CurTok.Kind <> tkEOF do
+      begin
+        if CurTok.Kind = tkBegin then Inc(depth)
+        else if CurTok.Kind = tkEnd then
+        begin
+          Dec(depth);
+          if depth = 0 then begin Next; Break; end;
+        end;
+        Next;
+      end;
+    end;
     { `sizeof (expr)->field` / `sizeof (expr).field` (C 6.5.3: the postfix
       chain is part of the operand), e.g. tcc's
       `sizeof ((Stab_Sym*)0)->n_value`. Only fires when the parenthesized
@@ -8089,7 +8170,8 @@ begin
       else if (ASTKind[node] = AN_DEREF) and (ASTLeft[node] >= 0) and
               (CNodePtrDepth(ASTLeft[node]) <= 1) and
               (CNodePointeeTk(ASTLeft[node]) = Ord(tyUnknown)) then sz := 1   { `*v` of a void * }
-      else if (tk = tyUnknown) or (tk = tyInteger) then sz := 4
+      else if (tk = tyUnknown) or (tk = tyInteger) or
+              (tk = tyBoolean) then sz := 4   { `sizeof !x`: an int }
       else sz := TypeSlotSize(tk);
     end;
   end;
@@ -14119,7 +14201,7 @@ begin
           seq := ASTRight[seq];
         end;
       end;
-      Eat(tkSemicolon);
+      CEndStmt;
       blk := AllocNode(AN_BLOCK); ASTLeft[blk] := head;
       Result := blk;
       Exit;
@@ -14195,7 +14277,7 @@ begin
     end;
     if CurTok.Kind <> tkComma then
     begin
-      Eat(tkSemicolon);
+      CEndStmt;
       blk := AllocNode(AN_BLOCK);
       if CLocalStaticDecl and (head <> -1) then
       begin
@@ -15517,7 +15599,7 @@ begin
     end;
     Break;
   end;
-  Eat(tkSemicolon);
+  CEndStmt;
   blk := AllocNode(AN_BLOCK);
   if CLocalStaticDecl and (head <> -1) then
   begin
@@ -15959,7 +16041,7 @@ begin
   else
   begin
     initNode := ParseCCommaStmt;
-    Eat(tkSemicolon);
+    CEndStmt;
   end;
 
   if CurTok.Kind = tkSemicolon then
@@ -16080,7 +16162,7 @@ begin
   Expect(tkLParen, '(');
   cond := ParseCCommaExpr;   { C `expression`: do..while (++p, f); -- tcc }
   Expect(tkRParen, ')');
-  Eat(tkSemicolon);
+  CEndStmt;
 
   notCond := AllocNode(AN_BINOP);
   ASTIVal[notCond] := Ord(tkEq);
@@ -19921,7 +20003,7 @@ begin
     end
     else
       ASTLeft[node] := -1;
-    Eat(tkSemicolon);
+    CEndStmt;
     Result := node;
     if CCleanN > 0 then
     begin
@@ -20062,7 +20144,7 @@ begin
       else Error('C: inline asm has more than four operand sections');
     end;
     Expect(tkRParen, ')');
-    Eat(tkSemicolon);
+    CEndStmt;
     { an arm of a constant switch that cannot run (CParseDeadArm): gcc
       never emits it, and its operands may not fit its template --
       Linux's cmpxchg arms for the other operand sizes }
@@ -20285,7 +20367,7 @@ begin
       Next;
       node := AllocNode(AN_GOTO_INDIRECT);
       ASTLeft[node] := ParseCUnary();
-      Eat(tkSemicolon);
+      CEndStmt;
       Result := node;
       Exit;
     end;
@@ -20295,7 +20377,7 @@ begin
     ASTSOffset[node] := labOff;
     ASTSLen[node] := labLen;
     Next;
-    Eat(tkSemicolon);
+    CEndStmt;
     Result := CCleanNoteGoto(node, labOff, labLen);
     Exit;
   end;
@@ -20338,7 +20420,7 @@ begin
 
   if CurTok.Kind = tkBreak then
   begin
-    Next; Eat(tkSemicolon);
+    Next; CEndStmt;
     Result := AllocNode(AN_BREAK);
     if (CCleanN > 0) and (CLoopDepthN > 0) then
       Result := CCleanWrapJump(CLoopDepthStk[CLoopDepthN - 1], Result);
@@ -20346,7 +20428,7 @@ begin
   end;
   if CurTok.Kind = tkContinue then
   begin
-    Next; Eat(tkSemicolon);
+    Next; CEndStmt;
     Result := AllocNode(AN_CONTINUE);
     if (CCleanN > 0) and (CLoopDepthN > 0) then
       Result := CCleanWrapJump(CLoopDepthStk[CLoopDepthN - 1], Result);
@@ -20362,7 +20444,7 @@ begin
 
   { expression statement (assignment, call, ++/--, comma sequence) }
   exprNode := ParseCCommaStmt;
-  Eat(tkSemicolon);
+  CEndStmt;
   Result := exprNode;
 end;
 
@@ -23721,7 +23803,7 @@ begin
         Inc(PendingInitCount);
       end;
     end;
-    Eat(tkSemicolon);
+    CEndStmt;
     Exit;
   end;
   { Per-declarator types, the same split ParseCLocalDeclAST makes: ParseCDeclType
@@ -25024,7 +25106,7 @@ begin
     if CurTok.Kind = tkComma then begin Next; Continue; end;
     Break;
   end;
-  Eat(tkSemicolon);
+  CEndStmt;
 end;
 
 { The initialisers of the declaration in tokens [a, b): a name standing as a
@@ -32104,7 +32186,7 @@ begin
   if (not fnRetIsFunc) and (CurTok.Kind <> tkIdent) then
   begin
     while (CurTok.Kind <> tkSemicolon) and (CurTok.Kind <> tkEOF) do Next;
-    Eat(tkSemicolon);
+    CEndStmt;
     Exit;
   end;
   if not fnRetIsFunc then
@@ -32129,7 +32211,7 @@ begin
   if (not fnRetIsFunc) and (CurTok.Kind <> tkLParen) then
   begin
     while (CurTok.Kind <> tkSemicolon) and (CurTok.Kind <> tkEOF) do Next;
-    Eat(tkSemicolon);
+    CEndStmt;
     Exit;
   end;
   emptyList := fnRetIsFunc and (not CStdC23);   { `int (*f ())(int)`: its list is not told apart from (void) }
@@ -38993,7 +39075,7 @@ begin
         AddCTypedef(nm, tyPointer);
       end;
       while (CurTok.Kind <> tkSemicolon) and (CurTok.Kind <> tkEOF) do Next;
-      Eat(tkSemicolon);
+      CEndStmt;
       Exit;
     end;
     if CurTok.Kind = tkBegin then
@@ -39042,7 +39124,7 @@ begin
         end;
       end;
       while (CurTok.Kind <> tkSemicolon) and (CurTok.Kind <> tkEOF) do Next;
-      Eat(tkSemicolon);
+      CEndStmt;
       Exit;
     end;
     { No body present (forward / separately-defined struct). With a tag, the
@@ -39081,7 +39163,7 @@ begin
         AddCTypedef(nm, tyPointer); { tagless opaque aggregate: pointer-only }
     end;
     while (CurTok.Kind <> tkSemicolon) and (CurTok.Kind <> tkEOF) do Next;
-    Eat(tkSemicolon);
+    CEndStmt;
     Exit;
   end;
 
@@ -39149,7 +39231,7 @@ begin
       end;
     end;
     while (CurTok.Kind <> tkSemicolon) and (CurTok.Kind <> tkEOF) do Next;
-    Eat(tkSemicolon);
+    CEndStmt;
     Exit;
   end;
 
@@ -39181,7 +39263,7 @@ begin
       end;
     end;
     while (CurTok.Kind <> tkSemicolon) and (CurTok.Kind <> tkEOF) do Next;
-    Eat(tkSemicolon);
+    CEndStmt;
     Exit;
   end;
   { Pointer-to-array typedef `typedef int (*rowp)[4];`: the declarator arm
@@ -39198,7 +39280,7 @@ begin
     AddCTypedefEx(CTypeFnPtrName, tyPointer, CTypeElemTk, CTypeElemRec);
     CTypedefSetPtrArr(FindCTypedef(CTypeFnPtrName));
     while (CurTok.Kind <> tkSemicolon) and (CurTok.Kind <> tkEOF) do Next;
-    Eat(tkSemicolon);
+    CEndStmt;
     Exit;
   end;
   { Function-TYPE typedef `typedef RET NAME(params);` (a function type, NO
@@ -39309,7 +39391,7 @@ begin
       CTypedefFnRParTok[ci] := ftRParTok;
     end;
     while (CurTok.Kind <> tkSemicolon) and (CurTok.Kind <> tkEOF) do Next;
-    Eat(tkSemicolon);
+    CEndStmt;
     Exit;
   end;
   if CurTok.Kind = tkIdent then
@@ -39449,7 +39531,7 @@ begin
     end;
   end;
   while (CurTok.Kind <> tkSemicolon) and (CurTok.Kind <> tkEOF) do Next;
-  Eat(tkSemicolon);
+  CEndStmt;
 end;
 
 { one typedef statement; the vector_size state belongs to it alone }
@@ -39494,7 +39576,7 @@ begin
     if not colon then CEnumFixedNote(tag, CEnumTypeOfBody);
   end;
   while (CurTok.Kind <> tkSemicolon) and (CurTok.Kind <> tkEOF) do Next;
-  Eat(tkSemicolon);
+  CEndStmt;
 end;
 
 { True when the upcoming `struct`/`union` tokens are a bare struct/union
@@ -39616,7 +39698,7 @@ begin
   else if hasTag then
     CDefineCTag(tagName);  { forward `struct Tag;` -- in a block, declares a NEW incomplete type }
   while (CurTok.Kind <> tkSemicolon) and (CurTok.Kind <> tkEOF) do Next;
-  Eat(tkSemicolon);
+  CEndStmt;
 end;
 
 { One walk of a `.c` UNIT's tokens. declsOnly = pass 1: lay out types, register

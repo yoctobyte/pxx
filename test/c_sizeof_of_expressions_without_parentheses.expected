@@ -1,0 +1,56 @@
+12 _Generic(1, int: s)
+7 _Generic(1, int: s).c
+7 _Generic(1, int: p)->c
+1 _Generic(1, int: g)(1)
+1 (_Generic(1, int: g)(1))
+4 _Generic(1, int: a)[0]
+1 (g)(1)
+8 (pf)()
+1 *(pf)()
+7 f().c
+7 fp()->c
+7 (fp)()->c
+7 (p)->c
+7 (&s)->c
+7 p[0].c
+12 *p
+4 "abc"
+1 "abc"[1]
+4 L"abc"[1]
+6 "abc" "de"
+1 "abc" "de"[2]
+12 (struct S){0}
+7 (struct S){0}.c
+4 (struct S){ .c = "a" }.k
+3 (char[]){1, 2, 3}
+2 (short[]){1, 2, 3}[1]
+1 (char)
+20 (a)
+4 !s.k
+4 !!b
+4 -g(1)
+4 ~b
+1 b
+4 +b
+4 !a
+8 &a
+4 *a
+4 a[1]
+1 __builtin_choose_expr(1, g, f)(1)
+4 __builtin_ctz(4)
+4 __builtin_ctzll(4)
+4 n++
+4 ++n
+4 a[1]++
+4 p->k--
+1 o.f(1)
+8 o.f
+1 (n++, b)
+8 (n ? 1 : 2.0)
+1 *"a"
+8 &"abc"
+12 v
+4 v[0]
+12 (v)
+4 *v
+3

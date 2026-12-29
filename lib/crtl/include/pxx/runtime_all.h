@@ -115,6 +115,9 @@
 #include <uchar.h>
 #include <printf.h>
 #include <wctype.h>
+#include <search.h>
+#include <error.h>
+#include <nl_types.h>
 #include <wchar_io.h>
 #include <complex.h>   /* last: it defines I */
 
