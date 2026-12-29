@@ -30468,6 +30468,17 @@ begin
     Exit;
   end;
 
+  { ...and so for star arguments with a class of the library as the one candidate:
+    `tok.match(*pair)` in a module that the one with tok's class imports. }
+  if (nDual = 0) and (hitPi >= 0) and (CurTok.Kind = tkLParen) and
+     (CurrentUnitIdx >= 0) and (UClsUnitIdx[hitCi] >= 0) and
+     (not UnitIsPyModule(UClsUnitIdx[hitCi])) and (not PyIsPylibContainerCi(hitCi)) and
+     PyCallHasStarArgAt(TokPos - 1) and PyProcBridgeableByStar(hitPi) then
+  begin
+    Result := PyMakeDynMethCall(baseNode, mname);
+    Exit;
+  end;
+
   { `o.pack(data, **options)` where the pick's pack takes data alone: options may
     be empty, or o of another class, a module even. }
   if (hitPi >= 0) and (CurTok.Kind = tkLParen) and (ProcPyKwIdx[hitPi] < 0) and
@@ -53054,6 +53065,7 @@ end;
   header colon (a843c17d4, pylexer.inc). So every token-level body scan
   downstream finds an INDENT, and a missing one is a lexer-rule change, not a
   header bug. bug-nilpy-one-line-class-body-restraint-is-no-longer-enforced }
+function PyNestedDefHasTwin(defTok: Integer): Boolean; forward;
 procedure PyParseDefHeader;
 var annIdx, hdrDefIdx, hdrRetRec, starCi: Integer;
     isKwParam: Boolean;
@@ -53299,7 +53311,7 @@ begin
     PyHdrRetType := tyAnsiString;
     PyHdrRetCi := -1;
   end;
-  if PyDefUsedAsValue(PyHdrName) then
+  if PyDefUsedAsValue(PyHdrName) or PyNestedDefHasTwin(hdrDefIdx) then
   begin
     { ...except a str dunder's RESULT. Its signature is forced to AnsiString
       (PyMethodRetType, the other half of the forcing above) whether or not
@@ -59114,6 +59126,25 @@ begin
   WriteLn('WALK tokens=', defTok - d, ' skips=', skips, ' toroot=', Ord(d < 0));
 {$ENDIF}
   PyEnclByWalk := d;
+end;
+
+function PyNestedDefHasTwin(defTok: Integer): Boolean;
+{ Is there another def of this name in the def around it, as in the two branches
+  of an if? The name is then a variable that holds one or the other, and a def
+  beside them calls whichever it holds as a function value. }
+var m, up: Integer;
+begin
+  Result := False;
+  if PyEnclOverflow then Exit;
+  if PyEnclBuilt <> TokCount then PyBuildEnclTable;
+  if PyEnclOverflow then Exit;
+  up := PyEnclLookup(defTok);
+  if up < 0 then Exit;
+  if Tokens[up].Kind <> tkFunction then Exit;
+  for m := 0 to PyEnclN - 1 do
+    if (PyEnclUp[m] = up) and (PyEnclTok[m] <> defTok) then
+      if Tokens[PyEnclTok[m]].Kind = tkFunction then
+        if GetTokenStr(PyEnclTok[m] + 1) = GetTokenStr(defTok + 1) then begin Result := True; Exit; end;
 end;
 
 function PyDefSiteMode(defTok: Integer; var clsName: AnsiString): Integer;
@@ -76615,6 +76646,9 @@ begin
           mcallNode := GenMakeStaticMethodCall(mpi, mselfArg);
           node := mcallNode;
           tk := Procs[mpi].RetType;
+          { `self.split(s)[1]`: of the result, no longer of self }
+          recName := ProcRetRecId[mpi];
+          if (tk <> tyClass) and (tk <> tyRecord) then recName := REC_NONE;
           Continue;
         end
         else

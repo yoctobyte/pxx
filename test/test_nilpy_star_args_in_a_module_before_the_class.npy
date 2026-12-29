@@ -1,0 +1,5 @@
+# Star arguments in a module that is compiled before the class of the receiver
+import py_stm, re
+class Tok:
+    def match(self, tt, values, regex=False): return tt, values, regex
+print(py_stm.f(Tok(), (5, "[")), py_stm.f(re.compile("b"), ("ab", 1)).group(), py_stm.f(re.compile("b"), ("ab",)))

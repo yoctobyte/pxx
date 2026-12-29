@@ -1,0 +1,50 @@
+# Two nested defs of one name, in the branches of an if, called by a def beside them
+def run(f):
+    if f:
+        def pu(t, i): return "A", f, t, i
+    else:
+        def pu(t, i): return "B", f, t, i
+    def up(t): return pu(t, 0)
+    return up
+print(run(5)(1)); print(run(0)(2))
+class T:
+    def run2(self, fields):
+        if callable(fields):
+            def pu(table, i): fields(table[i])
+        else:
+            def pu(table, i): table[i].append(fields)
+        def up(table):
+            pu(table, 0)
+        return up
+x = [[1]]; T().run2(5)(x); print(x)
+T().run2(lambda q: q.append(7))(x); print(x)
+from typing import Callable, Mapping, Optional
+class T3:
+    def __init__(self): self.m = None
+    def insert(self, document):
+        k = 5
+        def updater(table: dict): table[k] = dict(document)
+        self._u(updater)
+    def update(self, fields, cond=None):
+        if callable(fields):
+            def pu(table, i): fields(table[i])
+        else:
+            def pu(table, i): table[i].update(fields)
+        out = []
+        def updater(table: dict):
+            for i in list(table.keys()):
+                if cond(table[i]):
+                    out.append(i); pu(table, i)
+        self._u(updater)
+        return out
+    def _u(self, updater: Callable[[dict[int, Mapping]], None]):
+        tables = self.m
+        if tables is None: tables = {}
+        try: raw = tables["x"]
+        except KeyError: raw = {}
+        table = {int(i): d for i, d in raw.items()}
+        updater(table)
+        tables["x"] = {str(i): d for i, d in table.items()}
+        self.m = tables
+t = T3(); t.insert({"n": "b", "v": 2})
+print(t.update({"v": 9}, lambda d: d["n"] == "b"), t.m)

@@ -6375,6 +6375,12 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_star_args_in_a_module_before_the_class.npy $(TESTTMP)/test_nilpy_b89_1C_1_26
+	$(TESTTMP)/test_nilpy_b89_1C_1_26 | diff -u test/test_nilpy_star_args_in_a_module_before_the_class.expected -
+	./$(COMPILER) test/test_nilpy_the_result_of_a_static_method_subscripted.npy $(TESTTMP)/test_nilpy_b89_1B_1_26
+	$(TESTTMP)/test_nilpy_b89_1B_1_26 | diff -u test/test_nilpy_the_result_of_a_static_method_subscripted.expected -
+	./$(COMPILER) test/test_nilpy_two_nested_defs_of_one_name_called_by_a_sibling.npy $(TESTTMP)/test_nilpy_b89_1A_1_26
+	$(TESTTMP)/test_nilpy_b89_1A_1_26 | diff -u test/test_nilpy_two_nested_defs_of_one_name_called_by_a_sibling.expected -
 	./$(COMPILER) test/test_nilpy_none_default_of_an_object_parameter_forwarded.npy $(TESTTMP)/test_nilpy_b88_9Z_1_26
 	$(TESTTMP)/test_nilpy_b88_9Z_1_26 | diff -u test/test_nilpy_none_default_of_an_object_parameter_forwarded.expected -
 	./$(COMPILER) test/test_nilpy_star_args_on_a_receiver_of_unknown_class.npy $(TESTTMP)/test_nilpy_b88_9Y_1_26

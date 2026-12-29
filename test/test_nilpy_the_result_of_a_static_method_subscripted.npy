@@ -1,0 +1,25 @@
+# Subscripts and attributes of what a static or class method returns
+class P:
+    def __init__(self, x): self.x = x
+    def __getitem__(self, i): return ("P", self.x, i)
+class M:
+    k = 3
+    def __getitem__(self, i): return "M"
+    @staticmethod
+    def pair(a): return a, a + 1
+    @staticmethod
+    def mk(a): return P(a)
+    @classmethod
+    def cl(cls, a): return [cls.k, a]
+    @staticmethod
+    def d(a) -> dict: return {"q": a}
+    @staticmethod
+    def s(a): return "abc" + a
+    def go(self):
+        a, b = self.pair(4)
+        return (self.pair(1)[1], self.mk(5).x, self.mk(6)[0], self.cl(7)[1], self.d(8)["q"], self.s("z")[-1], self.s("z").upper()[0], a, b,
+                self.pair(1)[0:1], len(self.cl(2)[:1]))
+class N(M):
+    k = 9
+    def go2(self): return self.cl(1)[0], super().pair(3)[1], self[2]
+m = M(); print(m.go(), m.pair(1)[1], m.mk(2)[3], M.pair(5)[0], M.cl(6)[0]); print(N().go(), N().go2(), N().cl(2)[0], N.cl(3)[0])
