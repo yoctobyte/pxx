@@ -150,3 +150,21 @@ and the kernel built from them boots to "PXX-SHELL: done"
 directories kept by prefix (arch/x86/boot, realmode/rm, the vDSO images;
 scripts/, arch/x86/tools/ and usr/ are host tools), the assembler and
 the linker.
+
+## Boot 34 (2026-12-29, be7ef798f3): the vDSO's C is pxx's too
+
+vclock_gettime.c, vgetcpu.c and vgetrandom.c (the vDSO's C, built -fPIC
+into vdso64.so) compile with pxx as they are: every relocation is PC32,
+and vdso2c takes the image. The disk image now carries a static check
+(tools/nodisx/linux/.vdsocheck.c, untracked) that compares the vDSO's
+clock_gettime for four clocks, gettimeofday, time and getcpu with the raw
+syscalls. Under QEMU without a TSC reference the clocksource is jiffies
+and the vDSO only takes its syscall fallback, so the check boots with
+`tsc_early_khz=2000000 tsc=reliable` (clocksource tsc): the vDSO reads
+the TSC and computes the time itself. gcc's and pxx's kernels both print
+"PXX-VDSO: ok" and "PXX-SHELL: done"
+(linux-boot/boot34-disk-vdso-console.txt).
+
+Left: arch/x86/boot (16-bit setup, the decompressor), realmode/rm, the
+32-bit vDSO (vdso32, not in this config's use), the assembler and the
+linker.
