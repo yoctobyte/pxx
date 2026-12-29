@@ -28883,6 +28883,8 @@ test-core: $(COMPILER)
 	tools/expect_same.sh c_pointer_typedef_sibling_at_file_scope "$$($(TESTTMP)/c_ptsib)" "$$(cat test/c_pointer_typedef_sibling_at_file_scope.expected)"
 	$(COMPILER) test/c_function_pointer_sibling_declarator.c $(TESTTMP)/c_fpsib > /dev/null
 	tools/expect_same.sh c_function_pointer_sibling_declarator "$$($(TESTTMP)/c_fpsib)" "$$(cat test/c_function_pointer_sibling_declarator.expected)"
+	./$(COMPILER) -O2 test/c_an_array_parameter_of_a_function_type_typedef_decays.c $(TESTTMP)/c_apd > /dev/null
+	tools/expect_same.sh c_an_array_parameter_of_a_function_type_typedef_decays "$$($(TESTTMP)/c_apd)" "143 30 10 [level=7/99]"
 	$(COMPILER) test/c_switch_on_a_comma_expression.c $(TESTTMP)/c_swcomma > /dev/null
 	tools/expect_same.sh c_switch_on_a_comma_expression "$$($(TESTTMP)/c_swcomma)" "$$(cat test/c_switch_on_a_comma_expression.expected)"
 	$(COMPILER) test/c_a_comma_chain_thousands_of_operands_long.c $(TESTTMP)/c_commachain > /dev/null
