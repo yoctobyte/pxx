@@ -510,8 +510,18 @@ begin
   if opAt >= 1 then pre := Code[opAt - 1];
   op := -1;
   if opAt >= 0 then op := Code[opAt];
+  { a byte store and its zero- or sign-extending reload: the byte is al, so
+    the reload is `movzx/movsx eax, al`, a byte shorter. (Not dropped: a
+    join can reach the store with eax wider than the byte.) }
+  if (modrm10 = $85) and (I386StoreEnd >= 0) and (I386StoreEnd = opAt - 1) and
+     (off = I386StoreOff) and (I386StoreW = 1) and (pre = $0F) and ((op = $B6) or (op = $BE)) then
+  begin
+    EmitB($C0);                        { movzx/movsx eax, al }
+    I386StoreEnd := -1;
+    Exit;
+  end;
   if (modrm10 = $85) and (I386StoreEnd >= 0) and (I386StoreEnd = opAt) and
-     (off = I386StoreOff) and (op = $8B) and (pre <> $66) then
+     (off = I386StoreOff) and (op = $8B) and (pre <> $66) and (I386StoreW = 4) then
   begin
     Dec(CodeLen);                      { the 8B: eax already holds [ebp+off] }
     I386StoreEnd := -1;
@@ -539,10 +549,11 @@ begin
   end;
   { a 32-bit `mov [ebp+off], eax`: a candidate, committed by the statement
     loop when it is what ended an IR_STORE_SYM }
-  if (modrm10 = $85) and (op = $89) and (pre <> $66) then
+  if (modrm10 = $85) and ((op = $89) or (op = $88)) and (pre <> $66) then
   begin
     I386StoreCandEnd := CodeLen;
     I386StoreCandOff := off;
+    if op = $88 then I386StoreCandW := 1 else I386StoreCandW := 4;
   end;
 end;
 

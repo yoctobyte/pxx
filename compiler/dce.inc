@@ -1676,9 +1676,12 @@ begin
     thunk does not call the runner (cparser.inc, finiRunner) and there is no
     entry stub to. Rooting them kept pxxcio's exit path -- __pxx_atexit_run
     and PXXNilRef, ~700 B -- in every such object; GRUB i386-pc's kernel has
-    28 of them and a hard size limit. feature-i386-objects-drop-unreferenced-class-slots }
+    28 of them and a hard size limit. feature-i386-objects-drop-unreferenced-class-slots
+    A main does not change that: a freestanding main is a function like any
+    other (Linux's 16-bit setup calls its own from header.S), and nothing in
+    its body calls the runner without an edge DCE sees. }
   if not (EmitObjMode and FreestandingMode and (FiniThunkOff < 0) and
-          (EntryRootCount = 0) and not CTokensMentionMain) then
+          (EntryRootCount = 0)) then
   begin
     DceWhyNow := DCE_WHY_FINI;
     i := 0;

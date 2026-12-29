@@ -2085,6 +2085,86 @@ begin
   EmitAsm386('push eax');
 end;
 
+function I386IsFrameWord(n: Integer): Boolean;
+{ n reads a 4-byte integer or pointer local or by-value parameter: one
+  `mov r, [ebp+off]` loads it into any register. The binop's right-operand
+  test, shared. }
+begin
+  Result := (n >= 0) and (IRKind[n] = IR_LOAD_SYM) and (IRA[n] >= 0) and
+    ((Syms[IRA[n]].Kind = skLocal) or
+     ((Syms[IRA[n]].Kind = skParam) and not Syms[IRA[n]].IsRef)) and
+    (not Syms[IRA[n]].IsArray) and
+    (TypeSlotSize(Syms[IRA[n]].TypeKind) = 4) and
+    (not TypeIsFloat(Syms[IRA[n]].TypeKind)) and
+    (not Is64Bit386(Syms[IRA[n]].TypeKind)) and
+    (Syms[IRA[n]].TypeKind <> tyRecord) and
+    (Syms[IRA[n]].TypeKind <> tyVariant) and
+    (not TypeIsFloat(IntToTypeKind(IRTk[n]))) and
+    (not Is64Bit386(IntToTypeKind(IRTk[n])));
+end;
+
+function I386RetargetEax(st, reg: Integer): Integer;
+{ The code from st to CodeLen is ONE instruction that writes eax and reads
+  nothing of it: `mov eax, imm32`, `xor eax, eax`, `mov eax, [ebp+d]`,
+  `movzx/movsx eax, [ebp+d]`. Rewrite it to write register reg (1 = ecx,
+  2 = edx) instead and return 1; else change nothing and return 0. }
+var n: Integer;
+begin
+  Result := 0;
+  n := CodeLen - st;
+  if (st < 0) or (n < 2) then Exit;
+  if (n = 5) and (Code[st] = $B8) then
+  begin
+    Code[st] := Byte($B8 + reg);
+    Result := 1;
+  end
+  else if (n = 2) and (Code[st] = $31) and (Code[st + 1] = $C0) then
+  begin
+    Code[st + 1] := Byte($C0 or (reg shl 3) or reg);
+    Result := 1;
+  end
+  else if (Code[st] = $8B) and (((n = 3) and (Code[st + 1] = $45)) or ((n = 6) and (Code[st + 1] = $85))) then
+  begin
+    Code[st + 1] := Byte(Code[st + 1] or (reg shl 3));
+    Result := 1;
+  end
+  else if (Code[st] = $0F) and ((Code[st + 1] = $B6) or (Code[st + 1] = $BE) or (Code[st + 1] = $B7) or (Code[st + 1] = $BF)) and
+          (((n = 4) and (Code[st + 2] = $45)) or ((n = 7) and (Code[st + 2] = $85))) then
+  begin
+    Code[st + 2] := Byte(Code[st + 2] or (reg shl 3));
+    Result := 1;
+  end;
+  if Result = 1 then
+  begin
+    I386ConstEaxEnd := -1;       { eax no longer holds the constant }
+    I386StoreEnd := -1;
+  end;
+end;
+
+function I386ResultStoreStart(resSym: Integer): Integer;
+{ Where the `mov [ebp+off], eax` that just ended an IR_STORE_SYM to the C
+  result slot starts (3 or 6 bytes before CodeLen), or -1: no such store
+  ended the code, or this is not a 4-byte result in a frame slot. Only at
+  -O1 and up and without -g (a dropped store would move the line rows). }
+var off: Integer;
+begin
+  Result := -1;
+  if DebugInfo or (not CProgramMode) or (OptLevel < 1) then Exit;
+  if (resSym < 0) or (I386StoreEnd < 0) or (I386StoreEnd <> CodeLen) then Exit;
+  if Syms[resSym].Kind <> skLocal then Exit;
+  off := Syms[resSym].Offset;
+  if I386StoreOff <> off then Exit;
+  if (off >= -128) and (off <= 127) then
+  begin
+    if (CodeLen >= 3) and (Code[CodeLen - 3] = $89) and (Code[CodeLen - 2] = $45) and
+       (Code[CodeLen - 1] = Byte(off and $FF)) then Result := CodeLen - 3;
+  end
+  else if (CodeLen >= 6) and (Code[CodeLen - 6] = $89) and (Code[CodeLen - 5] = $85) and
+          (Integer(Code[CodeLen - 4] or (Code[CodeLen - 3] shl 8) or (Code[CodeLen - 2] shl 16) or
+                   (Code[CodeLen - 1] shl 24)) = off) then
+    Result := CodeLen - 6;
+end;
+
 function I386AbsAddrJustEmitted(addr: Integer): Boolean;
 { Did the address just emitted end in `mov eax, sym+k` (an absolute global
   reference, the last fixup, nothing after it)? Only for an address node that
@@ -2163,6 +2243,7 @@ var
   vaNvw, vaK, vaO1, vaO2: Integer;
   k386, recDw386: Integer;   { by-value record argument: dword index and count }
   cvRegs386, cvPop386: Integer;   { I386ConvOf of the callee: regparm words, bytes gone after the call }
+  epDrop386, epFix386, epCs386, epQ386, epK386: Integer;   { IR_TERMINATE: a dead result store dropped }
   argIsRec386: Boolean;
   regFast386: Boolean;   { a regparm call whose words all go in registers: no argument block }
   vaTk: TTypeKind;   { holds IntToTypeKind(...) — keep it the enum so FPC's strict
@@ -4755,16 +4836,29 @@ begin
           argNode := IRB[node];
           if regFast386 then
           begin
+            epK386 := 0;
             for i := 0 to nArgs - 1 do
             begin
+              epQ386 := CodeLen;
               IREmitNode386(IRA[argNode]);               { eax = arg }
-              if i < nArgs - 1 then EmitPushArgEax386(IRA[argNode]);
+              if i < nArgs - 1 then EmitPushArgEax386(IRA[argNode])
+              else if nArgs >= 2 then
+                { the last word goes to ecx (3 words) or edx (2): when it was
+                  one instruction writing eax -- a constant, xor, or a frame
+                  load -- that instruction writes the register instead }
+                epK386 := I386RetargetEax(epQ386, 3 - nArgs + 1);
               argNode := IRB[argNode];
             end;
             if nArgs = 3 then
-              begin EmitB($89); EmitB($C1); EmitB($5A); EmitB($58); end   { mov ecx, eax; pop edx; pop eax }
+            begin
+              if epK386 = 0 then begin EmitB($89); EmitB($C1); end;       { mov ecx, eax }
+              EmitB($5A); EmitB($58);                                     { pop edx; pop eax }
+            end
             else if nArgs = 2 then
-              begin EmitB($89); EmitB($C2); EmitB($58); end;              { mov edx, eax; pop eax }
+            begin
+              if epK386 = 0 then begin EmitB($89); EmitB($C2); end;       { mov edx, eax }
+              EmitB($58);                                                 { pop eax }
+            end;
             argNode := -1;
           end;
           i := 0;
@@ -5859,6 +5953,30 @@ begin
             Exit;
           end;
         end;
+        { an index in a 4-byte local or parameter: `mov ecx, [ebp+i]` and one
+          lea that scales and adds it (6 bytes), where the general form
+          pushed the base, loaded, shifted, popped and added (10) }
+        if I386IsFrameWord(right) and
+           ((elemSize = 1) or (elemSize = 2) or (elemSize = 4) or (elemSize = 8)) then
+        begin
+          IREmit386CheckScalarSym(IRA[right], 'load');
+          EmitB($8B); EmitFrameDisp386($8D, Syms[IRA[right]].Offset);   { mov ecx, [ebp+i] }
+          if lo <> 0 then
+          begin
+            if (lo >= -128) and (lo <= 127) then
+              begin EmitB($83); EmitB($E9); EmitB(Byte(lo and $FF)); end   { sub ecx, imm8 }
+            else
+              begin EmitB($81); EmitB($E9); EmitI32(lo); end;              { sub ecx, imm32 }
+          end;
+          EmitB($8D); EmitB($04);                                         { lea eax, [eax+ecx*s] }
+          case elemSize of
+            1: EmitB($08);
+            2: EmitB($48);
+            4: EmitB($88);
+          else EmitB($C8);
+          end;
+          Exit;
+        end;
         EmitAsm386('push eax');
         { The INDEX expression is a READ even when the whole IR_INDEX is a write
           target (`b[Length(b)] := c`): left set, IR_LEA(b) inside the index
@@ -6247,6 +6365,21 @@ begin
           truncates (cvttsd2si) before the store. Mirrors IR_STORE_SYM. }
         if CProgramMode and TypeIsFloat(IntToTypeKind(IRTk[IRB[node]])) then
           begin EmitB($F2); EmitB($0F); EmitB($2C); EmitB($C0); end;   { cvttsd2si eax, xmm0 }
+        { a statement storing through a pointer local or parameter:
+          `mov ecx, [ebp+p]; mov [ecx], eax` (5), where the value was pushed,
+          the pointer loaded and the value popped (7). Not as a value: eax
+          and ecx then hold the other two. }
+        sz := TypeSlotSize(tk);
+        if (node = I386StmtNode) and I386IsFrameWord(IRA[node]) and
+           ((sz = 1) or (sz = 2) or (sz = 4)) and (not TypeIsFloat(tk)) then
+        begin
+          IREmit386CheckScalarSym(IRA[IRA[node]], 'load');
+          EmitB($8B); EmitFrameDisp386($8D, Syms[IRA[IRA[node]]].Offset);   { mov ecx, [ebp+p] }
+          if sz = 1 then begin EmitB($88); EmitB($01); end                  { mov [ecx], al }
+          else if sz = 2 then begin EmitB($66); EmitB($89); EmitB($01); end  { mov [ecx], ax }
+          else begin EmitB($89); EmitB($01); end;                           { mov [ecx], eax }
+          Exit;
+        end;
         EmitAsm386('push eax');
         savedLValueWrite := InLValueWrite;
         InLValueWrite := True;
@@ -6901,8 +7034,19 @@ begin
             { the shared epilogue dropped its result load: this return brings
               the result in eax itself, unless it has just stored it }
             if (I386EpiEaxOff <> MaxInt) and
-               not ((I386StoreEnd = CodeLen) and (I386StoreOff = I386EpiEaxOff)) then
-              begin EmitB($8B); EmitFrameDisp386($85, I386EpiEaxOff); end;   { mov eax, [ebp+result] }
+               not ((I386StoreEnd = CodeLen) and (I386StoreOff = I386EpiEaxOff) and (I386StoreW = 4)) then
+              begin EmitB($8B); EmitFrameDisp386($85, I386EpiEaxOff); end    { mov eax, [ebp+result] }
+            else if I386EpiEaxOff <> MaxInt then
+            begin
+              { the result just stored, and the epilogue takes it in eax: no
+                one reads the slot on this path, which leaves right here }
+              epDrop386 := I386ResultStoreStart(Procs[CurProc].RetSymIdx);
+              if epDrop386 >= 0 then
+              begin
+                CodeLen := epDrop386;
+                I386StoreEnd := -1;
+              end;
+            end;
             if I386EpiAt - (CodeLen + 2) >= -128 then
               begin EmitB($EB); EmitB((I386EpiAt - (CodeLen + 1)) and $FF); end   { jmp rel8 }
             else
@@ -6918,9 +7062,31 @@ begin
               loads it first unless it has just stored it. }
             j := I386FoldHits;
             I386EpiEaxOff := MaxInt;
-            if I386StoreEnd = CodeLen then hi := I386StoreOff else hi := MaxInt;
+            if (I386StoreEnd = CodeLen) and (I386StoreW = 4) then hi := I386StoreOff else hi := MaxInt;
+            epDrop386 := I386ResultStoreStart(Procs[CurProc].RetSymIdx);
+            epFix386 := FixCount + GlobFixCount + CallFixCount + CodeRefCount + DynCallCount +
+                      ProcAddrFixCount + LabelAddrFixCount + DataRelFixCount +
+                      LibcSyscallCallCount + IramCallFixCount;
+            epCs386 := I386CsRecCount;
             EmitProcEpilog(Procs[CurProc].RetSymIdx);
             if (I386FoldHits <> j) and (hi <> MaxInt) then I386EpiEaxOff := hi;
+            { The fold took the epilogue's result load, which began at its
+              entry: the store in front of it is then read by nobody (later
+              returns bring eax, or store and load the slot themselves). The
+              epilogue moves down over it -- only when it recorded nothing
+              but the callee-saved positions, which move with it. }
+            if (epDrop386 >= 0) and (I386EpiEaxOff <> MaxInt) and
+               (epFix386 = FixCount + GlobFixCount + CallFixCount + CodeRefCount + DynCallCount +
+                         ProcAddrFixCount + LabelAddrFixCount + DataRelFixCount +
+                         LibcSyscallCallCount + IramCallFixCount) then
+            begin
+              epK386 := I386EpiAt - epDrop386;
+              for epQ386 := I386EpiAt to CodeLen - 1 do Code[epQ386 - epK386] := Code[epQ386];
+              CodeLen := CodeLen - epK386;
+              I386EpiAt := epDrop386;
+              for epQ386 := epCs386 to I386CsRecCount - 1 do
+                if I386CsRecPos[epQ386] >= epDrop386 + epK386 then I386CsRecPos[epQ386] := I386CsRecPos[epQ386] - epK386;
+            end;
           end
           else
             EmitExit(0);
@@ -7595,6 +7761,7 @@ begin
     begin
       I386StoreEnd := CodeLen;
       I386StoreOff := I386StoreCandOff;
+      I386StoreW := I386StoreCandW;
     end
     else if IRKind[i] = IR_LABEL then
       I386StoreEnd := -1;
