@@ -1,0 +1,8 @@
+class B: k = 1
+def mk(name, cls=B): return type(name, (cls,), {})
+def f(type): return type(1, 2, 3)
+print(f(lambda a, b, c: a + b + c))
+try: print(mk("X").__name__)
+except NotImplementedError as e: print("no", e)
+T = type("T", (B,), {"k": 2})
+print(T.k, type(3) is int)

@@ -4039,6 +4039,7 @@ function pydynattr_get_n(const v: Variant; const name: AnsiString): Variant;   {
   sites sit above its body. bug-nilpy-getattr-dunder-not-supported }
 function pyobj_vars(o: TObject): Variant;
 procedure pysubclass_new(const c: Variant);
+function pytype_made(const nm, bases, ns: Variant): Variant;
 function pysubclasses(const c: Variant): TPyList;
 function pycls_bases(const c: Variant; const name: AnsiString): Variant;
 procedure pyexc_ctx_on;
@@ -7771,6 +7772,12 @@ procedure pysubclass_new(const c: Variant);
 begin
   if PySubclassSeen = nil then PySubclassSeen := TPyList.Create;
   PySubclassSeen.append(c);
+end;
+
+{ `type(name, bases, ns)` that the compiler could not turn into a class statement }
+function pytype_made(const nm, bases, ns: Variant): Variant;
+begin
+  raise NotImplementedError.Create('type(): the class ' + pystr_of(nm) + ' would be made at run time');
 end;
 
 function pysubclasses(const c: Variant): TPyList;

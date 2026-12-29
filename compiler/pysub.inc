@@ -21789,6 +21789,26 @@ begin
   end;
 end;
 
+{ `type(name, (cls,), d)` with what only the run knows: a program that never
+  comes there runs, one that does gets a NotImplementedError. }
+procedure PySubTypeMade(lo: Integer);
+var i, c, c2, z: Integer;
+begin
+  for i := lo + 1 to TokCount - 6 do
+    if (i > 0) and PyNcIs(i, 'type') and (Tokens[i + 1].Kind = tkLParen) then
+      if not (Tokens[i - 1].Kind in [tkDot, tkFunction]) then
+      begin
+        z := PySubClose(i + 1);
+        if z < 0 then Continue;
+        c := PySubTop(i + 2, z, tkComma, '');
+        if c < 0 then Continue;
+        c2 := PySubTop(c + 1, z, tkComma, '');
+        if (c2 < 0) or (c2 = z - 1) or PySubBoundIn(i, lo, 'type') then Continue;
+        WarnAt(Tokens[i].Line, 'Nil Python: type() with three arguments makes a class at run time, which is not supported; it raises NotImplementedError');
+        PyNcSetName(i, 'pytype_made');
+      end;
+end;
+
 { `X = type("X", (Base,), {"a": 1, "f": f})`: the class statement it stands
   for, in front of the statement; the call becomes the class's name. }
 procedure PySubTypeCalls(lo: Integer);
@@ -26939,6 +26959,7 @@ begin
   PySubCommaStmts(lo);
   PySubExceptStar(lo);
   PySubTypeCalls(lo);
+  PySubTypeMade(lo);
   PySubTypeDunders(lo);
   PySubNestTargets(lo);
   PySubLambdaDefs(lo);
