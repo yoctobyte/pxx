@@ -1,5 +1,5 @@
 #!/bin/sh
-# onsite.sh WORKDIR [DESTDIR]: build mke2fs, e2fsck and tune2fs (e2fsprogs,
+# onsite.sh WORKDIR [DESTDIR]: build mke2fs, e2fsck, tune2fs and resize2fs (e2fsprogs,
 # with its own libext2fs, libcom_err, libe2p, libuuid and libblkid linked
 # in) from the recipe with only pxx, a POSIX shell, xz and toybox-level
 # tools. No gcc, make or configure: what configure and make decided was
@@ -12,7 +12,7 @@
 # DL: the directory holding the tarball named in sources.list. PXX: the pxx
 # compiler (default `pxx`). JOBS: parallel compiles (default 2). RECIPE: the
 # recipe directory (default: this script's). With DESTDIR, installs
-# DESTDIR/sbin/{mke2fs,e2fsck,tune2fs} and the mkfs.ext2/3/4, fsck.ext2/3/4
+# DESTDIR/sbin/{mke2fs,e2fsck,tune2fs,resize2fs} and the mkfs.ext2/3/4, fsck.ext2/3/4
 # and e2label links. Exit status 0 only if every unit compiled, every
 # program linked and the smoke test passed.
 set -eu
@@ -75,11 +75,22 @@ MKE2FS_CONFIG=$WORK/no-mke2fs.conf "$B/mke2fs" -q -F -t ext4 "$img" > /dev/null
 [ "$("$B/tune2fs" -l "$img" | sed -n 's/^Filesystem volume name: *//p')" = nodisx ] \
   || { echo "onsite: tune2fs did not set the label" >&2; exit 1; }
 "$B/e2fsck" -fn "$img" > /dev/null 2>&1 || { echo "onsite: e2fsck after tune2fs" >&2; exit 1; }
-echo "onsite: $B/mke2fs $B/e2fsck $B/tune2fs"
+# resize2fs: an image with a 3 MB file, shrunk to 20M (offline), checked,
+# grown back, checked
+mkdir -p "$WORK/smoke-tree"; dd if=/dev/urandom of="$WORK/smoke-tree/a.dat" bs=1024 count=3000 2>/dev/null
+img=$WORK/smoke-rs.img; : > "$img"; truncate -s 32M "$img"
+MKE2FS_CONFIG=$WORK/no-mke2fs.conf "$B/mke2fs" -q -F -t ext4 -d "$WORK/smoke-tree" "$img" > /dev/null
+"$B/resize2fs" -P "$img" > "$WORK/smoke-min.log" 2>&1 || { cat "$WORK/smoke-min.log" >&2; echo "onsite: resize2fs -P failed" >&2; exit 1; }
+"$B/resize2fs" "$img" 20M > "$WORK/smoke-rs.log" 2>&1 || { cat "$WORK/smoke-rs.log" >&2; echo "onsite: resize2fs could not shrink" >&2; exit 1; }
+"$B/e2fsck" -fn "$img" > /dev/null 2>&1 || { echo "onsite: e2fsck after the shrink" >&2; exit 1; }
+[ "$("$B/tune2fs" -l "$img" | awk -F: '/^Block count/ { c = $2 } /^Block size/ { s = $2 } END { print c * s / 1048576 }')" = 20 ] \
+  || { echo "onsite: resize2fs: not 20 MiB after the shrink" >&2; exit 1; }
+"$B/resize2fs" "$img" 32M > /dev/null 2>&1 && "$B/e2fsck" -fn "$img" > /dev/null 2>&1 || { echo "onsite: resize2fs could not grow it back" >&2; exit 1; }
+echo "onsite: $B/mke2fs $B/e2fsck $B/tune2fs $B/resize2fs"
 
 if [ -n "$DEST" ]; then
   mkdir -p "$DEST/sbin"
-  for p in mke2fs e2fsck tune2fs; do
+  for p in mke2fs e2fsck tune2fs resize2fs; do
     cp "$B/$p" "$DEST/sbin/$p"
     chmod 755 "$DEST/sbin/$p"
   done

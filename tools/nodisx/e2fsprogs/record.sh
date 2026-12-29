@@ -1,5 +1,5 @@
 #!/bin/sh
-# record.sh: write the e2fsprogs recipe (mke2fs, e2fsck, tune2fs) that
+# record.sh: write the e2fsprogs recipe (mke2fs, e2fsck, tune2fs, resize2fs) that
 # onsite.sh replays on the target.
 #
 # HOST SIDE, the only step that needs gcc. e2fsprogs is autoconf with its own
@@ -31,7 +31,7 @@ W=${NODISX_WORK:?set NODISX_WORK to a work directory}
 # from that log (a symlinked NODISX_WORK left absolute paths in the units)
 mkdir -p "$W" && W=$(cd "$W" && pwd -P)
 TARBALL=e2fsprogs-1.47.1.tar.xz
-PROGS="mke2fs e2fsck tune2fs"
+PROGS="mke2fs e2fsck tune2fs resize2fs"
 "$T/../fetch.sh" "$TARBALL"
 REF=$W/e2fsprogs-ref
 R=$W/recipe/e2fsprogs
@@ -44,7 +44,7 @@ cd "$REF"
     --disable-backtrace --disable-tls \
     > "$W/e2fsprogs-configure.log" 2>&1
 make -j3 V=1 > "$W/e2fsprogs-build.log" 2>&1
-for p in misc/mke2fs e2fsck/e2fsck misc/tune2fs; do
+for p in misc/mke2fs e2fsck/e2fsck misc/tune2fs resize/resize2fs; do
   [ -x "$p" ] || { echo "record: gcc build made no $p" >&2; exit 1; }
 done
 
