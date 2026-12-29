@@ -514,6 +514,15 @@ begin
       text := 'cmov' + DisCcName(opc2 and 15) + ' ' + DisReg(mrm.RegField, sz, hasRex) + ', ' + DisRmText(mrm, sz, hasRex);
       Result := (p + 2 + mrm.Consumed) - pos; Exit;
     end;
+    { bswap r32/r64: 0F C8+r, the register in the opcode (REX.B, REX.W) --
+      what pxx emits for __builtin_bswap* (test-asm's compiler.pas
+      disassembly showed `48 0f c8` undecoded) }
+    if (opc2 >= $C8) and (opc2 <= $CF) then
+    begin
+      if rexB then text := 'bswap ' + DisReg((opc2 - $C8) + 8, sz, hasRex)
+      else text := 'bswap ' + DisReg(opc2 - $C8, sz, hasRex);
+      Result := (p + 2) - pos; Exit;
+    end;
     if opc2 = $AF then
     begin
       if not DisParseModRM(p + 2, len, rexR, rexX, rexB, mrm) then begin text := 'db ' + DisHexByte(Code[pos]); Result := 1; Exit; end;
