@@ -22191,6 +22191,9 @@ test-core: $(COMPILER)
 	else echo "=== c_i386_an_unused_static_inline_with_a_rip_operand_compiles: qemu-i386 absent, i386 NOT verified ==="; fi
 	@tools/expect_same.sh c_a_call_to_a_static_body_poisoned_later_is_refused "$$(./$(COMPILER) test/c_a_call_to_a_static_body_poisoned_later_is_refused.c $(TESTTMP)/c_poisl 2>&1 | grep -o 'cannot call [a-z]*' | tr '\n' ' ')" "cannot call touch cannot call via "
 	@tools/expect_same.sh c_a_call_to_a_static_body_poisoned_later_is_refused_O2 "$$(./$(COMPILER) -O2 test/c_a_call_to_a_static_body_poisoned_later_is_refused.c $(TESTTMP)/c_poisl 2>&1 | grep -o 'cannot call [a-z]*' | tr '\n' ' ')" "cannot call touch cannot call via "
+	@tools/expect_same.sh c_a_poisoned_routine_called_through_a_pointer_is_refused "$$(./$(COMPILER) test/c_a_poisoned_routine_called_through_a_pointer_is_refused.c $(TESTTMP)/c_poisp 2>&1 | grep -o 'cannot [a-z ]*[a-z]*' | tr '\n' ' ')" "cannot take the address of early cannot call late "
+	@tools/expect_same.sh c_a_poisoned_routine_called_through_a_pointer_is_refused_O2 "$$(./$(COMPILER) -O2 test/c_a_poisoned_routine_called_through_a_pointer_is_refused.c $(TESTTMP)/c_poisp 2>&1 | grep -o 'cannot [a-z ]*[a-z]*' | tr '\n' ' ')" "cannot take the address of early cannot call late "
+	@tools/expect_same.sh c_a_poisoned_routine_called_through_a_pointer_is_refused_init "$$(./$(COMPILER) -DGLOBAL_INIT test/c_a_poisoned_routine_called_through_a_pointer_is_refused.c $(TESTTMP)/c_poisp 2>&1 | grep -o 'cannot [a-z ]*[a-z]*' | tr '\n' ' ')" "cannot take the address of early in a static initializer "
 	@if command -v qemu-i386 >/dev/null 2>&1; then \
 	  ./$(COMPILER) --target=i386 -O2 test/c_i386_inline_asm_bit_ops_setcc_and_overrides.c $(TESTTMP)/c_i386bt > /dev/null && \
 	  tools/expect_same.sh c_i386_inline_asm_bit_ops_setcc_and_overrides "$$(qemu-i386 $(TESTTMP)/c_i386bt 2>&1)" "520 32 1 0 1 4 1 0 40 103 1 77"; \

@@ -28696,6 +28696,19 @@ begin
           'cannot call ' + Procs[b].Name + ': ' + ProcAsmPoison[b]);
   end;
   LatePoisonN := 0;
+  { a static initializer holding a poisoned routine's address
+    (`void (*gp)(void) = f;`, `{ .fn = f }`): a call through it would run
+    the body without its asm. An inline asm section's own reference
+    (AsmSecGlobAt) is not such an address. }
+  for e := 0 to CDRCount - 1 do
+  begin
+    if CDRKind[e] <> CDR_PROC then Continue;
+    b := CDRTarget[e];
+    if (b < 0) or (b >= Length(ProcAsmPoison)) or (ProcAsmPoison[b] = '') then Continue;
+    if AsmSecGlobAt(CDRPos[e]) >= 0 then Continue;
+    Error('cannot take the address of ' + Procs[b].Name + ' in a static initializer: '
+          + ProcAsmPoison[b]);
+  end;
 end;
 
 procedure ParseCProgram;

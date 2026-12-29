@@ -714,6 +714,13 @@ begin
       valNode := AllocNode(AN_PROCADDR);
       ASTIVal[valNode] := PendingInitVal[i];
       ASTTk[valNode] := Ord(tyPointer);
+      { a C static initializer holding a POISONED routine's address
+        (`void (*gp)(void) = f;`): a call through it would run the body
+        without its dropped inline asm }
+      if (PendingInitVal[i] >= 0) and (PendingInitVal[i] < Length(ProcAsmPoison)) and
+         (ProcAsmPoison[PendingInitVal[i]] <> '') then
+        Error('cannot take the address of ' + Procs[PendingInitVal[i]].Name +
+              ' in a static initializer: ' + ProcAsmPoison[PendingInitVal[i]]);
     end
     else if PendingInitKind[i] = 8 then
     begin

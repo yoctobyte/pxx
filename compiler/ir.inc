@@ -18046,6 +18046,42 @@ begin
               'never `interrupt;`. To install a raw vector on a profile this refusal covers, ' +
               'write the handler as an `assembler` routine and take ITS address; see ' +
               'test/test_esp_bare_csr.pas.');
+      { the address of a POISONED routine (its inline asm was dropped) is
+        refused as its direct call is (the AN_CALL arm): a call through the
+        pointer ran the body without the asm, silently. A caller that may
+        inherit the poison does; one whose body comes later is recorded for
+        CCheckLatePoison. }
+      cpi := ASTIVal[node];
+      if (cpi >= 0) and (cpi < Length(ProcAsmPoison)) and (ProcAsmPoison[cpi] <> '') then
+      begin
+        if (CurProc >= 0) and (CHeaderMode or
+           ((CurProc < Length(ProcCStaticLink)) and ProcCStaticLink[CurProc])) then
+        begin
+          if Length(ProcAsmPoison) <= CurProc then SetLength(ProcAsmPoison, CurProc + 256);
+          ProcAsmPoison[CurProc] := ProcAsmPoison[cpi];
+        end
+        else
+          ErrorAtRecoverTok(ASTLine[node], ASTTok[node],
+                'cannot take the address of ' + Procs[cpi].Name + ': ' + ProcAsmPoison[cpi]);
+      end
+      else if LatePoisonOn and (cpi >= 0) and (CurProc >= 0) and (cpi <> CurProc) then
+      begin
+        if LatePoisonN >= Length(LatePoisonCaller) then
+        begin
+          SetLength(LatePoisonCaller, LatePoisonN * 2 + 256);
+          SetLength(LatePoisonCallee, LatePoisonN * 2 + 256);
+          SetLength(LatePoisonLine, LatePoisonN * 2 + 256);
+          SetLength(LatePoisonTok, LatePoisonN * 2 + 256);
+          SetLength(LatePoisonMay, LatePoisonN * 2 + 256);
+        end;
+        LatePoisonCaller[LatePoisonN] := CurProc;
+        LatePoisonCallee[LatePoisonN] := cpi;
+        LatePoisonLine[LatePoisonN] := ASTLine[node];
+        LatePoisonTok[LatePoisonN] := ASTTok[node];
+        LatePoisonMay[LatePoisonN] := CHeaderMode or
+           ((CurProc < Length(ProcCStaticLink)) and ProcCStaticLink[CurProc]);
+        Inc(LatePoisonN);
+      end;
       Result := IRAppend(IR_PROCADDR, Integer(ASTIVal[node]), -1, -1, 0, ASTTk[node]);
       { --os=nt, a `stdcall` routine: every address of it is the adapter
         Windows can call (IRWinCallbackOf). }
