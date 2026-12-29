@@ -2101,40 +2101,232 @@ begin
   end;
 end;
 
+{ one argument of a call, as C text }
+function CxgArg1(k: Integer): AnsiString;
+var tmp, s: AnsiString;
+begin
+  if not CtIsRef(CtNType[k]) and CxgByRef(CtNType[k]) and (CtNCat[k] = ccPrvalue) then
+  begin
+    { a by-value class argument: the caller's temporary, passed by address,
+      destroyed at the end of the full expression }
+    tmp := CxgObjTemp(CtNType[k]);
+    if CxgInitInto(k, '&' + tmp, s) then Result := '(' + s + ', &' + tmp + ')'
+    else Result := '(' + tmp + ' = ' + CxgExpr(k) + ', &' + tmp + ')';
+  end
+  else if not CtIsRef(CtNType[k]) and CxgByRef(CtNType[k]) then
+    Result := CxgAddr(k)
+  else
+    Result := CxgExpr(k);
+end;
+
 function CxgArgs(n: Integer; const first: AnsiString): AnsiString;
-var k: Integer; tmp, s: AnsiString;
+var k: Integer;
 begin
   Result := first;
   k := CtNKid[n];
   while k >= 0 do
   begin
     if Result <> '' then Result := Result + ', ';
-    if not CtIsRef(CtNType[k]) and CxgByRef(CtNType[k]) and (CtNCat[k] = ccPrvalue) then
-    begin
-      { a by-value class argument: the caller's temporary, passed by address,
-        destroyed at the end of the full expression }
-      tmp := CxgObjTemp(CtNType[k]);
-      if CxgInitInto(k, '&' + tmp, s) then Result := Result + '(' + s + ', &' + tmp + ')'
-      else Result := Result + '(' + tmp + ' = ' + CxgExpr(k) + ', &' + tmp + ')';
-    end
-    else if not CtIsRef(CtNType[k]) and CxgByRef(CtNType[k]) then
-      Result := Result + CxgAddr(k)
-    else
-      Result := Result + CxgExpr(k);
+    Result := Result + CxgArg1(k);
     k := CtNNext[k];
   end;
 end;
 
+{ C++17 fixes the order in which some operands are evaluated; C does not,
+  and the C stage goes right to left. Where the order can be seen, the
+  operand that comes first is put in a temporary: (t = first, f (t, rest)).
+  It can be seen when one operand has a side effect and the other is not a
+  constant. }
+
+{ evaluating n may have a side effect }
+function CxgEffects(n: Integer): Boolean;
+var k: Integer;
+begin
+  Result := False;
+  if n < 0 then Exit;
+  case CtNKind[n] of
+    cnkCall, cnkAssign, cnkNew, cnkDelete, cnkThrow, cnkStmtExpr, cnkBuiltinCall:
+      begin Result := True; Exit; end;
+    cnkLambda, cnkSizeof, cnkAlignof, cnkNoexcept, cnkTypeTrait: Exit;
+    cnkConstruct: if CtNDecl[n] >= 0 then begin Result := True; Exit; end;
+    cnkUnary: if (CtNOp[n] = '++') or (CtNOp[n] = '--') then begin Result := True; Exit; end;
+  end;
+  if CxgEffects(CtNA[n]) or CxgEffects(CtNB[n]) or CxgEffects(CtNC[n]) then begin Result := True; Exit; end;
+  k := CtNKid[n];
+  while k >= 0 do
+  begin
+    if CxgEffects(k) then begin Result := True; Exit; end;
+    k := CtNNext[k];
+  end;
+end;
+
+function CxgOrdConst(n: Integer): Boolean; forward;
+
+{ the address of n does not depend on when it is taken }
+function CxgOrdAddr(n: Integer): Boolean;
+begin
+  Result := False;
+  if n < 0 then Exit;
+  case CtNKind[n] of
+    cnkName, cnkStrLit: Result := True;
+    cnkUnary: Result := (CtNOp[n] = '*') and (CtNA[n] >= 0) and (CtNKind[CtNA[n]] = cnkThis);
+    cnkMember: Result := (CtNIVal[n] <> 1) and CxgOrdAddr(CtNA[n]);
+    cnkCast:
+      if CtNCat[n] = ccPrvalue then Result := CxgOrdConst(n)   { a value: read when it is made }
+      else Result := CxgOrdAddr(CtNA[n]);
+    cnkComma: Result := (CtNA[n] < 0) and CxgOrdAddr(CtNB[n]);
+  else
+    Result := CxgOrdConst(n);
+  end;
+end;
+
+{ the value of n does not depend on when it is computed }
+function CxgOrdConst(n: Integer): Boolean;
+var d: Integer;
+begin
+  Result := False;
+  if n < 0 then Exit;
+  if (CtNType[n] >= 0) and (CtNKind[n] = cnkCast) and (CtNA[n] >= 0) and
+     (CtIsRef(CtNType[n]) or ((CtNType[CtNA[n]] >= 0) and
+      (CtTKind[CtUnqual(CtNonRef(CtNType[CtNA[n]]))] = ctkArray))) then
+  begin
+    Result := CxgOrdAddr(CtNA[n]);
+    Exit;
+  end;
+  case CtNKind[n] of
+    cnkIntLit, cnkFloatLit, cnkCharLit, cnkStrLit, cnkBoolLit, cnkNullptr, cnkThis, cnkSizeof, cnkAlignof,
+    cnkNoexcept, cnkTypeTrait: Result := True;
+    cnkName:
+      begin
+        d := CtNDecl[n];
+        Result := (d >= 0) and ((CtDKind[d] = cdkFunc) or (CtDKind[d] = cdkEnumerator));
+      end;
+    cnkCast: Result := CxgOrdConst(CtNA[n]);
+    cnkComma: Result := (CtNA[n] < 0) and CxgOrdConst(CtNB[n]);
+    cnkUnary:
+      if CtNOp[n] = '&' then Result := CxgOrdAddr(CtNA[n])
+      else Result := ((CtNOp[n] = '-') or (CtNOp[n] = '+') or (CtNOp[n] = '~') or (CtNOp[n] = '!')) and
+                     CxgOrdConst(CtNA[n]);
+  end;
+end;
+
+{ operands a and b of an operator that fixes their order: does it show? }
+function CxgOrdMatters(a, b: Integer): Boolean;
+begin
+  Result := (CxgEffects(b) and not CxgOrdConst(a)) or (CxgEffects(a) and not CxgOrdConst(b));
+end;
+
+{ t is a scalar a temporary can hold }
+function CxgOrdScalar(t: Integer): Boolean;
+begin
+  Result := False;
+  if (t < 0) or CtIsRef(t) then Exit;
+  t := CtUnqual(t);
+  Result := (CtTKind[t] = ctkPtr) or (CtTKind[t] = ctkEnum) or ((CtTKind[t] = ctkBuiltin) and not CxsIsVoid(t));
+end;
+
+{ what holds argument k's C text (CxgArg1) }
+function CxgArgTemp(k: Integer): AnsiString;
+var t: Integer;
+begin
+  t := CtNType[k];
+  if CtIsRef(t) then t := CtTyPtr(CtNonRef(t))
+  else if CxgByRef(t) then t := CtTyPtr(CtUnqual(t))
+  else t := CtUnqual(t);
+  Result := CxgNewTemp(t);
+end;
+
+{ the arguments of n evaluated left to right: the assignments that must run
+  before the call go to seq ('' or 't = .., '), the result is the list }
+function CxgArgsLtr(n: Integer; const first: AnsiString; var seq: AnsiString): AnsiString;
+var k, i, last: Integer; before, after: Boolean; s, tmp: AnsiString;
+begin
+  seq := '';
+  last := -1; i := 0;
+  k := CtNKid[n];
+  while k >= 0 do begin
+    if CxgEffects(k) then last := i;
+    Inc(i);
+    k := CtNNext[k];
+  end;
+  before := False; after := False; i := 0;
+  k := CtNKid[n];
+  while k >= 0 do begin
+    if (i <> last) and not CxgOrdConst(k) then
+      if i < last then before := True else after := True;
+    Inc(i);
+    k := CtNNext[k];
+  end;
+  if (last < 0) or not (before or after) then begin Result := CxgArgs(n, first); Exit; end;
+  Result := first;
+  i := 0;
+  k := CtNKid[n];
+  while k >= 0 do
+  begin
+    s := CxgArg1(k);
+    if ((i < last) or ((i = last) and after)) and not CxgOrdConst(k) then
+    begin
+      tmp := CxgArgTemp(k);
+      seq := seq + tmp + ' = ' + s + ', ';
+      s := tmp;
+    end;
+    if Result <> '' then Result := Result + ', ';
+    Result := Result + s;
+    Inc(i);
+    k := CtNNext[k];
+  end;
+end;
+
+{ call n's object or callee x is to be evaluated before the arguments, and
+  that shows }
+function CxgFirstMatters(n, x: Integer; addr: Boolean): Boolean;
+var k: Integer; eff, stable: Boolean;
+begin
+  Result := False;
+  if CtNKid[n] < 0 then Exit;
+  if addr then stable := CxgOrdAddr(x) else stable := CxgOrdConst(x);
+  if stable then Exit;
+  eff := CxgEffects(x);
+  k := CtNKid[n];
+  while k >= 0 do
+  begin
+    if CxgEffects(k) or (eff and not CxgOrdConst(k)) then begin Result := True; Exit; end;
+    k := CtNNext[k];
+  end;
+end;
+
+{ operator functions whose operands go left to right ([over.match.oper]/2) }
+function CxgLtrOp(const nm: AnsiString): Boolean;
+begin
+  Result := (nm = 'operator<<') or (nm = 'operator>>') or (nm = 'operator,') or (nm = 'operator&&') or
+            (nm = 'operator||') or (nm = 'operator->*');
+end;
+
+{ a member function whose object goes before the arguments: all but the
+  assignments (right to left) and the operators with no order }
+function CxgObjFirst(const nm: AnsiString): Boolean;
+begin
+  Result := (Copy(nm, 1, 8) <> 'operator') or CxgLtrOp(nm) or (nm = 'operator()') or (nm = 'operator[]');
+end;
+
 { construction of class cls into the object at address addr }
 function CxgConstructInto(n: Integer; const addr: AnsiString): AnsiString;
-var cls, k: Integer;
+var cls, k: Integer; s, seq: AnsiString;
 begin
   cls := CtTDecl[CtUnqual(CtNType[n])];
   CxgNeedStruct(cls);
   if CtNDecl[n] >= 0 then
   begin
     CxgNeedProto(CtNDecl[n], '1');
-    Result := CxgFnName(CtNDecl[n], '1') + '(' + CxgArgs(n, addr) + ')';
+    if CtNOp[n] = '{' then
+    begin
+      { from a braced list: its elements left to right }
+      s := CxgArgsLtr(n, addr, seq);
+      Result := CxgFnName(CtNDecl[n], '1') + '(' + s + ')';
+      if seq <> '' then Result := '(' + seq + Result + ')';
+    end
+    else
+      Result := CxgFnName(CtNDecl[n], '1') + '(' + CxgArgs(n, addr) + ')';
     { a default constructor that is not user-provided (`vec () = default;`):
       T () and T {} zero the object first ([dcl.init]/8). gcc genautomata's
       `vla_hwint_t transition_vect = vla_hwint_t ();` kept a junk m_vec and
@@ -2216,6 +2408,13 @@ begin
   if (oc >= 0) and (mc >= 0) and (oc <> mc) then Result := CxgPtrToBaseDyn(Result, oc, mc);
 end;
 
+{ a member assignment operator, its right operand evaluated first }
+function CxgIsAsgOp(const nm: AnsiString): Boolean;
+begin
+  Result := (Copy(nm, 1, 8) = 'operator') and (Length(nm) > 8) and (nm[Length(nm)] = '=') and
+            (nm <> 'operator==') and (nm <> 'operator!=') and (nm <> 'operator<=') and (nm <> 'operator>=');
+end;
+
 function CxgCallExpr(n: Integer): AnsiString;
 var f, callee, obj, ft, cls, c, mt: Integer; s, this_, tmp, dst, pre, tf, tobj: AnsiString;
 begin
@@ -2260,6 +2459,14 @@ begin
     this_ := CxgAddr(obj);
     { a base-class member on a derived object: the base subobject }
     cls := CxsClassOf(CtUnqual(CtNType[obj]));
+    tf := '';
+    if CxgIsAsgOp(CtDName[f]) and (CtNKid[n] >= 0) and (CtNNext[CtNKid[n]] < 0) and
+       ((CxgEffects(CtNKid[n]) and not CxgOrdAddr(obj)) or (CxgEffects(obj) and not CxgOrdConst(CtNKid[n]))) then
+    begin
+      tobj := CxgArg1(CtNKid[n]);
+      tf := CxgArgTemp(CtNKid[n]);
+      tobj := tf + ' = ' + tobj + ', ';
+    end;
     if (cls >= 0) and (CxsMemberScopeClass(f) <> cls) then
       this_ := CxgPtrToBaseDyn(this_, cls, CxsMemberScopeClass(f));   { a virtual base: where the object's vtable says }
     if (CtNIVal[callee] <> 2) and CxbIsVirtual(CxsMemberScopeClass(f), f) and (CxbVirtSlot(f, '') >= 0) then
@@ -2268,19 +2475,37 @@ begin
       tmp := CxgNewTemp(CtTyPtr(CtTyClass(CxsMemberScopeClass(f))));
       if pre <> '' then pre := pre + ', ';
       s := '(' + tmp + ' = ' + this_ + ', ((' + CxgSignature(f, '(*)', False) + ')((*(void ***)' + tmp + ')[' +
-           CtIntS(CxbVirtSlot(f, '')) + ']))(' + CxgArgs(n, pre + tmp) + '))';
+           CtIntS(CxbVirtSlot(f, '')) + ']))(';
+      if tf <> '' then s := '(' + tobj + s + pre + tmp + ', ' + tf + ')))'
+      else s := s + CxgArgs(n, pre + tmp) + '))';
     end
     else
     begin
       CxgNeedProto(f, '');
       if pre <> '' then pre := pre + ', ';
-      s := CxgFnName(f, '') + '(' + CxgArgs(n, pre + this_) + ')';
+      if tf <> '' then
+        s := '(' + tobj + CxgFnName(f, '') + '(' + pre + this_ + ', ' + tf + '))'
+      else if CxgObjFirst(CtDName[f]) and CxgFirstMatters(n, obj, True) then
+      begin
+        tmp := CxgNewTemp(CtTyPtr(CtTyClass(CxsMemberScopeClass(f))));
+        s := '(' + tmp + ' = (' + CxgDeclarator(CtTyPtr(CtTyClass(CxsMemberScopeClass(f))), '') + ')(' + this_ + '), ' +
+             CxgFnName(f, '') + '(' + CxgArgs(n, pre + tmp) + '))';
+      end
+      else
+        s := CxgFnName(f, '') + '(' + CxgArgs(n, pre + this_) + ')';
     end;
   end
   else if f >= 0 then
   begin
     CxgNeedProto(f, '');
-    s := CxgFnName(f, '') + '(' + CxgArgs(n, pre) + ')';
+    if CxgLtrOp(CtDName[f]) then
+    begin
+      s := CxgArgsLtr(n, pre, tmp);
+      s := CxgFnName(f, '') + '(' + s + ')';
+      if tmp <> '' then s := '(' + tmp + s + ')';
+    end
+    else
+      s := CxgFnName(f, '') + '(' + CxgArgs(n, pre) + ')';
   end
   else
   begin
@@ -2302,6 +2527,14 @@ begin
       s := '(' + tf + ' = ' + CxgExpr(CtNB[c]) + ', ' + tobj + ' = (char *)(' + CxgMemPtrObj(c) + ') + (' + tf + '.a >> 1), ((' +
            CxgMfpSig(CtTSub[mt], cls, '(*)') + ')((' + tf + '.a & 1) ? *(long *)(*(char **)' + tobj + ' + ' + tf +
            '.p) : ' + tf + '.p))(' + CxgArgs(n, pre + '(' + CxgDeclarator(CtTyPtr(CtTyClass(cls)), '') + ')' + tobj) + '))';
+    end
+    else
+    if (CtNType[callee] >= 0) and (CtTKind[CtUnqual(CtNonRef(CtNType[callee]))] = ctkPtr) and
+       CxgFirstMatters(n, callee, False) then
+    begin
+      this_ := CxgExpr(callee);
+      tmp := CxgNewTemp(CtUnqual(CtNonRef(CtNType[callee])));
+      s := '(' + tmp + ' = ' + this_ + ', (' + tmp + ')(' + CxgArgs(n, pre) + '))';
     end
     else
       s := '(' + CxgExpr(callee) + ')(' + CxgArgs(n, pre) + ')';
@@ -3082,6 +3315,14 @@ begin
       else
       begin
         if (CtNOp[n] = '+') or (CtNOp[n] = '-') then begin CxgNeedPointee(CtNA[n]); CxgNeedPointee(CtNB[n]); end;
+        if ((CtNOp[n] = '<<') or (CtNOp[n] = '>>')) and CxgOrdScalar(CtNType[CtNA[n]]) and
+           CxgOrdMatters(CtNA[n], CtNB[n]) then
+        begin
+          s := CxgExpr(CtNA[n]);
+          tmp := CxgNewTemp(CtUnqual(CtNType[CtNA[n]]));
+          Result := '(' + tmp + ' = ' + s + ', ' + tmp + ' ' + CtNOp[n] + ' ' + CxgExpr(CtNB[n]) + ')';
+          Exit;
+        end;
         Result := '(' + CxgExpr(CtNA[n]) + ' ' + CtNOp[n] + ' ';
         k := CxgFTN;
         if (CtNOp[n] = '&&') or (CtNOp[n] = '||') then
@@ -3102,8 +3343,25 @@ begin
             the low byte of unique_ptr's pointer (tuple<P*, default_delete>,
             gcc cc1 update_printer) }
           Result := '((void)(' + CxgExpr(CtNB[n]) + '), ' + CxgLhs(CtNA[n]) + ')'
+        else if CxgIsClassVal(CtNType[n]) and CxgEffects(CtNB[n]) and not CxgOrdAddr(CtNA[n]) then
+        begin
+          s := CxgExpr(CtNB[n]);   { a pointer to the right operand }
+          tmp := CxgNewTemp(CtTyPtr(CtUnqual(CtNonRef(CtNType[CtNB[n]]))));
+          Result := '(' + tmp + ' = (' + CxgDeclarator(CtTyPtr(CtUnqual(CtNonRef(CtNType[CtNB[n]]))), '') + ')(' + s + '), ' +
+                    CxgLhs(CtNA[n]) + ' = *' + tmp + ')';
+        end
         else if CxgIsClassVal(CtNType[n]) then
           Result := '(' + CxgLhs(CtNA[n]) + ' = *(' + CxgExpr(CtNB[n]) + '))'
+        else if CxgOrdScalar(CtNType[CtNB[n]]) and (CtNKind[CtNB[n]] <> cnkInitList) and
+                ((CxgEffects(CtNB[n]) and ((CtNOp[n] <> '=') or not CxgOrdAddr(CtNA[n]))) or
+                 (CxgEffects(CtNA[n]) and not CxgOrdConst(CtNB[n]))) then
+        begin
+          { the right operand first }
+          if (CtNOp[n] = '+=') or (CtNOp[n] = '-=') then CxgNeedPointee(CtNA[n]);
+          s := CxgExpr(CtNB[n]);
+          tmp := CxgNewTemp(CtUnqual(CtNType[CtNB[n]]));
+          Result := '(' + tmp + ' = ' + s + ', ' + CxgLhs(CtNA[n]) + ' ' + CtNOp[n] + ' ' + tmp + ')';
+        end
         else
         begin
           if (CtNOp[n] = '+=') or (CtNOp[n] = '-=') then CxgNeedPointee(CtNA[n]);
@@ -3144,6 +3402,15 @@ begin
           a := CtNA[a];
         CxgNeedPointee(a);
         CxgNeedPointee(CtNB[n]);
+        if CxsIsPtr(CtNType[a]) and CxgOrdScalar(CtNType[a]) and CxgOrdMatters(a, CtNB[n]) and
+           (CtTKind[CtUnqual(CtTSub[CtUnqual(CtNType[a])])] <> ctkArray) then
+        begin
+          { the pointer before the index }
+          s := CxgExpr(a);
+          tmp := CxgNewTemp(CtUnqual(CtNType[a]));
+          Result := '(*(' + tmp + ' = ' + s + ', ' + tmp + ' + ' + CxgExpr(CtNB[n]) + '))';
+          Exit;
+        end;
         sa := CxgExpr(a);
         { a base that is a name or a subscript chain is written bare, so
           a chain over a multi-dimensional array stays one chain for the

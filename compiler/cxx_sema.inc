@@ -6483,6 +6483,7 @@ begin
     begin
       CxsInitListTo(a, t);
       CtNKind[n] := CtNKind[a];
+      CtNOp[n] := CtNOp[a];
       CtNKid[n] := CtNKid[a];
       CtNA[n] := -1;
       CtNDecl[n] := CtNDecl[a];
@@ -7491,6 +7492,7 @@ begin
     else
       f := CxsConstructNode(CtNTok[n], cls, CxsKids(n), True);
     CtNKind[n] := cnkConstruct;
+    CtNOp[n] := '{';   { its arguments are evaluated left to right (CxgConstructInto) }
     CtNKid[n] := CtNKid[f];
     CtNDecl[n] := CtNDecl[f];
     CtNType[n] := CtNType[f];
@@ -7796,6 +7798,7 @@ begin
   if (cls >= 0) and ((CtNKid[n] >= 0) or CxsHasUserCtor(cls)) then
   begin
     c := CxsConstructNode(CtNTok[n], cls, CxsKids(n), True);
+    if (CtNIVal[n] and 2) <> 0 then CtNOp[c] := '{';
     CtNKid[n] := c;
     CtNNext[c] := -1;
   end
@@ -8320,6 +8323,7 @@ begin
         k := CtNNext[k];
       end;
       Result := CxsConstructNode(tok, cls, CxsKids(i), st <> 1);
+      if st <> 2 then CtNOp[Result] := '{';
       Exit;
     end;
     if (CtNKind[i] = cnkInitList) and (CtNKid[i] < 0) and CxgNeedsCtor(cls, 0) then
