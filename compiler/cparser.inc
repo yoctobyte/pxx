@@ -5908,7 +5908,23 @@ begin
     end;
   end
   else if ASTKind[node] = AN_BINOP then
-    Result := ASTSOffset[node]      { pointer-arith binop carries the elem rec }
+  begin
+    Result := ASTSOffset[node];     { pointer-arith binop carries the elem rec }
+    { a row of a 2-D array of struct POINTERS stepped as `*(part[a] + i)`
+      (the parenthesized partial index `(part[a])[i]`, `(*part)[i]`): the
+      binops carry no record, the pointed-at one is the array's own
+      PtrElemRec, as the AN_INDEX arm's row case reads it. Every `->field`
+      read offset 0. bug-c-a-row-of-a-2d-pointer-array-loses-the-pointee-record }
+    if Result <= 0 then
+    begin
+      baseNode := node;
+      while (baseNode >= 0) and (ASTKind[baseNode] = AN_BINOP) do
+        baseNode := CCommaValue(ASTLeft[baseNode]);
+      if (baseNode >= 0) and (ASTKind[baseNode] = AN_IDENT) and (ASTIVal[baseNode] >= 0) and
+         Syms[ASTIVal[baseNode]].IsArray and (Syms[ASTIVal[baseNode]].ElemType = tyPointer) then
+        Result := Syms[ASTIVal[baseNode]].PtrElemRec;
+    end;
+  end
   else if ASTKind[node] = AN_TERNARY then
     Result := ASTSOffset[node]
   else if (ASTKind[node] = AN_CALL) or (ASTKind[node] = AN_CALL_IND) then
