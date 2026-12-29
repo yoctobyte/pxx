@@ -2055,6 +2055,57 @@ begin
   Result := True;
 end;
 
+function I386CmpByteImm(at: Integer; imm: Int64): Boolean;
+{ `x == k` / `x != k` WHERE x's CODE ENDS IN ITS BYTE LOAD: since at, no
+  branch, and the last instruction movzx or movsx eax, byte [m] (m through
+  eax, ebp, or eax/ebp plus a displacement). k within the byte's range
+  (0..255 zero-extended, -128..127 sign-extended), so the byte equals k
+  exactly when the widened value does: `cmp byte [m], k` (80 /7) replaces
+  the load, and the setcc after it writes eax. Equality only. }
+var q, last, len, mm, jp, js, mr, md: Integer;
+begin
+  Result := False;
+  if (not CProgramMode) or (OptLevel < 1) or DebugInfo or (at < 0) then Exit;
+  q := at; last := -1;
+  while q < CodeLen do
+  begin
+    mm := 0;
+    if not I386SbInsn(q, CodeLen, len, mm, jp, js) then Exit;
+    if jp >= 0 then Exit;
+    last := q;
+    q := q + len;
+  end;
+  if (last < 0) or (q <> CodeLen) or (CodeLen - last < 3) then Exit;
+  if Code[last] <> $0F then Exit;
+  if Code[last + 1] = $B6 then
+  begin
+    if (imm < 0) or (imm > 255) then Exit;
+  end
+  else if Code[last + 1] = $BE then
+  begin
+    if (imm < -128) or (imm > 127) then Exit;
+  end
+  else Exit;
+  mr := Code[last + 2];
+  if ((mr shr 3) and 7) <> 0 then Exit;             { into eax }
+  md := mr shr 6;
+  if md = 3 then Exit;
+  if not (((mr and 7) = 0) or (((mr and 7) = 5) and (md <> 0))) then Exit;   { [eax(+d)] or [ebp+d] }
+  if md = 0 then len := 3 else if md = 1 then len := 4 else len := 7;
+  if CodeLen - last <> len then Exit;               { no SIB, disp 0/1/4 }
+  { opcode 0F xx ModRM disp -> 80 ModRM/7 disp imm8: one byte shorter
+    before the immediate; the displacement bytes move down one }
+  Code[last] := $80;
+  Code[last + 1] := Byte(mr or $38);
+  for q := last + 3 to CodeLen - 1 do Code[q - 1] := Code[q];
+  CodeLen := CodeLen - 1;
+  EmitB(Byte(imm and $FF));
+  X386InstrStart := -1;
+  I386ConstEaxEnd := -1;
+  I386StoreEnd := -1;
+  Result := True;
+end;
+
 function I386AbsLoadToEcx(pushAt: Integer): Boolean;
 { A BINOP'S RIGHT OPERAND THAT WAS ONE LOAD FROM A FIXED ADDRESS. The code
   since pushAt is `push eax` and then only `mov eax, [sym+k]` (A1) or
@@ -2376,6 +2427,14 @@ begin
   Result := True;
 end;
 
+function I386ArgSmallConst(n: Integer): Boolean;
+{ the small non-zero constant I386ArgSimple leaves to a push }
+begin
+  Result := (n >= 0) and (IRKind[n] = IR_CONST_INT) and
+    (not TypeIsFloat(IntToTypeKind(IRTk[n]))) and (not Is64Bit386(IntToTypeKind(IRTk[n]))) and
+    ((IRIVal[n] and $FFFFFFFF) <> 0) and (IRIVal[n] >= -128) and (IRIVal[n] <= 127);
+end;
+
 function I386ArgSimple(n: Integer): Boolean;
 { A value IREmitNode386 writes with one instruction into eax that reads no
   register except ebp: an integer constant (mov/xor; not a small one, see
@@ -2515,7 +2574,8 @@ var
   vaNvw, vaK, vaO1, vaO2: Integer;
   k386, recDw386: Integer;   { by-value record argument: dword index and count }
   cvRegs386, cvPop386: Integer;   { I386ConvOf of the callee: regparm words, bytes gone after the call }
-  epDrop386, epFix386, epCs386, epQ386, epK386: Integer;   { IR_TERMINATE: a dead result store dropped }
+  epDrop386, epFix386, epCs386, epQ386, epK386, epS386: Integer;   { IR_TERMINATE: a dead result store dropped }
+  ok386: Boolean;
   argIsRec386: Boolean;
   regFast386: Boolean;   { a regparm call whose words all go in registers: no argument block }
   pd386: Int64;          { I386PtrDisp's displacement }
@@ -3194,7 +3254,8 @@ begin
           end;
           Exit;
         end;
-        { `x op= k` as a STATEMENT on a 4-byte local or value parameter:
+        { `x op= k` as a STATEMENT on a 4-byte local or value parameter
+          (or `p += k` on a pointer one):
           `op dword [ebp+off], imm` (4 bytes, 7 for an imm32), where the load,
           the op and the store were 9 or more. + - & | ^ only, whose low 32
           bits do not depend on the width the binop was computed in; not an
@@ -3202,7 +3263,7 @@ begin
           nothing reads: the statement's value is unused. }
         if (node = I386StmtNode) and (Syms[si].Kind <> skGlobal) and
            (not ((Syms[si].Kind = skParam) and Syms[si].IsRef)) and
-           (not Syms[si].IsArray) and TypeIsMachineInt(tk) and (TypeSlotSize(tk) = 4) and
+           (not Syms[si].IsArray) and (TypeIsMachineInt(tk) or (tk = tyPointer)) and (TypeSlotSize(tk) = 4) and
            (not ABIParamSlotHoldsValueAddr(si)) and
            (IRB[node] >= 0) and (IRKind[IRB[node]] = IR_BINOP) and (IRIVal[IRB[node]] <> 1) then
         begin
@@ -3216,12 +3277,16 @@ begin
           else if op = Ord(tkXor) then j := 6;
           left := IRA[valNode];
           right := IRB[valNode];
+          { a pointer: `p++`, `p -= 2`; the binop's constant is already
+            scaled, as its own `add eax, imm` would add it }
+          if (tk = tyPointer) and (j <> 0) and (j <> 5) then j := -1;
           if (j >= 0) and (left >= 0) and (right >= 0) then
             if (IRKind[left] = IR_LOAD_SYM) and (IRA[left] = si) and
                (IRKind[right] = IR_CONST_INT) and
                (not TypeIsFloat(IntToTypeKind(IRTk[right]))) and
                (not TypeIsFloat(IntToTypeKind(IRTk[valNode]))) and
-               TypeIsMachineInt(IntToTypeKind(IRTk[left])) and
+               (TypeIsMachineInt(IntToTypeKind(IRTk[left])) or
+                ((tk = tyPointer) and (IntToTypeKind(IRTk[left]) = tyPointer))) and
                (TypeSlotSize(IntToTypeKind(IRTk[left])) = 4) then
             begin
               imm386 := IRIVal[right] and $FFFFFFFF;
@@ -4201,7 +4266,8 @@ begin
           else
           begin
             if not I386CmpMemImm(cmpAt386, imm386) then
-              EmitAsm386(['cmp eax, %', imm386]);
+              if not (((op = Ord(tkEq)) or (op = Ord(tkNeq))) and I386CmpByteImm(cmpAt386, imm386)) then
+                EmitAsm386(['cmp eax, %', imm386]);
             EmitSetcc(op, not TypeCompareUnsigned(lhsTk, rhsTk));
           end;
           Exit;
@@ -5167,11 +5233,27 @@ begin
               order of argument evaluation unspecified; the simple ones have
               no side effects to order anyway. }
             epDrop386 := -1;
+            epS386 := -1;
             k386 := argNode;
             for i := 0 to nArgs - 1 do
             begin
               if not I386ArgSimple(IRA[k386]) then epDrop386 := i;
+              if not (I386ArgSimple(IRA[k386]) or I386ArgSmallConst(IRA[k386])) then epS386 := i;
               k386 := IRB[k386];
+            end;
+            { a small constant is cheaper pushed (I386ArgSimple), but not when
+              counting it simple lets a simple word before it skip its push
+              and pop: then it is `mov reg, imm32` too }
+            if epS386 < epDrop386 then
+            begin
+              ok386 := False;
+              k386 := argNode;
+              for i := 0 to epDrop386 - 1 do
+              begin
+                if (i > epS386) and I386ArgSimple(IRA[k386]) then ok386 := True;
+                k386 := IRB[k386];
+              end;
+              if ok386 then epDrop386 := epS386;
             end;
             for i := 0 to nArgs - 1 do
             begin
