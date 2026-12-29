@@ -69827,6 +69827,11 @@ end;
   Read from here, its `class HelpOption(Option)` would stand on an Option that
   has no members yet. Such imports wait until this module's classes have theirs. }
 var PyLateRuns: array of Integer; PyLateRunN: Integer = 0;
+    PyInLateRun: Integer = 0;        { such an import is being read }
+    PyWaitN: Integer = 0;            { start-up code of those that read a variable of a module that is still open: }
+    PyWaitProc, PyWaitFor: array of Integer;       { it runs behind that of PyOpenName[PyWaitFor[i]] }
+    PyWaitFile: array of AnsiString;
+    PyLateWait: Integer = -1;        { ...for the module that is being opened }
 
 function PyIsImportAt(i: Integer): Boolean;
 begin
@@ -69879,7 +69884,9 @@ begin
       aliases := UnitAliasCount;
       SoftUnitResolve := True;
       SoftUnitMissed := False;
+      Inc(PyInLateRun);
       PyParseImportRun;
+      Dec(PyInLateRun);
       if SoftUnitMissed then UnitAliasRollback(aliases);
       SoftUnitResolve := savedSoft;
       SoftUnitMissed := savedMissed;
@@ -70827,6 +70834,31 @@ begin
     if PyOpenName[i] = nm then Result := True;
 end;
 
+{ The open module nm that a module of a late run may wait for, or -1 }
+function PyLateWaits(const nm: AnsiString): Integer;
+var i: Integer;
+begin
+  Result := -1;
+  if PyInLateRun > 0 then
+    for i := 0 to PyOpenN - 2 do
+      if (PyOpenName[i] = nm) and not PyOpenReady[i] then begin Result := i; Exit; end;
+end;
+
+procedure PyLateWaitFor(k: Integer);
+begin
+  if (PyLateWait < 0) or (k < PyLateWait) then PyLateWait := k;
+end;
+
+{ The file of the open module k }
+function PyOpenFile(k: Integer): AnsiString;
+var i: Integer;
+begin
+  Result := '';
+  for i := 0 to CompiledUnitCount - 1 do
+    if (CompiledUnits[i] = PyOpenUnit[k]) and (CompiledUnitFile[i] >= 0) then Result := KeyStrs[CompiledUnitFile[i]];
+  NormalizePath(Result);
+end;
+
 function PyLateNew(const path: AnsiString): AnsiString;
 { a variable that the module path stores to at its end }
 var sym: Integer;
@@ -70898,8 +70930,14 @@ begin
            (Tokens[j - 1].Kind <> tkDot) and (GetTokenStr(j) = nm) then
         begin
           d := PySubDefOf(j, lo);
-          if (d < 0) or ((Tokens[j + 3].Kind = tkAssign) and PyNcLineStart(j, lo)) then Continue;
-          if PySubBoundAt(j, d, PyNcEnd(d), nm) then Continue;
+          if (Tokens[j + 3].Kind = tkAssign) and PyNcLineStart(j, lo) then Continue;
+          if d < 0 then
+          begin
+            { `mutagen.version_string` in a class body: this module waits }
+            if (PyLateWaits(path) < 0) or not PyLateHas(text, GetTokenStr(j + 2)) then Continue;
+            PyLateWaitFor(PyLateWaits(path));
+          end
+          else if PySubBoundAt(j, d, PyNcEnd(d), nm) then Continue;
           x := GetTokenStr(j + 2);
           d := Pos(':' + x + '=', seen);
           if d > 0 then
@@ -70935,7 +70973,7 @@ begin
   if PyOpenN < 2 then Exit;
   for i := lo + 1 to hi - 5 do
     if (Tokens[i].Kind = tkIdent) and PyNcLineStart(i, lo) and PyNcIs(i, 'from') and
-       (Tokens[i + 1].Kind in [tkDot, tkIdent]) and (PySubDefOf(i, lo) >= 0) then
+       (Tokens[i + 1].Kind in [tkDot, tkIdent]) and ((PyInLateRun > 0) or (PySubDefOf(i, lo) >= 0)) then
     begin
       k := i + 1;
       level := 0;
@@ -70987,6 +71025,21 @@ begin
       end;
       e := k;
       if not ok or (n = 0) or (names.N + 2 > e - i) then Continue;
+      if PySubDefOf(i, lo) < 0 then
+      begin
+        { `from pkg import version` at the top: this module waits }
+        if PyLateWaits(path) < 0 then Continue;
+        nm := PySubSourceOf(path);
+        for p := 0 to src.N - 1 do
+          if src.T[p].Kind = tkIdent then
+          begin
+            own := '';
+            for w := src.T[p].SOffset to src.T[p].SOffset + src.T[p].SLen - 1 do own := own + TokChars[w];
+            if not PyLateHas(nm, own) or (Pos(#10 + 'class ' + own, #10 + nm) > 0) then ok := False;
+          end;
+        if not ok then Continue;
+        PyLateWaitFor(PyLateWaits(path));
+      end;
       nm := PyLateNew(path);
       if n > 1 then PyTbAdd(PyLateBuf[PyLateN - 1], tkLParen, '', Tokens[i].Line);
       for p := 0 to src.N - 1 do PyTbTok(PyLateBuf[PyLateN - 1], src.T[p]);
@@ -71033,11 +71086,18 @@ begin
     end;
 end;
 
+procedure PyAddInitProc(p: Integer);
+begin
+  if InitProcCount > High(InitProcs) then Error('Nil Python: too many modules');
+  InitProcs[InitProcCount] := p;
+  Inc(InitProcCount);
+end;
+
 procedure ParsePyUnit(const uname: AnsiString);
 var stmt, seqNode, lastSeq, procIdx, patchPos, savedSC, savedFS, tmark, stTok: Integer;
     dbgI: Integer;
     savedScanLo, savedMainTok, savedNest, savedLam, savedHoist, savedFloor: Integer;
-    savedSelf2, savedImpAlias, savedLate: Integer;
+    savedSelf2, savedImpAlias, savedLate, savedWait, waitFor: Integer;
     savedExprMode, savedSoftOuter: Boolean;
     dummyNames: array[0..0] of AnsiString;
     dummyTypes: array[0..0] of TTypeKind;
@@ -71072,8 +71132,12 @@ begin
   PyOpenReady[PyOpenN] := False;
   savedLate := PyLateRunN;
   Inc(PyOpenN);
+  savedWait := PyLateWait;
+  PyLateWait := -1;
   PyLateImports(PyScanLo, MainProgramTokCount);
   PyLateAttrs(PyScanLo, MainProgramTokCount);
+  waitFor := PyLateWait;
+  PyLateWait := savedWait;
 
   { The pre-passes TRIAL-PARSE: they emit no code, and anything they queue on
     the global hoist list is a leftover of a parse that is about to be redone.
@@ -71327,11 +71391,31 @@ begin
     symbol slots and nothing else. }
   FrameSize := savedFS;
   CurProc := -1;
-  if InitProcCount < 256 then
+  { a module that has one that waits from an import waits as well }
+  for dbgI := 0 to PyWaitN - 1 do
+    if (PyWaitFor[dbgI] >= 0) and (PyWaitFor[dbgI] < PyOpenN - 1) then
+      if ((waitFor < 0) or (PyWaitFor[dbgI] < waitFor)) and PyFileLeadsTo(PyOpenFile(PyOpenN - 1), PyWaitFile[dbgI]) then
+        waitFor := PyWaitFor[dbgI];
+  if waitFor >= 0 then
   begin
-    InitProcs[InitProcCount] := procIdx;
-    Inc(InitProcCount);
-  end;
+    if PyWaitN > High(PyWaitProc) then
+    begin
+      SetLength(PyWaitProc, PyWaitN * 2 + 16);
+      SetLength(PyWaitFor, PyWaitN * 2 + 16);
+      SetLength(PyWaitFile, PyWaitN * 2 + 16);
+    end;
+    PyWaitProc[PyWaitN] := procIdx;
+    PyWaitFor[PyWaitN] := waitFor;
+    PyWaitFile[PyWaitN] := PyOpenFile(PyOpenN - 1);
+    Inc(PyWaitN);
+  end
+  else PyAddInitProc(procIdx);
+  for dbgI := 0 to PyWaitN - 1 do
+    if PyWaitFor[dbgI] = PyOpenN - 1 then
+    begin
+      PyAddInitProc(PyWaitProc[dbgI]);
+      PyWaitFor[dbgI] := -1;
+    end;
 
   { bodies queued while compiling this module (nested defs, lifted lambdas) }
   PyDrainPendingLambdas(savedLam);

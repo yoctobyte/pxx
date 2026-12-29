@@ -1,0 +1,9 @@
+# modules that a def imports read names of the package that is still open
+from py_cycle5 import File, version
+a, b = File(3)
+print(a.x, b.x, b.n, a.k, b.o, version)
+from py_cycle5 import Vorb
+v = Vorb(); v.append(4)
+print(v, v.names(), v.t)
+from py_cycle5 import Vendor
+w = Vendor(); print(w.vendor, w.up, w.both, w.full())

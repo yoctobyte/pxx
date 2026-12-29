@@ -4,7 +4,7 @@ title: An import inside a def that leads back to the package loses names
 track: N
 type: bug
 prio: 60
-status: backlog
+status: done
 owner:
 created: 2026-12-29
 found-by: pxx nilpy (mutagen)
@@ -54,3 +54,14 @@ shape: `mutagen/_file.py` imports every format inside `File()`.
 
 A module that only a def imports, and that leads back to a module in progress,
 has to be compiled when the package is done, before the bodies of the defs.
+
+## Fixed
+
+Not by moving the compile of the module: `from cy import FileType` at the top of
+a module of `cy` asks the module that `cy/__init__.py` itself has the name from
+(`PySubFromOwnPkg` in pysub.inc). That one is read by then in CPython as well.
+A module that reads a variable of the `__init__` itself at its top
+(`version = ..`) runs its start-up code behind that of the package. commit PENDING-COMMIT.
+
+## Log
+- 2026-12-29 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

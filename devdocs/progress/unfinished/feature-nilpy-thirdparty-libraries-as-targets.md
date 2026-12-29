@@ -1340,4 +1340,4 @@ Since then: yaml, pytz and inflect run (metaclasses, `typeguard`, stores to
 `strerror`). `type(name, (cls,), ns)` with a base that only the run knows warns
 and raises when it is reached.
 
-Open from batch 119: SortedKeyList (`key=abs`, AssertionError in the library).
+sortedcontainers' SortedKeyList with `key=abs` answers as CPython does.

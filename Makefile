@@ -6375,6 +6375,10 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_new_of_a_class_over_collections_abc.npy $(TESTTMP)/test_nilpy_b88_9M_1_26
+	$(TESTTMP)/test_nilpy_b88_9M_1_26 | diff -u test/test_nilpy_new_of_a_class_over_collections_abc.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_an_import_in_a_def_that_leads_back_to_its_package.npy $(TESTTMP)/test_nilpy_b88_9L_1_26
+	$(TESTTMP)/test_nilpy_b88_9L_1_26 | diff -u test/test_nilpy_an_import_in_a_def_that_leads_back_to_its_package.expected -
 	./$(COMPILER) test/test_nilpy_a_nested_def_reads_what_is_bound_later.npy $(TESTTMP)/test_nilpy_b88_9K_1_26
 	$(TESTTMP)/test_nilpy_b88_9K_1_26 | diff -u test/test_nilpy_a_nested_def_reads_what_is_bound_later.expected -
 	./$(COMPILER) test/test_nilpy_operators_that_are_methods_with_star.npy $(TESTTMP)/test_nilpy_b88_9J_1_26

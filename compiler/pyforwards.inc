@@ -523,6 +523,7 @@ function PyMakeBoolLit(v: Boolean): Integer; forward;
 function PySubModuleThere(const nm: AnsiString): Boolean; forward;
 function PySubOwnImports(lo: Integer): Boolean; forward;
 function PySubSourceOf(const path: AnsiString): AnsiString; forward;
+function PyLateHas(const t, nm: AnsiString): Boolean; forward;
 function PySubNonlocalOf(f: Integer; const w: AnsiString): Boolean; forward;
 function PyNcLineOf(k: Integer): Integer; forward;
 function PySubIsFor(i: Integer): Boolean; forward;

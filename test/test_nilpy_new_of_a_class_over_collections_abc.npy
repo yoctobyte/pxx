@@ -1,0 +1,31 @@
+# __new__ that answers a subclass, in a class over MutableSequence
+from collections.abc import MutableSequence
+def identity(v): return v
+class A(MutableSequence):
+    D = 5
+    def __init__(self, iterable=None, key=None):
+        assert key is None
+        self._len = 0
+        if iterable is not None: self._len = len(iterable)
+    def __new__(cls, iterable=None, key=None):
+        if key is None:
+            return object.__new__(cls)
+        else:
+            if cls is A:
+                return object.__new__(B)
+            else:
+                raise TypeError("x")
+    def __len__(self): return self._len
+    def __getitem__(self, i): return i
+    def __setitem__(self, i, v): pass
+    def __delitem__(self, i): pass
+    def insert(self, i, v): pass
+class B(A):
+    def __init__(self, iterable=None, key=identity):
+        self._key = key
+        self._len = 9
+    def __new__(cls, iterable=None, key=identity):
+        return object.__new__(cls)
+    @property
+    def key(self): return self._key
+print(len(A([1])), len(A([1], key=abs)), len(B([2])))

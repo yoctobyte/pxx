@@ -180,18 +180,28 @@ end;
 
 { Does the module that starts at lo import nm from `from`? }
 function PySubImports(lo: Integer; const from, nm: AnsiString): Boolean;
-var i: Integer;
+var i, k: Integer; md: AnsiString;
 begin
   Result := False;
   i := lo;
   while i + 3 < TokCount do
   begin
-    if PyNcIs(i, 'from') and PyNcIs(i + 1, from) and (Tokens[i + 2].Kind = tkUses) then
-      while not (Tokens[i].Kind in [tkNewline, tkEOF]) do
+    if PyNcIs(i, 'from') and (Tokens[i + 1].Kind = tkIdent) then
+    begin
+      k := i + 1;
+      md := PyLexTokText(k);
+      while (k + 3 < TokCount) and (Tokens[k + 1].Kind = tkDot) and (Tokens[k + 2].Kind = tkIdent) do
       begin
-        if PyNcIs(i, nm) or (Tokens[i].Kind = tkStar) then begin Result := True; Exit; end;
-        Inc(i);
+        k := k + 2;
+        md := md + '.' + PyLexTokText(k);
       end;
+      if (md = from) and (Tokens[k + 1].Kind = tkUses) then
+        while not (Tokens[i].Kind in [tkNewline, tkEOF]) do
+        begin
+          if PyNcIs(i, nm) or (Tokens[i].Kind = tkStar) then begin Result := True; Exit; end;
+          Inc(i);
+        end;
+    end;
     Inc(i);
   end;
 end;
@@ -6637,6 +6647,7 @@ begin
   want := False;
   for i := lo + 1 to TokCount - 2 do
     if (Tokens[i].Kind = tkIdent) and not (Tokens[i - 1].Kind in [tkFunction, tkClass]) and not PyNcIs(i - 1, 'class') and
+       not PyNcIs(i + 2, '_pxxm_hook') and               { the line of PySubMeta behind a class }
        (PyNcIs(i, meth) and (Tokens[i - 1].Kind = tkDot) or PyNcIs(i, cls) or
          (cls[1] = ':') and (Tokens[i].Kind = tkIdent) and (Pos(':' + PyLexTokText(i) + ':', cls) > 0) and
          ((Tokens[i - 1].Kind <> tkNewline) or (Tokens[i + 1].Kind <> tkAssign))) then want := True;
@@ -7447,7 +7458,9 @@ begin
             w := ':' + PyLexTokText(k) + ':';
             if (Tokens[k - 1].Kind <> tkDot) and (Pos(w, PyExcNames) > 0) then exc := True
             else if (Tokens[k - 1].Kind = tkDot) or (Pos(w, PyPlainNames) = 0) and (w <> ':ABC:') and
-               not ((Pos(w, ':Number:Complex:Real:Rational:Integral:') > 0) and PySubImports(lo, 'numbers', PyLexTokText(k))) then
+               not ((Pos(w, ':Number:Complex:Real:Rational:Integral:') > 0) and PySubImports(lo, 'numbers', PyLexTokText(k))) and
+               not ((Pos(w, ':Sequence:MutableSequence:Mapping:MutableMapping:Set:MutableSet:Collection:Container:Sized:Iterable:Hashable:') > 0) and
+                    PySubImports(lo, 'collections.abc', PyLexTokText(k))) then
               plain := False;
             if ((w = ':_pxxstr:') or (w = ':_pxxint:') or (w = ':_pxxfloat:')) and (Pos(w, PyNewNames) = 0) then
               PyNewNames := PyNewNames + Copy(w, 2, Length(w) - 1);
@@ -25425,6 +25438,276 @@ begin
   end;
 end;
 
+{ Is md, `a.b.c`, a module of the package in the folder dir, `../a/b/`? }
+function PySubNamesDir(const md, dir: AnsiString): Boolean;
+var i, d: Integer; w: AnsiString;
+begin
+  Result := False;
+  w := '';
+  for i := 1 to Length(md) do
+    if md[i] = '.' then
+    begin
+      w := w + '/';
+      d := Length(dir) - Length(w);
+      if (d >= 0) and (Copy(dir, d + 1, Length(w)) = w) and ((d = 0) or (dir[d] = '/')) then Result := True;
+    end
+    else w := w + md[i];
+end;
+
+{ Where the package source t has the name nm from: the module of its one
+  `from .x import nm` at the top, dots and all; '' for a name that it binds in
+  another way, more than once, or not. org: what x calls it. }
+function PySubReexport(const t, nm: AnsiString; var org: AnsiString): AnsiString;
+var p, n, br, hits: Integer; w, was, md: AnsiString; top, asNext: Boolean;
+
+  function Word_: AnsiString;
+  var a: Integer;
+  begin
+    a := p;
+    while (p <= n) and (t[p] in ['a'..'z', 'A'..'Z', '0'..'9', '_', '.']) do Inc(p);
+    Result := Copy(t, a, p - a);
+  end;
+
+  procedure Blanks;
+  begin
+    while (p <= n) and (t[p] in [' ', #9, #13]) do Inc(p);
+  end;
+
+begin
+  Result := '';
+  org := '';
+  hits := 0;
+  n := Length(t);
+  p := 1;
+  while p <= n do
+  begin
+    top := not (t[p] in [' ', #9]);
+    Blanks;
+    if Copy(t, p, 5) = 'from ' then
+    begin
+      p := p + 5;
+      Blanks;
+      md := Word_;
+      Blanks;
+      if (md <> '') and (Copy(t, p, 6) = 'import') then
+      begin
+        p := p + 6;
+        br := 0;
+        was := '';
+        asNext := False;
+        while (p <= n) and ((br > 0) or (t[p] <> #10)) do
+        begin
+          if t[p] = '(' then begin Inc(br); Inc(p); end
+          else if t[p] = ')' then begin Dec(br); Inc(p); end
+          else if t[p] = '#' then while (p <= n) and (t[p] <> #10) do Inc(p)
+          else if (t[p] = '\') and (p < n) then Inc(p, 2)
+          else if t[p] = '*' then begin Result := ''; Exit; end      { it may have the name, too }
+          else if t[p] in ['a'..'z', 'A'..'Z', '_'] then
+          begin
+            w := Word_;
+            if w = 'as' then asNext := True
+            else
+            begin
+              { `a as b`: a is not bound }
+              if asNext and (was = nm) then Dec(hits);
+              if w = nm then
+              begin
+                Inc(hits);
+                if not top then Inc(hits);
+                Result := md;
+                if asNext then org := was else org := w;
+              end;
+              was := w;
+              asNext := False;
+            end;
+          end
+          else Inc(p);
+        end;
+      end;
+    end;
+    while (p <= n) and (t[p] <> #10) do Inc(p);
+    Inc(p);
+  end;
+  if (hits <> 1) or PyLateHas(t, nm) then Result := '';
+end;
+
+{ The source of the __init__ of the package path that this file is in, '' for
+  another; level: how many folders up it is, as the dots of an import count. }
+function PySubOwnPkgSource(const path: AnsiString; var level: Integer): AnsiString;
+var up, d: Integer; dir: AnsiString;
+begin
+  Result := '';
+  if CurUnitDir = '' then Exit;
+  for up := 1 to 6 do
+  begin
+    dir := PyRelativeDir(CurUnitDir, up);
+    if (Length(dir) < 2) or not PySourceExists(dir + '__init__.py') then Exit;
+    d := Length(dir) - Length(path) - 1;
+    if (d >= 0) and (Copy(dir, d + 1, Length(path) + 1) = path + '/') and ((d = 0) or (dir[d] = '/')) then
+    begin
+      level := up;
+      LoadFile(dir + '__init__.py', Result);
+      Exit;
+    end;
+  end;
+end;
+
+{ What a module of this file's package calls the module md of PySubReexport, where
+  the __init__ is level folders up; '' when it is not one of the package }
+function PySubOwnPkgModule(const md: AnsiString; level: Integer): AnsiString;
+var d: Integer;
+begin
+  Result := md;
+  if md = '' then Exit;
+  if md[1] = '.' then
+  begin
+    if Length(md) = 1 then Result := ''
+    else
+      for d := 2 to level do Result := '.' + Result;
+  end
+  else if not PySubNamesDir(md, PyRelativeDir(CurUnitDir, level)) then Result := '';
+end;
+
+{ `from pkg import A` at the top of a module of the package pkg, whose
+  __init__ has A by `from .x import A`: x is read by then, or the import would
+  fail, so A is asked of x. Here the package may still be open: a def in it
+  imports this module, and the frontend reads that where the def is. }
+procedure PySubFromOwnPkg(lo: Integer);
+var i, k, e, level, d, q: Integer; path, src, t, md, org, nm, bound, rest, ln: AnsiString; moved, ok: Boolean; b: TPyTokBuf;
+begin
+  if CurUnitDir = '' then Exit;
+  i := lo;
+  if i < 0 then i := 0;
+  while i < TokCount - 4 do
+  begin
+    if PyNcIs(i, 'from') and (Tokens[i + 1].Kind in [tkDot, tkIdent]) and PyNcLineStart(i, lo) and (PySubDefOf(i, lo) < 0) then
+    begin
+      k := i + 1;
+      level := 0;
+      while Tokens[k].Kind = tkDot do begin Inc(level); Inc(k); end;
+      path := '';
+      while (Tokens[k].Kind in [tkIdent, tkDot]) and (k < TokCount - 1) do
+      begin
+        if Tokens[k].Kind = tkDot then path := path + '/' else path := path + PyLexTokText(k);
+        Inc(k);
+      end;
+      src := '';
+      if (Tokens[k].Kind = tkUses) and ((level = 0) or (path = '')) then
+      begin
+        if level > 0 then LoadFile(PyRelativeDir(CurUnitDir, level) + '__init__.py', src)
+        else
+          src := PySubOwnPkgSource(path, level);
+      end;
+      if src <> '' then
+      begin
+        e := PySubLineEnd(i);
+        moved := False;
+        ok := True;
+        t := '';
+        rest := '';
+        q := k + 1;
+        while ok and (q < e) do
+        begin
+          if Tokens[q].Kind = tkIdent then
+          begin
+            nm := PyLexTokText(q);
+            bound := nm;
+            if PyNcIs(q + 1, 'as') then begin Inc(q, 2); bound := PyLexTokText(q); end;
+            md := PySubOwnPkgModule(PySubReexport(src, nm, org), level);
+            ln := nm;
+            if md <> '' then ln := org;
+            if ln <> bound then ln := ln + ' as ' + bound;
+            if md <> '' then
+            begin
+              t := t + 'from ' + md + ' import ' + ln + #10;
+              moved := True;
+            end
+            else
+            begin
+              if rest <> '' then rest := rest + ', ';
+              rest := rest + ln;
+            end;
+          end
+          else if not (Tokens[q].Kind in [tkComma, tkLParen, tkRParen, tkNewline]) then ok := False;
+          Inc(q);
+        end;
+        if ok and moved and (Tokens[e].Kind = tkNewline) then
+        begin
+          if rest <> '' then
+          begin
+            ln := '';
+            for d := i + 1 to k - 1 do
+              if Tokens[d].Kind = tkDot then ln := ln + '.' else ln := ln + PyLexTokText(d);
+            t := t + 'from ' + ln + ' import ' + rest + #10;
+          end;
+          PySubSnippet(t, Tokens[i].Line, b);
+          while b.T[b.N - 1].Kind = tkEOF do Dec(b.N);
+          RemoveTokens(i, e - i + 1);
+          PyTbInsert(i, b);
+          i := i + b.N;
+          Continue;
+        end;
+      end;
+    end;
+    Inc(i);
+  end;
+end;
+
+{ ...and `import pkg`, `class C(pkg.A)`: outside the defs, which run later }
+procedure PySubOwnPkgAttrs(lo: Integer);
+var i, k, e, level: Integer; nm, src, t, md, org, x, seen: AnsiString; b: TPyTokBuf;
+begin
+  if CurUnitDir = '' then Exit;
+  i := lo;
+  if i < 0 then i := 0;
+  while i < TokCount - 4 do
+  begin
+    if (Tokens[i].Kind = tkUses) and (Tokens[i + 1].Kind = tkIdent) and (Tokens[i + 2].Kind = tkNewline) and PyNcLineStart(i, lo) and
+       (PySubDefOf(i, lo) < 0) then
+    begin
+      nm := PyLexTokText(i + 1);
+      src := PySubOwnPkgSource(nm, level);
+      if src <> '' then
+      begin
+        t := '';
+        seen := ':';
+        e := i + 3;
+        k := e;
+        while k < TokCount - 3 do
+        begin
+          if PyNcIs(k, nm) and (Tokens[k + 1].Kind = tkDot) and (Tokens[k + 2].Kind = tkIdent) and (Tokens[k - 1].Kind <> tkDot) and
+             (Tokens[k + 3].Kind <> tkAssign) and not PyNcIs(k - 1, 'from') and (Tokens[k - 1].Kind <> tkUses) then
+            if PySubDefOf(k, lo) < 0 then
+            begin
+              x := PyLexTokText(k + 2);
+              md := PySubOwnPkgModule(PySubReexport(src, x, org), level);
+              if md <> '' then
+              begin
+                if Pos(':' + x + ':', seen) = 0 then
+                begin
+                  seen := seen + x + ':';
+                  t := t + 'from ' + md + ' import ' + org + ' as _pxxpk_' + x + #10;
+                end;
+                PyNcSetName(k, '_pxxpk_' + x);
+                RemoveTokens(k + 1, 2);
+              end;
+            end;
+          Inc(k);
+        end;
+        if t <> '' then
+        begin
+          PySubSnippet(t, Tokens[i].Line, b);
+          while b.T[b.N - 1].Kind = tkEOF do Dec(b.N);
+          PyTbInsert(e, b);
+          i := e + b.N;
+          Continue;
+        end;
+      end;
+    end;
+    Inc(i);
+  end;
+end;
+
 { typing_extensions is typing, whichever of the two has a name first }
 procedure PySubTypingExt(lo: Integer);
 var i, k, n: Integer; names: AnsiString; b: TPyTokBuf;
@@ -27146,6 +27429,8 @@ begin
   if not PySubBusy then PySubLocalNames(lo);
   PySubNoBases(lo);
   PySubSmallImports(lo);
+  PySubFromOwnPkg(lo);
+  PySubOwnPkgAttrs(lo);
   PySubTypingExt(lo);
   if not PySubBusy then PySubBorrowed(lo);
   if not PySubBusy then PySubMixins(lo);
