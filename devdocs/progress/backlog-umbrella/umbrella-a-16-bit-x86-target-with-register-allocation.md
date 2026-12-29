@@ -101,6 +101,21 @@ code, which also pays for the prefixes. gcc -m16 writes these files in
 8. **realmode/rm** (arch/x86/realmode/rm, also 16-bit).
 
 ## Log
+- 2026-12-29 night (branch m16-setup, d6cc66dfef .. 63e09a935c): ALL 20
+  setup C files by pxx -m16, setup.ld's own asserts pass (_end 0x7ea0 <=
+  0x8000), and the bzImage boots to init in QEMU by BIOS (seven job
+  20261229-183458-bf95; gcc control boots too). -m16 text 33900 -> 24208
+  (gcc 11973), 32-bit 23932 -> 20273. General i386 size work, no Linux
+  source changes: register homes for scalar locals (ebx/esi/edi, priced
+  per access), [bp+d] and `enter`, absolute operands as disp16 with
+  R_386_16, regparm words stored straight to their slots, simple
+  register arguments (constants, frame scalars, addresses), operands
+  named in place (fields through pointers, globals' fields, frame
+  addresses, `call [glob]`, `cmp [m], imm`, `cmp byte [m], imm`,
+  `add [ebp+d], imm` for pointers too), a dropped reload of the slot just
+  stored, movsx for the sign-extension idiom on a byte load. Also an ABI
+  fix: i386 va_list is gcc's `char *` (it was a 16-byte struct, so a list
+  handed to a gcc-built v*() function was misread).
 - 2026-12-29 evening (branch m16-setup, 45a7a5c217 and 5f1e1de64a, both
   fixedpoint-verified): the 20 files with `--dce --no-nil-check
   --no-div-check -mpreferred-stack-boundary=2 -fno-pic -mregparm=3` give
