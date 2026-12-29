@@ -19,7 +19,8 @@ case folding (fnmatch folds case only on Windows). Asked for by sysdash
 """
 import os
 from typing import Any
-from fnmatch import fnmatchcase
+from fnmatch import fnmatchcase, translate as _fntranslate
+import re as _re
 
 
 def has_magic(s):
@@ -135,3 +136,79 @@ def glob(pathname, *, root_dir: Any = None, dir_fd: Any = None, recursive=False,
 def iglob(pathname, *, root_dir: Any = None, dir_fd: Any = None, recursive=False, include_hidden=False):
     return iter(glob(pathname, root_dir=root_dir, dir_fd=dir_fd, recursive=recursive,
                      include_hidden=include_hidden))
+
+
+def _segment(part: str, other: str) -> str:
+    """One name of a pattern as a regular expression."""
+    out = ""
+    i = 0
+    n = len(part)
+    while i < n:
+        c = part[i]
+        i += 1
+        if c == "*":
+            while i < n and part[i] == "*":
+                i += 1
+            out = out + other + "*"
+        elif c == "?":
+            out = out + other
+        elif c == "[":
+            j = i
+            if j < n and part[j] == "!":
+                j += 1
+            if j < n and part[j] == "]":
+                j += 1
+            while j < n and part[j] != "]":
+                j += 1
+            if j >= n:
+                out = out + "\\["
+            else:
+                out = out + _fntranslate(part[i - 1:j + 1])[4:-3]
+                i = j + 1
+        else:
+            out = out + _re.escape(c)
+    return out
+
+
+def translate(pat: str, *, recursive: Any = False, include_hidden: Any = False, seps: Any = None) -> str:
+    """The pattern as a regular expression over whole path names."""
+    if not seps:
+        seps = "/"
+    esc = "".join([_re.escape(c) for c in seps])
+    sep = "[" + esc + "]" if len(seps) > 1 else esc
+    other = "[^" + esc + "]"
+    if include_hidden:
+        last = other + "+"
+        one = last + sep
+        some = "(?:.+" + sep + ")?"
+        rest = ".*"
+    else:
+        last = "[^" + esc + ".]" + other + "*"
+        one = last + sep
+        some = "(?:" + one + ")*"
+        rest = some + "(?:" + last + ")?"
+    parts = [""]
+    for c in pat:
+        if c in seps:
+            parts.append("")
+        else:
+            parts[-1] = parts[-1] + c
+    out = ""
+    end = len(parts) - 1
+    for i in range(len(parts)):
+        p = parts[i]
+        if p == "*":
+            out = out + (one if i < end else last)
+        elif p == "**" and recursive:
+            if i == end:
+                out = out + rest
+            elif parts[i + 1] != "**":
+                out = out + some
+        else:
+            if p != "":
+                if not include_hidden and p[0] in "*?":
+                    out = out + "(?!\\.)"
+                out = out + _segment(p, other)
+            if i < end:
+                out = out + sep
+    return "(?s:" + out + ")\\z"

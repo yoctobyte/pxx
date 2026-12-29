@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: 0BSD
+import glob, re, statistics as st
+for a, k in (("*.txt", {}), ("**/*.txt", {}), ("**/*.txt", dict(recursive=True)), ("a/**/b?/[!x-z]*", dict(recursive=True)), ("**", dict(recursive=True)), ("*", dict(include_hidden=True)), ("**/a", dict(recursive=True, include_hidden=True)), (".*", {}), ("a\\b/*", dict(seps=("/", "\\"))), ("x*/y", dict(seps=".")), ("a**b", dict(recursive=True)), ("a/**", dict(recursive=True)), ("", {}), ("a/**", dict(recursive=True, include_hidden=True)), ("?", {}), ("[.]a", {}), ("**/**/a", dict(recursive=True)), ("a[b", {}), ("[]a]", {})): print(repr(a), glob.translate(a, **k))
+print(bool(re.match(glob.translate("**/*.py", recursive=True), "a/b/c.py")), bool(re.match(glob.translate("*.py"), ".x.py")))
+d = [-2.1, -1.3, -0.4, 1.9, 5.1, 6.2]
+for k in ("normal", "gauss", "logistic", "sigmoid", "rectangular", "uniform", "triangular", "parabolic", "epanechnikov", "quartic", "biweight", "triweight", "cosine"):
+    f = st.kde(d, h=1.5, kernel=k)
+    g = st.kde(d, h=1.5, kernel=k, cumulative=True)
+    r = st.kde_random(d, h=1.5, kernel=k, seed=8)
+    print(k, f(0.3), g(0.3), f(-9), g(9), [round(r(), 12) for i in range(5)], f.__doc__, r.__doc__)
+for a in (([], 1), (["a"], 1), ([1], 0), ([1], 1, "x")):
+    try: st.kde(*a)
+    except (st.StatisticsError, TypeError) as e: print(type(e).__name__, e)

@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: 0BSD
+import pathlib
+from pathlib import PureWindowsPath, PurePosixPath, PurePath
+W = PureWindowsPath
+for s in ("c:/Windows/sys.ini", "c:\\a\\b\\..\\c", "a/b\\c.tar.gz", "", ".", "c:", "c:x", "c:\\", "//srv/share/x/y", "\\\\srv\\share", "\\x\\y", "a//b/./c", "//?/C:/x", "C:.", "nul.txt", "a/", "D:/a.b/.c"):
+    p = W(s)
+    print(repr(s), str(p), repr(p), p.drive, p.root, p.anchor, p.parts, p.name, p.suffix, p.suffixes, p.stem, str(p.parent), p.as_posix(), p.is_absolute(), [str(x) for x in p.parents])
+print(W("c:/a", "b", "d:/x"), W("c:/a", "/b"), W("c:/a", "c:b"), W("c:/a", "d:b"), W("c:/a") / "x" / "y", "q" / W("r"))
+print(W("C:/Foo") == W("c:/fOO"), hash(W("C:/Foo")) == hash(W("c:/fOO")), W("a") < W("B"), W("A/b") in [W("a/B")])
+print(W("c:/a/b").relative_to("C:/A"), W("c:/a/b").is_relative_to("c:/A"), W("c:/a/b").is_relative_to("d:/"), W("c:/a/b").relative_to("c:/a/x", walk_up=True))
+for f in (lambda: W("c:/a").relative_to("d:/"), lambda: W("c:/").with_name("x"), lambda: W("c:/a").with_name("c:x"), lambda: W("c:/a").with_suffix("x")):
+    try: print(f())
+    except ValueError as e: print("ValueError", e)
+print(W("c:/a/b.TXT").match("*.txt"), W("c:/a/b.txt").match("C:/*/*.txt"), W("c:/a/b/c").full_match("c:/**/C"), W("x.py").with_suffix(".txt"), W("a/x.py").with_name("y"), W("a/x.tar.gz").with_stem("z"))
+print(W("a/b").joinpath("c", "d"), bytes(W("a/b")))
+print(W(PurePosixPath("a/b\\c")), PurePosixPath(W("a\\b")), W("a") == PurePosixPath("a"), isinstance(W("a"), PurePath), W.__name__, type(W("a") / "b").__name__)
+class My(PureWindowsPath): pass
+print(repr(My("a/b") / "c"), W("a/b").with_segments("x", "y"))

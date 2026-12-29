@@ -89,6 +89,37 @@ function perf_counter_ns: Int64;
 { Processor time this process has used. }
 function process_time: Double;
 function process_time_ns: Int64;
+{ ...this thread. }
+function thread_time: Double;
+function thread_time_ns: Int64;
+
+{ The clocks of the system by their numbers; a clock that is not there, or one
+  that may not be set, is the OSError of its errno. }
+const
+  CLOCK_REALTIME = 0;
+  CLOCK_MONOTONIC = 1;
+  CLOCK_PROCESS_CPUTIME_ID = 2;
+  CLOCK_THREAD_CPUTIME_ID = 3;
+  CLOCK_MONOTONIC_RAW = 4;
+  CLOCK_BOOTTIME = 7;
+  CLOCK_TAI = 11;
+function clock_gettime(clk_id: Integer): Double;
+function clock_gettime_ns(clk_id: Integer): Int64;
+{ Every clock above counts in nanoseconds. }
+function clock_getres(clk_id: Integer): Double;
+procedure clock_settime(clk_id: Integer; time: Double);
+procedure clock_settime_ns(clk_id: Integer; time: Int64);
+
+type
+  { what get_clock_info answers }
+  clock_info = class
+  public
+    &implementation: AnsiString;
+    monotonic, adjustable: Boolean;
+    resolution: Double;
+    function __repr__: AnsiString;
+  end;
+function get_clock_info(const name: AnsiString): clock_info;
 
 { Suspend for `seconds`, which may be fractional. }
 procedure sleep(seconds: Double);
@@ -241,6 +272,71 @@ end;
 function process_time_ns: Int64;
 begin
   Result := ReadClockNs(PY_CLOCK_PROCESS);
+end;
+
+function thread_time: Double;
+begin
+  Result := ReadClock(3);
+end;
+
+function thread_time_ns: Int64;
+begin
+  Result := ReadClockNs(3);
+end;
+
+function clock_gettime_ns(clk_id: Integer): Int64;
+var sec, nsec: Int64; r: Integer;
+begin
+  sec := 0;
+  nsec := 0;
+  r := PalClockGetTime(clk_id, sec, nsec);
+  if r <> 0 then pyos_raise_oserror(-r);
+  Result := sec * NSEC_PER_SEC + nsec;
+end;
+
+function clock_gettime(clk_id: Integer): Double;
+begin
+  Result := clock_gettime_ns(clk_id) / 1000000000.0;
+end;
+
+function clock_getres(clk_id: Integer): Double;
+begin
+  clock_gettime_ns(clk_id);               { is it there? }
+  Result := 0.000000001;
+end;
+
+procedure clock_settime_ns(clk_id: Integer; time: Int64);
+var r: Integer;
+begin
+  r := PalClockSetTime(clk_id, time div NSEC_PER_SEC, time mod NSEC_PER_SEC);
+  if r <> 0 then pyos_raise_oserror(-r);
+end;
+
+procedure clock_settime(clk_id: Integer; time: Double);
+begin
+  clock_settime_ns(clk_id, Round(time * 1000000000.0));
+end;
+
+function clock_info.__repr__: AnsiString;
+const TF: array[Boolean] of AnsiString = ('False', 'True');
+begin
+  Result := 'namespace(implementation=' + Chr(39) + &implementation + Chr(39) + ', monotonic=' + TF[monotonic] +
+            ', adjustable=' + TF[adjustable] + ', resolution=1e-09)';
+end;
+
+function get_clock_info(const name: AnsiString): clock_info;
+var id: AnsiString;
+begin
+  if name = 'time' then id := 'REALTIME'
+  else if (name = 'monotonic') or (name = 'perf_counter') then id := 'MONOTONIC'
+  else if name = 'process_time' then id := 'PROCESS_CPUTIME_ID'
+  else if name = 'thread_time' then id := 'THREAD_CPUTIME_ID'
+  else raise ValueError.Create('unknown clock');
+  Result := clock_info.Create;
+  Result.&implementation := 'clock_gettime(CLOCK_' + id + ')';
+  Result.monotonic := id <> 'REALTIME';
+  Result.adjustable := id = 'REALTIME';
+  Result.resolution := 0.000000001;
 end;
 
 procedure sleep(seconds: Double);

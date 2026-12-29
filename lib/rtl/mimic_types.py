@@ -27,6 +27,8 @@ BuiltinFunctionType = type([].append)
 BuiltinMethodType = BuiltinFunctionType
 GeneratorType = type(_generator())
 NoneType = type(None)
+EllipsisType = type(...)
+NotImplementedType = type(NotImplemented)
 
 
 class CodeType:

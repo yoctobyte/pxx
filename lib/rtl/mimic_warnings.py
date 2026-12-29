@@ -182,3 +182,28 @@ class catch_warnings:
         _seen.clear()
         for k in self._saved:
             _seen[k] = True
+
+
+def _deprecated_use(message, category=DeprecationWarning, stacklevel=1):
+    """What a def or a class under @deprecated(..) runs first (compiler/pysub.inc)."""
+    if category is not None:
+        warn(message, category, stacklevel + 1)
+
+
+class deprecated:
+    """The decorator as a value; `@deprecated(..)` itself never gets here."""
+
+    def __init__(self, message, /, *, category=DeprecationWarning, stacklevel=1):
+        if not isinstance(message, str):
+            raise TypeError("Expected an object of type str for 'message', not " + repr(type(message).__name__))
+        self.message = message
+        self.category = category
+        self.stacklevel = stacklevel
+
+    def __call__(self, arg, /):
+        me = self
+
+        def call(*args, **kwargs):
+            _deprecated_use(me.message, me.category, me.stacklevel)
+            return arg(*args, **kwargs)
+        return call

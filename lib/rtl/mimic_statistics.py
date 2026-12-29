@@ -13,6 +13,8 @@ CPython. Decimal and Fraction data are not known.
 
 import math as _math
 import random as _random
+import bisect as _bisect
+from typing import Any
 
 
 class StatisticsError(ValueError):
@@ -513,3 +515,217 @@ class NormalDist:
 
     def __repr__(self):
         return f"NormalDist(mu={self._mu!r}, sigma={self._sigma!r})"
+
+
+# ---- estimates of a density from a sample, by kernels ----------------------
+
+def _k_normal(t: float) -> float:
+    return _math.exp(-1.0 / 2.0 * t * t) / _math.sqrt(2.0 * _math.pi)
+
+
+def _c_normal(t: float) -> float:
+    return 1.0 / 2.0 * _math.erfc(-t / _math.sqrt(2.0))
+
+
+def _i_normal(p: float) -> float:
+    return NormalDist().inv_cdf(p)
+
+
+def _k_logistic(t: float) -> float:
+    return 1.0 / 2.0 / (1.0 + _math.cosh(t))
+
+
+def _c_logistic(t: float) -> float:
+    return 1.0 - 1.0 / (_math.exp(t) + 1.0)
+
+
+def _i_logistic(p: float) -> float:
+    return _math.log(p / (1.0 - p))
+
+
+def _k_sigmoid(t: float) -> float:
+    return 1.0 / _math.pi / _math.cosh(t)
+
+
+def _c_sigmoid(t: float) -> float:
+    return 2.0 / _math.pi * _math.atan(_math.exp(t))
+
+
+def _i_sigmoid(p: float) -> float:
+    return _math.log(_math.tan(p * (_math.pi / 2.0)))
+
+
+def _k_rectangular(t: float) -> float:
+    return 0.5
+
+
+def _c_rectangular(t: float) -> float:
+    return 0.5 * t + 0.5
+
+
+def _i_rectangular(p: float) -> float:
+    return 2.0 * p - 1.0
+
+
+def _k_triangular(t: float) -> float:
+    return 1.0 - _math.fabs(t)
+
+
+def _c_triangular(t: float) -> float:
+    return t * t * (0.5 if t < 0.0 else -0.5) + t + 0.5
+
+
+def _i_triangular(p: float) -> float:
+    return _math.sqrt(2.0 * p) - 1.0 if p < 0.5 else 1.0 - _math.sqrt(2.0 - 2.0 * p)
+
+
+def _k_parabolic(t: float) -> float:
+    return 3.0 / 4.0 * (1.0 - t * t)
+
+
+def _c_parabolic(t: float) -> float:
+    return _math.sumprod((-1.0 / 4.0, 3.0 / 4.0, 1.0 / 2.0), (t ** 3, t, 1.0))
+
+
+def _i_parabolic(p: float) -> float:
+    return 2.0 * _math.cos((_math.acos(2.0 * p - 1.0) + _math.pi) / 3.0)
+
+
+def _k_quartic(t: float) -> float:
+    return 15.0 / 16.0 * (1.0 - t * t) ** 2
+
+
+def _c_quartic(t: float) -> float:
+    return _math.sumprod((3.0 / 16.0, -5.0 / 8.0, 15.0 / 16.0, 1.0 / 2.0), (t ** 5, t ** 3, t, 1.0))
+
+
+def _k_triweight(t: float) -> float:
+    return 35.0 / 32.0 * (1.0 - t * t) ** 3
+
+
+def _c_triweight(t: float) -> float:
+    return _math.sumprod((-5.0 / 32.0, 21.0 / 32.0, -35.0 / 32.0, 35.0 / 32.0, 1.0 / 2.0), (t ** 7, t ** 5, t ** 3, t, 1.0))
+
+
+def _solve(cdf: Any, pdf: Any, p: float) -> float:
+    """The t in -1..1 with cdf(t) = p, for a symmetric kernel."""
+    if p > 0.5:
+        return -_solve(cdf, pdf, 1.0 - p)
+    lo = -1.0
+    hi = 0.0
+    t = -0.5
+    for k in range(200):
+        d: float = cdf(t) - p
+        if d > 0.0:
+            hi = t
+        else:
+            lo = t
+        f: float = pdf(t)
+        nt = t - d / f if f > 0.0 else lo - 1.0
+        if not lo < nt < hi:
+            nt = (lo + hi) / 2.0
+        if _math.fabs(nt - t) < 1e-17:
+            return nt
+        t = nt
+    return t
+
+
+def _i_quartic(p: float) -> float:
+    return _solve(_c_quartic, _k_quartic, p)
+
+
+def _i_triweight(p: float) -> float:
+    return _solve(_c_triweight, _k_triweight, p)
+
+
+def _k_cosine(t: float) -> float:
+    return _math.pi / 4.0 * _math.cos(_math.pi / 2.0 * t)
+
+
+def _c_cosine(t: float) -> float:
+    return 0.5 * _math.sin(_math.pi / 2.0 * t) + 0.5
+
+
+def _i_cosine(p: float) -> float:
+    return 2.0 * _math.asin(2.0 * p - 1.0) / _math.pi
+
+
+# density, its integral, the inverse of that, and whether it is 0 outside -1..1
+_KERNELS = {
+    "normal": (_k_normal, _c_normal, _i_normal, False),
+    "logistic": (_k_logistic, _c_logistic, _i_logistic, False),
+    "sigmoid": (_k_sigmoid, _c_sigmoid, _i_sigmoid, False),
+    "rectangular": (_k_rectangular, _c_rectangular, _i_rectangular, True),
+    "triangular": (_k_triangular, _c_triangular, _i_triangular, True),
+    "parabolic": (_k_parabolic, _c_parabolic, _i_parabolic, True),
+    "quartic": (_k_quartic, _c_quartic, _i_quartic, True),
+    "triweight": (_k_triweight, _c_triweight, _i_triweight, True),
+    "cosine": (_k_cosine, _c_cosine, _i_cosine, True)}
+_KERNELS["gauss"] = _KERNELS["normal"]
+_KERNELS["uniform"] = _KERNELS["rectangular"]
+_KERNELS["epanechnikov"] = _KERNELS["parabolic"]
+_KERNELS["biweight"] = _KERNELS["quartic"]
+
+
+def _kernel(data: Any, h: Any, kernel: Any) -> Any:
+    if not data:
+        raise StatisticsError("Empty data sequence")
+    if not isinstance(data[0], (int, float)):
+        raise TypeError("Data sequence must contain ints or floats")
+    if h <= 0.0:
+        raise StatisticsError("Bandwidth h must be positive, not h=" + repr(h))
+    k = _KERNELS.get(kernel)
+    if k is None:
+        raise StatisticsError("Unknown kernel name: " + repr(kernel))
+    return k
+
+
+class _Estimate:
+    def __init__(self, data: Any, h: Any, f: Any, bounded: bool, cumulative: Any, name: str):
+        self.data: Any = data
+        self.sample: Any = sorted(data) if bounded else data
+        self.h: Any = h
+        self.f: Any = f
+        self.bounded: bool = bounded
+        self.cumulative: Any = cumulative
+        self.__doc__ = ("CDF" if cumulative else "PDF") + " estimate with h=" + repr(h) + " and kernel=" + repr(name)
+
+    def __call__(self, x: Any) -> Any:
+        f: Any = self.f
+        h: Any = self.h
+        n = len(self.data)
+        if not self.bounded:
+            s = sum([f((x - y) / h) for y in self.data])
+            return s / n if self.cumulative else s / (n * h)
+        if len(self.sample) != n:
+            self.sample = sorted(self.data)
+        a = _bisect.bisect_left(self.sample, x - h)
+        b = _bisect.bisect_right(self.sample, x + h)
+        s = sum([f((x - y) / h) for y in self.sample[a:b]])
+        return sum([s, a]) / n if self.cumulative else s / (n * h)
+
+
+def kde(data: Any, h: Any, kernel: Any = "normal", *, cumulative: Any = False) -> Any:
+    """A function that estimates the density the sample was drawn from."""
+    k = _kernel(data, h, kernel)
+    return _Estimate(data, h, k[1] if cumulative else k[0], k[3], cumulative, kernel)
+
+
+class _Draw:
+    def __init__(self, data: Any, h: Any, f: Any, rnd: Any, name: str):
+        self.data: Any = data
+        self.h: Any = h
+        self.f: Any = f
+        self.rnd: Any = rnd
+        self.__doc__ = "Random KDE selection with h=" + repr(h) + " and kernel=" + repr(name)
+
+    def __call__(self) -> Any:
+        f: Any = self.f
+        x = self.rnd.choice(self.data)
+        return x + self.h * f(self.rnd.random())
+
+
+def kde_random(data: Any, h: Any, kernel: Any = "normal", *, seed: Any = None) -> Any:
+    """A function that draws from the density kde() estimates."""
+    k = _kernel(data, h, kernel)
+    return _Draw(data, h, k[2], _random.Random(seed), kernel)

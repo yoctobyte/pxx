@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: 0BSD
+def num(c): return ord(c)
+def isdigit(c): return 48 <= num(c) <= 57
+def isx(c): return isdigit(c) or \
+    (65 <= num(c) <= 70) or (97 <= num(c) <= 102)
+def after(c): return num(c) > 127
+print([isx(c) for c in "0gAf"], after("a"))
+if isx("a"): print("one \
+two"); print("x")
+class T:
+    @property
+    def name(self): return None
+    a = b = c = name
+    @property
+    def full(self): return "full"
+    d = e = full
+    def m(self): return 3
+    n = o = m
+t = T()
+print(t.a, t.b, t.c, t.d, t.e, t.n(), t.o())
+class T:
+    def __init__(self, *a): self.a = a
+    def __repr__(self): return type(self).__name__ + repr(self.a)
+class For(T): pass
+class If(T): pass
+class While(T): pass
+class With(T): pass
+class Try(T): pass
+class Pass(T): pass
+class In(T): pass
+class Is(T): pass
+class Not(T): pass
+class And(T): pass
+class Or(T): pass
+class Return(T): pass
+class Raise(T): pass
+class Yield(T): pass
+class Del(T): pass
+class Lambda(T): pass
+class Global(T): pass
+class Import(T): pass
+class From(T): pass
+class Match(T): pass
+class Case(T): pass
+class Assert(T): pass
+class Break(T): pass
+class Continue(T): pass
+class Else(T): pass
+class Class(T): pass
+class Def(T): pass
+class Await(T): pass
+class Async(T): pass
+class Set(T): pass
+class List(T): pass
+class Dict(T): pass
+class Tuple(T): pass
+class Super(T): pass
+class Self(T): pass
+def fin(x, a): return x
+def go(a, b):
+    print(fin(For(a, b, None), 1), fin(If(a, b), 1), fin(While(a), 1), [fin(With(a), 1)], Try(1), Pass(), In(2), Is(3), Not(a), And(a), Or(a))
+    print(Return(a), Raise(b), Yield(a), Del(1), Lambda(2), Global(a), Import(b), From(3), Match(a), Case(b), Assert(1), Break(), Continue(), Else(a))
+    print(Class(1), Def(2), Await(3), Async(4), Set([1]), List([2]), Dict({}), Tuple((1, 2)), Super(1), Self(2))
+    x = For(a)
+    if isinstance(x, For): return Yield(None)
+    return x
+print(go(1, 2))

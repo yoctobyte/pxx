@@ -2050,19 +2050,22 @@ begin
 end;
 
 function FindUClassInUnit(const name: AnsiString; unitIdx: Integer): Integer;
-var i: Integer; lo, name2: AnsiString;
+{ In Python source `expr` and `Expr` are two classes. }
+var i: Integer; lo, name2: AnsiString; exact: Boolean;
 begin
   Result := -1;
+  exact := NilPyUserCode and ((unitIdx < 0) or UnitIsPyModule(unitIdx));
   name2 := name;
   lo := ULower(name2);
   i := 0;
   while i < UClsCount do
   begin
     if (UClsUnitIdx[i] = unitIdx) and UNameMatch(UClsNOff[i], UClsNLen[i], lo) then
-    begin
-      Result := i;
-      Exit;
-    end;
+      if not exact or (GetTokenStrFromRaw(UClsNOff[i], UClsNLen[i]) = name) then
+      begin
+        Result := i;
+        Exit;
+      end;
     Inc(i);
   end;
 end;

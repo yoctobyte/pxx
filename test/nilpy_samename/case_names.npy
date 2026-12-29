@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: 0BSD
+from typing import Any
+import k2m
+from k2m import *
+class I(k2m.I):
+    def extra(self): return 1
+class St(I):
+    def __init__(self, command: Any):
+        self.command: Any = command
+        self.process: Any = None
+        I.__init__(self)
+    def open(self, host: Any = None, port: Any = None):
+        self.host = None
+        self.process = self.command
+print(St("x").process)

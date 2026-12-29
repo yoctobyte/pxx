@@ -290,8 +290,11 @@ Some package names resolve to a PXX unit named `mimic_<module>` that implements
 part of that package's API. The build says so:
 
 ```
-note: reportlab_lib_pagesizes -> mimic_reportlab_lib_pagesizes (shim, subset)
+note: Python modules from the library of pxx (subsets): reportlab_lib_pagesizes
 ```
+
+`--lib-warnings` prints a line for each as it is found, with the unit that
+answered, and the warnings about code of the library itself.
 
 A shim covers what PXX needed, not the package. `--no-shims` refuses every
 substitution, so a build that passes with it contains no stand-in code.

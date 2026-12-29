@@ -1,0 +1,28 @@
+'c:/Windows/sys.ini' c:\Windows\sys.ini PureWindowsPath('c:/Windows/sys.ini') c: \ c:\ ('c:\\', 'Windows', 'sys.ini') sys.ini .ini ['.ini'] sys c:\Windows c:/Windows/sys.ini True ['c:\\Windows', 'c:\\']
+'c:\\a\\b\\..\\c' c:\a\b\..\c PureWindowsPath('c:/a/b/../c') c: \ c:\ ('c:\\', 'a', 'b', '..', 'c') c  [] c c:\a\b\.. c:/a/b/../c True ['c:\\a\\b\\..', 'c:\\a\\b', 'c:\\a', 'c:\\']
+'a/b\\c.tar.gz' a\b\c.tar.gz PureWindowsPath('a/b/c.tar.gz')    ('a', 'b', 'c.tar.gz') c.tar.gz .gz ['.tar', '.gz'] c.tar a\b a/b/c.tar.gz False ['a\\b', 'a', '.']
+'' . PureWindowsPath('.')    ()   []  . . False []
+'.' . PureWindowsPath('.')    ()   []  . . False []
+'c:' c: PureWindowsPath('c:') c:  c: ('c:',)   []  c: c: False []
+'c:x' c:x PureWindowsPath('c:x') c:  c: ('c:', 'x') x  [] x c: c:x False ['c:']
+'c:\\' c:\ PureWindowsPath('c:/') c: \ c:\ ('c:\\',)   []  c:\ c:/ True []
+'//srv/share/x/y' \\srv\share\x\y PureWindowsPath('//srv/share/x/y') \\srv\share \ \\srv\share\ ('\\\\srv\\share\\', 'x', 'y') y  [] y \\srv\share\x //srv/share/x/y True ['\\\\srv\\share\\x', '\\\\srv\\share\\']
+'\\\\srv\\share' \\srv\share\ PureWindowsPath('//srv/share/') \\srv\share \ \\srv\share\ ('\\\\srv\\share\\',)   []  \\srv\share\ //srv/share/ True []
+'\\x\\y' \x\y PureWindowsPath('/x/y')  \ \ ('\\', 'x', 'y') y  [] y \x /x/y False ['\\x', '\\']
+'a//b/./c' a\b\c PureWindowsPath('a/b/c')    ('a', 'b', 'c') c  [] c a\b a/b/c False ['a\\b', 'a', '.']
+'//?/C:/x' \\?\C:\x PureWindowsPath('//?/C:/x') \\?\C: \ \\?\C:\ ('\\\\?\\C:\\', 'x') x  [] x \\?\C:\ //?/C:/x True ['\\\\?\\C:\\']
+'C:.' C: PureWindowsPath('C:') C:  C: ('C:',)   []  C: C: False []
+'nul.txt' nul.txt PureWindowsPath('nul.txt')    ('nul.txt',) nul.txt .txt ['.txt'] nul . nul.txt False ['.']
+'a/' a PureWindowsPath('a')    ('a',) a  [] a . a False ['.']
+'D:/a.b/.c' D:\a.b\.c PureWindowsPath('D:/a.b/.c') D: \ D:\ ('D:\\', 'a.b', '.c') .c  [] .c D:\a.b D:/a.b/.c True ['D:\\a.b', 'D:\\']
+d:\x c:\b c:\a\b d:b c:\a\x\y q\r
+True True True True
+b True False ..\b
+ValueError 'c:\\a' is not in the subpath of 'd:\\'
+ValueError PureWindowsPath('c:/') has an empty name
+c:\c:x
+ValueError Invalid suffix 'x'
+True True True x.txt a\y a\z.gz
+a\b\c\d b'a\\b'
+a\b\c a/b False True PureWindowsPath PureWindowsPath
+My('a/b/c') x\y

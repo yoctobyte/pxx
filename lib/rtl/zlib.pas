@@ -113,6 +113,7 @@ procedure DeflateZlib(const src: TByteArray; var dst: TByteArray; level: Integer
   program turns out to compare it. }
 const
   ZLIB_VERSION = 'pxx-rtl';
+  ZLIB_RUNTIME_VERSION = 'pxx-rtl';
 function crc32(const data: Variant; const value: Variant = 0): Int64;
 
 { NAME COLLISION, DELIBERATE AND DOCUMENTED: `adler32` differs from

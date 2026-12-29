@@ -1463,6 +1463,7 @@ begin
   WriteLn('  --strict-fpc          all of the above at once (the FPC-parity umbrella)');
   WriteLn('  --mimic-fpc           adopt FPC''s define set for identity-probing headers');
   WriteLn('  --no-type-inference   Nil Python: keep every unannotated value dynamic (slower)');
+  WriteLn('  --lib-warnings        Nil Python: also show warnings about pxx''s own modules');
   WriteLn('  --no-shims            a NilPy import resolves as if we shipped nothing of');
   WriteLn('                        our own for that name: BOTH the mimic_<module>');
   WriteLn('                        substitution AND the curated lib/rtl unit that serves');
@@ -2627,6 +2628,11 @@ begin
     begin
       { Promote any compiler-emitted warning to a fatal error. }
       WarnAsError := True;
+      Inc(i);
+    end
+    else if option = '--lib-warnings' then
+    begin
+      LibWarnings := True;
       Inc(i);
     end
     else if option = '-Sa' then
@@ -5441,6 +5447,7 @@ begin
         WriteLn('PXXDBG a.datamap   data ', SymAllocSize[dmI], 'B  ', Syms[dmI].Name,
                 ' @', SymOffDataPart(Syms[dmI].Offset));
   end;
+  ReportShims;
   writeln('ok: ',outFile,'  [code=',emittedCode,'B  data=',DataLen,
           'B  bss=',BSSSize,'B  procs=',ProcCount,'  codeseg=',CodeLen,'B]');
 end.

@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: 0BSD
+import warnings
+from warnings import deprecated
+@deprecated("use g instead")
+def f(a, b=2):
+    "doc"
+    return a + b
+@warnings.deprecated("old " "C", category=FutureWarning)
+class C:
+    def __init__(self, x): self.x = x
+@deprecated("no args", stacklevel=2)
+class D: pass
+class B:
+    def __init__(self, v, w=1): self.v = v + w
+@deprecated("with a base")
+class E(B):
+    y = 3
+class M:
+    @deprecated("old method", category=PendingDeprecationWarning)
+    def m(self): return 4
+    @classmethod
+    @deprecated("old cm")
+    def cm(cls): return cls.__name__
+    @deprecated("silent", category=None)
+    def s(self): return 5
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter("always")
+    print(f(1), f(1, b=5), C(3).x, type(D()).__name__, E(5, w=2).v, E.y, M().m(), M.cm(), M().s())
+    print([(str(x.message), x.category.__name__) for x in w])
+print(f.__deprecated__, C.__deprecated__, D.__deprecated__, f.__name__)

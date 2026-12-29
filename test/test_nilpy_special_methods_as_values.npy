@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: 0BSD
+def show(v, r=float.__repr__, s=str.__str__): return r(v), s("a")
+print(show(2.5))
+f = int.__add__
+print(f(2, 3), list(map(str.__len__, ["a", "bc"])), int.__repr__(5), str.__repr__("a"))
+g = dict.__repr__
+print(g({1: 2}), list.__repr__([1]), list.__len__([1, 2]))
+print(sorted(["b", "a"], key=str.__hash__) is not None, float.__add__(1.5, 2.0))
+class T:
+    @property
+    def name(self): return 1
+    a = name
+    def m(self): return 3
+    o = m
+t = T()
+print(t.a, t.o())
+class D(dict):
+    __hash__ = None
+    def show(self): return dict.__repr__(self)
+print(D(a=1).show())
+k = {"x": str.__len__, "y": int.__neg__}
+print(k["x"]("abc"), k["y"](4))
+def ap(f, *a): return f(*a)
+print(ap(list.__getitem__, [5, 6], 1), ap(float.__truediv__, 1.0, 4.0), [bool.__int__][0](True))

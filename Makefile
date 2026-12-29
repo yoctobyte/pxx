@@ -8270,11 +8270,49 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n119_6 | diff -u test/test_nilpy_two_base_classes_used_above.expected -
 	./$(COMPILER) test/test_nilpy_attributes_of_files_and_slices.npy $(TESTTMP)/test_nilpy_n119_7
 	$(TESTTMP)/test_nilpy_n119_7 | diff -u test/test_nilpy_attributes_of_files_and_slices.expected -
+	./$(COMPILER) test/test_nilpy_one_line_suites_and_keyword_classes.npy $(TESTTMP)/test_nilpy_n120_0
+	$(TESTTMP)/test_nilpy_n120_0 | diff -u test/test_nilpy_one_line_suites_and_keyword_classes.expected -
+	./$(COMPILER) test/test_nilpy_special_methods_as_values.npy $(TESTTMP)/test_nilpy_n120_1
+	$(TESTTMP)/test_nilpy_n120_1 | diff -u test/test_nilpy_special_methods_as_values.expected -
+	./$(COMPILER) test/test_nilpy_classes_that_differ_in_case.npy $(TESTTMP)/test_nilpy_n120_2
+	$(TESTTMP)/test_nilpy_n120_2 | diff -u test/test_nilpy_classes_that_differ_in_case.expected -
+	./$(COMPILER) test/test_nilpy_ellipsis_and_types_are_not_numbers.npy $(TESTTMP)/test_nilpy_n120_3
+	$(TESTTMP)/test_nilpy_n120_3 | diff -u test/test_nilpy_ellipsis_and_types_are_not_numbers.expected -
+	./$(COMPILER) test/test_nilpy_the_ast_module.npy $(TESTTMP)/test_nilpy_n120_4
+	$(TESTTMP)/test_nilpy_n120_4 | diff -u test/test_nilpy_the_ast_module.expected -
+	./$(COMPILER) test/test_nilpy_warnings_deprecated.npy $(TESTTMP)/test_nilpy_n120_5
+	$(TESTTMP)/test_nilpy_n120_5 | diff -u test/test_nilpy_warnings_deprecated.expected -
+	./$(COMPILER) test/test_nilpy_glob_translate_and_kde.npy $(TESTTMP)/test_nilpy_n120_6
+	$(TESTTMP)/test_nilpy_n120_6 | diff -u test/test_nilpy_glob_translate_and_kde.expected -
+	./$(COMPILER) test/test_nilpy_time_clocks.npy $(TESTTMP)/test_nilpy_n120_7
+	$(TESTTMP)/test_nilpy_n120_7 | diff -u test/test_nilpy_time_clocks.expected -
+	./$(COMPILER) test/test_nilpy_base64_a85_and_z85.npy $(TESTTMP)/test_nilpy_n120_8
+	$(TESTTMP)/test_nilpy_n120_8 | diff -u test/test_nilpy_base64_a85_and_z85.expected -
+	./$(COMPILER) test/test_nilpy_pathlib_windows_paths.npy $(TESTTMP)/test_nilpy_n120_9
+	$(TESTTMP)/test_nilpy_n120_9 | diff -u test/test_nilpy_pathlib_windows_paths.expected -
+	./$(COMPILER) test/test_nilpy_enum_verify_member_boundary.npy $(TESTTMP)/test_nilpy_n120_10
+	$(TESTTMP)/test_nilpy_n120_10 | diff -u test/test_nilpy_enum_verify_member_boundary.expected -
+	./$(COMPILER) test/test_nilpy_zipfile_path_and_small_names.npy $(TESTTMP)/test_nilpy_n120_11
+	$(TESTTMP)/test_nilpy_n120_11 | diff -u test/test_nilpy_zipfile_path_and_small_names.expected -
+	./$(COMPILER) test/test_nilpy_a_class_known_under_a_second_name.npy $(TESTTMP)/test_nilpy_n120_12
+	$(TESTTMP)/test_nilpy_n120_12 | diff -u test/test_nilpy_a_class_known_under_a_second_name.expected -
+	./$(COMPILER) test/test_nilpy_an_imported_class_under_a_second_name.npy $(TESTTMP)/test_nilpy_n120_13
+	$(TESTTMP)/test_nilpy_n120_13 | diff -u test/test_nilpy_an_imported_class_under_a_second_name.expected -
 	# a program's own logging.py
 	./$(COMPILER) test/nilpy_ownlog/own_logging.npy $(TESTTMP)/test_nilpy_ownlog
 	$(TESTTMP)/test_nilpy_ownlog | diff -u test/nilpy_ownlog/own_logging.expected -
 	./$(COMPILER) test/nilpy_samename/same_name.npy $(TESTTMP)/test_nilpy_samename
 	$(TESTTMP)/test_nilpy_samename | diff -u test/nilpy_samename/same_name.expected -
+	./$(COMPILER) test/nilpy_samename/second_name.npy $(TESTTMP)/test_nilpy_secondname
+	$(TESTTMP)/test_nilpy_secondname | diff -u test/nilpy_samename/second_name.expected -
+	./$(COMPILER) test/nilpy_samename/case_names.npy $(TESTTMP)/test_nilpy_casenames
+	$(TESTTMP)/test_nilpy_casenames | diff -u test/nilpy_samename/case_names.expected -
+	# What the compiler has to say about pxx's own library is one line, not a hundred.
+	./$(COMPILER) test/nilpy_samename/library_notes.npy $(TESTTMP)/test_nilpy_libnotes > $(TESTTMP)/test_nilpy_libnotes.out 2>&1
+	! grep -q warning $(TESTTMP)/test_nilpy_libnotes.out
+	grep -c 'note: Python modules from the library of pxx' $(TESTTMP)/test_nilpy_libnotes.out | grep -qx 1
+	./$(COMPILER) --lib-warnings test/nilpy_samename/library_notes.npy $(TESTTMP)/test_nilpy_libnotes > $(TESTTMP)/test_nilpy_libnotes.out 2>&1
+	grep -q warning $(TESTTMP)/test_nilpy_libnotes.out
 	# xtensa, both ABIs: the import-time code of a module has its frame (any
 	# exec), host calls by words, calls through a literal address, and a class
 	# with more than 127 methods (Decimal)

@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: 0BSD
 """pathlib for Nil Python: paths as objects, on a POSIX system.
 
-PurePosixPath and PosixPath are PurePath and Path. There are no Windows paths.
+PurePosixPath and PosixPath are PurePath and Path. PureWindowsPath is there, the
+WindowsPath of a system that has it is not.
 """
 import errno
 import fnmatch
@@ -18,6 +19,8 @@ class UnsupportedOperation(NotImplementedError):
 def _joined(segments):
     text = ""
     for s in segments:
+        if isinstance(s, PureWindowsPath):
+            s = s.as_posix()
         if not isinstance(s, str):
             kind = type(s).__name__
             if hasattr(s, "__fspath__"):
@@ -86,7 +89,7 @@ class PurePath:
         return hash(self._str)
 
     def __eq__(self, other: Any):
-        if not isinstance(other, PurePath):
+        if not isinstance(other, PurePath) or isinstance(other, PureWindowsPath):
             return NotImplemented
         return self._str == str(other)
 
@@ -623,6 +626,204 @@ def _walk_glob(folder, parts, at, case_sensitive: Any, follow, only_dirs, out, s
                 _add(lead + e.name, only_dirs, out, seen)
             elif e.is_dir():
                 _walk_glob(lead + e.name, parts, at + 1, case_sensitive, follow, only_dirs, out, seen)
+
+
+
+def _winroot(p: str) -> Any:
+    """(drive, root, the rest) of a Windows path with backslashes."""
+    if p[:1] == "\\":
+        if p[1:2] != "\\":
+            return "", "\\", p[1:]
+        start = 8 if p[:8].upper() == "\\\\?\\UNC\\" else 2
+        i = p.find("\\", start)
+        if i < 0:
+            return p, "", ""
+        j = p.find("\\", i + 1)
+        if j < 0:
+            return p, "", ""
+        return p[:j], "\\", p[j + 1:]
+    if p[1:2] == ":":
+        if p[2:3] == "\\":
+            return p[:2], "\\", p[3:]
+        return p[:2], "", p[2:]
+    return "", "", p
+
+
+class PureWindowsPath(PurePath):
+    """A Windows path that is only text; every system can work with it."""
+
+    def __init__(self, *segments):
+        drive = ""
+        root = ""
+        rest = ""
+        for s in segments:
+            if isinstance(s, PurePath) and not isinstance(s, PureWindowsPath):
+                s = s.as_posix()
+            t: str = _joined([s]).replace("/", "\\")
+            d, r, more = _winroot(t)
+            if r:
+                if d or not drive:
+                    drive = d
+                root = r
+                rest = more
+            elif d and d.lower() != drive.lower():
+                drive = d
+                root = r
+                rest = more
+            else:
+                if d:
+                    drive = d
+                rest = rest + "\\" + more if rest and rest[-1:] != "\\" else rest + more
+        if not root and drive[:1] == "\\" and drive[2:3] not in ("?", "."):
+            root = "\\"
+        self._drv = drive
+        self._rt = root
+        self._list = [p for p in rest.split("\\") if p and p != "."]
+        self._str = (drive + root + "\\".join(self._list)) or "."
+
+    def _kind(self):
+        return type(self).__name__
+
+    def __repr__(self):
+        return "%s(%r)" % (type(self).__name__, self.as_posix())
+
+    def as_posix(self):
+        return self._str.replace("\\", "/")
+
+    def __hash__(self):
+        return hash(self._str.lower())
+
+    def _key(self):
+        return self._str.lower().split("\\")
+
+    def __eq__(self, other: Any):
+        if not isinstance(other, PureWindowsPath):
+            return NotImplemented
+        return self._str.lower() == str(other).lower()
+
+    def __lt__(self, other: Any):
+        if not isinstance(other, PureWindowsPath):
+            return NotImplemented
+        return self._key() < other._key()
+
+    def __le__(self, other: Any):
+        if not isinstance(other, PureWindowsPath):
+            return NotImplemented
+        return self._key() <= other._key()
+
+    def __gt__(self, other: Any):
+        if not isinstance(other, PureWindowsPath):
+            return NotImplemented
+        return self._key() > other._key()
+
+    def __ge__(self, other: Any):
+        if not isinstance(other, PureWindowsPath):
+            return NotImplemented
+        return self._key() >= other._key()
+
+    @property
+    def drive(self):
+        return self._drv
+
+    @property
+    def root(self):
+        return self._rt
+
+    @property
+    def anchor(self):
+        return self._drv + self._rt
+
+    def _tail(self):
+        return list(self._list)
+
+    @property
+    def parts(self):
+        a = self._drv + self._rt
+        return tuple(([a] if a else []) + self._list)
+
+    @property
+    def name(self):
+        return self._list[-1] if self._list else ""
+
+    @property
+    def parent(self) -> Any:
+        if not self._list:
+            return self
+        return self._new(self._drv + self._rt + "\\".join(self._list[:-1]))
+
+    def is_absolute(self):
+        return self._rt != "" and self._drv != ""
+
+    def with_name(self, name) -> Any:
+        if not name or "/" in name or "\\" in name or name == ".":
+            raise ValueError("Invalid name %r" % (name,))
+        if not self._list:
+            raise ValueError("%r has an empty name" % (self,))
+        return self._new(self._drv + self._rt + "\\".join(self._list[:-1] + [name]))
+
+    def relative_to(self, other: Any, *, walk_up=False) -> Any:
+        if not isinstance(other, PurePath):
+            other = self.with_segments(other)
+        a = [p.lower() for p in self.parts]
+        b = [p.lower() for p in other.parts]
+        up = 0
+        while a[:len(b)] != b:
+            if not walk_up:
+                raise ValueError("%r is not in the subpath of %r" % (self._str, str(other)))
+            if not b or (len(b) == 1 and other.anchor):
+                raise ValueError("%r and %r have different anchors" % (self._str, str(other)))
+            if b[-1] == "..":
+                raise ValueError("'..' segment in %r cannot be walked" % (str(other),))
+            b.pop()
+            up += 1
+        return self._new("\\".join([".."] * up + list(self.parts)[len(b):]))
+
+    def is_relative_to(self, other: Any):
+        if not isinstance(other, PurePath):
+            other = self.with_segments(other)
+        b = [p.lower() for p in other.parts]
+        return [p.lower() for p in self.parts][:len(b)] == b
+
+    def as_uri(self):
+        if not self.is_absolute():
+            raise ValueError("relative paths can't be expressed as file URIs")
+        d = self._drv
+        s = self.as_posix()
+        if d[1:2] == ":":
+            start = "file:///" + d
+            s = s[2:]
+        else:
+            start = "file:"
+        return start + "".join([chr(b) if chr(b) in _URI_SAFE else "%%%02X" % b for b in os.fsencode(s)])
+
+    def match(self, path_pattern: Any, *, case_sensitive: Any = None):
+        pattern = path_pattern if isinstance(path_pattern, PurePath) else self.with_segments(path_pattern)
+        want = pattern._tail()
+        if not want and not pattern.anchor:
+            raise ValueError("empty pattern")
+        have = self._tail()
+        if pattern.anchor:
+            if pattern.anchor.lower() != self.anchor.lower() or len(want) != len(have):
+                return False
+        elif len(want) > len(have):
+            return False
+        have = have[len(have) - len(want):]
+        for i in range(len(want)):
+            if not _fits(have[i], "*" if want[i] == "**" else want[i], bool(case_sensitive)):
+                return False
+        return True
+
+    def full_match(self, pattern: Any, *, case_sensitive: Any = None):
+        if not isinstance(pattern, PurePath):
+            pattern = self.with_segments(pattern)
+        if pattern.anchor.lower() != self.anchor.lower():
+            return False
+        return _full(self._tail(), pattern._tail(), bool(case_sensitive))
+
+
+class WindowsPath(PureWindowsPath):
+    def __init__(self, *segments):
+        raise UnsupportedOperation("cannot instantiate 'WindowsPath' on your system")
 
 
 PurePosixPath = PurePath

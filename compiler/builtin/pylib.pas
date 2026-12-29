@@ -134,6 +134,9 @@ const
   PYBT_ORDERED   = 20;
   PYBT_COUNTER   = 21;
   PYBT_DEFDICT   = 22;
+  { the types of the two values below }
+  PYBT_ELLTYPE   = 23;
+  PYBT_NOTIMPLTYPE = 24;
   { not a type: the value NotImplemented }
   PYBT_NOTIMPL   = 99;
   PYBT_ELLIPSIS  = 98;
@@ -14465,6 +14468,13 @@ begin
      not PyVarIsCallableRec(PPyVarRec(a)) and
      not PyVarIsCallableRec(PPyVarRec(b)) then
   begin
+    { a built-in type, Ellipsis or NotImplemented beside a number: the code of
+      the one is no value (`98 == ...`, `2 == int`) }
+    if (PPyVarRec(a)^.VType = 13) <> (PPyVarRec(b)^.VType = 13) then
+    begin
+      if neq <> 0 then Result := 2 else Result := 1;
+      Exit;
+    end;
     Result := 0;                      { not ours — the caller's own compare stands }
     Exit;
   end;
@@ -14564,7 +14574,8 @@ begin
   Result := 0;
   { True and False are objects of their own: `1 is True` is False, though the
     payloads are equal }
-  if (PPyVarRec(a)^.VType = 4 { bool }) <> (PPyVarRec(b)^.VType = 4 { bool }) then
+  if ((PPyVarRec(a)^.VType = 4 { bool }) <> (PPyVarRec(b)^.VType = 4 { bool })) or
+     ((PPyVarRec(a)^.VType = 13) <> (PPyVarRec(b)^.VType = 13)) then
   begin
     if neg <> 0 then Result := 2 else Result := 1;
     Exit;
@@ -32446,7 +32457,11 @@ function PyVarTypeNameOf(const v: Variant): AnsiString;
 var t: Int64;
 begin
   t := pyvartag(v);
-  if (t = 13) and pyvar_notimpl(v) then begin Result := 'NotImplementedType'; Exit; end;
+  if t = 13 then
+  begin
+    if pyvar_notimpl(v) then begin Result := 'NotImplementedType'; Exit; end;
+    if PPyVarRec(@v)^.Payload = PYBT_ELLIPSIS then begin Result := 'ellipsis'; Exit; end;
+  end;
   if (t = 8) and (pybound_recv(v) = nil) then Result := 'function'
   else Result := PyVarTypeName(t);
   if Result = 'function' then
@@ -41485,6 +41500,8 @@ begin
     PYBT_ORDERED:   Result := 'OrderedDict';
     PYBT_COUNTER:   Result := 'Counter';
     PYBT_DEFDICT:   Result := 'defaultdict';
+    PYBT_ELLTYPE:   Result := 'ellipsis';
+    PYBT_NOTIMPLTYPE: Result := 'NotImplementedType';
   else
     Result := '?';
   end;
@@ -41523,6 +41540,8 @@ begin
     3: begin Result := PYBT_FLOAT; Exit; end;
     4: begin Result := PYBT_BOOL; Exit; end;
     5, 6: begin Result := PYBT_STR; Exit; end;
+    13: if PPyVarRec(@x)^.Payload = PYBT_ELLIPSIS then begin Result := PYBT_ELLTYPE; Exit; end
+        else if PPyVarRec(@x)^.Payload = PYBT_NOTIMPL then begin Result := PYBT_NOTIMPLTYPE; Exit; end;
     7: begin
          o := TObject(pyvarobj(x));
          if (o <> nil) and (PPointer(PtrUInt(PPointer(o)^) - 8)^ = Pointer(TPyList)) then

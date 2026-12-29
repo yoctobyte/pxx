@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: 0BSD
+from pathlib import PurePosixPath as P
+from pathlib import PurePath, PureWindowsPath
+W = P
+X = PureWindowsPath
+for s in ("c:",):
+    p = W(s, s)
+    print(str(p), isinstance(p, W))
+    q = X(s)
+    print(repr(q))
+if True:
+    r = W("x")
+    print(str(r))
+def f(W):
+    return W("z")
+print(f(str), f(len), str(f(P)))
+def g():
+    X = len
+    return X("abc")
+print(g(), [str(X(c)) for c in ("a/b", "c")], list(map(str, map(X, ["d/e"]))))

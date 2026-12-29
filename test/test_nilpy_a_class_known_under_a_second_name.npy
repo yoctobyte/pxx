@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: 0BSD
+from typing import Any
+class P:
+    def __init__(self, *s): self.s = "/".join(s)
+    def __str__(self): return self.s
+    def __repr__(self): return "P(%r)" % (self.s,)
+    def n(self, *s) -> Any: return type(self)(*s)
+    @property
+    def parent(self) -> Any:
+        return self
+    @property
+    def ps(self):
+        out = []
+        p = self
+        while True:
+            q = p.parent
+            if str(q) == str(p): return tuple(out)
+            out.append(q)
+            p = q
+class W(P):
+    @property
+    def parent(self) -> Any:
+        if not self.s: return self
+        return self.n("")
+W2 = W
+def go():
+    for s in ("a", "", "b", ""):
+        p = W2(s)
+        print(str(p), repr(p), str(p.parent), [str(x) for x in p.ps])
+        x = [p.parent, p.parent]
+        print(repr(p), len(x), repr(x[0]))
+go()
+for s in ("a", "", "b", ""):
+    p = W2(s)
+    print(str(p), repr(p), str(p.parent), [str(x) for x in p.ps], repr(p))
+    x = [p.parent, p.parent]
+    print(repr(p), len(x), repr(x[0]))

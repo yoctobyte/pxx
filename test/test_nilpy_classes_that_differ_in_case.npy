@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: 0BSD
+class AST: pass
+class expr(AST):
+    def k(self): return "expr"
+class stmt(AST): pass
+class Expr(stmt):
+    def k(self): return "Expr"
+class handler(AST): pass
+class Handler(handler):
+    n = 3
+def mk(c): return c()
+print(isinstance(Expr(), expr), isinstance(expr(), expr), isinstance(Expr(), Expr), expr().k(), Expr().k(), expr.__name__, Expr.__name__)
+print(Handler.__name__, handler.__name__, isinstance(Handler(), handler), isinstance(handler(), Handler), Handler().n)
+print([type(mk(c)).__name__ for c in (expr, Expr, handler, Handler)])

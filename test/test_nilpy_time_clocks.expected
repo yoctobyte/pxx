@@ -1,0 +1,13 @@
+namespace(implementation='clock_gettime(CLOCK_REALTIME)', monotonic=False, adjustable=True, resolution=1e-09)
+namespace(implementation='clock_gettime(CLOCK_MONOTONIC)', monotonic=True, adjustable=False, resolution=1e-09)
+namespace(implementation='clock_gettime(CLOCK_MONOTONIC)', monotonic=True, adjustable=False, resolution=1e-09)
+namespace(implementation='clock_gettime(CLOCK_PROCESS_CPUTIME_ID)', monotonic=True, adjustable=False, resolution=1e-09)
+namespace(implementation='clock_gettime(CLOCK_THREAD_CPUTIME_ID)', monotonic=True, adjustable=False, resolution=1e-09)
+clock_gettime(CLOCK_REALTIME) False True 1e-09
+(0, 1, 2, 3, 4, 7, 11) [1e-09, 1e-09, 1e-09, 1e-09, 1e-09, 1e-09, 1e-09]
+True True
+True True int
+OSError(22, 'Invalid argument')
+OSError(22, 'Invalid argument')
+ValueError('unknown clock')
+OSError(22, 'Invalid argument')

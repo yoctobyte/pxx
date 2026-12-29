@@ -874,3 +874,21 @@ def log(level, msg, *args, exc_info=None, extra=None, stack_info=False, stacklev
     if not root.handlers:
         basicConfig()
     root.log(level, msg, *args, exc_info=exc_info, extra=extra)
+
+
+class BufferingFormatter:
+    """Formats several records at once."""
+
+    def __init__(self, linefmt=None):
+        self.linefmt = linefmt if linefmt else Formatter()
+
+    def formatHeader(self, records):
+        return ""
+
+    def formatFooter(self, records):
+        return ""
+
+    def format(self, records):
+        if not records:
+            return ""
+        return self.formatHeader(records) + "".join([self.linefmt.format(r) for r in records]) + self.formatFooter(records)

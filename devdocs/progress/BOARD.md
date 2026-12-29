@@ -78,13 +78,16 @@ _none_
 | regression-test-sqlite-threads-aarch64-output-mismatch-untracked-since-08-29 | A | 55 | regression | ANSWERED 2026-08-31: it is a TIMEOUT, not an output mismatch. The first full sweep carrying frankS's runner fix (fc5762a2f) says so in as many words -- `FAIL aarch64 (TIMED OUT after 120s; TESTMGR_TIME_SCALE=1.00) \| partial output: []` at bebac33366f5, tier full, host seven. So the job never produced a wrong answer and there is no aarch64 miscompile to chase. CAUSE, confirmed by contrast: tools/run_sqlite_thread_test.sh applies TESTMGR_TIME_SCALE (line 63) but NOT TESTMGR_LOAD_SCALE, while all three sibling qemu runners compute their budget from BOTH (`t=20*s*l`). Time scale was 1.00 on seven, so the budget stayed at a hardcoded 120s while the full tier ran at high concurrency. Plexus needs 37s idle and 62s under a 12-way load, so 120s under seven's sweep concurrency is simply too tight. One-line fix, in Track T's tool -- handed to T, not applied here. UNBLOCKED 2026-08-31: T applied it (ea7cb2aa2) as t*s*l CAPPED AT 200s, because the naive sibling formula lands on exactly 240 = the qemu class OUTER timeout, which would pre-empt the inner one and discard the very diagnostic that identified this as a timeout. Budget is now 200s under a sweep, 120s serial, unchanged. STILL OPEN because a timeout says the budget was too small and never by how much: if the next full sweep on seven still times out, the message names the cap and the known lower bound becomes 200s. That is the datum for the next move (qemu outer up, or timeouts out of RUN_RETRY_CLASSES) and it needs seven, not plexus. | — |
 | task-e-decompose-a-lekkerzeilen-roofs-frame-so-two-perf-tickets-stop-guessing-at-their-own-prize | E | 45→95 | task | BLOCKED ON AN OWNER PAUSE WITH NO DATE, 2026-09-22 -- \"stop gui testing lekkerzeilen for a while please\". Not blocked on a seat and not on a quiet box; do not dispatch to this until the pause lifts. Both arms are already built and verified and the bucket split is banked in the body, so resuming is cheap. ORIGINAL TEXT FOLLOWS: TWO PERF TICKETS ARE INDEPENDENTLY HELD ON THIS ONE ABSENT NUMBER AND NEITHER KNEW IT UNTIL A COORDINATOR NOTICED (2026-09-22). perf-o-the-variant-hidden-dest-clear (frankh-c0, p35) has deliberately deferred its timing half because its only cost evidence is synthetic, seven days old and measured against a binary that no longer exists; perf-a-every-return-releases-every-managed-local (frank-subcoord, p70) has independently refused to attach its measured 56.8% per-slot win to a frame, citing the size umbrella's do-not-multiply warning. Both need the same thing: NilPy method dispatch as a SHARE OF A REAL FRAME. THE MEASUREMENT HAS A HARD PRECONDITION -- the box must be QUIET, and that is a requirement rather than a preference, because the contention is DIFFERENTIAL between the arms: lekkerzeilen-7a measured the same binary, scene and pin at 530ms quiet against 624ms while peer sessions were merely COMPILING, with the CPython arm moving 66% against pxx's 18%, so a ratio taken on a loaded box is unbounded and interleaving does not rescue it. THREE THINGS THE REPORT MUST CARRY OR IT IS NOT QUOTABLE: the scene taken FROM THE INVOCATION and never from the banner (bug-e-every-world-reports-meta-name-rijn means world/roofs and world/rijn both print `rijn`), the `worldindex` rather than a tile count, and whether the box was quiet. AND THE DENOMINATOR IS THE TRAP: a variant carrier is minted PER CALL SITE, not per call (measured at HEAD, PXXDBG=a.ir, two k.m(t) sites mint two distinct unnamed carriers), so a per-slot win multiplied by call frequency mixes a per-site population with a per-call cost -- which is the umbrella's own do-not-multiply error arriving through a different subsystem. THE TWO CONSUMERS DO NOT SHARE A POPULATION and this ticket claimed they did for an hour -- retracted in the body: 8e's ~98% is tyAnsiString syms in compiler.pas (variants 3 of 23,693, 0.01%), while a NilPy program is SXR_STR 53.5%, variants 27.5%, records 16.4%, so the composition is a property of the FRONTEND and the carriers are a quarter of a NilPy program's sites rather than a share of 8e's number. | — |
 
-## backlog (10)
+## backlog (13)
 
 | Ticket | Track | Prio | Type | Summary | Blocked-by |
 | --- | --- | --- | --- | --- | --- |
 | bug-c-freestanding-object-carries-crtl-atexit-statics | A | 50 | bug | A --freestanding C object carries crtl's atexit statics | — |
+| bug-c-i386-an-over-aligned-local-is-not-aligned | A | 50 | bug | bug: i386, an over-aligned local is not aligned | — |
+| bug-c-linuxs-static-call-trampolines-lose-their-section-and-noendbr-mark | A | 50 | bug | bug: Linux's static call trampolines lose their section and NOENDBR mark | — |
 | bug-c-typeof-of-a-pointer-to-array-type-name-is-a-pointer-to-its-element | A | 50 | bug | C: typeof of a pointer-to-array type name points at the element | — |
 | bug-c-types-compatible-p-on-typeof-of-a-pointer-array-member | A | 50 | bug | C: types_compatible_p(typeof(p->ptrs), struct T *[N]) answers 0 | — |
+| bug-i386-two-test-i386-rows-fail-at-2088373c9f | A | 50 | bug | bug: two test-i386 rows fail at master 2088373c9f | — |
 | bug-pascal-a-store-whose-index-is-a-call-lands-in-the-array-before-the-right-side-grows-it | P | 50 | bug | A[Idx(2)] := Grow(...), Grow reallocating A: FPC 3.2.2 stores into the old array (the value is lost), pascal26 into the new one | — |
 | feature-aarch64-kernel-mode-codegen | A | 40 | feature | aarch64: what a freestanding kernel needs from the C compiler | — |
 | feature-cxx17-static-assert-is-not-checked | A | 50 | feature | feature: `static_assert` is parsed and never checked | — |
@@ -560,7 +563,7 @@ _none_
 | feature-wasm-frontend | A | 45 | feature | WebAssembly frontend — statically typed, IR-shaped; experimental | — |
 | feature-zig-frontend | Z | 45 | feature | Zig frontend — a working SKELETON; 6 of 28 ordinary constructs compile (re-measured 2026-09-12) | — |
 
-## rainy-day (52)
+## rainy-day (53)
 
 | Ticket | Track | Prio | Type | Summary | Blocked-by |
 | --- | --- | --- | --- | --- | --- |
@@ -608,6 +611,7 @@ _none_
 | goal-compile-fpc-compiler | A | 50 | goal | 🗼 Lighthouse — compile the FPC compiler (`pp.pas`) with PXX | — |
 | goal-compile-linux-tinyconfig | C | 50 | goal | 🗼 Lighthouse — boot a Linux tinyconfig kernel built with PXX's C frontend | — |
 | goal-compile-minix | C | 50 | goal | 🗼 Lighthouse — build and boot MINIX with PXX's C frontend | — |
+| goal-linux-compiled-entirely-by-pxx | A | 50 | goal | Goal: Linux compiled entirely by pxx | — |
 | idea-ada-frontend-bare-metal-fit | U | 20 | idea | Ada is the least alien frontend on offer — it descends from Pascal, and pxx already has subrange types with {$R+} range checks raising error 201, which is Ada's Constraint_Error semantics with the default inverted. The cheap subset (no allocation, no tasking) is also the subset embedded Ada actually ships | — |
 | idea-cobol-frontend-feasibility-costing | U | 20 | idea | COBOL frontend: parser is cheap (grammar is rigid, records map onto Pascal, unstructured flow already proven by BASIC), but it needs a real fixed-point decimal type — Currency is currently a Double — plus PICTURE-edited MOVE and, for full file support, ISAM | — |
 | idea-demo-app-candidates | E | 50 | idea | Demo / test application candidates — selection criteria + catalog | — |
@@ -908,9 +912,9 @@ _none_
 | decide-x86-64-baseline-for-arch-level-dispatch | U | 40 | decide | What x86-64 baseline does pxx target? The ticket says outright that the baseline row is the user's call, not an engineering one — and the gate box constrains it hard: plexus is Ivy Bridge (AVX, no FMA) = x86-64-v2, so a v3 baseline would SIGILL on the machine that gates every push. Whoever claims the feature otherwise has to guess something the project cannot un-choose. | — |
 | decide-xml-etree-thin-tree-model-or-a-real-xml-library | U | 62 | decide | The last shim row on the corpus is xml.etree.ElementTree (4 files). MEASURED: html5lib uses it as a TREE MODEL, not as an XML library — 3 factories and 10 element members, no parse, no fromstring, no XPath, and html5lib writes its own tostring. So a ~60-line thin shim would serve every corpus caller. The fork is not effort, it is NAMING: may a module called xml.etree.ElementTree ship without the ability to parse XML? Recommendation: yes, thin, with the parser surface absent and loud. | — |
 
-## done (6260)
+## done (6279)
 
-6260 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
+6279 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
 
 ## rejected (90)
 
@@ -1100,7 +1104,9 @@ _none_
 - [p 50] [A] bug-a-the-rtti-blob-is-hard-sized-to-64-bit-fields-so-half-of-it-is-padding-on-every-32-bit-target
 - [p 50] [B] bug-b-mkkiosk-selfhost-compares-two-stages-so-a-pinned-seed-reports-no-fixedpoint
 - [p 50] [A] bug-c-freestanding-object-carries-crtl-atexit-statics
+- [p 50] [A] bug-c-i386-an-over-aligned-local-is-not-aligned
 - [p 50] [A] bug-c-inline-asm-leaq-symbol-tpoff-operand
+- [p 50] [A] bug-c-linuxs-static-call-trampolines-lose-their-section-and-noendbr-mark
 - [p 50] [A] bug-c-typeof-of-a-pointer-to-array-type-name-is-a-pointer-to-its-element
 - [p 50] [A] bug-c-types-compatible-p-on-typeof-of-a-pointer-array-member
 - [p 50] [A] bug-cxx17-clang-astcontext-densemapinfo-explicit-specialization-not-seen
@@ -1111,6 +1117,7 @@ _none_
 - [p 50] [A] bug-cxx17-clang-semadecl-smallvector-mallocforgrow-size-t-unresolved
 - [p 50] [A] bug-cxx17-detection-on-incomplete-class-sees-later-definition
 - [p 50] [A] bug-cxx17-llvm-openmpdecompositiontest-runs-out-of-memory
+- [p 50] [A] bug-i386-two-test-i386-rows-fail-at-2088373c9f
 - [p 50] [P] bug-pascal-a-store-whose-index-is-a-call-lands-in-the-array-before-the-right-side-grows-it
 - [p 50] [T] bug-t-a-commit-made-in-the-watcher-clone-during-a-gate-is-unreachable-from-any-ref
 - [p 50] [T] bug-t-a-ranked-ticket-that-blocks-itself-in-prose-is-invisible-to-every-check

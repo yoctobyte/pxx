@@ -1,0 +1,20 @@
+t.zip/ Path('t.zip', '') True False 't.zip'
+['c.txt', 'g', 'h.tar.gz', 'a'] ['t.zip/c.txt', 't.zip/g/', 't.zip/h.tar.gz', 't.zip/a/']
+t.zip/a/b.txt Path('t.zip', 'a/b.txt') b.txt b .txt ['.txt'] hi
+there b'hi\nthere' True True False t.zip/a/ a/b.txt
+True True a/d/ ['a/d/e.py', 'a/d/f.txt'] a/ t.zip/a/d
+hi
+
+b'hi\nthere'
+False False ['.tar', '.gz'] h.tar
+['c.txt'] ['a/b.txt', 'a/d/f.txt'] ['a/d/e.py'] True True
+True True True a/b.txt b.txt False
+FileNotFoundError t.zip/zz
+IsADirectoryError t.zip/a/
+ValueError Can't listdir a file
+IsADirectoryError t.zip/a/
+True False
+True True True False
+True
+False
+[Errno 11] Resource temporarily unavailable

@@ -123,10 +123,16 @@ begin
 end;
 
 { The routines an enumeration with members gets, as a template. }
-function PyEnumClassText(flag, intFlag, missing: Boolean): AnsiString;
+{ bound is what a flag does with bits no member has: STRICT refuses them, KEEP
+  keeps them, CONFORM drops them, EJECT answers the plain int. }
+function PyEnumClassText(flag: Boolean; const bound: AnsiString; missing: Boolean): AnsiString;
 const NL = #10;
-var s: AnsiString;
+var s, res, mask: AnsiString;
 begin
+  res := '$';
+  if bound = 'EJECT' then res := 'Any';
+  mask := 'int($._enum_top_())';
+  if bound = 'KEEP' then mask := '-1';
   s := 'class X:' + NL +
     '    _enum_list_ = []' + NL +
     '    _enum_all_ = []' + NL +
@@ -164,7 +170,7 @@ begin
     '        if dup:' + NL +
     '            raise ValueError("duplicate values found in <enum ''@''>: " + ", ".join(dup))' + NL +
     '    ~staticmethod' + NL +
-    '    def _enum_call_(v) -> $:' + NL +
+    '    def _enum_call_(v) -> ' + res + ':' + NL +
     '        for m in $._enum_all_:' + NL +
     '            if m is v or m._value_ == v:' + NL +
     '                return m' + NL;
@@ -172,9 +178,21 @@ begin
   begin
     s := s +
     '        if isinstance(v, int):' + NL +
-    '            top = $._enum_top_()' + NL +
+    '            top = $._enum_top_()' + NL;
+    if bound = 'EJECT' then
+      s := s +
+    '            if (v if v >= 0 else ~v) & ~top:' + NL +
+    '                return v' + NL
+    else if bound = 'CONFORM' then
+      s := s +
+    '            v = v & top' + NL
+    else if bound = 'STRICT' then
+      s := s +
+    '            if (v if v >= 0 else ~v) & ~top:' + NL +
+    '                $._enum_bad_("@", v, top)' + NL;
+    s := s +
     '            if v < 0:' + NL;
-    if intFlag then
+    if bound = 'KEEP' then
       { the bits below the highest one that has a name, named or not }
       s := s +
     '                b = 1' + NL +
@@ -194,14 +212,10 @@ begin
     '                if v & m._value_:' + NL +
     '                    names.append(m._name_)' + NL +
     '                    rest = rest & ~m._value_' + NL;
-    if intFlag then
+    if bound = 'KEEP' then
       s := s +
     '            if rest and names:' + NL +
-    '                names.append(str(rest))' + NL
-    else
-      s := s +
-    '            if rest:' + NL +
-    '                raise ValueError("<flag ''@''> invalid value " + repr(v) + "; given 0b0 " + bin(v)[2:] + " allowed 0b0 " + bin(top)[2:])' + NL;
+    '                names.append(str(rest))' + NL;
     s := s +
     '            if names:' + NL +
     '                m = $("|".join(names), v)' + NL +
@@ -229,7 +243,7 @@ begin
     '        r = [$._enum_call_(v)]' + NL +       { a variant, as in the base }
     '        return r[0]' + NL +
     '    def _enum_mask_(self):' + NL +
-    '        return int($._enum_top_())' + NL;
+    '        return ' + mask + NL;
   Result := s;
 end;
 
@@ -497,7 +511,7 @@ end;
   lo. base is the token of its Enum base (or of the memberless enumeration it
   extends, `parent` then being that one's row). }
 procedure PyEnumRewrite(c, lo, base, parent: Integer);
-var cls, nm, bnm, mix: AnsiString; line, e, k, le, eq, d, row, i, bodyStart, colon: Integer;
+var cls, nm, bnm, mix, bound, checks: AnsiString; line, e, k, le, eq, d, row, i, bodyStart, colon: Integer;
     nMem, nAttr: Integer; unique, missing, own, gen, hasNew: Boolean;
     mem, attr: array of AnsiString;
     after, val, one, vb: TPyTokBuf;
@@ -555,8 +569,26 @@ begin
     end;
   end;
 
-  { `@unique` is asked behind the members instead }
+  bound := 'STRICT';
+  if bnm = 'IntFlag' then bound := 'KEEP';
+  k := c + 3;
+  while (Tokens[k].Kind <> tkRParen) and (k < TokCount) do
+  begin
+    if PyNcIs(k, 'boundary') and (Tokens[k + 1].Kind = tkAssign) then
+    begin
+      i := k + 2;
+      while not (Tokens[i].Kind in [tkComma, tkRParen]) do Inc(i);
+      bound := PyLexTokText(i - 1);
+      if Tokens[k - 1].Kind = tkComma then Dec(k);
+      RemoveTokens(k, i - k);
+      Continue;
+    end;
+    Inc(k);
+  end;
+
+  { `@unique` and `@verify(UNIQUE, CONTINUOUS)` are asked behind the members }
   unique := False;
+  checks := '';
   k := c;
   while (k - 3 >= lo) and (Tokens[k - 1].Kind = tkNewline) do
   begin
@@ -566,6 +598,16 @@ begin
     if PyNcIs(k - 2, 'unique') then
     begin
       unique := True;
+      d := k - i;
+      RemoveTokens(i, d);
+      Dec(c, d);
+    end
+    else if ((PyNcIs(i + 1, 'verify') and (Tokens[i + 2].Kind = tkLParen)) or
+             (PyNcIs(i + 1, 'enum') and PyNcIs(i + 3, 'verify') and (Tokens[i + 4].Kind = tkLParen))) then
+    begin
+      for d := i + 2 to k - 2 do
+        if PyNcIs(d, 'UNIQUE') or PyNcIs(d, 'CONTINUOUS') or PyNcIs(d, 'NAMED_FLAGS') then
+          checks := checks + '$._enum_check_($._enum_names_, "@", "' + PyLexTokText(d) + '")'#10;
       d := k - i;
       RemoveTokens(i, d);
       Dec(c, d);
@@ -700,6 +742,25 @@ begin
     end;
     if eq < 0 then begin k := le + 1; Continue; end;
     nm := PyLexTokText(k);
+    { `B = nonmember(3)` stays the attribute it says, `D = member(4)` is one }
+    i := eq + 1;
+    if PyNcIs(i, 'enum') and (Tokens[i + 1].Kind = tkDot) then Inc(i, 2);
+    if (PyNcIs(i, 'nonmember') or PyNcIs(i, 'member')) and (Tokens[i + 1].Kind = tkLParen) and
+       (PySubClose(i + 1) = le - 1) then
+    begin
+      own := PyNcIs(i, 'nonmember');
+      RemoveTokens(eq + 1, i - eq);          { its brackets stay }
+      Dec(e, i - eq);
+      Dec(le, i - eq);
+      if own then
+      begin
+        if nAttr > High(attr) then SetLength(attr, nAttr * 2 + 8);
+        attr[nAttr] := nm;
+        Inc(nAttr);
+        k := le + 1;
+        Continue;
+      end;
+    end;
     if (Length(nm) > 2) and (nm[1] = '_') and
        ((nm[2] = '_') or (nm[Length(nm)] = '_') or (Pos('__', nm) > 2)) then
     begin
@@ -772,8 +833,13 @@ begin
     PyEnumSnippet('$._enum_unique_()'#10, cls, Tokens[c].Line, one);
     PyTbCat(after, one);
   end;
+  if checks <> '' then
+  begin
+    PyEnumSnippet(checks, cls, Tokens[c].Line, one);
+    PyTbCat(after, one);
+  end;
   PyTbInsert(e, after);
-  PyEnumSnippet(PyEnumClassText(PyEnumFlag[row], bnm = 'IntFlag', missing), cls, Tokens[c].Line, one);
+  PyEnumSnippet(PyEnumClassText(PyEnumFlag[row], bound, missing), cls, Tokens[c].Line, one);
   { the body of the snippet's class: past its INDENT, short of its DEDENT }
   i := 0;
   while one.T[i].Kind <> tkIndent do Inc(i);

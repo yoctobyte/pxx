@@ -8944,8 +8944,7 @@ begin
     else
     begin
       { say which shim answered — a build should state what it substituted }
-      ConcatThree('note: ', lo, ' -> ' + PyShimUnitName(lo) + ' (shim, subset)', emsg);
-      WriteLn(emsg);
+      NoteShim(lo, PyShimUnitName(lo));
     end;
     Exit;
   end;

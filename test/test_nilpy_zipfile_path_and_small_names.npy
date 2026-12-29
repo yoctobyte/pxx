@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: 0BSD
+import zipfile, io, os, tempfile
+from zipfile import ZipFile, Path
+tmp = tempfile.TemporaryDirectory()
+os.chdir(tmp.name)
+b = "t.zip"
+z = ZipFile(b, "w")
+for n, t in (("a/b.txt", "hi\nthere"), ("c.txt", "yo"), ("a/d/e.py", "x = 1"), ("a/d/f.txt", "f"), ("g/", ""), ("h.tar.gz", "")): z.writestr(n, t)
+z.close()
+z = ZipFile(b)
+p = Path(z)
+print(str(p), repr(p), p.is_dir(), p.exists(), repr(p.name))
+print([x.name for x in p.iterdir()], [str(x) for x in p.iterdir()])
+q = p / "a" / "b.txt"
+print(q, repr(q), q.name, q.stem, q.suffix, q.suffixes, q.read_text(encoding="utf-8"), q.read_bytes(), q.exists(), q.is_file(), q.is_dir(), str(q.parent), q.at)
+d = p.joinpath("a", "d")
+print(d.is_dir(), d.exists(), d.at, [x.at for x in d.iterdir()], d.parent.at, d.filename)
+with q.open() as f: print(f.readline())
+with q.open("rb") as f: print(f.read())
+print((p / "zz").exists(), (p / "zz").is_file(), (p / "h.tar.gz").suffixes, (p / "h.tar.gz").stem)
+print([x.at for x in p.glob("*.txt")], [x.at for x in p.rglob("*.txt")], [x.at for x in p.glob("**/*.py")], q.match("*.txt"), d.match("a/d"))
+print(p == Path(z), p / "a" == Path(z, "a/"), hash(p) == hash(Path(z)), q.relative_to(p), q.relative_to(p / "a"), q.is_symlink())
+for f in (lambda: (p / "zz").read_text(), lambda: (p / "a").read_text(), lambda: list(q.iterdir()), lambda: (p / "a").open()):
+    try: f()
+    except Exception as e: print(type(e).__name__, e)
+os.chdir("/")
+tmp.cleanup()
+import os, types, io, zipfile
+f = open(__file__) if False else open("/etc/passwd"); g = open("/etc/passwd"); h = open("/etc/group")
+print(os.path.sameopenfile(f.fileno(), g.fileno()), os.path.sameopenfile(f.fileno(), h.fileno()))
+print(isinstance(..., types.EllipsisType), isinstance(NotImplemented, types.NotImplementedType), isinstance(None, types.NoneType), isinstance(1, types.EllipsisType))
+r, w = os.pipe()
+print(os.get_blocking(r))
+os.set_blocking(r, False)
+print(os.get_blocking(r))
+try: os.read(r, 1)
+except BlockingIOError as e: print(e)

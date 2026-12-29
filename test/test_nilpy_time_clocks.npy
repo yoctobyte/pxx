@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: 0BSD
+import time
+for n in ("time", "monotonic", "perf_counter", "process_time", "thread_time"):
+    print(time.get_clock_info(n))
+i = time.get_clock_info("time")
+print(i.implementation, i.monotonic, i.adjustable, i.resolution)
+ids = (time.CLOCK_REALTIME, time.CLOCK_MONOTONIC, time.CLOCK_PROCESS_CPUTIME_ID, time.CLOCK_THREAD_CPUTIME_ID, time.CLOCK_MONOTONIC_RAW, time.CLOCK_BOOTTIME, time.CLOCK_TAI)
+print(ids, [time.clock_getres(c) for c in ids])
+print(abs(time.clock_gettime(time.CLOCK_REALTIME) - time.time()) < 1, abs(time.clock_gettime_ns(time.CLOCK_MONOTONIC) - time.monotonic_ns()) < 10**9)
+print(0 < time.thread_time() < 5, time.thread_time_ns() > 0, type(time.thread_time_ns()).__name__)
+for f in (lambda: time.clock_gettime(99), lambda: time.clock_getres(99), lambda: time.get_clock_info("x"), lambda: time.clock_settime(time.CLOCK_MONOTONIC, 1.0)):
+    try: f()
+    except (OSError, ValueError) as e: print(repr(e))

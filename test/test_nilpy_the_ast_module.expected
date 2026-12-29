@@ -1,0 +1,134 @@
+Module(body=[Import(names=[alias(name='os'), alias(name='sys', asname='s')]), ImportFrom(names=[alias(name='a', asname='b')], level=1), AnnAssign(target=Name(id='X', ctx=Store()), annotation=Name(id='int', ctx=Load()), value=Constant(value=5), simple=1), ClassDef(name='C', bases=[Name(id='Base', ctx=Load())], keywords=[keyword(arg='metaclass', value=Name(id='M', ctx=Load()))], body=[Expr(value=Constant(value='a class')), FunctionDef(name='go', args=arguments(posonlyargs=[arg(arg='self'), arg(arg='a')], args=[arg(arg='b')], vararg=arg(arg='args'), kwonlyargs=[arg(arg='c', annotation=Name(id='str', ctx=Load()))], kw_defaults=[Constant(value='x')], kwarg=arg(arg='kw'), defaults=[Constant(value=2)]), body=[Expr(value=Constant(value='doc\n        string')), If(test=BoolOp(op=And(), values=[Compare(left=Name(id='a', ctx=Load()), ops=[Lt(), LtE()], comparators=[Name(id='b', ctx=Load()), Constant(value=3)]), UnaryOp(op=Not(), operand=Name(id='c', ctx=Load()))]), body=[Return(value=Tuple(elts=[ListComp(elt=BinOp(left=Name(id='i', ctx=Load()), op=Pow(), right=Constant(value=2)), generators=[comprehension(target=Name(id='i', ctx=Store()), iter=Call(func=Name(id='range', ctx=Load()), args=[Name(id='a', ctx=Load())]), ifs=[BinOp(left=Name(id='i', ctx=Load()), op=Mod(), right=Constant(value=2))], is_async=0)]), Dict(keys=[None, Constant(value='k')], values=[Name(id='kw', ctx=Load()), UnaryOp(op=USub(), operand=Constant(value=1))])], ctx=Load()))], orelse=[If(test=Compare(left=NamedExpr(target=Name(id='n', ctx=Store()), value=Call(func=Name(id='len', ctx=Load()), args=[Name(id='args', ctx=Load())])), ops=[Gt()], comparators=[Constant(value=1)]), body=[Raise(exc=Call(func=Name(id='ValueError', ctx=Load()), args=[JoinedStr(values=[Constant(value='bad '), FormattedValue(value=Name(id='a', ctx=Load()), conversion=114, format_spec=JoinedStr(values=[Constant(value='>'), FormattedValue(value=Name(id='b', ctx=Load()), conversion=-1)])), Constant(value=' n='), FormattedValue(value=Name(id='n', ctx=Load()), conversion=114)])]), cause=Constant(value=None))], orelse=[AugAssign(target=Subscript(value=Attribute(value=Name(id='x', ctx=Load()), attr='y', ctx=Load()), slice=Tuple(elts=[Slice(lower=Constant(value=1), upper=Constant(value=2)), Constant(value=Ellipsis)], ctx=Load()), ctx=Store()), op=Add(), value=Lambda(args=arguments(args=[arg(arg='q')]), body=Yield()))])]), Try(body=[With(items=[withitem(context_expr=Call(func=Name(id='open', ctx=Load()), args=[Name(id='p', ctx=Load())]), optional_vars=Name(id='f', ctx=Store())), withitem(context_expr=Call(func=Name(id='g', ctx=Load())))], body=[Delete(targets=[Name(id='f', ctx=Del())])])], handlers=[ExceptHandler(type=Tuple(elts=[Name(id='A', ctx=Load()), Name(id='B', ctx=Load())], ctx=Load()), name='e', body=[Pass()])], finalbody=[While(test=Constant(value=True), body=[Break()])])], returns=Name(id='int', ctx=Load()))], decorator_list=[Call(func=Name(id='deco', ctx=Load()), args=[Constant(value=1)])]), AsyncFunctionDef(name='h', args=arguments(), body=[AsyncFor(target=Name(id='i', ctx=Store()), iter=Name(id='y', ctx=Load()), body=[Expr(value=Await(value=Name(id='z', ctx=Load())))]), Match(subject=Name(id='v', ctx=Load()), cases=[match_case(pattern=MatchOr(patterns=[MatchMapping(keys=[Constant(value='a')], patterns=[MatchValue(value=Constant(value=1))], rest='r'), MatchSequence(patterns=[MatchValue(value=Constant(value=1)), MatchStar()])]), guard=Name(id='r', ctx=Load()), body=[Pass()]), match_case(pattern=MatchAs(pattern=MatchClass(cls=Name(id='P', ctx=Load()), kwd_attrs=['x'], kwd_patterns=[MatchValue(value=Constant(value=3))]), name='q'), body=[Global(names=['w'])])])])])
+ClassDef(
+  name='C',
+  bases=[
+    Name(
+      id='Base',
+      ctx=Load(),
+      lineno=7,
+      col_offset=8,
+      end_lineno=7,
+      end_col_offset=12)],
+  keywords=[
+    keyword(
+      arg='metaclass',
+      value=Name(
+        id='M',
+        ctx=Load(),
+        lineno=7,
+        col_offset=24,
+        end_lineno=7,
+        end_col_offset=25),
+      lineno=7,
+      col_offset=14,
+      end_lineno=7,
+      end_col_offset=25)],
+  body=[
+    Expr(
+      value=Constant(
+        value='a class',
+        lineno=8,
+        col_offset=4,
+        end_lineno=8,
+        end_col_offset=13),
+      lineno=8,
+      col_offset=4,
+      end_lineno=8,
+      end_col_offset=13),
+    FunctionDef(
+      name='go',
+      args=arguments(
+        posonlyargs=[
+          arg(
+            arg='self',
+            lineno=9,
+            col_offset=11,
+            end_lineno=9,
+            end_col_offset=15),
+          arg(
+            arg='a',
+            lineno=9,
+            col_offset=17,
+            end_lineno=9,
+            end_col_offset=18)],
+        args=[
+          arg(
+            arg='b',
+            lineno=9,
+            col_offset=23,
+            end_lineno=9,
+            end_col_offset=24)],
+        vararg=arg(
+          arg='args',
+          lineno=9,
+          col_offset=29,
+          end_lineno=9,
+          end_col_offset=33),
+        kwonlyargs=[
+          arg(
+            arg='c',
+            annotation=Name(
+              id='str',
+              ctx=Load(),
+              lineno
+import os, sys as s
+from . import a as b
+X: int = 5
+
+@deco(1)
+class C(Base, metaclass=M):
+    """a class"""
+
+    def go(self, a, /, b=2, *args, c: str='x', **kw) -> int:
+        """doc
+        string"""
+        if a < b <= 3 and (not c):
+            return ([i ** 2 for i in range(a) if i % 2], {**kw, 'k': -1})
+        elif (n := len(args)) > 1:
+            raise ValueError(f'bad {a!r:>{b}} n={n!r}') from None
+        else:
+            x.y[1:2, ...] += lambda q: (yield)
+        try:
+            with open(p) as f, g():
+                del f
+        except (A, B) as e:
+            pass
+        finally:
+            while True:
+                break
+
+async def h():
+    async for i in y:
+        await z
+    match v:
+        case {'a': 1, **r} | [1, *_] if r:
+            pass
+        case P(x=3) as q:
+            global w
+Module(body=[Import(names=[alias(name='os', asname=None), alias(name='sys', asname='s')]), ..., AsyncFunctionDef(name='h', args=arguments(posonlyargs=[], args=[], vararg=None, kwonlyargs=[], kw_defaults=[], kwarg=None, defaults=[]), body=[AsyncFor(target=Name(...), iter=Name(...), body=[Expr(...)], 
+[('X', 'Store', 4, 0), ('int', 'Load', 4, 3), ('Base', 'Load', 7, 8), ('M', 'Load', 7, 24), ('def', 'go', 'doc\nstring', 22), ('str', 'Load', 9, 38), ('a', 'Load', 12, 11), ('b', 'Load', 12, 15), ('c', 'Load', 12, 30), ('i', 'Load', 13, 20), ('i', 'Store', 13, 31), ('range', 'Load', 13, 36), ('a', 'Load', 13, 42), ('i', 'Load', 13, 48), ('kw', 'Load', 13, 59), ('n', 'Store', 14, 14), ('len', 'Load', 14, 19), ('args', 'Load', 14, 23), ('ValueError', 'Load', 15, 18), ('a', 'Load', 15, 36), ('b', 'Load', 15, 42), ('n', 'Load', 15, 47), ('x', 'Load', 17, 12), ('open', 'Load', 19, 17), ('p', 'Load', 19, 22), ('f', 'Store', 19, 28), ('g', 'Load', 19, 31), ('f', 'Del', 19, 40), ('A', 'Load', 20, 16), ('B', 'Load', 20, 19), ('int', 'Load', 9, 58), ('deco', 'Load', 6, 1), ('i', 'Store', 25, 14), ('y', 'Load', 25, 19), ('z', 'Load', 25, 28), ('v', 'Load', 26, 10), ('r', 'Load', 27, 40), ('P', 'Load', 28, 13)]
+x = 10 - 20 * y
+if x:
+    f(30)
+Expression(body=BinOp(left=Attribute(value=Name(id='a', ctx=Load()), attr='b', ctx=Load()), op=Add(), right=Subscript(value=Name(id='c', ctx=Load()), slice=Constant(value=0), ctx=Load()))) ['Expression', 'BinOp', 'Attribute', 'Add', 'Subscript', 'Name', 'Load', 'Name', 'Constant', 'Load', 'Load', 'Load'] [('value', Name(id='c', ctx=Load())), ('slice', Constant(value=0, kind=None)), ('ctx', Load())]
+f('é') 1 False True True
+1 +
+  é2
+7 False ('id', 'ctx') ('lineno', 'col_offset', 'end_lineno', 'end_col_offset')
+{'a': [1, -2.5, (3+4j)], 'b': (None, True, b'x'), 'c': {1}} [1]
+SyntaxError invalid syntax 1 3
+SyntaxError cannot assign to function call here. Maybe you meant '==' instead of '='? 1 1
+SyntaxError expected ':' 1 5
+SyntaxError '(' was never closed 1 5
+SyntaxError parameter without a default follows parameter with a default 1 12
+SyntaxError unterminated string literal (detected at line 1) 1 1
+IndentationError expected an indented block after 'for' statement on line 1 2 1
+SyntaxError Expected one or more names after 'import' 1 7
+SyntaxError invalid decimal literal 1 1
+SyntaxError Missing parentheses in call to 'print'. Did you mean print(...)? 1 1
+malformed node or string on line 1: Call(func=Name(id='f', ctx=Load()), args=[], keywords=[])
+malformed node or string on line 1: Name(id='a', ctx=Load())
+malformed node or string on line 1: Name(id='x', ctx=Load())
+True False
+60 6
+5

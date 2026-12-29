@@ -1,0 +1,8 @@
+[True, False, True, True] False
+one two
+x
+None None None full full 3 3
+For(1, 2, None) If(1, 2) While(1,) [With(1,)] Try(1,) Pass() In(2,) Is(3,) Not(1,) And(1,) Or(1,)
+Return(1,) Raise(2,) Yield(1,) Del(1,) Lambda(2,) Global(1,) Import(2,) From(3,) Match(1,) Case(2,) Assert(1,) Break() Continue() Else(1,)
+Class(1,) Def(2,) Await(3,) Async(4,) Set([1],) List([2],) Dict({},) Tuple((1, 2),) Super(1,) Self(2,)
+Yield(None,)

@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: 0BSD
+import ast
+
+SRC = '''
+import os, sys as s
+from . import a as b
+X: int = 5
+
+@deco(1)
+class C(Base, metaclass=M):
+    "a class"
+    def go(self, a, /, b=2, *args, c: str = "x", **kw) -> int:
+        """doc
+        string"""
+        if a < b <= 3 and not c:
+            return [i ** 2 for i in range(a) if i % 2], {**kw, "k": -1}
+        elif (n := len(args)) > 1:
+            raise ValueError(f"bad {a!r:>{b}} {n=}") from None
+        else:
+            x.y[1:2, ...] += lambda q: (yield)
+        try:
+            with open(p) as f, g(): del f
+        except (A, B) as e: pass
+        finally:
+            while True: break
+
+async def h():
+    async for i in y: await z
+    match v:
+        case {"a": 1, **r} | [1, *_] if r: pass
+        case P(x=3) as q: global w
+'''
+t = ast.parse(SRC)
+print(ast.dump(t))
+print(ast.dump(t.body[3], indent=2, include_attributes=True)[:1500])
+print(ast.unparse(t))
+print(repr(t)[:300])
+class Names(ast.NodeVisitor):
+    def __init__(self): self.seen = []
+    def visit_Name(self, node):
+        self.seen.append((node.id, type(node.ctx).__name__, node.lineno, node.col_offset))
+        self.generic_visit(node)
+    def visit_FunctionDef(self, node):
+        self.seen.append(("def", node.name, ast.get_docstring(node), node.end_lineno))
+        self.generic_visit(node)
+n = Names()
+n.visit(t)
+print(n.seen)
+class Swap(ast.NodeTransformer):
+    def visit_Constant(self, node):
+        if isinstance(node.value, int) and not isinstance(node.value, bool):
+            return ast.copy_location(ast.Constant(node.value * 10), node)
+        return node
+    def visit_Pass(self, node): return None
+    def visit_BinOp(self, node):
+        self.generic_visit(node)
+        if isinstance(node.op, ast.Add): return ast.BinOp(node.left, ast.Sub(), node.right)
+        return node
+print(ast.unparse(Swap().visit(ast.parse("x = 1 + 2 * y\nif x: pass; f(3)"))))
+e = ast.parse("a.b + c[0]", mode="eval")
+print(ast.dump(e), [type(x).__name__ for x in ast.walk(e)], list(ast.iter_fields(e.body.right)))
+new = ast.fix_missing_locations(ast.Module([ast.Expr(ast.Call(ast.Name("f", ast.Load()), [ast.Constant("é")], []))], []))
+print(ast.unparse(new), new.body[0].value.args[0].lineno, isinstance(new.body[0], ast.expr), isinstance(new.body[0], ast.Expr), isinstance(new, ast.mod))
+print(ast.get_source_segment("x = (1 +\n  é2)", ast.parse("x = (1 +\n  é2)").body[0].value))
+print(ast.increment_lineno(ast.parse("x\ny"), 5).body[1].lineno, hasattr(ast.Load(), "lineno"), ast.Name._fields, ast.Name("x")._attributes)
+print(ast.literal_eval("{'a': [1, -2.5, 3+4j], 'b': (None, True, b'x'), 'c': {1}}"), ast.literal_eval(ast.parse("[1]", mode="eval")))
+for bad in ("a b", "f() = 1", "if x\n  y", "x = (1,", "def f(a=1, b): 0", "'abc", "for x in y:\nz", "import", "1abc", "print 'x'"):
+    try: ast.parse(bad)
+    except SyntaxError as e: print(type(e).__name__, e.msg, e.lineno, e.offset)
+for bad in ("f()", "a", "1+x"):
+    try: ast.literal_eval(bad)
+    except ValueError as e: print(e)
+print(ast.compare(ast.parse("x+1"), ast.parse("x + 1")), ast.compare(ast.parse("x"), ast.parse("y")))
+import ast
+class Dbl(ast.NodeTransformer):
+    def visit_Constant(self, n):
+        return ast.copy_location(ast.Constant(n.value * 2), n) if type(n.value) is int else n
+t = Dbl().visit(ast.parse("def f(x):\n    return x * 3\nr = f(5)\n"))
+ns = {}
+exec(compile(ast.fix_missing_locations(t), "<t>", "exec"), ns)
+print(ns["r"], ns["f"](1))
+print(eval(compile(ast.parse("a + 1", mode="eval"), "<e>", "eval"), {"a": 4}))

@@ -7,8 +7,7 @@ the class gets the `_enum_*_` routines that need its own name. What is the same
 for every enumeration is here.
 
 Not here: the functional API (`Enum("Color", "RED GREEN")`, refused at compile
-time), `__new__` in an enumeration (refused too), EnumMeta, boundaries other
-than the default ones.
+time), `__new__` in an enumeration (refused too).
 """
 
 
@@ -51,6 +50,69 @@ class Enum:
     @staticmethod
     def _enum_in_list_(value):
         return True
+
+    @staticmethod
+    def _enum_bad_(name, v, top):
+        """STRICT, and a bit no member has."""
+        name = name[name.rfind(".") + 1:]
+        n = max(v.bit_length(), top.bit_length())
+        if v >= 0:
+            given = "0b0 " + bin(v)[2:].rjust(n, "0")
+        else:
+            given = "0b1 " + bin((1 << v.bit_length()) + v)[2:].rjust(v.bit_length(), "0").rjust(n, "1")
+        raise ValueError("<flag %r> invalid value %r\n    given %s\n  allowed %s" % (
+            name, v, given, "0b0 " + bin(top)[2:].rjust(n, "0")))
+
+    @staticmethod
+    def _enum_check_(names, name, what):
+        """@verify(CONTINUOUS) and @verify(NAMED_FLAGS)"""
+        name = name[name.rfind(".") + 1:]
+        flag = False
+        if what == "UNIQUE":
+            same = [k + " -> " + names[k]._name_ for k in names if names[k]._name_ != k]
+            if same:
+                raise ValueError("aliases found in <enum %r>: %s" % (name, ", ".join(same)))
+            return
+        values = []
+        for k in names:
+            m = names[k]
+            flag = flag or isinstance(m, Flag)
+            values.append(int(m._value_))
+        kind = "flag" if flag else "enum"
+        if what == "CONTINUOUS":
+            if len(values) < 2:
+                return
+            missing = []
+            i = min(values) + 1
+            if flag:
+                i = 1
+                while i <= min(values):
+                    i = i * 2
+            while i < max(values):
+                if i not in values:
+                    missing.append(str(i))
+                i = i * 2 if flag else i + 1
+            if missing:
+                raise ValueError("invalid %s %r: missing values %s" % (kind, name, ", ".join(missing)))
+            return
+        single = 0
+        for v in values:
+            if v > 0 and v & (v - 1) == 0:
+                single = single | v
+        bad = []
+        lost = 0
+        for k in names:
+            v = int(names[k]._value_)
+            if v > 0 and v & (v - 1) and v & ~single:
+                bad.append(k)
+                lost = lost | (v & ~single)
+        if bad:
+            if len(bad) == 1:
+                who = "alias %s is missing" % bad[0]
+            else:
+                who = "aliases %s and %s are missing" % (", ".join(bad[:-1]), bad[-1])
+            raise ValueError("invalid Flag %r: %s combined values of 0x%x "
+                             "[use enum.show_flag_values(value) for details]" % (name, who, lost))
 
 
 def _raw(x):
@@ -609,3 +671,21 @@ def auto():
 def unique(cls):
     """The compiler takes `@unique` off the class and checks it itself."""
     return cls
+
+
+class FlagBoundary(str):
+    """What a flag does with bits no member has; the compiler reads the name."""
+
+
+STRICT = FlagBoundary("strict")
+CONFORM = FlagBoundary("conform")
+EJECT = FlagBoundary("eject")
+KEEP = FlagBoundary("keep")
+CONTINUOUS = "no skipped integer values"
+NAMED_FLAGS = "multi-flag aliases may not contain unnamed flags"
+UNIQUE = "one name per value"
+
+
+def _is_enum_type(x):
+    """isinstance(x, EnumType)"""
+    return isinstance(x, type) and issubclass(x, Enum)

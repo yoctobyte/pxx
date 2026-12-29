@@ -1162,6 +1162,26 @@ end;
   or not a dotted name at all), 1 = a general decorator to lower, 2 = a
   `contextmanager` to drop. Keyed on the LAST name of the dotted chain, so
   `@dataclasses.dataclass` and `@typing.overload` stay recognised. }
+{ Is the `deprecated` of the decorator at lo the one of module warnings? }
+function PyLexDeprecatedIs(lo: Integer): Boolean;
+var k: Integer;
+begin
+  Result := (Tokens[lo + 2].Kind = tkDot) and (PyLexTokText(lo + 1) = 'warnings');
+  if Result or (Tokens[lo + 2].Kind = tkDot) then Exit;
+  for k := lo - 1 downto 3 do
+    if (Tokens[k].Kind = tkIdent) and (PyLexTokText(k) = 'deprecated') then
+    begin
+      if Tokens[k - 1].Kind = tkFunction then Exit;       { the program's own }
+      lo := k;
+      while (lo > 1) and not (Tokens[lo].Kind in [tkUses, tkNewline]) do Dec(lo);
+      if (Tokens[lo].Kind = tkUses) and (Tokens[lo - 1].Kind = tkIdent) then
+      begin
+        Result := PyLexTokText(lo - 1) = 'warnings';
+        Exit;
+      end;
+    end;
+end;
+
 function PyLexDecoratorKind(lo, hi: Integer): Integer;
 var i: Integer; last: AnsiString;
 begin
@@ -1177,7 +1197,10 @@ begin
   end;
   if (last = 'dataclass') or (last = 'overload') or (last = 'property') or
      (last = 'staticmethod') or (last = 'classmethod') or (last = 'setter') or
-     (last = 'getter') or (last = 'deleter') then Exit;
+     (last = 'getter') or (last = 'deleter') or (last = 'abstractproperty') or
+     (last = 'abstractclassmethod') or (last = 'abstractstaticmethod') then Exit;
+  { warnings.deprecated: PySubDeprecated }
+  if (last = 'deprecated') and (i < hi) and (Tokens[i].Kind = tkLParen) and PyLexDeprecatedIs(lo) then Exit;
   { a generator's cursor is a context manager as it is (TPyIter.__enter__) }
   if last = 'contextmanager' then begin Result := 2; Exit; end;
   Result := 1;
@@ -4735,7 +4758,7 @@ begin
     end;
     { close a synthesised inline suite: the multi-line form's DEDENT comes from
       the NEXT line's indent measurement, so it sits after that newline too }
-    if inlineSuite and (parenDepth = 0) then
+    if inlineSuite and (parenDepth = 0) and not contLine then
     begin
       PyEmitToken(tkDedent, 0, SrcLine, '');
       inlineSuite := False;

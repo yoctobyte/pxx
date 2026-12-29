@@ -61,6 +61,12 @@ def samefile(a, b):
     return x[1] == y[1] and x[2] == y[2]
 
 
+def sameopenfile(fp1, fp2):
+    x = _pxxos.px_stat(2, "", fp1, False)
+    y = _pxxos.px_stat(2, "", fp2, False)
+    return x[1] == y[1] and x[2] == y[2]
+
+
 def samestat(a, b):
     return a.st_ino == b.st_ino and a.st_dev == b.st_dev
 

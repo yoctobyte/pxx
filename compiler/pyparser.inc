@@ -669,6 +669,13 @@ begin
          + 'frontend cannot read; treating it as Any');
 end;
 
+{ Is token i the word s? Exact: `For(..)` calls a class, and opens no loop. }
+function PyTokIs(i: Integer; const s: AnsiString): Boolean;
+begin
+  Result := (Tokens[i].SLen = Length(s)) and TokenCaseEqual(i, s);
+  if Result then Result := GetTokenStr(i) = s;
+end;
+
 function PyIsIdent(const s: AnsiString): Boolean;
 { Exact, not CaseEqual: every literal passed here is a lowercase Python soft
   keyword (`for`, `elif`, `pass`, `lambda`, `dataclass`, ...), and Python
@@ -2101,6 +2108,8 @@ end;
   Same shape as PyIsClassTypeExact above, which fixed the TYPING half of this
   family; this is the CALL half.
   bug-nilpy-calling-an-instance-named-like-its-class-runs-the-constructor }
+function PyOwnScopeClassAlias(const name: AnsiString): Integer; forward;
+
 function PyIsExactCtorName(const nm: AnsiString): Boolean;
 var ci, i: Integer;
 begin
@@ -2113,8 +2122,12 @@ begin
   begin
     i := FindSym(nm);
     if i >= 0 then
+      { ...but `W = P` for an imported P is that class under a second name
+        (PyRegisterClassAliases): typed as a P by the scan that comes first, it
+        was then called as a variable, and `p = W(s)` in a loop printed an address }
       if (Syms[i].Name = nm) and ((Syms[i].Kind <> skGlobal) or
-         ((SymUnitIdx[i] = CurrentUnitIdx) and not PyUnitImportedName(nm, CurrentUnitIdx, UClsUnitIdx[ci]))) then Exit;
+         ((SymUnitIdx[i] = CurrentUnitIdx) and (PyOwnScopeClassAlias(nm) <> ci) and
+          not PyUnitImportedName(nm, CurrentUnitIdx, UClsUnitIdx[ci]))) then Exit;
   end;
   { The routine rule of DeclVisibleBareRoutine, for a construction: a class
     in ANOTHER imported .py module does not ambush a builtin of its name.
@@ -2319,7 +2332,7 @@ begin
       Dec(depth);
       if depth = 0 then Exit;
     end
-    else if (depth = 1) and (Tokens[i].Kind = tkIdent) and TokenCaseEqual(i, 'lambda') then
+    else if (depth = 1) and (Tokens[i].Kind = tkIdent) and PyTokIs(i, 'lambda') then
       header := True
     else if (depth = 1) and (Tokens[i].Kind = tkColon) then
       header := False
@@ -6606,7 +6619,7 @@ begin
     begin
       if Tokens[k].Kind = tkElse then begin Result := True; Exit; end;
       if Tokens[k].Kind in [tkIf, tkNewline, tkEOF] then Exit;
-      if (Tokens[k].Kind = tkIdent) and TokenCaseEqual(k, 'for') then Exit;
+      if (Tokens[k].Kind = tkIdent) and PyTokIs(k, 'for') then Exit;
     end;
     Inc(k);
   end;
@@ -8663,14 +8676,14 @@ begin
     answers, decided by whether the parameter list had a comma in it.
     bug-nilpy-a-lambda-returned-directly-is-not-callable }
   if (startIdx < endIdx) and (Tokens[startIdx].Kind = tkIdent) and
-     TokenCaseEqual(startIdx, 'lambda') then
+     PyTokIs(startIdx, 'lambda') then
   begin
     Result := tyVariant;
     Exit;
   end;
   { `(lambda z=self.cnt: (z, 1))()` is what the lambda answers }
   if (startIdx + 1 < endIdx) and (Tokens[startIdx].Kind = tkLParen) and
-     (Tokens[startIdx + 1].Kind = tkIdent) and TokenCaseEqual(startIdx + 1, 'lambda') then
+     (Tokens[startIdx + 1].Kind = tkIdent) and PyTokIs(startIdx + 1, 'lambda') then
   begin
     Result := tyVariant;
     Exit;
@@ -8716,7 +8729,7 @@ begin
   begin
     if Tokens[k2].Kind in [tkBegin, tkLBrack, tkLParen] then Inc(depth)
     else if Tokens[k2].Kind in [tkEnd, tkRBrack, tkRParen] then Dec(depth)
-    else if (depth = 0) and (Tokens[k2].Kind = tkIdent) and TokenCaseEqual(k2, 'lambda') then
+    else if (depth = 0) and (Tokens[k2].Kind = tkIdent) and PyTokIs(k2, 'lambda') then
     begin
       { the commas of its parameters }
       i := PyLambdaColon(k2);
@@ -8744,7 +8757,7 @@ begin
     else if Tokens[k2].Kind in [tkEnd, tkRBrack, tkRParen] then Dec(depth)
     else if (depth = 0) and (k2 > startIdx) and
             ((Tokens[k2].Kind = tkFor) or
-             ((Tokens[k2].Kind = tkIdent) and TokenCaseEqual(k2, 'for'))) then
+             ((Tokens[k2].Kind = tkIdent) and PyTokIs(k2, 'for'))) then
     begin
       Result := tyVariant;
       Exit;
@@ -10855,7 +10868,7 @@ var j, e: Integer; nm: AnsiString;
 begin
   Result := False;
   if Tokens[k].Kind <> tkIdent then Exit;
-  if TokenCaseEqual(k, 'lambda') then begin Result := True; Exit; end;
+  if PyTokIs(k, 'lambda') then begin Result := True; Exit; end;
   e := k;
   if (Tokens[k + 1].Kind = tkDot) and (Tokens[k + 2].Kind = tkIdent) then e := k + 2;
   if not (Tokens[e + 1].Kind in [tkNewline, tkSemicolon, tkEOF, tkDedent]) then Exit;
@@ -10884,7 +10897,7 @@ begin
     for i := 1 to MainProgramTokCount - 3 do
       if (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkAssign) and
          (Tokens[i + 2].Kind = tkIdent) and
-         (TokenCaseEqual(i + 2, 'lambda') or
+         (PyTokIs(i + 2, 'lambda') or
           (Tokens[i + 3].Kind in [tkNewline, tkSemicolon, tkEOF, tkDedent, tkDot])) then
         PyFnHeldNames := PyFnHeldNames + GetTokenStr(i) + ':';
   end;
@@ -10990,8 +11003,8 @@ begin
     Dec(k);
     if Tokens[k].Kind = tkIn then sawIn := True;   { `for x in range(C.n)` reads it }
     if (Tokens[k].Kind = tkIdent) and
-       ((TokenCaseEqual(k, 'for') and (not sawIn) and (Tokens[j + 1].Kind in [tkIn, tkComma, tkRParen])) or
-        (TokenCaseEqual(k, 'as') and (k = j - 3))) then
+       ((PyTokIs(k, 'for') and (not sawIn) and (Tokens[j + 1].Kind in [tkIn, tkComma, tkRParen])) or
+        (PyTokIs(k, 'as') and (k = j - 3))) then
     begin
       Result := True;
       Exit;
@@ -12074,7 +12087,6 @@ var
   PyStarTailAlways: Boolean;
 
 function PyClassCreate: Integer; forward;
-function PyOwnScopeClassAlias(const name: AnsiString): Integer; forward;
 { Defined far below, next to the method-call paths that were its first callers;
   PyClassCreate uses it too, and the FPC SEED needs the forward because it
   compiles this include top-down (bug-a-fpc-seed-drift-emitasmx64-forward — the
@@ -16435,7 +16447,7 @@ begin
     can render it back out.
     bug-nilpy-curried-lambda-fails-at-runtime }
   nestedLambda := (Tokens[bStart].Kind = tkIdent) and
-                  TokenCaseEqual(bStart, 'lambda');
+                  PyTokIs(bStart, 'lambda');
   for i := bStart to bEnd - 1 do
   begin
     if Tokens[i].Kind in [tkLParen, tkLBrack, tkBegin] then
@@ -16705,7 +16717,7 @@ begin
       comprehension's, and that is already past this `for`.
       bug-nilpy-lambda-body-swallows-a-comprehensions-for }
     else if (depth = 0) and (CurTok.Kind = tkIdent) and
-            CaseEqual(CurTok.SVal, 'for') then Break;
+            (CurTok.SVal = 'for') then Break;
     Next;
   end;
   bEnd := TokPos - 1;
@@ -16900,7 +16912,7 @@ begin
       Procs[lamProc].BodyAddr := -1;
       if lamStarIdx >= 0 then ProcPyStarIdx[lamProc] := lamStarIdx;
       j := bStart - 1;
-      while (j > 0) and not ((Tokens[j].Kind = tkIdent) and TokenCaseEqual(j, 'lambda')) do Dec(j);
+      while (j > 0) and not ((Tokens[j].Kind = tkIdent) and PyTokIs(j, 'lambda')) do Dec(j);
       PyNoteHdr(lamProc, j);
       { a frame cell, the frame's own or one it was handed, is captured by
         reference, as a nested def captures it }
@@ -25308,7 +25320,8 @@ begin
                 PyMethodUsedAsValue -- and nothing in the build said so: TSP
                 removed the two computed getattrs it knew of and could not
                 find what still turned it on. }
-              WriteLn('note: ', PyPyRangeFile(ri), ':', Tokens[j].Line,
+              if LibWarnings or not NilPyLibFile(PyPyRangeFile(ri)) then
+                WriteLn('note: ', PyPyRangeFile(ri), ':', Tokens[j].Line,
                       ': getattr/hasattr with a computed name -- every method ',
                       'in the program takes the boxed (function-object) ABI');
               PyComputedGetattrSeen := True;
@@ -25823,7 +25836,7 @@ begin
         to bind }
       inSkipStmt := (Tokens[j].Kind = tkClass) or (Tokens[j].Kind = tkExcept) or
                     (Tokens[j].Kind = tkUses) or
-                    ((Tokens[j].Kind = tkIdent) and TokenCaseEqual(j, 'from'));
+                    ((Tokens[j].Kind = tkIdent) and PyTokIs(j, 'from'));
       atStmtStart := False;
     end;
     if (not inSkipStmt) and (Tokens[j].Kind = tkIdent) and
@@ -36665,7 +36678,7 @@ begin
     else if stmtStart then
     begin
       if not ((Tokens[k].Kind = tkUses) or
-              ((Tokens[k].Kind = tkIdent) and TokenCaseEqual(k, 'from'))) then Exit;
+              ((Tokens[k].Kind = tkIdent) and PyTokIs(k, 'from'))) then Exit;
       stmtStart := False;
     end;
     Inc(k);
@@ -36803,7 +36816,7 @@ begin
       while (i < TokCount) and (Tokens[i].Kind = tkNewline) do Inc(i);
       if (i >= TokCount) then why := 'ran off the end inside the try block'
       else if not ((Tokens[i].Kind = tkUses) or
-              ((Tokens[i].Kind = tkIdent) and TokenCaseEqual(i, 'from'))) then
+              ((Tokens[i].Kind = tkIdent) and PyTokIs(i, 'from'))) then
         why := 'try block does not OPEN with an import'
       else
       begin
@@ -38128,7 +38141,7 @@ begin
   begin
     { a lambda with a parameter of the name: its body means that one, and only
       the defaults in its header are evaluated here -- `lambda x, i=i: x + i` }
-    if (k > lamEnd) and (Tokens[k].Kind = tkIdent) and TokenCaseEqual(k, 'lambda') then
+    if (k > lamEnd) and (Tokens[k].Kind = tkIdent) and PyTokIs(k, 'lambda') then
     begin
       lamEnd := PyLambdaSpan(k, oldName, takes) - 1;
       if takes then
@@ -39509,13 +39522,13 @@ begin
       with it inside the brackets.
       bug-nilpy-lambda-body-swallows-a-comprehensions-for }
     else if (depth = 0) and (Tokens[i].Kind = tkIdent) and
-            TokenCaseEqual(i, 'lambda') then Inc(lamPend)
+            PyTokIs(i, 'lambda') then Inc(lamPend)
     else if (depth = 0) and (Tokens[i].Kind = tkColon) and (lamPend > 0) then
       Dec(lamPend)
     else if (depth = 0) and (Tokens[i].Kind in [tkNewline, tkIndent, tkDedent,
                                                 tkSemicolon, tkColon]) then Exit
     else if (depth = 0) and (Tokens[i].Kind = tkIdent) and
-            (LowerCase(GetTokenStr(i)) = 'for') then
+            (GetTokenStr(i) = 'for') then
     begin
       Result := True;
       Exit;
@@ -39547,7 +39560,7 @@ begin
       Exit;
     end
     else if (depth = 1) and (Tokens[i].Kind = tkIdent) and
-            (LowerCase(GetTokenStr(i)) = 'for') then
+            (GetTokenStr(i) = 'for') then
     begin
       { NilPy lexes `for` as a plain ident, not tkFor (see PyParseFor's
         PyIsIdent('for')), so a comprehension's `for` is an ident here. }
@@ -39585,7 +39598,7 @@ begin
     end
     else if (depth = 1) and (Tokens[i].Kind = tkColon) then Exit   { a dict comp }
     else if (depth = 1) and (Tokens[i].Kind = tkIdent) and
-            (LowerCase(GetTokenStr(i)) = 'for') then
+            (GetTokenStr(i) = 'for') then
     begin
       Result := True;
       Exit;
@@ -39626,7 +39639,7 @@ begin
       if depth = 0 then Exit;
     end
     else if (depth = 1) and (Tokens[i].Kind = tkIdent) and
-            (LowerCase(GetTokenStr(i)) = 'for') then
+            (GetTokenStr(i) = 'for') then
     begin
       Result := True;
       Exit;
@@ -39659,7 +39672,7 @@ begin
         if depth = 0 then Break;
       end
       else if (depth = 2) and (Tokens[i].Kind = tkIdent) and
-              (LowerCase(GetTokenStr(i)) = 'for') then
+              (GetTokenStr(i) = 'for') then
       begin
         Result := True;
         Exit;
@@ -39679,7 +39692,7 @@ begin
       if depth = 0 then Break;
     end
     else if (depth = 1) and (Tokens[i].Kind = tkIdent) and
-            (LowerCase(GetTokenStr(i)) = 'for') then
+            (GetTokenStr(i) = 'for') then
     begin
       Result := True;
       Exit;
@@ -39751,7 +39764,7 @@ begin
     end
     else if (depth = 1) and (Tokens[i].Kind = tkColon) then sawColon := True
     else if (depth = 1) and (Tokens[i].Kind = tkIdent) and
-            (LowerCase(GetTokenStr(i)) = 'for') then
+            (GetTokenStr(i) = 'for') then
     begin
       Result := sawColon;
       Exit;
@@ -40030,7 +40043,7 @@ begin
   begin
     if Tokens[i].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
     else if Tokens[i].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d)
-    else if (Tokens[i].Kind = tkIdent) and TokenCaseEqual(i, 'lambda') then
+    else if (Tokens[i].Kind = tkIdent) and PyTokIs(i, 'lambda') then
     begin
       e := PyLambdaSpan(i, nm, takes);
       b := i;
@@ -40149,7 +40162,7 @@ begin
       else if (tdepth = 0) and
               ((Tokens[tj].Kind = tkFor) or
                ((Tokens[tj].Kind = tkIdent) and
-                TokenCaseEqual(tj, 'for'))) then
+                PyTokIs(tj, 'for'))) then
       begin
         if tj < tailStart then tailStart := tj;
         Break;
@@ -44322,15 +44335,15 @@ begin
   Result := False;
   if Tokens[i - 1].Kind = tkDot then Exit;
   j := i - 1;
-  if (Tokens[j].Kind = tkIdent) and TokenCaseEqual(j, 'as') then
+  if (Tokens[j].Kind = tkIdent) and PyTokIs(j, 'as') then
   begin
     while (j > lo) and not (Tokens[j].Kind in [tkNewline, tkIndent, tkDedent]) do Dec(j);
-    Result := (Tokens[j + 1].Kind = tkIdent) and TokenCaseEqual(j + 1, 'with');
+    Result := (Tokens[j + 1].Kind = tkIdent) and PyTokIs(j + 1, 'with');
     Exit;
   end;
   while (j > lo) and ((Tokens[j].Kind in [tkComma, tkLParen, tkLBrack, tkStar]) or
-                      ((Tokens[j].Kind = tkIdent) and not TokenCaseEqual(j, 'for'))) do Dec(j);
-  Result := ((Tokens[j].Kind = tkFor) or ((Tokens[j].Kind = tkIdent) and TokenCaseEqual(j, 'for'))) and
+                      ((Tokens[j].Kind = tkIdent) and not PyTokIs(j, 'for'))) do Dec(j);
+  Result := ((Tokens[j].Kind = tkFor) or ((Tokens[j].Kind = tkIdent) and PyTokIs(j, 'for'))) and
             ((j = lo) or (Tokens[j - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon, tkColon]));
 end;
 
@@ -44647,7 +44660,7 @@ var i: Integer;
 begin
   Result := True;
   for i := lo to hi - 1 do
-    if (Tokens[i].Kind = tkIdent) and TokenCaseEqual(i, 'lambda') then Exit;
+    if (Tokens[i].Kind = tkIdent) and PyTokIs(i, 'lambda') then Exit;
   Result := False;
 end;
 
@@ -44690,7 +44703,7 @@ begin
       if depth <= 0 then Break;
     end
     else if (Tokens[bEnd].Kind = tkFunction) or
-            ((Tokens[bEnd].Kind = tkIdent) and TokenCaseEqual(bEnd, 'lambda')) then used := True;
+            ((Tokens[bEnd].Kind = tkIdent) and PyTokIs(bEnd, 'lambda')) then used := True;
     Inc(bEnd);
   end;
   if not used then Exit;
@@ -44745,7 +44758,7 @@ begin
       Result := True;
       Exit;
     end;
-    if (Tokens[i].Kind = tkIdent) and TokenCaseEqual(i, 'lambda') then
+    if (Tokens[i].Kind = tkIdent) and PyTokIs(i, 'lambda') then
     begin
       e := PyLambdaSpan(i, nm, takes);
       if not takes and not PyLambdaIsSortKey(i) then
@@ -45055,7 +45068,7 @@ end;
 function PyTokIsFor(k: Integer): Boolean;
 begin
   Result := (Tokens[k].Kind = tkFor) or
-            ((Tokens[k].Kind = tkIdent) and TokenCaseEqual(k, 'for'));
+            ((Tokens[k].Kind = tkIdent) and PyTokIs(k, 'for'));
 end;
 
 function PyInUnpackTarget(i, bodyStart, bodyEnd: Integer): Boolean;
@@ -46217,12 +46230,12 @@ begin
       end;
       pendDef := (Tokens[st].Kind = tkFunction) or (Tokens[st].Kind = tkClass) or
                  ((Tokens[st].Kind = tkIdent) and (st + 1 < j) and (Tokens[st + 1].Kind = tkFunction));
-      if hit and (defAt >= 0) and (Tokens[st].Kind = tkIdent) and TokenCaseEqual(st, 'global') then
+      if hit and (defAt >= 0) and (Tokens[st].Kind = tkIdent) and PyTokIs(st, 'global') then
         globAt := d
       else if hit and ((st < lo) or (st > hi)) and ((defAt < 0) or (globAt >= 0)) then
       begin
         isFor := (Tokens[st].Kind = tkFor) or
-                 ((Tokens[st].Kind = tkIdent) and TokenCaseEqual(st, 'for'));
+                 ((Tokens[st].Kind = tkIdent) and PyTokIs(st, 'for'));
         b := 0;
         for i := st to j - 1 do
         begin
@@ -46236,7 +46249,7 @@ begin
                not ((i + 1 < j) and (Tokens[i + 1].Kind in [tkDot, tkLBrack, tkLParen])) then
             begin Result := True; Exit; end;
             if (i > st) and ((Tokens[i - 1].Kind in [tkFunction, tkClass]) or
-                             ((Tokens[i - 1].Kind = tkIdent) and TokenCaseEqual(i - 1, 'as'))) then
+                             ((Tokens[i - 1].Kind = tkIdent) and PyTokIs(i - 1, 'as'))) then
             begin Result := True; Exit; end;
             if (i + 2 < j) and (Tokens[i + 1].Kind = tkColon) and (Tokens[i + 2].Kind = tkAssign) then
             begin Result := True; Exit; end;
@@ -47873,7 +47886,7 @@ begin
       if (CurTok.Kind = tkIdent) and (TokPos <= TokCount) and
          ((Tokens[TokPos].Kind in [tkNewline, tkDedent, tkEOF]) or
           ((Tokens[TokPos].Kind = tkIdent) and
-           TokenCaseEqual(TokPos, 'from'))) and
+           PyTokIs(TokPos, 'from'))) and
          (PyRaiseBareClassCi(CurTok.SVal) >= 0) then
       begin
         PyCtorNoParens := True;
@@ -50077,7 +50090,7 @@ begin
   d := 0;
   elem := True;
   k := st;
-  isFor := (Tokens[k].Kind = tkFor) or (Tokens[k].Kind = tkIdent) and TokenCaseEqual(k, 'for');
+  isFor := (Tokens[k].Kind = tkFor) or (Tokens[k].Kind = tkIdent) and PyTokIs(k, 'for');
   if isFor then Inc(k)
   else if not (Tokens[k].Kind in [tkIdent, tkLParen, tkLBrack, tkStar]) then Exit;
   while k < TokCount - 1 do
@@ -50121,7 +50134,7 @@ begin
         end;
       tkIdent:
         begin
-          if (d = 0) and TokenCaseEqual(k, 'lambda') then Break;
+          if (d = 0) and PyTokIs(k, 'lambda') then Break;
           if elem and (Tokens[k + 1].Kind in [tkComma, tkRParen, tkRBrack, tkAssign, tkIn]) then
           begin
             if n > High(PyTgAt) then SetLength(PyTgAt, n * 2 + 32);
@@ -50330,7 +50343,7 @@ begin
                                    tkPlusEq, tkMinusEq, tkStarEq, tkShlEq]) then
           NoteTop(GetTokenStr(k));
         isFor := (Tokens[k].Kind = tkFor) or
-                 ((Tokens[k].Kind = tkIdent) and TokenCaseEqual(k, 'for'));
+                 ((Tokens[k].Kind = tkIdent) and PyTokIs(k, 'for'));
         if isFor and (k + 1 < MainProgramTokCount) and
            (Tokens[k + 1].Kind = tkIdent) and PyForTargetRun(k + 1, forCnt, forIn) then
         begin
@@ -50526,7 +50539,7 @@ begin
   st := j;
   while (st > PyScanLo) and
         not (Tokens[st - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) do Dec(st);
-  if (Tokens[st].Kind = tkFor) or ((Tokens[st].Kind = tkIdent) and TokenCaseEqual(st, 'for')) then
+  if (Tokens[st].Kind = tkFor) or ((Tokens[st].Kind = tkIdent) and PyTokIs(st, 'for')) then
   begin
     if PyForTargetRun(st + 1, c, e) then Result := j < e;
   end
@@ -50555,7 +50568,7 @@ begin
   begin
     if (Tokens[i].Kind = tkIdent) and (i > PyScanLo) and
        (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) and
-       TokenCaseEqual(i, 'global') then
+       PyTokIs(i, 'global') then
     begin
       e := i + 1;
       while (e < MainProgramTokCount) and not (Tokens[e].Kind in [tkNewline, tkSemicolon]) do Inc(e);
@@ -51055,13 +51068,13 @@ begin
       { `with open(p) as f:`: what f is, only the real parse knows }
       if (i > PyScanLo) and (Tokens[i].Kind = tkIdent) and
          ((depth = 0) or ((depth <= 255) and not blockIsDef[depth])) and
-         (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) and TokenCaseEqual(i, 'with') then
+         (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) and PyTokIs(i, 'with') then
       begin
         bodyIx := i + 1;
         while (bodyIx < MainProgramTokCount - 1) and (Tokens[bodyIx].Kind <> tkNewline) do
         begin
           if (Tokens[bodyIx].Kind = tkIdent) and (Tokens[bodyIx + 1].Kind = tkIdent) and
-             TokenCaseEqual(bodyIx, 'as') then PyNoteUnkBinding(GetTokenStr(bodyIx + 1));
+             PyTokIs(bodyIx, 'as') then PyNoteUnkBinding(GetTokenStr(bodyIx + 1));
           Inc(bodyIx);
         end;
       end;
@@ -51468,7 +51481,7 @@ begin
               (Tokens[i].Kind in [tkIdent, tkLParen, tkLBrack, tkStar, tkFor]) and
               ((i = PyScanLo) or (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon])) and
               (i + 2 < MainProgramTokCount) and (Tokens[i + 1].Kind <> tkAssign) and
-              not (((Tokens[i].Kind = tkFor) or (Tokens[i].Kind = tkIdent) and TokenCaseEqual(i, 'for')) and
+              not (((Tokens[i].Kind = tkFor) or (Tokens[i].Kind = tkIdent) and PyTokIs(i, 'for')) and
                    PyForTargetRun(i + 1, forCnt, forIn)) and
               (PyScanTargets(i) >= 0) then
       begin
@@ -51486,7 +51499,7 @@ begin
       { in a block too: a loop under an `if` binds the same module name }
       else if ((depth = 0) or ((depth <= 255) and not blockIsDef[depth])) and
               ((Tokens[i].Kind = tkFor) or
-               ((Tokens[i].Kind = tkIdent) and TokenCaseEqual(i, 'for'))) and
+               ((Tokens[i].Kind = tkIdent) and PyTokIs(i, 'for'))) and
               { a STATEMENT BOUNDARY, exactly like the bare-assignment match
                 above — a comprehension/generator's inline `for` (`next((c for
                 c in cs if ...), ...)`) is the SAME token at depth 0 (parens
@@ -51928,7 +51941,7 @@ begin
       a module's name the variant ABI: slower, never wrong. }
     if (Tokens[j].Kind = tkIdent) and (j >= 1) and
        (j + 2 < TokCount) and
-       (Tokens[j + 1].Kind = tkIdent) and TokenCaseEqual(j + 1, 'as') and
+       (Tokens[j + 1].Kind = tkIdent) and PyTokIs(j + 1, 'as') and
        ((Tokens[j - 1].Kind in [tkComma, tkLParen, tkUses])) then
       Result := 1;
     Exit;
@@ -52029,17 +52042,17 @@ begin
   { NilPy lexes `for` as an IDENTIFIER, so both tests take either spelling:
     with tkFor alone no `for` target was ever recognised here. }
   if (Tokens[st].Kind = tkFor) or
-     ((Tokens[st].Kind = tkIdent) and TokenCaseEqual(st, 'for')) then Inc(st);
+     ((Tokens[st].Kind = tkIdent) and PyTokIs(st, 'for')) then Inc(st);
   for t := st to k - 1 do
     if not (Tokens[t].Kind in [tkIdent, tkComma, tkLParen, tkLBrack, tkStar]) then Exit;
   if (Tokens[st - 1].Kind = tkFor) or
-     ((Tokens[st - 1].Kind = tkIdent) and TokenCaseEqual(st - 1, 'for')) then
+     ((Tokens[st - 1].Kind = tkIdent) and PyTokIs(st - 1, 'for')) then
   begin
     { up to the `in` over target tokens only }
     t := k + 1;
     while (t < bodyEnd) and (Tokens[t].Kind in [tkIdent, tkComma, tkRParen,
-           tkRBrack, tkLParen, tkLBrack, tkStar]) and not TokenCaseEqual(t, 'in') do Inc(t);
-    Result := (t < bodyEnd) and ((Tokens[t].Kind = tkIn) or TokenCaseEqual(t, 'in'));
+           tkRBrack, tkLParen, tkLBrack, tkStar]) and not PyTokIs(t, 'in') do Inc(t);
+    Result := (t < bodyEnd) and ((Tokens[t].Kind = tkIn) or PyTokIs(t, 'in'));
     Exit;
   end;
   if (st = k) and (k + 1 < bodyEnd) and (Tokens[k + 1].Kind = tkAssign) then
@@ -52079,8 +52092,8 @@ begin
   { a lambda's parameter list: back over `a, b,` to the keyword }
   k := j - 1;
   while (k >= 0) and ((Tokens[k].Kind = tkComma) or
-        ((Tokens[k].Kind = tkIdent) and not TokenCaseEqual(k, 'lambda'))) do Dec(k);
-  Result := (k >= 0) and (Tokens[k].Kind = tkIdent) and TokenCaseEqual(k, 'lambda');
+        ((Tokens[k].Kind = tkIdent) and not PyTokIs(k, 'lambda'))) do Dec(k);
+  Result := (k >= 0) and (Tokens[k].Kind = tkIdent) and PyTokIs(k, 'lambda');
 end;
 
 { Is token j a parameter NAME in a `def` header -- `def rk4_step(f, t, y)`?
@@ -52164,7 +52177,7 @@ begin
           if depth = 0 then Exit;
         tkFor, tkIdent, tkIf:
           if (depth = 0) and ((Tokens[close].Kind = tkFor) or
-             ((Tokens[close].Kind = tkIdent) and TokenCaseEqual(close, 'for'))) then
+             ((Tokens[close].Kind = tkIdent) and PyTokIs(close, 'for'))) then
           begin
             if (firstIn >= 0) and (firstEnd < 0) then firstEnd := close;
             tgt := close + 1;
@@ -52181,7 +52194,7 @@ begin
       { a later `if` clause ends the first iterable too }
       if (depth = 0) and (firstIn >= 0) and (firstEnd < 0) and (close > firstIn) and
          ((Tokens[close].Kind = tkIf) or
-          ((Tokens[close].Kind = tkIdent) and TokenCaseEqual(close, 'if'))) then
+          ((Tokens[close].Kind = tkIdent) and PyTokIs(close, 'if'))) then
         firstEnd := close;
       Inc(close);
     end;
@@ -52216,7 +52229,7 @@ begin
     binds the name. TSP's settings.py opened a file `as f`, and that boxed
     every `def f` in the program. }
   Result := PyTokIsCompVar(j, nm) or PyTokIsParamDecl(j) or PyTokIsBindingSpot(j) or
-            ((j > 0) and (Tokens[j - 1].Kind = tkIdent) and TokenCaseEqual(j - 1, 'as'));
+            ((j > 0) and (Tokens[j - 1].Kind = tkIdent) and PyTokIs(j - 1, 'as'));
   if Result then Exit;
   { the innermost enclosing block that is a def }
   k := j - 1;
@@ -52321,7 +52334,7 @@ begin
       end;
     end
     else if (Tokens[k].Kind = tkIdent) and
-            (TokenCaseEqual(k, 'global') or TokenCaseEqual(k, 'nonlocal')) and
+            (PyTokIs(k, 'global') or PyTokIs(k, 'nonlocal')) and
             (k + 1 < bodyEnd) and PyTokenIsName(k + 1, nm) then
     begin
       Result := False;
@@ -52329,7 +52342,7 @@ begin
     end
     else if (Tokens[k].Kind = tkIdent) and PyTokenIsName(k, nm) and
             (PyTokIsStmtTarget(k, indTok + 1, bodyEnd) or
-             ((Tokens[k - 1].Kind = tkIdent) and TokenCaseEqual(k - 1, 'as')) or
+             ((Tokens[k - 1].Kind = tkIdent) and PyTokIs(k - 1, 'as')) or
              ((Tokens[k - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) and
               PyTokIsBindingSpot(k))) then
       Result := True;   { ...or an `as` target (`with open(p) as f`), or an
@@ -52368,7 +52381,7 @@ begin
       else if atStmtStart then
       begin
         inImport := (Tokens[j].Kind = tkUses) or
-                    ((Tokens[j].Kind = tkIdent) and TokenCaseEqual(j, 'from'));
+                    ((Tokens[j].Kind = tkIdent) and PyTokIs(j, 'from'));
         atStmtStart := False;
       end;
       if (Tokens[j].Kind = tkIdent) and PyTokenIsName(j, nm) then
@@ -52429,7 +52442,7 @@ begin
       else if atStmtStart then
       begin
         inImport := (Tokens[j].Kind = tkUses) or
-                    ((Tokens[j].Kind = tkIdent) and TokenCaseEqual(j, 'from'));
+                    ((Tokens[j].Kind = tkIdent) and PyTokIs(j, 'from'));
         atStmtStart := False;
       end;
       k := PyDValKindAt(j, inImport);
@@ -55832,7 +55845,7 @@ begin
           inside brackets, so its depth is not 0 and it cannot end the header
           early. bug-nilpy-a-lambda-returned-directly-is-not-callable }
         else if (tupDepth = 0) and (Tokens[k].Kind = tkIdent) and
-                TokenCaseEqual(k, 'lambda') then tupLamHdr := True
+                PyTokIs(k, 'lambda') then tupLamHdr := True
         else if tupLamHdr and (tupDepth = 0) and (Tokens[k].Kind = tkColon) then
           tupLamHdr := False
         else if (Tokens[k].Kind = tkComma) and (tupDepth = 0) and
@@ -55853,7 +55866,7 @@ begin
         about the enclosing def's empty parameter list
         (bug-nilpy-function-value-call-gaps). }
       else if (Tokens[j + 1].Kind = tkIdent) and
-              TokenCaseEqual(j + 1, 'lambda') then
+              PyTokIs(j + 1, 'lambda') then
         cur := tyVariant
       { `return g` where g is a def of this body, whatever an enclosing def has }
       else if (e = j + 2) and (Tokens[j + 1].Kind = tkIdent) and PyBodyOwnDef(bodyScanStart, j, GetTokenStr(j + 1)) then
@@ -56663,7 +56676,7 @@ begin
         k := e;
         if (k < TokCount) and (Tokens[k].Kind = tkElse) then hasElse := True
         else if not ((k < TokCount) and (Tokens[k].Kind = tkIdent) and
-                     TokenCaseEqual(k, 'elif')) then Break;
+                     PyTokIs(k, 'elif')) then Break;
       end;
       if allArms and hasElse then exits := True;
       stmtStart := True;
@@ -56692,7 +56705,7 @@ begin
   e := j + 2;
   if not PySkipToMatchingDedent(e) then Exit;
   for depth := j + 2 to e - 1 do
-    if (Tokens[depth].Kind = tkIdent) and TokenCaseEqual(depth, 'yield') then Exit;
+    if (Tokens[depth].Kind = tkIdent) and PyTokIs(depth, 'yield') then Exit;
   PyDefMayFallOffEnd := not PyBlockAlwaysExits(j + 2);
 end;
 
@@ -56710,7 +56723,7 @@ begin
     if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
     else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d)
     else if (d = 0) and (Tokens[k].Kind = tkComma) then comma := True
-    else if (Tokens[k].Kind = tkIdent) and TokenCaseEqual(k, 'lambda') then Exit;
+    else if (Tokens[k].Kind = tkIdent) and PyTokIs(k, 'lambda') then Exit;
   if comma then begin Result := 'l'; Exit; end;
   if (Tokens[s].Kind in [tkLParen, tkLBrack, tkBegin]) and (PyEndOfGroup(s, e) = e) then
   begin
@@ -62613,7 +62626,7 @@ begin
         while (k < bodyEnd) and
               not (Tokens[k].Kind in [tkNewline, tkDedent, tkEOF]) do Inc(k);
         if (Tokens[j].Kind = tkIdent) and
-           (TokenCaseEqual(j, 'field') or TokenCaseEqual(j, 'lambda')) then
+           (TokenCaseEqual(j, 'field') or PyTokIs(j, 'lambda')) then
           { a factory form — the arms below own it }
         else if (k = j + 1) and (Tokens[j].Kind <> tkIdent) or
                 ((Tokens[j].Kind = tkMinus) and (k = j + 2) and (Tokens[j + 1].Kind <> tkIdent)) then
@@ -62667,7 +62680,7 @@ begin
                TokenCaseEqual(j + 2, 'default_factory') and
                (Tokens[j + 3].Kind = tkAssign) and
                (Tokens[j + 4].Kind = tkIdent) and
-               TokenCaseEqual(j + 4, 'lambda') and
+               PyTokIs(j + 4, 'lambda') and
                (Tokens[j + 5].Kind = tkColon) then
             begin
               { zero-arg lambda: capture the body's token span; the matching
@@ -68687,7 +68700,7 @@ begin
   begin
     if Tokens[i].Kind = tkIndent then Inc(d) else if Tokens[i].Kind = tkDedent then Dec(d);
     if ((Tokens[i].Kind = tkUses) or
-        ((Tokens[i].Kind = tkIdent) and TokenCaseEqual(i, 'from') and
+        ((Tokens[i].Kind = tkIdent) and PyTokIs(i, 'from') and
          (i + 1 < hi) and (Tokens[i + 1].Kind in [tkIdent, tkDot]))) and
        ((i = lo) or (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent])) then
     begin
@@ -68886,7 +68899,7 @@ begin
       if (j + 1 >= MainProgramTokCount) or (Tokens[j + 1].Kind <> tkColon) then Exit;
       Result := PySuiteEndAt(j + 1);
     end
-    else if (Tokens[j].Kind = tkIdent) and TokenCaseEqual(j, 'elif') then
+    else if (Tokens[j].Kind = tkIdent) and PyTokIs(j, 'elif') then
     begin
       dummy := PyStaticIfCondAt(j, colonAt);
       if colonAt < 0 then
@@ -68919,7 +68932,7 @@ var PyLateRuns: array of Integer; PyLateRunN: Integer = 0;
 function PyIsImportAt(i: Integer): Boolean;
 begin
   Result := (Tokens[i].Kind = tkUses) or
-            (Tokens[i].Kind = tkIdent) and TokenCaseEqual(i, 'from') and (Tokens[i + 1].Kind in [tkIdent, tkDot]);
+            (Tokens[i].Kind = tkIdent) and PyTokIs(i, 'from') and (Tokens[i + 1].Kind in [tkIdent, tkDot]);
 end;
 
 { The run of import lines at i: does one lead back? e is the end of the run. }
@@ -69223,7 +69236,7 @@ begin
       end;
     end
     else if ((Tokens[i].Kind = tkIf) or
-             ((Tokens[i].Kind = tkIdent) and TokenCaseEqual(i, 'elif'))) and
+             ((Tokens[i].Kind = tkIdent) and PyTokIs(i, 'elif'))) and
             ((i = PyScanLo) or (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent])) and
             (PyStaticIfCondAt(i, j) >= 0) then
     begin
@@ -69304,7 +69317,7 @@ begin
       guardMissed := False;
     end
     else if ((Tokens[i].Kind = tkUses) or
-             ((Tokens[i].Kind = tkIdent) and TokenCaseEqual(i, 'from') and
+             ((Tokens[i].Kind = tkIdent) and PyTokIs(i, 'from') and
               (i + 1 < MainProgramTokCount) and
               (Tokens[i + 1].Kind in [tkIdent, tkDot]))) and
             ((i = PyScanLo) or (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent])) then
@@ -69596,7 +69609,7 @@ begin
               (j + 1 < MainProgramTokCount) and (Tokens[j + 1].Kind = tkAssign) then
         Result := True
       else if atStart and
-              ((Tokens[j].Kind = tkFor) or TokenCaseEqual(j, 'for')) and
+              ((Tokens[j].Kind = tkFor) or PyTokIs(j, 'for')) and
               (j + 1 < MainProgramTokCount) and (Tokens[j + 1].Kind = tkIdent) and
               (GetTokenStr(j + 1) = nm) then
         Result := True
@@ -69621,10 +69634,10 @@ begin
   st := i;
   while (st > PyScanLo) and
         not (Tokens[st - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) do Dec(st);
-  if (Tokens[i - 1].Kind = tkIdent) and TokenCaseEqual(i - 1, 'as') then
+  if (Tokens[i - 1].Kind = tkIdent) and PyTokIs(i - 1, 'as') then
     Result := (Tokens[st].Kind = tkWith) or (handlers and (Tokens[st].Kind = tkExcept)) or
-              ((Tokens[st].Kind = tkIdent) and TokenCaseEqual(st, 'with'))
-  else if (Tokens[st].Kind = tkFor) or ((Tokens[st].Kind = tkIdent) and TokenCaseEqual(st, 'for')) then
+              ((Tokens[st].Kind = tkIdent) and PyTokIs(st, 'with'))
+  else if (Tokens[st].Kind = tkFor) or ((Tokens[st].Kind = tkIdent) and PyTokIs(st, 'for')) then
   begin
     b := 0;
     for j := st + 1 to i do
@@ -69671,7 +69684,7 @@ begin
         begin
           if Tokens[q].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(b)
           else if Tokens[q].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(b);
-          if (b = 0) and ((Tokens[q].Kind = tkFor) or ((Tokens[q].Kind = tkIdent) and TokenCaseEqual(q, 'for'))) then tgt := True
+          if (b = 0) and ((Tokens[q].Kind = tkFor) or ((Tokens[q].Kind = tkIdent) and PyTokIs(q, 'for'))) then tgt := True
           else if (b = 0) and (Tokens[q].Kind = tkIn) then tgt := False
           else if tgt and PyTokenIsName(q, nm) then begin Result := True; Exit; end;
           Inc(q);
@@ -69679,7 +69692,7 @@ begin
         b := 0;
       end;
     end
-    else if (b = 0) and (Tokens[p].Kind = tkIdent) and (p < j) and TokenCaseEqual(p, 'lambda') then
+    else if (b = 0) and (Tokens[p].Kind = tkIdent) and (p < j) and PyTokIs(p, 'lambda') then
     begin
       q := p + 1;
       while (q < MainProgramTokCount) and not (Tokens[q].Kind in [tkColon, tkNewline]) do
@@ -69728,7 +69741,7 @@ begin
     begin
       lineKind := Tokens[i].Kind;
       if (lineKind = tkIdent) and (i + 1 < MainProgramTokCount) and
-         (Tokens[i + 1].Kind = tkFunction) and TokenCaseEqual(i, 'async') then
+         (Tokens[i + 1].Kind = tkFunction) and PyTokIs(i, 'async') then
         lineKind := tkFunction;
     end;
     if Tokens[i].Kind = tkIndent then
@@ -73368,6 +73381,14 @@ begin
             CurASTNode := node;
             LastExprTk := tyString;
             Result := node;
+            Exit;
+          end;
+          { a module of ours without a docstring }
+          if (fieldName = '__doc__') and (qualRecv <> '') and (PyFindUnitDotted(qualRecv) >= 0) then
+          begin
+            CurASTNode := PyMakeNone;
+            LastExprTk := tyVariant;
+            Result := CurASTNode;
             Exit;
           end;
           if HiddenByDeclOrder(fieldName) then

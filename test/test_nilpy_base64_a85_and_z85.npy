@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: 0BSD
+import base64, io, stat, logging
+d = [b'', b'a', b'ab', b'abc', b'abcd', b'\0\0\0\0', b'    ', b'\0' * 3, b'\0' * 5, b'hello world, this is a test' * 3, bytes(range(256))]
+for x in d:
+    a = base64.a85encode(x)
+    z = base64.z85encode(x)
+    print(a, base64.a85encode(x, foldspaces=True, pad=True), base64.a85encode(x, adobe=True), z)
+    assert base64.a85decode(a) == x and base64.z85decode(z) == x and base64.b85decode(base64.b85encode(x)) == x
+for w in range(1, 24):
+    print(base64.a85encode(b"abcdefghijklmnop", wrapcol=w, adobe=True), base64.a85encode(b"abcdefghi", wrapcol=w))
+def t(f, *a, **k):
+    try: print(f(*a, **k))
+    except Exception as e: print(repr(e))
+D = base64.a85decode
+t(D, b'87cUR'); t(D, '87cUR'); t(D, b'<~87cUR~>', adobe=True); t(D, b'87cUR~>', adobe=True); t(D, b'87cUR', adobe=True)
+t(D, b'y', foldspaces=True); t(D, b'y'); t(D, b'8z'); t(D, b'8y', foldspaces=True); t(D, b'8 7\ncU\tR'); t(D, b's8W-"')
+t(D, b'v'); t(D, b'8'); t(D, b'8_7', ignorechars=b'_'); t(D, '\xe9')
+Z = base64.z85decode
+t(Z, b'HelloWorld'); t(Z, 'HelloWorld'); t(Z, b'He_lo'); t(Z, b'#####'); t(Z, b'H'); t(base64.z85encode, 'x'); t(base64.a85encode, 'x')
+t(base64.b85decode, b'a b'); t(base64.b85decode, b'~~~~~')
+o = io.BytesIO(); base64.encode(io.BytesIO(b'x' * 100), o); print(o.getvalue())
+p = io.BytesIO(); base64.decode(io.BytesIO(o.getvalue()), p); print(p.getvalue() == b'x' * 100)
+print(stat.FILE_ATTRIBUTE_HIDDEN, stat.UF_IMMUTABLE, stat.SF_APPEND)
+r = logging.makeLogRecord({"msg": "a %d", "args": (1,)})
+class F(logging.BufferingFormatter):
+    def formatHeader(self, records): return "[%d]" % len(records)
+print(repr(logging.BufferingFormatter().format([r, r])), F(logging.Formatter("<%(message)s>")).format([r, r]))

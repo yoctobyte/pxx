@@ -1,0 +1,5 @@
+c:/c: P True
+PureWindowsPath('c:')
+x
+z 1 z
+3 ['a\\b', 'c'] ['d\\e']

@@ -4507,6 +4507,9 @@ def run_compile(src: Any, filename: Any, mode: Any, flags: Any = 0, dont_inherit
                 optimize: Any = -1) -> Any:
     if mode not in ("exec", "eval", "single"):
         raise ValueError("compile() mode must be 'exec', 'eval' or 'single'")
+    if type(src) not in (str, bytes) and hasattr(src, "_pxx_source"):
+        tree: Any = src                 # a tree of module ast
+        src = tree._pxx_source()
     if mode == "single":
         return run_command(src, str(filename), False)
     try:

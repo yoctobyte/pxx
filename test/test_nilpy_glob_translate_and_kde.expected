@@ -1,0 +1,37 @@
+'*.txt' (?s:(?!\.)[^/]*\.txt)\z
+'**/*.txt' (?s:(?!\.)[^/]*/(?!\.)[^/]*\.txt)\z
+'**/*.txt' (?s:(?:[^/.][^/]*/)*(?!\.)[^/]*\.txt)\z
+'a/**/b?/[!x-z]*' (?s:a/(?:[^/.][^/]*/)*b[^/]/[^x-z][^/]*)\z
+'**' (?s:(?:[^/.][^/]*/)*(?:[^/.][^/]*)?)\z
+'*' (?s:[^/]+)\z
+'**/a' (?s:(?:.+/)?a)\z
+'.*' (?s:\.[^/]*)\z
+'a\\b/*' (?s:a[/\\]b[/\\][^/\\.][^/\\]*)\z
+'x*/y' (?s:x[^\.]*/y)\z
+'a**b' (?s:a[^/]*b)\z
+'a/**' (?s:a/(?:[^/.][^/]*/)*(?:[^/.][^/]*)?)\z
+'' (?s:)\z
+'a/**' (?s:a/.*)\z
+'?' (?s:(?!\.)[^/])\z
+'[.]a' (?s:[.]a)\z
+'**/**/a' (?s:(?:[^/.][^/]*/)*a)\z
+'a[b' (?s:a\[b)\z
+'[]a]' (?s:[]a])\z
+True False
+normal 0.10255426095128375 0.43759342388399625 1.2140498472087064e-06 0.9940606052950188 [-1.79614403486, 0.184138015722, 3.637357670447, -2.323846994014, 3.8872303393] PDF estimate with h=1.5 and kernel='normal' Random KDE selection with h=1.5 and kernel='normal'
+gauss 0.10255426095128375 0.43759342388399625 1.2140498472087064e-06 0.9940606052950188 [-1.79614403486, 0.184138015722, 3.637357670447, -2.323846994014, 3.8872303393] PDF estimate with h=1.5 and kernel='gauss' Random KDE selection with h=1.5 and kernel='gauss'
+logistic 0.0904513211459013 0.4174968265618412 0.002190669642378176 0.9641111031337107 [-2.095675425873, -1.000695585585, 1.574228345685, -2.968460965069, 3.107159764724] PDF estimate with h=1.5 and kernel='logistic' Random KDE selection with h=1.5 and kernel='logistic'
+sigmoid 0.09335426671614007 0.4258334586153661 0.0014150372015885745 0.9745448544421222 [-1.928272982776, -0.506029716567, 2.186820988498, -2.639183594585, 3.48759668649] PDF estimate with h=1.5 and kernel='sigmoid' Random KDE selection with h=1.5 and kernel='sigmoid'
+rectangular 0.05555555555555555 0.45555555555555555 0.0 1.0 [-1.688764382251, 0.778992695953, 4.831335372147, -2.057677045213, 4.228192895667] PDF estimate with h=1.5 and kernel='rectangular' Random KDE selection with h=1.5 and kernel='rectangular'
+uniform 0.05555555555555555 0.45555555555555555 0.0 1.0 [-1.688764382251, 0.778992695953, 4.831335372147, -2.057677045213, 4.228192895667] PDF estimate with h=1.5 and kernel='uniform' Random KDE selection with h=1.5 and kernel='uniform'
+triangular 0.05925925925925927 0.4762962962962963 0.0 1.0 [-1.50893322147, 1.153982124409, 5.14385026554, -1.744782282095, 4.570715892267] PDF estimate with h=1.5 and kernel='triangular' Random KDE selection with h=1.5 and kernel='triangular'
+parabolic 0.06518518518518518 0.4707654320987655 0.0 1.0 [-1.561835648003, 1.06704446766, 5.078686008808, -1.826773521242, 4.484200130816] PDF estimate with h=1.5 and kernel='parabolic' Random KDE selection with h=1.5 and kernel='parabolic'
+epanechnikov 0.06518518518518518 0.4707654320987655 0.0 1.0 [-1.561835648003, 1.06704446766, 5.078686008808, -1.826773521242, 4.484200130816] PDF estimate with h=1.5 and kernel='epanechnikov' Random KDE selection with h=1.5 and kernel='epanechnikov'
+quartic 0.0637366255144033 0.4796885596707819 0.0 1.0 [-1.510071651292, 1.21156239847, 5.240326282207, -1.726528359638, 4.599029733638] PDF estimate with h=1.5 and kernel='quartic' Random KDE selection with h=1.5 and kernel='quartic'
+biweight 0.0637366255144033 0.4796885596707819 0.0 1.0 [-1.510071651292, 1.21156239847, 5.240326282207, -1.726528359638, 4.599029733638] PDF estimate with h=1.5 and kernel='biweight' Random KDE selection with h=1.5 and kernel='biweight'
+triweight 0.058165572321292505 0.48550511690291115 0.0 1.0 [-1.480303486578, 1.300681908636, 5.349830662011, -1.667671871193, 4.667190245436] PDF estimate with h=1.5 and kernel='triweight' Random KDE selection with h=1.5 and kernel='triweight'
+cosine 0.06485162011869587 0.47242755052990487 0.0 1.0 [-1.550353160737, 1.093994535358, 5.102580305182, -1.805653129663, 4.507744632482] PDF estimate with h=1.5 and kernel='cosine' Random KDE selection with h=1.5 and kernel='cosine'
+StatisticsError Empty data sequence
+TypeError Data sequence must contain ints or floats
+StatisticsError Bandwidth h must be positive, not h=0
+StatisticsError Unknown kernel name: 'x'

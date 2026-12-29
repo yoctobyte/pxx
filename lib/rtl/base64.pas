@@ -103,6 +103,13 @@ function b32decode(const s: Variant; casefold: Boolean = False): TPyBytes;
 function b32hexencode(const s: Variant): TPyBytes;
 function b32hexdecode(const s: Variant; casefold: Boolean = False): TPyBytes;
 function b85encode(const b: Variant; pad: Boolean = False): TPyBytes;
+function a85encode(const b: Variant; foldspaces: Boolean = False; wrapcol: Integer = 0; pad: Boolean = False; adobe: Boolean = False): TPyBytes;
+function a85decode(const b: Variant; foldspaces: Boolean = False; adobe: Boolean = False; const ignorechars: Variant = 0): TPyBytes;
+function z85encode(const s: Variant): TPyBytes;
+function z85decode(const s: Variant): TPyBytes;
+{ whole files, open for bytes }
+procedure encode(const input, output: Variant);
+procedure decode(const input, output: Variant);
 function b85decode(const b: Variant): TPyBytes;
 
 type
@@ -359,6 +366,10 @@ const
   B32HEX = '0123456789ABCDEFGHIJKLMNOPQRSTUV';
   B85 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz!#$%&()*+-;<=>?@^_`{|}~';
 
+  Z85 = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-:+=^!/*?&<>()[]{}@%$#';
+
+function Dec85(const src, who: AnsiString): TPyBytes; forward;
+
 function Enc32(const v: Variant; const abc: AnsiString): TPyBytes;
 var t, r: AnsiString; i, bits, held: Integer;
 begin
@@ -443,10 +454,168 @@ begin
   Result := StrToPy(r);
 end;
 
-function b85decode(const b: Variant): TPyBytes;
-var t, r: AnsiString; i, j, k, miss: Integer; w: Int64;
+function a85encode(const b: Variant; foldspaces: Boolean; wrapcol: Integer; pad, adobe: Boolean): TPyBytes;
+var t, r, five, s: AnsiString; i, j, miss: Integer; w: Int64;
+begin
+  t := NeedBytes(b, 'memoryview: ');
+  miss := (4 - Length(t) mod 4) mod 4;
+  for i := 1 to miss do t := t + #0;
+  r := '';
+  if adobe then r := '<~';
+  i := 1;
+  while i <= Length(t) do
+  begin
+    w := (Int64(Ord(t[i])) shl 24) or (Ord(t[i + 1]) shl 16) or (Ord(t[i + 2]) shl 8) or Ord(t[i + 3]);
+    i := i + 4;
+    if (w = 0) and ((miss = 0) or pad or (i <= Length(t))) then five := 'z'
+    else if foldspaces and (w = $20202020) then five := 'y'
+    else
+    begin
+      five := '';
+      for j := 1 to 5 do
+      begin
+        five := Chr(33 + Integer(w mod 85)) + five;
+        w := w div 85;
+      end;
+      if (miss > 0) and not pad and (i > Length(t)) then SetLength(five, 5 - miss);
+    end;
+    r := r + five;
+  end;
+  if wrapcol > 0 then
+  begin
+    if adobe and (wrapcol < 2) then wrapcol := 2;
+    s := '';
+    i := 1;
+    while i <= Length(r) do
+    begin
+      if s <> '' then s := s + #10;
+      s := s + Copy(r, i, wrapcol);
+      i := i + wrapcol;
+    end;
+    { the end mark stays in one piece }
+    if adobe and (Length(r) mod wrapcol + 2 > wrapcol) then s := s + #10
+    else if adobe and (Length(r) mod wrapcol = 0) then s := s + #10;
+    r := s;
+  end;
+  if adobe then r := r + '~>';
+  Result := StrToPy(r);
+end;
+
+function a85decode(const b: Variant; foldspaces, adobe: Boolean; const ignorechars: Variant): TPyBytes;
+var t, r, skip: AnsiString; i, n, k: Integer; w: Int64;
+
+  procedure Take(d: Integer);
+  begin
+    w := w * 85 + d;
+    Inc(n);
+    if n < 5 then Exit;
+    if w > $FFFFFFFF then raise ValueError.Create('Ascii85 overflow');
+    r := r + Chr((w shr 24) and 255) + Chr((w shr 16) and 255) + Chr((w shr 8) and 255) + Chr(w and 255);
+    w := 0;
+    n := 0;
+  end;
+
 begin
   t := PyToText(b);
+  if pyvartag(b) in [5, 6] then
+    for i := 1 to Length(t) do
+      if Ord(t[i]) > 127 then raise ValueError.Create('string argument should contain only ASCII characters');
+  if (pyvartag(ignorechars) = 0) or pyvar_is_inttag(ignorechars) then skip := ' '#9#10#13#11
+  else skip := PyToText(ignorechars);
+  if adobe then
+  begin
+    if Copy(t, Length(t) - 1, 2) <> '~>' then
+      raise ValueError.Create('Ascii85 encoded byte sequences must end with b''~>''');
+    SetLength(t, Length(t) - 2);
+    if Copy(t, 1, 2) = '<~' then t := Copy(t, 3, Length(t));
+  end;
+  r := '';
+  w := 0;
+  n := 0;
+  for i := 1 to Length(t) do
+    if (t[i] >= '!') and (t[i] <= 'u') then Take(Ord(t[i]) - 33)
+    else if (t[i] = 'z') or (foldspaces and (t[i] = 'y')) then
+    begin
+      if n > 0 then raise ValueError.Create(t[i] + ' inside Ascii85 5-tuple');
+      if t[i] = 'z' then r := r + #0#0#0#0 else r := r + '    ';
+    end
+    else if Pos(t[i], skip) = 0 then raise ValueError.Create('Non-Ascii85 digit found: ' + t[i]);
+  k := 0;
+  if n > 0 then
+  begin
+    k := 5 - n;
+    for i := 1 to k do Take(84);
+  end;
+  SetLength(r, Length(r) - k);
+  Result := StrToPy(r);
+end;
+
+{ z85 is base85 with another alphabet, and strict about nothing else }
+function Swap85(const t, a, b: AnsiString; const what: AnsiString): AnsiString;
+var i, k: Integer;
+begin
+  Result := t;
+  for i := 1 to Length(t) do
+  begin
+    k := Pos(t[i], a);
+    if k = 0 then raise ValueError.Create(what + pystr_of(Int64(i - 1)));
+    Result[i] := b[k];
+  end;
+end;
+
+function z85encode(const s: Variant): TPyBytes;
+var v: Variant;
+begin
+  v := b85encode(s);
+  Result := StrToPy(Swap85(PyToText(v), B85, Z85, ''));
+end;
+
+function z85decode(const s: Variant): TPyBytes;
+begin
+  Result := Dec85(Swap85(PyToText(s), Z85, B85, 'bad z85 character at position '), 'z85');
+end;
+
+procedure encode(const input, output: Variant);
+var chunk, line, more, enc: Variant; t: AnsiString;
+begin
+  while True do
+  begin
+    chunk := pydyn_meth1(input, 'read', 57);
+    t := PyToText(chunk);
+    if t = '' then Exit;
+    while Length(t) < 57 do
+    begin
+      more := pydyn_meth1(input, 'read', 57 - Length(t));
+      if PyToText(more) = '' then Break;
+      t := t + PyToText(more);
+    end;
+    enc := StrToPy(t);
+    line := encodebytes(enc);
+    pydyn_meth1(output, 'write', line);
+  end;
+end;
+
+procedure decode(const input, output: Variant);
+var line, raw: Variant;
+begin
+  while True do
+  begin
+    line := pydyn_meth1(input, 'readline', -1);
+    if PyToText(line) = '' then Exit;
+    raw := decodebytes(line);
+    pydyn_meth1(output, 'write', raw);
+  end;
+end;
+
+function b85decode(const b: Variant): TPyBytes;
+begin
+  Result := Dec85(PyToText(b), 'base85');
+end;
+
+function Dec85(const src, who: AnsiString): TPyBytes;
+var t, r: AnsiString; i, j, k, miss: Integer; w: Int64;
+begin
+  t := src;
   miss := (5 - Length(t) mod 5) mod 5;
   for i := 1 to miss do t := t + '~';
   r := '';
@@ -457,11 +626,11 @@ begin
     for j := 0 to 4 do
     begin
       k := Pos(t[i + j], B85);
-      if k = 0 then raise ValueError.Create('bad base85 character at position ' + pystr_of(Int64(i + j - 1)));
+      if k = 0 then raise ValueError.Create('bad ' + who + ' character at position ' + pystr_of(Int64(i + j - 1)));
       w := w * 85 + (k - 1);
     end;
     if w > $FFFFFFFF then
-      raise ValueError.Create('base85 overflow in hunk starting at byte ' + pystr_of(Int64(i - 1)));
+      raise ValueError.Create(who + ' overflow in hunk starting at byte ' + pystr_of(Int64(i - 1)));
     r := r + Chr((w shr 24) and 255) + Chr((w shr 16) and 255) + Chr((w shr 8) and 255) + Chr(w and 255);
     i := i + 5;
   end;

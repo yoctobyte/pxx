@@ -654,8 +654,51 @@ end;
   `pascal26:<line>: warning: ...` to stdout, in the same shape as Error, and
   keeps compiling. With -Werror (WarnAsError) it is promoted to a fatal Error.
   Use WarnAt when the current token is not at the offending site. }
-procedure WarnAt(line: Integer; const msg: AnsiString);
+{ a Python module of our own library? }
+function NilPyLibFile(const f: AnsiString): Boolean;
+var i: Integer;
 begin
+  i := Length(f);
+  while (i > 0) and (f[i] <> '/') do Dec(i);
+  Result := (Copy(f, i + 1, 6) = 'mimic_') or (Pos('/lib/rtl/', f) > 0) or (Pos('/lib/pcl/', f) > 0);
+end;
+
+{ A Nil Python warning, by the file the parser is in: one about a module of our
+  own library is none of the user's business, one about a module of theirs says
+  which, and each is said once -- a method is parsed again for every class that
+  inherits it. False: do not print. }
+function NilPyWarnWanted(line: Integer; var msg: AnsiString): Boolean;
+var f, key, d: AnsiString; n: Integer;
+begin
+  Result := True;
+  if not isNilPy or (Copy(msg, 1, 11) <> 'Nil Python:') then Exit;
+  f := '';
+  if TokPos > 0 then f := PasSrcOfTok(TokPos - 1);
+  if f <> '' then
+  begin
+    if NilPyLibFile(f) and not LibWarnings then
+    begin
+      Result := False;
+      Exit;
+    end;
+    msg := msg + ' (' + f + ')';
+  end;
+  d := '';
+  n := line;
+  repeat
+    d := Chr(48 + n mod 10) + d;
+    n := n div 10;
+  until n <= 0;
+  key := #10 + d + ':' + msg + #10;
+  Result := Pos(key, WarnSaid) = 0;
+  if Result then WarnSaid := WarnSaid + key;
+end;
+
+procedure WarnAt(line: Integer; const text: AnsiString);
+var msg: AnsiString;
+begin
+  msg := text;
+  if not NilPyWarnWanted(line, msg) then Exit;
   Inc(WarnCount);
   if WarnAsError then
   begin
@@ -663,6 +706,20 @@ begin
     Halt(1);
   end;
   writeln('pascal26:', line, ': warning: ', msg);
+end;
+
+{ One line for all of them at the end of the build; each as it is found with
+  --lib-warnings. }
+procedure NoteShim(const name, shim: AnsiString);
+begin
+  if LibWarnings then WriteLn('note: ', name, ' -> ', shim, ' (shim, subset)')
+  else if (Copy(name, 1, 4) <> '_pxx') and (Pos(', ' + name + ',', ShimsUsed + ',') = 0) then ShimsUsed := ShimsUsed + ', ' + name;
+end;
+
+procedure ReportShims;
+begin
+  if ShimsUsed <> '' then
+    WriteLn('note: Python modules from the library of pxx (subsets): ', Copy(ShimsUsed, 3, Length(ShimsUsed)));
 end;
 
 procedure Warn(const msg: AnsiString);
