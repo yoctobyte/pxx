@@ -37220,6 +37220,10 @@ begin
     EmitI32($D65F03C0);                                         { ret }
     Exit;
   end;
+  if CCfBranch then
+  begin
+    EmitB($F3); EmitB($0F); EmitB($1E); EmitB($FA);   { endbr64: the stub is the entry }
+  end;
   EmitB($55);
   EmitB($48); EmitB($89); EmitB($E5);
   EmitB($48); EmitB($81); EmitB($E4); EmitI32(-n);

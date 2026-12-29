@@ -19,3 +19,11 @@ F3 0F 1E FB) first in every non-static function and every static one
 whose address is taken; `notrack` on the jump-table jump, or no
 jump tables. Test: objdump of a function whose address is stored in a
 table shows F3 0F 1E FA at its entry.
+
+## Fixed (2026-12-29)
+
+-fcf-protection=branch|full (and bare -fcf-protection) set CCfBranch: EmitProcPrologue writes endbr64 (i386 endbr32) first, and so does the over-aligned entry stub (CEmitFrameAlignStub). none/return clear it; check is accepted. The Linux census passes the flag through. pxx makes no jump tables, so there is no notrack jump to write; the only indirect jmp is crtl's __pxx_longjmp, which the kernel does not use.
+
+The disk kernel rebuilt so: objtool gives 0 "!ENDBR" warnings (the build before gave a run of them: pci_root_ops, kobj_sysfs_ops, ...), and it boots to PXX-SHELL: done both with GNU as/ld and with pxx's.
+
+Tests: c_cf_protection_marks_every_function_entry (-O2, -O0, i386), c_cf_protection_none_marks_nothing.

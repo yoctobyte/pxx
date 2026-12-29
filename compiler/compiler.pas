@@ -3277,6 +3277,19 @@ begin
       end;
       Inc(i);
     end
+    else if (option = '-fcf-protection') or (Copy(option, 1, 16) = '-fcf-protection=') then
+    begin
+      if (option = '-fcf-protection') or (option = '-fcf-protection=full') or
+         (option = '-fcf-protection=branch') then CCfBranch := True
+      else if (option = '-fcf-protection=none') or (option = '-fcf-protection=return') then
+        CCfBranch := False   { return: shadow stacks, which ask nothing of the code }
+      else if option <> '-fcf-protection=check' then
+      begin
+        writeln(StdErr, option, ': pxx has -fcf-protection=full, branch, return, none and check');
+        Halt(1);
+      end;
+      Inc(i);
+    end
     else if (option = '-mindirect-branch-register') or (option = '-mno-indirect-branch-register') or
             (option = '-fno-jump-tables') or (option = '-mfunction-return=keep') then
       Inc(i)

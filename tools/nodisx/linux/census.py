@@ -71,7 +71,8 @@ def pxx_args(cmd):
             out += [t, toks[i + 1]]
             i += 2
             continue
-        if t == '-nostdinc' or re.match(r'-[IDU].', t):
+        # -fcf-protection: endbr64 at every entry (CONFIG_X86_KERNEL_IBT)
+        if t == '-nostdinc' or re.match(r'-[IDU].', t) or t.startswith('-fcf-protection'):
             out.append(t)
         i += 1
     return out

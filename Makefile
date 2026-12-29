@@ -22216,6 +22216,15 @@ test-core: $(COMPILER)
 	@./$(COMPILER) --emit-obj test/gas_notrack_prefixes_an_indirect_jump.s $(TESTTMP)/gas_nt.o > /dev/null && \
 	  objcopy -O binary -j .text $(TESTTMP)/gas_nt.o $(TESTTMP)/gas_nt.bin && \
 	  tools/expect_same.sh gas_notrack_prefixes_an_indirect_jump "$$(od -An -tx1 $(TESTTMP)/gas_nt.bin | tr -s ' \n' ' ')" " 3e ff e1 3e ff 10 c3 "
+	@./$(COMPILER) -O2 -fcf-protection=branch test/c_cf_protection_marks_every_function_entry.c $(TESTTMP)/c_cfp > /dev/null && \
+	  tools/expect_same.sh c_cf_protection_marks_every_function_entry "$$($(TESTTMP)/c_cfp)" "20 30 15 12345 7 4 8"
+	@./$(COMPILER) -fcf-protection=branch test/c_cf_protection_marks_every_function_entry.c $(TESTTMP)/c_cfp0 > /dev/null && \
+	  tools/expect_same.sh c_cf_protection_marks_every_function_entry_O0 "$$($(TESTTMP)/c_cfp0)" "20 30 15 12345 7 4 8"
+	@./$(COMPILER) -O2 -fcf-protection=none test/c_cf_protection_marks_every_function_entry.c $(TESTTMP)/c_cfpn > /dev/null && \
+	  tools/expect_same.sh c_cf_protection_none_marks_nothing "$$($(TESTTMP)/c_cfpn)" "20 30 15 12345 7 4 0"
+	@if command -v qemu-i386 > /dev/null; then \
+	  ./$(COMPILER) --target=i386 -O2 -fcf-protection=branch test/c_cf_protection_marks_every_function_entry.c $(TESTTMP)/c_cfp32 > /dev/null && \
+	  tools/expect_same.sh c_cf_protection_marks_every_function_entry_i386 "$$(qemu-i386 $(TESTTMP)/c_cfp32 | awk '{print $$1, $$2, $$3, $$4, $$6, $$7}')" "20 30 15 12345 4 8"; fi
 	@./$(COMPILER) test/c_asm_emms.c $(TESTTMP)/c_aemms > /dev/null && \
 	  tools/expect_same.sh c_asm_emms "$$($(TESTTMP)/c_aemms)" "42"
 	@./$(COMPILER) -O2 test/c_asm_immediate_specialised.c $(TESTTMP)/c_ais > /dev/null && \

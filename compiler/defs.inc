@@ -8494,6 +8494,13 @@ var
   CGccGeneralRegs    : Boolean;     { -mgeneral-regs-only }
   C386Regparm        : Integer;     { -mregparm=N (0..3): a C function's first N integer words in eax, edx, ecx (i386) }
   C386NoPic          : Boolean;     { -fno-pic/-fno-pie: an i386 object addresses its data absolutely (R_386_32), no PC anchor }
+  { -fcf-protection=branch|full: every body starts with endbr64 (i386:
+    endbr32), the landing mark an IBT CPU wants at an indirect branch's
+    target. Linux builds with it under CONFIG_X86_KERNEL_IBT; without the
+    mark objtool warns "data relocation to !ENDBR" and such a CPU traps
+    (#CP) at the first indirect call into the body.
+    bug-c-no-endbr64-under-fcf-protection }
+  CCfBranch          : Boolean;
   C386StackBound4    : Boolean;     { -mpreferred-stack-boundary=2 (or less): i386 calls keep 4-byte alignment }
   C386Rtd            : Boolean;     { -mrtd: a non-variadic C function pops its own stack arguments (i386) }
   C386RegStructRet   : Boolean;     { -freg-struct-return: a C struct of 1, 2, 4 or 8 bytes comes back in eax / edx:eax (i386) }

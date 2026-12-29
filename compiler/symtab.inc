@@ -19201,6 +19201,10 @@ begin
   X64ArgIntactAt := -1; X64ArgIntactCount := 0;
   { every procedure starts at the fixed bias; only its own body may move it }
   XtFpBias := XT_FP_BIAS;
+  if (TargetArch = TARGET_I386) and CCfBranch then
+  begin
+    EmitB($F3); EmitB($0F); EmitB($1E); EmitB($FB);   { endbr32 }
+  end;
   if TargetArch = TARGET_I386 then
   begin
     { i386 psABI: ebx, esi and edi are CALLEE-saved. This backend writes all
@@ -19483,6 +19487,10 @@ begin
     rv32_addi(reg_zero, reg_zero, 0);
     rv32_addi(reg_zero, reg_zero, 0);
     Exit;
+  end;
+  if CCfBranch then
+  begin
+    EmitB($F3); EmitB($0F); EmitB($1E); EmitB($FA);   { endbr64 }
   end;
   EmitB($55);
   EmitB($48); EmitB($89); EmitB($E5);

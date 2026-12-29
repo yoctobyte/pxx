@@ -232,8 +232,8 @@ What gasfront needed on the way:
 objtool also warns "data relocation to !ENDBR" for pxx-compiled C
 functions whose address sits in data (pci_root_ops, kobj_sysfs_ops):
 pxx starts no function with endbr64. Harmless where IBT is not
-enforced (QEMU without CET); a real IBT machine would trap. Ticket:
-backlog/bug-c-no-endbr64-under-fcf-protection.md.
+enforced (QEMU without CET); a real IBT machine would trap. Fixed since:
+done/bug-c-no-endbr64-under-fcf-protection.md (endbr64 at every entry; 0 warnings).
 
 Left: the 16-bit setup's C, compiled by gcc (assembled by pxx), below.
 
