@@ -34,6 +34,10 @@ make compiler/pascal26 > /dev/null 2>&1 || { cp stable_linux_amd64/default/pinne
 PXX_HOME=$R compiler/pascal26 tools/nodisx/ld/ld.c "$A/bin/nld" > /dev/null
 cat > "$A/bin/ld" <<EOF
 #!/bin/sh
+# \`ld -v\` alone is the linker half of the kernel's version line
+# (scripts/mkcompile_h); nld links the image, so nld answers. ld-version.sh
+# (Kconfig's minimum-version check) asks --version, and GNU ld answers that.
+[ "\$#" = 1 ] && [ "\$1" = -v ] && [ -n "\$NLD_VERSION" ] && { echo "\$NLD_VERSION"; exit 0; }
 case "\$1" in --version|-v|-V) exec /usr/bin/ld "\$@" ;; esac
 # gcc's driver links (host programs: scripts/, objtool, build tools)
 case " \$* " in *" -plugin "*|*" -dynamic-linker "*) echo "gnu-ld	\$PWD	\$*" >> "$A/ld.log"; exec /usr/bin/ld "\$@" ;; esac
@@ -56,6 +60,10 @@ EOF
 chmod +x "$A/bin/ld" "$A/bin/as" "$A/bin/kcc"
 : > "$A/kcc.log"; : > "$A/ld.log"; : > "$A/as.log"
 export PXX=$R/compiler/pascal26 PXX_HOME=$R KCC_LOG=$A/kcc.log KCC_GCC=/usr/bin/gcc
+# the kernel's version line: "Linux version ... (KCC_VERSION, NLD_VERSION)"
+PXXREV=$(git -C "$R" describe --always --dirty)
+export KCC_VERSION="pxx (pascal26 generation 26, $PXXREV) via kcc.py, gcc-compatible flags"
+export NLD_VERSION="pxx nld (tools/nodisx/ld, compiled by pxx, $PXXREV)"
 export COMPILER_PATH=$A/bin
 MK="make -s O=$A/out CC=$A/bin/kcc LD=$A/bin/ld"
 cd "$L/linux-6.18"
@@ -68,7 +76,10 @@ $MK tinyconfig
 $MK olddefconfig
 cp "$A/out/.config" "$A/config"
 if [ -f "$L/t64d/.config" ]; then
-  cmp -s "$A/config" "$L/t64d/.config" && echo "config: the same as gcc's disk build (t64d)" || echo "config: DIFFERS from t64d"
+  # CC_VERSION_TEXT names pxx here and gcc there; every other line must match
+  grep -v '^CONFIG_CC_VERSION_TEXT=' "$A/config" > "$A/config.cmp"
+  grep -v '^CONFIG_CC_VERSION_TEXT=' "$L/t64d/.config" > "$A/config.t64d"
+  cmp -s "$A/config.cmp" "$A/config.t64d" && echo "config: the same as gcc's disk build (t64d), but for CC_VERSION_TEXT" || echo "config: DIFFERS from t64d"
 fi
 # KEEP=1: make -k, so one run lists every object pxx could not make
 $MK ${KEEP:+-k} -j"${JOBS:-8}" bzImage > "$A/build.log" 2>&1 || {
@@ -91,6 +102,7 @@ timeout 90 qemu-system-x86_64 -m 256 -nographic -no-reboot -kernel "$A/out/arch/
   > "$A/boot.log" 2>&1 || true
 tail -14 "$A/boot.log"
 echo "shell done: $(grep -c 'PXX-SHELL: done' "$A/boot.log" || true)"
+echo "version line: $(grep -m1 -o "Linux version.*" "$A/boot.log" || true)"
 # the setup's own output, against gcc's disk boot
 # Memory: names the kernel's own sizes, which differ
 pat='BIOS-e820|Console:|VGA|vesa|EDD|Command line|DMI'

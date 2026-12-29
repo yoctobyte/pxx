@@ -39,6 +39,15 @@ GCC = os.environ.get('KCC_GCC', 'gcc')
 PXX = os.environ['PXX']
 HERE = os.path.dirname(os.path.abspath(__file__))
 
+# `--version` alone is the kernel's CC_VERSION_TEXT (Makefile: its first
+# line), printed in the boot banner as the compiler. It is pxx that compiles
+# the image, so pxx answers. Kconfig tells gcc from clang by `-E` of the
+# compiler macros (cc-version.sh, still answered by gcc) and by "clang" in
+# this text, which it does not contain.
+if argv == ['--version'] and os.environ.get('KCC_VERSION'):
+    print(os.environ['KCC_VERSION'])
+    sys.exit(0)
+
 
 def log(kind, out, note=''):
     p = os.environ.get('KCC_LOG')
