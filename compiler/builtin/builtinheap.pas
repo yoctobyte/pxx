@@ -794,7 +794,9 @@ var
 procedure PXXDivZero;
 procedure PXXVariantError(const msg: AnsiString);
 function PXXVarNoValueCmp(left: Pointer; right: Pointer; opTk: NativeInt): Int64;
+{$ifndef PXX_ESP}
 function PXXVarNoValueOp(dest: Pointer; left: Pointer; right: Pointer; opTk: NativeInt): Int64;
+{$endif}
 procedure PXXInvalidCast;
 procedure PXXOverflow;
 { {$Q+} checked 64x64 multiply for the 32-bit targets, where the IR lowers the
@@ -7356,6 +7358,7 @@ end;
   Writes the result into dest (a scratch slot whose old payload is released
   AFTER the operands are read: dest may be one of them) and returns dest.
   feature-a-a-variant-has-no-null-tag }
+{$ifndef PXX_ESP}   { calls PXXVarReleasePayload, which ESP compiles out }
 function PXXVarNoValueOp(dest: Pointer; left: Pointer; right: Pointer; opTk: NativeInt): Int64;
 var lt, rt, ot, op, rtag: Int64; otherZero, keepOther: Boolean;
 begin
@@ -7400,6 +7403,7 @@ begin
   PInt64(Int64(dest) + 8)^ := op;
   Result := Int64(dest);
 end;
+{$endif}
 
 { Failed `as` downcast: the instance is not of the requested class. FPC raises
   EInvalidCast (Runtime error 219 without sysutils). Never returns unless a
