@@ -4370,6 +4370,10 @@ var
     finished bytes allow into a free callee-saved register (I386RlPromote). }
   I386RlProc, I386RlOff, I386RlSize : array of Integer;
   I386RlCount : Integer;
+  { -m16: new code positions of a disp16 the re-encoder made of an absolute
+    disp32 (I386M16Encode); the object writer patches two bytes there and
+    names R_386_16 }
+  M16Abs16: array of Boolean;
   I386CsKeep : array of Boolean;   { per proc: leave its body as emitted (an asm clobber of ebx/esi/edi, a label address) }
   I386StmtNode : Integer;     { i386: the IR statement IREmitMachineCode386 is emitting (its value is unused) }
   I386EpiEaxOff : Integer;    { i386: the shared epilogue's result load was dropped, so its entry expects eax = [ebp+this]; MaxInt = no }
@@ -5793,6 +5797,10 @@ var
     bug-a-arm32-clobbers-r4-r10-across-a-callback-from-c }
   I386CsSaveOff : array[0..I386_CS_SAVE_MAX - 1] of Integer;
   I386CsSaveTop : Integer;
+  { i386 regparm C, -O1+: the body's register words were stored into frame
+    slots by the prologue (I386ParamsToFrame), not pushed back under the
+    return address, so its returns pop nothing. By proc index. }
+  I386PInFrame : array of Boolean;
   { every begin..end of the compilation gets an id (lazy var scoping); the
     compiler itself passed 32767 on 2026-12-09 }
   BlockParent: array[0..MAX_BLOCK_IDS] of Integer;

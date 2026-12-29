@@ -9743,6 +9743,29 @@ end;
   section headers. Sections (9): 0 null, 1 .text, 2 .rel.text, 3 .data,
   4 .rel.data, 5 .bss, 6 .symtab, 7 .strtab, 8 .shstrtab. }
 
+function M16Abs16At(pos: Integer): Boolean;
+begin
+  Result := (pos >= 0) and (pos < Length(M16Abs16)) and M16Abs16[pos];
+end;
+
+procedure Patch386Abs(pos: Integer; v: Int64);
+{ an absolute field's addend: four bytes, or the two of an -m16 disp16 }
+begin
+  if M16Abs16At(pos) then
+  begin
+    Code[pos] := Byte(v and $FF); Code[pos + 1] := Byte((v shr 8) and $FF);
+  end
+  else Patch32(pos, v);
+end;
+
+function Rel386Type(pcRel: Boolean): Integer; forward;
+
+function Rel386TypeAt(pos: Integer; pcRel: Boolean): Integer;
+{ R_386_16 (20) for an -m16 disp16, else Rel386Type }
+begin
+  if (not pcRel) and M16Abs16At(pos) then Result := 20 else Result := Rel386Type(pcRel);
+end;
+
 function Rel386Type(pcRel: Boolean): Integer;
 { R_386_PC32 (2) or R_386_32 (1). The whole difference between an object that
   takes `-Wl,-z,text` and one that forces a writable .text, in one place so the
@@ -9809,9 +9832,9 @@ var i, dsym, n, p, gAdd: Integer; gImp: Boolean; expIdx: array of Integer;
 begin
   for i := 0 to FixCount-1 do
     if Obj386NsFor(Fixups[i].DataOff) >= 0 then
-      ObjRelPush(Fixups[i].CodePos, Obj386NsSym0 + Obj386NsFor(Fixups[i].DataOff), Rel386Type(FixupPCRel[i]), 0)
+      ObjRelPush(Fixups[i].CodePos, Obj386NsSym0 + Obj386NsFor(Fixups[i].DataOff), Rel386TypeAt(Fixups[i].CodePos, FixupPCRel[i]), 0)
     else
-      ObjRelPush(Fixups[i].CodePos, 2, Rel386Type(FixupPCRel[i]), 0);
+      ObjRelPush(Fixups[i].CodePos, 2, Rel386TypeAt(Fixups[i].CodePos, FixupPCRel[i]), 0);
   for i := 0 to GlobFixCount-1 do
   begin
     { An IMPORTED global relocates against its OWN symbol here too. REL (not
@@ -9826,14 +9849,14 @@ begin
       else dsym := firstGlobal + numExportProcs + ObjDataExportOrdinal(dsym);
     end;
     if dsym >= 0 then
-      ObjRelPush(GlobFix[i].CodePos, dsym, Rel386Type(GlobFixPCRel[i]), 0)
+      ObjRelPush(GlobFix[i].CodePos, dsym, Rel386TypeAt(GlobFix[i].CodePos, GlobFixPCRel[i]), 0)
     else if SymOffIsData(GlobFix[i].BSSoff) and (Obj386NsFor(SymOffDataPart(GlobFix[i].BSSoff)) >= 0) then
       ObjRelPush(GlobFix[i].CodePos, Obj386NsSym0 + Obj386NsFor(SymOffDataPart(GlobFix[i].BSSoff)),
-                 Rel386Type(GlobFixPCRel[i]), 0)
+                 Rel386TypeAt(GlobFix[i].CodePos, GlobFixPCRel[i]), 0)
     else if SymOffIsData(GlobFix[i].BSSoff) then
-      ObjRelPush(GlobFix[i].CodePos, 2, Rel386Type(GlobFixPCRel[i]), 0)
+      ObjRelPush(GlobFix[i].CodePos, 2, Rel386TypeAt(GlobFix[i].CodePos, GlobFixPCRel[i]), 0)
     else
-      ObjRelPush(GlobFix[i].CodePos, 3, Rel386Type(GlobFixPCRel[i]), 0);
+      ObjRelPush(GlobFix[i].CodePos, 3, Rel386TypeAt(GlobFix[i].CodePos, GlobFixPCRel[i]), 0);
   end;
   { `call dword [abs32]`: the operand names OUR GOT slot in .data, not the
     callee. The slot's own relocation is in .rel.data. }
@@ -10547,7 +10570,7 @@ begin
     if FixupPCRel[i] then
       Patch32(Fixups[i].CodePos, Fixups[i].DataOff - j + FixupPicDelta[i])
     else
-      Patch32(Fixups[i].CodePos, Fixups[i].DataOff - j);
+      Patch386Abs(Fixups[i].CodePos, Fixups[i].DataOff - j);
   end;
   for i := 0 to GlobFixCount-1 do
   begin
@@ -10564,7 +10587,7 @@ begin
       if GlobFixPCRel[i] then
         Patch32(GlobFix[i].CodePos, gAdd + GlobFixPicDelta[i])
       else
-        Patch32(GlobFix[i].CodePos, gAdd);
+        Patch386Abs(GlobFix[i].CodePos, gAdd);
     end
     else if SymOffIsData(GlobFix[i].BSSoff) then
     begin
@@ -10574,14 +10597,14 @@ begin
       if GlobFixPCRel[i] then
         Patch32(GlobFix[i].CodePos, SymOffDataPart(GlobFix[i].BSSoff) - j + GlobFixPicDelta[i])
       else
-        Patch32(GlobFix[i].CodePos, SymOffDataPart(GlobFix[i].BSSoff) - j);
+        Patch386Abs(GlobFix[i].CodePos, SymOffDataPart(GlobFix[i].BSSoff) - j);
     end
     else
     begin
       if GlobFixPCRel[i] then
         Patch32(GlobFix[i].CodePos, ObjBssRemap(GlobFix[i].BSSoff) + GlobFixPicDelta[i])
       else
-        Patch32(GlobFix[i].CodePos, ObjBssRemap(GlobFix[i].BSSoff));
+        Patch386Abs(GlobFix[i].CodePos, ObjBssRemap(GlobFix[i].BSSoff));
     end;
   end;
   { NOT ON arm32, DELIBERATELY. There the site is a movw/movt pair whose addend

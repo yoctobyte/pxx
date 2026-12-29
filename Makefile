@@ -22513,7 +22513,7 @@ test-core: $(COMPILER)
 	@if gcc -m32 -no-pie -o $(TESTTMP)/c_i386_lp test/c_i386_a_symbol_address_plus_a_constant_is_one_instruction_main.c $(TESTTMP)/c_i386_lp.o 2> /dev/null; then \
 	  tools/expect_same.sh c_i386_a_symbol_address_plus_a_constant_is_one_instruction "$$($(TESTTMP)/c_i386_lp)" "172 26 abZ 53 42 3 23 77"; \
 	else echo "SKIP: c_i386_a_symbol_address_plus_a_constant_is_one_instruction (no gcc -m32 link)"; fi
-	@tools/expect_same.sh c_i386_a_symbol_address_plus_a_constant_is_one_instruction_code "$$(objdump -d --no-show-raw-insn $(TESTTMP)/c_i386_lp.o | sed -n '/<lp_fields>:/,/ret/p' | grep -c 'add    .0x[0-9a-f]*,%eax')" "2"
+	@tools/expect_same.sh c_i386_a_symbol_address_plus_a_constant_is_one_instruction_code "$$(objdump -d --no-show-raw-insn $(TESTTMP)/c_i386_lp.o | sed -n '/<lp_fields>:/,/ret/p' | grep -c 'add    .0x[0-9a-f]*,%eax')" "0"
 	@tools/expect_same.sh c_i386_a_load_through_a_fixed_address_names_it "$$(objdump -d --no-show-raw-insn $(TESTTMP)/c_i386_lp.o | sed -n '/<lp_extern>:/,/ret/p' | grep -c 'mov    0x[0-9a-f]*,%eax')" "3"
 	@./$(COMPILER) --target=i386 --emit-obj -O2 -ffreestanding -mregparm=3 -mpreferred-stack-boundary=2 -fno-pic test/c_i386_a_regparm_call_needs_no_argument_block.c $(TESTTMP)/c_i386_rp.o > /dev/null
 	@if gcc -m32 -no-pie -o $(TESTTMP)/c_i386_rp test/c_i386_a_regparm_call_needs_no_argument_block_main.c $(TESTTMP)/c_i386_rp.o 2> /dev/null; then \
@@ -22570,6 +22570,14 @@ test-core: $(COMPILER)
 	  tools/expect_same.sh c_i386_locals_live_in_registers "$$($(TESTTMP)/c_i386_rl)" "47215 9100 -4 86 -42"; \
 	else echo "SKIP: c_i386_locals_live_in_registers (no gcc -m32 link)"; fi
 	@tools/expect_same.sh c_i386_locals_live_in_registers_code "$$(objdump -d --no-show-raw-insn $(TESTTMP)/c_i386_rl.o | sed -n '/<rl_loop>:/,/ret/p' | grep -c 'mov    %e[sd]i,-0x[0-9a-f]*(%ebp)')" "2"
+	@./$(COMPILER) --target=i386 --emit-obj -O2 -fno-pic --dce --no-nil-check -ffreestanding test/c_i386_a_call_through_a_global_pointer_is_one_operand.c $(TESTTMP)/c_i386_cg0.o > /dev/null
+	@./$(COMPILER) --target=i386 --emit-obj -O2 -fno-pic --dce --no-nil-check -ffreestanding -mregparm=3 test/c_i386_a_call_through_a_global_pointer_is_one_operand.c $(TESTTMP)/c_i386_cg3.o > /dev/null
+	@./$(COMPILER) --target=i386 --emit-obj -O2 -fno-pic --dce --no-nil-check -ffreestanding -mregparm=3 -m16 test/c_i386_a_call_through_a_global_pointer_is_one_operand.c $(TESTTMP)/c_i386_cg16.o > /dev/null
+	@if gcc -m32 -no-pie -o $(TESTTMP)/c_i386_cg0 test/c_i386_a_call_through_a_global_pointer_is_one_operand_main.c $(TESTTMP)/c_i386_cg0.o 2> /dev/null && \
+	    gcc -m32 -no-pie -DRP=3 -o $(TESTTMP)/c_i386_cg3 test/c_i386_a_call_through_a_global_pointer_is_one_operand_main.c $(TESTTMP)/c_i386_cg3.o 2> /dev/null; then \
+	  tools/expect_same.sh c_i386_a_call_through_a_global_pointer_is_one_operand "$$($(TESTTMP)/c_i386_cg0) $$($(TESTTMP)/c_i386_cg3)" "261 25 41 498 261 25 41 498"; \
+	else echo "SKIP: c_i386_a_call_through_a_global_pointer_is_one_operand (no gcc -m32 link)"; fi
+	@tools/expect_same.sh c_i386_a_call_through_a_global_pointer_is_one_operand_code "$$(objdump -d --no-show-raw-insn $(TESTTMP)/c_i386_cg3.o | grep -c 'call  *\*0x') $$(objdump -d --no-show-raw-insn $(TESTTMP)/c_i386_cg3.o | sed -n '/<cg_set>:/,/ret/p' | grep -c 'mov  *%[a-z]*,0x[0-9a-f]*$$') $$(objdump -dr $(TESTTMP)/c_i386_cg16.o | grep -c R_386_16) $$(python3 tools/m16cmp.py $(TESTTMP)/c_i386_cg3.o $(TESTTMP)/c_i386_cg16.o | tail -1)" "7 5 28 m16cmp: 0 differ"
 	@if command -v qemu-i386 > /dev/null; then \
 	  ./$(COMPILER) --target=i386 -O2 test/c_i386_a_compound_assignment_works_in_memory.c $(TESTTMP)/c_i386_ca > /dev/null && \
 	  tools/expect_same.sh c_i386_a_compound_assignment_works_in_memory "$$(qemu-i386 $(TESTTMP)/c_i386_ca)" "$$(printf '7 7\n-299952 812 1894838512 4294967301 8 12\n812')"; fi

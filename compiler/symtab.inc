@@ -19227,9 +19227,39 @@ begin
   if rtd then popBytes := total else popBytes := 4 * regWords;
 end;
 
+function I386ParamsToFrame(p, cvRegs, cvPop: Integer): Boolean;
+{ REGPARM WORDS INTO THE FRAME. When every parameter is one integer or
+  pointer word and all of them arrive in eax, edx and ecx, the prologue can
+  store them straight into their frame slots instead of pushing them back
+  under the return address for the spill to copy out again:
+  `mov [ebp-d], reg` after the callee-saved spills, at the slot's width, and
+  returns that pop nothing. The spill after the prologue (cparser's i386
+  arm, EmitParamSpillsForTarget) then has nothing to do. The caller's side
+  is the same either way. C at -O1 and up; not with a struct result (its
+  hidden pointer is word 0). }
+var i, si: Integer;
+    tk: TTypeKind;
+begin
+  Result := False;
+  if (not CProgramMode) or (OptLevel < 1) or (p < 0) then Exit;
+  if (cvRegs < 1) or (cvPop <> 4 * cvRegs) or (Procs[p].ParamCount <> cvRegs) then Exit;
+  if I386SretOnStack(p) then Exit;
+  for i := 0 to Procs[p].ParamCount - 1 do
+  begin
+    tk := Procs[p].Params[i].TypeKind;
+    si := Procs[p].Params[i].SymIdx;
+    if (si < 0) or Procs[p].Params[i].IsRef or Procs[p].Params[i].IsArray then Exit;
+    if (tk = tyRecord) or TypeIsFloat(tk) or (tk = tyInt64) or (tk = tyUInt64) then Exit;
+    if not (TypeIsOrdinal(tk) or (tk = tyPointer)) then Exit;
+    if Syms[si].Offset >= 0 then Exit;   { the spill's frame slot }
+  end;
+  Result := True;
+end;
+
 function EmitProcPrologue: Integer;
 { Returns patch position for sub rsp/esp imm32 }
-var cvRegs, cvPop: Integer;
+var cvRegs, cvPop, pk, si: Integer;
+    inFrame: Boolean;
 begin
   X64EpiTailPos := -1;   { a new body: no epilogue tail to share yet }
   X386PicSlot := 0;      { ...nor a parked PC anchor }
@@ -19263,6 +19293,10 @@ begin
       leaves [esp] = ret, [esp+4] = a0, ... and the stack words above them.
       EmitProcEpilog pops what this pushed (I386ConvOf). }
     I386ConvOf(CurProc, cvRegs, cvPop);
+    inFrame := I386ParamsToFrame(CurProc, cvRegs, cvPop);
+    if CurProc >= Length(I386PInFrame) then SetLength(I386PInFrame, CurProc + 256);
+    if CurProc >= 0 then I386PInFrame[CurProc] := inFrame;
+    if inFrame then cvRegs := 0;
     case cvRegs of
       1: begin EmitB($87); EmitB($04); EmitB($24); EmitB($50); end;            { xchg eax,[esp]; push eax }
       2: begin EmitB($87); EmitB($14); EmitB($24); EmitB($50); EmitB($52); end; { xchg edx,[esp]; push eax; push edx }
@@ -19279,6 +19313,19 @@ begin
     EmitB($89); EmitFrameDisp386($9D, -FrameSize);       { mov [ebp+off+0], ebx }
     EmitB($89); EmitFrameDisp386($B5, -FrameSize + 4);   { mov [ebp+off+4], esi }
     EmitB($89); EmitFrameDisp386($BD, -FrameSize + 8);   { mov [ebp+off+8], edi }
+    if inFrame then
+      for pk := 0 to Procs[CurProc].ParamCount - 1 do
+      begin
+        { word pk arrives in eax, edx, ecx: mov [ebp-d], al/ax/eax ... }
+        si := Procs[CurProc].Params[pk].SymIdx;
+        if (Syms[si].TypeKind <> tyPointer) and (TypeSlotSize(Syms[si].TypeKind) = 1) then EmitB($88)
+        else if (Syms[si].TypeKind <> tyPointer) and (TypeSlotSize(Syms[si].TypeKind) = 2) then
+          begin EmitB($66); EmitB($89); end
+        else EmitB($89);
+        if pk = 0 then EmitFrameDisp386($85, Syms[si].Offset)
+        else if pk = 1 then EmitFrameDisp386($95, Syms[si].Offset)
+        else EmitFrameDisp386($8D, Syms[si].Offset);
+      end;
     Exit;
   end;
   if TargetArch = TARGET_ARM32 then
@@ -21027,6 +21074,7 @@ begin
     else
     begin
       I386ConvOf(CurProc, sc0, sc1);
+      if (CurProc >= 0) and (CurProc < Length(I386PInFrame)) and I386PInFrame[CurProc] then sc1 := 0;
       if sc1 > 0 then
       begin
         { regparm/rtd: the words the prologue pushed back, and the stack

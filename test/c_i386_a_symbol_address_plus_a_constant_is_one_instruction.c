@@ -1,6 +1,7 @@
 /* i386: the address of a variable plus a constant -- a field, an element at
    a constant index -- is one instruction, `lea eax, [ebp+off+k]` or
-   `mov eax, sym+k`. What must not change: an extern array of another
+   `mov eax, sym+k`, also for an element of a field (`g.name[2]`). What
+   must not change: an extern array of another
    object is still reached through its own symbol, and a pointer one past
    the end of a global stays one past it rather than binding to whatever
    global follows. An element inside an extern, or inside a weak definition

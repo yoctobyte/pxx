@@ -3,7 +3,8 @@
 object says? The 16-bit one is disassembled as i8086 and the other as i386
 (binutils objdump); the instructions must match one for one, with branch
 targets compared by instruction index, size suffixes and the data32/addr32
-markers normalised, [bp+d] read as [ebp+d], enter read as push/mov/sub, and a relocated call's displacement ignored. The last
+markers normalised, [bp+d] read as [ebp+d], a disp16 under R_386_16 as the disp32 under
+R_386_32, enter read as push/mov/sub, and a relocated call's displacement ignored. The last
 line is "m16cmp: N differ". See test/c_i386_m16_object_is_code16gcc.c."""
 import sys, re, subprocess
 def dis(path, arch):
@@ -47,7 +48,7 @@ def unenter(ins):
 b = unenter(b)
 ia = {x[0]: i for i, x in enumerate(a)}; ib = {x[0]: i for i, x in enumerate(b)}
 # pxx writes a frame operand as 16-bit [bp+d] (no addr32): the same address
-na = [norm(t, ia) for _, t in a]; nb = [norm(t, ib).replace('(%bp)', '(%ebp)') for _, t in b]
+na = [norm(t, ia) for _, t in a]; nb = [norm(t, ib).replace('(%bp)', '(%ebp)').replace('@R_386_16 ', '@R_386_32 ') for _, t in b]
 bad = 0
 for i in range(max(len(na), len(nb))):
     x = na[i] if i < len(na) else '<none>'; y = nb[i] if i < len(nb) else '<none>'

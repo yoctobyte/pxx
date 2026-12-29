@@ -2023,6 +2023,20 @@ function TryEmitLeaPlus386(base: Integer; k: Int64): Boolean;
 var si, n: Integer;
 begin
   Result := False;
+  { a field, or an element at a constant index, of such an address is one
+    more constant: `cfg.d[2]` is cfg+10 (C only; the IR_INDEX arm's string
+    copy-on-write and dynamic-array cases are refused by name) }
+  while (base >= 0) and CProgramMode and
+        ((IRKind[base] = IR_FIELD) or
+         ((IRKind[base] = IR_INDEX) and (IRB[base] >= 0) and (IRKind[IRB[base]] = IR_CONST_INT) and
+          (not TypeIsFloat(IntToTypeKind(IRTk[IRB[base]]))) and
+          (not IRIndexNeedsStrCOW(IRA[base], Integer(IRIVal[base]))))) do
+  begin
+    if IRKind[base] = IR_FIELD then k := k + IRIVal[base]
+    else k := k + (IRIVal[IRB[base]] - IRC[base]) * IRIVal[base];
+    base := IRA[base];
+    if (k < -2147483647) or (k > 2147483647) then Exit;
+  end;
   if (base < 0) or (IRKind[base] <> IR_LEA) then Exit;
   if (k < -2147483647) or (k > 2147483647) then Exit;
   si := IRA[base];
@@ -2298,12 +2312,14 @@ begin
   Result := False;
   if addr < 0 then Exit;
   k := addr;
-  if (IRKind[k] = IR_FIELD) or
-     ((IRKind[k] = IR_INDEX) and (IRB[k] >= 0)) then
+  { fields and constant elements, as deep as TryEmitLeaPlus386 folds them }
+  while (k >= 0) and ((IRKind[k] = IR_FIELD) or
+     ((IRKind[k] = IR_INDEX) and (IRB[k] >= 0))) do
   begin
     if IRKind[k] = IR_INDEX then
       if IRKind[IRB[k]] <> IR_CONST_INT then Exit;
     k := IRA[k];
+    if (k >= 0) and (k <> IRA[addr]) and not CProgramMode then Exit;
   end;
   if (k < 0) or (IRKind[k] <> IR_LEA) then Exit;
   if Syms[IRA[k]].Kind <> skGlobal then Exit;
@@ -2370,6 +2386,8 @@ var
   regFast386: Boolean;   { a regparm call whose words all go in registers: no argument block }
   pd386: Int64;          { I386PtrDisp's displacement }
   rw386: Integer;        { the width of a binop's right operand loaded into ecx }
+  pd386int, pd386sz: Integer;   { I386SbInsn's branch field, unused here }
+  cgf386, cgv386, cgk386: Integer;  { an indirect call's `mov eax, [glob]`: its GlobFix or Fixups row, addend word, which table }
   vaTk: TTypeKind;   { holds IntToTypeKind(...) — keep it the enum so FPC's strict
                        enum/int boundary is satisfied (pxx erases it; FPC does not). }
   srcFrozenTk386: TTypeKind;  { frozen kind of a copy's SOURCE — its prefix width may differ from the dest's }
@@ -3388,7 +3406,28 @@ begin
           triple was 17 bytes (with its 64-bit zero high word) }
         if I386SignExtIdiom(node, j, wid) then
         begin
+          cgf386 := CodeLen;
           IREmitNode386(j);                               { eax's low byte/word = x }
+          { x's own last instruction a zero-extending load into eax
+            (movzx eax, byte/word [m]), and no branch in x's code: it becomes
+            the sign-extending one }
+          cgv386 := cgf386; cgk386 := -1;
+          while cgv386 < CodeLen do
+          begin
+            rw386 := 0;
+            if not I386SbInsn(cgv386, CodeLen, cgf386, rw386, pd386int, pd386sz) then begin cgk386 := -1; Break; end;
+            if pd386int >= 0 then begin cgk386 := -1; Break; end;   { a branch: another way to the end }
+            cgk386 := cgv386;
+            cgv386 := cgv386 + cgf386;
+          end;
+          if (cgk386 >= 0) and (cgv386 = CodeLen) and (cgk386 + 2 < CodeLen) and
+             (Code[cgk386] = $0F) and (((Code[cgk386 + 2] shr 3) and 7) = 0) and
+             (((wid = $80) and (Code[cgk386 + 1] = $B6)) or ((wid = $8000) and (Code[cgk386 + 1] = $B7))) and
+             ((Code[cgk386 + 2] shr 6) <> 3) and (not Is64Bit386(tk)) and (OptLevel >= 1) then
+          begin
+            Code[cgk386 + 1] := Code[cgk386 + 1] + 8;     { B6 -> BE, B7 -> BF }
+            Exit;
+          end;
           if wid = $80 then
             begin EmitB($0F); EmitB($BE); EmitB($C0); end { movsx eax, al }
           else
@@ -5672,6 +5711,27 @@ begin
           Inc(vaK); if vaK >= vaNvw then argNode := -1 else argNode := vaOrder[vaK];
         end;
         IREmitNode386(IRA[node]);                    { eax = callee addr }
+        { A CALLEE LOADED FROM A GLOBAL, the `mov eax, [glob]` just emitted,
+          is the call's own operand: `call [glob]`, after the regparm pops.
+          The GlobFix row moves with its field. Linux's 16-bit setup calls
+          pio_ops.f_inb and friends this way 39 times. }
+        cgf386 := -1; cgk386 := 0;
+        if ((IRCallDest[node] < 0) or I386RegStructRet(procIdx)) and
+           (CodeLen >= 5) and (Code[CodeLen - 5] = $A1) and
+           (OptLevel >= 1) and CProgramMode and (not DebugInfo) then
+        begin
+          if (GlobFixCount > 0) and (X386InstrStart = CodeLen - 5) and
+             (GlobFix[GlobFixCount - 1].CodePos = CodeLen - 4) and (not GlobFixPCRel[GlobFixCount - 1]) then
+            cgf386 := GlobFixCount - 1
+          else if (FixCount > 0) and (Fixups[FixCount - 1].CodePos = CodeLen - 4) and
+             (not FixupPCRel[FixCount - 1]) then
+            begin cgf386 := FixCount - 1; cgk386 := 1; end;
+        end;
+        if cgf386 >= 0 then
+        begin
+          cgv386 := I386SbRead32(CodeLen - 4);
+          CodeLen := CodeLen - 5;
+        end;
         if (IRCallDest[node] >= 0) and not I386RegStructRet(procIdx) then
         begin
           { Aggregate / frozen-string result: the hidden caller-destination goes
@@ -5695,7 +5755,17 @@ begin
           prologue spills it) and the leading words are popped into eax,
           edx, ecx (I386ConvOf). An aggregate result is refused there. }
         I386ConvOf(procIdx, cvRegs386, cvPop386);
-        if cvRegs386 > 0 then
+        if cgf386 >= 0 then
+        begin
+          if cvRegs386 > 0 then EmitB($58);          { pop eax }
+          if cvRegs386 >= 2 then EmitB($5A);         { pop edx }
+          if cvRegs386 >= 3 then EmitB($59);         { pop ecx }
+          EmitB($FF); EmitB($15);                    { call [glob] }
+          if cgk386 = 1 then Fixups[cgf386].CodePos := CodeLen
+          else GlobFix[cgf386].CodePos := CodeLen;
+          EmitI32(cgv386);
+        end
+        else if cvRegs386 > 0 then
         begin
           EmitB($89); EmitB($C3);                    { mov ebx, eax }
           EmitB($58);                                { pop eax }
@@ -6242,7 +6312,11 @@ begin
           movsx with a disp32), 2 bytes or 1 fewer than address then load }
         if I386AbsAddrJustEmitted(IRA[node]) and ((sz = 1) or (sz = 2) or (sz = 4)) then
         begin
-          if sz = 4 then Code[CodeLen - 5] := $A1                  { mov eax, [moffs32] }
+          if sz = 4 then
+          begin
+            Code[CodeLen - 5] := $A1;                                { mov eax, [moffs32] }
+            X386InstrStart := CodeLen - 5;     { an instruction start, as EmitMovGlobAcc records }
+          end
           else if sz = 1 then
           begin
             if sgn then I386MovzxAbs($BE) else I386MovzxAbs($B6);
@@ -6545,6 +6619,23 @@ begin
             InLValueWrite := savedLValueWrite;
           end;
           imm386 := IRIVal[IRB[node]];
+          { ...and to a fixed address, the address is the operand:
+            `mov [sym+k], imm` (C6/C7 05), the mov eax gone }
+          if (pd386 = 0) and (node = I386StmtNode) and I386AbsAddrJustEmitted(IRA[node]) then
+          begin
+            cgv386 := I386SbRead32(CodeLen - 4);
+            cgf386 := GlobFixCount - 1;
+            CodeLen := CodeLen - 5;
+            if sz = 2 then EmitB($66);
+            if sz = 1 then EmitB($C6) else EmitB($C7);
+            EmitB($05);
+            GlobFix[cgf386].CodePos := CodeLen;
+            EmitI32(cgv386);
+            if sz = 1 then EmitB(Byte(imm386 and $FF))
+            else if sz = 2 then begin EmitB(Byte(imm386 and $FF)); EmitB(Byte((imm386 shr 8) and $FF)); end
+            else EmitI32(Integer(imm386 and $FFFFFFFF));
+            Exit;
+          end;
           if sz = 1 then
             begin EmitB($C6); I386EmitRegDisp(0, 0, pd386); EmitB(Byte(imm386 and $FF)); end   { mov byte [eax+d], imm8 }
           else if sz = 2 then
@@ -6581,6 +6672,22 @@ begin
         InLValueWrite := True;
         IREmitNode386(IRA[node]);                    { address -> eax }
         InLValueWrite := savedLValueWrite;
+        { a statement storing to a fixed address (a global's field, a
+          constant element): `mov [sym+k], eax` (A2/A3), the value still in
+          eax, where push, mov eax and pop came before the store }
+        if (node = I386StmtNode) and ((sz = 1) or (sz = 2) or (sz = 4)) and (not TypeIsFloat(tk)) and
+           (CodeLen >= 6) and (Code[CodeLen - 6] = $50) and I386AbsAddrJustEmitted(IRA[node]) then
+        begin
+          cgv386 := I386SbRead32(CodeLen - 4);
+          cgf386 := GlobFixCount - 1;
+          CodeLen := CodeLen - 6;
+          if sz = 2 then EmitB($66);
+          X386InstrStart := CodeLen;
+          if sz = 1 then EmitB($A2) else EmitB($A3);
+          GlobFix[cgf386].CodePos := CodeLen;
+          EmitI32(cgv386);
+          Exit;
+        end;
         EmitAsm386('pop ecx');  { value }
         sz := TypeSlotSize(tk);
         if sz = 1 then begin EmitB($88); EmitB($08); end       { mov [eax], cl }

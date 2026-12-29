@@ -33971,6 +33971,8 @@ begin
      ((TargetArch = TARGET_I386) or (TargetArch = TARGET_ARM32) or
       (TargetArch = TARGET_AARCH64)) then
     EmitParamSpillsForTarget(procIdx, nparams)
+  else if (TargetArch = TARGET_I386) and (procIdx < Length(I386PInFrame)) and I386PInFrame[procIdx] then
+    { regparm words the prologue stored into these slots (I386ParamsToFrame) }
   else if TargetArch = TARGET_I386 then
   begin
     { i386: C cdecl args are pushed on the stack (NOT in registers as on x86-64).

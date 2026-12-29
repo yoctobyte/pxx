@@ -2317,6 +2317,8 @@ var
   rs, re: array[0..3 * MAXR + 1024] of Integer;
   skip, ok: Boolean;
   bit: array[0..2] of Integer;
+  rlPos, rlLen: array[0..255] of Integer;   { reloads of the slot just stored }
+  nRl, prevPos, prevLen, q: Integer;
 begin
   if TargetArch <> TARGET_I386 then Exit;
   if not IsCFrontend then begin I386SbWhy(p, 'not a C program'); Exit; end;
@@ -2351,6 +2353,7 @@ begin
   br0 := I386SbBrCount;
   m := 0;
   pos := a;
+  nRl := 0; prevPos := -1; prevLen := 0;
   while pos < b do
   begin
     mm := 0;
@@ -2363,6 +2366,19 @@ begin
     for k := 0 to nRest - 1 do
       if (pos >= rest[k]) and (pos < rest[k] + rl0[k] + rl1[k] + rl2[k]) then skip := True;
     if not skip then m := m or mm;
+    { `mov [ebp+d], eax` then `mov eax, [ebp+d]`: the load reads back what
+      eax still holds. It goes unless a branch lands on it (checked below). }
+    if (not skip) and (prevPos >= 0) and (len = prevLen) and (nRl < 256) and
+       (Code[prevPos] = $89) and (Code[pos] = $8B) and
+       ((Code[pos + 1] = $45) or (Code[pos + 1] = $85)) and
+       (Code[prevPos + 1] = Code[pos + 1]) then
+    begin
+      ok := True;
+      for q := 2 to len - 1 do
+        if Code[prevPos + q] <> Code[pos + q] then ok := False;
+      if ok then begin rlPos[nRl] := pos; rlLen[nRl] := len; Inc(nRl); end;
+    end;
+    if skip then prevPos := -1 else begin prevPos := pos; prevLen := len; end;
     if jp >= 0 then
     begin
       { a recorded fixup is DceRun's to re-aim }
@@ -2415,6 +2431,19 @@ begin
   end;
   bit[0] := 8; bit[1] := 64; bit[2] := 128;
   if OptLevel >= 1 then I386RlPromote(p, a, b, stPos + s0 + s1 + s2, nRest, m, rs, re, nr);
+  for i := 0 to nRl - 1 do
+    if OptLevel >= 1 then
+    begin
+      ok := True;
+      for k := br0 to I386SbBrCount - 1 do
+        if I386SbBrTgt[k] = rlPos[i] then ok := False;
+      for k := 0 to nr - 1 do      { a register home already rewrote it }
+        if (rs[k] < rlPos[i] + rlLen[i]) and (re[k] > rlPos[i]) then ok := False;
+      if ok and (nr < 3 * MAXR + 512) then
+      begin
+        rs[nr] := rlPos[i]; re[nr] := rlPos[i] + rlLen[i]; Inc(nr);
+      end;
+    end;
   if (m and bit[0]) = 0 then begin rs[nr] := stPos; re[nr] := stPos + s0; Inc(nr); end;
   if (m and bit[1]) = 0 then begin rs[nr] := stPos + s0; re[nr] := stPos + s0 + s1; Inc(nr); end;
   if (m and bit[2]) = 0 then begin rs[nr] := stPos + s0 + s1; re[nr] := stPos + s0 + s1 + s2; Inc(nr); end;
@@ -3210,6 +3239,8 @@ var
   noBp, noEnter: Boolean;
   insAt: array of Integer;      { old position -> instruction index, -1 = inside one }
   isRec: array of Boolean;      { old position holds a recorded field start }
+  isAbs: array of Boolean;      { ...an absolute data address (Fixups, GlobFix) }
+  noAbs: Boolean;
   nc: array of Byte;
   w: Integer;
 
@@ -3234,7 +3265,7 @@ var
   { the new length of instruction j under its current rel form }
   begin
     Result := iLen[j] + iAdd66[j] + iAdd67[j] - iRm66[j];
-    if iBp[j] = 2 then Result := Result - 2;      { [ebp+disp32] -> [bp+disp16] }
+    if (iBp[j] = 2) or (iBp[j] = 3) then Result := Result - 2;   { disp32 -> disp16 }
     if iFuse[j] > 0 then Result := 5              { push ebp; mov ebp, esp; sub esp, n -> 66 C8 n 00 }
     else if iFuse[j] < 0 then Result := 0;        { ...the two it absorbed }
     case iRel[j] of
@@ -3250,8 +3281,15 @@ begin
   if DebugInfo then ErrorNoPos('-m16 does not take -g yet: the line table would need the map too');
   if CodeLen <= 0 then Exit;
   SetLength(isRec, CodeLen + 1);
+  SetLength(isAbs, CodeLen + 1);
   SetLength(insAt, CodeLen + 1);
-  for p := 0 to CodeLen do begin isRec[p] := False; insAt[p] := -1; end;
+  for p := 0 to CodeLen do begin isRec[p] := False; isAbs[p] := False; insAt[p] := -1; end;
+  for i := 0 to FixCount - 1 do
+    if (not FixupPCRel[i]) and (Fixups[i].CodePos >= 0) and (Fixups[i].CodePos < CodeLen) then
+      isAbs[Fixups[i].CodePos] := True;
+  for i := 0 to GlobFixCount - 1 do
+    if (not GlobFixPCRel[i]) and (GlobFix[i].CodePos >= 0) and (GlobFix[i].CodePos < CodeLen) then
+      isAbs[GlobFix[i].CodePos] := True;
   for i := 0 to FixCount - 1 do MarkRec(Fixups[i].CodePos);
   for i := 0 to GlobFixCount - 1 do MarkRec(GlobFix[i].CodePos);
   for i := 0 to CallFixCount - 1 do MarkRec(CallFix[i].CodePos);
@@ -3277,6 +3315,11 @@ begin
     [bp+d] above) enter's 16-bit stack pointer arithmetic gives the same
     ebp and esp. Not where a branch lands inside the three. }
   noEnter := PxxDbgEnabled('i386.m16.no-enter');
+  { AN ABSOLUTE ADDRESS AS A disp16. [disp32] with a data relocation is
+    [disp16] (ModRM rm 110, or moffs16 for A0-A3), no 0x67, and the object
+    names R_386_16: what gas does for .code16gcc. The link refuses a symbol
+    past 64 KiB, which real-mode data cannot be anyway. }
+  noAbs := PxxDbgEnabled('i386.m16.no-abs16');
   nI := 0;
   p := 0;
   while p < CodeLen do
@@ -3396,6 +3439,12 @@ begin
         if (d >= -32768) and (d <= 32767) then begin iBp[nI] := 2; iAdd67[nI] := 0; iMr[nI] := mrAt; end;
       end;
     end;
+    if (not noAbs) and (iAdd67[nI] = 1) and (iRel[nI] = 0) and (mrAt >= 0) and (mrAt + 4 < p + len) and
+       ((Code[mrAt] shr 6) = 0) and ((Code[mrAt] and 7) = 5) and isAbs[mrAt + 1] then
+      begin iBp[nI] := 2; iAdd67[nI] := 0; iMr[nI] := mrAt; end            { [disp32] -> [disp16] }
+    else if (not noAbs) and (iAdd67[nI] = 1) and (mrAt < 0) and (b >= $A0) and (b <= $A3) and
+       (q + 4 < p + len) and isAbs[q + 1] then
+      begin iBp[nI] := 3; iAdd67[nI] := 0; iMr[nI] := q; end;              { moffs32 -> moffs16 }
     insAt[p] := nI;
     Inc(nI);
     p := p + len;
@@ -3477,13 +3526,14 @@ begin
     for p := iOp[i] to oldEnd - 1 do M16Map[p] := k + (p - iOp[i]);
     if iFuse[i] <> 0 then
       for p := iStart[i] to oldEnd - 1 do M16Map[p] := iNew[i];
-    if iBp[i] = 2 then
+    if (iBp[i] = 2) or (iBp[i] = 3) then
     begin
-      { up to the disp16 two bytes earlier than the tail's offset says; the
-        two high disp bytes are gone (nothing points there) }
-      for p := iOp[i] to iMr[i] + 2 do M16Map[p] := k - 2 + (p - iOp[i]);
-      M16Map[iMr[i] + 3] := k + (iMr[i] + 1 - iOp[i]);
-      M16Map[iMr[i] + 4] := k + (iMr[i] + 1 - iOp[i]);
+      { up to the disp16, two bytes later than the tail's offset says (the
+        tail is two shorter); the two high disp bytes are gone and map to
+        where the tail starts }
+      for p := iOp[i] to iMr[i] + 2 do M16Map[p] := k + 2 + (p - iOp[i]);
+      M16Map[iMr[i] + 3] := k + (iMr[i] + 5 - iOp[i]);
+      M16Map[iMr[i] + 4] := k + (iMr[i] + 5 - iOp[i]);
     end;
     { an instruction's start -- a body, a branch target -- is its new start,
       ahead of the prefixes put in front; a recorded field is never there }
@@ -3541,7 +3591,12 @@ begin
         end;
     else
       begin
-        if iBp[i] > 0 then
+        if iBp[i] = 3 then
+        begin
+          nc[q] := Code[iOp[i]]; nc[q + 1] := Code[iOp[i] + 1]; nc[q + 2] := Code[iOp[i] + 2];
+          q := q + 3;
+        end
+        else if iBp[i] > 0 then
         begin
           for p := iOp[i] to iMr[i] - 1 do begin nc[q] := Code[p]; Inc(q); end;
           nc[q] := Byte((Code[iMr[i]] and $F8) or 6); Inc(q);      { rm 110: [bp+disp] }
@@ -3570,6 +3625,12 @@ begin
       Fail('internal: an instruction re-encoded to ' + AIntToStr(q - iNew[i]) + ' bytes, planned ' +
            AIntToStr(iNewLen[i]), iStart[i]);
   end;
+
+  SetLength(M16Abs16, newLen + 8);
+  for p := 0 to newLen + 7 do M16Abs16[p] := False;
+  for i := 0 to nI - 1 do
+    if (iBp[i] = 3) or ((iBp[i] = 2) and ((Code[iMr[i]] shr 6) = 0)) then
+      M16Abs16[M16Map[iMr[i] + 1]] := True;
 
   { every recorded position moves; a PIC delta is field minus anchor, both moved }
   for i := 0 to FixCount - 1 do

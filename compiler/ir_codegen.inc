@@ -2701,6 +2701,8 @@ begin
       spill and nothing to count past `__genself`.
       bug-a-i386-a-stackless-generator-called-through-a-cursor-reads-its-instance-from-the-wrong-slot }
     if ProcIsStackless[procIdx] and (nparams > 1) then nparams := 1;
+    { regparm words the prologue stored into these slots (I386ParamsToFrame) }
+    if (procIdx >= 0) and (procIdx < Length(I386PInFrame)) and I386PInFrame[procIdx] then nparams := 0;
     for i := 0 to nparams-1 do
     begin
       idx := Procs[procIdx].Params[i].SymIdx;
