@@ -35,7 +35,7 @@ asked for (an option, or the library's own tests); the same one is said once.
 The `note: X -> mimic_X (shim, subset)` lines could then be one line.
 
 ## Log
-- 2026-12-29 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-29 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit e3a1c57a40.
 
 ## Resolution (batch 106)
 
