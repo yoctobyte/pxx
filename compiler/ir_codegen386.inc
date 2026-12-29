@@ -1294,12 +1294,20 @@ var
   I386Low32Demand: Boolean;
 
 function I386NarrowBinop(node: Integer): Boolean;
+{ ...and a binop whose OWN type is 32 bits or less, whatever the demand: it
+  reached the pair path only because an operand is 64-bit -- in C, mostly
+  the frontend's own unsigned wrap mask, `(x + 3) & 0xffffffff` with a
+  64-bit constant. The low word of + - * and or xor depends on the low
+  words alone, and a value of a 32-bit type is its low word (a consumer
+  that wants 64 bits widens it by type, EmitNode64_386). Each such mask
+  was a bare `xor edx, edx`; Linux's 16-bit setup had 520 of them. }
 var op: Integer; tk, lk, rk: TTypeKind;
 begin
   Result := False;
   if IRIVal[node] = 1 then Exit;
   tk := IntToTypeKind(IRTk[node]);
-  if not ((tk = tyInt64) or (tk = tyUInt64)) then Exit;
+  if not ((tk = tyInt64) or (tk = tyUInt64) or
+          (TypeIsMachineInt(tk) and (TypeSlotSize(tk) <= 4))) then Exit;
   op := IRC[node];
   if not ((op = Ord(tkPlus)) or (op = Ord(tkMinus)) or (op = Ord(tkStar)) or
           (op = Ord(tkAnd)) or (op = Ord(tkOr)) or (op = Ord(tkXor))) then Exit;
@@ -3515,7 +3523,8 @@ begin
           raised "64-bit binop operator not yet supported" -- `q in s` with an
           Int64 q failed to COMPILE on all four 32-bit backends. It is handled
           below, where the element is narrowed safely first. }
-        narrow32 := low32Dem and I386NarrowBinop(node);
+        narrow32 := I386NarrowBinop(node) and
+                    (low32Dem or not Is64Bit386(IntToTypeKind(IRTk[node])));
         if (not narrow32) and (op <> Ord(tkIn)) and
            (Is64Bit386(tk) or Is64Bit386(lhsTk) or Is64Bit386(rhsTk)) then
         begin
@@ -3570,9 +3579,15 @@ begin
           Not under {$Q+} (IRIVal[node] = 1), whose check reads the flags of
           the register form the same; a shift count is its low 5 bits, as
           `shl eax, cl` takes it. }
+        { A NARROWED binop takes a 64-bit constant too, as its low word: only
+          the low word of + - and or xor reaches the result (I386NarrowBinop).
+          An identity -- `and -1`, `+ - or xor 0`, the C wrap mask -- emits
+          nothing. }
         if (IRKind[right] = IR_CONST_INT) and
            (not TypeIsFloat(IntToTypeKind(IRTk[right]))) and
-           (not Is64Bit386(IntToTypeKind(IRTk[right]))) and
+           ((not Is64Bit386(IntToTypeKind(IRTk[right]))) or
+            (narrow32 and ((op = Ord(tkPlus)) or (op = Ord(tkMinus)) or (op = Ord(tkAnd)) or
+                           (op = Ord(tkOr)) or (op = Ord(tkXor))))) and
            (IRIVal[node] <> 1) and
            ((op = Ord(tkPlus)) or (op = Ord(tkMinus)) or (op = Ord(tkAnd)) or
             (op = Ord(tkOr)) or (op = Ord(tkXor)) or (op = Ord(tkShl)) or
@@ -3581,8 +3596,12 @@ begin
             (op = Ord(tkLe)) or (op = Ord(tkGt)) or (op = Ord(tkGe))) then
         begin
           imm386 := IRIVal[right];
+          if Is64Bit386(IntToTypeKind(IRTk[right])) then imm386 := imm386 and $FFFFFFFF;
           if (imm386 > $7FFFFFFF) and (imm386 <= $FFFFFFFF) then imm386 := imm386 - $100000000;
-          if op = Ord(tkPlus) then EmitAsm386(['add eax, %', imm386])
+          if ((op = Ord(tkAnd)) and (imm386 = -1)) or
+             (((op = Ord(tkPlus)) or (op = Ord(tkMinus)) or (op = Ord(tkOr)) or
+               (op = Ord(tkXor))) and (imm386 = 0)) then
+          else if op = Ord(tkPlus) then EmitAsm386(['add eax, %', imm386])
           else if op = Ord(tkMinus) then EmitAsm386(['sub eax, %', imm386])
           else if op = Ord(tkAnd) then EmitAsm386(['and eax, %', imm386])
           else if op = Ord(tkOr) then EmitAsm386(['or eax, %', imm386])

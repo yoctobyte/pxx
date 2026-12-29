@@ -22476,6 +22476,14 @@ test-core: $(COMPILER)
 	else echo "SKIP: c_i386_object_bss_keeps_what_code_reaches (no gcc -m32 link)"; fi
 	@b=$$(size -A $(TESTTMP)/c_i386_obk.o | awk '$$1 == ".bss" {print $$2}'); test -n "$$b" && test "$$b" -lt 256 || \
 	  { echo "FAIL: c_i386_object_bss_keeps_what_code_reaches: .bss is $$b bytes, want under 256 (the runtime slots nothing reaches should be dropped)"; exit 1; }
+	@if command -v qemu-i386 > /dev/null; then \
+	  ./$(COMPILER) --target=i386 -O2 test/c_i386_a_32_bit_binop_with_a_64_bit_constant_stays_32_bit.c $(TESTTMP)/c_i386_nb > /dev/null && \
+	  tools/expect_same.sh c_i386_a_32_bit_binop_with_a_64_bit_constant_stays_32_bit "$$(qemu-i386 $(TESTTMP)/c_i386_nb)" "$$(printf '0 16 4294967278 4294967285\n3281063070 2528090685 4294962380\n-2147481732 410\n8589934590 4294639615 6916407295\n16 8756')"; fi
+	@if command -v qemu-i386 > /dev/null; then \
+	  ./$(COMPILER) --target=i386 -O0 test/c_i386_a_32_bit_binop_with_a_64_bit_constant_stays_32_bit.c $(TESTTMP)/c_i386_nb_O0 > /dev/null && \
+	  tools/expect_same.sh c_i386_a_32_bit_binop_with_a_64_bit_constant_stays_32_bit_O0 "$$(qemu-i386 $(TESTTMP)/c_i386_nb_O0)" "$$(printf '0 16 4294967278 4294967285\n3281063070 2528090685 4294962380\n-2147481732 410\n8589934590 4294639615 6916407295\n16 8756')"; fi
+	@./$(COMPILER) --target=i386 --emit-obj -O2 -ffreestanding -fno-pic test/c_i386_a_32_bit_binop_with_a_64_bit_constant_stays_32_bit.c $(TESTTMP)/c_i386_nb.o > /dev/null && \
+	  tools/expect_same.sh c_i386_a_32_bit_binop_with_a_64_bit_constant_stays_32_bit_code "$$(objdump -d $(TESTTMP)/c_i386_nb.o | sed -n '/<round4>:/,/ret/p' | grep -c 'xor    %edx,%edx')" "0"
 	@if gcc -m32 -c -x c /dev/null -o $(TESTTMP)/c_i386nsw_probe.o 2> /dev/null; then \
 	  ./$(COMPILER) --target=i386 --emit-obj -O2 -ffreestanding -fno-pic test/c_i386_a_named_section_global_that_code_writes.c $(TESTTMP)/c_i386nsw.o > /dev/null && \
 	  gcc -m32 -no-pie -o $(TESTTMP)/c_i386nsw $(TESTTMP)/c_i386nsw.o && \
