@@ -332,6 +332,9 @@ begin
     Exit;
   end;
   if not AttKnows386(mn) then begin Result := False; Exit; end;
+  { an operand already poisoned the routine (a rip-relative one): its span
+    is dropped, so nothing is written }
+  if AttPoisonable and (AttUnknown <> '') then begin Result := True; Exit; end;
   if nops > 2 then
     Error('C: inline asm on i386 cannot write the three-operand form of ' + mn);
   { a memory operand with no suffix to size it takes the width of the
@@ -810,7 +813,18 @@ begin
        ((rp + 3 > Length(AttSrc)) or not (AttSrc[rp + 3] in ['a'..'z', 'A'..'Z', '0'..'9', '_'])) then
     begin
       if (TargetArch <> TARGET_X86_64) or (AttGasMode and AttGasCode32) then
+      begin
+        { in a static or header routine it poisons the routine, as an unknown
+          instruction does: Linux's asm/asm.h rip_rel_ptr, a static inline
+          `leaq %c1(%%rip)` that the 16-bit setup code (arch/x86/boot, i386)
+          includes and never calls }
+        if AttPoisonable then
+        begin
+          AttUnsupported('a rip-relative operand');
+          Exit;
+        end;
         Error('C: inline asm template addresses memory rip-relative, which 32-bit code has no rip for');
+      end;
       if (disp < -2147483648) or (disp > 2147483647) then
         Error('C: inline asm template: a rip-relative displacement must fit 32 bits');
       AttPos := rp + 3;

@@ -22185,6 +22185,10 @@ test-core: $(COMPILER)
 	  ./$(COMPILER) --emit-obj -O2 -fPIE test/c_fpie_takes_another_objects_function_address_through_the_got.c $(TESTTMP)/c_fpie.o > /dev/null && \
 	  gcc -pie -o $(TESTTMP)/c_fpie $(TESTTMP)/c_fpie.o $(TESTTMP)/c_fpie_h.o && \
 	  tools/expect_same.sh c_fpie_takes_another_objects_function_address_through_the_got "$$($(TESTTMP)/c_fpie 2>&1) $$(readelf -rW $(TESTTMP)/c_fpie.o | awk '/R_X86/ && /twice_of/ {print $$3}' | sort -u | tr '\n' ' ')" "42 8 1 R_X86_64_PLT32 R_X86_64_REX_GOTPCRELX "
+	@if command -v qemu-i386 >/dev/null 2>&1; then \
+	  ./$(COMPILER) --target=i386 test/c_i386_an_unused_static_inline_with_a_rip_operand_compiles.c $(TESTTMP)/c_i386rip > /dev/null && \
+	  tools/expect_same.sh c_i386_an_unused_static_inline_with_a_rip_operand_compiles "$$(qemu-i386 $(TESTTMP)/c_i386rip 2>&1)" "21 -6"; \
+	else echo "=== c_i386_an_unused_static_inline_with_a_rip_operand_compiles: qemu-i386 absent, i386 NOT verified ==="; fi
 	@./$(COMPILER) test/c_asm_emms.c $(TESTTMP)/c_aemms > /dev/null && \
 	  tools/expect_same.sh c_asm_emms "$$($(TESTTMP)/c_aemms)" "42"
 	@./$(COMPILER) -O2 test/c_asm_immediate_specialised.c $(TESTTMP)/c_ais > /dev/null && \

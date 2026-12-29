@@ -184,3 +184,30 @@ decompressor's C from pxx boots to "PXX-SHELL: done" with "PXX-VDSO: ok"
 
 Left: the 16-bit setup (arch/x86/boot/*.c, -m16), realmode/rm, vdso32,
 the assembler and the linker.
+
+## The 16-bit setup (arch/x86/boot/*.c): what it needs
+
+gcc builds these 20 files `-m16 -march=i386 -mregparm=3 -Os`: 32-bit code
+assembled under `.code16gcc`, which makes gas put an operand-size (66)
+prefix on every 32-bit operation and an address-size (67) prefix on every
+32-bit memory operand, and use `calll`/`retl` (66 E8, 66 C3). setup.ld
+asserts `_end <= 0x8000`; gcc's setup.bin is 14.7 KB.
+
+Measured with pxx --target=i386 --emit-obj -mregparm=3 (2026-12-29):
+
+1. asm/asm.h's rip_rel_ptr, an unused static inline with
+   `leaq %c1(%%rip)`, stopped every file. Fixed: a rip-relative operand
+   in a static or header routine poisons it, as an unknown instruction
+   does (only a call of it is refused).
+2. Next refusals: `"+m"` operands on i386 (19 files, a header at line
+   42: the bitops) and `setnz` in the i386 text engine (string.c).
+3. Then the 16-bit encoding itself. pxx's i386 code generator writes
+   bytes directly (about 640 raw EmitB beside EmitAsm386), so the prefixes
+   cannot be added at one place in the encoder. The contained way is a
+   pass over the finished i386 .text, as an assembler's `.code16gcc` is:
+   decode each instruction, add 66 to every 32-bit operand size and drop
+   it from a 16-bit one, add 67 to every 32-bit memory operand, rebuild
+   the intra-section branch displacements (rel8 that no longer reach
+   become rel32), and move every relocation and symbol offset in .text by
+   the bytes inserted before it. The size limit has to be measured once
+   that exists.
