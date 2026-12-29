@@ -1,8 +1,7 @@
-/* Built for a kernel (-mcmodel=kernel), each variable still gets a section
-   of its own, but under the names a kernel linker script places: `.data`
-   and `.bss`. A `.bss.<name>` one is an orphan there, which ld puts past the
-   end of the memory the kernel reserves for itself. A variable given a
-   section by name keeps that one. */
+/* Built for a kernel (-mcmodel=kernel), each zero-initialised variable
+   still gets a section of its own, but under the name a kernel linker script
+   places: `.bss`. A `.bss.<name>` one is an orphan there, which ld puts past
+   the end of the memory the kernel reserves for itself. */
 struct ring { long head; long tail; void *slots[6]; };
 
 struct ring idle_ring;

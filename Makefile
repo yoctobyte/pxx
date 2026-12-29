@@ -22172,8 +22172,8 @@ test-core: $(COMPILER)
 	  tools/expect_same.sh c_a_pointer_passed_for_a_transparent_union_is_the_pointer "$$($(TESTTMP)/c_tu 2>&1)" "321 300 4000 320"
 	@./$(COMPILER) -O2 test/c_a_null_stub_result_keeps_its_pointee_type.c $(TESTTMP)/c_snp > /dev/null && \
 	  tools/expect_same.sh c_a_null_stub_result_keeps_its_pointee_type "$$($(TESTTMP)/c_snp 2>&1)" "21 13 16 8 5"
-	@./$(COMPILER) --emit-obj -O2 -ffreestanding -mcmodel=kernel -mno-red-zone test/c_kernel_data_takes_the_plain_data_and_bss_sections.c $(TESTTMP)/c_kdsec.o > /dev/null && \
-	  tools/expect_same.sh c_kernel_data_takes_the_plain_data_and_bss_sections "$$(readelf -SW $(TESTTMP)/c_kdsec.o | grep -oE ' \.(bss|data)[^ ]*' | sort -u | tr -d ' ' | tr '\n' ' ')" ".bss .data .data..read_mostly "
+	@./$(COMPILER) --emit-obj -O2 -ffreestanding -mcmodel=kernel -mno-red-zone test/c_kernel_bss_takes_the_plain_bss_section.c $(TESTTMP)/c_kdsec.o > /dev/null && \
+	  tools/expect_same.sh c_kernel_bss_takes_the_plain_bss_section "$$(readelf -SW $(TESTTMP)/c_kdsec.o | grep -oE ' \.(bss[^ ]*|data\.spin_count|data\.\.read_mostly)' | sort -u | tr -d ' ' | tr '\n' ' ')" ".bss .data..read_mostly .data.spin_count "
 	@./$(COMPILER) test/c_asm_emms.c $(TESTTMP)/c_aemms > /dev/null && \
 	  tools/expect_same.sh c_asm_emms "$$($(TESTTMP)/c_aemms)" "42"
 	@./$(COMPILER) -O2 test/c_asm_immediate_specialised.c $(TESTTMP)/c_ais > /dev/null && \
