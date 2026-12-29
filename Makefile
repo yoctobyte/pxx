@@ -15111,7 +15111,7 @@ test-core: $(COMPILER)
 	  echo "FAIL: a class operator compiled in a CLASS body -- it is implemented for record types only"; exit 1; \
 	fi
 	./$(COMPILER) test/test_class_body_class_opener_field_refused.pas $(TESTTMP)/test_cls_op_fld26 2>&1 \
-	  | grep -q "must be followed by const, var, property"
+	  | grep -q "must be followed by const, var, threadvar, property"
 	./$(COMPILER) test/test_class_body_class_opener_operator_refused.pas $(TESTTMP)/test_cls_op_op26 2>&1 \
 	  | grep -q "not supported in a class body yet"
 	# A BARE method name in ARGUMENT position, `Take(HashIt)` inside a sibling
@@ -29332,7 +29332,7 @@ test-core: $(COMPILER)
 	./$(COMPILER) --emit-obj test/c_naked_branch_to_other_object_tail.c $(TESTTMP)/c_nakedx26_b.o > /dev/null
 	./$(COMPILER) --link -o $(TESTTMP)/c_nakedx26 $(TESTTMP)/c_nakedx26_a.o $(TESTTMP)/c_nakedx26_b.o > /dev/null
 	$(TESTTMP)/c_nakedx26 | diff -u test/c_naked_branch_to_other_object.expected -
-	tools/expect_same.sh c_naked26_a64 "$$(./$(COMPILER) --target=aarch64 test/c_naked_function.c $(TESTTMP)/c_naked26_a64 2>&1 | grep -c 'naked.*x86-64 only')" "1"
+	tools/expect_same.sh c_naked26_a64 "$$(./$(COMPILER) --target=aarch64 test/c_naked_function.c $(TESTTMP)/c_naked26_a64 2>&1 | grep -c 'naked.*x86-64 and i386 only')" "1"
 	./$(COMPILER) -U__GNUC__ -D__GNUC__=8 -DFOO=3 -UFOO -UBAR -DBAR=4 test/c_cmdline_undef_order.c $(TESTTMP)/c_undord26 > /dev/null
 	$(TESTTMP)/c_undord26 | diff -u test/c_cmdline_undef_order.expected -
 	./$(COMPILER) --target=xtensa --platform=posix --xtensa-soft-mulhigh --xtensa-abi=windowed --xtensa-long-calls test/test_get_pc_addr_xtensa_windowed.pas $(TESTTMP)/test_gpcaddr_xtw > /dev/null
