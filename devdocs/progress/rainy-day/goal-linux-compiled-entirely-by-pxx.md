@@ -96,3 +96,46 @@ boot 31 printed "PXX-INIT: hello from init" with no SKIP list:
 fpu/signal.o, realmode/init.o, vdso/vma.o and vdso/extable.o are all
 pxx's. Items 1 and 2 above are done. Left: the 16-bit setup and
 realmode/rm, the vDSO images, the assembler and the linker (3 to 5).
+
+## Boot 32 (2026-12-29, 91aec3c831): the disk config boots to a shell
+
+The config with a disk and a shell (tinyconfig plus BLOCK, PCI,
+VIRTIO_PCI/BLK, EXT2, MULTIUSER, FUTEX, POSIX_TIMERS and others;
+linux-boot/boot32-disk-config.txt) built with pxx objects for 720 of the
+kernel's C files mounts ext2 from virtio, runs a busybox /init script,
+reads and writes the disk, and prints "PXX-SHELL: done"
+(linux-boot/boot32-disk-console.txt). The gcc build of the same config
+boots the same way.
+
+What it took, each found with the prefix bisect (.boot-bisect-disk.sh)
+and, for bio.o, gdb on QEMU:
+
+- isdigit and the other ctype builtins in a freestanding object are
+  bodies of their own (8f91866726; 163fcd8cac had made them library calls
+  that do not exist in a kernel).
+- A static stub returning NULL folds the tests of its result
+  (e668e5dbc6: drivers/pci/remove.c's of_device_unregister did not
+  link), and its calls keep their pointee type (b9d446daae).
+- A global in a named section keeps its struct type's alignment
+  (a9b2ada147) and fxrstorq is the 64-bit form (823f39ab7d): fpu/core.o's
+  misaligned init_fpstate made fxrstor #GP until the stack overflowed.
+- A pointer passed for a transparent union is the pointer (ccf227da08:
+  fs/splice.o's release_pages(pages + keep, n)).
+- A kernel's .bss cuts are named `.bss` (ec315aee7a, 91aec3c831): ld put
+  each `.bss.<name>` orphan past __end_of_kernel_reserve, and the page
+  allocator handed that memory out. block/bio.c's fs_bio_set took the
+  ext2 superblock read; the oops was in mempool_free. The earlier NULL
+  kmem_cache oops (xas_alloc) was the same.
+
+Still gcc's in this boot, besides the directories kept by prefix (boot,
+realmode/rm, the vDSO images):
+
+1. block/blk-merge.c: "inline asm output operand has a side effect".
+2. drivers/block/virtio_blk.c: "_Generic: no matching association and no
+   default".
+3. drivers/tty/serial/8250/8250_pci.c: "C global blacklist: its
+   initialiser is not a constant this compiler can place in .data".
+
+The census tool now removes an object before compiling it: a failed
+compile had left the last run's object behind, and three bisects booted
+a stale fs/splice.o.

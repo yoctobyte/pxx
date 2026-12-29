@@ -520,3 +520,11 @@ Not yet "compiled entirely by pxx": fpu/signal.o, realmode/init.o and
 vdso/vma.o + extable.o are kernel C that gcc still compiles, and the
 assembler and linker are binutils. The next goal is to close the
 three, then the vDSO, then the disk and shell config.
+
+## 2026-12-29: the config with a disk and a shell boots
+
+The owner's next step after tinyconfig: a config with a disk and a shell.
+Built with pxx objects for every kernel C file but three, it mounts ext2
+from virtio and runs a busybox shell script to "PXX-SHELL: done" (boot
+32). The fixes, the three files still gcc's and the logs are in
+goal-linux-compiled-entirely-by-pxx.md.
