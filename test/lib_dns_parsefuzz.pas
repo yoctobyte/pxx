@@ -7,7 +7,9 @@ program lib_dns_parsefuzz;
 uses dns_wire_core;
 
 var
-  b: array[0..255] of Byte;
+  { case 8 writes 12 + 20*16 = 332 bytes: the buffer must hold them, or the
+    writes land in the variables declared after it }
+  b: array[0..511] of Byte;
   ips: TDnsIpv4Array;
   count, outId, rc, i, p: Integer;
 
@@ -19,7 +21,7 @@ end;
 procedure Clear;
 var k: Integer;
 begin
-  for k := 0 to 255 do b[k] := 0;
+  for k := 0 to High(b) do b[k] := 0;
   count := 0; outId := 0;
 end;
 
