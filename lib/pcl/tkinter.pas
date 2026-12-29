@@ -43,7 +43,6 @@ interface
   unit never link it. }
 uses tk, pylib, pyeval, mimic_tkinter_font;
 
-{$ifdef PXX_PYKW}
 
 { Tk's option WORDS, which tkinter exposes as module constants and applications
   write as `tk.BOTH` / `tk.LEFT`. They are the literal Tcl strings.
@@ -7298,7 +7297,4 @@ begin
   gTkVarSeq := 0;
   gTkStarted := False;
 
-{$else}
-{$I tkinter_pin.inc}
-{$endif}
 end.

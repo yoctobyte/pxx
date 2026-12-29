@@ -9,7 +9,6 @@ interface
 
 uses tk, pylib;
 
-{$ifdef PXX_PYKW}
 
 const
   NORMAL = 'normal';
@@ -295,7 +294,4 @@ begin
 end;
 
 
-{$else}
-{$I mimic_tkinter_font_pin.inc}
-{$endif}
 end.
