@@ -20,7 +20,7 @@ program test_pascal_directive_unknown_warns;
 {$H+}{$modeswitch advancedrecords}{$apptype console}{$macro on}{$INLINE ON}
 {$codepage utf8}{$warn 5024 off}{$push}{$pop}{$Q-}{$I+}{$WRITEABLECONST ON}
 {$BOOLEVAL OFF}{$LONGSTRINGS ON}{$goto on}{$pointermath on}{$region hdr}
-{$endregion}{$X-}{$T+}{$V+}{$smartlink on}
+{$endregion}{$X-}{$T+}{$V+}{$smartlink on}{$BOOLEVAL ON}{$BOOLEVAL OFF}
 
 { The name-axis sweep of 2026-09-05: names fpc 3.2.2's OWN sources use that this
   tree never spelled, so the present-tense census could not see them and each
@@ -46,7 +46,7 @@ program test_pascal_directive_unknown_warns;
 { Class 1 -- FPC gives these meaning, pxx does not implement them, and ignoring
   one changes the layout or the evaluation the source asked for.
 
-  PACKENUM AND H- USED TO BE THIS BLOCK AND ARE NOW IMPLEMENTED, which is why
+  PACKENUM, H- AND BOOLEVAL ON USED TO BE THIS BLOCK AND ARE NOW IMPLEMENTED, which is why
   the counts below moved: a class-1 row is a claim that we do NOT do the thing,
   so it goes stale by the feature landing rather than by anything breaking. The
   block is re-populated instead of shrunk, because a class-1 population of one
@@ -55,7 +55,6 @@ program test_pascal_directive_unknown_warns;
 {$PACKSET 1}
 {$BITPACKING ON}
 {$CALLING stdcall}
-{$BOOLEVAL ON}
 
 begin
   WriteLn('ok');

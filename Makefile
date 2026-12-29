@@ -28633,7 +28633,7 @@ test-core: $(COMPILER)
 	./$(COMPILER) -std=gnu11 -Wall test/c_gcc_std_version.c -o $(TESTTMP)/c_gccstd26 > /dev/null
 	tools/expect_same.sh c_gccstd26 "$$($(TESTTMP)/c_gccstd26)" "201112 1"
 	tools/expect_same.sh c_gcckf26_rz "$$(./$(COMPILER) -mno-red-zone -c test/c_gcc_std_version.c -o $(TESTTMP)/c_gcckf26_x.o 2>&1; echo rc=$$?)" "$$(printf -- '-mno-red-zone needs -ffreestanding (or --freestanding): hosted pxx code and its runtime use the red zone\nrc=1')"
-	tools/expect_same.sh c_gcckf26_large "$$(./$(COMPILER) -ffreestanding -mcmodel=large -c test/c_gcc_kernel_cflags.c -o $(TESTTMP)/c_gcckf26_x.o 2>&1; echo rc=$$?)" "$$(printf -- 'unsupported option: -mcmodel=large (-mcmodel=small and -mcmodel=kernel are what pxx code satisfies)\nrc=1')"
+	tools/expect_same.sh c_gcckf26_medium "$$(./$(COMPILER) -ffreestanding -mcmodel=medium -c test/c_gcc_kernel_cflags.c -o $(TESTTMP)/c_gcckf26_x.o 2>&1; echo rc=$$?)" "$$(printf -- 'unsupported option: -mcmodel=medium (-mcmodel=small, kernel and large are what pxx code satisfies)\nrc=1')"
 	# an external only dead code called is not required (bug-c-objects-require-externals-only-dead-code-called)
 	./$(COMPILER) --emit-obj test/c_dead_extern_not_required.c $(TESTTMP)/c_deadext26.o > /dev/null
 	tools/expect_same.sh c_deadext26_rel "$$(readelf -rW $(TESTTMP)/c_deadext26.o | grep -c never_defined)" "0"
@@ -34372,8 +34372,8 @@ test-core: $(COMPILER)
 	grep -q "meth Notify proc=" $(TESTTMP)/test_rtti_emit_dump26.log
 	# WHAT A CLASS'S RTTI COSTS, and the one fact that decides whether
 	# feature-a-unreferenced-class-rtti-keeps-every-method-alive can do
-	# anything at all: a class declared with NO visibility keyword defaults to
-	# PUBLISHED, so ClassIsStreamable says yes, so it is in the RTTI registry,
+	# anything at all: under {$$M+} a class with NO visibility keyword defaults
+	# to PUBLISHED (without it to public, as in fpc, since 2026-12-24), so ClassIsStreamable says yes, so it is in the RTTI registry,
 	# so it is reachable BY NAME at run time -- which that ticket's own "Watch
 	# out" lists as the thing that makes a blob undroppable. Adding `public`
 	# and changing nothing else flips it. Measured 2026-09-18; the pass as
@@ -34385,11 +34385,11 @@ test-core: $(COMPILER)
 	# for everything, and one asserting only `streamable=0` on an instrument
 	# that answered 0. The identical blob/vmt figures either side are what say
 	# the two programs really are the same but for visibility.
-	@printf 'program rw1;\ntype TU = class\n procedure A; virtual;\n procedure B; virtual;\nend;\nprocedure TU.A; begin end;\nprocedure TU.B; begin end;\nbegin end.\n' > $(TESTTMP)/rw_default.pas
+	@printf 'program rw1;\n{$$M+}\ntype TU = class\n procedure A; virtual;\n procedure B; virtual;\nend;\nprocedure TU.A; begin end;\nprocedure TU.B; begin end;\nbegin end.\n' > $(TESTTMP)/rw_default.pas
 	@sed 's/type TU = class/type TU = class public/' $(TESTTMP)/rw_default.pas > $(TESTTMP)/rw_public.pas
 	@PXXDBG=a.rttiweight ./$(COMPILER) $(TESTTMP)/rw_default.pas $(TESTTMP)/rw_default26 > $(TESTTMP)/rw_default.log 2>&1
 	@PXXDBG=a.rttiweight ./$(COMPILER) $(TESTTMP)/rw_public.pas $(TESTTMP)/rw_public26 > $(TESTTMP)/rw_public.log 2>&1
-	@grep -qE 'a.rttiweight cls TU .*streamable=1' $(TESTTMP)/rw_default.log || { echo "test-core: a class with no visibility keyword is no longer streamable -- if the default section stopped being published that is a LANGUAGE change and this row is the alarm; if the registry predicate moved, re-read feature-a-unreferenced-class-rtti-keeps-every-method-alive, whose whole prize depends on it"; grep rttiweight $(TESTTMP)/rw_default.log; exit 1; }
+	@grep -qE 'a.rttiweight cls TU .*streamable=1' $(TESTTMP)/rw_default.log || { echo "test-core: a class with no visibility keyword under M+ is no longer streamable -- if the default section stopped being published that is a LANGUAGE change and this row is the alarm; if the registry predicate moved, re-read feature-a-unreferenced-class-rtti-keeps-every-method-alive, whose whole prize depends on it"; grep rttiweight $(TESTTMP)/rw_default.log; exit 1; }
 	@grep -qE 'a.rttiweight cls TU .*streamable=0' $(TESTTMP)/rw_public.log || { echo "test-core: an explicitly PUBLIC class is reported streamable -- ClassIsStreamable is answering yes for everything, so the instrument cannot discriminate and the measurement on the RTTI ticket is void"; grep rttiweight $(TESTTMP)/rw_public.log; exit 1; }
 	@a=$$(grep -oE 'cls TU blob=[0-9]+ vmt=[0-9]+' $(TESTTMP)/rw_default.log); b=$$(grep -oE 'cls TU blob=[0-9]+ vmt=[0-9]+' $(TESTTMP)/rw_public.log); \
 	 [ -n "$$a" ] && [ "$$a" = "$$b" ] || { echo "test-core: the two visibility variants no longer carry the same blob/vmt weight ($$a vs $$b), so the pair is not a controlled comparison any more"; exit 1; }; \
@@ -35871,8 +35871,8 @@ test-core: $(COMPILER)
 	# bug-p-a-spurious-unknown-directive-warning-cannot-fail-any-test-we-have
 	./$(COMPILER) test/test_pascal_directive_unknown_warns.pas $(TESTTMP)/test_pascal_directive_unknown_warns26 > $(TESTTMP)/test_pascal_directive_unknown_warns.log 2>&1
 	tools/expect_same.sh test_pascal_directive_unknown_warns.unknown "$$(grep -c 'unknown compiler directive' $(TESTTMP)/test_pascal_directive_unknown_warns.log)" "2"
-	tools/expect_same.sh test_pascal_directive_unknown_warns.unimpl "$$(grep -c 'recognised but not implemented' $(TESTTMP)/test_pascal_directive_unknown_warns.log)" "4"
-	tools/expect_same.sh test_pascal_directive_unknown_warns.total "$$(grep -c 'warning:' $(TESTTMP)/test_pascal_directive_unknown_warns.log)" "6"
+	tools/expect_same.sh test_pascal_directive_unknown_warns.unimpl "$$(grep -c 'recognised but not implemented' $(TESTTMP)/test_pascal_directive_unknown_warns.log)" "3"
+	tools/expect_same.sh test_pascal_directive_unknown_warns.total "$$(grep -c 'warning:' $(TESTTMP)/test_pascal_directive_unknown_warns.log)" "5"
 	grep -q "unknown compiler directive {\$$PACKRECRDS}" $(TESTTMP)/test_pascal_directive_unknown_warns.log
 	tools/expect_same.sh test_pascal_directive_unknown_warns "$$($(TESTTMP)/test_pascal_directive_unknown_warns26)" "ok"
 	# ...and the other direction, which nothing could see: a name LEAVING the
