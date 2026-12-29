@@ -22339,6 +22339,24 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
         else
           ErrorAtRecoverTok(ASTLine[node], ASTTok[node],
                 'cannot call ' + Procs[cpi].Name + ': ' + ProcAsmPoison[cpi]);
+      end
+      else if LatePoisonOn and (cpi >= 0) and (CurProc >= 0) and (cpi <> CurProc) then
+      begin
+        if LatePoisonN >= Length(LatePoisonCaller) then
+        begin
+          SetLength(LatePoisonCaller, LatePoisonN * 2 + 256);
+          SetLength(LatePoisonCallee, LatePoisonN * 2 + 256);
+          SetLength(LatePoisonLine, LatePoisonN * 2 + 256);
+          SetLength(LatePoisonTok, LatePoisonN * 2 + 256);
+          SetLength(LatePoisonMay, LatePoisonN * 2 + 256);
+        end;
+        LatePoisonCaller[LatePoisonN] := CurProc;
+        LatePoisonCallee[LatePoisonN] := cpi;
+        LatePoisonLine[LatePoisonN] := ASTLine[node];
+        LatePoisonTok[LatePoisonN] := ASTTok[node];
+        LatePoisonMay[LatePoisonN] := CHeaderMode or
+           ((CurProc < Length(ProcCStaticLink)) and ProcCStaticLink[CurProc]);
+        Inc(LatePoisonN);
       end;
       if (cpi >= 0) and (cpi < Length(ProcIsInterrupt)) and ProcIsInterrupt[cpi] then
         ErrorAtRecoverTok(ASTLine[node], ASTTok[node],

@@ -317,7 +317,11 @@ begin
     or CaseEqual(mn,'lodsb') or CaseEqual(mn,'lodsw') or CaseEqual(mn,'lodsl')
     or CaseEqual(mn,'cmpsb') or CaseEqual(mn,'cmpsw') or CaseEqual(mn,'cmpsl')
     or CaseEqual(mn,'scasb') or CaseEqual(mn,'scasw') or CaseEqual(mn,'scasl')
-    or CaseEqual(mn,'lfence') or CaseEqual(mn,'mfence') or CaseEqual(mn,'sfence');
+    or CaseEqual(mn,'lfence') or CaseEqual(mn,'mfence') or CaseEqual(mn,'sfence')
+    { Linux's bitops and the setcc of its CC_SET, which the 16-bit setup
+      code (arch/x86/boot) includes }
+    or CaseEqual(mn,'bt') or CaseEqual(mn,'bts') or CaseEqual(mn,'btr') or CaseEqual(mn,'btc')
+    or (AsmStartsWith(mn, 'set') and (Length(mn) > 3) and (AsmCC(AsmTail(mn, 3)) >= 0));
 end;
 
 { The one seam. Either the x86-64 byte encoder or the i386 text sink; the parse
@@ -2181,9 +2185,18 @@ begin
   if (Length(mn) = 2) and ((CaseEqual(mn, 'ds') or CaseEqual(mn, 'cs') or CaseEqual(mn, 'es') or
      CaseEqual(mn, 'ss') or CaseEqual(mn, 'fs') or CaseEqual(mn, 'gs'))) then
   begin
+    { the i386 text sink: the bare prefix is a line of its own, which
+      asmtext_386 encodes as the byte }
     if AttSinkText then
-      Error('C: inline asm segment prefix ' + mn + ' is not supported on the i386 path');
-    if CaseEqual(mn, 'ds') then AsmB($3E)
+    begin
+      if CaseEqual(mn, 'ds') then AsmAddInlineLine('ds', 0, 0)
+      else if CaseEqual(mn, 'cs') then AsmAddInlineLine('cs', 0, 0)
+      else if CaseEqual(mn, 'es') then AsmAddInlineLine('es', 0, 0)
+      else if CaseEqual(mn, 'ss') then AsmAddInlineLine('ss', 0, 0)
+      else if CaseEqual(mn, 'fs') then AsmAddInlineLine('fs', 0, 0)
+      else AsmAddInlineLine('gs', 0, 0);
+    end
+    else if CaseEqual(mn, 'ds') then AsmB($3E)
     else if CaseEqual(mn, 'cs') then AsmB($2E)
     else if CaseEqual(mn, 'es') then AsmB($26)
     else if CaseEqual(mn, 'ss') then AsmB($36)
@@ -2197,9 +2210,7 @@ begin
   end;
   if CaseEqual(mn, 'lock') then
   begin
-    if AttSinkText then
-      Error('C: inline asm lock prefix is not supported on the i386 path');
-    AsmB($F0);
+    if AttSinkText then AsmAddInlineLine('lock', 0, 0) else AsmB($F0);
     if AttPeek = ';' then begin Inc(AttPos); Exit; end;
     if AttAtSeparator then Exit;
     mn := AttReadWord;
@@ -2606,9 +2617,26 @@ begin
       end;
   if AttSegPfx <> 0 then
   begin
+    { the i386 text sink writes the override as a line of its own, the bare
+      prefix mnemonic (`fs`), which asmtext_386 encodes as the prefix byte
+      before the next line's instruction: Linux's 16-bit setup code reads
+      and writes through %fs and %gs (boot.h rdfs8/wrgs32) }
     if AttSinkText then
-      Error('C: inline asm on i386 cannot write a segment override yet');
-    AsmB(AttSegPfx);
+    begin
+      if (AsmOpKind[0] <> AOP_MEMR) and (AsmOpKind[0] <> AOP_MEM) and
+         ((nops < 2) or ((AsmOpKind[1] <> AOP_MEMR) and (AsmOpKind[1] <> AOP_MEM))) then
+        Error('C: inline asm on i386 writes a segment override only on a memory operand');
+      case AttSegPfx of
+        $26: AsmAddInlineLine('es', 0, 0);
+        $2E: AsmAddInlineLine('cs', 0, 0);
+        $36: AsmAddInlineLine('ss', 0, 0);
+        $3E: AsmAddInlineLine('ds', 0, 0);
+        $64: AsmAddInlineLine('fs', 0, 0);
+      else AsmAddInlineLine('gs', 0, 0);
+      end;
+    end
+    else
+      AsmB(AttSegPfx);
   end;
   if not AttEmitInstr(base, nops) then
   begin

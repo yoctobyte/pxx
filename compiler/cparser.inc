@@ -17230,7 +17230,8 @@ begin
       Error('C: inline asm output constraint "' + CAsmOps[i].Raw
             + '" is an immediate, which cannot be written');
     if CAsmOps[i].IsInOut and
-       not ((CAsmOps[i].Cons = 'm') and (TargetArch = TARGET_X86_64)) then
+       not ((CAsmOps[i].Cons = 'm') and
+            ((TargetArch = TARGET_X86_64) or (TargetArch = TARGET_I386))) then
       Error('C: inline asm read-write constraint "' + CAsmOps[i].Raw
             + '" is not supported — write it as an "=' + CAsmOps[i].Cons
             + '" output with an input tied to it');
@@ -17557,7 +17558,7 @@ begin
       more than "=". Rump/NetBSD's atomic and xchg helpers and Nilix's
       xchg write exactly this.
       feature-c-inline-asm-plus-m-read-write-memory-operand }
-    if (CAsmOps[i].Cons = 'm') and (TargetArch <> TARGET_X86_64) then
+    if (CAsmOps[i].Cons = 'm') and (TargetArch <> TARGET_X86_64) and (TargetArch <> TARGET_I386) then
       Error('C: inline asm memory OUTPUT constraint "' + CAsmOps[i].Raw
             + '" is not supported on this target');
     if CAsmOps[i].Cons = 'm' then
@@ -17581,7 +17582,8 @@ begin
       part_stat_local_dec(part, in_flight[op_is_write(req_op(req))]) is
       local_dec's "+m" of an element whose index calls a function
       (block/blk-merge.c was refused). }
-    if not ((CAsmOps[i].Cons = 'm') and (TargetArch = TARGET_X86_64)) and
+    if not ((CAsmOps[i].Cons = 'm') and
+            ((TargetArch = TARGET_X86_64) or (TargetArch = TARGET_I386))) and
        not CAsmExprIsPure(CAsmOps[i].Expr) then
       Error('C: inline asm output operand has a side effect'
             + ' — it is evaluated once as the store target and again for any'
@@ -17781,10 +17783,11 @@ begin
        (ASTKind[CAsmOps[i].Expr] = AN_IDENT) and (ASTIVal[CAsmOps[i].Expr] >= 0) and
        Syms[ASTIVal[CAsmOps[i].Expr]].IsArray then
       memReg[i] := True;
-    { an "=m" OUTPUT on i386 keeps its copy, which is stored back after the
-      block and so writes the right object; it would otherwise cost one of
-      the five pool registers. }
-    if (TargetArch = TARGET_X86_64) and
+    { a memory OUTPUT ("=m", "+m") is written through its address in a
+      register, on i386 as on x86-64 (it was refused on i386; Linux's 16-bit
+      setup code includes the bitops' `"+m" (*(volatile long *)addr)`). A
+      plain local is bound to its own slot instead. }
+    if ((TargetArch = TARGET_X86_64) or (TargetArch = TARGET_I386)) and
        (i < CAsmOutCount) and (CAsmOps[i].Cons = 'm') then
     begin
       memReg[i] := True;
@@ -28417,6 +28420,37 @@ begin
   end;
 end;
 
+{ The calls recorded while the callee was still clean (see LatePoisonOn): a
+  poison found in a deferred body reaches its callers now, through callers
+  that may inherit it, and a caller that may not refuses as it would have. }
+procedure CCheckLatePoison;
+var e, a, b: Integer; changed: Boolean;
+begin
+  LatePoisonOn := False;
+  repeat
+    changed := False;
+    for e := 0 to LatePoisonN - 1 do
+    begin
+      a := LatePoisonCaller[e]; b := LatePoisonCallee[e];
+      if not LatePoisonMay[e] then Continue;
+      if (b >= Length(ProcAsmPoison)) or (ProcAsmPoison[b] = '') then Continue;
+      if Length(ProcAsmPoison) <= a then SetLength(ProcAsmPoison, a + 256);
+      if ProcAsmPoison[a] <> '' then Continue;
+      ProcAsmPoison[a] := ProcAsmPoison[b];
+      changed := True;
+    end;
+  until not changed;
+  for e := 0 to LatePoisonN - 1 do
+  begin
+    a := LatePoisonCaller[e]; b := LatePoisonCallee[e];
+    if LatePoisonMay[e] then Continue;
+    if (b >= Length(ProcAsmPoison)) or (ProcAsmPoison[b] = '') then Continue;
+    ErrorAtRecoverTok(LatePoisonLine[e], LatePoisonTok[e],
+          'cannot call ' + Procs[b].Name + ': ' + ProcAsmPoison[b]);
+  end;
+  LatePoisonN := 0;
+end;
+
 procedure ParseCProgram;
 var firstIdx, callPatch, mainIdx, crtlStart, userTokEnd, lai: Integer;
     initPatch, initIdx: Integer;
@@ -29604,6 +29638,7 @@ begin
   CPackAlign := 0; CPackSP := 0;
   CDeferN := 0; CBodyN := 0; SetLength(CDeferOfProc, 0); CSeedActive := False;
   CDeferAllowed := True;
+  LatePoisonN := 0; LatePoisonOn := True;
   while (CurTok.Kind <> tkEOF) and ((crtlStart < 0) or (TokPos - 1 < crtlStart)) do
   begin
     if CIsPackMarker then CApplyPackMarker
@@ -29619,6 +29654,7 @@ begin
   end;
   CDeferAllowed := False;
   CDeferCompileWaiting;
+  CCheckLatePoison;
 
   if crtlStart >= 0 then CCheckVectorAttrs(crtlStart) else CCheckVectorAttrs(TokCount);
 
@@ -33056,7 +33092,11 @@ begin
   cretEmpty := (node >= 0) and (ASTKind[node] = AN_BLOCK) and CStmtHasNoEffect(node, 0) and
                not SourceOneToOne;
   if cretEmpty then cretV := 0;
-  if (procIdx >= 0) and (procIdx < Length(ProcCStaticLink)) and
+  { not a POISONED body: its asm was dropped, so it only looks empty, and the
+    deleted call was never refused (i386 Linux bitops: set_bit's btsl) }
+  if (procIdx >= 0) and (procIdx < Length(ProcAsmPoison)) and (ProcAsmPoison[procIdx] <> '') then
+    cretEmpty := False
+  else if (procIdx >= 0) and (procIdx < Length(ProcCStaticLink)) and
      (ProcCStaticLink[procIdx] or (cretEmpty and not CPicMode)) and
      not ((procIdx < Length(ProcWeakExternal)) and ProcWeakExternal[procIdx]) and
      { a weak DEFINITION too: another object's strong one replaces it at

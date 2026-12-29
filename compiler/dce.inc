@@ -1718,8 +1718,14 @@ begin
         linker can keep ONE, not because anything outside calls them. A
         helper this object never reaches is not this object's to provide
         (ObjProcIsBuiltinRtl; toybox's objects went 15 MB -> 52 MB rooted). }
+      { ...and crtl's weak `__pxx_` helpers (stdarg.c's __pxx_va_arg_*,
+        8.5 KB): pxx's own calls, never a C API, so an object that calls one
+        reaches its copy through that call. Rooted, every i386 object of
+        Linux's 16-bit setup carried them past its 32 KB limit. }
       if ObjProcIsDefined(i) and ObjProcIsExported(i) and
-         not ObjProcIsBuiltinRtl(i) then DceMark(i);
+         not ObjProcIsBuiltinRtl(i) and
+         not ((Copy(Procs[i].Name, 1, 6) = '__pxx_') and
+              (i < Length(ProcObjRuntimeCopy)) and ProcObjRuntimeCopy[i]) then DceMark(i);
       Inc(i);
     end;
     { ...and a C function that said __attribute__((used)): nothing here calls

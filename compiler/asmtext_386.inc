@@ -87,6 +87,18 @@ begin
 
   { zero-operand forms }
   if CaseEqual(mnem, 'ret') then begin EncB($C3); Exit; end;
+  { a segment override on the next line's memory operand (the AT&T reader
+    writes `%fs:(%eax)` this way) }
+  if not haveOps then
+  begin
+    if CaseEqual(mnem, 'es') then begin EncB($26); Exit; end;
+    if CaseEqual(mnem, 'cs') then begin EncB($2E); Exit; end;
+    if CaseEqual(mnem, 'ss') then begin EncB($36); Exit; end;
+    if CaseEqual(mnem, 'ds') then begin EncB($3E); Exit; end;
+    if CaseEqual(mnem, 'fs') then begin EncB($64); Exit; end;
+    if CaseEqual(mnem, 'gs') then begin EncB($65); Exit; end;
+    if CaseEqual(mnem, 'lock') then begin EncB($F0); Exit; end;
+  end;
   if CaseEqual(mnem, 'leave') then begin EncB($C9); Exit; end;
   if CaseEqual(mnem, 'nop') then begin EncB($90); Exit; end;
   if CaseEqual(mnem, 'cdq') then begin EncB($99); Exit; end;
@@ -506,6 +518,42 @@ begin
     EncB($0F);
     if CaseEqual(mnem, 'bsr') then EncB($BD) else EncB($BC);
     if k1 = 2 then EncModRMMem(r0, mb1, md1, False) else EncModRMReg(r0, r1);
+    Exit;
+  end;
+
+  { bt/bts/btr/btc r/m, r (0F A3/AB/B3/BB /r) and r/m, imm8 (0F BA /4../7 ib).
+    Linux's bitops; the 16-bit setup code includes them. }
+  if CaseEqual(mnem, 'bt') or CaseEqual(mnem, 'bts') or CaseEqual(mnem, 'btr') or CaseEqual(mnem, 'btc') then
+  begin
+    if CaseEqual(mnem, 'bt') then i := 0
+    else if CaseEqual(mnem, 'bts') then i := 1
+    else if CaseEqual(mnem, 'btr') then i := 2
+    else i := 3;
+    if ((k0 <> 0) and (k0 <> 2)) or ((k1 <> 0) and (k1 <> 1)) or (s0 = 1) then
+      Error('EmitAsm386: ' + mnem + ' expects a register or memory and a register or an immediate');
+    if (s0 = 2) or ((s0 = 0) and (k1 = 0) and (s1 = 2)) then EncB($66);
+    EncB($0F);
+    if k1 = 1 then
+    begin
+      EncB($BA);
+      if k0 = 2 then EncModRMMem(4 + i, mb0, md0, False) else EncModRMReg(4 + i, r0);
+      EncB(Integer(imm1) and $FF);
+    end
+    else
+    begin
+      EncB($A3 + i * 8);
+      if k0 = 2 then EncModRMMem(r1, mb0, md0, False) else EncModRMReg(r1, r0);
+    end;
+    Exit;
+  end;
+
+  { set<cc> r/m8: 0F 90+cc /0. Linux's CC_SET (`setc %[_cc_c]`). }
+  if AsmStartsWith(mnem, 'set') and (Length(mnem) > 3) and (AsmCC(AsmTail(mnem, 3)) >= 0) then
+  begin
+    if ((k0 <> 0) and (k0 <> 2)) or ((k0 = 0) and (s0 <> 1)) then
+      Error('EmitAsm386: ' + mnem + ' writes an 8-bit register or a byte of memory');
+    EncB($0F); EncB($90 + AsmCC(AsmTail(mnem, 3)));
+    if k0 = 2 then EncModRMMem(0, mb0, md0, False) else EncModRMReg(0, r0);
     Exit;
   end;
 

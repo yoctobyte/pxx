@@ -199,8 +199,24 @@ Measured with pxx --target=i386 --emit-obj -mregparm=3 (2026-12-29):
    `leaq %c1(%%rip)`, stopped every file. Fixed: a rip-relative operand
    in a static or header routine poisons it, as an unknown instruction
    does (only a call of it is refused).
-2. Next refusals: `"+m"` operands on i386 (19 files, a header at line
-   42: the bitops) and `setnz` in the i386 text engine (string.c).
+2. Fixed next: `"+m"`/`"=m"` operands on i386, bt/bts/btr/btc and
+   set<cc> in the i386 text engine, segment overrides (`%fs:`, boot.h's
+   rdfs/wrgs) and `lock`. A poisoned static body was silently called
+   (compiled after its callers, or folded as empty): now refused.
+   With these, 14 of the 20 files compile. Left: `mov %cr0` and
+   fninit/fnstsw/fnstcw (cpuflags.c), a local label in a header (pm.c),
+   `lcallw *m`, the `"bdS"` constraint (video.c), and code referring to a
+   `.videocards` data object (video-bios/vesa/vga.c).
+2b. SIZE is the real blocker. With `--dce --no-nil-check` (and crtl's
+   weak `__pxx_` helpers no longer rooted by DCE) those 14 objects are
+   48 KB of .text against gcc's 7.3 KB; setup has 32 KB for everything.
+   kbd_flush is 126 bytes against 20. Where it goes, in order: a 16-byte
+   stack realignment around every call (about 25 bytes a call) although
+   the flags say -mpreferred-stack-boundary=2; a PIC base thunk
+   (call/pop) in every function under -fno-pic; all three callee-saved
+   registers saved in every function; rel32 jumps and imm32 where short
+   forms fit; compare-to-bool sequences. Each is a separate i386 codegen
+   change; the 16-bit pass below only makes sense after them.
 3. Then the 16-bit encoding itself. pxx's i386 code generator writes
    bytes directly (about 640 raw EmitB beside EmitAsm386), so the prefixes
    cannot be added at one place in the encoder. The contained way is a

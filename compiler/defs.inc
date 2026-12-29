@@ -5938,6 +5938,16 @@ var
     calls one inherits the poison instead of failing, so only a call from code
     that is really compiled for use refuses. }
   ProcAsmPoison : array of AnsiString;
+  { A C static body is compiled AFTER the routines calling it (the deferral in
+    cparser.inc), so its poison is not known yet when such a call is lowered.
+    While LatePoisonOn, each direct call to a routine not poisoned yet is
+    recorded; CCheckLatePoison resolves them once every body is compiled. A
+    call it did not catch silently dropped the asm (a btsl in Linux's bitops
+    on i386). }
+  LatePoisonOn : Boolean;
+  LatePoisonN : Integer;
+  LatePoisonCaller, LatePoisonCallee, LatePoisonLine, LatePoisonTok : array of Integer;
+  LatePoisonMay : array of Boolean;
   ProcIsInterrupt : array of Boolean;   { `; interrupt;` — raw hardware interrupt handler. THE CODEGEN IS COMPLETE, and this
                                           comment said "reserved; full reg-save/iret not yet emitted" until 2026-09-21, which
                                           would have sent a reader to build what already works. Verified by disassembling

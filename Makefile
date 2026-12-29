@@ -22189,6 +22189,17 @@ test-core: $(COMPILER)
 	  ./$(COMPILER) --target=i386 test/c_i386_an_unused_static_inline_with_a_rip_operand_compiles.c $(TESTTMP)/c_i386rip > /dev/null && \
 	  tools/expect_same.sh c_i386_an_unused_static_inline_with_a_rip_operand_compiles "$$(qemu-i386 $(TESTTMP)/c_i386rip 2>&1)" "21 -6"; \
 	else echo "=== c_i386_an_unused_static_inline_with_a_rip_operand_compiles: qemu-i386 absent, i386 NOT verified ==="; fi
+	@tools/expect_same.sh c_a_call_to_a_static_body_poisoned_later_is_refused "$$(./$(COMPILER) test/c_a_call_to_a_static_body_poisoned_later_is_refused.c $(TESTTMP)/c_poisl 2>&1 | grep -o 'cannot call [a-z]*' | tr '\n' ' ')" "cannot call touch cannot call via "
+	@tools/expect_same.sh c_a_call_to_a_static_body_poisoned_later_is_refused_O2 "$$(./$(COMPILER) -O2 test/c_a_call_to_a_static_body_poisoned_later_is_refused.c $(TESTTMP)/c_poisl 2>&1 | grep -o 'cannot call [a-z]*' | tr '\n' ' ')" "cannot call touch cannot call via "
+	@if command -v qemu-i386 >/dev/null 2>&1; then \
+	  ./$(COMPILER) --target=i386 -O2 test/c_i386_inline_asm_bit_ops_setcc_and_overrides.c $(TESTTMP)/c_i386bt > /dev/null && \
+	  tools/expect_same.sh c_i386_inline_asm_bit_ops_setcc_and_overrides "$$(qemu-i386 $(TESTTMP)/c_i386bt 2>&1)" "520 32 1 0 1 4 1 0 40 103 1 77"; \
+	else echo "=== c_i386_inline_asm_bit_ops_setcc_and_overrides: qemu-i386 absent, i386 NOT verified ==="; fi
+	@./$(COMPILER) --target=i386 --emit-obj -O2 --dce test/c_dce_drops_unused_crtl_helpers_from_an_object.c $(TESTTMP)/c_dcev.o > /dev/null && \
+	  ./$(COMPILER) --target=i386 --emit-obj -O2 --dce -DNO_VA test/c_dce_drops_unused_crtl_helpers_from_an_object.c $(TESTTMP)/c_dcen.o > /dev/null && \
+	  printf '#include <stdio.h>\nint sum_of(int n, ...);\nint main(void) { printf("%%d\\n", sum_of(3, 4, 5, 6)); return 0; }\n' > $(TESTTMP)/c_dcev_m.c && \
+	  gcc -m32 -o $(TESTTMP)/c_dcev $(TESTTMP)/c_dcev_m.c $(TESTTMP)/c_dcev.o && \
+	  tools/expect_same.sh c_dce_drops_unused_crtl_helpers_from_an_object "$$(nm $(TESTTMP)/c_dcev.o | grep -c ' W __pxx_va_') $$(nm $(TESTTMP)/c_dcen.o | grep -c ' W __pxx_va_') $$($(TESTTMP)/c_dcev)" "2 0 15"
 	@./$(COMPILER) test/c_asm_emms.c $(TESTTMP)/c_aemms > /dev/null && \
 	  tools/expect_same.sh c_asm_emms "$$($(TESTTMP)/c_aemms)" "42"
 	@./$(COMPILER) -O2 test/c_asm_immediate_specialised.c $(TESTTMP)/c_ais > /dev/null && \
