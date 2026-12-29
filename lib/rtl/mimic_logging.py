@@ -37,6 +37,41 @@ _levels = {"CRITICAL": 50, "FATAL": 50, "ERROR": 40, "WARN": 30, "WARNING": 30,
 _started = time.time()
 
 
+class _Lock:
+    """The lock of the module, which libraries take around basicConfig()."""
+    def __init__(self):
+        self.lock: Any = None
+
+    def acquire(self) -> bool:
+        if self.lock is None:
+            t = pythreading()
+            if t is None:
+                return True
+            self.lock = t.RLock()
+        return self.lock.acquire()
+
+    def release(self) -> None:
+        if self.lock is not None:
+            self.lock.release()
+
+    def __enter__(self) -> bool:
+        return self.acquire()
+
+    def __exit__(self, *exc) -> None:
+        self.release()
+
+
+_lock = _Lock()
+
+
+def _acquireLock() -> None:
+    _lock.acquire()
+
+
+def _releaseLock() -> None:
+    _lock.release()
+
+
 def getLevelName(level):
     if level in _names:
         return _names[level]

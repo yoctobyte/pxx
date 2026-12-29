@@ -1,0 +1,15 @@
+"""A cached_property of a frozen dataclass in a program that asks hasattr by a computed name."""
+from dataclasses import dataclass
+from functools import cached_property
+@dataclass(frozen=True)
+class P:
+    a: int
+    @cached_property
+    def b(self): return self.a + 1
+class Q:
+    def __init__(self, **k):
+        for n in k: setattr(self, n, k[n])
+p = P(1)
+print(p.b, [hasattr(p, n) for n in ("a", "zz")], [hasattr(Q(x=1), n) for n in ("x", "b")])
+try: p.a = 3
+except Exception as e: print(type(e).__name__, e)

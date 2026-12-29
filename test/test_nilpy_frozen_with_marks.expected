@@ -1,0 +1,2 @@
+2 [True, False] [True, False]
+FrozenInstanceError cannot assign to field 'a'

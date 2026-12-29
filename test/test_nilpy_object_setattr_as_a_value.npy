@@ -1,0 +1,15 @@
+"""object.__setattr__ and object.__getattribute__ as values."""
+_g = object.__getattribute__
+_s = object.__setattr__
+class A: pass
+a = A()
+_s(a, "x", 5)
+print(_g(a, "x"), a.x)
+
+class F:
+    __slots__ = ("a",)
+    def __setattr__(self, n, v): raise TypeError("frozen")
+    def __init__(self, a, s=object.__setattr__): s(self, "a", a)
+f = F(3); print(f.a)
+try: f.a = 4
+except TypeError as e: print(e)

@@ -9099,9 +9099,16 @@ end;
 { `f(1)[g()] = f(2)[h()] = v` is `t = v; f(1)[g()] = t; f(2)[h()] = t`: the
   value first, then the targets from left to right. The parser's own chain arm
   does that for targets it can name; this is for one with a call in it, and
-  for one that unpacks: `p = x, y = f()`. }
+  for one that unpacks: `p = x, y = f()`. `o._t[0] = d = v` is one with a call
+  as well: PyHasLower, later, may have to ask whether o has a _t. }
 procedure PySubCallChain(lo: Integer);
 var i, k, e, n, d, line, from: Integer; call, many, comma: Boolean; num: AnsiString; b: TPyTokBuf;
+
+  function Checked(k: Integer): Boolean;
+  begin
+    Result := (Tokens[k].Kind = tkLBrack) and (k > lo + 2) and (Tokens[k - 1].Kind = tkIdent) and (Tokens[k - 2].Kind = tkDot);
+  end;
+
 begin
   if lo < 0 then lo := 0;
   i := TokCount - 6;
@@ -9121,7 +9128,7 @@ begin
       begin
         if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then
         begin
-          if Tokens[k].Kind = tkLParen then call := True;
+          if (Tokens[k].Kind = tkLParen) or Checked(k) then call := True;
           Inc(d);
         end
         else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then
@@ -9159,7 +9166,7 @@ begin
         { a call in a target, not only in the value }
         call := False;
         for d := i to e do
-          if Tokens[d].Kind = tkLParen then call := True;
+          if (Tokens[d].Kind = tkLParen) or Checked(d) then call := True;
       end;
       if (n >= 2) and (many or call and not comma) and (Tokens[k].Kind in [tkNewline, tkSemicolon]) then
       begin
@@ -28978,6 +28985,21 @@ begin
     begin
       RemoveTokens(i - 1, 4);
       PyNcSetName(i - 2, 'pass');
+      Continue;
+    end;
+    { `_osa = object.__setattr__`: the method as a value }
+    if PyNcIs(i, 'object') and (i > lo + 1) and (Tokens[i - 1].Kind in [tkAssign, tkComma, tkLParen, tkExit]) and
+       (Tokens[i + 1].Kind = tkDot) and (Tokens[i + 3].Kind in [tkNewline, tkSemicolon, tkComma, tkRParen]) and
+       not (PySubInClassBody(i, lo) and PyNcLineStart(i - 2, lo)) and
+       (PyNcIs(i + 2, '__setattr__') or PyNcIs(i + 2, '__getattribute__')) then
+    begin
+      if PyNcIs(i + 2, '__setattr__') then
+        PySubSnippet('(lambda o, n, v: object.__setattr__(o, n, v))' + #10, Tokens[i].Line, b)
+      else
+        PySubSnippet('(lambda o, n: object.' + PyLexTokText(i + 2) + '(o, n))' + #10, Tokens[i].Line, b);
+      while (b.N > 0) and (b.T[b.N - 1].Kind <> tkRParen) do Dec(b.N);
+      RemoveTokens(i, 3);
+      PyTbInsert(i, b);
       Continue;
     end;
     if PyNcIs(i, 'modules') and (i > lo + 1) and (Tokens[i - 1].Kind = tkDot) and (PyNcIs(i - 2, 'sys') or PyNcIs(i - 2, '_pxxsys')) and

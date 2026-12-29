@@ -1,0 +1,25 @@
+"""`o._t[0] = d = v` where a class has a __getattr__."""
+class P:
+    def d(self, o):
+        ret = self.zz
+        if isinstance(o, dict): ret._t[0] = dest = 1; print(dest)
+    def __getattr__(self, n): pass
+    def s(self, st): self._t, (self._n, p) = st
+    def go(self): self.s(([0], (1, 2))); self.zz2 = 1; return self
+class H:
+    def __init__(self): self._t = [5]
+class P2(P):
+    def d2(self, h, o):
+        h._t[0] = dest = type(o)()
+        return dest, h._t
+print(P2().d2(H(), {}))
+
+class M:
+    def __init__(self): self.a = [0, 0]; self.b = {}; self.n = 0
+    def f(self, i, v):
+        self.a[i] = self.b["k"] = v
+        self.n = self.a[0] = 3
+        x = y = self.a[1] = 2.5
+        return x + y
+m = M(); print(m.f(1, 2), m.a, m.b, m.n)
+o = [m]; o[0].a[0] = q = "s"; print(q, m.a)

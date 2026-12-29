@@ -13016,8 +13016,10 @@ begin
   nt := (PyDcOpt[a] and PYDC_FROZEN) = 0;       { a namedtuple }
   { its class attributes (_fields) are no fields, and no field starts with _ }
   if nt and (Copy(TokSliceStr(ASTSOffset[lhs], ASTSLen[lhs]), 1, 1) = '_') then Exit;
-  { what a cached_property keeps goes into the __dict__ }
-  if Copy(TokSliceStr(ASTSOffset[lhs], ASTSLen[lhs]), 1, 5) = '_pxxc' then Exit;
+  { what a cached_property keeps goes into the __dict__, and a mark that an
+    attribute has been given is none (_pxx_has_n) }
+  if (Copy(TokSliceStr(ASTSOffset[lhs], ASTSLen[lhs]), 1, 5) = '_pxxc') or
+     (Copy(TokSliceStr(ASTSOffset[lhs], ASTSLen[lhs]), 1, 9) = '_pxx_has_') then Exit;
   { a plain subclass may set what the dataclass does not declare }
   if (a <> ci) and (FindUField(a, TokSliceStr(ASTSOffset[lhs], ASTSLen[lhs])) < 0) then Exit;
   mi := FindUMeth(a, UCtorName(a));

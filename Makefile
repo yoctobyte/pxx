@@ -8593,6 +8593,12 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n123_2 | diff -u test/test_nilpy_object_has_a_dict.expected -
 	./$(COMPILER) test/test_nilpy_compile_to_a_tree.npy $(TESTTMP)/test_nilpy_n123_3
 	$(TESTTMP)/test_nilpy_n123_3 | diff -u test/test_nilpy_compile_to_a_tree.expected -
+	./$(COMPILER) test/test_nilpy_object_setattr_as_a_value.npy $(TESTTMP)/test_nilpy_n124_0
+	$(TESTTMP)/test_nilpy_n124_0 | diff -u test/test_nilpy_object_setattr_as_a_value.expected -
+	./$(COMPILER) test/test_nilpy_frozen_with_marks.npy $(TESTTMP)/test_nilpy_n124_1
+	$(TESTTMP)/test_nilpy_n124_1 | diff -u test/test_nilpy_frozen_with_marks.expected -
+	./$(COMPILER) test/test_nilpy_chained_store_through_a_checked_attribute.npy $(TESTTMP)/test_nilpy_n124_2
+	$(TESTTMP)/test_nilpy_n124_2 | diff -u test/test_nilpy_chained_store_through_a_checked_attribute.expected -
 	# a program's own logging.py
 	./$(COMPILER) test/nilpy_ownlog/own_logging.npy $(TESTTMP)/test_nilpy_ownlog
 	$(TESTTMP)/test_nilpy_ownlog | diff -u test/nilpy_ownlog/own_logging.expected -
