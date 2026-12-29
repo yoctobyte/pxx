@@ -22404,7 +22404,7 @@ test-core: $(COMPILER)
 	  ./$(COMPILER) --target=i386 --emit-obj -O2 --dce -DNO_VA test/c_dce_drops_unused_crtl_helpers_from_an_object.c $(TESTTMP)/c_dcen.o > /dev/null && \
 	  printf '#include <stdio.h>\nint sum_of(int n, ...);\nint main(void) { printf("%%d\\n", sum_of(3, 4, 5, 6)); return 0; }\n' > $(TESTTMP)/c_dcev_m.c && \
 	  gcc -m32 -o $(TESTTMP)/c_dcev $(TESTTMP)/c_dcev_m.c $(TESTTMP)/c_dcev.o && \
-	  tools/expect_same.sh c_dce_drops_unused_crtl_helpers_from_an_object "$$(nm $(TESTTMP)/c_dcev.o | grep -c ' W __pxx_va_') $$(nm $(TESTTMP)/c_dcen.o | grep -c ' W __pxx_va_') $$($(TESTTMP)/c_dcev)" "2 0 15"
+	  tools/expect_same.sh c_dce_drops_unused_crtl_helpers_from_an_object "$$(nm $(TESTTMP)/c_dcev.o | grep -c ' W __pxx_va_') $$(nm $(TESTTMP)/c_dcen.o | grep -c ' W __pxx_va_') $$($(TESTTMP)/c_dcev)" "1 0 15"
 	@if command -v qemu-i386 >/dev/null 2>&1; then \
 	  ./$(COMPILER) --target=i386 -O2 -mpreferred-stack-boundary=2 test/c_i386_calls_with_a_four_byte_stack_boundary.c $(TESTTMP)/c_i386sb > /dev/null && \
 	  tools/expect_same.sh c_i386_calls_with_a_four_byte_stack_boundary "$$(qemu-i386 $(TESTTMP)/c_i386sb 2>&1) $$(objdump -D -b binary -m i386 $(TESTTMP)/c_i386sb | grep -c 'and    .0xfffffff0,%esp')" "3 4 123 42949672960 3.5 61 5357000 5050 0"; \
@@ -22555,6 +22555,21 @@ test-core: $(COMPILER)
 	@./$(COMPILER) --target=i386 --emit-obj -O2 -ffreestanding -fno-pic --dce test/c_i386_m16_object_is_code16gcc.c $(TESTTMP)/c_i386_m16_32.o > /dev/null && \
 	  ./$(COMPILER) --target=i386 --emit-obj -O2 -ffreestanding -fno-pic --dce -m16 test/c_i386_m16_object_is_code16gcc.c $(TESTTMP)/c_i386_m16_16.o > /dev/null && \
 	  tools/expect_same.sh c_i386_m16_object_is_code16gcc "$$(python3 tools/m16cmp.py $(TESTTMP)/c_i386_m16_32.o $(TESTTMP)/c_i386_m16_16.o | tail -1)" "m16cmp: 0 differ"
+	@tools/expect_same.sh c_i386_m16_frames_are_enter_and_bp "$$(objdump -d -m i8086 $(TESTTMP)/c_i386_m16_16.o | grep -c 'enter') $$(objdump -d -m i8086 $(TESTTMP)/c_i386_m16_16.o | grep -c '(%ebp)')" "9 0"
+	@./$(COMPILER) --target=i386 --emit-obj -O2 test/c_i386_va_list_is_a_char_pointer.c $(TESTTMP)/c_i386_vl.o > /dev/null
+	@if gcc -m32 -no-pie -o $(TESTTMP)/c_i386_vl $(TESTTMP)/c_i386_vl.o test/c_i386_va_list_is_a_char_pointer_gcc.c 2> /dev/null; then \
+	  tools/expect_same.sh c_i386_va_list_is_a_char_pointer "$$($(TESTTMP)/c_i386_vl)" "$$(printf '4 909\nmix 9876543210 0.125 31 -4 6 word -17\n12|gcc|00be|-5 14')"; \
+	else echo "SKIP: c_i386_va_list_is_a_char_pointer (no gcc -m32 link)"; fi
+	@if command -v qemu-i386 > /dev/null; then \
+	  ./$(COMPILER) --target=i386 -O2 test/c_i386_a_field_through_a_pointer_is_one_operand.c $(TESTTMP)/c_i386_fo > /dev/null && \
+	  tools/expect_same.sh c_i386_a_field_through_a_pointer_is_one_operand "$$(qemu-i386 $(TESTTMP)/c_i386_fo)" "475 11 12 -11 200 22 -7 -5 250 0"; fi
+	@./$(COMPILER) --target=i386 --emit-obj -O2 -fno-pic --dce test/c_i386_a_field_through_a_pointer_is_one_operand.c $(TESTTMP)/c_i386_fo.o > /dev/null && \
+	  tools/expect_same.sh c_i386_a_field_through_a_pointer_is_one_operand_code "$$(objdump -d --no-show-raw-insn $(TESTTMP)/c_i386_fo.o | sed -n '/<fo_fill>:/,/ret/p' | grep -c 'add  *.0x[0-9a-f]*,%eax') $$(objdump -d --no-show-raw-insn $(TESTTMP)/c_i386_fo.o | sed -n '/<fo_fill>:/,/ret/p' | grep -c ',0x[0-9a-f]*(%e[ac]x)')" "1 8"
+	@./$(COMPILER) --target=i386 --emit-obj -O2 -fno-pic --dce -mpreferred-stack-boundary=2 test/c_i386_locals_live_in_registers.c $(TESTTMP)/c_i386_rl.o > /dev/null
+	@if gcc -m32 -no-pie -o $(TESTTMP)/c_i386_rl test/c_i386_locals_live_in_registers_main.c $(TESTTMP)/c_i386_rl.o 2> /dev/null; then \
+	  tools/expect_same.sh c_i386_locals_live_in_registers "$$($(TESTTMP)/c_i386_rl)" "47215 9100 -4 86 -42"; \
+	else echo "SKIP: c_i386_locals_live_in_registers (no gcc -m32 link)"; fi
+	@tools/expect_same.sh c_i386_locals_live_in_registers_code "$$(objdump -d --no-show-raw-insn $(TESTTMP)/c_i386_rl.o | sed -n '/<rl_loop>:/,/ret/p' | grep -c 'mov    %e[sd]i,-0x[0-9a-f]*(%ebp)')" "2"
 	@if command -v qemu-i386 > /dev/null; then \
 	  ./$(COMPILER) --target=i386 -O2 test/c_i386_a_compound_assignment_works_in_memory.c $(TESTTMP)/c_i386_ca > /dev/null && \
 	  tools/expect_same.sh c_i386_a_compound_assignment_works_in_memory "$$(qemu-i386 $(TESTTMP)/c_i386_ca)" "$$(printf '7 7\n-299952 812 1894838512 4294967301 8 12\n812')"; fi

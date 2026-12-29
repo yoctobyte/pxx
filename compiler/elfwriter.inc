@@ -6523,10 +6523,63 @@ begin
      (TargetArch = TARGET_I386) or (TargetArch = TARGET_ARM32));
 end;
 
+var
+  ObjUnrefSet: array of Boolean;           { see ObjDataUnreferenced }
+  ObjUnrefFor: Integer = -1;               { the GlobFixCount + CDRCount + SymCount it was built for }
+
+function ObjDataUnreferenced(i: Integer): Boolean;
+{ i386: a .bss global that pxx itself put in every object, and that nothing
+  in this one names: crtl's shared runtime state (weak, so the object that
+  uses it brings its own copy, ObjDataIsRuntimeStatic) and the slot of a C
+  global register variable (CRewriteGlobalRegVars, __pxx_greg_*). Written,
+  each kept its bytes and the unnamed runtime slots beside it: 48 bytes of
+  every Linux setup object that uses neither. The set is built once per
+  object, from the code's .bss references (GlobFix) and the initialisers'
+  (CDR_SYM). }
+var j, k, o, n, stamp: Integer;
+  function Candidate(q: Integer): Boolean;
+  begin
+    Candidate := (Syms[q].Kind = skGlobal) and (Syms[q].Offset >= 0) and
+      (not SymOffIsData(Syms[q].Offset)) and (SymAllocSize[q] > 0) and
+      (ObjDataIsRuntimeStatic(q) or
+       (Copy(Syms[q].Name, 1, 11) = '__pxx_greg_'));
+  end;
+begin
+  Result := False;
+  if (TargetArch <> TARGET_I386) or (not IsCFrontend) then Exit;
+  stamp := GlobFixCount + CDRCount * 7 + SymCount * 131;
+  if (ObjUnrefFor <> stamp) or (Length(ObjUnrefSet) < SymCount) then
+  begin
+    SetLength(ObjUnrefSet, SymCount);
+    for j := 0 to SymCount - 1 do
+    begin
+      ObjUnrefSet[j] := False;
+      if not Candidate(j) then Continue;
+      o := Syms[j].Offset; n := SymAllocSize[j];
+      ObjUnrefSet[j] := True;
+      for k := 0 to GlobFixCount - 1 do
+        if (not SymOffIsData(GlobFix[k].BSSoff)) and (GlobFix[k].BSSoff >= o) and
+           (GlobFix[k].BSSoff < o + n) then begin ObjUnrefSet[j] := False; Break; end;
+      if ObjUnrefSet[j] then
+        for k := 0 to CDRCount - 1 do
+          if (CDRKind[k] = CDR_SYM) and ((CDRTarget[k] = j) or
+             ((Syms[CDRTarget[k]].Kind = skGlobal) and (Syms[CDRTarget[k]].Offset >= o) and
+              (Syms[CDRTarget[k]].Offset < o + n))) then begin ObjUnrefSet[j] := False; Break; end;
+    end;
+    ObjUnrefFor := stamp;
+    if PxxDbgEnabled('obj.unref') then
+      for j := 0 to SymCount - 1 do
+        if (Copy(Syms[j].Name, 1, 11) = '__pxx_greg_') or (Pos('gAtExit', Syms[j].Name) > 0) then
+          writeln(StdErr, 'obj.unref: ', Syms[j].Name, ' cand=', Candidate(j), ' unref=', ObjUnrefSet[j],
+                  ' kind=', Ord(Syms[j].Kind), ' off=', Syms[j].Offset, ' size=', SymAllocSize[j]);
+  end;
+  if (i >= 0) and (i < Length(ObjUnrefSet)) then Result := ObjUnrefSet[i];
+end;
+
 function ObjDataIsLocal(i: Integer): Boolean;
 begin
   ObjDataIsLocal := ObjDataIsCandidate(i) and SymCStaticLink[i] and
-                    not ObjDataIsRuntimeStatic(i);
+                    (not ObjDataIsRuntimeStatic(i)) and (not ObjDataUnreferenced(i));
 end;
 
 function ObjDataExportInfo(i: Integer): Byte;
@@ -6546,10 +6599,10 @@ function ObjDataIsExport(i: Integer): Boolean;
   `extern T n;` then a bare `T n;` is a DEFINITION and SymObjDataExternOnly has
   already been folded back to False for it. }
 begin
-  ObjDataIsExport := (ObjDataIsCandidate(i) and (not SymCStaticLink[i]) and
+  ObjDataIsExport := ((ObjDataIsCandidate(i) and (not SymCStaticLink[i]) and
                       (not SymObjDataExternOnly[i]) and
                       not (SymObjRuntimeCopy[i] and ObjRuntimeIsPrivate))
-                     or ObjDataIsRuntimeStatic(i);
+                     or ObjDataIsRuntimeStatic(i)) and (not ObjDataUnreferenced(i));
 end;
 
 const OBJ_RT_STATIC_PREFIX = '__pxx_crtl_static.';

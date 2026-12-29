@@ -1987,9 +1987,6 @@ end;
   does not know. Recorded fixups (CallFix, CodeRef, ...) stay DceRun's: their
   displacement is re-computed from the remapped positions as before. }
 
-const
-  I386SB_CS = $C8;   { register bits 3 (ebx), 6 (esi), 7 (edi) }
-
 var
   I386SbFixed: array of Boolean;     { bytes a recorded fixup will rewrite }
   I386SbFixedOk: Boolean;
@@ -1997,219 +1994,6 @@ var
   I386SbBrShort: array of Boolean;
   I386SbBrCount: Integer;
   I386SbSaved, I386SbBodies: Integer;
-
-function I386SbB(p, lim: Integer): Integer;
-begin
-  if (p < 0) or (p >= lim) then Result := -1 else Result := Code[p];
-end;
-
-procedure I386SbReg(r: Integer; byteReg: Boolean; var m: Integer);
-{ an 8-bit register number 4..7 is ah..bh: set both readings }
-begin
-  m := m or (1 shl r);
-  if byteReg then m := m or (1 shl (r and 3));
-end;
-
-function I386SbModRM(p, lim: Integer; regIsGpr, byteOp: Boolean; var m: Integer): Integer;
-{ The length of the ModRM, SIB and displacement at p, the registers they
-  name added to m; -1 past lim. regIsGpr False: the reg field is an opcode
-  extension, a segment, control or debug register. }
-var b, md, rg, rm, sib, n: Integer;
-begin
-  Result := -1;
-  b := I386SbB(p, lim);
-  if b < 0 then Exit;
-  md := b shr 6;
-  rg := (b shr 3) and 7;
-  rm := b and 7;
-  if regIsGpr then I386SbReg(rg, byteOp, m);
-  if md = 3 then
-  begin
-    I386SbReg(rm, byteOp, m);
-    Result := 1;
-    Exit;
-  end;
-  n := 1;
-  if rm = 4 then
-  begin
-    sib := I386SbB(p + 1, lim);
-    if sib < 0 then Exit;
-    n := 2;
-    if ((sib shr 3) and 7) <> 4 then I386SbReg((sib shr 3) and 7, False, m);
-    if ((sib and 7) = 5) and (md = 0) then
-      n := n + 4
-    else
-      I386SbReg(sib and 7, False, m);
-  end
-  else if (rm = 5) and (md = 0) then
-    n := n + 4
-  else
-    I386SbReg(rm, False, m);
-  if md = 1 then n := n + 1
-  else if md = 2 then n := n + 4;
-  if p + n > lim then Exit;
-  Result := n;
-end;
-
-function I386SbModImm(p, lim: Integer; regIsGpr, byteOp: Boolean; imm: Integer; var m: Integer): Integer;
-begin
-  Result := I386SbModRM(p, lim, regIsGpr, byteOp, m);
-  if Result >= 0 then Result := Result + imm;
-end;
-
-function I386SbInsn(p, lim: Integer; var len, m, jpos, jsize: Integer): Boolean;
-{ One instruction at p: its length, the registers it names in m (a bit per
-  register number; an implicit user sets what it uses), and a relative
-  branch's displacement position and size (jpos -1: none). False: not
-  understood, and the caller leaves the body as it is. }
-var q, b, b2, bb, n, opsz, rg: Integer;
-begin
-  Result := False;
-  len := 0; jpos := -1; jsize := 0;
-  q := p;
-  opsz := 4;
-  b := I386SbB(q, lim);
-  while (b = $66) or (b = $F2) or (b = $F3) or (b = $F0) or (b = $2E) or
-        (b = $36) or (b = $3E) or (b = $26) or (b = $64) or (b = $65) do
-  begin
-    if b = $66 then opsz := 2;
-    Inc(q);
-    b := I386SbB(q, lim);
-  end;
-  if b < 0 then Exit;
-  Inc(q);
-  n := -1;
-  if b = $0F then
-  begin
-    b2 := I386SbB(q, lim);
-    if b2 < 0 then Exit;
-    Inc(q);
-    if (b2 >= $80) and (b2 <= $8F) then
-      begin jpos := q; jsize := 4; n := 4; end
-    else if (b2 >= $90) and (b2 <= $9F) then n := I386SbModRM(q, lim, False, True, m)
-    else if (b2 >= $40) and (b2 <= $4F) then n := I386SbModRM(q, lim, True, False, m)
-    else if (b2 >= $C8) and (b2 <= $CF) then
-      begin I386SbReg(b2 and 7, False, m); n := 0; end
-    else if b2 = $A2 then
-      begin m := m or $0F; n := 0; end                         { cpuid writes ebx }
-    else if b2 = $C7 then
-      begin m := m or I386SB_CS; n := I386SbModRM(q, lim, False, False, m); end   { cmpxchg8b: ecx:ebx }
-    else if (b2 = $1E) and (I386SbB(q, lim) = $FB) then n := 1    { endbr32 }
-    else if (b2 = $1F) or (b2 = $18) or (b2 = $0D) or (b2 = $00) or (b2 = $01) or (b2 = $AE) or
-            ((b2 >= $20) and (b2 <= $23)) then
-      n := I386SbModRM(q, lim, False, False, m)
-    else if (b2 = $BA) or ((b2 >= $71) and (b2 <= $73)) then
-      n := I386SbModImm(q, lim, False, False, 1, m)
-    else if (b2 = $A4) or (b2 = $AC) or (b2 = $70) or (b2 = $C2) or (b2 = $C4) or
-            (b2 = $C5) or (b2 = $C6) then
-      n := I386SbModImm(q, lim, True, False, 1, m)
-    else if (b2 = $B0) or (b2 = $C0) or (b2 = $B6) or (b2 = $BE) then
-      n := I386SbModRM(q, lim, True, True, m)
-    else if (b2 = $A3) or (b2 = $A5) or (b2 = $AB) or (b2 = $AD) or (b2 = $AF) or
-            ((b2 >= $B1) and (b2 <= $B5)) or (b2 = $B7) or ((b2 >= $BB) and (b2 <= $BD)) or
-            (b2 = $BF) or (b2 = $C1) then
-      n := I386SbModRM(q, lim, True, False, m)
-    else if (b2 = $A0) or (b2 = $A1) or (b2 = $A8) or (b2 = $A9) or (b2 = $0B) or
-            ((b2 >= $30) and (b2 <= $32)) or (b2 = $06) or (b2 = $08) or (b2 = $09) or (b2 = $77) then
-      n := 0
-    else if ((b2 >= $10) and (b2 <= $17)) or ((b2 >= $28) and (b2 <= $2F)) or
-            ((b2 >= $50) and (b2 <= $6F)) or ((b2 >= $74) and (b2 <= $76)) or
-            ((b2 >= $7C) and (b2 <= $7F)) or ((b2 >= $D0) and (b2 <= $FE)) then
-      n := I386SbModRM(q, lim, True, False, m);
-  end
-  else if b < $40 then
-  begin
-    if (b and 7) <= 3 then n := I386SbModRM(q, lim, True, (b and 1) = 0, m)
-    else if (b and 7) = 4 then n := 1
-    else if (b and 7) = 5 then n := opsz
-    else n := 0;          { push/pop of a segment, daa/das/aaa/aas }
-  end
-  else if b <= $5F then
-    begin I386SbReg(b and 7, False, m); n := 0; end
-  else if (b = $60) or (b = $61) then
-    begin m := m or $FF; n := 0; end
-  else if b = $68 then n := opsz
-  else if b = $6A then n := 1
-  else if b = $69 then n := I386SbModImm(q, lim, True, False, opsz, m)
-  else if b = $6B then n := I386SbModImm(q, lim, True, False, 1, m)
-  else if (b >= $6C) and (b <= $6F) then
-    begin m := m or $C4; n := 0; end                           { ins/outs: esi edi dx }
-  else if (b >= $70) and (b <= $7F) then
-    begin jpos := q; jsize := 1; n := 1; end
-  else if (b = $80) or (b = $83) then n := I386SbModImm(q, lim, False, b = $80, 1, m)
-  else if b = $81 then n := I386SbModImm(q, lim, False, False, opsz, m)
-  else if (b >= $84) and (b <= $8B) then n := I386SbModRM(q, lim, True, (b and 1) = 0, m)
-  else if (b = $8C) or (b = $8E) or (b = $8F) then n := I386SbModRM(q, lim, False, False, m)
-  else if b = $8D then n := I386SbModRM(q, lim, True, False, m)
-  else if (b >= $90) and (b <= $97) then
-    begin I386SbReg(b and 7, False, m); m := m or 1; n := 0; end
-  else if (b >= $98) and (b <= $9F) and (b <> $9A) then n := 0
-  else if (b >= $A0) and (b <= $A3) then n := 4
-  else if ((b >= $A4) and (b <= $A7)) or ((b >= $AA) and (b <= $AF)) then
-    begin m := m or $C0; n := 0; end                           { string ops: esi edi }
-  else if b = $A8 then n := 1
-  else if b = $A9 then n := opsz
-  else if (b >= $B0) and (b <= $B7) then
-    begin I386SbReg(b and 7, True, m); n := 1; end
-  else if (b >= $B8) and (b <= $BF) then
-    begin I386SbReg(b and 7, False, m); n := opsz; end
-  else if (b = $C0) or (b = $C1) or (b = $C6) then
-    n := I386SbModImm(q, lim, False, (b = $C0) or (b = $C6), 1, m)
-  else if b = $C7 then n := I386SbModImm(q, lim, False, False, opsz, m)
-  else if (b = $C2) or (b = $CA) then n := 2
-  else if (b = $C3) or (b = $C9) or (b = $CB) or (b = $CC) then n := 0
-  else if b = $C8 then n := 3
-  else if b = $CD then
-    begin m := m or $FF; n := 1; end                           { int: a BIOS or kernel call may use anything }
-  else if (b >= $D0) and (b <= $D3) then n := I386SbModRM(q, lim, False, (b = $D0) or (b = $D2), m)
-  else if (b = $D4) or (b = $D5) then n := 1
-  else if b = $D7 then
-    begin m := m or $09; n := 0; end                           { xlat: ebx }
-  else if (b >= $D8) and (b <= $DF) then n := I386SbModRM(q, lim, False, False, m)
-  else if (b >= $E0) and (b <= $E3) then
-    begin jpos := q; jsize := 1; n := 1; end
-  else if (b >= $E4) and (b <= $E7) then n := 1
-  else if (b = $E8) or (b = $E9) then
-    begin jpos := q; jsize := 4; n := 4; end
-  else if b = $EB then
-    begin jpos := q; jsize := 1; n := 1; end
-  else if (b >= $EC) and (b <= $EF) then n := 0
-  else if (b = $F4) or (b = $F5) or ((b >= $F8) and (b <= $FD)) then n := 0
-  else if (b = $F6) or (b = $F7) then
-  begin
-    bb := I386SbB(q, lim);
-    if bb < 0 then Exit;
-    rg := (bb shr 3) and 7;
-    n := I386SbModRM(q, lim, False, b = $F6, m);
-    if (n >= 0) and (rg <= 1) then
-    begin
-      if b = $F6 then n := n + 1 else n := n + opsz;
-    end;
-  end
-  else if b = $FE then n := I386SbModRM(q, lim, False, True, m)
-  else if b = $FF then
-  begin
-    bb := I386SbB(q, lim);
-    if bb < 0 then Exit;
-    rg := (bb shr 3) and 7;
-    if rg <= 2 then n := I386SbModRM(q, lim, False, False, m)
-    else if rg = 6 then n := I386SbModRM(q, lim, False, False, m);
-    { 3 and 5 are far, 4 is an indirect jump, 7 is undefined: not understood }
-  end;
-  if n < 0 then Exit;
-  len := (q - p) + n;
-  if p + len > lim then Exit;
-  Result := True;
-end;
-
-function I386SbRead32(p: Integer): Integer;
-{ a signed little-endian dword of Code }
-var v: Int64;
-begin
-  v := Int64(Code[p]) or (Int64(Code[p + 1]) shl 8) or (Int64(Code[p + 2]) shl 16) or (Int64(Code[p + 3]) shl 24);
-  if v >= $80000000 then v := v - $100000000;
-  Result := Integer(v);
-end;
 
 procedure I386SbMarkFixed(pos: Integer);
 var k: Integer;
@@ -2302,6 +2086,227 @@ begin
     writeln(StdErr, 'i386.shrink: ', Procs[p].Name, ': ', why);
 end;
 
+function I386RlD8(p: Integer): Integer;
+begin
+  Result := Code[p];
+  if Result > 127 then Result := Result - 256;
+end;
+
+function I386RlRegForm(pos, lim: Integer; var mr, w: Integer): Boolean;
+{ The instruction at pos has a ModRM at mr whose memory operand can become a
+  register (mod 11) with the same meaning, w = the operand's width in bytes.
+  False for everything else, which then counts as an access of unknown size:
+  lea, x87, SSE, bt with a register bit offset (a memory operand reaches
+  past the dword, a register wraps), lock, rep, segment and size overrides. }
+var q, op, op2, rg: Integer;
+    o16: Boolean;
+begin
+  Result := False;
+  w := 4;
+  q := pos;
+  o16 := False;
+  while (q < lim) and (Code[q] = $66) do begin o16 := True; Inc(q); end;
+  if q >= lim then Exit;
+  op := Code[q];
+  if o16 then w := 2;
+  if op = $0F then
+  begin
+    if q + 2 >= lim then Exit;
+    op2 := Code[q + 1];
+    if mr <> q + 2 then Exit;
+    if op2 = $AF then Result := True
+    else if (op2 >= $40) and (op2 <= $4F) then Result := True
+    else if (op2 >= $90) and (op2 <= $9F) then begin w := 1; Result := True; end
+    else if (op2 = $B6) or (op2 = $BE) then begin w := 1; Result := True; end
+    else if (op2 = $B7) or (op2 = $BF) then begin w := 2; Result := True; end
+    else if (op2 = $BC) or (op2 = $BD) then Result := True
+    else if (op2 = $A4) or (op2 = $A5) or (op2 = $AC) or (op2 = $AD) then Result := True
+    else if op2 = $BA then Result := ((Code[mr] shr 3) and 7) >= 4;
+    Exit;
+  end;
+  if mr <> q + 1 then Exit;
+  rg := (Code[mr] shr 3) and 7;
+  if (op <= $3F) and ((op and 7) <= 3) then
+  begin
+    if (op and 1) = 0 then w := 1;
+    Result := True;
+  end
+  else if (op >= $84) and (op <= $8B) then
+  begin
+    if (op and 1) = 0 then w := 1;
+    Result := True;
+  end
+  else if (op = $80) or (op = $81) or (op = $83) then
+  begin
+    if op = $80 then w := 1;
+    Result := True;
+  end
+  else if (op = $C0) or (op = $C1) or ((op >= $D0) and (op <= $D3)) then
+  begin
+    if (op = $C0) or (op = $D0) or (op = $D2) then w := 1;
+    Result := True;
+  end
+  else if ((op = $C6) or (op = $C7)) and (rg = 0) then
+  begin
+    if op = $C6 then w := 1;
+    Result := True;
+  end
+  else if (op = $F6) or (op = $F7) then
+  begin
+    if op = $F6 then w := 1;
+    Result := rg <> 1;
+  end
+  else if op = $FE then begin w := 1; Result := rg <= 1; end
+  else if op = $FF then Result := (rg <= 2) or (rg = 4) or (rg = 6)
+  else if (op = $8F) and (rg = 0) then Result := True
+  else if (op = $69) or (op = $6B) then Result := True;
+end;
+
+procedure I386RlPromote(p, a, b, stEnd, nRest: Integer; var m: Integer; var rs, re: array of Integer; var nr: Integer);
+{ REGISTER HOMES FOR LOCALS. The frame slots I386RlNote found in the IR,
+  checked against the finished bytes of the body: every instruction that
+  touches the slot names it as [ebp+d] at exactly its offset, with a width no
+  larger than the slot, through a form whose register version means the same
+  (I386RlRegForm). Anything else that overlaps the slot -- an access of
+  another width, an indexed or unknown form -- keeps it in memory. The slots
+  that pass take ebx, esi and edi as far as the body leaves them unused (m),
+  the most-accessed first; a slot read or written a byte at a time needs
+  ebx (bl), the only one with a byte form. Each access then gets ModRM
+  11/reg/R and loses its displacement, a removal range like any other; the
+  register is added to m, so the prologue's save and the epilogue's restore
+  of it stay. A local in a register keeps its value for the whole body: its
+  first access is a store or the program reads an indeterminate value, and
+  ebx/esi/edi survive every call. }
+const MAXC = 64;
+var
+  coff, csz, ccnt, creg: array[0..MAXC - 1] of Integer;
+  cbyte, cbad: array[0..MAXC - 1] of Boolean;
+  nc, i, k, pos, len, mm, jp, js, mr, md, rm, sib, disp, w, wa, best, r, n, cost: Integer;
+  known, idx: Boolean;
+  freeR: array[0..2] of Integer;
+begin
+  if PxxDbgEnabled('i386.noreg') then Exit;
+  nc := 0;
+  for i := 0 to I386RlCount - 1 do
+    if (I386RlProc[i] = p) and (nc < MAXC) then
+    begin
+      coff[nc] := I386RlOff[i]; csz[nc] := I386RlSize[i];
+      ccnt[nc] := 0; creg[nc] := -1; cbyte[nc] := False; cbad[nc] := False;
+      Inc(nc);
+    end;
+  if nc = 0 then Exit;
+  pos := a;
+  while pos < b do
+  begin
+    mm := 0;
+    I386SbLastMr := -1;
+    if not I386SbInsn(pos, b, len, mm, jp, js) then Exit;
+    mr := I386SbLastMr;
+    if (mr >= pos) and (mr < pos + len) then
+    begin
+      for k := pos to mr - 1 do
+        if Code[k] = $67 then Exit;
+      md := Code[mr] shr 6;
+      rm := Code[mr] and 7;
+      idx := False; disp := 0;
+      if (md = 1) or (md = 2) then
+      begin
+        if rm = 4 then
+        begin
+          sib := Code[mr + 1];
+          if (sib and 7) = 5 then
+          begin
+            idx := True;
+            if md = 1 then disp := I386RlD8(mr + 2) else disp := I386SbRead32(mr + 2);
+          end
+          else rm := -1;
+        end
+        else if rm = 5 then
+        begin
+          if md = 1 then disp := I386RlD8(mr + 1) else disp := I386SbRead32(mr + 1);
+        end
+        else rm := -1;
+        if rm >= 0 then
+        begin
+          known := (not idx) and I386RlRegForm(pos, pos + len, mr, w);
+          if known then wa := w else wa := 16;
+          for i := 0 to nc - 1 do
+            if (disp < coff[i] + csz[i]) and (coff[i] < disp + wa) then
+            begin
+              if known and (disp = coff[i]) and (w <= csz[i]) and (pos >= stEnd) then
+              begin
+                { the bytes a register operand saves: the displacement, a
+                  disp32 counted as the disp16 -m16 makes of it ([bp+d]) }
+                if md = 1 then ccnt[i] := ccnt[i] + 1 else ccnt[i] := ccnt[i] + 2;
+                if w = 1 then cbyte[i] := True;
+              end
+              else cbad[i] := True;
+            end;
+        end;
+      end;
+    end;
+    pos := pos + len;
+  end;
+  { the registers, the most-accessed slots first, each only where it pays
+    for the save in the prologue and the restore in every epilogue, priced
+    as -m16 writes them (66 89 76 f0). One price for both encodings, so a
+    -m16 object holds the same instructions as the plain one (m16cmp). }
+  cost := 4 * (1 + nRest);
+  n := 0;
+  if (m and 64) = 0 then begin freeR[n] := 6; Inc(n); end;
+  if (m and 128) = 0 then begin freeR[n] := 7; Inc(n); end;
+  if (m and 8) = 0 then begin freeR[n] := 3; Inc(n); end;
+  while n > 0 do
+  begin
+    best := -1;
+    for i := 0 to nc - 1 do
+      if (not cbad[i]) and (creg[i] < 0) and (ccnt[i] > cost) then
+        if (best < 0) or (ccnt[i] > ccnt[best]) then best := i;
+    if best < 0 then Break;
+    r := -1;
+    for k := 0 to n - 1 do
+      if (r < 0) and ((not cbyte[best]) or (freeR[k] = 3)) then r := k;
+    if r < 0 then begin cbad[best] := True; Continue; end;
+    creg[best] := freeR[r];
+    m := m or (1 shl freeR[r]);
+    for k := r to n - 2 do freeR[k] := freeR[k + 1];
+    Dec(n);
+    if PxxDbgEnabled('i386.regloc') then
+      writeln(StdErr, 'i386.regloc: ', Procs[p].Name, ': [ebp', coff[best], '] -> reg ', creg[best],
+              ', saves ', ccnt[best], ' against ', cost);
+  end;
+  { rewrite }
+  pos := a;
+  while pos < b do
+  begin
+    mm := 0;
+    I386SbLastMr := -1;
+    if not I386SbInsn(pos, b, len, mm, jp, js) then
+      ErrorNoPos('internal: i386 register locals: the second walk lost its way at ' + AIntToStr(pos));
+    mr := I386SbLastMr;
+    if (mr >= pos) and (mr < pos + len) then
+    begin
+      md := Code[mr] shr 6;
+      rm := Code[mr] and 7;
+      if ((md = 1) or (md = 2)) and (rm = 5) then
+      begin
+        if md = 1 then disp := I386RlD8(mr + 1) else disp := I386SbRead32(mr + 1);
+        for i := 0 to nc - 1 do
+          if (creg[i] >= 0) and (disp = coff[i]) then
+          begin
+            if nr >= Length(rs) then
+              ErrorNoPos('internal: i386 register locals: out of removal rows');
+            Code[mr] := $C0 or (Code[mr] and $38) or creg[i];
+            rs[nr] := mr + 1;
+            if md = 1 then re[nr] := mr + 2 else re[nr] := mr + 5;
+            Inc(nr);
+          end;
+      end;
+    end;
+    pos := pos + len;
+  end;
+end;
+
 procedure I386ShrinkBody(p, a, b: Integer; var gotB: Integer);
 const MAXR = 64;
 var
@@ -2309,7 +2314,7 @@ var
   rest: array[0..MAXR - 1] of Integer;
   rl0, rl1, rl2: array[0..MAXR - 1] of Integer;
   s0, s1, s2, x0, x1, x2: Integer;
-  rs, re: array[0..3 * MAXR + 8] of Integer;
+  rs, re: array[0..3 * MAXR + 1024] of Integer;
   skip, ok: Boolean;
   bit: array[0..2] of Integer;
 begin
@@ -2409,6 +2414,7 @@ begin
     rs[nr] := subPos + 3; re[nr] := subPos + 6; Inc(nr);
   end;
   bit[0] := 8; bit[1] := 64; bit[2] := 128;
+  if OptLevel >= 1 then I386RlPromote(p, a, b, stPos + s0 + s1 + s2, nRest, m, rs, re, nr);
   if (m and bit[0]) = 0 then begin rs[nr] := stPos; re[nr] := stPos + s0; Inc(nr); end;
   if (m and bit[1]) = 0 then begin rs[nr] := stPos + s0; re[nr] := stPos + s0 + s1; Inc(nr); end;
   if (m and bit[2]) = 0 then begin rs[nr] := stPos + s0 + s1; re[nr] := stPos + s0 + s1 + s2; Inc(nr); end;
@@ -2427,7 +2433,7 @@ begin
     if (Code[pos] = $E9) and (I386SbBrPos[i] = pos + 1) then ok := True;
     if (Code[pos] = $0F) and (I386SbBrPos[i] = pos + 2) then ok := True;
     tgt := I386SbBrTgt[i] - (pos + 2);
-    if ok and (tgt >= -128) and (tgt <= 127) and (nr < 3 * MAXR + 8) then
+    if ok and (tgt >= -128) and (tgt <= 127) and (nr < 3 * MAXR + 1024) then
     begin
       I386SbBrShort[i] := True;
       if Code[pos] = $E9 then begin rs[nr] := pos + 2; re[nr] := pos + 5; end
@@ -3193,58 +3199,6 @@ end;
   not know, an SSE one, or a branch into the middle of an instruction is an
   error, not a guess. feature-i386-m16-re-encoding }
 
-function M16ByteOp1(b: Integer): Boolean;
-{ a one-byte opcode whose operand is a byte (or that has no operand size) }
-begin
-  if b < $40 then
-  begin
-    Result := ((b and 7) = 0) or ((b and 7) = 2) or ((b and 7) = 4) or
-              (b = $27) or (b = $2F) or (b = $37) or (b = $3F);
-    Exit;
-  end;
-  case b of
-    $6C, $6E, $70..$7F, $80, $82, $84, $86, $88, $8A, $8E, $90, $9B, $9E, $9F,
-    $A0, $A2, $A4, $A6, $A8, $AA, $AC, $AE, $B0..$B7, $C0, $C6, $CC, $CD, $CE,
-    $D0, $D2, $D4, $D5, $D7, $D8..$DF, $E0..$E4, $E6, $EB, $EC, $EE, $F4, $F5,
-    $F6, $F8..$FE:
-      Result := True;
-  else
-    Result := False;
-  end;
-end;
-
-function M16ModRM1(b: Integer): Boolean;
-begin
-  if b < $40 then begin Result := (b and 7) < 4; Exit; end;
-  case b of
-    $62, $63, $69, $6B, $80..$8F, $C0, $C1, $C4..$C7, $D0..$D3, $D8..$DF, $F6, $F7, $FE, $FF:
-      Result := True;
-  else
-    Result := False;
-  end;
-end;
-
-function M16ModRM0F(b2: Integer): Boolean;
-begin
-  case b2 of
-    $05..$0B, $30..$37, $77, $80..$8F, $A0..$A2, $A8..$AA, $C8..$CF:
-      Result := False;
-  else
-    Result := True;
-  end;
-end;
-
-function M16Sse0F(b2: Integer): Boolean;
-{ SSE/MMX two-byte opcodes, where 66 is not an operand size: refused }
-begin
-  case b2 of
-    $10..$17, $28..$2F, $38, $3A, $50..$7F, $C2, $C4..$C6, $D0..$FF:
-      Result := True;
-  else
-    Result := False;
-  end;
-end;
-
 var
   M16Map: array of Integer;     { old code position -> new; [CodeLen] is the new length }
 
@@ -3252,7 +3206,8 @@ procedure I386M16Encode;
 var
   nI, i, k, p, len, m, jpos, jsize, q, b, b2, opAt, mrAt, d, tgt, oldEnd, newLen, pass: Integer;
   had66, changed: Boolean;
-  iStart, iLen, iOp, iAdd66, iRm66, iAdd67, iRel, iTgt, iNew, iNewLen, iRelAt: array of Integer;
+  iStart, iLen, iOp, iAdd66, iRm66, iAdd67, iRel, iTgt, iNew, iNewLen, iRelAt, iBp, iMr, iFuse: array of Integer;
+  noBp, noEnter: Boolean;
   insAt: array of Integer;      { old position -> instruction index, -1 = inside one }
   isRec: array of Boolean;      { old position holds a recorded field start }
   nc: array of Byte;
@@ -3279,6 +3234,9 @@ var
   { the new length of instruction j under its current rel form }
   begin
     Result := iLen[j] + iAdd66[j] + iAdd67[j] - iRm66[j];
+    if iBp[j] = 2 then Result := Result - 2;      { [ebp+disp32] -> [bp+disp16] }
+    if iFuse[j] > 0 then Result := 5              { push ebp; mov ebp, esp; sub esp, n -> 66 C8 n 00 }
+    else if iFuse[j] < 0 then Result := 0;        { ...the two it absorbed }
     case iRel[j] of
       2: Result := Result - 2;                    { E9 rel32 -> E9 rel16 }
       3: Result := Result - 2;                    { 0F 8x rel32 -> rel16 }
@@ -3306,7 +3264,19 @@ begin
   w := 1024;
   SetLength(iStart, w); SetLength(iLen, w); SetLength(iOp, w); SetLength(iAdd66, w);
   SetLength(iRm66, w); SetLength(iAdd67, w); SetLength(iRel, w); SetLength(iTgt, w);
-  SetLength(iNew, w); SetLength(iNewLen, w); SetLength(iRelAt, w);
+  SetLength(iNew, w); SetLength(iNewLen, w); SetLength(iRelAt, w); SetLength(iBp, w); SetLength(iMr, w);
+  SetLength(iFuse, w);
+  { [ebp+d] as [bp+d]: no 0x67, and a disp16 for a disp32. The same address
+    while ebp's high word is zero, which holds where every frame pointer is
+    a copy of esp and the stack lives in one 64 KiB segment, as real-mode
+    code's does (Linux's header.S: movzwl %dx, %esp). An address outside the
+    segment faults either way. }
+  noBp := PxxDbgEnabled('i386.m16.no-bp');
+  { THE FRAME AS ONE `enter`. push ebp; mov ebp, esp; sub esp, n (9 bytes
+    here) is `66 C8 n 00` (5): with the stack in one 64 KiB segment (see
+    [bp+d] above) enter's 16-bit stack pointer arithmetic gives the same
+    ebp and esp. Not where a branch lands inside the three. }
+  noEnter := PxxDbgEnabled('i386.m16.no-enter');
   nI := 0;
   p := 0;
   while p < CodeLen do
@@ -3334,7 +3304,8 @@ begin
       w := w * 2;
       SetLength(iStart, w); SetLength(iLen, w); SetLength(iOp, w); SetLength(iAdd66, w);
       SetLength(iRm66, w); SetLength(iAdd67, w); SetLength(iRel, w); SetLength(iTgt, w);
-      SetLength(iNew, w); SetLength(iNewLen, w); SetLength(iRelAt, w);
+      SetLength(iNew, w); SetLength(iNewLen, w); SetLength(iRelAt, w); SetLength(iBp, w); SetLength(iMr, w);
+      SetLength(iFuse, w);
     end;
     { prefixes }
     q := p; had66 := False;
@@ -3350,6 +3321,7 @@ begin
     b := Code[q];
     iStart[nI] := p; iLen[nI] := len; iOp[nI] := opAt;
     iAdd66[nI] := 0; iRm66[nI] := 0; iAdd67[nI] := 0; iRel[nI] := 0; iTgt[nI] := -1; iRelAt[nI] := -1;
+    iBp[nI] := 0; iMr[nI] := -1; iFuse[nI] := 0;
     mrAt := -1;
     if b = $0F then
     begin
@@ -3414,10 +3386,44 @@ begin
         iAdd67[nI] := 1;
     end;
     if (mrAt >= 0) and (mrAt < p + len) and ((Code[mrAt] shr 6) <> 3) then iAdd67[nI] := 1;
+    if (not noBp) and (iAdd67[nI] = 1) and (mrAt >= 0) and (mrAt < p + len) and ((Code[mrAt] and 7) = 5) and
+       (iRel[nI] = 0) then
+    begin
+      if (Code[mrAt] shr 6) = 1 then begin iBp[nI] := 1; iAdd67[nI] := 0; iMr[nI] := mrAt; end
+      else if ((Code[mrAt] shr 6) = 2) and (mrAt + 4 < p + len) and not isRec[mrAt + 1] then
+      begin
+        d := I386SbRead32(mrAt + 1);
+        if (d >= -32768) and (d <= 32767) then begin iBp[nI] := 2; iAdd67[nI] := 0; iMr[nI] := mrAt; end;
+      end;
+    end;
     insAt[p] := nI;
     Inc(nI);
     p := p + len;
   end;
+
+  { the frames to fuse }
+  if not noEnter then
+    for i := 0 to nI - 3 do
+      if (iLen[i] = 1) and (Code[iStart[i]] = $55) and (iLen[i + 1] = 2) and (Code[iStart[i + 1]] = $89) and
+         (Code[iStart[i + 1] + 1] = $E5) and (iFuse[i] = 0) then
+      begin
+        p := iStart[i + 2]; d := -1;
+        if (iLen[i + 2] = 3) and (Code[p] = $83) and (Code[p + 1] = $EC) and (Code[p + 2] < $80) then d := Code[p + 2]
+        else if (iLen[i + 2] = 6) and (Code[p] = $81) and (Code[p + 1] = $EC) then d := I386SbRead32(p + 2);
+        if (d > 0) and (d < 65536) and (not isRec[iStart[i + 1]]) and (not isRec[p]) then
+        begin
+          iFuse[i] := d; iFuse[i + 1] := -1; iFuse[i + 2] := -1;
+        end;
+      end;
+  for i := 0 to nI - 1 do
+    if ((iRel[i] = 1) or (iRel[i] = 2) or (iRel[i] = 3) or (iRel[i] = 7)) and
+       (iTgt[i] >= 0) and (iTgt[i] < CodeLen) and (insAt[iTgt[i]] >= 0) then
+      if iFuse[insAt[iTgt[i]]] < 0 then
+      begin
+        k := insAt[iTgt[i]];
+        while iFuse[k] < 0 do Dec(k);
+        iFuse[k] := 0; iFuse[k + 1] := 0; iFuse[k + 2] := 0;
+      end;
 
   { every in-code branch lands on an instruction start (or the very end) }
   for i := 0 to nI - 1 do
@@ -3469,6 +3475,16 @@ begin
     end;
     for p := iStart[i] to iOp[i] - 1 do M16Map[p] := iNew[i];
     for p := iOp[i] to oldEnd - 1 do M16Map[p] := k + (p - iOp[i]);
+    if iFuse[i] <> 0 then
+      for p := iStart[i] to oldEnd - 1 do M16Map[p] := iNew[i];
+    if iBp[i] = 2 then
+    begin
+      { up to the disp16 two bytes earlier than the tail's offset says; the
+        two high disp bytes are gone (nothing points there) }
+      for p := iOp[i] to iMr[i] + 2 do M16Map[p] := k - 2 + (p - iOp[i]);
+      M16Map[iMr[i] + 3] := k + (iMr[i] + 1 - iOp[i]);
+      M16Map[iMr[i] + 4] := k + (iMr[i] + 1 - iOp[i]);
+    end;
     { an instruction's start -- a body, a branch target -- is its new start,
       ahead of the prefixes put in front; a recorded field is never there }
     M16Map[iStart[i]] := iNew[i];
@@ -3480,6 +3496,17 @@ begin
   for i := 0 to nI - 1 do
   begin
     q := iNew[i];
+    if iFuse[i] <> 0 then
+    begin
+      if iFuse[i] > 0 then
+      begin
+        nc[q] := $66; nc[q + 1] := $C8; nc[q + 2] := Byte(iFuse[i] and $FF);
+        nc[q + 3] := Byte((iFuse[i] shr 8) and $FF); nc[q + 4] := 0;
+        q := q + 5;
+      end;
+      if q <> iNew[i] + iNewLen[i] then Fail('internal: a fused frame', iStart[i]);
+      Continue;
+    end;
     if iAdd66[i] = 1 then begin nc[q] := $66; Inc(q); end;
     if iAdd67[i] = 1 then begin nc[q] := $67; Inc(q); end;
     for p := iStart[i] to iOp[i] - 1 do
@@ -3514,6 +3541,20 @@ begin
         end;
     else
       begin
+        if iBp[i] > 0 then
+        begin
+          for p := iOp[i] to iMr[i] - 1 do begin nc[q] := Code[p]; Inc(q); end;
+          nc[q] := Byte((Code[iMr[i]] and $F8) or 6); Inc(q);      { rm 110: [bp+disp] }
+          nc[q] := Code[iMr[i] + 1]; Inc(q);
+          if iBp[i] = 2 then
+          begin
+            nc[q] := Code[iMr[i] + 2]; Inc(q);
+            for p := iMr[i] + 5 to iStart[i] + iLen[i] - 1 do begin nc[q] := Code[p]; Inc(q); end;
+          end
+          else
+            for p := iMr[i] + 2 to iStart[i] + iLen[i] - 1 do begin nc[q] := Code[p]; Inc(q); end;
+        end
+        else
         for p := iOp[i] to iStart[i] + iLen[i] - 1 do begin nc[q] := Code[p]; Inc(q); end;
         if iRel[i] = 7 then
         begin

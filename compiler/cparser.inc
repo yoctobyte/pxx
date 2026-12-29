@@ -4416,9 +4416,22 @@ begin
             ASTIVal[a4] := ABIXtensaVaArgSlotAlign(vaRecId, TypeSlotSize(vt))
           else ASTIVal[a4] := 4;
           ASTTk[a4] := Ord(tyInteger);
+          if TargetArch = TARGET_I386 then
+          begin
+            { i386 va_list is gcc's `char *` (stdarg.h): the helper takes its
+              address and the slot size, and steps it }
+            helper := FindProc('__pxx_va_arg_i386');
+            addrNode := AllocNode(AN_ADDR); ASTLeft[addrNode] := apNode;
+            ASTIVal[addrNode] := REC_NONE; ASTTk[addrNode] := Ord(tyPointer);
+            argNode := AllocNode(AN_ARG); ASTLeft[argNode] := addrNode;
+            a2 := AllocNode(AN_ARG); ASTLeft[a2] := a3; ASTRight[argNode] := a2; ASTRight[a2] := -1;
+          end
+          else
+          begin
           argNode := AllocNode(AN_ARG); ASTLeft[argNode] := addrNode;
           a2 := AllocNode(AN_ARG); ASTLeft[a2] := a3; ASTRight[argNode] := a2;
           a5 := AllocNode(AN_ARG); ASTLeft[a5] := a4; ASTRight[a5] := -1; ASTRight[a2] := a5;
+          end;
           callNode := AllocNode(AN_CALL); ASTIVal[callNode] := helper;
           ASTTk[callNode] := Ord(tyPointer); ASTLeft[callNode] := argNode;
           if (vaRecId <> REC_NONE) and
@@ -4633,6 +4646,16 @@ begin
         apNode := ParseCExpr; Eat(tkComma);
         valNode := ParseCExpr;   { `last` named param — discarded }
         Expect(tkRParen, ')');
+        if TargetArch = TARGET_I386 then
+        begin
+          { i386: va_list is gcc's `char *`, and every argument of a variadic
+            function is on the stack, so the list starts at the first word
+            past the named ones -- where the prologue anchors __va_overflow }
+          idx := FindSym('__va_overflow');
+          a4 := AllocNode(AN_IDENT); ASTIVal[a4] := idx; ASTTk[a4] := Ord(tyPointer);
+          node := AllocNode(AN_ASSIGN); ASTLeft[node] := apNode; ASTRight[node] := a4;
+          Result := node; Exit;
+        end;
         addrNode := CVaListAddr(apNode);
         idx := FindSym('__va_save');
         a2 := AllocNode(AN_IDENT); ASTIVal[a2] := idx; ASTTk[a2] := Ord(tyRecord);
@@ -4778,6 +4801,12 @@ begin
         apNode := ParseCExpr; Eat(tkComma);   { dest }
         valNode := ParseCExpr;                 { src }
         Expect(tkRParen, ')');
+        if TargetArch = TARGET_I386 then
+        begin
+          { a `char *` (see va_start): the copy is an assignment }
+          node := AllocNode(AN_ASSIGN); ASTLeft[node] := apNode; ASTRight[node] := valNode;
+          Result := node; Exit;
+        end;
         addrNode := CVaListAddr(apNode);       { &dest[0], ASTIVal = elem rec }
         a2 := CVaListAddr(valNode);            { &src[0] }
         { the control block's record: an AN_ADDR carries it in ASTIVal; a

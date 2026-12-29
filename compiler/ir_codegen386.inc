@@ -2103,6 +2103,88 @@ begin
     (not Is64Bit386(IntToTypeKind(IRTk[n])));
 end;
 
+function I386PtrDisp(n: Integer; var sym: Integer; var disp: Int64; depth: Integer): Boolean;
+{ n is an address `p + disp`: a pointer local or by-value parameter p
+  (I386IsFrameWord), under fields and constant indexes. Such an access is
+  `mov r, [ebp+p]` and then [r+disp], where the general form computes the
+  address in eax with an add or a lea first. C only: no string COW, no
+  dynamic-array handle on the way (neither is a frame word). }
+var k: Int64;
+begin
+  Result := False;
+  if (n < 0) or (depth > 8) or (not CProgramMode) then Exit;
+  if I386IsFrameWord(n) then
+  begin
+    if IntToTypeKind(IRTk[n]) <> tyPointer then Exit;
+    sym := IRA[n]; disp := 0; Result := True;
+  end
+  else if IRKind[n] = IR_FIELD then
+  begin
+    if not I386PtrDisp(IRA[n], sym, disp, depth + 1) then Exit;
+    disp := disp + IRIVal[n];
+    Result := True;
+  end
+  else if (IRKind[n] = IR_INDEX) and (IRKind[IRB[n]] = IR_CONST_INT) and
+          (not TypeIsFloat(IntToTypeKind(IRTk[IRB[n]]))) then
+  begin
+    if IRIndexNeedsStrCOW(IRA[n], Integer(IRIVal[n])) then Exit;
+    if not I386PtrDisp(IRA[n], sym, disp, depth + 1) then Exit;
+    k := (IRIVal[IRB[n]] - IRC[n]) * IRIVal[n];
+    disp := disp + k;
+    Result := True;
+  end;
+  if Result and ((disp < -$7FFFFFFF) or (disp > $7FFFFFFF)) then Result := False;
+end;
+
+procedure I386EmitRegDisp(regField, base: Integer; disp: Int64);
+{ the ModRM (and displacement) of [base+disp], base not esp or ebp }
+begin
+  if disp = 0 then EmitB(Byte((regField shl 3) or base))
+  else if (disp >= -128) and (disp <= 127) then
+    begin EmitB(Byte($40 or (regField shl 3) or base)); EmitB(Byte(disp and $FF)); end
+  else
+    begin EmitB(Byte($80 or (regField shl 3) or base)); EmitI32(Integer(disp)); end;
+end;
+
+function I386WidenOp(tk: TTypeKind): Byte;
+{ the 0F xx of the load that widens a 1- or 2-byte value of kind tk }
+begin
+  if TypeSlotSize(tk) = 1 then
+  begin
+    if TypeSigned(tk) then Result := $BE else Result := $B6;
+  end
+  else if TypeSigned(tk) then Result := $BF else Result := $B7;
+end;
+
+function I386NarrowFrameLoad(n: Integer): Boolean;
+{ n reads a 1- or 2-byte integer local or by-value parameter }
+var si: Integer;
+begin
+  Result := False;
+  if (n < 0) or (IRKind[n] <> IR_LOAD_SYM) or (IRA[n] < 0) then Exit;
+  si := IRA[n];
+  if not ((Syms[si].Kind = skLocal) or ((Syms[si].Kind = skParam) and not Syms[si].IsRef)) then Exit;
+  if Syms[si].IsArray or TypeIsFloat(Syms[si].TypeKind) or (not TypeIsOrdinal(Syms[si].TypeKind)) then Exit;
+  if not ((TypeSlotSize(Syms[si].TypeKind) = 1) or (TypeSlotSize(Syms[si].TypeKind) = 2)) then Exit;
+  if TypeIsFloat(IntToTypeKind(IRTk[n])) or Is64Bit386(IntToTypeKind(IRTk[n])) then Exit;
+  Result := True;
+end;
+
+function I386PtrDispLoad(n: Integer; var sym: Integer; var disp: Int64): Boolean;
+{ n is an IR_LOAD_MEM of 1, 2 or 4 integer bytes at I386PtrDisp's p + disp }
+var tk: TTypeKind;
+    sz: Integer;
+begin
+  Result := False;
+  if (n < 0) or (IRKind[n] <> IR_LOAD_MEM) then Exit;
+  tk := IntToTypeKind(IRTk[n]);
+  sz := TypeSlotSize(tk);
+  if not ((sz = 1) or (sz = 2) or (sz = 4)) then Exit;
+  if not (TypeIsOrdinal(tk) or (tk = tyBoolean) or (tk = tyPointer) or (tk = tyChar)) then Exit;
+  if TypeIsFloat(tk) or Is64Bit386(tk) then Exit;
+  Result := I386PtrDisp(IRA[n], sym, disp, 0);
+end;
+
 function I386RetargetEax(st, reg: Integer): Integer;
 { The code from st to CodeLen is ONE instruction that writes eax and reads
   nothing of it: `mov eax, imm32`, `xor eax, eax`, `mov eax, [ebp+d]`,
@@ -2138,6 +2220,46 @@ begin
   begin
     I386ConstEaxEnd := -1;       { eax no longer holds the constant }
     I386StoreEnd := -1;
+  end;
+end;
+
+function I386ArgReg(i: Integer): Integer;
+{ regparm word i's register: eax, edx, ecx }
+begin
+  if i = 0 then Result := 0 else if i = 1 then Result := 2 else Result := 1;
+end;
+
+function I386ArgSimple(n: Integer): Boolean;
+{ A value IREmitNode386 writes with one instruction into eax that reads no
+  register except ebp: an integer constant (mov/xor; not a small one, see
+  below), a by-value scalar of
+  at most 4 bytes in the frame (mov/movzx/movsx [ebp+d]), a string literal's
+  address (mov eax, imm32). I386RetargetEax can aim each at another
+  register. }
+var si: Integer;
+    tk: TTypeKind;
+begin
+  Result := False;
+  if n < 0 then Exit;
+  if IRKind[n] = IR_CONST_INT then
+  begin
+    tk := IntToTypeKind(IRTk[n]);
+    Result := (not TypeIsFloat(tk)) and (not Is64Bit386(tk));
+    { push imm8 + pop is 3 bytes (5 under -m16), mov reg, imm32 is 5 (6):
+      a small constant that is not zero is cheaper pushed }
+    if ((IRIVal[n] and $FFFFFFFF) <> 0) and (IRIVal[n] >= -128) and (IRIVal[n] <= 127) then Result := False;
+  end
+  else if IRKind[n] = IR_CONST_STR then Result := True
+  else if IRKind[n] = IR_LOAD_SYM then
+  begin
+    si := IRA[n];
+    if (si < 0) or Syms[si].IsArray then Exit;
+    if not ((Syms[si].Kind = skLocal) or ((Syms[si].Kind = skParam) and not Syms[si].IsRef)) then Exit;
+    tk := Syms[si].TypeKind;
+    if TypeIsFloat(tk) or Is64Bit386(tk) then Exit;
+    if not (TypeIsOrdinal(tk) or (tk = tyPointer)) then Exit;
+    if (tk <> tyPointer) and (TypeSlotSize(tk) > 4) then Exit;
+    Result := True;
   end;
 end;
 
@@ -2246,6 +2368,8 @@ var
   epDrop386, epFix386, epCs386, epQ386, epK386: Integer;   { IR_TERMINATE: a dead result store dropped }
   argIsRec386: Boolean;
   regFast386: Boolean;   { a regparm call whose words all go in registers: no argument block }
+  pd386: Int64;          { I386PtrDisp's displacement }
+  rw386: Integer;        { the width of a binop's right operand loaded into ecx }
   vaTk: TTypeKind;   { holds IntToTypeKind(...) — keep it the enum so FPC's strict
                        enum/int boundary is satisfied (pxx erases it; FPC does not). }
   srcFrozenTk386: TTypeKind;  { frozen kind of a copy's SOURCE — its prefix width may differ from the dest's }
@@ -3929,6 +4053,24 @@ begin
           IREmit386CheckScalarSym(IRA[right], 'load');
           EmitB($8B); EmitFrameDisp386($8D, Syms[IRA[right]].Offset);   { mov ecx, [ebp+off] }
         end
+        { ...a 1- or 2-byte one, widened as IR_LOAD_SYM widens it }
+        else if I386NarrowFrameLoad(right) then
+        begin
+          IREmit386CheckScalarSym(IRA[right], 'load');
+          EmitB($0F); EmitB(I386WidenOp(Syms[IRA[right]].TypeKind));
+          EmitFrameDisp386($8D, Syms[IRA[right]].Offset);                { movzx/movsx ecx, [ebp+off] }
+        end
+        { ...and a field or constant element through a pointer local:
+          `mov ecx, [ebp+p]; mov ecx, [ecx+d]` }
+        else if I386PtrDispLoad(right, si, pd386) then
+        begin
+          IREmit386CheckScalarSym(si, 'load');
+          EmitB($8B); EmitFrameDisp386($8D, Syms[si].Offset);            { mov ecx, [ebp+p] }
+          rw386 := TypeSlotSize(IntToTypeKind(IRTk[right]));
+          if rw386 = 4 then EmitB($8B)
+          else begin EmitB($0F); EmitB(I386WidenOp(IntToTypeKind(IRTk[right]))); end;
+          I386EmitRegDisp(1, 1, pd386);                                  { ecx = [ecx+d] }
+        end
         else
         begin
           EmitAsm386('push eax');
@@ -4836,29 +4978,55 @@ begin
           argNode := IRB[node];
           if regFast386 then
           begin
-            epK386 := 0;
+            { Word i goes to eax, edx, ecx. The words up to the last one that
+              is not simple (epDrop386; -1 = all simple) are evaluated left to
+              right and pushed, except that last one, which moves to its
+              register (stays in eax as word 0, pushed then). A simple word
+              (I386ArgSimple: a constant, a frame scalar, a string address)
+              is one instruction that writes eax and reads no register, so
+              after the last complex word it is written straight to its own
+              register (I386RetargetEax) and clobbers nothing. C leaves the
+              order of argument evaluation unspecified; the simple ones have
+              no side effects to order anyway. }
+            epDrop386 := -1;
+            k386 := argNode;
+            for i := 0 to nArgs - 1 do
+            begin
+              if not I386ArgSimple(IRA[k386]) then epDrop386 := i;
+              k386 := IRB[k386];
+            end;
             for i := 0 to nArgs - 1 do
             begin
               epQ386 := CodeLen;
               IREmitNode386(IRA[argNode]);               { eax = arg }
-              if i < nArgs - 1 then EmitPushArgEax386(IRA[argNode])
-              else if nArgs >= 2 then
-                { the last word goes to ecx (3 words) or edx (2): when it was
-                  one instruction writing eax -- a constant, xor, or a frame
-                  load -- that instruction writes the register instead }
-                epK386 := I386RetargetEax(epQ386, 3 - nArgs + 1);
+              epK386 := I386ArgReg(i);
+              if (i < epDrop386) or ((i = 0) and (epDrop386 = 0) and (nArgs > 1)) then
+                EmitPushArgEax386(IRA[argNode])
+              else if (i = epDrop386) and (i > 0) then
+              begin
+                if I386RetargetEax(epQ386, epK386) = 0 then
+                  begin EmitB($89); EmitB($C0 or epK386); end            { mov reg, eax }
+              end
+              else if i > 0 then
+              begin
+                if I386RetargetEax(epQ386, epK386) = 0 then
+                begin
+                  { nothing emitted: eax already held the value (a store
+                    just before it); with a word in eax that is still it }
+                  if CodeLen <> epQ386 then
+                    ErrorNoPos('internal: i386 regparm: a simple argument emitted a form '
+                               + 'that cannot write ' + AIntToStr(epK386));
+                  if not ((epDrop386 = 0) or (epDrop386 < 0)) then
+                    ErrorNoPos('internal: i386 regparm: eax holds no argument here');
+                  EmitB($89); EmitB($C0 or epK386);                     { mov reg, eax }
+                end;
+              end;
               argNode := IRB[argNode];
             end;
-            if nArgs = 3 then
-            begin
-              if epK386 = 0 then begin EmitB($89); EmitB($C1); end;       { mov ecx, eax }
-              EmitB($5A); EmitB($58);                                     { pop edx; pop eax }
-            end
-            else if nArgs = 2 then
-            begin
-              if epK386 = 0 then begin EmitB($89); EmitB($C2); end;       { mov edx, eax }
-              EmitB($58);                                                 { pop eax }
-            end;
+            { the pushed words, last first }
+            if (epDrop386 = 0) and (nArgs > 1) then EmitB($58)         { pop eax }
+            else
+              for i := epDrop386 - 1 downto 0 do EmitB($58 + I386ArgReg(i));
             argNode := -1;
           end;
           i := 0;
@@ -6004,8 +6172,25 @@ begin
 
     IR_LOAD_MEM:
       begin
-        IREmitNode386(IRA[node]);                    { address -> eax }
         tk := IntToTypeKind(IRTk[node]);
+        sz := TypeSlotSize(tk);
+        if ((sz = 1) or (sz = 2) or (sz = 4)) and
+           (TypeIsOrdinal(tk) or (tk = tyBoolean) or (tk = tyPointer) or (tk = tyChar)) and
+           (not TypeIsFloat(tk)) and (not Is64Bit386(tk)) and
+           I386PtrDisp(IRA[node], si, pd386, 0) and (pd386 <> 0) then
+        begin
+          { `mov eax, [ebp+p]` and the load names [eax+disp] }
+          IREmit386CheckScalarSym(si, 'load');
+          EmitB($8B); EmitFrameDisp386($85, Syms[si].Offset);              { mov eax, [ebp+p] }
+          if sz = 1 then
+            begin EmitB($0F); if TypeSigned(tk) then EmitB($BE) else EmitB($B6); end
+          else if sz = 2 then
+            begin EmitB($0F); if TypeSigned(tk) then EmitB($BF) else EmitB($B7); end
+          else EmitB($8B);
+          I386EmitRegDisp(0, 0, pd386);
+          Exit;
+        end;
+        IREmitNode386(IRA[node]);                    { address -> eax }
         if tk = tyExtended then
         begin
           EmitB($DB); EmitB($28);                    { fld tbyte [eax] }
@@ -6346,18 +6531,27 @@ begin
            (not TypeIsFloat(IntToTypeKind(IRTk[IRB[node]]))) and
            (not TypeIsFloat(tk)) and ((sz = 1) or (sz = 2) or (sz = 4)) then
         begin
-          savedLValueWrite := InLValueWrite;
-          InLValueWrite := True;
-          IREmitNode386(IRA[node]);                  { address -> eax }
-          InLValueWrite := savedLValueWrite;
+          if I386PtrDisp(IRA[node], si, pd386, 0) then
+          begin
+            IREmit386CheckScalarSym(si, 'load');
+            EmitB($8B); EmitFrameDisp386($85, Syms[si].Offset);            { mov eax, [ebp+p] }
+          end
+          else
+          begin
+            pd386 := 0;
+            savedLValueWrite := InLValueWrite;
+            InLValueWrite := True;
+            IREmitNode386(IRA[node]);                  { address -> eax }
+            InLValueWrite := savedLValueWrite;
+          end;
           imm386 := IRIVal[IRB[node]];
           if sz = 1 then
-            begin EmitB($C6); EmitB($00); EmitB(Byte(imm386 and $FF)); end           { mov byte [eax], imm8 }
+            begin EmitB($C6); I386EmitRegDisp(0, 0, pd386); EmitB(Byte(imm386 and $FF)); end   { mov byte [eax+d], imm8 }
           else if sz = 2 then
-            begin EmitB($66); EmitB($C7); EmitB($00);
-                  EmitB(Byte(imm386 and $FF)); EmitB(Byte((imm386 shr 8) and $FF)); end { mov word [eax], imm16 }
+            begin EmitB($66); EmitB($C7); I386EmitRegDisp(0, 0, pd386);
+                  EmitB(Byte(imm386 and $FF)); EmitB(Byte((imm386 shr 8) and $FF)); end { mov word [eax+d], imm16 }
           else
-            begin EmitB($C7); EmitB($00); EmitI32(Integer(imm386 and $FFFFFFFF)); end; { mov dword [eax], imm32 }
+            begin EmitB($C7); I386EmitRegDisp(0, 0, pd386); EmitI32(Integer(imm386 and $FFFFFFFF)); end; { mov dword [eax+d], imm32 }
           Exit;
         end;
         IREmitNode386(IRB[node]);                    { value -> eax (or xmm0 if float) }
@@ -6370,14 +6564,16 @@ begin
           the pointer loaded and the value popped (7). Not as a value: eax
           and ecx then hold the other two. }
         sz := TypeSlotSize(tk);
-        if (node = I386StmtNode) and I386IsFrameWord(IRA[node]) and
-           ((sz = 1) or (sz = 2) or (sz = 4)) and (not TypeIsFloat(tk)) then
+        if (node = I386StmtNode) and ((sz = 1) or (sz = 2) or (sz = 4)) and (not TypeIsFloat(tk)) and
+           I386PtrDisp(IRA[node], si, pd386, 0) then
         begin
-          IREmit386CheckScalarSym(IRA[IRA[node]], 'load');
-          EmitB($8B); EmitFrameDisp386($8D, Syms[IRA[IRA[node]]].Offset);   { mov ecx, [ebp+p] }
-          if sz = 1 then begin EmitB($88); EmitB($01); end                  { mov [ecx], al }
-          else if sz = 2 then begin EmitB($66); EmitB($89); EmitB($01); end  { mov [ecx], ax }
-          else begin EmitB($89); EmitB($01); end;                           { mov [ecx], eax }
+          { ...and through a field or a constant index of one: [ecx+disp] }
+          IREmit386CheckScalarSym(si, 'load');
+          EmitB($8B); EmitFrameDisp386($8D, Syms[si].Offset);              { mov ecx, [ebp+p] }
+          if sz = 1 then EmitB($88)                                         { mov [ecx+d], al }
+          else if sz = 2 then begin EmitB($66); EmitB($89); end             { mov [ecx+d], ax }
+          else EmitB($89);                                                  { mov [ecx+d], eax }
+          I386EmitRegDisp(0, 1, pd386);
           Exit;
         end;
         EmitAsm386('push eax');
@@ -7365,6 +7561,53 @@ begin
   EmitB($89); EmitFrameDisp386($B5, X386PicSlot);   { mov [ebp+slot], esi }
 end;
 
+procedure I386RlNote;
+{ The candidates for a register home in this body: a local (or a by-value
+  parameter the prologue spilled below ebp) of an integer or pointer kind up
+  to 4 bytes, read or written by name, whose slot no IR_LEA or IR_SLOTADDR
+  exposes. A body that mentions `volatile` keeps everything in memory. Only
+  the IR side: whether every instruction that touches the slot has a
+  register form is DCE's question (I386RlPromote), asked of the bytes. }
+var k, j, si, sz: Integer;
+    dup: Boolean;
+begin
+  if (TargetArch <> TARGET_I386) or (not CProgramMode) or (not DceEnabled) or (CurProc < 0) then Exit;
+  if OptLevel < 1 then Exit;
+  if DebugInfo then Exit;
+  if CBodyMentionsVolatile then Exit;
+  for k := 0 to IRCount - 1 do
+    if (IRKind[k] = IR_LOAD_SYM) or (IRKind[k] = IR_STORE_SYM) then
+    begin
+      si := IRA[k];
+      if si < 0 then Continue;
+      if Syms[si].IsArray then Continue;
+      if not ((Syms[si].Kind = skLocal) or ((Syms[si].Kind = skParam) and not Syms[si].IsRef)) then Continue;
+      if Syms[si].Offset >= 0 then Continue;
+      if TypeIsFloat(Syms[si].TypeKind) then Continue;
+      if not (TypeIsOrdinal(Syms[si].TypeKind) or (Syms[si].TypeKind = tyPointer)) then Continue;
+      if Syms[si].TypeKind = tyPointer then sz := 4 else sz := TypeSlotSize(Syms[si].TypeKind);
+      if (sz < 1) or (sz > 4) then Continue;
+      dup := False;
+      for j := I386RlCount - 1 downto 0 do
+      begin
+        if I386RlProc[j] <> CurProc then Break;
+        if I386RlOff[j] = Syms[si].Offset then begin dup := True; Break; end;
+      end;
+      if dup then Continue;
+      if SymSlotEscapes(si) then Continue;
+      if I386RlCount >= Length(I386RlOff) then
+      begin
+        SetLength(I386RlOff, 2 * I386RlCount + 256);
+        SetLength(I386RlProc, 2 * I386RlCount + 256);
+        SetLength(I386RlSize, 2 * I386RlCount + 256);
+      end;
+      I386RlProc[I386RlCount] := CurProc;
+      I386RlOff[I386RlCount] := Syms[si].Offset;
+      I386RlSize[I386RlCount] := sz;
+      Inc(I386RlCount);
+    end;
+end;
+
 procedure IREmitMachineCode386;
 var parked, fused386: Boolean;
     lastNoFallEnd, stmtStart386, j, i, lblId, pos, targetOffset, f, si, classIdx, sz, procIdx: Integer;
@@ -7376,6 +7619,7 @@ begin
     LabelPositions[i] := -1;
   LabelFixupCount := 0;
   LabelAddrFixCount := 0;
+  I386RlNote;
 
   { --- PC-RELATIVE ANCHOR (i386 --emit-obj only) ---
     `call .L; .L: pop esi` leaves the address of the pop in esi, and every data

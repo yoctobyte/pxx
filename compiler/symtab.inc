@@ -20838,7 +20838,11 @@ begin
 
     { Ordinal or pointer-sized (AnsiString/pointer/class handle) results.
       Legacy fixed string returns the address of its inline buffer. }
-    if retSymIdx >= 0 then
+    if (retSymIdx >= 0) and CProgramMode and (CurProc >= 0) and (CurProc < Length(CProcVoidRet)) and
+       CProcVoidRet[CurProc] then
+      { a C void function returns nothing: no load of its unwritten Result
+        slot (as the x86-64 arm) }
+    else if retSymIdx >= 0 then
     begin
       if I386RegStructRet(CurProc) and (Syms[retSymIdx].Kind = skLocal) then
       begin

@@ -3,7 +3,7 @@
 object says? The 16-bit one is disassembled as i8086 and the other as i386
 (binutils objdump); the instructions must match one for one, with branch
 targets compared by instruction index, size suffixes and the data32/addr32
-markers normalised, and a relocated call's displacement ignored. The last
+markers normalised, [bp+d] read as [ebp+d], enter read as push/mov/sub, and a relocated call's displacement ignored. The last
 line is "m16cmp: N differ". See test/c_i386_m16_object_is_code16gcc.c."""
 import sys, re, subprocess
 def dis(path, arch):
@@ -34,8 +34,20 @@ def norm(t, idx):
         t = re.sub(r' (?:0x)?[0-9a-f]+\s+@', ' @', t)
     return t
 a = dis(sys.argv[1], False); b = dis(sys.argv[2], True)
+# pxx -m16 writes a frame's push/mov/sub as one `enter n, 0`
+def unenter(ins):
+    out = []
+    for adr, t in ins:
+        m = re.match(r'enter[lwd]?\s+\$(0x[0-9a-f]+),\$0x0$', t)
+        if m:
+            out += [(adr, 'pushl %ebp'), (adr + 0.25, 'movl %esp,%ebp'), (adr + 0.5, 'subl $%s,%%esp' % m.group(1))]
+        else:
+            out.append((adr, t))
+    return out
+b = unenter(b)
 ia = {x[0]: i for i, x in enumerate(a)}; ib = {x[0]: i for i, x in enumerate(b)}
-na = [norm(t, ia) for _, t in a]; nb = [norm(t, ib) for _, t in b]
+# pxx writes a frame operand as 16-bit [bp+d] (no addr32): the same address
+na = [norm(t, ia) for _, t in a]; nb = [norm(t, ib).replace('(%bp)', '(%ebp)') for _, t in b]
 bad = 0
 for i in range(max(len(na), len(nb))):
     x = na[i] if i < len(na) else '<none>'; y = nb[i] if i < len(nb) else '<none>'

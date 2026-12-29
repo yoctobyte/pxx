@@ -339,6 +339,7 @@ function IRIsSelfStrAppend(symIdx, valueNode: Integer): Boolean; forward;
   drifts in one rule, neither visible to a grep for the other. }
 function IRIndexNeedsStrCOW(base, elemSize: Integer): Boolean; forward;
 {$ifndef PXX_NO_AARCH64}{$include ir_codegen_aarch64.inc}{$endif}
+{$include i386decode.inc}   { the i386 decoder: the backend, DCE's shrinker and -m16 use it }
 {$ifndef PXX_NO_I386}{$include ir_codegen386.inc}{$endif}
 {$ifndef PXX_NO_ARM32}{$include ir_codegen_arm32.inc}{$endif}
 {$include ir_codegen_riscv32.inc}

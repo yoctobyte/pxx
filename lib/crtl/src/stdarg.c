@@ -362,3 +362,12 @@ void *__pxx_va_arg_cross32(struct __pxx_va_elem *ap, unsigned int size,
   return addr;
 }
 
+/* i386: va_list is a `char *` at the next argument word; an argument takes
+   ceil(size/4) words, packed (cdecl aligns nothing). */
+void *__pxx_va_arg_i386(char **ap, unsigned int size) {
+  char *p = *ap;
+  unsigned int step = (size + 3u) & ~3u;
+  if (step < 4) step = 4;
+  *ap = p + step;
+  return p;
+}

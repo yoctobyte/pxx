@@ -25,6 +25,12 @@ typedef struct __pxx_va_elem {
    bug-c-va-list-is-a-struct-not-an-array-of-one */
 #if defined(__x86_64__)
 typedef struct __pxx_va_elem va_list[1];
+#elif defined(__i386__)
+/* i386: gcc's `char *`, the address of the next argument word. Every
+   argument of a variadic function is on the stack (regparm does not apply),
+   so the list needs no control block, and a va_list handed to a gcc-built
+   v*() function means the same there. */
+typedef char *va_list;
 #else
 typedef struct __pxx_va_elem va_list;
 #endif
@@ -77,6 +83,7 @@ void __pxx_va_start_impl32(struct __pxx_va_elem *ap, void *save,
                            unsigned int regsize);
 void *__pxx_va_arg_cross32(struct __pxx_va_elem *ap, unsigned int size,
                            unsigned int align);
+void *__pxx_va_arg_i386(char **ap, unsigned int size);
 
 /* va_start/va_arg/va_end are handled by the frontend (it knows the save-area
    local and the named-GP count); these macros stay for source compatibility. */

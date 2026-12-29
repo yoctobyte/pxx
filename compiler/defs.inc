@@ -4365,6 +4365,11 @@ var
     Kind 0 = sub esp, 1 = the three stores, 2 = the three reloads. }
   I386CsRecPos, I386CsRecProc, I386CsRecKind : array of Integer;
   I386CsRecCount : Integer;
+  { i386 C, --dce, -O1+: frame slots of scalar locals whose address the IR
+    never takes (I386RlNote), per proc. DCE's body shrinker moves the ones the
+    finished bytes allow into a free callee-saved register (I386RlPromote). }
+  I386RlProc, I386RlOff, I386RlSize : array of Integer;
+  I386RlCount : Integer;
   I386CsKeep : array of Boolean;   { per proc: leave its body as emitted (an asm clobber of ebx/esi/edi, a label address) }
   I386StmtNode : Integer;     { i386: the IR statement IREmitMachineCode386 is emitting (its value is unused) }
   I386EpiEaxOff : Integer;    { i386: the shared epilogue's result load was dropped, so its entry expects eax = [ebp+this]; MaxInt = no }
