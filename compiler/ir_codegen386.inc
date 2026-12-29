@@ -2008,6 +2008,69 @@ begin
     ]);
 end;
 
+function TryEmitLeaPlus386(base: Integer; k: Int64): Boolean;
+{ The address of a plain symbol plus a constant -- a field, or an element at
+  a constant index -- as ONE instruction: `lea eax, [ebp+off+k]` for a local,
+  `mov eax, sym+k` for a global, where it was the symbol's address and then
+  `add eax, k` (3 to 5 bytes more). Only what IR_LEA's plain tail emits: not
+  a dynamic array, an AnsiString handle, or a slot that holds a pointer. A
+  global only when defined here (an import is referenced at its exact base),
+  only strictly inside its own storage (one past its end may be another
+  symbol's base), and not in a PIC object, whose data references go
+  through the anchor. }
+var si: Integer;
+begin
+  Result := False;
+  if (base < 0) or (IRKind[base] <> IR_LEA) then Exit;
+  if (k < -2147483647) or (k > 2147483647) then Exit;
+  si := IRA[base];
+  if Syms[si].IsArray and (Syms[si].ArrLen = -1) then Exit;
+  if (Syms[si].TypeKind = tyAnsiString) and not Syms[si].IsArray then Exit;
+  if Syms[si].Kind = skGlobal then
+  begin
+    if EmitObjMode and not C386NoPic then Exit;
+    if (si < Length(SymObjDataExternOnly)) and SymObjDataExternOnly[si] then Exit;
+    if (k < 0) or (k >= SymAllocSize[si]) then Exit;
+    EmitB($B8); EmitGlobRef(Syms[si].Offset + Integer(k));   { mov eax, sym+k }
+  end
+  else if ABIParamSlotHoldsValueAddr(si) then
+    Exit
+  else
+  begin
+    EmitB($8D); EmitFrameDisp386($85, Syms[si].Offset + k);  { lea eax, [ebp+off+k] }
+  end;
+  Result := True;
+end;
+
+procedure EmitPushArgEax386(argExpr: Integer);
+{ The word-argument push of a call ladder: `push eax`. When the argument is
+  a 32-bit constant and its `mov eax, imm32` is the last thing emitted, the
+  pair becomes `push imm` (2 bytes for an imm8, 5 for an imm32, where the pair
+  was 6): nothing after an argument push reads eax before the next argument
+  or the call writes it. Linux's 16-bit setup: some 200 constant arguments
+  (port numbers, sizes, flags). }
+var v: Int64;
+begin
+  if (argExpr >= 0) and (IRKind[argExpr] = IR_CONST_INT) and
+     (not TypeIsFloat(IntToTypeKind(IRTk[argExpr]))) and
+     (not Is64Bit386(IntToTypeKind(IRTk[argExpr]))) and
+     (I386ConstEaxEnd >= 5) and (I386ConstEaxEnd = CodeLen) then
+    if Code[CodeLen - 5] = $B8 then
+    begin
+      v := IRIVal[argExpr] and $FFFFFFFF;
+      if v > $7FFFFFFF then v := v - $100000000;
+      CodeLen := CodeLen - 5;
+      I386ConstEaxEnd := -1;
+      if (v >= -128) and (v <= 127) then
+        begin EmitB($6A); EmitB(Byte(v and $FF)); end   { push imm8 }
+      else
+        begin EmitB($68); EmitI32(v); end;            { push imm32 }
+      Exit;
+    end;
+  I386ConstEaxEnd := -1;
+  EmitAsm386('push eax');
+end;
+
 procedure IREmitNode386(node: Integer);
 var
   valNode, si, left, right, op, procIdx, argNode, nArgs, argBytes, wid, sz, i, j, base: Integer;
@@ -2098,6 +2161,7 @@ begin
         { Ordinary ordinals use the low-dword scalar model; keep constants
           consistent with the matching load/store paths. }
         EmitAsm386(['mov eax, %', IRIVal[node]]);  { mov eax, imm32 }
+        I386ConstEaxEnd := CodeLen;
       end;
 
     IR_CONST_STR:
@@ -2359,7 +2423,7 @@ begin
                 begin EmitB($0F); EmitB($B7); EmitFrameDisp386($85, Syms[si].Offset); end;
             end
             else
-              begin EmitAsm386(['mov eax, [ebp+%]', Syms[si].Offset]); end;
+              begin EmitB($8B); EmitFrameDisp386($85, Syms[si].Offset); end;  { mov eax, [ebp+off] }
           end;
         end;
       end;
@@ -4988,7 +5052,7 @@ begin
               end;
             end;
           end;
-          EmitAsm386('push eax');
+          EmitPushArgEax386(IRA[argNode]);
           Inc(argBytes, 4);
           Inc(nArgs);
           Inc(vaK); if vaK >= vaNvw then argNode := -1 else argNode := vaOrder[vaK];
@@ -5155,7 +5219,7 @@ begin
             ]);
           end
           else
-            EmitAsm386('push eax');
+            EmitPushArgEax386(IRA[argNode]);
           if not argIsRec386 then
             Inc(argBytes, Arg32Words(argCls, procIdx, nArgs) * 4);
           Inc(vaK); if vaK >= vaNvw then argNode := -1 else argNode := vaOrder[vaK];
@@ -5342,7 +5406,7 @@ begin
             ]);
           end
           else
-            EmitAsm386('push eax');
+            EmitPushArgEax386(IRA[argNode]);
           Inc(argBytes, Arg32Words(argCls, procIdx, nArgs) * 4);
           Inc(nArgs);
           argNode := IRB[argNode];
@@ -5534,9 +5598,15 @@ begin
 
     IR_FIELD:
       begin
-        IREmitNode386(IRA[node]);                    { base address -> eax }
         j := Integer(IRIVal[node]);                  { field offset }
-        if j <> 0 then
+        if TryEmitLeaPlus386(IRA[node], j) then Exit;
+        IREmitNode386(IRA[node]);                    { base address -> eax }
+        if (j >= -128) and (j <= 127) then
+        begin
+          if j <> 0 then
+            begin EmitB($83); EmitB($C0); EmitB(Byte(j and $FF)); end   { add eax, imm8 }
+        end
+        else
           begin EmitB($05); EmitI32(j); end;         { add eax, offset }
       end;
 
@@ -5548,6 +5618,11 @@ begin
         right := IRB[node];
         lo := IRC[node];
         elemSize := Integer(IRIVal[node]);
+        if (IRKind[right] = IR_CONST_INT) and
+           (not TypeIsFloat(IntToTypeKind(IRTk[right]))) and
+           (not IRIndexNeedsStrCOW(left, elemSize)) and
+           TryEmitLeaPlus386(left, (IRIVal[right] - lo) * elemSize) then
+          Exit;
         IREmitNode386(left);                          { base address -> eax }
         if (InLValueWrite and (IRKind[left] = IR_LEA) and
             Syms[IRA[left]].IsArray and (Syms[IRA[left]].ArrLen = -1)) then
@@ -5577,6 +5652,26 @@ begin
             begin EmitB($8B); EmitB($00); end         { mov eax, [eax] (&handle -> handle) }
           else if (IRKind[left] = IR_FIELD) or (IRKind[left] = IR_INDEX) then
             begin EmitB($8B); EmitB($00); end;        { mov eax, [slot] = handle }
+        end;
+        { A CONSTANT index is a constant offset: `add eax, (i - lo) * size`, or
+          nothing for the first element -- where the general form pushed the
+          base, loaded the index, shifted it and popped the base back (13
+          bytes for `a[0]`). Linux's 16-bit setup: some 200 of them. }
+        if (IRKind[right] = IR_CONST_INT) and
+           (not TypeIsFloat(IntToTypeKind(IRTk[right]))) then
+        begin
+          imm386 := (IRIVal[right] - lo) * elemSize;
+          if (imm386 >= -2147483647) and (imm386 <= 2147483647) then
+          begin
+            if (imm386 >= -128) and (imm386 <= 127) then
+            begin
+              if imm386 <> 0 then
+                begin EmitB($83); EmitB($C0); EmitB(Byte(imm386 and $FF)); end  { add eax, imm8 }
+            end
+            else
+              begin EmitB($05); EmitI32(Integer(imm386)); end;                 { add eax, imm32 }
+            Exit;
+          end;
         end;
         EmitAsm386('push eax');
         { The INDEX expression is a READ even when the whole IR_INDEX is a write
@@ -5922,6 +6017,28 @@ begin
             'mov [eax], ecx',
             'mov [eax+4], edx'
           ]);
+          Exit;
+        end;
+        { A CONSTANT integer value is the store's immediate: the address goes
+          to eax and `mov [eax], imm` stores it, where the general form pushed
+          the value, computed the address and popped it into ecx. }
+        sz := TypeSlotSize(tk);
+        if (IRKind[IRB[node]] = IR_CONST_INT) and
+           (not TypeIsFloat(IntToTypeKind(IRTk[IRB[node]]))) and
+           (not TypeIsFloat(tk)) and ((sz = 1) or (sz = 2) or (sz = 4)) then
+        begin
+          savedLValueWrite := InLValueWrite;
+          InLValueWrite := True;
+          IREmitNode386(IRA[node]);                  { address -> eax }
+          InLValueWrite := savedLValueWrite;
+          imm386 := IRIVal[IRB[node]];
+          if sz = 1 then
+            begin EmitB($C6); EmitB($00); EmitB(Byte(imm386 and $FF)); end           { mov byte [eax], imm8 }
+          else if sz = 2 then
+            begin EmitB($66); EmitB($C7); EmitB($00);
+                  EmitB(Byte(imm386 and $FF)); EmitB(Byte((imm386 shr 8) and $FF)); end { mov word [eax], imm16 }
+          else
+            begin EmitB($C7); EmitB($00); EmitI32(Integer(imm386 and $FFFFFFFF)); end; { mov dword [eax], imm32 }
           Exit;
         end;
         IREmitNode386(IRB[node]);                    { value -> eax (or xmm0 if float) }
@@ -6589,6 +6706,7 @@ begin
           begin
             I386EpiProc := CurProc;
             I386EpiAt := CodeLen;
+            I386StoreEnd := -1;     { later returns jump here: the load stays }
             EmitProcEpilog(Procs[CurProc].RetSymIdx);
           end
           else
@@ -6870,7 +6988,7 @@ end;
 
 procedure IREmitMachineCode386;
 var parked, fused386: Boolean;
-    lastNoFallEnd, j, i, lblId, pos, targetOffset, f, si, classIdx, sz, procIdx: Integer;
+    lastNoFallEnd, stmtStart386, j, i, lblId, pos, targetOffset, f, si, classIdx, sz, procIdx: Integer;
     tk: TTypeKind;
     LabelFixupCount: Integer;
 begin
@@ -6969,9 +7087,11 @@ begin
 
   lastNoFallEnd := -1;
   I386EpiProc := -1; I386EpiAt := -1;
+  I386StoreEnd := -1; I386StoreCandEnd := -1;
   for i := 0 to IRCount - 1 do
   begin
     DbgRecordRow(i);   { DWARF -g line table }
+    stmtStart386 := CodeLen;
     case IRKind[i] of
       IR_LABEL:
         begin
@@ -7254,6 +7374,16 @@ begin
       marks it: the C body's fall-through epilogue after it is dead }
     if ((IRKind[i] = IR_TERMINATE) and (IRIVal[i] <> AN_HALT)) or (IRKind[i] = IR_JUMP) then
       lastNoFallEnd := CodeLen;
+    { an IR_STORE_SYM statement this iteration emitted, ending in its store:
+      the next statement may start without reloading it (EmitFrameDisp386) }
+    if (IRKind[i] = IR_STORE_SYM) and (CodeLen > stmtStart386) and
+       (I386StoreCandEnd = CodeLen) then
+    begin
+      I386StoreEnd := CodeLen;
+      I386StoreOff := I386StoreCandOff;
+    end
+    else if IRKind[i] = IR_LABEL then
+      I386StoreEnd := -1;
   end;
 
   X64BodyEndDeadAt := -1;

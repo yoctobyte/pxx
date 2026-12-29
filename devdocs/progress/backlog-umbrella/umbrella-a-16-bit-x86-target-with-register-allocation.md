@@ -101,6 +101,15 @@ code, which also pays for the prefixes. gcc -m16 writes these files in
 8. **realmode/rm** (arch/x86/realmode/rm, also 16-bit).
 
 ## Log
+- 2026-12-29 afternoon (branch m16-setup): code 45252 -> 36737 without
+  register allocation. -fno-pic externs by symbol (2.2 KB); a 32-bit-typed
+  binop with a 64-bit constant stays 32-bit (2.7 KB); a store's value is
+  not reloaded by the next statement (0.4 KB); a C int/pointer parameter
+  lives in its argument slot (0.8 KB); constant argument pushes, constant
+  array indexes, constant stores and symbol+constant addresses (2.4 KB).
+  Measured and left for step 3/5: the callee-saved trio (~3.2 KB, needs a
+  "used" answer or code moving), rel8 branches (~2 KB, needs code moving),
+  the result reload at the shared epilogue (~0.5 KB).
 - 2026-12-29 later (branch m16-setup): step 6b mostly done. The setjmp
   stubs recorded no body end, so --dce kept them in every object (98 bytes
   each). The i386 object writer now drops the .bss nothing in the object

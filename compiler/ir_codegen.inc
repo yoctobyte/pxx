@@ -2870,6 +2870,17 @@ begin
         EmitB($8B); EmitFrameDisp386($85, 12 + sz);    { mov eax, [ebp+disp+4] }
         EmitB($89); EmitFrameDisp386($85, Syms[idx].Offset + 4);        { mov [off+4], eax }
       end
+      else if CProgramMode and ProcCdecl[procIdx] and (not ProcVariadic[procIdx]) and
+              (not Syms[idx].IsRef) and (not Syms[idx].IsArray) and
+              (TypeIsOrdinal(Syms[idx].TypeKind) or (Syms[idx].TypeKind = tyPointer)) and
+              (TypeSlotSize(Syms[idx].TypeKind) = 4) then
+        { A C int or pointer LIVES in its argument slot, as gcc's does: the
+          callee owns the cdecl argument area, so the parameter is [ebp+8+sz]
+          itself and there is nothing to copy (a load and a store a parameter,
+          and every read of it went to the copy). Its frame slot stays
+          allocated, unused. Not variadic: va_start walks the argument area
+          from the named parameters. }
+        Syms[idx].Offset := 8 + sz
       else
       begin
         EmitB($8B); EmitFrameDisp386($85, 8 + sz);     { mov eax, [ebp+disp] }

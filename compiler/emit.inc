@@ -472,8 +472,29 @@ procedure EmitFrameDisp386(modrm10: Byte; off: Int64);
   A frame operand is never patched after it is emitted, and every jump around
   one is measured from CodeLen, so the shorter form is safe at any such site.
   i386 kern/misc.o (GRUB): 1744 [ebp] and 604 [esp] sites, 14.7% of .text. }
-var rm, modrm: Integer;
+var rm, modrm, opAt, op, pre: Integer;
 begin
+  { STORE THEN RELOAD. `x = ...; ... = x ...`: the statement that stored x
+    left it in eax, so the next statement's `mov eax, [ebp+x]` as its very
+    first instruction reads back what eax holds. Only a COMMITTED store
+    (I386StoreEnd): it ended an IR_STORE_SYM statement, whose jumps all land
+    before the store, and nothing has been emitted since but this load's
+    opcode -- a label in between, or the shared epilogue's entry, clears it.
+    Not a 16-bit form (66): a 66 in front of either keeps both. Linux's
+    16-bit setup had 240 of these pairs. }
+  opAt := CodeLen - 1;                 { the opcode the caller just wrote }
+  pre := -1;
+  if opAt >= 1 then pre := Code[opAt - 1];
+  op := -1;
+  if opAt >= 0 then op := Code[opAt];
+  if (modrm10 = $85) and (I386StoreEnd >= 0) and (I386StoreEnd = opAt) and
+     (off = I386StoreOff) and (op = $8B) and (pre <> $66) then
+  begin
+    Dec(CodeLen);                      { the 8B: eax already holds [ebp+off] }
+    I386StoreEnd := -1;
+    Exit;
+  end;
+  I386StoreEnd := -1;
   rm := modrm10 and 7;
   modrm := modrm10 and $3F;            { reg and rm, mod cleared }
   if (rm = 4) and (off = 0) then
@@ -491,6 +512,13 @@ begin
     EmitB(modrm10);
     if rm = 4 then EmitB($24);
     EmitI32(off);
+  end;
+  { a 32-bit `mov [ebp+off], eax`: a candidate, committed by the statement
+    loop when it is what ended an IR_STORE_SYM }
+  if (modrm10 = $85) and (op = $89) and (pre <> $66) then
+  begin
+    I386StoreCandEnd := CodeLen;
+    I386StoreCandOff := off;
   end;
 end;
 

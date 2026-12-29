@@ -22484,6 +22484,36 @@ test-core: $(COMPILER)
 	  tools/expect_same.sh c_i386_a_32_bit_binop_with_a_64_bit_constant_stays_32_bit_O0 "$$(qemu-i386 $(TESTTMP)/c_i386_nb_O0)" "$$(printf '0 16 4294967278 4294967285\n3281063070 2528090685 4294962380\n-2147481732 410\n8589934590 4294639615 6916407295\n16 8756')"; fi
 	@./$(COMPILER) --target=i386 --emit-obj -O2 -ffreestanding -fno-pic test/c_i386_a_32_bit_binop_with_a_64_bit_constant_stays_32_bit.c $(TESTTMP)/c_i386_nb.o > /dev/null && \
 	  tools/expect_same.sh c_i386_a_32_bit_binop_with_a_64_bit_constant_stays_32_bit_code "$$(objdump -d $(TESTTMP)/c_i386_nb.o | sed -n '/<round4>:/,/ret/p' | grep -c 'xor    %edx,%edx')" "0"
+	@./$(COMPILER) --target=i386 --emit-obj -O2 -ffreestanding  test/c_i386_a_parameter_lives_in_its_argument_slot.c $(TESTTMP)/c_i386_ps.o > /dev/null
+	@if gcc -m32  -o $(TESTTMP)/c_i386_ps test/c_i386_a_parameter_lives_in_its_argument_slot_main.c $(TESTTMP)/c_i386_ps.o 2> /dev/null; then \
+	  tools/expect_same.sh c_i386_a_parameter_lives_in_its_argument_slot "$$($(TESTTMP)/c_i386_ps)" "36 40 meters 14294967336 55"; \
+	else echo "SKIP: c_i386_a_parameter_lives_in_its_argument_slot (no gcc -m32 link)"; fi
+	@./$(COMPILER) --target=i386 --emit-obj -O2 -ffreestanding -mregparm=3 test/c_i386_a_parameter_lives_in_its_argument_slot.c $(TESTTMP)/c_i386_ps_regparm.o > /dev/null
+	@if gcc -m32 -mregparm=3 -o $(TESTTMP)/c_i386_ps_regparm test/c_i386_a_parameter_lives_in_its_argument_slot_main.c $(TESTTMP)/c_i386_ps_regparm.o 2> /dev/null; then \
+	  tools/expect_same.sh c_i386_a_parameter_lives_in_its_argument_slot_regparm "$$($(TESTTMP)/c_i386_ps_regparm)" "36 40 meters 14294967336 55"; \
+	else echo "SKIP: c_i386_a_parameter_lives_in_its_argument_slot_regparm (no gcc -m32 link)"; fi
+	@tools/expect_same.sh c_i386_a_parameter_lives_in_its_argument_slot_code "$$(objdump -d $(TESTTMP)/c_i386_ps.o | sed -n '/<ps_address>:/,/ret/p' | grep -c 'lea    0x8(%ebp)')" "2"
+	@if command -v qemu-i386 > /dev/null; then \
+	  ./$(COMPILER) --target=i386 -O2 test/c_i386_a_store_then_reload_reads_eax.c $(TESTTMP)/c_i386_sr > /dev/null && \
+	  tools/expect_same.sh c_i386_a_store_then_reload_reads_eax "$$(qemu-i386 $(TESTTMP)/c_i386_sr)" "25 20 14 22 99 9 -6"; fi
+	@if command -v qemu-i386 > /dev/null; then \
+	  ./$(COMPILER) --target=i386 -O0 test/c_i386_a_store_then_reload_reads_eax.c $(TESTTMP)/c_i386_sr_O0 > /dev/null && \
+	  tools/expect_same.sh c_i386_a_store_then_reload_reads_eax_O0 "$$(qemu-i386 $(TESTTMP)/c_i386_sr_O0)" "25 20 14 22 99 9 -6"; fi
+	@./$(COMPILER) --target=i386 --emit-obj -O2 -ffreestanding test/c_i386_a_store_then_reload_reads_eax.c $(TESTTMP)/c_i386_sr.o > /dev/null && \
+	  tools/expect_same.sh c_i386_a_store_then_reload_reads_eax_code "$$(objdump -d --no-show-raw-insn $(TESTTMP)/c_i386_sr.o | sed -n '/<chain>:/,/ret/p' | grep -c 'mov    -0x[0-9a-f]*(%ebp),%eax')" "1"
+	@if command -v qemu-i386 > /dev/null; then \
+	  ./$(COMPILER) --target=i386 -O2 test/c_i386_constant_index_and_constant_store.c $(TESTTMP)/c_i386_ci > /dev/null && \
+	  tools/expect_same.sh c_i386_constant_index_and_constant_store "$$(qemu-i386 $(TESTTMP)/c_i386_ci)" "$$(printf '97 -1 -2 9029 -3\n7 2147483647 1 44\n1 23 12 two e\n100 100 -1')"; fi
+	@if command -v qemu-i386 > /dev/null; then \
+	  ./$(COMPILER) --target=i386 -O0 test/c_i386_constant_index_and_constant_store.c $(TESTTMP)/c_i386_ci_O0 > /dev/null && \
+	  tools/expect_same.sh c_i386_constant_index_and_constant_store_O0 "$$(qemu-i386 $(TESTTMP)/c_i386_ci_O0)" "$$(printf '97 -1 -2 9029 -3\n7 2147483647 1 44\n1 23 12 two e\n100 100 -1')"; fi
+	@./$(COMPILER) --target=i386 --emit-obj -O2 -ffreestanding test/c_i386_constant_index_and_constant_store.c $(TESTTMP)/c_i386_ci.o > /dev/null && \
+	  tools/expect_same.sh c_i386_constant_index_and_constant_store_code "$$(objdump -d --no-show-raw-insn $(TESTTMP)/c_i386_ci.o | sed -n '/<sum_mid>:/,/ret/p' | grep -c 'shl ')" "0"
+	@./$(COMPILER) --target=i386 --emit-obj -O2 -ffreestanding -fno-pic --dce test/c_i386_a_symbol_address_plus_a_constant_is_one_instruction.c $(TESTTMP)/c_i386_lp.o > /dev/null
+	@if gcc -m32 -no-pie -o $(TESTTMP)/c_i386_lp test/c_i386_a_symbol_address_plus_a_constant_is_one_instruction_main.c $(TESTTMP)/c_i386_lp.o 2> /dev/null; then \
+	  tools/expect_same.sh c_i386_a_symbol_address_plus_a_constant_is_one_instruction "$$($(TESTTMP)/c_i386_lp)" "172 26 abZ 53 42 3 23"; \
+	else echo "SKIP: c_i386_a_symbol_address_plus_a_constant_is_one_instruction (no gcc -m32 link)"; fi
+	@tools/expect_same.sh c_i386_a_symbol_address_plus_a_constant_is_one_instruction_code "$$(objdump -d --no-show-raw-insn $(TESTTMP)/c_i386_lp.o | sed -n '/<lp_fields>:/,/ret/p' | grep -c 'add    .0x[0-9a-f]*,%eax')" "2"
 	@if gcc -m32 -c -x c /dev/null -o $(TESTTMP)/c_i386nsw_probe.o 2> /dev/null; then \
 	  ./$(COMPILER) --target=i386 --emit-obj -O2 -ffreestanding -fno-pic test/c_i386_a_named_section_global_that_code_writes.c $(TESTTMP)/c_i386nsw.o > /dev/null && \
 	  gcc -m32 -no-pie -o $(TESTTMP)/c_i386nsw $(TESTTMP)/c_i386nsw.o && \
