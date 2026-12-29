@@ -1,4 +1,4 @@
-unit ucomplex;
+unit UComplex;
 
 {$MODE PXX}   { our dialect; the FPC-parity strict-* flags do not judge this file }
 { Complex numbers, API-compatible with FPC rtl-extra ucomplex where the pxx

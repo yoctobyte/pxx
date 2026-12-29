@@ -1,0 +1,4 @@
+test_type_data_of_a_class TQ TP 1 TRUE
+test_type_data_of_a_class Classes
+TObject TRUE
+TQ TP TPersistent TObject 

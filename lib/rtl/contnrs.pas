@@ -1,5 +1,5 @@
 { SPDX-License-Identifier: Zlib }
-unit contnrs;
+unit Contnrs;
 {$MODE PXX}   { our dialect; the FPC-parity strict-* flags do not judge this file }
 { The containers of FPC's Contnrs, own code; names, orders and errors are
   fpc's, checked against it.

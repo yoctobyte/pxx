@@ -1,5 +1,5 @@
 { SPDX-License-Identifier: Zlib }
-unit math;
+unit Math;
 {$MODE PXX}   { our dialect; the FPC-parity strict-* flags do not judge this file }
 interface
 

@@ -1,5 +1,5 @@
 { SPDX-License-Identifier: Zlib }
-unit uriparser;
+unit URIParser;
 { Taking a URI apart and putting it together (RFC 3986), FPC's unit.
   feature-p-hash-and-uri-units }
 {$mode objfpc}{$H+}

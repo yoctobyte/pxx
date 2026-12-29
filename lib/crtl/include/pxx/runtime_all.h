@@ -115,6 +115,8 @@
 #include <uchar.h>
 #include <printf.h>
 #include <wctype.h>
+#include <wchar_io.h>
+#include <complex.h>   /* last: it defines I */
 
 /* the marker every --shared-runtime object references (see shared_runtime.h) */
 char __PXXRT_MARKER = 1;

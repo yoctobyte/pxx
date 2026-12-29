@@ -1,5 +1,5 @@
 { SPDX-License-Identifier: Zlib }
-unit dos;
+unit Dos;
 {$MODE PXX}   { our dialect; the FPC-parity strict-* flags do not judge this file }
 { The Turbo Pascal Dos unit over SysUtils, with the types and the DosError
   values of fpc's unix version: 0, 2 nothing found or no such file, 3 no such

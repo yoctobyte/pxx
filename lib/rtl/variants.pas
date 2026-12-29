@@ -1,5 +1,5 @@
 { SPDX-License-Identifier: Zlib }
-unit variants;
+unit Variants;
 {$MODE PXX}   { our dialect; the FPC-parity strict-* flags do not judge this file }
 { The FPC `Variants` surface, over pxx's own Variant.
 

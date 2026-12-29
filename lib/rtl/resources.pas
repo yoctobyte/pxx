@@ -1,5 +1,5 @@
 { SPDX-License-Identifier: Zlib }
-unit resources;
+unit Resources;
 
 {$MODE PXX}   { our dialect; the FPC-parity strict-* flags do not judge this file }
 { Runtime access to embedded resources (see the R directive). The compiler

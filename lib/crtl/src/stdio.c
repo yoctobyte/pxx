@@ -1043,7 +1043,16 @@ static int __crtl_vformat(char *buf, size_t cap, const char *fmt, va_list ap) {
          shortest of %e/%f with trailing zeros stripped — the form lua's
          "%.14g" needs. %e shares the g path with a forced exponent prec. */
       double dv = ldbl ? (double)va_arg(ap, long double) : va_arg(ap, double);
-      if (k == 'g' || k == 'G') {
+      if (alt && (k == 'g' || k == 'G') && dv - dv == 0) {
+        /* `%#g` keeps the trailing zeros: as %e or %f of the rounded exponent */
+        int gp = prec < 0 ? 6 : prec == 0 ? 1 : prec, gx = 0, gi;
+        nl = __crtl_gtoa(fbuf, dv, gp, k == 'G', 1);
+        for (gi = nl - 1; gi > 0 && fbuf[gi] >= '0' && fbuf[gi] <= '9'; gi--) ;
+        for (gx = 0, preflen = gi + 1; preflen < nl; preflen++) gx = gx * 10 + (fbuf[preflen] - '0');
+        preflen = 0;
+        if (fbuf[gi] == '-') gx = -gx;
+        if (gx >= -4 && gx < gp) nl = __crtl_ftoa(fbuf, dv, gp - 1 - gx);
+      } else if (k == 'g' || k == 'G') {
         nl = __crtl_gtoa(fbuf, dv, prec < 0 ? 6 : (prec == 0 ? 1 : prec), k == 'G', 0);
       } else if (k == 'e' || k == 'E') {
         /* %e: always exponential, prec+1 significant digits so the mantissa shows
@@ -1051,6 +1060,16 @@ static int __crtl_vformat(char *buf, size_t cap, const char *fmt, va_list ap) {
         nl = __crtl_gtoa(fbuf, dv, (prec < 0 ? 6 : prec) + 1, k == 'E', 1);
       } else {
         nl = __crtl_ftoa(fbuf, dv, prec < 0 ? 6 : prec);
+      }
+      if (alt && dv - dv == 0) {
+        /* '#': always a point */
+        int di = 0, dj;
+        while (di < nl && fbuf[di] != '.' && fbuf[di] != 'e' && fbuf[di] != 'E') di++;
+        if (di == nl || fbuf[di] != '.') {
+          for (dj = nl; dj > di; dj--) fbuf[dj] = fbuf[dj - 1];
+          fbuf[di] = '.';
+          nl++;
+        }
       }
       s = fbuf;
     } else {
@@ -1953,257 +1972,76 @@ void flockfile(FILE *stream)    { (void)stream; }
 void funlockfile(FILE *stream)  { (void)stream; }
 int  ftrylockfile(FILE *stream) { (void)stream; return 0; }
 
-/* ---- minimal sscanf ------------------------------------------------------- */
-/* Enough for cJSON's number-roundtrip check (`sscanf(buf, "%lg", &d)`) plus the
-   common integer/string conversions, so a real C library that scans strings can
-   build and run libc-free. Supported: leading-whitespace skipping, literal
-   character match, and the conversions %d/%i/%u/%x/%o (with l/ll length →
-   long/long long), %f/%e/%g (with l/L length → double, else float), %s
-   (whitespace-delimited, NUL-terminated), %c (single char), and %%. Field width
-   and the '*' assignment-suppression flag are NOT supported (cJSON uses neither).
-   Numeric conversions delegate to strtol/strtod for correctness. Returns the
-   number of input items successfully assigned (C sscanf semantics). */
-int vsscanf(const char *s, const char *fmt, va_list ap) {
-  int count = 0;
-  const char *p = fmt;
-  const char *s0 = s;
-  while (*p) {
-    if (isspace((unsigned char)*p)) {
-      while (isspace((unsigned char)*s)) s++;
-      p++;
-      continue;
-    }
-    if (*p != '%') {
-      if (*s != *p) break;
-      s++; p++;
-      continue;
-    }
-    p++; /* past '%' */
-    {
-      int lng = 0, shrt = 0, suppress = 0, width = -1, ldbl = 0;
-      char conv;
-      /* '*' suppresses assignment: the field is CONSUMED but no argument is
-         taken and it does not count towards the return value. */
-      if (*p == '*') { suppress = 1; p++; }
-      /* Field WIDTH. Its absence used to fall through to the
-         unsupported-conversion break below, so `%15s` -- the safe spelling
-         everyone is told to use -- silently abandoned the whole scan and
-         returned a short count with the destination untouched. */
-      if (*p >= '0' && *p <= '9') {
-        width = 0;
-        while (*p >= '0' && *p <= '9') { width = width * 10 + (*p - '0'); p++; }
-      }
-      while (*p == 'l' || *p == 'L' || *p == 'h') {
-        if (*p == 'l' || *p == 'L') lng++; else shrt++;
-        if (*p == 'L') ldbl = 1;
-        p++;
-      }
-      conv = *p;
-      if (conv == 'X') conv = 'x';   /* the same conversion (C11 7.21.6.2) */
-      if (conv == '\0') break;
-      p++;
-      /* Leading whitespace is skipped before every conversion EXCEPT %c, %[ and
-         %n — those three read (or measure) the input exactly where it stands.
-         C99 7.19.6.2p5/p8. */
-      if (conv != 'c' && conv != '%' && conv != '[' && conv != 'n')
-        while (isspace((unsigned char)*s)) s++;
-      if (conv == 'd' || conv == 'i' || conv == 'u' || conv == 'x' || conv == 'o') {
-        char wbuf[64];
-        const char *nsrc = s;
-        char *end;
-        long long v;
-        /* %i takes its base from the number, as strtol's base 0 does: 0x86 is
-           134, 010 is 8. It was read as decimal, so `0x86` gave 0 and the
-           rest of the field was left unread; xkbcomp scans every number of a
-           keymap with "%i" and turned Xorg's Private(type=0x86) actions into
-           NoAction. vfscanf below already had the prefixes.
-           bug-crtl-sscanf-percent-i-reads-hex-and-octal-as-decimal */
-        int base = (conv == 'x') ? 16 : (conv == 'o') ? 8 : (conv == 'i') ? 0 : 10;
-        /* A width limits how many characters the conversion may look at, so
-           the number is parsed out of a bounded copy rather than the tail. */
-        if (width >= 0) {
-          int w = width; int j = 0;
-          if (w > (int)sizeof(wbuf) - 1) w = (int)sizeof(wbuf) - 1;
-          while (j < w && s[j]) { wbuf[j] = s[j]; j++; }
-          wbuf[j] = '\0';
-          nsrc = wbuf;
-        }
-        v = strtoll(nsrc, &end, base);
-        if (end == nsrc) break;
-        s += (end - nsrc);              /* advance by what was actually eaten */
-        if (!suppress) {
-          if (lng >= 2) *va_arg(ap, long long *) = v;
-          else if (lng == 1) *va_arg(ap, long *) = (long)v;
-          else if (shrt >= 2) *va_arg(ap, signed char *) = (signed char)v;
-          else if (shrt == 1) *va_arg(ap, short *) = (short)v;
-          else *va_arg(ap, int *) = (int)v;
-          count++;
-        }
-      } else if (conv == 'f' || conv == 'e' || conv == 'g' ||
-                 conv == 'F' || conv == 'E' || conv == 'G') {
-        char wbuf[128];
-        const char *nsrc = s;
-        char *end;
-        double v = 0;
-        long double lv = 0;
-        if (width >= 0) {
-          int w = width; int j = 0;
-          if (w > (int)sizeof(wbuf) - 1) w = (int)sizeof(wbuf) - 1;
-          while (j < w && s[j]) { wbuf[j] = s[j]; j++; }
-          wbuf[j] = '\0';
-          nsrc = wbuf;
-        }
-        if (ldbl) lv = strtold(nsrc, &end); else v = lng >= 1 ? strtod(nsrc, &end) : strtof(nsrc, &end);
-        if (end == nsrc) break;
-        s += (end - nsrc);
-        if (!suppress) {
-          if (ldbl) *va_arg(ap, long double *) = lv;
-          else if (lng >= 1) *va_arg(ap, double *) = v;
-          else *va_arg(ap, float *) = (float)v;
-          count++;
-        }
-      } else if (conv == 's') {
-        char *dst = suppress ? 0 : va_arg(ap, char *);
-        int taken = 0;
-        if (*s == '\0') break;
-        while (*s && !isspace((unsigned char)*s) &&
-               (width < 0 || taken < width)) {
-          if (dst) *dst++ = *s;
-          s++; taken++;
-        }
-        if (dst) *dst = '\0';
-        if (!suppress) count++;
-      } else if (conv == 'c') {
-        /* %c with a width reads exactly that many characters and does NOT
-           terminate them -- the default is one. */
-        char *dst = suppress ? 0 : va_arg(ap, char *);
-        int want = (width < 0) ? 1 : width;
-        int taken = 0;
-        if (*s == '\0') break;
-        while (*s && taken < want) {
-          if (dst) *dst++ = *s;
-          s++; taken++;
-        }
-        if (taken < want) break;        /* an incomplete %c field fails */
-        if (!suppress) count++;
-      } else if (conv == '[') {
-        /* SCANSET. Was an unsupported conversion, so `%[^,]` -- the ordinary way
-           to read a delimited field -- silently abandoned the whole scan and
-           returned a short count with the destination untouched.
-           `p` already points at the first character of the set (past the '['). */
-        unsigned char set[256];
-        int neg = 0, i, taken = 0;
-        char *dst;
-        for (i = 0; i < 256; i++) set[i] = 0;
-        if (*p == '^') { neg = 1; p++; }
-        /* A ']' FIRST in the set is a literal ']', not the terminator. */
-        if (*p == ']') { set[(unsigned char)']'] = 1; p++; }
-        while (*p && *p != ']') {
-          if (p[1] == '-' && p[2] && p[2] != ']') {
-            unsigned char lo = (unsigned char)p[0], hi = (unsigned char)p[2];
-            if (lo <= hi) { for (i = lo; i <= hi; i++) set[i] = 1; }
-            else { set[lo] = 1; set[(unsigned char)'-'] = 1; set[hi] = 1; }
-            p += 3;
-          } else {
-            set[(unsigned char)*p] = 1;
-            p++;
-          }
-        }
-        if (*p == ']') p++;             /* past the closing bracket */
-        dst = suppress ? 0 : va_arg(ap, char *);
-        while (*s && (width < 0 || taken < width) &&
-               (neg ? !set[(unsigned char)*s] : set[(unsigned char)*s])) {
-          if (dst) *dst++ = *s;
-          s++; taken++;
-        }
-        /* C99 7.19.6.2p12: %[ requires at least one matching character. */
-        if (taken == 0) break;
-        if (dst) *dst = '\0';
-        if (!suppress) count++;
-      } else if (conv == 'n') {
-        /* Characters consumed SO FAR. Was unsupported, so the caller's counter
-           kept whatever it held -- usually uninitialised -- and nothing said so.
-           %n takes an argument but does NOT count toward the return value
-           (C99 7.19.6.2p12), which is why the return looked right. */
-        if (!suppress) {
-          if (lng >= 2) *va_arg(ap, long long *) = (long long)(s - s0);
-          else if (lng == 1) *va_arg(ap, long *) = (long)(s - s0);
-          else if (shrt >= 2) *va_arg(ap, signed char *) = (signed char)(s - s0);
-          else if (shrt == 1) *va_arg(ap, short *) = (short)(s - s0);
-          else *va_arg(ap, int *) = (int)(s - s0);
-        }
-      } else if (conv == '%') {
-        if (*s != '%') break;
-        s++;
-      } else {
-        break; /* unsupported conversion: stop, matching glibc's early return */
-      }
-    }
-  }
-  /* C99 7.19.6.7p9: EOF when an INPUT failure occurs before any conversion —
-     distinct from 0, which means input WAS available and simply did not match.
-     Callers rely on the difference: `while (sscanf(...) != EOF)` terminates on
-     the former and spins forever on the latter, and error paths use it to tell
-     "no more input" from "malformed input". This returned 0 for both.
-
-     The test is "input exhausted after leading whitespace", not "input was
-     empty", because scanf skips leading whitespace before every conversion —
-     glibc gives EOF for a whitespace-only string too. And it is measured from
-     the START rather than from wherever the scan stopped, because
-     sscanf("abc", "abc") consumed its input successfully and must return 0,
-     not EOF, even though it ends at the terminator with nothing assigned. */
-  if (count == 0 && *fmt != 0) {
-    const char *q = s0;
-    while (isspace((unsigned char)*q)) q++;
-    if (*q == 0) return EOF;
-  }
-  return count;
-}
-
-int sscanf(const char *s, const char *fmt, ...) {
-  va_list ap;
-  int r;
-  va_start(ap, fmt);
-  r = vsscanf(s, fmt, ap);
-  va_end(ap);
-  return r;
-}
-
-
-/* ---- fscanf: the same conversions, read from a STREAM ---------------------
+/* ---- scanf: one engine for strings and streams ----------------------------
  *
- * NOT vsscanf on a buffered line. That is the obvious spelling and it is wrong:
- * scanf must leave the stream positioned exactly after the last character a
- * conversion consumed, and a reader that slurps a line first has already eaten
- * the rest of it. busybox's debianutils/start_stop_daemon.c reads a pidfile
- * with `fscanf(f, "%u", &pid)' and then nothing else, so the over-read would
- * not show there -- which is exactly why it must not be written that way.
+ * Character-driven: every conversion reads while the input can still belong to
+ * it and unreads the one character that ended it, so a stream is left exactly
+ * after the last character consumed (busybox start_stop_daemon.c reads a
+ * pidfile with one fscanf). A matching failure leaves the sign or a `0x` with
+ * no digit behind it consumed: that is glibc's behaviour, and C99 7.19.6.2p9
+ * asks no more. The result is EOF when the input ended before a directive read
+ * anything and nothing was assigned yet; a mere mismatch is the count.
+ * Numbers go through strtoll/strtoull/strtod. sscanf had a copy of its own,
+ * with other gaps. feature-crtl-one-scanf-engine
  *
- * So this is character-driven: every conversion reads while the input can
- * still belong to it and unreads the one character that ended it. Some need a
- * SHORT lookahead rather than one character -- `0x' with no hex digit behind
- * it, a lone `-', a float whose exponent never arrived -- and that is what the
- * pushback stack at the top of this file is for. The deepest case is three
- * (sign, `0', `x'), well inside PXX_UNGET_MAX.
- *
- * Supported set matches vsscanf: whitespace skipping, literal match, '*'
- * suppression, field width, l/ll/h/hh lengths, %d %i %u %x %o %f %e %g %s %c
- * %[ %n %%. Numeric conversions delegate to strtoll/strtod, so the value is
- * the same one sscanf would have produced from the same characters.
+ * Conversions: d i u x X o p f F e E g G a A s c [ n % S C, with * a width,
+ * hh h l ll L j z t q, and m (POSIX: the string is allocated). %ls, %lc and
+ * %l[ store wide characters.
  */
+struct __crtl_sc { FILE *fp; const char *s; int n; };
 
-/* One character, counting what has been consumed so far (%n reads this). */
-static int sc_get(FILE *fp, int *nread) {
-  int c = fgetc(fp);
-  if (c >= 0) (*nread)++;
+static int sc_get(struct __crtl_sc *in) {
+  int c;
+  if (in->fp) c = fgetc(in->fp);
+  else if (*in->s) c = (unsigned char)*in->s++;
+  else c = -1;
+  if (c >= 0) in->n++;
   return c;
 }
 
-/* Put one back. EOF is not pushed -- there is nothing to unread. */
-static void sc_unget(int c, FILE *fp, int *nread) {
+static void sc_unget(int c, struct __crtl_sc *in) {
   if (c < 0) return;
-  ungetc(c, fp);
-  (*nread)--;
+  if (in->fp) ungetc(c, in->fp); else in->s--;
+  in->n--;
+}
+
+/* where the text of %s, %c and %[ goes */
+struct __crtl_scd {
+  char *b; wchar_t *w;     /* the destination, neither for `*` */
+  int wide, alloc, nmb;    /* nmb: bytes of a character not complete yet */
+  size_t n, cap;           /* characters stored, room for */
+  char mb[8];
+};
+
+static int sc_room(struct __crtl_scd *d) {
+  if (d->alloc && d->n >= d->cap) {
+    size_t cap = d->cap * 2 + 32;
+    void *p = d->wide ? realloc(d->w, cap * sizeof(wchar_t)) : realloc(d->b, cap);
+    if (!p) return -1;
+    if (d->wide) d->w = p; else d->b = p;
+    d->cap = cap;
+  }
+  return 0;
+}
+
+/* store one byte: 1 = a character is complete, 0 = more bytes, -1 = failed */
+static int sc_put(struct __crtl_scd *d, int c) {
+  wchar_t wc = c;
+  if (d->wide) {
+    if (__crtl_utf8()) {
+      int r;
+      d->mb[d->nmb++] = (char)c;
+      r = __crtl_u8dec(&wc, d->mb, (size_t)d->nmb);
+      if (r == -2) return 0;
+      d->nmb = 0;
+      if (r < 0) { errno = EILSEQ; return -1; }
+    } else if (c > 127) { errno = EILSEQ; return -1; }
+  }
+  if (sc_room(d) < 0) return -1;
+  if (d->w) d->w[d->n] = wc;
+  else if (d->b) d->b[d->n] = (char)c;
+  d->n++;
+  return 1;
 }
 
 static int sc_digit_ok(int c, int base) {
@@ -2213,189 +2051,179 @@ static int sc_digit_ok(int c, int base) {
   return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
 }
 
-int vfscanf(FILE *fp, const char *fmt, va_list ap) {
-  int count = 0, nread = 0, c;
-  const char *p = fmt;
-
-  if (!fp || !fmt) return EOF;
+static int __crtl_vscan(struct __crtl_sc *in, const char *p, va_list ap) {
+  int count = 0, c;
 
   while (*p) {
+    int lng = 0, shrt = 0, suppress = 0, width = -1, ldbl = 0, alloc = 0;
+    char conv;
     if (isspace((unsigned char)*p)) {
-      /* A whitespace directive matches ANY run of whitespace, including none,
-         and end of file ends it without being a failure. */
-      do { c = sc_get(fp, &nread); } while (c >= 0 && isspace(c));
-      sc_unget(c, fp, &nread);
+      /* any run of white space, also none */
+      do { c = sc_get(in); } while (c >= 0 && isspace(c));
+      sc_unget(c, in);
       p++;
       continue;
     }
     if (*p != '%') {
-      c = sc_get(fp, &nread);
-      if (c != (unsigned char)*p) { sc_unget(c, fp, &nread); goto done; }
+      c = sc_get(in);
+      if (c < 0) goto input_end;
+      if (c != (unsigned char)*p) { sc_unget(c, in); goto done; }
       p++;
       continue;
     }
     p++;                                          /* past '%' */
-    {
-      int lng = 0, shrt = 0, suppress = 0, width = -1, ldbl = 0;
-      char conv;
-      if (*p == '*') { suppress = 1; p++; }
-      if (*p >= '0' && *p <= '9') {
-        width = 0;
-        while (*p >= '0' && *p <= '9') { width = width * 10 + (*p - '0'); p++; }
+    if (*p == '*') { suppress = 1; p++; }
+    if (*p >= '0' && *p <= '9') {
+      width = 0;
+      while (*p >= '0' && *p <= '9') { width = width * 10 + (*p - '0'); p++; }
+      if (width == 0) width = -1;
+    }
+    for (;; p++) {
+      if (*p == 'l') lng++;
+      else if (*p == 'h') shrt++;
+      else if (*p == 'L') { lng = 2; ldbl = 1; }
+      else if (*p == 'j' || *p == 'q') lng = 2;
+      else if (*p == 'z' || *p == 't') { if (sizeof(size_t) > sizeof(int)) lng = 1; }
+      else if (*p == 'm') alloc = 1;
+      else break;
+    }
+    conv = *p;
+    if (conv == '\0') break;
+    p++;
+    if (conv == 'X') conv = 'x';   /* the same conversion (C11 7.21.6.2) */
+    if (conv == 'S') { conv = 's'; lng = 1; }
+    if (conv == 'C') { conv = 'c'; lng = 1; }
+    if (conv == 'p') { conv = 'x'; shrt = 0; lng = sizeof(void *) > sizeof(int); }
+    if (conv == 'n') {
+      /* takes an argument but does not count (C99 7.19.6.2p12) */
+      if (!suppress) {
+        if (lng >= 2) *va_arg(ap, long long *) = (long long)in->n;
+        else if (lng == 1) *va_arg(ap, long *) = (long)in->n;
+        else if (shrt >= 2) *va_arg(ap, signed char *) = (signed char)in->n;
+        else if (shrt == 1) *va_arg(ap, short *) = (short)in->n;
+        else *va_arg(ap, int *) = in->n;
       }
-      while (*p == 'l' || *p == 'L' || *p == 'h') {
-        if (*p == 'l' || *p == 'L') lng++; else shrt++;
-        if (*p == 'L') ldbl = 1;
-        p++;
-      }
-      conv = *p;
-      if (conv == 'X') conv = 'x';   /* the same conversion (C11 7.21.6.2) */
-      if (conv == '\0') break;
-      p++;
-      /* Leading whitespace is skipped before every conversion EXCEPT %c, %[
-         and %n -- those read (or measure) the input where it stands.
-         C99 7.19.6.2p5/p8. */
-      if (conv != 'c' && conv != '%' && conv != '[' && conv != 'n') {
-        do { c = sc_get(fp, &nread); } while (c >= 0 && isspace(c));
-        sc_unget(c, fp, &nread);
-      }
+      continue;
+    }
+    /* white space goes before every conversion except %c, %[ and %n */
+    c = sc_get(in);
+    if (conv != 'c' && conv != '[') while (c >= 0 && isspace(c)) c = sc_get(in);
+    if (c < 0) goto input_end;
 
-      if (conv == 'd' || conv == 'i' || conv == 'u' || conv == 'x' || conv == 'o') {
-        char buf[72];
-        char *end;
-        long long v;
-        int n = 0, base = (conv == 'x') ? 16 : (conv == 'o') ? 8 : 10;
-        int ndig = 0;
-        int room = (width < 0 || width > (int)sizeof(buf) - 1)
-                   ? (int)sizeof(buf) - 1 : width;
-        c = sc_get(fp, &nread);
-        if ((c == '+' || c == '-') && n < room) { buf[n++] = (char)c; c = sc_get(fp, &nread); }
-        /* %i takes its base from the prefix; %x tolerates an optional one. */
-        if (c == '0' && n < room) {
-          buf[n++] = (char)c; ndig++;
-          c = sc_get(fp, &nread);
-          if ((c == 'x' || c == 'X') && (conv == 'x' || conv == 'i') && n < room) {
-            base = 16; ndig = 0;   /* the prefix is not a digit */
-            buf[n++] = (char)c;
-            c = sc_get(fp, &nread);
-          } else if (conv == 'i') {
-            base = 8;
-          }
+    switch (conv) {
+    case '%':
+      if (c != '%') { sc_unget(c, in); goto done; }
+      break;
+
+    case 'd': case 'i': case 'u': case 'x': case 'o': {
+      char buf[72], *end;
+      long long v;
+      int n = 0, ndig = 0, base = conv == 'x' ? 16 : conv == 'o' ? 8 : 10;
+      int room = width < 0 || width > (int)sizeof(buf) - 1 ? (int)sizeof(buf) - 1 : width;
+      if (c == '+' || c == '-') { buf[n++] = (char)c; c = sc_get(in); }
+      /* %i takes its base from the prefix; %x tolerates an optional one. */
+      if (c == '0' && n < room) {
+        buf[n++] = (char)c; ndig++;
+        c = sc_get(in);
+        if ((c == 'x' || c == 'X') && (conv == 'x' || conv == 'i') && n < room) {
+          base = 16; ndig = 0;   /* the prefix is not a digit */
+          buf[n++] = (char)c;
+          c = sc_get(in);
+        } else if (conv == 'i') base = 8;
+      }
+      while (n < room && sc_digit_ok(c, base)) {
+        buf[n++] = (char)c; ndig++;
+        c = sc_get(in);
+      }
+      sc_unget(c, in);
+      buf[n] = '\0';
+      if (ndig == 0) goto done;
+      if (conv == 'd' || conv == 'i') v = strtoll(buf, &end, base);
+      else v = (long long)strtoull(buf, &end, base);
+      if (!suppress) {
+        if (lng >= 2) *va_arg(ap, long long *) = v;
+        else if (lng == 1) *va_arg(ap, long *) = (long)v;
+        else if (shrt >= 2) *va_arg(ap, signed char *) = (signed char)v;
+        else if (shrt == 1) *va_arg(ap, short *) = (short)v;
+        else *va_arg(ap, int *) = (int)v;
+        count++;
+      }
+      break;
+    }
+
+    case 'f': case 'F': case 'e': case 'E': case 'g': case 'G': case 'a': case 'A': {
+      /* Only what keeps the token a valid prefix of a number is collected
+         (C99 7.19.6.2p6): `1.2.3` stops at the second dot, `1e+` is a matching
+         failure with everything consumed. */
+      char buf[512], *end;
+      int n = 0, hex = 0, seen_exp = 0, seen_dot = 0, seen_dig = 0;
+      int room = width < 0 || width > (int)sizeof(buf) - 1 ? (int)sizeof(buf) - 1 : width;
+      if (c == '+' || c == '-') { buf[n++] = (char)c; c = sc_get(in); }
+      if (n < room && c >= 0 && (tolower(c) == 'i' || tolower(c) == 'n')) {
+        const char *word = tolower(c) == 'i' ? "infinity" : "nan";
+        int k = 0;
+        while (n < room && word[k] && c >= 0 && tolower(c) == word[k]) {
+          buf[n++] = (char)c; k++;
+          c = sc_get(in);
         }
-        while (sc_digit_ok(c, base) && n < room) {
-          buf[n++] = (char)c; ndig++;
-          c = sc_get(fp, &nread);
+        if (k != 3 && k != 8) {
+          if (n >= room) sc_unget(c, in);
+          goto done;                               /* the offender stays read, as in glibc */
         }
-        sc_unget(c, fp, &nread);            /* the character that ended it */
-        buf[n] = '\0';
-        /* MATCHING FAILURE, and only the character that ended the field goes
-           back -- the sign, or a `0x' with no hex digit behind it, stays
-           consumed. That is glibc's behaviour and C99 7.19.6.2p9 requires no
-           more ("the offending input character is left unread"). Restoring the
-           whole lookahead is the tempting alternative and it is a DIFFERENT
-           library: `fscanf(f, "%d", &a)' on "-x" then leaves "-x", where glibc
-           leaves "x", and the next directive sees another character. Measured
-           against glibc, not reasoned about. Note "0x" with no digit is a
-           FAILURE here rather than a conversion of the leading 0, which is the
-           same measurement. */
-        if (ndig == 0) goto done;
-        v = strtoll(buf, &end, (conv == 'i') ? 0 : base);
-        if (end == buf) goto done;
-        /* Anything strtoll did not take was never part of the field. */
-        while (buf + n > end) sc_unget((unsigned char)buf[--n], fp, &nread);
-        if (!suppress) {
-          if (lng >= 2) *va_arg(ap, long long *) = v;
-          else if (lng == 1) *va_arg(ap, long *) = (long)v;
-          else if (shrt >= 2) *va_arg(ap, signed char *) = (signed char)v;
-          else if (shrt == 1) *va_arg(ap, short *) = (short)v;
-          else *va_arg(ap, int *) = (int)v;
-          count++;
-        }
-      } else if (conv == 'f' || conv == 'e' || conv == 'g' ||
-                 conv == 'F' || conv == 'E' || conv == 'G' || conv == 'a' || conv == 'A') {
-        char buf[136];
-        char *end;
-        double v = 0;
-        long double lv = 0;
-        int n = 0, hex = 0, seen_exp = 0, seen_dot = 0, seen_dig = 0;
-        int room = (width < 0 || width > (int)sizeof(buf) - 1)
-                   ? (int)sizeof(buf) - 1 : width;
-        c = sc_get(fp, &nread);
-        if ((c == '+' || c == '-') && n < room) { buf[n++] = (char)c; c = sc_get(fp, &nread); }
+        sc_unget(c, in);
+      } else {
         if (c == '0' && n < room) {
           buf[n++] = (char)c; seen_dig = 1;
-          c = sc_get(fp, &nread);
+          c = sc_get(in);
           if ((c == 'x' || c == 'X') && n < room) {
-            hex = 1; seen_dig = 0; buf[n++] = (char)c; c = sc_get(fp, &nread);
+            hex = 1; seen_dig = 0; buf[n++] = (char)c; c = sc_get(in);
           }
         }
-        /* COLLECT ONLY WHAT KEEPS THE TOKEN A VALID PREFIX of a float. That is
-           C99 7.19.6.2p6's "longest initial subsequence of a matching
-           sequence", and getting it right is what makes the failure test below
-           sound: a token that is a valid prefix but not a valid number ("1e+",
-           "0x", "-") is a MATCHING FAILURE with everything consumed, while
-           "1.2.3" must stop at the second dot and convert 1.2. A looser
-           collector conflates the two -- it grabs the second dot and then
-           reports a matching failure for a number glibc converts. */
         while (n < room) {
           int ok = 0;
           if (c >= '0' && c <= '9') { ok = 1; seen_dig = 1; }
-          else if (hex && ((c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))) { ok = 1; seen_dig = 1; }
+          else if (hex && !seen_exp && ((c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))) { ok = 1; seen_dig = 1; }
           else if (c == '.' && !seen_dot && !seen_exp) { ok = 1; seen_dot = 1; }
           else if (!hex && !seen_exp && seen_dig && (c == 'e' || c == 'E')) { ok = 1; seen_exp = 1; }
           else if (hex && !seen_exp && seen_dig && (c == 'p' || c == 'P')) { ok = 1; seen_exp = 1; }
-          else if ((c == '+' || c == '-') && n > 0 &&
+          else if ((c == '+' || c == '-') && n > 0 && seen_exp &&
                    (buf[n-1] == 'e' || buf[n-1] == 'E' ||
                     buf[n-1] == 'p' || buf[n-1] == 'P')) ok = 1;
           if (!ok) break;
           buf[n++] = (char)c;
-          c = sc_get(fp, &nread);
+          c = sc_get(in);
         }
-        sc_unget(c, fp, &nread);
-        buf[n] = '\0';
-        if (ldbl) lv = strtold(buf, &end); else v = lng >= 1 ? strtod(buf, &end) : strtof(buf, &end);
-        /* Every collected character was part of the item, so strtod stopping
-           short means the item is not a number: a matching failure, with the
-           characters left consumed, exactly as for the integers above. */
-        if (end != buf + n) goto done;
+        sc_unget(c, in);
+      }
+      buf[n] = '\0';
+      if (ldbl) {
+        long double lv = strtold(buf, &end);
+        if (end != buf + n || n == 0) goto done;
+        if (!suppress) *va_arg(ap, long double *) = lv;
+      } else {
+        double v = lng >= 1 ? strtod(buf, &end) : strtof(buf, &end);
+        if (end != buf + n || n == 0) goto done;
         if (!suppress) {
-          if (ldbl) *va_arg(ap, long double *) = lv;
-          else if (lng >= 1) *va_arg(ap, double *) = v;
+          if (lng >= 1) *va_arg(ap, double *) = v;
           else *va_arg(ap, float *) = (float)v;
-          count++;
         }
-      } else if (conv == 's') {
-        char *dst = suppress ? 0 : va_arg(ap, char *);
-        int taken = 0;
-        c = sc_get(fp, &nread);
-        if (c < 0) goto done;                       /* input failure */
-        while (c >= 0 && !isspace(c) && (width < 0 || taken < width)) {
-          if (dst) *dst++ = (char)c;
-          taken++;
-          c = sc_get(fp, &nread);
-        }
-        sc_unget(c, fp, &nread);
-        if (dst) *dst = '\0';
-        if (!suppress) count++;
-      } else if (conv == 'c') {
-        char *dst = suppress ? 0 : va_arg(ap, char *);
-        int want = (width < 0) ? 1 : width;
-        int taken = 0;
-        while (taken < want) {
-          c = sc_get(fp, &nread);
-          if (c < 0) break;
-          if (dst) *dst++ = (char)c;
-          taken++;
-        }
-        if (taken < want) goto done;                /* an incomplete %c fails */
-        if (!suppress) count++;
-      } else if (conv == '[') {
-        unsigned char set[256];
-        int neg = 0, i, taken = 0;
-        char *dst;
+      }
+      if (!suppress) count++;
+      break;
+    }
+
+    case 's': case 'c': case '[': {
+      struct __crtl_scd d;
+      void **owner = 0;
+      unsigned char set[256];
+      int neg = 0, i, r = 1;
+      size_t want = width < 0 ? (conv == 'c' ? 1 : (size_t)-1) : (size_t)width;
+      d.b = 0; d.w = 0; d.n = 0; d.cap = 0; d.nmb = 0;
+      d.wide = lng > 0; d.alloc = alloc && !suppress;
+      if (conv == '[') {
         for (i = 0; i < 256; i++) set[i] = 0;
         if (*p == '^') { neg = 1; p++; }
-        if (*p == ']') { set[(unsigned char)']'] = 1; p++; }
+        if (*p == ']') { set[(unsigned char)']'] = 1; p++; }   /* first: a literal */
         while (*p && *p != ']') {
           if (p[1] == '-' && p[2] && p[2] != ']') {
             unsigned char lo = (unsigned char)p[0], hi = (unsigned char)p[2];
@@ -2408,46 +2236,67 @@ int vfscanf(FILE *fp, const char *fmt, va_list ap) {
           }
         }
         if (*p == ']') p++;
-        dst = suppress ? 0 : va_arg(ap, char *);
-        c = sc_get(fp, &nread);
-        while (c >= 0 && (width < 0 || taken < width) &&
-               (neg ? !set[(unsigned char)c] : set[(unsigned char)c])) {
-          if (dst) *dst++ = (char)c;
-          taken++;
-          c = sc_get(fp, &nread);
-        }
-        sc_unget(c, fp, &nread);
-        if (taken == 0) goto done;      /* C99 7.19.6.2p12: at least one */
-        if (dst) *dst = '\0';
-        if (!suppress) count++;
-      } else if (conv == 'n') {
-        /* Takes an argument but does NOT count toward the return value. */
-        if (!suppress) {
-          if (lng >= 2) *va_arg(ap, long long *) = (long long)nread;
-          else if (lng == 1) *va_arg(ap, long *) = (long)nread;
-          else if (shrt >= 2) *va_arg(ap, signed char *) = (signed char)nread;
-          else if (shrt == 1) *va_arg(ap, short *) = (short)nread;
-          else *va_arg(ap, int *) = nread;
-        }
-      } else if (conv == '%') {
-        c = sc_get(fp, &nread);
-        if (c != '%') { sc_unget(c, fp, &nread); goto done; }
-      } else {
-        goto done;   /* unsupported conversion: stop, as glibc does */
+        if (neg ? set[c] : !set[c]) { sc_unget(c, in); goto done; }   /* at least one */
       }
+      if (!suppress) {
+        if (alloc) owner = va_arg(ap, void **);
+        else if (d.wide) d.w = va_arg(ap, wchar_t *);
+        else d.b = va_arg(ap, char *);
+      }
+      while (c >= 0 && d.n < want) {
+        if (conv == 's' && isspace(c)) break;
+        if (conv == '[' && (neg ? set[c] : !set[c])) break;
+        r = sc_put(&d, c);
+        if (r < 0) break;
+        if (d.n >= want) { c = -1; break; }        /* full: nothing to look at */
+        c = sc_get(in);
+      }
+      sc_unget(c, in);
+      if (r < 0 || (conv == 'c' && d.n < want)) {
+        if (d.alloc) free(d.wide ? (void *)d.w : (void *)d.b);
+        if (r < 0) goto done;
+        goto input_end;                            /* an incomplete %3c */
+      }
+      if (conv != 'c' && !suppress) {
+        if (sc_room(&d) < 0) { free(d.wide ? (void *)d.w : (void *)d.b); goto done; }
+        if (d.wide) d.w[d.n] = 0; else d.b[d.n] = '\0';
+      }
+      if (owner) *owner = d.wide ? (void *)d.w : (void *)d.b;
+      if (!suppress) count++;
+      break;
+    }
+
+    default:
+      sc_unget(c, in);
+      goto done;                     /* unsupported conversion: stop, as glibc does */
     }
   }
 done:
-  /* EOF, not 0, when an INPUT FAILURE happened before anything was converted
-     -- the difference `while (fscanf(...) != EOF)' depends on. The test is the
-     EOF INDICATOR, not "nothing was read": `%d' against a stream holding only
-     a newline consumes that newline while skipping leading whitespace and then
-     hits end of file, and glibc calls that EOF. Counting characters instead
-     returned 0 there and the loop never terminated. A format that merely
-     failed to MATCH available input leaves the indicator clear and still
-     returns 0, which is the distinction callers use. */
-  if (count == 0 && feof(fp)) return EOF;
   return count;
+input_end:
+  return count ? count : EOF;
+}
+
+int vsscanf(const char *s, const char *fmt, va_list ap) {
+  struct __crtl_sc in;
+  in.fp = 0; in.s = s; in.n = 0;
+  return __crtl_vscan(&in, fmt, ap);
+}
+
+int sscanf(const char *s, const char *fmt, ...) {
+  va_list ap;
+  int r;
+  va_start(ap, fmt);
+  r = vsscanf(s, fmt, ap);
+  va_end(ap);
+  return r;
+}
+
+int vfscanf(FILE *fp, const char *fmt, va_list ap) {
+  struct __crtl_sc in;
+  if (!fp || !fmt) return EOF;
+  in.fp = fp; in.s = 0; in.n = 0;
+  return __crtl_vscan(&in, fmt, ap);
 }
 
 int fscanf(FILE *fp, const char *fmt, ...) {

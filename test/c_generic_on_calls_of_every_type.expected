@@ -1,0 +1,34 @@
+c        char char char char char 1 1 char char* char
+sc       schar schar schar schar schar 1 1 schar other schar
+uc       uchar uchar uchar uchar uchar 1 1 uchar other uchar
+sh       short short short short short 2 2 short other short
+us       ushort ushort ushort ushort ushort 2 2 ushort other ushort
+i        int int int int int 4 4 int int* int
+u        uint uint uint uint uint 4 4 uint other uint
+l        long long long long long 8 8 long long* long
+ul       ulong ulong ulong ulong ulong 8 8 ulong ulong* ulong
+ll       llong llong llong llong llong 8 8 llong llong* llong
+ull      ullong ullong ullong ullong ullong 8 8 ullong other ullong
+f        float float float float float 4 4 float other float
+d        double double double double double 8 8 double other double
+ld       ldouble ldouble ldouble ldouble ldouble 16 16 ldouble other ldouble
+b        bool bool bool bool bool 1 1 bool other bool
+lp       long* long* long* long* long* 8 8 long* other long*
+ip       int* int* int* int* int* 8 8 int* other int*
+llp      llong* llong* llong* llong* llong* 8 8 llong* other llong*
+cp       char* char* char* char* char* 8 8 char* other char*
+vp       void* void* void* void* void* 8 8 void* other void*
+uint
+long
+long
+long
+llong
+llong
+long
+ulong
+llong
+llong
+long
+int
+long
+int

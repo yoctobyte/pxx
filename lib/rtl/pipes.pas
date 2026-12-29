@@ -1,5 +1,5 @@
 { SPDX-License-Identifier: Zlib }
-unit pipes;
+unit Pipes;
 { The two ends of a pipe as streams, FPC's unit. feature-p-process-and-pipes }
 {$mode objfpc}{$H+}
 interface

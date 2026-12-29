@@ -5683,6 +5683,11 @@ var
   SymPtrElemNDims  : array of Integer; { C pointer-to-multidim-array `elem (*p)[A][B]..`: number of pointee array dims (0 or 1 = single-dim / scalar-pointee, uses SymPtrElemArrLen only). >1 -> the dim spans live in SymArrDimSpan[idx*MAX_ARR_DIMS + d] (a pointer symbol has SymArrNDims=0, so those slots are otherwise unused). Drives the >2-subscript `p[i][j][k]` flatten. }
   SymCVla : array of Integer; { C `T a[n][m]` with a bound known only at run time -- the symbol is a plain T*, this is its row in CVlaRank/CVlaDim, 0 = none. feature-c-a-multi-dimensional-variable-length-array }
   CVlaRank : array of Integer;   { the dimensions behind the first }
+  CVlaUpSym : array of Integer;  { a hidden pointer CVlaTemp made ... }
+  CVlaUpFrom : array of Integer; { ... and the pointer whose element it is, for `&a[i]` }
+  CTypeRowRank : Integer;        { `T (*p)[n]..` with run-time bounds: how many, }
+  CTypeRowPos : array[0..MAX_ARR_DIMS-1] of Integer;  { and the token before each }
+  CTypeRowInParam : Boolean;     { such a declarator may name a parameter }
   CVlaDim  : array of Integer;   { at [row * MAX_ARR_DIMS + k]: the hidden local with that bound }
   CVlaCount: Integer;
   SymPtrArrElemPteTk : array of Integer; { a pointer to an array OF POINTERS (`short *(*q)[16]`, `T *q` over `typedef short *T[16]`, and the depth-2 `**` forms): the ELEMENT's own pointee type (short), else 0. Nothing else carries it: the pointee and the base are both `pointer` there, so `*(*q)[5]` loaded 8 bytes. bug-c-an-element-of-a-pointer-to-an-array-of-pointers-has-no-pointee-type }
@@ -9418,6 +9423,8 @@ var
   DbgRangeCount   : Integer;
   DbgRangeStart   : array[0..MAX_DBG_RANGES-1] of Integer;
   DbgRangeFile    : array[0..MAX_DBG_RANGES-1] of Integer;
+  UnitDeclIdx : array of Integer;      { a unit's CurrentUnitIdx and the name its header gives it }
+  UnitDeclName : array of AnsiString;
   DbgProgName : AnsiString;  { program name → main-body DW_TAG_subprogram }
   DbgMainBodyStart, DbgMainBodyEnd : Integer;  { Code[] range of the program body }
   DbgGlobalScopeBase : Integer;  { Syms[] index after runtime units, before main decls — globals above this are the program's own }

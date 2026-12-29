@@ -1533,7 +1533,7 @@ end;
 procedure EmitRTTI;
 var ci, i, j, k, base, cnt, hdr, strIdx, etid, dtorPi: Integer;
     propCount, methCount, fieldCount, ifaceCount, firstOff, entryOff: Integer;
-    regEntries, entryPos, tobjCi: Integer;
+    regEntries, entryPos, tobjCi, udi: Integer;
     flatFlags: Int64;
     pubOnly, namedOnly: Boolean;
     rowOut: array of Boolean;      { method rows left out }
@@ -1641,6 +1641,11 @@ begin
         TObject -> 'System'. }
       if UClsUnitIdx[ci] >= 0 then nm := Strs[UClsUnitIdx[ci]].Text
       else nm := DbgProgName;
+      { `unit MyUnit;` in myunit.pas: FPC answers the header's spelling
+        bug-p-unitname-answers-the-file-name-instead-of-the-units }
+      if not isNilPy and (UClsUnitIdx[ci] >= 0) then
+        for udi := 0 to High(UnitDeclIdx) do
+          if UnitDeclIdx[udi] = UClsUnitIdx[ci] then nm := UnitDeclName[udi];
       { `K.__module__` of a class in a package: its dotted name }
       if isNilPy and (UClsUnitIdx[ci] >= 0) and (Copy(nm, 1, 6) <> 'mimic_') and (Pos('.', PyUnitModName(UClsUnitIdx[ci])) > 0) then
         nm := PyUnitModName(UClsUnitIdx[ci]);

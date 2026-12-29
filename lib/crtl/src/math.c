@@ -1029,12 +1029,20 @@ double sqrt(double x) {
 }
 /* rint family: round to nearest, ties to EVEN (the default FE_TONEAREST mode —
    crtl has no fenv, the mode is fixed). quickjs's js_math needs lrint. */
+#include <fenv.h>
 double rint(double x) {
   double f, d, t;
   if (x != x || x > 9007199254740992.0 || x < -9007199254740992.0) return x;
   f = floor(x);
   d = x - f;
-  if (d > 0.5) t = f + 1.0;
+  if (d == 0.0) return x;
+  if (fegetround() != FE_TONEAREST) {
+    /* bug-crtl-rint-ignores-the-rounding-direction */
+    if (fegetround() == FE_UPWARD) t = f + 1.0;
+    else if (fegetround() == FE_DOWNWARD) t = f;
+    else t = x < 0.0 ? f + 1.0 : f;
+  }
+  else if (d > 0.5) t = f + 1.0;
   else if (d < 0.5) t = f;
   else if (fmod(f, 2.0) == 0.0) t = f;   /* tie: pick the even neighbour */
   else t = f + 1.0;

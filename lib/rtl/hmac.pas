@@ -1,5 +1,5 @@
 { SPDX-License-Identifier: Zlib }
-unit hmac;
+unit HMAC;
 { Keyed message digests (RFC 2104) over MD5 and SHA-1. feature-p-xml-units }
 {$mode objfpc}{$H+}
 interface

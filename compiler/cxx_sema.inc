@@ -2199,11 +2199,14 @@ var CxsVarInitDone: array of Boolean;   { CxsVarInit ran (on use, or from the wo
   is first named in adl_serializer::to_json's trailing decltype, and
   `json j = 1` failed to link with static_const<to_json_fn>::value
   undeclared. }
+procedure CxsCtadVar(d: Integer); forward;
+
 procedure CxsDeduceAutoOnUse(d: Integer);
 var t, i, sScope, sFn, sThis, sCv, it, sUn, sPr: Integer;
   sBase: Integer;
 begin
   if CtDKind[d] <> cdkVar then Exit;
+  CxsCtadVar(d);
   t := CtDType[d];
   { a class template instance's `static constexpr auto v = N;`: its
     initializer is instantiated on use, so first, or v stayed `auto` and
@@ -6278,6 +6281,29 @@ begin
             ((CtDKind[CtDPattern[tm]] = cdkClass) or (CtDKind[CtDPattern[tm]] = cdkUnion));
 end;
 
+{ `std::greater g;`, `std::greater {}`: nothing to deduce from, every
+  parameter its default, through the default constructor; -1 when one has none
+  bug-cxx17-class-template-arguments-are-not-deduced-from-defaults-alone }
+function CxsCtadDefaults(tm: Integer): Integer;
+var prm, args, i, k: Integer; sf: Boolean;
+begin
+  Result := -1;
+  prm := CxtParams(tm);
+  if CtListLen(prm) < 1 then Exit;
+  for i := 0 to CtListLen(prm) - 1 do
+    if ((CtDFlags[CtListAt(prm, i)] and cdfPack) = 0) and (CxtTypeDefault(CtListAt(prm, i)) < 0) and
+       (CtDBody[CtListAt(prm, i)] < 0) then Exit;
+  sf := CxtSubstFailed;
+  CxtSubstFailed := False;
+  args := CxtCompleteArgs(tm, CtList(0));
+  if not CxtSubstFailed and not CxtArgsDependent(args) then
+  begin
+    k := CxtInstantiateClass(tm, args);
+    if k >= 0 then Result := CtTyClass(k);
+  end;
+  CxtSubstFailed := sf;
+end;
+
 { the class type deduced for placeholder t from argument nodes args
   (analysed here), cv of t kept; -1 when no guide fits }
 function CxsCtadType(t, args: Integer): Integer;
@@ -6318,10 +6344,25 @@ begin
     cands := CxsImplicitGuides(tm);
     if CtListLen(cands) > 0 then pick := CxoResolve(cands, args, -1, -1, -1);
   end;
+  if (pick < 0) and (CtListLen(args) = 0) then
+  begin
+    r := CxsCtadDefaults(tm);
+    if r >= 0 then Result := CtTyCv(r, CtTCv[t]);
+    Exit;
+  end;
   if (pick < 0) or (CtDType[pick] < 0) or (CtTKind[CtDType[pick]] <> ctkFunc) then Exit;
   r := CxsResolveT(CtTSub[CtDType[pick]]);
   if (r < 0) or not CxsIsClassT(CtUnqual(r)) then Exit;
   Result := CtTyCv(CtUnqual(r), CtTCv[t]);
+end;
+
+{ `std::greater g;` at namespace scope: its type, before it is used }
+procedure CxsCtadVar(d: Integer);
+var t: Integer;
+begin
+  if (CtDBody[d] >= 0) or (CtDScope[d] < 0) or not CxsIsCtadPlaceholder(CtDType[d]) or CxsIsTemplated(d) then Exit;
+  t := CxsCtadType(CtDType[d], CtList(0));
+  if t >= 0 then CtDType[d] := t;
 end;
 
 { does class template tm's pattern have an initializer-list constructor
@@ -6374,7 +6415,8 @@ var pat, d, pl, u, prm, e, k, sub: Integer;
 begin
   Result := -1;
   pat := CtDPattern[tm];
-  if (pat < 0) or (CtDInner[pat] < 0) or (CtNKid[lst] < 0) then Exit;
+  if CtNKid[lst] < 0 then begin Result := CxsCtadDefaults(tm); Exit; end;
+  if (pat < 0) or (CtDInner[pat] < 0) then Exit;
   prm := CxtParams(tm);
   if CtListLen(prm) < 1 then Exit;
   d := CtSFirst[CtDInner[pat]];
@@ -7657,6 +7699,22 @@ end;
 procedure CxsNew(n: Integer);
 var t, cls, k, c, el, ecls, lst, last, nx, cq: Integer;
 begin
+  { new std::pair (1, 2.5): deduced as T (args) is }
+  if (CtNA[n] < 0) and CxsIsCtadPlaceholder(CtNType2[n]) then
+  begin
+    if (CtNKid[n] >= 0) and (CtNKind[CtNKid[n]] = cnkInitList) and (CtNNext[CtNKid[n]] < 0) then
+    begin
+      if CxsPatternHasListCtor(CtTDecl[CtUnqual(CtNType2[n])]) then
+        t := CxsCtadFromListCtor(CtTDecl[CtUnqual(CtNType2[n])], CtNKid[n])
+      else t := CxsCtadType(CtNType2[n], CxsKids(CtNKid[n]));
+    end
+    else t := CxsCtadType(CtNType2[n], CxsKids(n));
+    if t >= 0 then
+    begin
+      CtNType2[n] := t;
+      CtNType[n] := CtTyPtr(t);
+    end;
+  end;
   CtNType2[n] := CxsResolveT(CtNType2[n]);
   CtNType[n] := CxsResolveT(CtNType[n]);
   t := CtNType2[n];
@@ -8161,6 +8219,11 @@ begin
       if t >= 0 then t := CtTyCv(t, CtTCv[CtDType[d]]);
     end
     else t := CxsCtadType(CtDType[d], CxsKids(i));
+    if t >= 0 then CtDType[d] := t;
+  end
+  else if (i < 0) and (CtDKind[d] = cdkVar) and CxsIsCtadPlaceholder(CtDType[d]) then
+  begin
+    t := CxsCtadType(CtDType[d], CtList(0));
     if t >= 0 then CtDType[d] := t;
   end;
   CtDType[d] := CxsResolveT(CtDType[d]);
@@ -9432,6 +9495,7 @@ function CxsDefaultOf(d: Integer): Integer;
 var fn, cls, sc, un: Integer;
 begin
   Result := -1;
+  if CxtProbe = 0 then CxsCtadVar(d);
   if (CxtProbe > 0) or (CtDScope[d] < 0) or CxsIsTemplated(d) or not CxsIsClassT(CtUnqual(CtDType[d])) then Exit;
   fn := CxsFn; cls := CxsThisCls; sc := CxsScope; un := CxsUneval;
   CxsFn := -1; CxsThisCls := -1; CxsScope := CtDScope[d]; CxsUneval := 0;

@@ -9,6 +9,7 @@ AN_ADDR Left RMakeIdent(symIdx)
 AN_ADDR Left a2
 AN_ADDR Left apNode
 AN_ADDR Left argAST
+AN_ADDR Left b
 AN_ADDR Left destNode
 AN_ADDR Left elemNode
 AN_ADDR Left fieldNode
@@ -417,8 +418,11 @@ AN_ASSIGN Left CComplexPart(sym, rec, 1)
 AN_ASSIGN Left CFloatRef(sym)
 AN_ASSIGN Left CInitBuildTarget
 AN_ASSIGN Left CVarRef(Result, tk)
+AN_ASSIGN Left CVarRef(bfW, tyRecord)
+AN_ASSIGN Left CVarRef(p, tyPointer)
 AN_ASSIGN Left CVarRef(sym, tyRecord)
-AN_ASSIGN Left CVlaDimNode(vlaSym, pmi - 1)
+AN_ASSIGN Left CVarRef(t, tyPointer)
+AN_ASSIGN Left CVlaDimNode(si, k)
 AN_ASSIGN Left CloneAST(left)
 AN_ASSIGN Left CloneAST(lhsNode)
 AN_ASSIGN Left CloneAST(target)
@@ -561,6 +565,7 @@ AN_ASSIGN Right AllocNode(AN_CALL)
 AN_ASSIGN Right AllocNode(AN_INT_LIT)
 AN_ASSIGN Right CAsmOps[asmI].Expr
 AN_ASSIGN Right CAsmOps[i].Expr
+AN_ASSIGN Right CComplexConvert(back, sum)
 AN_ASSIGN Right CConvertAsIfAssigned(IntToTypeKind(ASTTk[left]), ASTRight[node])
 AN_ASSIGN Right CConvertAsIfAssigned(IntToTypeKind(ASTTk[lv]), sum)
 AN_ASSIGN Right CConvertAsIfAssigned(declTk, ASTRight[asn])
@@ -618,6 +623,7 @@ AN_ASSIGN Right aNode
 AN_ASSIGN Right a[1]
 AN_ASSIGN Right acc
 AN_ASSIGN Right addNode
+AN_ASSIGN Right addr
 AN_ASSIGN Right addrNode
 AN_ASSIGN Right argAST
 AN_ASSIGN Right args[0]
@@ -665,6 +671,7 @@ AN_ASSIGN Right listNode
 AN_ASSIGN Right lit
 AN_ASSIGN Right litN
 AN_ASSIGN Right loNode
+AN_ASSIGN Right lv
 AN_ASSIGN Right n
 AN_ASSIGN Right nilNode
 AN_ASSIGN Right node
@@ -689,6 +696,7 @@ AN_ASSIGN Right src
 AN_ASSIGN Right startNode
 AN_ASSIGN Right stepsNode
 AN_ASSIGN Right stopNode
+AN_ASSIGN Right sum
 AN_ASSIGN Right tagNode
 AN_ASSIGN Right tern
 AN_ASSIGN Right thenNode
@@ -703,7 +711,6 @@ AN_ASSIGN Right valueNode
 AN_ASSIGN Right vlaAlloc
 AN_ASSIGN Right vlaDims[di]
 AN_ASSIGN Right vlaMul
-AN_ASSIGN Right vlaN
 AN_ASSIGN Right vlaSzLit
 AN_ASSIGN Right x
 AN_ASSIGN Right z
@@ -717,6 +724,8 @@ AN_AWAIT Left ParseStatementAST()
 AN_BINOP Left ASTLeft[node]
 AN_BINOP Left ASTLeft[nx]
 AN_BINOP Left ASTRight[node]
+AN_BINOP Left CConvertAsIfAssigned(tyInt64, idx)
+AN_BINOP Left CVlaDimNode(si, k)
 AN_BINOP Left CloneAST(SetLenDimNode[0])
 AN_BINOP Left CloneAST(SetLenDimNode[k])
 AN_BINOP Left CurASTNode
@@ -783,6 +792,7 @@ AN_BINOP Left n1
 AN_BINOP Left node
 AN_BINOP Left op
 AN_BINOP Left operand
+AN_BINOP Left p
 AN_BINOP Left rest
 AN_BINOP Left rhsNode
 AN_BINOP Left scaled
@@ -806,6 +816,7 @@ AN_BINOP Right AllocNode(AN_INT_LIT)
 AN_BINOP Right CVlaDimNode(idx, di - 1)
 AN_BINOP Right CVlaDimNode(si, d)
 AN_BINOP Right CVlaDimNode(si, ndi)
+AN_BINOP Right CVlaStride(si)
 AN_BINOP Right CurASTNode
 AN_BINOP Right ParseSetLiteralAST
 AN_BINOP Right PyClsRefIsaNode(vtTmpSym, clsCarCi[clsCarK])
@@ -816,10 +827,10 @@ AN_BINOP Right PyMakeIdent(nSym)
 AN_BINOP Right PyMakeIdent(rngStopSym)
 AN_BINOP Right PyMakeTruthy(CurASTNode)
 AN_BINOP Right PyMakeTruthy(right)
+AN_BINOP Right Result
 AN_BINOP Right TwoTo63
 AN_BINOP Right WsMkInt(0)
 AN_BINOP Right acc
-AN_BINOP Right add
 AN_BINOP Right andN
 AN_BINOP Right atDflt
 AN_BINOP Right atRecv
@@ -852,6 +863,7 @@ AN_BINOP Right mask
 AN_BINOP Right mbCmp
 AN_BINOP Right mbZero
 AN_BINOP Right miEmpty
+AN_BINOP Right mul
 AN_BINOP Right mulNode
 AN_BINOP Right n
 AN_BINOP Right nilNode
@@ -1057,7 +1069,9 @@ AN_CLASS_CAST Left GenMakeSelfIdent
 AN_CLASS_CAST Left node
 AN_CLASS_CAST Left unboxCall
 AN_COMMA Left ASTLeft[argNode]
+AN_COMMA Left ASTLeft[back]
 AN_COMMA Left ASTLeft[val]
+AN_COMMA Left AllocNode(AN_INT_LIT)
 AN_COMMA Left CComplexValue(rec, seq, CFloatZero, -1)
 AN_COMMA Left CKeepDiscardedMemRead(Result)
 AN_COMMA Left CVecValue(seq, sym)
@@ -1079,6 +1093,7 @@ AN_COMMA Left call
 AN_COMMA Left callNode
 AN_COMMA Left chAssign
 AN_COMMA Left cmp
+AN_COMMA Left cplxPre
 AN_COMMA Left dupSide
 AN_COMMA Left e
 AN_COMMA Left frAsn
@@ -1100,12 +1115,17 @@ AN_COMMA Left wAsg
 AN_COMMA Right ASTLeft[item]
 AN_COMMA Right ASTLeft[lastArg]
 AN_COMMA Right ASTLeft[n]
+AN_COMMA Right ASTRight[back]
 AN_COMMA Right ASTRight[val]
 AN_COMMA Right AllocNode(AN_COMMA)
+AN_COMMA Right AllocNode(AN_IDENT)
 AN_COMMA Right AllocNode(AN_INT_LIT)
 AN_COMMA Right CConvertAsIfAssigned(tk, CVecMember(CVarRef(sym, tyRecord), rec, 1))
 AN_COMMA Right CMakeBinop(Ord(tkNeq), fraArg, fraIdn)
+AN_COMMA Right CMakeIncDec(lv, isInc, isPre)
+AN_COMMA Right CVarRef(bfW, tyRecord)
 AN_COMMA Right CVarRef(sym, tyRecord)
+AN_COMMA Right CVarRef(t, tyPointer)
 AN_COMMA Right CVecIntLit(0)
 AN_COMMA Right CZeroOf(IntToTypeKind(ASTTk[node]))
 AN_COMMA Right CurASTNode
@@ -1158,6 +1178,7 @@ AN_COMPOUND_LITERAL Left seq
 AN_COMPOUND_LITERAL Left sq
 AN_COMPOUND_LITERAL Left vaSeq
 AN_COMPOUND_LITERAL Left zseq
+AN_DEREF Left CVarRef(p, tyPointer)
 AN_DEREF Left CloneAST(ptrNode)
 AN_DEREF Left CloneAST(valNode)
 AN_DEREF Left GenMakeIdent(idx, tyPointer)
@@ -1305,6 +1326,7 @@ AN_INDEX Left baseNode
 AN_INDEX Left faBase
 AN_INDEX Left fieldNode
 AN_INDEX Left idn
+AN_INDEX Left lit
 AN_INDEX Left node
 AN_INDEX Left rowNode
 AN_INDEX Left tmpN
@@ -1315,6 +1337,7 @@ AN_INDEX Right BuildFlatNDIndex(nIdx)
 AN_INDEX Right CurASTNode
 AN_INDEX Right GenMakeIdent(kSym, tyInteger)
 AN_INDEX Right GenMakeIntLit(base + k)
+AN_INDEX Right ParseCExpr
 AN_INDEX Right argNode
 AN_INDEX Right caCountLit
 AN_INDEX Right faLit
@@ -1369,6 +1392,7 @@ AN_NEG Left EParsePrimary()
 AN_NEG Left FParsePrimary()
 AN_NEG Left GParsePrimary()
 AN_NEG Left RParseUnary()
+AN_NEG Left V(ri)
 AN_NEG Left ZParseUnary()
 AN_NEG Left a
 AN_NEG Left i
@@ -1522,18 +1546,22 @@ AN_PAIR Right y
 AN_PAIR Right zeroNode
 AN_PARFOR Left callNode
 AN_PTR_CAST Left ASTRight[node]
+AN_PTR_CAST Left CVlaStride(ls)
 AN_PTR_CAST Left CurASTNode
 AN_PTR_CAST Left Result
 AN_PTR_CAST Left a
 AN_PTR_CAST Left adr
 AN_PTR_CAST Left argAST
 AN_PTR_CAST Left e
+AN_PTR_CAST Left l
 AN_PTR_CAST Left left
 AN_PTR_CAST Left lit
 AN_PTR_CAST Left node
 AN_PTR_CAST Left op
 AN_PTR_CAST Left operand
+AN_PTR_CAST Left r
 AN_PTR_CAST Left right
+AN_PTR_CAST Left si
 AN_PTR_CAST Left valNode
 AN_PTR_CAST Left vlaAlloc
 AN_PTR_CAST Left vlaMul
@@ -1591,7 +1619,6 @@ AN_SEQ Left stmt
 AN_SEQ Left stmtNode
 AN_SEQ Left strAssign
 AN_SEQ Left strLoop
-AN_SEQ Left vlaTok
 AN_SEQ Left wAssign
 AN_SEQ Right -1
 AN_SEQ Right ASTLeft[Result]

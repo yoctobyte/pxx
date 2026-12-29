@@ -6,7 +6,7 @@
   unless CacheUpdates is set.
 
   Not here: the TEncoding parameters and WriteBOM. }
-unit inifiles;
+unit IniFiles;
 
 interface
 

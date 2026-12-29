@@ -177,6 +177,12 @@ begin
   CModRangeStart[atIdx] := startTok;
   CModRangeId[atIdx] := modId;
   Inc(CModRangeCount);
+  { inside the block, "back out of a .c" is back in the block, not in the
+    user's source: an `extern int optind;` there read as a declaration the
+    user wrote after main (CUseBeforeDecl) }
+  for i := atIdx + 1 to CModRangeCount - 1 do
+    if (CModRangeId[i] < 0) or ((atIdx > 0) and (CModRangeId[i] = CModRangeId[0])) then
+      CModRangeId[i] := modId;   { [0]: the main source's own path }
 end;
 
 procedure CMarkTokNoModule(startTok: Integer);

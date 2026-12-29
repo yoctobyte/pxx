@@ -1,5 +1,5 @@
 { SPDX-License-Identifier: Zlib }
-unit zipper;
+unit Zipper;
 { Zip archives: TZipper writes one, TUnZipper reads one. FPC's unit by its
   interface, over our own zlib. An entry is held in memory while it is packed or
   unpacked. No Zip64, no encryption. An entry whose name leads out of OutputPath

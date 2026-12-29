@@ -1,5 +1,5 @@
 { SPDX-License-Identifier: Zlib }
-unit types;
+unit Types;
 
 {$MODE PXX}   { our dialect; the FPC-parity strict-* flags do not judge this file }
 { FPC's Types: points, sizes and rectangles in whole numbers and in Single, the

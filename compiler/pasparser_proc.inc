@@ -10873,6 +10873,10 @@ begin
   Expect(tkUnit, 'unit');
   if CurTok.Kind <> tkIdent then Error('expected unit name');
   uname := ReadDottedUsesName;   { accept dotted `unit Posix.SysSocket;` headers }
+  SetLength(UnitDeclIdx, Length(UnitDeclIdx) + 1);
+  SetLength(UnitDeclName, Length(UnitDeclIdx));
+  UnitDeclIdx[High(UnitDeclIdx)] := myUnitIdx;
+  UnitDeclName[High(UnitDeclName)] := uname;
   { `unit X deprecated 'use Y instead';` -- FPC and Delphi both accept a hint
     directive on the unit declaration, and a DEPRECATED unit is exactly the kind
     a real codebase keeps around for compatibility, so refusing it means the

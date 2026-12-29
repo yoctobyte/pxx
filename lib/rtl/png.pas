@@ -1,5 +1,5 @@
 { SPDX-License-Identifier: Zlib }
-unit png;
+unit PNG;
 {$MODE PXX}   { our dialect; the FPC-parity strict-* flags do not judge this file }
 { PNG encoder/decoder.
 

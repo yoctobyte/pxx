@@ -852,9 +852,48 @@ begin
     Result := CIsZeroOne(ASTLeft[e]) and CIsZeroOne(ASTRight[e]);
 end;
 
+function CIsComplexNode(e: Integer): Boolean; forward;
+function CMakeBinop(cTok, l, r: Integer): Integer; forward;
+function CExprLongRank(node: Integer): Integer; forward;
+
+{ e a complex value and not an array of them }
+function CIsComplexValue(e: Integer): Boolean;
+begin
+  { a dereference or an element with a record's kind is that record }
+  Result := (e >= 0) and (IntToTypeKind(ASTTk[e]) = tyRecord) and CIsComplexNode(e) and
+            ((ASTKind[e] = AN_DEREF) or (ASTKind[e] = AN_INDEX) or not CNodeDecaysToPointer(e));
+end;
+
+{ z != 0 or z == 0 of a complex z
+  bug-c-a-complex-value-as-a-condition-or-converted-to-a-real-is-refused }
+function CComplexTruth(e, op: Integer): Integer;
+var zero: Integer;
+begin
+  zero := AllocNode(AN_INT_LIT); ASTIVal[zero] := 0; ASTTk[zero] := Ord(tyInteger);
+  Result := CMakeBinop(op, e, zero);
+end;
+
+function CComplexRealPart(e: Integer): Integer;
+var fi: Integer;
+begin
+  Result := AllocNode(AN_FIELD);
+  ASTLeft[Result] := e;
+  fi := UClsFBase[ResolveNodeRec(e) - REC_UCLASS_BASE];
+  ASTSOffset[Result] := UFldNOff[fi]; ASTSLen[Result] := UFldNLen[fi];
+  ASTTk[Result] := UFldTk[fi];
+end;
+
+function CParamDimIsConst(k, nBefore: Integer; const names: array of AnsiString): Boolean; forward;
+function CVlaRowSym(node: Integer): Integer; forward;
+function CVlaArith(cTok, l, r: Integer): Integer; forward;
+function CVlaTemp(si, drop, addr: Integer): Integer; forward;
+function CVlaDeref(p: Integer): Integer; forward;
+function CVlaAddrOf(node: Integer): Integer; forward;
+
 function CMakeTruthy(e: Integer): Integer;
 var node, zero: Integer; v: Int64;
 begin
+  if CIsComplexValue(e) then begin Result := CComplexTruth(e, Ord(tkNeq)); Exit; end;
   { Already 0/1: `a < b && ...` used to compare the comparison with 0 again,
     a `setcc; movzx; cmp 0; setne; movzx` on x86-64 (2242 of them in the
     Rainyday pc kernel). feature-c-toybox-size-gap-literal-headers-call-realign-no-regalloc }
@@ -933,6 +972,7 @@ end;
 
 function CCondOf(e: Integer): Integer;
 begin
+  if CIsComplexValue(e) then begin Result := CComplexTruth(e, Ord(tkNeq)); Exit; end;
   CRefuseRecordOperand(e, 'a condition');
   Result := e;
   if (e >= 0) and TypeIsFloat(IntToTypeKind(ASTTk[e])) then
@@ -1470,11 +1510,57 @@ end;
   c-testsuite 00175. The explicit cast was right on all six, so the implicit
   one now IS that cast. _Bool keeps its own rule (a comparison, 6.3.1.2). }
 function CConvertAsIfAssigned(dstTk: TTypeKind; e: Integer): Integer;
-var call, argSeq: Integer;
+var call, argSeq: Integer; etk: TTypeKind;
 begin
+  if (dstTk <> tyRecord) and (dstTk <> tyPointer) and CIsComplexValue(e) then
+  begin
+    { the imaginary part is dropped (C11 6.3.1.7p2), and _Bool asks both }
+    if dstTk = tyBool8 then begin Result := CComplexTruth(e, Ord(tkNeq)); Exit; end;
+    if not TypeIsFloat(dstTk) and not TypeIsOrdinal(dstTk) and not TypeIsInt128(dstTk) then
+    begin Result := e; Exit; end;
+    e := CComplexRealPart(e);
+  end;
   Result := CNormalizeToBool(dstTk, e);
   if Result <> e then Exit;
   if e < 0 then Exit;
+  etk := IntToTypeKind(ASTTk[e]);
+  if TypeIsInt128(dstTk) <> TypeIsInt128(etk) then
+  begin
+    { `return (unsigned __int128)a * b >> 64;` from a 64-bit function: the value
+      was handed on at its own width and refused by the store of the result
+      bug-c-an-int128-is-not-converted-by-return-or-a-call }
+    if TypeIsFloat(dstTk) or TypeIsFloat(etk) then
+    begin
+      argSeq := AllocVar('', dstTk);
+      call := AllocNode(AN_ASSIGN);
+      ASTLeft[call] := AllocNode(AN_IDENT);
+      ASTIVal[ASTLeft[call]] := argSeq; ASTTk[ASTLeft[call]] := Ord(dstTk);
+      ASTRight[call] := e; ASTTk[call] := Ord(dstTk);
+      Result := AllocNode(AN_COMMA);
+      ASTLeft[Result] := call;
+      ASTRight[Result] := AllocNode(AN_IDENT);
+      ASTIVal[ASTRight[Result]] := argSeq; ASTTk[ASTRight[Result]] := Ord(dstTk);
+      ASTTk[Result] := Ord(dstTk);
+    end
+    else if (TypeIsOrdinal(dstTk) or TypeIsInt128(dstTk)) and (TypeIsOrdinal(etk) or TypeIsInt128(etk)) and
+            (dstTk <> tyPointer) and (etk <> tyPointer) and not CNodeDecaysToPointer(e) then
+    begin
+      Result := AllocNode(AN_PTR_CAST);
+      ASTLeft[Result] := e;
+      ASTIVal[Result] := -1;
+      ASTRight[Result] := -1;
+      if TypeIsInt128(etk) and (TypeSlotSize(dstTk) < 8) then
+      begin
+        ASTTk[Result] := Ord(tyInt64);
+        Result := CMakeNarrowIntCast(Result, dstTk);
+        call := AllocNode(AN_PTR_CAST);
+        ASTLeft[call] := Result; ASTIVal[call] := -1; ASTRight[call] := -1;
+        Result := call;
+      end;
+      ASTTk[Result] := Ord(dstTk);
+    end;
+    Exit;
+  end;
   if (dstTk = tyBool8) or (dstTk = tyPointer) or TypeIsFloat(dstTk) or
      (not TypeIsOrdinal(dstTk)) then Exit;
   if not TypeIsFloat(IntToTypeKind(ASTTk[e])) then Exit;
@@ -1592,7 +1678,6 @@ end;
 function CComplexBinop(cTok, l, r: Integer): Integer; forward;
 function CIsVecNode(e: Integer): Boolean; forward;
 function CVecBinop(cTok, l, r: Integer): Integer; forward;
-function CIsComplexNode(e: Integer): Boolean; forward;
 
 { an integer operand a float may not hold: 32 bits or more, and not a small
   constant }
@@ -1613,8 +1698,10 @@ begin
   begin
     { complex arithmetic: lowered to its parts (CComplexBinop) }
     if (cTok in [Ord(tkPlus), Ord(tkMinus), Ord(tkStar), Ord(tkSlash), Ord(tkEq), Ord(tkNeq)]) and
-       (CIsComplexNode(l) or CIsComplexNode(r)) then
+       (CIsComplexValue(l) or CIsComplexValue(r)) then
     begin
+      { an array of them is a pointer here: `z + 1`
+        bug-c-pointer-arithmetic-on-an-array-of-complex-is-complex-arithmetic }
       Result := CComplexBinop(cTok, l, r);
       Exit;
     end;
@@ -1623,8 +1710,19 @@ begin
       Result := CVecBinop(cTok, l, r);
       Exit;
     end;
+    if (cTok = Ord(tkAnd)) or (cTok = Ord(tkOr)) then
+    begin
+      if CIsComplexValue(l) then l := CComplexTruth(l, Ord(tkNeq));
+      if CIsComplexValue(r) then r := CComplexTruth(r, Ord(tkNeq));
+    end;
     CRefuseRecordOperand(l, 'a binary operator');
     CRefuseRecordOperand(r, 'a binary operator');
+    { `a + 1`, `p - q` over an array with run-time bounds }
+    if ((cTok = Ord(tkPlus)) or (cTok = Ord(tkMinus))) and (CVlaCount > 0) then
+    begin
+      node := CVlaArith(cTok, l, r);
+      if node >= 0 then begin Result := node; Exit; end;
+    end;
   end;
   { Both operands undergo the integer promotions before the usual arithmetic
     conversions (6.3.1.8), so a plain char sign-extends HERE on a signed-char
@@ -1634,6 +1732,17 @@ begin
     logical pick, CCmpUnsigned32), or they would read the pre-promotion tyChar. }
   l := CPromoteChar(l);
   r := CPromoteChar(r);
+  { `p + i` with a 128-bit i: the sum was done in 128 bits, on a pointer
+    bug-c-an-int128-is-not-converted-by-return-or-a-call }
+  if (cTok = Ord(tkPlus)) or (cTok = Ord(tkMinus)) then
+  begin
+    if TypeIsInt128(IntToTypeKind(ASTTk[r])) and
+       ((IntToTypeKind(ASTTk[l]) = tyPointer) or CNodeDecaysToPointer(l)) then
+      r := CConvertAsIfAssigned(tyInt64, r)
+    else if TypeIsInt128(IntToTypeKind(ASTTk[l])) and
+       ((IntToTypeKind(ASTTk[r]) = tyPointer) or CNodeDecaysToPointer(r)) then
+      l := CConvertAsIfAssigned(tyInt64, l);
+  end;
   ivalOp := cTok;
   if cTok = Ord(tkSlash) then
   begin
@@ -1826,9 +1935,11 @@ begin
           if bfSigned and (cvR >= $80000000) then cvR := cvR - $100000000;
         end;
         bfPrec := ASTTk[node];
+        ivalOp := CExprLongRank(node);
         node := AllocNode(AN_INT_LIT);
         ASTIVal[node] := cvR;
         ASTTk[node] := bfPrec;
+        ASTCLongRank[node] := ivalOp;
         Result := node;
         Exit;
       end;
@@ -1848,9 +1959,11 @@ begin
      (IntToTypeKind(ASTTk[node]) <> tyPointer) then
   begin
     bfPrec := ASTTk[node];
+    ivalOp := CExprLongRank(node);
     node := AllocNode(AN_INT_LIT);
     ASTIVal[node] := 0;
     ASTTk[node] := bfPrec;
+    ASTCLongRank[node] := ivalOp;
     Result := node;
     Exit;
   end;
@@ -2137,15 +2250,36 @@ begin
   else Result := CComplexValue(rec, seq, CVarRef(re, tk), -1);
 end;
 
-{ -z: both parts negated }
-function CComplexNeg(e: Integer): Integer;
+{ the arguments of a call converted to the parameters' types as if by assignment
+  (C11 6.5.2.2p7), through a function pointer as well: `cexp(1)` and a float
+  _Complex parameter given a double one passed the argument's own bytes.
+  bug-c-an-argument-for-a-complex-parameter-is-not-converted }
+procedure CConvertArgs(procIdx, argHead: Integer);
+var a, k: Integer;
+begin
+  a := argHead; k := 0;
+  while (a >= 0) and (k < Procs[procIdx].ParamCount) and (k < MAX_PROC_PARAMS) do
+  begin
+    if ASTLeft[a] >= 0 then
+    begin
+      ASTLeft[a] := CConvertAsIfAssigned(Procs[procIdx].Params[k].TypeKind, ASTLeft[a]);
+      if Procs[procIdx].Params[k].TypeKind = tyRecord then
+        ASTLeft[a] := CComplexConvert(ProcParamRecId[procIdx * MAX_PROC_PARAMS + k], ASTLeft[a]);
+    end;
+    a := ASTRight[a]; Inc(k);
+  end;
+end;
+
+{ -z, both parts negated, or gcc's ~z, the imaginary one }
+function CComplexNegate(e: Integer; both: Boolean): Integer;
 var rec, seq, re, im, nr, ni: Integer; tk: TTypeKind;
 begin
   rec := ResolveNodeRec(e);
   tk := CComplexElemTk(rec);
   seq := -1;
   CComplexSplit(e, tk, seq, re, im);
-  nr := AllocNode(AN_NEG); ASTLeft[nr] := CVarRef(re, tk); ASTTk[nr] := Ord(tk);
+  if both then begin nr := AllocNode(AN_NEG); ASTLeft[nr] := CVarRef(re, tk); ASTTk[nr] := Ord(tk); end
+  else nr := CVarRef(re, tk);
   ni := AllocNode(AN_NEG); ASTLeft[ni] := CVarRef(im, tk); ASTTk[ni] := Ord(tk);
   Result := CComplexValue(rec, seq, nr, ni);
 end;
@@ -2192,7 +2326,13 @@ begin
       if (li >= 0) and (ri >= 0) then imE := B2(cTok, V(li), V(ri))
       else if li >= 0 then imE := V(li)
       else if cTok = Ord(tkPlus) then imE := V(ri)
-      else imE := B2(Ord(tkMinus), CFloatZero, V(ri));
+      else
+      begin
+        { a real has no imaginary part: 1 - (2 + 0i) is -1 - 0i }
+        imE := AllocNode(AN_NEG);
+        ASTLeft[imE] := V(ri);
+        ASTTk[imE] := Ord(tk);
+      end;
     end;
     Ord(tkStar):
     begin
@@ -2285,11 +2425,118 @@ function CFieldOfTernary(tern, fldOff, fldLen, tk: Integer): Integer; forward;
   element size for a pointer), ASTSOffset = 1 for postfix (yield OLD value) / 0
   for prefix (yield NEW). The pointed-at record for `(p++)->field` is derived from
   the lvalue (Left) by CNodePtrElemRec, not carried on the node. }
+{ An object the caller names twice (`z[i++] += w` is z = z + w, `next()->b++`
+  of a _Bool or a bitfield): when naming it has side effects, its address goes
+  into a pointer first. The assignment to put in front, or -1; lv becomes the
+  object through the pointer.
+  bug-c-a-step-of-a-bool-bitfield-vector-or-complex-evaluates-its-target-twice }
+function CLvalueOnce(var lv: Integer): Integer;
+var b, up, rec, p, repl, addr: Integer; tk: TTypeKind;
+begin
+  Result := -1;
+  if CAsmExprIsPure(lv) then Exit;
+  b := lv; up := -1;
+  while (b >= 0) and (ASTKind[b] = AN_FIELD) do begin up := b; b := ASTLeft[b]; end;
+  if b < 0 then Exit;
+  tk := IntToTypeKind(ASTTk[b]);
+  p := AllocVar('', tyPointer);
+  if (up >= 0) and (tk = tyPointer) then
+  begin
+    rec := CNodePtrElemRec(b);
+    addr := b;
+    repl := CVarRef(p, tyPointer);
+    SetSymPointerType(p, tyRecord, rec, 1, Ord(tyRecord), rec);
+  end
+  else
+  begin
+    rec := REC_NONE;
+    if tk = tyRecord then rec := ResolveNodeRec(b);
+    if ASTKind[b] = AN_DEREF then addr := ASTLeft[b]
+    else
+    begin
+      addr := AllocNode(AN_ADDR);
+      ASTLeft[addr] := b; ASTIVal[addr] := rec; ASTTk[addr] := Ord(tyPointer);
+    end;
+    SetSymPointerType(p, tk, rec, 1, Ord(tk), rec);
+    repl := AllocNode(AN_DEREF);
+    ASTLeft[repl] := CVarRef(p, tyPointer); ASTTk[repl] := Ord(tk);
+    if rec > 0 then ASTIVal[repl] := rec;
+  end;
+  Result := AllocNode(AN_ASSIGN);
+  ASTLeft[Result] := CVarRef(p, tyPointer); ASTRight[Result] := addr;
+  ASTTk[Result] := Ord(tyPointer);
+  if up < 0 then lv := repl else ASTLeft[up] := repl;
+end;
+
 function CMakeIncDec(lv: Integer; isInc, isPre: Boolean): Integer;
 var node, bfPrec, bfW, one, sum, asn, back: Integer; bfSigned: Boolean;
     resTk: TTypeKind;
 begin
+  bfW := 0;
+  if (ASTKind[lv] = AN_FIELD) and (ASTLeft[lv] >= 0) then
+    bfW := RecFieldBitWidth(ResolveNodeRec(ASTLeft[lv]), GetASTIdentName(lv));
+  if (bfW > 0) or CIsVecNode(lv) or CIsComplexValue(lv) or (IntToTypeKind(ASTTk[lv]) = tyBool8) then
+  begin
+    asn := CLvalueOnce(lv);
+    if asn >= 0 then
+    begin
+      Result := AllocNode(AN_COMMA);
+      ASTLeft[Result] := asn; ASTRight[Result] := CMakeIncDec(lv, isInc, isPre); ASTTk[Result] := ASTTk[ASTRight[Result]];
+      Exit;
+    end;
+  end;
   if CIsVecNode(lv) then begin Result := CVecIncDec(lv, isInc, isPre); Exit; end;
+  if CIsComplexNode(lv) then
+  begin
+    { `z++`: 1 to the real part; the record itself was stepped, which did nothing
+      bug-c-increment-of-a-complex-does-nothing }
+    back := ResolveNodeRec(lv);
+    if not isPre then
+    begin
+      bfPrec := LastTypeRecId;
+      LastTypeRecId := back;
+      bfW := AllocVar('', tyRecord);
+      LastTypeRecId := bfPrec;
+      asn := AllocNode(AN_ASSIGN);
+      ASTLeft[asn] := CVarRef(bfW, tyRecord); ASTRight[asn] := lv; ASTTk[asn] := Ord(tyRecord);
+    end;
+    one := AllocNode(AN_INT_LIT); ASTIVal[one] := 1; ASTTk[one] := Ord(tyInteger);
+    if isInc then sum := CMakeBinop(Ord(tkPlus), lv, one)
+    else sum := CMakeBinop(Ord(tkMinus), lv, one);
+    node := AllocNode(AN_ASSIGN);
+    ASTLeft[node] := lv; ASTRight[node] := CComplexConvert(back, sum); ASTTk[node] := Ord(tyRecord);
+    Result := node;
+    if isPre then Exit;
+    one := AllocNode(AN_COMMA);
+    ASTLeft[one] := node; ASTRight[one] := CVarRef(bfW, tyRecord); ASTTk[one] := Ord(tyRecord);
+    Result := AllocNode(AN_COMMA);
+    ASTLeft[Result] := asn; ASTRight[Result] := one; ASTTk[Result] := Ord(tyRecord);
+    Exit;
+  end;
+  if (ASTKind[lv] = AN_IDENT) and (CVlaRowSym(lv) >= 0) then
+  begin
+    { `p++` of a pointer to a row whose length is known at run time only }
+    bfW := CVlaRowSym(lv);
+    if not isPre then back := CVlaTemp(bfW, 0, lv);
+    one := AllocNode(AN_INT_LIT); ASTIVal[one] := 1; ASTTk[one] := Ord(tyInteger);
+    if isInc then sum := CMakeBinop(Ord(tkPlus), lv, one)
+    else sum := CMakeBinop(Ord(tkMinus), lv, one);
+    asn := AllocNode(AN_ASSIGN);
+    ASTLeft[asn] := lv; ASTRight[asn] := sum; ASTTk[asn] := Ord(tyPointer);
+    Result := AllocNode(AN_COMMA);
+    ASTTk[Result] := Ord(tyPointer);
+    ASTLeft[Result] := asn;
+    if isPre then ASTRight[Result] := CVarRef(bfW, tyPointer)
+    else
+    begin
+      { the old value first }
+      ASTRight[Result] := ASTRight[back];
+      node := AllocNode(AN_COMMA);
+      ASTLeft[node] := ASTLeft[back]; ASTRight[node] := Result; ASTTk[node] := Ord(tyPointer);
+      Result := node;
+    end;
+    Exit;
+  end;
   if CNodeDecaysToPointer(lv) then CRefuseIncompletePtrArith(lv);
   { A BITFIELD operand: AN_INCDEC loads and stores the whole storage unit, so
     `p->cnt++` on a field above bit 0 wrote the new value at bit 0 -- over
@@ -2565,15 +2812,20 @@ var lr, rr: Integer;
 begin
   Result := 0;
   if node < 0 then Exit;
+  { recorded with the node: a literal's suffix, a cast's type, a folded
+    operator's; 3 is an explicit rank 0 (`(int)l` where both have 32 bits) }
+  if ASTCLongRank[node] > 0 then
+  begin
+    if ASTCLongRank[node] < 3 then Result := ASTCLongRank[node];
+    Exit;
+  end;
   case ASTKind[node] of
-    AN_INT_LIT:
-      Result := ASTCLongRank[node];
     AN_IDENT:
       if (ASTIVal[node] >= 0) and (ASTIVal[node] < SymCount) then
         Result := SymCLongRank[ASTIVal[node]];
     AN_FIELD:
       Result := CFieldLongRank(CNodeFieldIdx(node));
-    AN_CALL:
+    AN_CALL, AN_CALL_IND:
       Result := CRetLongRank(ASTIVal[node]);
     { the operand's type of one: `-x`, `x++`, `x = y`, `x += y` }
     AN_NEG, AN_NOT, AN_INCDEC, AN_COMPOUND_ASSIGN, AN_ASSIGN:
@@ -2590,11 +2842,12 @@ begin
       end;
     { an element or `*p`: the rank of the base the array or pointer was declared with }
     AN_INDEX, AN_DEREF:
-      if (ASTLeft[node] >= 0) and (ASTKind[ASTLeft[node]] in [AN_IDENT, AN_INDEX, AN_BINOP, AN_FIELD, AN_CALL]) and
+      if (ASTLeft[node] >= 0) and (ASTKind[ASTLeft[node]] in [AN_IDENT, AN_INDEX, AN_BINOP, AN_FIELD, AN_CALL,
+                                                            AN_CALL_IND, AN_PTR_CAST, AN_DEREF]) and
          (IntToTypeKind(ASTTk[node]) in [tyInt32, tyUInt32, tyInteger, tyInt64, tyUInt64]) then
       begin
         lr := ASTLeft[node];
-        while (lr >= 0) and (ASTKind[lr] in [AN_BINOP, AN_INDEX]) do lr := ASTLeft[lr];
+        while (lr >= 0) and (ASTKind[lr] in [AN_BINOP, AN_INDEX, AN_DEREF]) do lr := ASTLeft[lr];
         Result := CExprLongRank(lr);
       end;
     AN_BINOP:
@@ -2605,8 +2858,12 @@ begin
         begin
           if (ASTIVal[node] = Ord(tkShl)) or (ASTIVal[node] = Ord(tkShr)) then
             Result := CExprLongRank(ASTLeft[node])
+          { `p - q`: ptrdiff_t, whatever they point at }
+          else if (ASTIVal[node] = Ord(tkMinus)) and (IntToTypeKind(ASTTk[ASTLeft[node]]) = tyPointer) then
+            Result := Ord(TARGET_PTR_SIZE = 8)
           else if (ASTIVal[node] = Ord(tkPlus)) or (ASTIVal[node] = Ord(tkMinus)) or
                   (ASTIVal[node] = Ord(tkStar)) or (ASTIVal[node] = Ord(tkSlash)) or
+                  (ASTIVal[node] = Ord(tkDiv)) or
                   (ASTIVal[node] = Ord(tkMod)) or (ASTIVal[node] = Ord(tkAnd)) or
                   (ASTIVal[node] = Ord(tkOr)) or (ASTIVal[node] = Ord(tkXor)) then
           begin
@@ -2809,10 +3066,13 @@ begin
                                      CFieldLongRank(fi));
         end;
       end;
-    AN_CALL:
+    AN_CALL, AN_CALL_IND:
       begin
         pr := ASTIVal[node];
         if (pr < 0) or (Procs[pr].RetType <> tyPointer) then Exit;
+        { a signature does not know the levels of a `T **` it returns }
+        if (ASTKind[node] = AN_CALL_IND) and (ProcRetPtrDepth[pr] < 2) and
+           (IntToTypeKind(ProcRetPtrElemTk[pr]) = tyPointer) then Exit;
         cst := (pr < Length(CProcRetBaseConst)) and CProcRetBaseConst[pr];
         if ProcRetPtrDepth[pr] >= 2 then
           Result := CGPtrChainRank(ProcRetPtrDepth[pr], ProcRetPtrBaseTk[pr], ProcRetPtrBaseRec[pr], cst,
@@ -2860,6 +3120,7 @@ begin
       begin
         Result := CGAlloc(cgArray);          { char[N] — decays to char* below }
         CGSubA[Result] := CGAlloc(cgChar);
+        CGConstA[CGSubA[Result]] := ASTCLongRank[node] = 4;   { under `(const char *)` }
       end;
     AN_PROCADDR:
       Result := CGAlloc(cgFunc);             { function — decays to fn-pointer }
@@ -2959,7 +3220,7 @@ begin
           end
           else
             Result := CGAlloc(CGApplyLongRank(CGScalarKindOfTk(Ord(Syms[sym].TypeKind)),
-                                              SymCLongRank[sym]));
+                                              CExprLongRank(node)));
         end
         else
           Result := CGAlloc(CGScalarKindOfTk(ASTTk[node]));
@@ -2974,11 +3235,11 @@ begin
           answer below. }
         ai := ASTIVal[node];
         if (ai >= 0) and (ASTTk[node] = Ord(tyPointer)) and (AliasPtrDepth[ai] = 1) then
-          Result := CGPtrChain(1, AliasElemTk[ai], AliasElemRec[ai],
-                               (ai < Length(CCastPointeeConst)) and CCastPointeeConst[ai])
+          Result := CGPtrChainRank(1, AliasElemTk[ai], AliasElemRec[ai],
+                               (ai < Length(CCastPointeeConst)) and CCastPointeeConst[ai], CExprLongRank(node))
         else if (ai >= 0) and (ASTTk[node] = Ord(tyPointer)) and (AliasPtrDepth[ai] >= 2) then
-          Result := CGPtrChain(AliasPtrDepth[ai], AliasPtrBaseTk[ai], AliasPtrBaseRec[ai],
-                               (ai < Length(CCastPointeeConst)) and CCastPointeeConst[ai])
+          Result := CGPtrChainRank(AliasPtrDepth[ai], AliasPtrBaseTk[ai], AliasPtrBaseRec[ai],
+                               (ai < Length(CCastPointeeConst)) and CCastPointeeConst[ai], CExprLongRank(node))
         else
           Result := CGAlloc(CGApplyLongRank(CGScalarKindOfTk(ASTTk[node]),
                                             CExprLongRank(node)));
@@ -3734,7 +3995,7 @@ var chooseCond: Int64; chooseA, chooseB: Integer;
     apNode, addrNode, callNode, helper, a2, a3, a4, a5, a5arg: Integer;
     vaK, vaPIdx, vaGpBytes, vaRegSz: Integer;
     cretK, cretN: Integer;   { the constant-call fold: an impure argument, its comma }
-    genCtrl, genCtrlCG, genSel, genDefault, genVal, genAssocCG: Integer;
+    genCtrl, genCtrlCG, genSel, genDefault, genVal, genAssocCG, genPool: Integer;
     vaPtrDepth, vaElemTk, vaElemRec, vaBaseTk, vaBaseRec: Integer;
     vaRecId, ptrNode, diagIdx: Integer;
     vaN8, vaC0, vaC1, vaMask, vaTmp, vaSavedRec, vaSeq: Integer;
@@ -3933,7 +4194,10 @@ begin
           exprs are parsed but discarded (never lowered), so only the selected
           expression reaches codegen. }
         Next;                                { consume '(' }
-        CGCount := 1;                        { reset the per-_Generic descriptor pool }
+        { the descriptors made here are dropped at the end; one _Generic may
+          stand in an association or the controlling expression of another,
+          whose descriptors stay }
+        genPool := CGCount;
         genCtrl := ParseCExpr;               { controlling expr (unevaluated) }
         genCtrlCG := CGConvControlling(CExprCG(genCtrl));
         genSel := -1; genDefault := -1;
@@ -3958,6 +4222,7 @@ begin
         if genSel >= 0 then Result := genSel
         else if genDefault >= 0 then Result := genDefault
         else begin Error('_Generic: no matching association and no default'); Result := -1; end;
+        CGCount := genPool;
         Exit;
       end
       else if (name = '__pxx_vec_select') and (CurTok.Kind = tkLParen) then
@@ -3969,6 +4234,19 @@ begin
                (name = '__builtin_convertvector')) and (CurTok.Kind = tkLParen) then
       begin
         Result := CParseVecBuiltin(name);
+        Exit;
+      end
+      else if (name = '__builtin_complex') and (CurTok.Kind = tkLParen) then
+      begin
+        { __builtin_complex(re, im): <complex.h>'s CMPLX, which keeps the sign of
+          a zero that `re + im * I` loses. feature-crtl-complex-h }
+        Next;
+        chooseA := ParseCExpr;
+        Expect(tkComma, ',');
+        chooseB := ParseCExpr;
+        Expect(tkRParen, ')');
+        if CComplexRank(chooseB) > CComplexRank(chooseA) then idx := CComplexRank(chooseB) else idx := CComplexRank(chooseA);
+        Result := CComplexValue(CComplexRecOf(CRankTk(idx)), -1, chooseA, chooseB);
         Exit;
       end
       else if (name = '__builtin_choose_expr') and (CurTok.Kind = tkLParen) then
@@ -5044,6 +5322,7 @@ begin
             calleeNode := AllocNode(AN_IDENT);
             ASTIVal[calleeNode] := idx;
             ASTTk[calleeNode] := Ord(tyPointer);
+            CConvertArgs(SymProcSig[idx], argHead);
             node := AllocNode(AN_CALL_IND);
             ASTLeft[node]  := argHead;
             ASTRight[node] := calleeNode;
@@ -5120,13 +5399,7 @@ begin
             argument is converted as if by assignment). Walked here rather than
             in the collection loop above because procIdx — and therefore the
             parameter types — is only known now. }
-          vaK := 0; argNode := argHead;
-          while (argNode >= 0) and (vaK < Procs[procIdx].ParamCount) do
-          begin
-            ASTLeft[argNode] := CConvertAsIfAssigned(Procs[procIdx].Params[vaK].TypeKind,
-                                                     ASTLeft[argNode]);
-            argNode := ASTRight[argNode]; Inc(vaK);
-          end;
+          CConvertArgs(procIdx, argHead);
           node := -1;
           if (Length(name) > 4) and (name[1] = '_') and (Copy(name, 1, 4) = '_mm_') then
             node := CVecIntrinsic(name, procIdx, argHead);
@@ -5211,6 +5484,7 @@ begin
             calleeNode := AllocNode(AN_IDENT);
             ASTIVal[calleeNode] := idx;
             ASTTk[calleeNode] := Ord(tyPointer);
+            CConvertArgs(SymProcSig[idx], argHead);
             node := AllocNode(AN_CALL_IND);
             ASTLeft[node]  := argHead;
             ASTRight[node] := calleeNode;
@@ -7190,7 +7464,7 @@ var szK, szN: Integer; szWide, szWide16: Boolean;
     vlaSz: Integer;   { VLA operand: its `$vlasz$` companion local, else -1 }
     vlaExt, vlaExtPos, vlaMulN, vlaLitN: Integer;   { `sizeof(T [n])`: the run-time extents' product }
     saRec: Integer;   { the general path's field-access base record, REC_NONE if none }
-    tk, elemTk, cTk, cPtrTk: TTypeKind; fieldName: AnsiString; cOK: Boolean;
+    tk, elemTk, cTk, cPtrTk: TTypeKind; fieldName: AnsiString; cOK, bareLit: Boolean;
 begin
   sz := TARGET_PTR_SIZE;
   node := -1;
@@ -7226,7 +7500,19 @@ begin
   end
   else if CurTok.Kind = tkLParen then
   begin
-    Next;
+    { `sizeof (int[]){1,2,3}`, without parentheses around the literal }
+    bareLit := False;
+    if CIsCastAhead then
+    begin
+      si := TokPos; depth := 1;
+      while (si < TokCount) and (depth > 0) do
+      begin
+        if Tokens[si].Kind = tkLParen then Inc(depth) else if Tokens[si].Kind = tkRParen then Dec(depth);
+        Inc(si);
+      end;
+      bareLit := (si < TokCount) and (Tokens[si].Kind = tkBegin) and (Tokens[si - 2].Kind = tkRBrack);
+    end;
+    if not bareLit then Next;
     savedPos := TokPos;
     { `sizeof((int[]){1,2,3})` — an ARRAY COMPOUND LITERAL. It is an OBJECT of
       array type; only its USE decays to a pointer, and sizeof is not a use. It
@@ -7272,7 +7558,11 @@ begin
         sz := cArrLen * cRest * CTypeSizeBytes(cTk);
         cOK := True;
       end;
-      if not cOK then begin TokPos := savedPos - 1; Next; end   { rewind: not one }
+      if not cOK then
+      begin
+        TokPos := savedPos - 1; Next;   { rewind: not one }
+        if bareLit then Next;
+      end
       else
       begin
         { consume the initializer braces and the sizeof's own ')' }
@@ -7287,10 +7577,10 @@ begin
           end;
           Next;
         end;
-        Expect(tkRParen, ')');
+        if not bareLit then Expect(tkRParen, ')');
         node := AllocNode(AN_INT_LIT);
         ASTIVal[node] := sz;
-        ASTTk[node] := Ord(tyInt64);
+        ASTTk[node] := Ord(tyNativeUInt);
         Result := node;
         Exit;
       end;
@@ -7808,6 +8098,12 @@ begin
     node := AllocNode(AN_IDENT);
     ASTIVal[node] := vlaSz;
     ASTTk[node] := Ord(tyInt64);
+    if TARGET_PTR_SIZE = 4 then
+    begin
+      si := node;
+      node := AllocNode(AN_PTR_CAST);
+      ASTLeft[node] := si; ASTIVal[node] := -1; ASTRight[node] := -1; ASTTk[node] := Ord(tyNativeUInt);
+    end;
     Result := node;
     Exit;
   end;
@@ -8133,6 +8429,21 @@ begin
       Inc(p);
     end;
     span0 := span0 + (top + eb - 1) div eb;
+    { `[k] =` moves the index: `(int[]){ [3] = 4, 5 }` had the length 2 and
+      wrote behind it bug-c-an-unsized-array-literal-with-a-designator-is-too-short }
+    p := TokPos; depth := 1;
+    while (p < TokCount) and (depth > 0) do
+    begin
+      if Tokens[p].Kind = tkBegin then Inc(depth)
+      else if Tokens[p].Kind = tkEnd then Dec(depth)
+      else if (depth = 1) and (Tokens[p].Kind = tkLBrack) and
+              ((Tokens[p - 1].Kind = tkBegin) or (Tokens[p - 1].Kind = tkComma)) then
+      begin
+        span0 := CBraceTopLevelInitCountAt(TokPos - 1);
+        Break;
+      end;
+      Inc(p);
+    end;
     if span0 < 1 then span0 := 1;
   end;
   total := span0 * eb;
@@ -8372,12 +8683,206 @@ begin
   Result := True;
 end;
 
+{ A pointer into such an array is a variable, whose symbol holds the bounds:
+  the one declared, or a hidden one that an expression assigns first
+  (`(t = a + i * stride, t)`). The symbol, or -1.
+  feature-c-pointers-to-rows-with-a-run-time-length }
+function CVlaRowSym(node: Integer): Integer;
+begin
+  Result := -1;
+  if CVlaCount = 0 then Exit;
+  node := CCommaValue(node);
+  if (node < 0) or (ASTKind[node] <> AN_IDENT) or (ASTIVal[node] < 0) then Exit;
+  if SymCVla[ASTIVal[node]] > 0 then Result := ASTIVal[node];
+end;
+
+{ the bytes from one element of si to the next }
+function CVlaStride(si: Integer): Integer;
+var k, mul: Integer;
+begin
+  Result := AllocNode(AN_INT_LIT); ASTIVal[Result] := CVlaElemSize(si); ASTTk[Result] := Ord(tyInt64);
+  for k := 0 to CVlaRank[SymCVla[si]] - 1 do
+  begin
+    mul := AllocNode(AN_BINOP); ASTIVal[mul] := Ord(tkStar);
+    ASTLeft[mul] := CVlaDimNode(si, k); ASTRight[mul] := Result; ASTTk[mul] := Ord(tyInt64);
+    Result := mul;
+  end;
+end;
+
+{ `(t = addr, t)`, t a pointer as si is, with drop dimensions gone }
+function CVlaTemp(si, drop, addr: Integer): Integer;
+var t, r, k, asn: Integer;
+begin
+  t := AllocVar('', tyPointer);
+  if SymPtrArrElemPteTk[si] > 0 then
+    SetSymPointerType(t, Syms[si].PtrElemTk, Syms[si].PtrElemRec, 2, SymPtrArrElemPteTk[si], SymPtrBaseRec[si])
+  else
+    SetSymPointerType(t, Syms[si].PtrElemTk, Syms[si].PtrElemRec, SymPtrDepth[si], SymPtrBaseTk[si], SymPtrBaseRec[si]);
+  r := CVlaRank[SymCVla[si]] - drop;
+  if r > 0 then
+  begin
+    SymCVla[t] := CVlaNew(r);
+    for k := 0 to r - 1 do
+      CVlaDim[SymCVla[t] * MAX_ARR_DIMS + k] := CVlaDim[SymCVla[si] * MAX_ARR_DIMS + drop + k];
+  end;
+  if r > 0 then SymPtrArrElemPteTk[t] := SymPtrArrElemPteTk[si];
+  if drop > 0 then
+  begin
+    k := Length(CVlaUpSym);
+    SetLength(CVlaUpSym, k + 1); SetLength(CVlaUpFrom, k + 1);
+    CVlaUpSym[k] := t; CVlaUpFrom[k] := si;
+  end;
+  asn := AllocNode(AN_ASSIGN);
+  ASTLeft[asn] := CVarRef(t, tyPointer); ASTRight[asn] := addr; ASTTk[asn] := Ord(tyPointer);
+  Result := AllocNode(AN_COMMA);
+  ASTLeft[Result] := asn; ASTRight[Result] := CVarRef(t, tyPointer); ASTTk[Result] := Ord(tyPointer);
+end;
+
+{ p +- idx steps of si, the address }
+function CVlaStep(cTok, p, idx, si: Integer): Integer;
+var mul: Integer;
+begin
+  mul := AllocNode(AN_BINOP); ASTIVal[mul] := Ord(tkStar);
+  ASTLeft[mul] := CConvertAsIfAssigned(tyInt64, idx); ASTRight[mul] := CVlaStride(si); ASTTk[mul] := Ord(tyInt64);
+  Result := AllocNode(AN_BINOP);
+  ASTIVal[Result] := cTok;
+  ASTLeft[Result] := p; ASTRight[Result] := mul;
+  ASTTk[Result] := Ord(tyPointer);
+  ASTSLen[Result] := CVlaElemSize(si);      { scaled already }
+end;
+
+function CVlaArith(cTok, l, r: Integer): Integer;
+{ -1: neither operand is such a pointer }
+var ls, rs, d: Integer;
+begin
+  Result := -1;
+  ls := CVlaRowSym(l); rs := CVlaRowSym(r);
+  if (ls < 0) and (rs < 0) then Exit;
+  if (cTok = Ord(tkMinus)) and (ls >= 0) and ((rs >= 0) or (IntToTypeKind(ASTTk[r]) = tyPointer)) then
+  begin
+    d := AllocNode(AN_PTR_CAST); ASTLeft[d] := l; ASTIVal[d] := -1; ASTRight[d] := -1; ASTTk[d] := Ord(tyNativeInt);
+    rs := AllocNode(AN_PTR_CAST); ASTLeft[rs] := r; ASTIVal[rs] := -1; ASTRight[rs] := -1; ASTTk[rs] := Ord(tyNativeInt);
+    d := CMakeBinop(Ord(tkMinus), d, rs);
+    rs := AllocNode(AN_PTR_CAST); ASTLeft[rs] := CVlaStride(ls); ASTIVal[rs] := -1; ASTRight[rs] := -1; ASTTk[rs] := Ord(tyNativeInt);
+    Result := CMakeBinop(Ord(tkSlash), d, rs);
+    Exit;
+  end;
+  if ls >= 0 then Result := CVlaTemp(ls, 0, CVlaStep(cTok, l, r, ls))
+  else if cTok = Ord(tkPlus) then Result := CVlaTemp(rs, 0, CVlaStep(cTok, r, l, rs));
+end;
+
+function CVlaDeref(p: Integer): Integer;
+{ `*p`: the row at p, which decays to a pointer to its first element. -1: not one }
+begin
+  Result := CVlaRowSym(p);
+  if Result >= 0 then Result := CVlaTemp(Result, 1, p);
+end;
+
+function CVlaAddrOf(node: Integer): Integer;
+{ `&a[i]`, `&*p`: a pointer to that row again. -1: not a row }
+var v, k: Integer;
+begin
+  Result := -1;
+  if (ASTKind[node] <> AN_COMMA) or (Length(CVlaUpSym) = 0) then Exit;
+  v := CCommaValue(node);
+  if (v < 0) or (ASTKind[v] <> AN_IDENT) then Exit;
+  for k := High(CVlaUpSym) downto 0 do
+    if CVlaUpSym[k] = ASTIVal[v] then
+    begin
+      Result := CVlaTemp(CVlaUpFrom[k], 0, node);
+      Exit;
+    end;
+end;
+
+function CRowBoundsAhead: Boolean;
+{ After the `[` of `T (*p)[..]..`: is a bound not a constant? Then the tokens
+  of the bounds are noted in CTypeRowPos and passed, up to behind the last `]`. }
+var k, depth: Integer; none: array[0..0] of AnsiString;
+begin
+  Result := False;
+  if (CurProc < 0) and not CTypeRowInParam then Exit;
+  if CurTok.Kind = tkRBrack then Exit;
+  none[0] := '';
+  k := TokPos - 1;
+  repeat
+    if not CParamDimIsConst(k, 0, none) then Result := True;
+    depth := 0;
+    while (k < TokCount) and ((depth > 0) or (Tokens[k].Kind <> tkRBrack)) do
+    begin
+      if Tokens[k].Kind = tkLBrack then Inc(depth) else if Tokens[k].Kind = tkRBrack then Dec(depth);
+      Inc(k);
+    end;
+    Inc(k);
+    if (k >= TokCount) or (Tokens[k].Kind <> tkLBrack) then Break;
+    Inc(k);
+  until False;
+  if not Result then Exit;
+  CTypeRowRank := 0;
+  repeat
+    if CTypeRowRank < MAX_ARR_DIMS - 1 then
+    begin
+      CTypeRowPos[CTypeRowRank] := TokPos - 1;
+      Inc(CTypeRowRank);
+    end;
+    depth := 0;
+    while (CurTok.Kind <> tkEOF) and ((depth > 0) or (CurTok.Kind <> tkRBrack)) do
+    begin
+      if CurTok.Kind = tkLBrack then Inc(depth) else if CurTok.Kind = tkRBrack then Dec(depth);
+      Next;
+    end;
+    Expect(tkRBrack, ']');
+    if CurTok.Kind <> tkLBrack then Break;
+    Next;
+  until False;
+end;
+
+{ the bounds noted at pos (rank of them) read into hidden locals of si, the
+  assignments appended to head }
+procedure CVlaReadBounds(si, rank: Integer; const pos: array of Integer; first: Integer; var head, tail: Integer);
+var k, t, n, asn, sq: Integer;
+begin
+  SymCVla[si] := CVlaNew(rank);
+  for k := 0 to rank - 1 do
+  begin
+    t := TokPos;
+    TokPos := pos[first + k]; Next;
+    n := ParseCExpr;
+    TokPos := t - 1; Next;
+    CVlaDim[SymCVla[si] * MAX_ARR_DIMS + k] := AllocVar('', tyInteger);
+    asn := AllocNode(AN_ASSIGN);
+    ASTLeft[asn] := CVlaDimNode(si, k); ASTRight[asn] := n; ASTTk[asn] := Ord(tyInteger);
+    sq := AllocNode(AN_SEQ); ASTLeft[sq] := asn; ASTRight[sq] := -1;
+    if head < 0 then head := sq else ASTRight[tail] := sq;
+    tail := sq;
+  end;
+end;
+
 function CVlaSubscript(node, idx: Integer): Integer;
 { `a[i][j]..` of such an array, the first subscript read already: the element
   when every dimension has one, the address of the row when one is left. }
 var si, rank, ndi, mul, add, lit: Integer;
 begin
-  si := Integer(ASTIVal[node]);
+  si := CVlaRowSym(node);
+  if (CurTok.Kind <> tkLBrack) or (SymPtrArrElemPteTk[si] > 0) or (CVlaRank[SymCVla[si]] > 1) then
+  begin
+    { a row, or an element reached one dimension at a time }
+    lit := CVlaTemp(si, 1, CVlaStep(Ord(tkPlus), node, idx, si));
+    if CurTok.Kind <> tkLBrack then begin Result := lit; Exit; end;
+    if CVlaRowSym(lit) >= 0 then
+    begin
+      Next;
+      idx := ParseCExpr;
+      Expect(tkRBrack, ']');
+      Result := CVlaSubscript(lit, idx);
+      Exit;
+    end;
+    Next;
+    Result := AllocNode(AN_INDEX);
+    ASTLeft[Result] := lit; ASTRight[Result] := ParseCExpr;
+    ASTTk[Result] := Ord(Syms[si].PtrElemTk);
+    Expect(tkRBrack, ']');
+    Exit;
+  end;
   rank := CVlaRank[SymCVla[si]];
   ndi := 0;
   while (CurTok.Kind = tkLBrack) and (ndi < rank) do
@@ -8395,24 +8900,15 @@ begin
   end;
   if ndi = rank then
   begin
+    { a hidden pointer steps by rows: the element is reached from a plain one }
+    if ASTKind[node] <> AN_IDENT then node := CVlaTemp(si, rank, node);
     Result := AllocNode(AN_INDEX);
     ASTLeft[Result] := node; ASTRight[Result] := idx;
     ASTTk[Result] := Ord(Syms[si].PtrElemTk);
     Exit;
   end;
-  if ndi < rank - 1 then
-    Error('C: a sub-array of two or more dimensions of a variable-length array is not supported');
-  mul := AllocNode(AN_BINOP); ASTIVal[mul] := Ord(tkStar);
-  ASTLeft[mul] := idx; ASTRight[mul] := CVlaDimNode(si, ndi); ASTTk[mul] := Ord(tyInt64);
-  lit := AllocNode(AN_INT_LIT); ASTIVal[lit] := CVlaElemSize(si); ASTTk[lit] := Ord(tyInt64);
-  add := AllocNode(AN_BINOP); ASTIVal[add] := Ord(tkStar);
-  ASTLeft[add] := mul; ASTRight[add] := lit; ASTTk[add] := Ord(tyInt64);
-  Result := AllocNode(AN_BINOP);
-  ASTIVal[Result] := Ord(tkPlus);
-  ASTLeft[Result] := node; ASTRight[Result] := add;
-  ASTTk[Result] := Ord(tyPointer);
-  ASTSLen[Result] := CVlaElemSize(si);      { scaled already; steps by an element }
-  if Syms[si].PtrElemTk = tyRecord then ASTSOffset[Result] := Syms[si].PtrElemRec;
+  Result := node;
+  Error('C: a variable-length array: a subscript is missing');
 end;
 
 function CParamDimIsConst(k, nBefore: Integer; const names: array of AnsiString): Boolean;
@@ -8446,6 +8942,8 @@ end;
 function CDerefOf(operand: Integer): Integer;
 var lit, st: Integer;
 begin
+  Result := CVlaDeref(operand);
+  if Result >= 0 then Exit;
   st := CDerefDecayStride(operand);
   if st > 0 then
   begin
@@ -8614,8 +9112,11 @@ begin
   ASTTk[Result] := Ord(tyRecord);
 end;
 
-function ParseCUnary: Integer;
-var node, operand, castElemTk, castElemRec, castDepth, castBaseTk, castBaseRec,
+{ the long rank of the cast ParseCUnary0 just made, as ASTCLongRank has it }
+var CUnaryCastRank: Integer;
+
+function ParseCUnary0: Integer;
+var node, operand, castElemTk, castElemRec, castDepth, castBaseTk, castBaseRec, castLongRank,
     argSeq, castProcSig, castPtrElemProcSig, castFpArrLen, clRecId, arrCastLen,
     frTmp, frIdn, frAsn, frSeq, clNDims, clD, clP, labOff, labLen, fnDerefCallee: Integer;
     clDesig, castBaseConst, clConst: Boolean;
@@ -8690,7 +9191,7 @@ begin
     node := CParseAlignof;
     Result := AllocNode(AN_INT_LIT);
     ASTIVal[Result] := node;
-    ASTTk[Result] := Ord(tyInt64);   { as sizeof's literal }
+    ASTTk[Result] := Ord(tyNativeUInt);   { size_t: two words were pushed on i386 }
     Exit;
   end;
   { cast: (type) unary -> reinterpret/retag the operand to the target type }
@@ -8698,6 +9199,8 @@ begin
   begin
     Next; { ( }
     castTk := ParseCDeclType;
+    castLongRank := CDeclLongRank;
+    if castLongRank = 0 then castLongRank := 3;
     castBaseConst := CTypeBaseConst;
     castDepth := CTypePtrDepth;
     castElemTk := CTypeElemTk;
@@ -8852,11 +9355,20 @@ begin
     end
     else
       operand := ParseCUnary();   { recurses — clobbers the CType* globals, so castProcSig was captured above }
+    CUnaryCastRank := castLongRank;   { ParseCUnary puts it on the result }
+    if castBaseConst and (castDepth = 1) and (castTk <> tyRecord) and (operand >= 0) and
+       (ASTKind[operand] = AN_STR_LIT) then CUnaryCastRank := 4;
     { A struct-to-struct cast `(struct S)x` (record target, depth 0) is an IDENTITY:
       the operand already IS the aggregate value. Retagging it as an AN_PTR_CAST
       (records are carried BY ADDRESS in this IR) yielded a value where an address
       was expected — a by-value/assign copy then read garbage and SEGV'd. Yield the
       operand unchanged (composes with the whole-record-value init path). }
+    if (castDepth = 0) and not isVoidCast and (castTk <> tyRecord) and (castTk <> tyPointer) and
+       CIsComplexValue(operand) then
+    begin
+      if castTk = tyBool8 then operand := CComplexTruth(operand, Ord(tkNeq))
+      else operand := CComplexRealPart(operand);
+    end;
     { a real value cast to a complex type (C11 6.3.1.7): the real part, the
       imaginary part 0 -- a zeroed temporary whose first member (the real
       part) takes the value, as CUnionCastLiteral builds it. libstdc++'s
@@ -9189,6 +9701,8 @@ begin
     begin
       Next;
       operand := ParseCUnary();
+      Result := CVlaDeref(operand);
+      if Result >= 0 then Exit;
       if CProgramMode then
       begin
         arrCastLen := CDerefDecayStride(operand);
@@ -9294,6 +9808,8 @@ begin
         its alloca'd storage, so its address is that pointer's VALUE. It took
         the pointer slot's address, and `memset (&v, 0, sizeof v)` wrote over
         the frame. bug-c-the-address-of-a-vla-is-its-hidden-pointer-slot }
+      arrCastLen := CVlaAddrOf(operand);
+      if arrCastLen >= 0 then begin Result := arrCastLen; Exit; end;
       if (ASTKind[operand] = AN_IDENT) and (ASTIVal[operand] >= 0) and
          (FindSym('$vlasz$' + Syms[ASTIVal[operand]].Name) >= 0) then
       begin
@@ -9338,7 +9854,7 @@ begin
       Next;
       operand := ParseCUnary();
       if CIsVecNode(operand) then begin Result := CVecUnary(cvNeg, operand); Exit; end;
-      if CIsComplexNode(operand) then begin Result := CComplexNeg(operand); Exit; end;
+      if CIsComplexValue(operand) then begin Result := CComplexNegate(operand, True); Exit; end;
       CRefuseRecordOperand(operand, 'unary -');
       operand := CPromoteChar(operand);   { promoted before negation, like `~` below }
       node := AllocNode(AN_NEG);
@@ -9357,6 +9873,14 @@ begin
       Next;
       operand := ParseCUnary();
       if CIsVecNode(operand) then begin Result := operand; Exit; end;
+      if CIsComplexValue(operand) then
+      begin
+        { a value, not the object bug-c-unary-plus-and-tilde-of-a-complex-are-refused }
+        Result := AllocNode(AN_COMMA);
+        ASTLeft[Result] := AllocNode(AN_INT_LIT); ASTTk[ASTLeft[Result]] := Ord(tyInteger);
+        ASTRight[Result] := operand; ASTTk[Result] := ASTTk[operand];
+        Exit;
+      end;
       CRefuseRecordOperand(operand, 'unary +');
       Result := CPromoteChar(operand);   { unary + promotes its operand too }
       opTk := IntToTypeKind(ASTTk[Result]);
@@ -9373,6 +9897,7 @@ begin
       Next;
       operand := ParseCUnary();
       if CIsVecNode(operand) then begin Result := CVecUnary(cvNot, operand); Exit; end;
+      if CIsComplexValue(operand) then begin Result := CComplexNegate(operand, False); Exit; end;
       CRefuseRecordOperand(operand, 'unary ~');
       operand := CPromoteChar(operand);
       node := AllocNode(AN_NOT);
@@ -9392,6 +9917,7 @@ begin
     begin
       Next;
       operand := ParseCUnary();
+      if CIsComplexValue(operand) then begin Result := CComplexTruth(operand, Ord(tkEq)); Exit; end;
       CRefuseRecordOperand(operand, 'unary !');
       { A literal answers its own negation. Needed for the same chain reason as
         CMakeTruthy's fold: `!BB_MMU` is the third term of busybox's
@@ -9704,8 +10230,7 @@ begin
       end;
       if CNodeDecaysToPointer(node) then CRefuseIncompletePtrArith(node);
       missKind := 0;
-      if ASTKind[node] = AN_IDENT then
-        if (ASTIVal[node] >= 0) and (SymCVla[ASTIVal[node]] > 0) then missKind := 1;
+      if CVlaRowSym(node) >= 0 then missKind := 1;
       if missKind = 1 then
         node := CVlaSubscript(node, idxExpr)
       else if (ASTKind[node] = AN_IDENT) and NodeArrNDInfo(node) then
@@ -10160,6 +10685,7 @@ begin
             Break;
           end;
         Expect(tkRParen, ')');
+        CConvertArgs(sig, argHead);
         inode := AllocNode(AN_CALL_IND);
         ASTLeft[inode]  := argHead;
         ASTRight[inode] := fnode;             { callee value = the fn-pointer field }
@@ -10191,6 +10717,7 @@ begin
           Break;
         end;
       Expect(tkRParen, ')');
+      CConvertArgs(sig, argHead);
       inode := AllocNode(AN_CALL_IND);
       ASTLeft[inode]  := argHead;
       ASTRight[inode] := calleeNode2;
@@ -10217,11 +10744,22 @@ begin
   Result := node;
 end;
 
+function ParseCUnary: Integer;
+begin
+  CUnaryCastRank := 0;
+  Result := ParseCUnary0;
+  if (CUnaryCastRank > 0) and (Result >= 0) and
+     ((IntToTypeKind(ASTTk[Result]) in [tyInteger, tyInt32, tyUInt32, tyInt64, tyUInt64]) or
+      (ASTKind[Result] = AN_PTR_CAST) or ((ASTKind[Result] = AN_STR_LIT) and (CUnaryCastRank = 4))) then
+    ASTCLongRank[Result] := CUnaryCastRank;
+  CUnaryCastRank := 0;
+end;
+
 { Top-level C expression: assignment (right-assoc), incl. compound-assign and the
   conditional `?:` operator. The comma operator is handled at statement level. }
 function ParseCExpr: Integer;
 var left, rhs, node, cTok, baseOp, thenE, elseE, pair: Integer;
-    elvisSym, elvisAsn, elvisRd: Integer;
+    elvisSym, elvisAsn, elvisRd, cplxPre: Integer;
     ternArm, ternLit: Integer; ternV: Int64;   { a constant condition picks its arm }
     elvisTk: TTypeKind;
 begin
@@ -10267,6 +10805,16 @@ begin
       apply, so a plain-char arm promotes — `c < 0 ? c : i` yielded 255. }
     thenE := CPromoteChar(thenE);
     elseE := CPromoteChar(elseE);
+    if CIsComplexValue(thenE) or CIsComplexValue(elseE) then
+    begin
+      { `c ? z : 1`: both of one complex type
+        bug-c-a-conditional-of-a-complex-and-a-real-crashes }
+      cplxPre := CComplexRank(thenE);
+      if CComplexRank(elseE) > cplxPre then cplxPre := CComplexRank(elseE);
+      cplxPre := CComplexRecOf(CRankTk(cplxPre));
+      thenE := CComplexConvert(cplxPre, thenE);
+      elseE := CComplexConvert(cplxPre, elseE);
+    end;
     pair := AllocNode(AN_PAIR);
     ASTLeft[pair] := thenE;
     ASTRight[pair] := elseE;
@@ -10302,6 +10850,7 @@ begin
        (IntToTypeKind(ASTTk[node]) <> tyPointer) then
     begin
       if ternV <> 0 then ternArm := ASTLeft[pair] else ternArm := ASTRight[pair];
+      elvisSym := CExprLongRank(node);
       if CConstIntLit(ternArm, ternV) then
       begin
         ternLit := AllocNode(AN_INT_LIT);
@@ -10312,6 +10861,7 @@ begin
       else if (ternArm >= 0) and (ASTTk[ternArm] = ASTTk[node]) and
               not CNodeDecaysToPointer(ternArm) then
         node := ternArm;
+      ASTCLongRank[node] := elvisSym;   { of both arms }
     end;
     left := node;
   end;
@@ -10320,6 +10870,7 @@ begin
     tkAmpEq, tkPipeEq, tkXorEq, tkShlEq, tkShrEq:
     begin
       cTok := Ord(CurTok.Kind);
+      cplxPre := -1;
       Next;
       rhs := ParseCExpr();   { right-associative }
       if cTok <> Ord(tkAssign) then
@@ -10336,6 +10887,7 @@ begin
         else if cTok = Ord(tkXorEq) then baseOp := Ord(tkXor)
         else if cTok = Ord(tkShlEq) then baseOp := Ord(tkShl)
         else if cTok = Ord(tkShrEq) then baseOp := Ord(tkShr);
+        if CIsComplexValue(left) or CIsVecNode(left) then cplxPre := CLvalueOnce(left);
         rhs := CMakeBinop(baseOp, left, rhs);
       end;
       { into a complex object: a real value or another complex type,
@@ -10344,6 +10896,8 @@ begin
          ((IntToTypeKind(ASTTk[rhs]) <> tyRecord) or CIsComplexNode(rhs)) then
         rhs := CComplexConvert(ResolveNodeRec(left), rhs);
       if CIsVecNode(left) and CIsVecNode(rhs) then rhs := CVecFrom(ResolveNodeRec(left), rhs);
+      if (IntToTypeKind(ASTTk[left]) <> tyRecord) and CIsComplexValue(rhs) then
+        rhs := CConvertAsIfAssigned(IntToTypeKind(ASTTk[left]), rhs);
       if (IntToTypeKind(ASTTk[left]) = tyRecord) <> (IntToTypeKind(ASTTk[rhs]) = tyRecord) then
       begin
         if IntToTypeKind(ASTTk[left]) = tyRecord then
@@ -10358,6 +10912,11 @@ begin
       ASTRight[node] := CConvertAsIfAssigned(IntToTypeKind(ASTTk[left]), ASTRight[node]);
       ASTTk[node] := ASTTk[left];
       Result := node;
+      if cplxPre >= 0 then
+      begin
+        Result := AllocNode(AN_COMMA);
+        ASTLeft[Result] := cplxPre; ASTRight[Result] := node; ASTTk[Result] := ASTTk[node];
+      end;
     end;
     else
       Result := left;
@@ -11217,9 +11776,12 @@ var
   fpMsAbi: Boolean;   { the declarator group before the parameters said ms_abi }
   fpConv: Integer;    { ...or regparm/cdecl/stdcall (ProcConv386 bits) }
   fpMk, fpMkDepth: Integer;
-  retRowLen, retRowN, retFnSig: Integer;
+  retRowLen, retRowN, retFnSig, fpRank: Integer;
+  fpRetConst: Boolean;
   retRowDim: array[0..MAX_ARR_DIMS - 1] of Integer;
 begin
+  fpRank := CDeclLongRank;        { of the return type; the parameters overwrite it }
+  fpRetConst := CTypeBaseConst and (fpRet = tyPointer);
   fpNoIntern := CFnSigNoIntern;   { nested fn-pointer parameters parse with interning }
   CFnSigNoIntern := False;
   retRowLen := 0; retRowN := 0; retFnSig := -1;
@@ -11326,6 +11888,8 @@ begin
   fpKey := AIntToStr(Ord(fpRet)) + ',' + AIntToStr(fpRetElemTk) + ',' + AIntToStr(fpRetElemRec) + ',' +
            AIntToStr(fpRetRec) + ',' + AIntToStr(Ord(fpMsAbi)) + ',' + AIntToStr(fpConv) + ',' +
            AIntToStr(Ord(CFnSigVariadic)) + ',' + AIntToStr(CFnSigNParams) + ':';
+  if fpRank > 0 then fpKey := fpKey + 'L' + AIntToStr(fpRank) + ':';
+  if fpRetConst then fpKey := fpKey + 'K:';
   if retFnSig >= 0 then fpKey := fpKey + 'F' + AIntToStr(retFnSig) + ':';
   if retRowLen > 0 then
   begin
@@ -11364,6 +11928,10 @@ begin
     CFnSigKeyIdx[CFnSigKeyN] := fpSig;
     Inc(CFnSigKeyN);
   end;
+  if Length(CProcRetLongRank) <= fpSig then SetLength(CProcRetLongRank, fpSig + 4096);
+  CProcRetLongRank[fpSig] := fpRank;
+  if Length(CProcRetBaseConst) <= fpSig then SetLength(CProcRetBaseConst, fpSig + 4096);
+  CProcRetBaseConst[fpSig] := fpRetConst;
   Procs[fpSig].BodyAddr := -1;
   ProcCdecl[fpSig] := True;          { C ABI (System V) for the indirect call }
   ProcMsAbi[fpSig] := fpMsAbi;
@@ -11688,6 +12256,7 @@ begin
   CTypeFnPtrNDims := 0;
   CTypePtrElemArrLen := 0;
   CTypePtrElemZero := False;
+  CTypeRowRank := 0;
   CTypePtrArrElemPteTk := 0;
   CTypePtrElemNDims := 0;
   CTypeFnRetIsFunc := False;
@@ -12040,7 +12609,24 @@ begin
                 arm of a _Generic (drivers/block/virtio_blk.c refused:
                 "no matching association") }
               if ((base = tyInt64) or (base = tyUInt64)) and (tyNode >= 0) then
-                tyofLongRank := CExprLongRank(tyNode);
+                tyofLongRank := CExprLongRank(tyNode)
+              { `long` of 32 bits }
+              else if ((base = tyInt32) or (base = tyUInt32)) and (TARGET_PTR_SIZE = 4) and (tyNode >= 0) and
+                      not isVoid then
+                tyofLongRank := CExprLongRank(tyNode)
+              { a pointer: of what is at the bottom }
+              else if (base = tyPointer) and (tyNode >= 0) then
+              begin
+                tyCgSaved := CGCount;
+                tyCg := CGConvControlling(CExprCG(tyNode));
+                while (tyCg > 0) and (CGKindA[tyCg] = cgPtr) do tyCg := CGSubA[tyCg];
+                if tyCg > 0 then
+                begin
+                  if (CGKindA[tyCg] = cgLLong) or (CGKindA[tyCg] = cgULLong) then tyofLongRank := 2
+                  else if (CGKindA[tyCg] = cgLong) or (CGKindA[tyCg] = cgULong) then tyofLongRank := 1;
+                end;
+                CGCount := tyCgSaved;
+              end;
             end;
             if tyAutoTok >= 0 then
             begin
@@ -12052,7 +12638,9 @@ begin
             if (base = tyInt64) or (base = tyUInt64) then
             begin
               if tyofLongRank >= 2 then tdLongRank := 2 else tdLongRank := 1;
-            end;
+            end
+            else if (tyofLongRank > 0) and ((base = tyPointer) or (base = tyInt32) or (base = tyUInt32)) then
+              tdLongRank := tyofLongRank;
             if base = tySingle then isFloatTy := True;
             if base = tyDouble then isFloatTy := True;
             sawBase := True; isTypedef := True;
@@ -12553,11 +13141,16 @@ begin
       C rejects both on an incomplete type. It was 0 = "not an array", so
       `*p` was an elem and `(*gp)[2]` read through tbl[0].
       bug-c-a-pointer-to-an-unsized-array-is-a-pointer-to-its-element }
+    if not paTwo and CRowBoundsAhead then
+      paArrLen := 0
+    else
+    begin
     if CurTok.Kind = tkRBrack then paArrLen := 1
     else paArrLen := CEvalConstExpr;      { N (first / only dim) }
     Expect(tkRBrack, ']');
     CTypePtrElemDim[0] := paArrLen;
     CTypePtrElemNDims := 1;
+    end;
     { Multi-dim pointee `elem (*name)[A][B]..`: consume the extra `[M]` dims,
       accumulate the flattened product (p+1 stride) and record each span so
       `p[i][j][k]` can flatten with the real inner strides. }
@@ -12577,7 +13170,7 @@ begin
     CTypePtrBaseTk := Ord(fpRet);
     CTypePtrBaseRec := baseRec;
     CTypePtrElemArrLen := paArrLen;  { flattened product for the p+1 stride }
-    CTypePtrElemZero := paArrLen = 0;
+    CTypePtrElemZero := (paArrLen = 0) and (CTypeRowRank = 0);
     CTypeIsVoid := False;
   end
   { Function-pointer declarator: ret (*name)(params) — e.g. sqlite3_exec's
@@ -13314,6 +13907,7 @@ var baseTk, declTk, scalarTk: TTypeKind;
     lclStars: Integer;       { the `*`s this declarator wrote, apart from a typedef's own }
     lclShapeD: Integer;      { the depth an array typedef's shape is stamped at }
     CTypeTypedefArrLenAtEntry, CTypeTypedefNDimsAtEntry, lclVlaTd: Integer;
+    rowRank: Integer; rowPos: array[0..MAX_ARR_DIMS-1] of Integer;   { CTypeRowRank, CTypeRowPos }
     lclTdUnsized: Boolean;
     CTypeTypedefDimsAtEntry: array[0..MAX_ARR_DIMS-1] of Integer;
 begin
@@ -13354,6 +13948,8 @@ begin
   paZero := CTypePtrElemZero;
   paDepth := CTypePtrDepth;
   paPteTk := CTypePtrArrElemPteTk;
+  rowRank := CTypeRowRank;
+  for mdi := 0 to rowRank - 1 do rowPos[mdi] := CTypeRowPos[mdi];
   lclPaNDims := CTypePtrElemNDims;   { ...and its dims, for a pointer-to-array typedef base (`rowp q`) }
   for di := 0 to MAX_ARR_DIMS - 1 do lclPaDims[di] := CTypePtrElemDim[di];
   arrLen := CTypeFnPtrArrLen;  { array-of-fn-ptr `(*name[N])(..)` dim, else -2 }
@@ -13545,7 +14141,14 @@ begin
       if Length(CSymPaZero) <= idx then SetLength(CSymPaZero, idx + 4096);
       CSymPaZero[idx] := True;
     end;
-    if paLen > 0 then
+    head := -1; tail := -1;
+    if rowRank > 0 then
+    begin
+      SetSymPointerType(idx, IntToTypeKind(elemTkOrd), elemRec, 1, ptrBaseTk, ptrBaseRec);
+      SymPtrArrElemPteTk[idx] := paPteTk;
+      CVlaReadBounds(idx, rowRank, rowPos, 0, head, tail);
+    end
+    else if paLen > 0 then
     begin
       SymPtrElemArrLen[idx] := paLen;
       { Multi-dim pointee `elem (*p)[A][B]..`: record the dim count + spans so
@@ -13579,7 +14182,6 @@ begin
         if procSig >= 0 then SymProcSig[idx] := procSig;
       end;
     end;
-    head := -1; tail := -1;
     if CurTok.Kind = tkAssign then
     begin
       Next;
@@ -13588,7 +14190,8 @@ begin
       asn := AllocNode(AN_ASSIGN); ASTLeft[asn] := idn; ASTRight[asn] := initExpr;
       ASTTk[asn] := Ord(tyPointer);
       seq := AllocNode(AN_SEQ); ASTLeft[seq] := asn; ASTRight[seq] := -1;
-      head := seq; tail := seq;
+      if head < 0 then head := seq else ASTRight[tail] := seq;
+      tail := seq;
     end;
     if CurTok.Kind <> tkComma then
     begin
@@ -31330,7 +31933,7 @@ var
   pvlaPos:    array[0..MAX_PROC_PARAMS * MAX_ARR_DIMS - 1] of Integer;  { ...and the token each bound starts at }
   pptrndims:  array[0..MAX_PROC_PARAMS-1] of Integer;   { pointer-to-array param: pointee array dim count (>1 -> multi-dim, spans in pptrdims) }
   pptrdims:   array[0..MAX_PROC_PARAMS * MAX_ARR_DIMS - 1] of Integer; { pointee per-dim spans for a `(*q)[A][B]..` param }
-  vlaHead, vlaTail, vlaSym, vlaTok, vlaN: Integer;
+  vlaHead, vlaTail, vlaSym: Integer;
   apPtrRow: Boolean;     { `E *a[n][3]`: a pointer to rows of pointers }
   savedSC, savedFS, node, savedCurProc, pmi: Integer;
   pArrOfPtr2: Boolean;   { a `T **t` param over an array typedef of pointers }
@@ -31543,7 +32146,9 @@ begin
       if CurTok.Kind = tkDot then isVariadic := True;   { `...` lexes to three tkDot }
       if IsCTypeTok then
       begin
+        CTypeRowInParam := True;
         ptype := ParseCDeclType;
+        CTypeRowInParam := False;
         { `void name(params)` is a FUNCTION-typed parameter returning void
           (C 6.7.6.3p8 makes it a pointer, the arm below), not the `(void)`
           of an empty list: a name or a `(name)` follows. util-linux
@@ -31583,6 +32188,12 @@ begin
             parameter). Mirrors the local-declarator store. }
           pptrarrlen[nparams] := CTypePtrElemArrLen;
           pptrpte[nparams] := CTypePtrArrElemPteTk;
+          if CTypeRowRank > 0 then
+          begin
+            pvlaRank[nparams] := CTypeRowRank;
+            for pmi := 0 to CTypeRowRank - 1 do
+              pvlaPos[nparams * MAX_ARR_DIMS + pmi + 1] := CTypeRowPos[pmi];
+          end;
           pptrndims[nparams]  := CTypePtrElemNDims;
           if CTypePtrElemNDims > 1 then
             for pmi := 0 to CTypePtrElemNDims - 1 do
@@ -33431,21 +34042,8 @@ begin
     if (pvlaRank[i] > 0) and (ptypes[i] = tyPointer) then
     begin
       vlaSym := Procs[procIdx].Params[i].SymIdx;
-      SymCVla[vlaSym] := CVlaNew(pvlaRank[i]);
-      for pmi := 1 to pvlaRank[i] do
-      begin
-        vlaTok := TokPos;
-        TokPos := pvlaPos[i * MAX_ARR_DIMS + pmi]; Next;
-        vlaN := ParseCExpr;
-        TokPos := vlaTok - 1; Next;
-        CVlaDim[SymCVla[vlaSym] * MAX_ARR_DIMS + pmi - 1] := AllocVar('', tyInteger);
-        vlaTok := AllocNode(AN_ASSIGN);
-        ASTLeft[vlaTok] := CVlaDimNode(vlaSym, pmi - 1); ASTRight[vlaTok] := vlaN;
-        ASTTk[vlaTok] := Ord(tyInteger);
-        vlaN := AllocNode(AN_SEQ); ASTLeft[vlaN] := vlaTok; ASTRight[vlaN] := -1;
-        if vlaHead < 0 then vlaHead := vlaN else ASTRight[vlaTail] := vlaN;
-        vlaTail := vlaN;
-      end;
+      CVlaReadBounds(vlaSym, pvlaRank[i], pvlaPos, i * MAX_ARR_DIMS + 1, vlaHead, vlaTail);
+      if pptrpte[i] > 0 then SymPtrArrElemPteTk[vlaSym] := pptrpte[i];
     end;
   dfLo := TokPos - 1;
   dfSavedAllowed := CDeferAllowed;

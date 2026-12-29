@@ -1,5 +1,5 @@
 { SPDX-License-Identifier: Zlib }
-unit regexpr;
+unit RegExpr;
 { TRegExpr, FPC's regular expression class by its interface, over the engine of
   unit regex. A pattern is rewritten into the engine's syntax first: what differs
   is `$` (the very end, unless M), modifiers in the middle, \x with braces, and

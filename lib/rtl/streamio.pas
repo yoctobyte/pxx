@@ -1,5 +1,5 @@
 { SPDX-License-Identifier: Zlib }
-unit streamio;
+unit StreamIO;
 { A stream as a text file, FPC's unit. feature-p-text-device-drivers }
 {$mode objfpc}{$H+}
 interface

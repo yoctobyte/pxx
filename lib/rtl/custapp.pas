@@ -1,5 +1,5 @@
 { SPDX-License-Identifier: Zlib }
-unit custapp;
+unit CustApp;
 
 {$MODE PXX}   { our dialect; the FPC-parity strict-* flags do not judge this file }
 { TCustomApplication: the main loop, the command line and the environment of a

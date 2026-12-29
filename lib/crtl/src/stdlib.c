@@ -566,35 +566,66 @@ long atol(const char *s) {
   return v * sign;
 }
 
-/* strtol/strtoul now DELEGATE to the 64-bit pair and clamp to long's range.
-   They used to accumulate on their own, which had two defects the file's own
-   note below already described but left standing for these two:
+/* The four strto* functions share one parser, which gives the number without
+   its sign. Each clamps to its own range and sets ERANGE. The unsigned two
+   negate in their own type (C99 7.20.1.4p5): strtoul("-7") is ULONG_MAX - 6,
+   and only a magnitude beyond the type is out of range.
 
-     strtol("99999999999999999999", 0, 10)  ->  7766279631452241919
-       (silently WRAPPED, where C requires LONG_MAX and errno = ERANGE)
-     strtol("010", 0, 0)                    ->  10, not 8
-       (base 0 means a leading '0' is octal)
+   flags: 1 = a minus sign, 2 = the magnitude does not fit 64 bits. */
+static unsigned long long strto_mag(const char *s, char **end, int base, int *flags) {
+  unsigned long long v = 0, most;
+  const char *p = s;
+  const char *digStart;
+  int sawPrefix = 0, last;
+  *flags = 0;
+  if (base < 0 || base == 1 || base > 36) { errno = EINVAL; return 0; }
+  if (!p) { if (end) *end = (char *)s; return 0; }
+  while (*p == ' ' || (*p >= '\t' && *p <= '\r')) p++;
+  if (*p == '-') { *flags = 1; p++; } else if (*p == '+') p++;
+  if ((base == 0 || base == 16) && p[0] == '0' && (p[1] == 'x' || p[1] == 'X')) { p += 2; base = 16; sawPrefix = 1; }
+  else if (base == 0 && p[0] == '0') { base = 8; }
+  if (base == 0) base = 10;
+  most = 18446744073709551615ULL / (unsigned long long)base;
+  last = (int)(18446744073709551615ULL % (unsigned long long)base);
+  digStart = p;
+  for (;;) {
+    int d;
+    char c = *p;
+    if (c >= '0' && c <= '9') d = c - '0';
+    else if (c >= 'a' && c <= 'z') d = c - 'a' + 10;
+    else if (c >= 'A' && c <= 'Z') d = c - 'A' + 10;
+    else break;
+    if (d >= base) break;
+    if (v > most || (v == most && d > last)) *flags |= 2;
+    else if (!(*flags & 2)) v = v * (unsigned long long)base + (unsigned long long)d;
+    p++;
+  }
+  /* No digits => no conversion (C99 7.20.1.4p7): value 0 and endptr back at the
+     ORIGINAL string, not wherever whitespace/sign parsing left it. The `0x`
+     case is not "no conversion" though: the longest VALID prefix of "0x" is
+     "0", so the value is 0 and endptr points at the 'x'. Consuming the whole
+     "0x" made a caller scanning `0xg` skip a character it had not converted. */
+  if (p == digStart) {
+    if (sawPrefix) p = digStart - 1;
+    else { if (end) *end = (char *)s; return 0; }
+  }
+  if (end) *end = (char *)p;
+  return v;
+}
 
-   The note reasoned the overflow was masked because `long` is 64-bit on this
-   LP64 target and strtol's callers had not reached it — but the input above
-   reaches it on any target, and a silently wrapped value is exactly the
-   plausible-wrong-number this codebase treats as worse than an error. strtoul
-   was worse again: it cast the SIGNED result, so it inherited the wrap and
-   could not represent the upper half of its own range.
-
-   On LP64 the clamp below is a no-op and ERANGE comes from the 64-bit callee;
-   on i386/arm32, where long is 32 bits, the clamp is what does the work. */
 long strtol(const char *s, char **end, int base) {
-  long long v = strtoll(s, end, base);
-  if (v > (long long)LONG_MAX) { errno = ERANGE; return LONG_MAX; }
-  if (v < (long long)LONG_MIN) { errno = ERANGE; return LONG_MIN; }
-  return (long)v;
+  int f;
+  unsigned long long v = strto_mag(s, end, base, &f);
+  unsigned long long top = (unsigned long long)LONG_MAX + (f & 1);
+  if ((f & 2) || v > top) { errno = ERANGE; return (f & 1) ? LONG_MIN : LONG_MAX; }
+  return (f & 1) ? (long)(0 - (unsigned long)v) : (long)v;
 }
 
 unsigned long strtoul(const char *s, char **end, int base) {
-  unsigned long long v = strtoull(s, end, base);
-  if (v > (unsigned long long)ULONG_MAX) { errno = ERANGE; return ULONG_MAX; }
-  return (unsigned long)v;
+  int f;
+  unsigned long long v = strto_mag(s, end, base, &f);
+  if ((f & 2) || v > (unsigned long long)ULONG_MAX) { errno = ERANGE; return ULONG_MAX; }
+  return (f & 1) ? 0 - (unsigned long)v : (unsigned long)v;
 }
 
 /* strtoll/strtoull/atoll were declared in stdlib.h (C99) but, until now, never
@@ -607,90 +638,22 @@ unsigned long strtoul(const char *s, char **end, int base) {
    back ASLR-dependent garbage while stdout stayed correct — the exact shape of
    bug-c-i386-crtl-growth-corrupts-main-exit-code. sscanf's field-width fix
    (ea07b041c) was the first real caller, via its 64-bit numeric conversion.
-
-   Not simple forwards to strtol/strtoul: those don't clamp on overflow or
-   auto-detect an octal `0` prefix for base 0, and the gcc oracle (below)
-   checks both — 64-bit range makes overflow reachable with an ordinary
-   literal ("9223372036854775808") in a way `long` on this LP64 target masks
-   for strtol's own callers so far. */
+ */
 long long strtoll(const char *s, char **end, int base) {
-  long long sign = 1, v = 0;
-  const char *p = s;
-  const char *digStart;
-  int overflow = 0, sawPrefix = 0;
-  if (!p) { if (end) *end = (char *)s; return 0; }
-  while (*p == ' ' || *p == '\t' || *p == '\n') p++;
-  if (*p == '-') { sign = -1; p++; } else if (*p == '+') p++;
-  if ((base == 0 || base == 16) && p[0] == '0' && (p[1] == 'x' || p[1] == 'X')) { p += 2; base = 16; sawPrefix = 1; }
-  else if (base == 0 && p[0] == '0') { base = 8; }
-  if (base == 0) base = 10;
-  digStart = p;
-  for (;;) {
-    int d;
-    char c = *p;
-    if (c >= '0' && c <= '9') d = c - '0';
-    else if (c >= 'a' && c <= 'z') d = c - 'a' + 10;
-    else if (c >= 'A' && c <= 'Z') d = c - 'A' + 10;
-    else break;
-    if (d >= base) break;
-    if (!overflow) {
-      if (v > (9223372036854775807LL - d) / base) overflow = 1;
-      else v = v * base + d;
-    }
-    p++;
-  }
-  /* No digits => no conversion (C99 7.20.1.4p7): value 0 and endptr back at the
-     ORIGINAL string, not wherever whitespace/sign parsing left it. The `0x`
-     case is not "no conversion" though — the longest VALID prefix of "0x" is
-     "0", so the value is 0 and endptr points at the 'x'. Consuming the whole
-     "0x" made a caller scanning `0xg` skip a character it had not converted. */
-  if (p == digStart) {
-    if (sawPrefix) p = digStart - 1;
-    else { if (end) *end = (char *)s; return 0; }
-  }
-  if (end) *end = (char *)p;
-  if (overflow) {
+  int f;
+  unsigned long long v = strto_mag(s, end, base, &f);
+  if ((f & 2) || v > 9223372036854775807ULL + (f & 1)) {
     errno = ERANGE;            /* C requires it; callers distinguish clamp from a real value */
-    return sign < 0 ? (-9223372036854775807LL - 1) : 9223372036854775807LL;
+    return (f & 1) ? (-9223372036854775807LL - 1) : 9223372036854775807LL;
   }
-  return v * sign;
+  return (f & 1) ? (long long)(0 - v) : (long long)v;
 }
 
 unsigned long long strtoull(const char *s, char **end, int base) {
-  unsigned long long v = 0;
-  const char *p = s;
-  const char *digStart;
-  int neg = 0, overflow = 0, sawPrefix = 0;
-  if (!p) { if (end) *end = (char *)s; return 0; }
-  while (*p == ' ' || *p == '\t' || *p == '\n') p++;
-  if (*p == '-') { neg = 1; p++; } else if (*p == '+') p++;
-  if ((base == 0 || base == 16) && p[0] == '0' && (p[1] == 'x' || p[1] == 'X')) { p += 2; base = 16; sawPrefix = 1; }
-  else if (base == 0 && p[0] == '0') { base = 8; }
-  if (base == 0) base = 10;
-  digStart = p;
-  for (;;) {
-    int d;
-    char c = *p;
-    if (c >= '0' && c <= '9') d = c - '0';
-    else if (c >= 'a' && c <= 'z') d = c - 'a' + 10;
-    else if (c >= 'A' && c <= 'Z') d = c - 'A' + 10;
-    else break;
-    if (d >= base) break;
-    if (!overflow) {
-      if (v > (18446744073709551615ULL - (unsigned long long)d) / (unsigned long long)base) overflow = 1;
-      else v = v * (unsigned long long)base + (unsigned long long)d;
-    }
-    p++;
-  }
-  if (p == digStart) {          /* see the note in strtoll */
-    if (sawPrefix) p = digStart - 1;
-    else { if (end) *end = (char *)s; return 0; }
-  }
-  if (end) *end = (char *)p;
-  if (overflow) { errno = ERANGE; return 18446744073709551615ULL; }
-  /* C99 7.20.1.4p4: a leading '-' negates in unsigned arithmetic, not an
-     error — strtoull("-1", ...) is ULLONG_MAX, same as glibc. */
-  return neg ? (0ULL - v) : v;
+  int f;
+  unsigned long long v = strto_mag(s, end, base, &f);
+  if (f & 2) { errno = ERANGE; return 18446744073709551615ULL; }
+  return (f & 1) ? 0 - v : v;
 }
 
 long long atoll(const char *s) {

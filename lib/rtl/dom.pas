@@ -1,5 +1,5 @@
 { SPDX-License-Identifier: Zlib }
-unit dom;
+unit DOM;
 { The document object model of fcl-xml, by its interface. Strings are UTF-8
   here (DOMString = UnicodeString, which is string), and Length of a text node
   counts bytes. A document owns every node made for it, attached or not.

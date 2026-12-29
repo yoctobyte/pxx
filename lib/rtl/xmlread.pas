@@ -1,5 +1,5 @@
 { SPDX-License-Identifier: Zlib }
-unit xmlread;
+unit XMLRead;
 { Reads XML into the DOM, with the interface, the defaults and the error texts
   of fcl-xml. Not validating: of a DTD the internal subset is read for its
   entities and attribute defaults, an external one is not fetched. Encodings:

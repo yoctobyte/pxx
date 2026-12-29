@@ -1,5 +1,5 @@
 { SPDX-License-Identifier: Zlib }
-unit xmlconf;
+unit XMLConf;
 { Settings in an XML file, by the interface of fcl-xml: the last part of a path
   is an attribute, the parts before it are elements. A document that cannot be
   read leaves the settings as they were. feature-p-xml-units }

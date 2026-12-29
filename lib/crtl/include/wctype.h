@@ -21,6 +21,8 @@ int iswupper(wint_t c);
 int iswxdigit(wint_t c);
 int iswctype(wint_t c, wctype_t desc);
 wctype_t wctype(const char *property);
+wctrans_t wctrans(const char *property);
+wint_t towctrans(wint_t c, wctrans_t desc);
 wint_t towlower(wint_t c);
 wint_t towupper(wint_t c);
 

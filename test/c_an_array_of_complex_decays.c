@@ -1,0 +1,3 @@
+/* pointer arithmetic on an array of _Complex */
+#include <stdio.h>
+struct S { double a, b; }; int main(void) { double _Complex z[3] = { 1, 2, 3 }; struct S s[3] = { { 1, 2 }, { 3, 4 } }; double _Complex w = *(z + 1), *p = z; printf("%g\n", __real__ w); w = *(z + 1) + 1; printf("%g\n", __real__ w); printf("%d\n", *(z + 1) == 2); *(z + 1) = 5; printf("%g %g\n", __real__ z[1], __imag__ z[1]); printf("%g\n", (double)*(z + 1)); printf("%g\n", (double)*(p + 1)); printf("%g\n", (*(s + 1)).a); struct S t = *(s + 1); printf("%g\n", t.b); printf("%d\n", _Generic(*(z + 1), double _Complex: 1, double: 2, default: 3)); printf("%d\n", *(z + 1) ? 1 : 0); printf("%d\n", *(p + 1) ? 1 : 0);printf("%d\n", !*z);  }

@@ -1,5 +1,5 @@
 { SPDX-License-Identifier: Zlib }
-unit collections;
+unit Collections;
 
 {$MODE PXX}   { our dialect; the FPC-parity strict-* flags do not judge this file }
 { A generic growable list backed by a managed `array of T` field. The element

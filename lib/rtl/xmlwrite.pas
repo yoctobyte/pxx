@@ -1,5 +1,5 @@
 { SPDX-License-Identifier: Zlib }
-unit xmlwrite;
+unit XMLWrite;
 { Writes a DOM tree as XML text in UTF-8, with the layout of fcl-xml: two spaces
   a level, and nothing added inside an element that begins with text.
   feature-p-xml-units }

@@ -1,5 +1,5 @@
 { SPDX-License-Identifier: Zlib }
-unit regex;
+unit Regex;
 {$MODE PXX}   { our dialect; the FPC-parity strict-* flags do not judge this file }
 { Regular expressions: a pattern compiler and a backtracking matcher, with the
   syntax and the answers of Python's `re`.

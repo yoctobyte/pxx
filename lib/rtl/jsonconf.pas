@@ -1,5 +1,5 @@
 { SPDX-License-Identifier: Zlib }
-unit jsonconf;
+unit jsonConf;
 { Settings in a JSON file, by the interface of fcl-json: the parts of a path
   before the last are objects, the last names the value.
   feature-p-xml-units }

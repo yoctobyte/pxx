@@ -1,5 +1,5 @@
 { SPDX-License-Identifier: Zlib }
-unit zlib;
+unit ZLIB;
 {$MODE PXX}   { our dialect; the FPC-parity strict-* flags do not judge this file }
 { zlib/deflate inflate (RFC 1950 / RFC 1951).
 

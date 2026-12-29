@@ -1,5 +1,5 @@
 { SPDX-License-Identifier: Zlib }
-unit typinfo;
+unit TypInfo;
 
 {$MODE PXX}   { our dialect; the FPC-parity strict-* flags do not judge this file }
 interface
@@ -250,6 +250,11 @@ type
     four-byte value: parity would be the bug here. }
   TTypeData = record
     function PropCount: Integer;   { of a class: its published properties, the inherited too }
+    { of a class: the class, its ancestor's type info, and its unit's name }
+    function ClassType: TClass;
+    function ParentInfo: PTypeInfo;
+    function UnitName: string;
+    function MaxLength: Integer;   { of a string[N] }
     { tkInteger/tkInt64/tkQWord/tkChar/tkWChar/tkBool: the value's width.
       tkSet: the ELEMENT's width. Everything else: otSByte (0), meaning
       "not applicable" — check Kind before you believe this field. }
@@ -1941,6 +1946,26 @@ function FillPropList(cls: PClassRTTI; list: PPPropInfo): Integer; forward;
 function TTypeData.PropCount: Integer;
 begin
   Result := FillPropList(PClassRTTI(@Self), nil);
+end;
+
+function TTypeData.ClassType: TClass;
+begin
+  Result := TClass(Pointer(@Self));
+end;
+
+function TTypeData.ParentInfo: PTypeInfo;
+begin
+  Result := PTypeInfo(__pxxClassInfo(__pxxClassParent(@Self)));
+end;
+
+function TTypeData.UnitName: string;
+begin
+  Result := __pxxUnitName(@Self);
+end;
+
+function TTypeData.MaxLength: Integer;
+begin
+  Result := MaxValue;
 end;
 
 function FillPropList(cls: PClassRTTI; list: PPPropInfo): Integer;

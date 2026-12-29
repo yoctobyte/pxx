@@ -108,3 +108,19 @@ int iswctype(wint_t c, wctype_t desc)
         default: return 0;
     }
 }
+
+/* only the two mappings C names */
+wctrans_t wctrans(const char *property)
+{
+    static const char lo[] = "tolower", up[] = "toupper";
+    int i;
+    if (!property) return 0;
+    for (i = 0; property[i] == lo[i]; i++) if (!lo[i]) return 1;
+    for (i = 0; property[i] == up[i]; i++) if (!up[i]) return 2;
+    return 0;
+}
+
+wint_t towctrans(wint_t c, wctrans_t desc)
+{
+    return desc == 1 ? towlower(c) : desc == 2 ? towupper(c) : c;
+}

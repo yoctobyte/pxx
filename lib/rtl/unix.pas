@@ -1,5 +1,5 @@
 { SPDX-License-Identifier: Zlib }
-unit unix;
+unit Unix;
 {$MODE PXX}   { our dialect; the FPC-parity strict-* flags do not judge this file }
 { Minimal FPC-compatible Unix shim (feature-synapse-compile-check).
 

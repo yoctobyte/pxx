@@ -1,5 +1,5 @@
 { SPDX-License-Identifier: Zlib }
-unit zstream;
+unit ZStream;
 { Compressed streams, FPC's unit, over our own zlib. A compression stream keeps
   what it is given and writes it compressed when it is freed (Flush writes
   nothing); a decompression stream reads its source on the first Read and leaves

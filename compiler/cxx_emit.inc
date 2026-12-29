@@ -164,6 +164,9 @@ function CxgNontrivialAssign(c, depth: Integer): Boolean; forward;
 function CxgDefaultedSpecial(d: Integer; const variant: AnsiString): Boolean; forward;
 function CxgArrElem(t: Integer; var count: Int64): Integer; forward;
 function CxgArrCtor(cls: Integer): AnsiString; forward;
+function CxgArrNewCtor(cls: Integer; const p, i, n: AnsiString): AnsiString; forward;
+function CxgArrPart(cls: Integer): AnsiString; forward;
+function CxgEhDefaultNoThrow(cls, depth: Integer): Boolean; forward;
 function CxgArrDtor(cls: Integer): AnsiString; forward;
 function CxgStaticDtor(t: Integer; const addr: AnsiString; var ptrSet: AnsiString): AnsiString; forward;
 function CxgInitElem(e: Integer; const addr: AnsiString): AnsiString; forward;
@@ -2824,7 +2827,7 @@ begin
       Result := Result + '(' + q + ' > ' + CtIntS(i) + ' ? (void)__builtin_memset(' + p + ' + ' + CtIntS(i) +
                 ', 0, (' + q + ' - ' + CtIntS(i) + ') * sizeof(' + CxgDeclarator(elem, '') + ')) : (void)0), ';
     if (cls >= 0) and CxgNeedsCtor(cls, 0) then
-      Result := Result + CxgArrCtor(cls) + '(' + p + ', ' + CtIntS(i) + ', ' + q + '), ';
+      Result := Result + CxgArrNewCtor(cls, p, CtIntS(i), q) + ', ';
     Result := Result + p + ')';
     Exit;
   end;
@@ -2848,7 +2851,7 @@ begin
       user-provided: zeroed first, as T () is }
     if ((CtNIVal[n] and 3) <> 0) and CxgValueInitZeroes(cls) then
       Result := Result + '__builtin_memset(' + p + ', 0, ' + sz + '), ';
-    if CxgNeedsCtor(cls, 0) then Result := Result + CxgArrCtor(cls) + '(' + p + ', 0, ' + q + '), ';
+    if CxgNeedsCtor(cls, 0) then Result := Result + CxgArrNewCtor(cls, p, '0', q) + ', ';
     Result := Result + p + ')';
     Exit;
   end;
@@ -3618,7 +3621,7 @@ begin
 end;
 
 procedure CxgVarDeclBody(n: Integer);
-var d, t, i, cls, ec, e, sm: Integer; nm, st, pt, s, ea, dl, ps, al: AnsiString; cnt, k: Int64; sl: Boolean;
+var d, t, i, cls, ec, e, sm: Integer; nm, st, pt, s, ea, dl, ps, al: AnsiString; cnt, k: Int64; sl, part: Boolean;
 begin
   d := CtNDecl[n];
   { a block-scope typedef names a type, not an object: nothing to emit (its
@@ -3653,8 +3656,8 @@ begin
     capturing them (gcc ira-color's assign_hard_reg: `costs` was undeclared
     in the lambda) }
   ec := CxgArrElem(t, cnt);
-  if sl and not CtIsRef(t) and ((cls < 0) or not CxgNeedsCtor(cls, 0)) and
-     ((ec < 0) or not CxgNeedsCtor(ec, 0)) and ((i < 0) or CxgIsCConst(i)) then
+  if sl and not CtIsRef(t) and ((cls < 0) or not (CxgNeedsCtor(cls, 0) or CxgNeedsDtor(cls, 0))) and
+     ((ec < 0) or not (CxgNeedsCtor(ec, 0) or CxgNeedsDtor(ec, 0))) and ((i < 0) or CxgIsCConst(i)) then
   begin
     if i < 0 then s := ''
     else if CtNKind[i] = cnkInitList then
@@ -3679,9 +3682,11 @@ begin
       prop_names[] read by a captureless lambda) }
     AppendString(CxgGlobals, 'static ' + al + CxgDeclarator(t, nm) + ';' + #10 +
                  'static char ' + nm + '_cxguard;' + #10);
+    { the guard is set once the object is there: a constructor that throws
+      is run again on the next pass ([stmt.dcl]/4)
+      bug-cxx17-a-local-static-whose-constructor-throws-is-not-tried-again }
     CxgLine('if (!' + nm + '_cxguard)');
     CxgLine('{');
-    CxgLine('  ' + nm + '_cxguard = 1;');
     { the initializer's temporaries are destroyed inside the guard: they
       were destroyed after it, on every pass, and from the second call on
       freed what was never built (cmake's cmListCommand, a static
@@ -3696,6 +3701,7 @@ begin
     CxgFlushTemps(sm);
     s := CxgStaticDtor(t, '', ps);
     if s <> '' then CxgLine('  ' + ps + '&' + nm + '; ' + s);
+    CxgLine('  ' + nm + '_cxguard = 1;');
     CxgLine('}');
     Exit;
   end;
@@ -3728,26 +3734,41 @@ begin
                    'static char ' + nm + '_cxguard;' + #10);
       CxgLine('if (!' + nm + '_cxguard)');
       CxgLine('{');
-      CxgLine('  ' + nm + '_cxguard = 1;');
     end
     else CxgLine(CxgDeclarator(t, nm) + ';');
     sm := CxgFTN;
     pt := '((' + CxgClassPtrT(ec) + ')' + nm + ')';
     k := 0;
+    part := False;
     if (i >= 0) and (CtNKind[i] = cnkInitList) then
     begin
       CxgLine('__builtin_memset(' + nm + ', 0, sizeof(' + nm + '));');
+      { a listed element that throws destroys the ones before it }
+      part := CxgEhEnabled and not sl and CxgNeedsDtor(ec, 0);
+      if part then
+        CxgLine('struct cxehpart ehp_' + nm + '; pxx_cxx_cleanup ehq_' + nm + '; ehp_' + nm + '.p = ' + nm +
+                '; ehp_' + nm + '.b = 0; ehp_' + nm + '.i = 0; ehp_' + nm + '.m = 0; pxx_cxx_cleanup_push(&ehq_' +
+                nm + ', ' + CxgArrPart(ec) + ', &ehp_' + nm + ');');
       e := CtNKid[i];
       while (e >= 0) and (k < cnt) do
       begin
         CxgLine(CxgInitElem(e, pt + ' + ' + CtIntS(k)) + ';');
         Inc(k);
+        if part then CxgLine('ehp_' + nm + '.i = ' + CtIntS(k) + ';');
         e := CtNNext[e];
       end;
     end;
     if (k < cnt) and CxgNeedsCtor(ec, 0) then
       CxgLine(CxgArrCtor(ec) + '(' + pt + ', ' + CtIntS(k) + ', ' + CtIntS(cnt) + ');');
-    if sl then begin CxgFlushTemps(sm); CxgLine('}'); end;
+    if part then CxgLine('pxx_cxx_cleanup_pop(&ehq_' + nm + ', 0);');
+    if sl then
+    begin
+      CxgFlushTemps(sm);
+      s := CxgStaticDtor(t, '', ps);
+      if s <> '' then CxgLine('  ' + ps + '&' + nm + '; ' + s);
+      CxgLine('  ' + nm + '_cxguard = 1;');
+      CxgLine('}');
+    end;
     if not sl and CxgNeedsDtor(ec, 0) then
     begin
       CxgPushClean(d);
@@ -5280,21 +5301,77 @@ begin
   if CxsIsClassT(t) then Result := CtTDecl[t];
 end;
 
-{ void cximpl_actor_T(T *p, long i, long n): default-construct p[i..n-1] }
-function CxgArrCtor(cls: Integer): AnsiString;
-var init, saveTemps, saveBody, temps: AnsiString; saveN: Integer;
+{ void cxeh_part_T(void *q): a throw while an array of T is constructed:
+  destroy the elements made so far (q: struct cxehpart), last first, and
+  free the memory a new[] took for them ([except.ctor]/3, [expr.new]/26)
+  bug-cxx17-a-throwing-element-constructor-leaks-the-elements-before-it }
+function CxgArrPart(cls: Integer): AnsiString;
+var call: AnsiString;
 begin
-  Result := 'cximpl_actor_' + CxgTag(cls);
+  Result := 'cxeh_part_' + CxgTag(cls);
+  if not CxgProtoSeen('struct cxehpart') then
+    AppendString(CxgProtos, 'struct cxehpart { void *p; long b; long i; void *m; };' + #10);
+  if CxgProtoSeen(Result) then Exit;
+  AppendString(CxgProtos, 'static void ' + Result + '(void *v);' + #10);
+  { the call first: it may append the destructor to CxgFuncs }
+  call := '';
+  if CxgNeedsDtor(cls, 0) then
+    call := '  ' + CxgArrDtor(cls) + '((' + CxgClassPtrT(cls) + ')q->p + q->b, q->i - q->b);' + #10;
+  AppendString(CxgFuncs, 'static void ' + Result + '(void *v)' + #10 + '{' + #10 +
+              '  struct cxehpart *q = (struct cxehpart *)v;' + #10 + call +
+              '  if (q->m) _ZdaPv(q->m);' + #10 + '}' + #10);
+end;
+
+function CxgArrCtorFn(cls: Integer; mem: Boolean): AnsiString; forward;
+
+function CxgArrCtor(cls: Integer): AnsiString;
+begin
+  Result := CxgArrCtorFn(cls, False);
+end;
+
+{ the elements i..n-1 of a new[]'s array at p (a
+  cookie before them if T has a destructor) }
+function CxgArrNewCtor(cls: Integer; const p, i, n: AnsiString): AnsiString;
+begin
+  if not CxgEhEnabled or CxgEhDefaultNoThrow(cls, 0) then
+    Result := CxgArrCtor(cls) + '(' + p + ', ' + i + ', ' + n + ')'
+  else if CxgNeedsDtor(cls, 0) then
+    Result := CxgArrCtorFn(cls, True) + '(' + p + ', ' + i + ', ' + n + ', (char *)' + p + ' - 8)'
+  else
+    Result := CxgArrCtorFn(cls, True) + '(' + p + ', ' + i + ', ' + n + ', ' + p + ')';
+end;
+
+{ void cximpl_actor_T(T *p, long i, long n): default-construct p[i..n-1];
+  mem: cximpl_nactor_T, with the memory to free if one throws }
+function CxgArrCtorFn(cls: Integer; mem: Boolean): AnsiString;
+var init, saveTemps, saveBody, temps, arg, part: AnsiString; saveN: Integer;
+begin
+  if mem then begin Result := 'cximpl_nactor_' + CxgTag(cls); arg := ', void *m'; end
+  else begin Result := 'cximpl_actor_' + CxgTag(cls); arg := ''; end;
   if CxgProtoSeen(Result) then Exit;
   CxgNeedStruct(cls);
-  AppendString(CxgProtos, 'static void ' + Result + '(' + CxgClassPtrT(cls) + 'p, long i, long n);' + #10);
+  AppendString(CxgProtos, 'static void ' + Result + '(' + CxgClassPtrT(cls) + 'p, long i, long n' + arg + ');' + #10);
+  part := '';
+  if CxgEhEnabled and (mem or CxgNeedsDtor(cls, 0)) and not CxgEhDefaultNoThrow(cls, 0) then
+    part := CxgArrPart(cls);
   saveTemps := CxgTemps; saveBody := CxgBody; saveN := CxgTempN;
   CxgTemps := ''; CxgTempN := 0;
   init := CxgDefaultInit(cls, 'p + i');
   temps := CxgTemps;
   CxgTemps := saveTemps; CxgBody := saveBody; CxgTempN := saveN;
-  AppendString(CxgFuncs, 'static void ' + Result + '(' + CxgClassPtrT(cls) + 'p, long i, long n)' + #10 + '{' + #10 +
-              temps + '  for (; i < n; i++) ' + init + ';' + #10 + '}' + #10);
+  AppendString(CxgFuncs, 'static void ' + Result + '(' + CxgClassPtrT(cls) + 'p, long i, long n' + arg + ')' + #10 +
+              '{' + #10 + temps);
+  if part <> '' then
+  begin
+    if mem then arg := 'm' else arg := '0';
+    AppendString(CxgFuncs, '  struct cxehpart q; pxx_cxx_cleanup c;' + #10 +
+                '  q.p = p; q.b = i; q.i = i; q.m = ' + arg + ';' + #10 +
+                '  pxx_cxx_cleanup_push(&c, ' + part + ', &q);' + #10 +
+                '  for (; i < n; i++) { q.i = i; ' + init + '; }' + #10 +
+                '  pxx_cxx_cleanup_pop(&c, 0);' + #10 + '}' + #10);
+  end
+  else
+    AppendString(CxgFuncs, '  for (; i < n; i++) ' + init + ';' + #10 + '}' + #10);
 end;
 
 { void cximpl_adtor_T(T *p, long n): destroy p[n-1] down to p[0] }

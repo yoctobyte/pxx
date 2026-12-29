@@ -21,6 +21,7 @@
 #include <sys/time.h>
 #include <sys/timeb.h>
 #include <stdlib.h>   /* getenv, for $TZ */
+#include <ctype.h>
 #include <string.h>   /* memset, for the TZ rule state */
 
 extern long long __pxx_time(void);
@@ -625,8 +626,13 @@ time_t mktime(struct tm *tm) {
     t = u - (tm->tm_isdst > 0 ? std + 3600 : std);
   }
   {
+    /* the buffer gmtime and localtime return is theirs: C lets no other
+       function change it, and strftime's %s comes by here */
     time_t tt = (time_t)t;
-    *tm = *localtime(&tt);
+    struct tm keep = tm_buf;
+    int own = tm == &tm_buf;
+    localtime(&tt);
+    if (!own) { *tm = tm_buf; tm_buf = keep; }
     return tt;
   }
 }
@@ -812,6 +818,56 @@ static char *put_fmt(char *p, char *end, const char *f, const struct tm *tm, int
 static int wk_sun(const struct tm *tm) { return (tm->tm_yday + 7 - (tm->tm_wday & 7)) / 7; }
 static int wk_mon(const struct tm *tm) { return (tm->tm_yday + 7 - ((tm->tm_wday + 6) % 7)) / 7; }
 
+static int iso_weeks(int y) {          /* 52 or 53: whether 1 January or 31 December is a Thursday */
+  int a = (y + y / 4 - y / 100 + y / 400) % 7, b;
+  y--;
+  b = (y + y / 4 - y / 100 + y / 400) % 7;
+  return a == 4 || b == 3 ? 53 : 52;
+}
+
+/* ISO 8601 week number; *y becomes the year the week belongs to */
+static int iso_week(const struct tm *tm, int *y) {
+  int w = (tm->tm_yday + 11 - (tm->tm_wday ? tm->tm_wday : 7)) / 7;
+  *y = tm->tm_year + 1900;
+  if (w < 1) { --*y; return iso_weeks(*y); }
+  if (w > iso_weeks(*y)) { ++*y; return 1; }
+  return w;
+}
+
+/* glibc's `%-d`, `%_d`, `%05d`, `%^a`, `%#Z`: the plain conversion, repadded or
+   in another case. *fmt is behind the `%` and is left on the conversion.
+   feature-crtl-strftime-flags */
+static char *put_flagged(char *p, char *end, const char **fmt, const struct tm *tm, int *trunc) {
+  const char *f = *fmt;
+  char pad = 0, one[3], tmp[128], *t = tmp;
+  int up = 0, swap = 0, width = -1, n, num;
+  for (;; f++) {
+    if (*f == '-' || *f == '_' || *f == '0') pad = *f;
+    else if (*f == '^') up = 1;
+    else if (*f == '#') swap = 1;
+    else break;
+  }
+  if (*f >= '0' && *f <= '9') for (width = 0; *f >= '0' && *f <= '9'; f++) width = width * 10 + (*f - '0');
+  if (*f == 'E' || *f == 'O') f++;               /* the C locale has no other digits or eras */
+  *fmt = f;
+  if (!*f) return p;
+  one[0] = '%'; one[1] = *f; one[2] = 0;
+  if (strftime(tmp, sizeof tmp, one, tm) == 0) return p;
+  num = strchr("CdeHIjklmMsSuUVwWyYgG", *f) != 0;
+  for (n = 0; tmp[n]; n++) {
+    if (swap && (*f == 'p' || *f == 'Z')) tmp[n] = (char)tolower((unsigned char)tmp[n]);
+    else if (up || swap) tmp[n] = (char)toupper((unsigned char)tmp[n]);
+  }
+  if (num) {
+    if (width < 0) width = pad == '-' ? 0 : n;
+    if (!pad) pad = tmp[0] == ' ' || *f == 'e' || *f == 'k' || *f == 'l' ? '_' : '0';
+    while ((*t == '0' || *t == ' ') && t[1]) { t++; n--; }
+  }
+  if (pad == '0' && *t == '-') { if (p < end) *p++ = *t++; else *trunc = 1; n--; width--; }
+  for (; n < width && pad != '-' && !*trunc; width--) if (p < end) *p++ = pad == '0' ? '0' : ' '; else *trunc = 1;
+  return *trunc ? p : put_str(p, end, t, trunc);
+}
+
 size_t strftime(char *s, size_t max, const char *fmt, const struct tm *tm) {
   char *p = s;
   char *end = s + (max ? max - 1 : 0);
@@ -879,6 +935,19 @@ size_t strftime(char *s, size_t max, const char *fmt, const struct tm *tm) {
       case 'w': p = put_num(p, end, wd, 0, &trunc); break;
       case 'y': p = put_num(p, end, (tm->tm_year + 1900) % 100, 2, &trunc); break;
       case 'Y': p = put_num(p, end, tm->tm_year + 1900, 0, &trunc); break;
+      case 'g': case 'G': case 'V': {
+        int y, w = iso_week(tm, &y);
+        if (*fmt == 'V') p = put_num(p, end, w, 2, &trunc);
+        else if (*fmt == 'G') p = put_num(p, end, y, 0, &trunc);
+        else p = put_num(p, end, y % 100, 2, &trunc);
+        break;
+      }
+      case '-': case '_': case '^': case '#': case 'E': case 'O':
+      case '0': case '1': case '2': case '3': case '4':
+      case '5': case '6': case '7': case '8': case '9':
+        p = put_flagged(p, end, &fmt, tm, &trunc);
+        if (!*fmt) goto done;
+        break;
       case '%': if (p < end) *p++ = '%'; else trunc = 1; break;
       case '\0': goto done;
       default: if (p < end) *p++ = '%'; else trunc = 1;
@@ -925,98 +994,192 @@ static int sp_match_name(const char **sp, const char *const *names, int n, int *
   return 0;
 }
 
-/* Read up to `maxw` decimal digits (skipping leading spaces) into *out. */
-static int sp_num(const char **sp, int maxw, int *out) {
+/* A number of at most `maxw` digits between lo and hi, after blanks. A digit
+   that would pass hi is left for what follows, as glibc does it. */
+static int sp_num(const char **sp, int lo, int hi, int maxw, int *out) {
   const char *s = *sp;
-  int v = 0, got = 0;
-  while (*s == ' ' || *s == '\t') s++;
-  while (got < maxw && *s >= '0' && *s <= '9') { v = v * 10 + (*s - '0'); s++; got++; }
-  if (!got) return 0;
+  int v = 0;
+  while (*s == ' ') s++;
+  if (*s < '0' || *s > '9') return 0;
+  do v = v * 10 + (*s++ - '0');
+  while (--maxw > 0 && v * 10 <= hi && *s >= '0' && *s <= '9');
+  if (v < lo || v > hi) return 0;
   *sp = s; *out = v; return 1;
 }
 
-/* %C and %y each say half of the year, in either order, so neither can write
-   tm_year by itself: the pair is collected here and resolved once the whole
-   format has matched. %Y says all of it and clears both. */
-struct sp_year { int cent, yy; };
+/* What the conversions leave to be put together once the whole format has
+   matched: %C and %y each say half of the year, %p may stand before %I, and
+   the weekday and the day of the year follow from a date. */
+struct sp_state {
+  int cent, yy, pm, h12, xday, week;
+  char wday, yday, mon, mday, uweek, wweek;
+};
 
-static const char *sp_parse(const char *s, const char *fmt, struct tm *tm,
-                            struct sp_year *yr);
+static const short sp_mdays[13] = { 0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334, 365 };
 
-/* %C was missing, so every %C%y form failed -- toybox's `touch -t
-   CCYYMMDDhhmm' and `date' parse with exactly that (bug-c-toybox-test-suite-
-   failures). glibc's rules: %C alone is year C*100; %C with %y is C*100+y;
-   %y alone pivots, 69..99 -> 19xx and 00..68 -> 20xx. */
-char *strptime(const char *s, const char *fmt, struct tm *tm) {
-  struct sp_year yr;
-  const char *r;
-  yr.cent = -1; yr.yy = -1;
-  r = sp_parse(s, fmt, tm, &yr);
-  if (r) {
-    if (yr.cent >= 0)
-      tm->tm_year = yr.cent * 100 + (yr.yy >= 0 ? yr.yy : 0) - 1900;
-    else if (yr.yy >= 0)
-      tm->tm_year = yr.yy < 69 ? yr.yy + 100 : yr.yy;
-  }
-  return (char *)r;   /* NULL on mismatch */
+/* days before month m (0..12) of tm's year */
+static int sp_before(const struct tm *tm, int m) {
+  int y = tm->tm_year + 1900;
+  return sp_mdays[m] + (m > 1 && y % 4 == 0 && (y % 100 != 0 || y % 400 == 0));
 }
 
-static const char *sp_parse(const char *s, const char *fmt, struct tm *tm,
-                            struct sp_year *yr) {
+/* the weekday of 1 January of tm's year */
+static int sp_jan1(const struct tm *tm) {
+  int y = tm->tm_year + 1899;
+  int c = y >= 0 ? y / 100 : -((99 - y) / 100);
+  int q = y >= 0 ? y / 4 : -((3 - y) / 4);
+  int d = (c >= 0 ? c / 4 : -((3 - c) / 4));
+  return (((y + q - c + d + 1) % 7) + 7) % 7;
+}
+
+/* month and day from the day of the year, those that were not given */
+static void sp_from_yday(struct tm *tm, const struct sp_state *st) {
+  int m = 0;
+  while (m < 12 && sp_before(tm, m) <= tm->tm_yday) m++;
+  if (m == 0) m = 1;
+  if (!st->mon) tm->tm_mon = m - 1;
+  if (!st->mday) tm->tm_mday = tm->tm_yday - sp_before(tm, m - 1) + 1;
+}
+
+static const char *sp_parse(const char *s, const char *fmt, struct tm *tm, struct sp_state *st);
+
+/* %C alone is year C*100; %C with %y is C*100+y; %y alone pivots, 69..99 ->
+   19xx and 00..68 -> 20xx. */
+char *strptime(const char *s, const char *fmt, struct tm *tm) {
+  struct sp_state st;
+  const char *r;
+  memset(&st, 0, sizeof st);
+  st.cent = -1; st.yy = -1;
+  r = sp_parse(s, fmt, tm, &st);
+  if (!r) return 0;
+  if (st.h12 && st.pm) tm->tm_hour += 12;
+  if (st.cent >= 0)
+    tm->tm_year = st.cent * 100 + (st.yy >= 0 ? st.yy : 0) - 1900;
+  else if (st.yy >= 0)
+    tm->tm_year = st.yy < 69 ? st.yy + 100 : st.yy;
+  if (st.xday && !st.wday) {
+    if (!(st.mon && st.mday) && st.yday) sp_from_yday(tm, &st);
+    if ((unsigned)tm->tm_mon <= 11)
+      tm->tm_wday = (((sp_jan1(tm) + sp_before(tm, tm->tm_mon) + tm->tm_mday - 1) % 7) + 7) % 7;
+  }
+  if (st.xday && !st.yday && (unsigned)tm->tm_mon <= 11)
+    tm->tm_yday = sp_before(tm, tm->tm_mon) + tm->tm_mday - 1;
+  if ((st.uweek || st.wweek) && st.wday) {
+    int off = st.uweek ? 0 : 1;
+    if (!st.yday)
+      tm->tm_yday = (7 - (sp_jan1(tm) - off)) % 7 + (st.week - 1) * 7 + (tm->tm_wday - off + 7) % 7;
+    if (!st.mday || !st.mon) sp_from_yday(tm, &st);
+  }
+  return (char *)r;
+}
+
+static const char *sp_parse(const char *s, const char *fmt, struct tm *tm, struct sp_state *st) {
   int v, idx;
   while (*fmt) {
-    if (*fmt == '%') {
+    if (*fmt == ' ' || (*fmt >= '\t' && *fmt <= '\r')) {
+      while (*s == ' ' || (*s >= '\t' && *s <= '\r')) s++;
       fmt++;
-      switch (*fmt) {
-        case 'a': case 'A':
-          if (!sp_match_name(&s, wday_full, 7, &idx) &&
-              !sp_match_name(&s, wday_abbr, 7, &idx)) return 0;
-          tm->tm_wday = idx; break;
-        case 'b': case 'B': case 'h':
-          if (!sp_match_name(&s, mon_full, 12, &idx) &&
-              !sp_match_name(&s, mon_abbr, 12, &idx)) return 0;
-          tm->tm_mon = idx; break;
-        case 'd': case 'e':
-          if (!sp_num(&s, 2, &v)) return 0; tm->tm_mday = v; break;
-        case 'H': if (!sp_num(&s, 2, &v)) return 0; tm->tm_hour = v; break;
-        case 'I': if (!sp_num(&s, 2, &v)) return 0; tm->tm_hour = v % 12; break;
-        case 'j': if (!sp_num(&s, 3, &v)) return 0; tm->tm_yday = v - 1; break;
-        case 'm': if (!sp_num(&s, 2, &v)) return 0; tm->tm_mon = v - 1; break;
-        case 'M': if (!sp_num(&s, 2, &v)) return 0; tm->tm_min = v; break;
-        case 'S': if (!sp_num(&s, 2, &v)) return 0; tm->tm_sec = v; break;
-        case 'y': if (!sp_num(&s, 2, &v)) return 0; yr->yy = v; break;
-        case 'C': if (!sp_num(&s, 2, &v)) return 0; yr->cent = v; break;
-        case 'Y': if (!sp_num(&s, 4, &v)) return 0; tm->tm_year = v - 1900;
-                  yr->cent = -1; yr->yy = -1; break;
-        case 'p':
-          if (sp_ci_eq(s[0], 'p') && sp_ci_eq(s[1], 'm')) { if (tm->tm_hour < 12) tm->tm_hour += 12; s += 2; }
-          else if (sp_ci_eq(s[0], 'a') && sp_ci_eq(s[1], 'm')) { if (tm->tm_hour == 12) tm->tm_hour = 0; s += 2; }
-          else return 0;
-          break;
-        case 'c':   /* locale date+time: "Www Mmm dd hh:mm:ss yyyy" */
-          s = sp_parse(s, "%a %b %e %H:%M:%S %Y", tm, yr);
-          if (!s) return 0; break;
-        /* The composites glibc accepts. %T was missing, and it is what
-           toybox's `touch -d 2009-02-13T23:31:30Z' parses with. */
-        case 'T': s = sp_parse(s, "%H:%M:%S", tm, yr); if (!s) return 0; break;
-        case 'R': s = sp_parse(s, "%H:%M", tm, yr); if (!s) return 0; break;
-        case 'D': s = sp_parse(s, "%m/%d/%y", tm, yr); if (!s) return 0; break;
-        case 'F': s = sp_parse(s, "%Y-%m-%d", tm, yr); if (!s) return 0; break;
-        case 'n': case 't':
-          while (*s == ' ' || *s == '\t' || *s == '\n') s++; break;
-        case '%':
-          if (*s != '%') return 0; s++; break;
-        case '\0': return s;
-        default: return 0;   /* unsupported specifier */
-      }
-      fmt++;
-    } else if (*fmt == ' ' || *fmt == '\t' || *fmt == '\n') {
-      while (*s == ' ' || *s == '\t' || *s == '\n') s++;
-      fmt++;
-    } else {
-      if (*s != *fmt) return 0;
-      s++; fmt++;
+      continue;
     }
+    if (*fmt != '%') {
+      if (*s++ != *fmt++) return 0;
+      continue;
+    }
+    fmt++;
+    while (*fmt == '-' || *fmt == '_' || *fmt == '0' || *fmt == '^' || *fmt == '#') fmt++;
+    if (*fmt == 'E' || *fmt == 'O') fmt++;
+    switch (*fmt) {
+      case 'a': case 'A':
+        if (!sp_match_name(&s, wday_full, 7, &idx) &&
+            !sp_match_name(&s, wday_abbr, 7, &idx)) return 0;
+        tm->tm_wday = idx; st->wday = 1; break;
+      case 'b': case 'B': case 'h':
+        if (!sp_match_name(&s, mon_full, 12, &idx) &&
+            !sp_match_name(&s, mon_abbr, 12, &idx)) return 0;
+        tm->tm_mon = idx; st->mon = 1; st->xday = 1; break;
+      case 'd': case 'e':
+        if (!sp_num(&s, 1, 31, 2, &v)) return 0;
+        tm->tm_mday = v; st->mday = 1; st->xday = 1; break;
+      case 'H': case 'k':
+        if (!sp_num(&s, 0, 23, 2, &v)) return 0;
+        tm->tm_hour = v; st->h12 = 0; break;
+      case 'I': case 'l':
+        if (!sp_num(&s, 1, 12, 2, &v)) return 0;
+        tm->tm_hour = v % 12; st->h12 = 1; break;
+      case 'j':
+        if (!sp_num(&s, 1, 366, 3, &v)) return 0;
+        tm->tm_yday = v - 1; st->yday = 1; break;
+      case 'm':
+        if (!sp_num(&s, 1, 12, 2, &v)) return 0;
+        tm->tm_mon = v - 1; st->mon = 1; st->xday = 1; break;
+      case 'M': if (!sp_num(&s, 0, 59, 2, &v)) return 0; tm->tm_min = v; break;
+      case 'S': if (!sp_num(&s, 0, 61, 2, &v)) return 0; tm->tm_sec = v; break;
+      case 'y':
+        if (!sp_num(&s, 0, 99, 2, &v)) return 0;
+        st->yy = v; st->xday = 1; break;
+      case 'C':
+        if (!sp_num(&s, 0, 99, 2, &v)) return 0;
+        st->cent = v; st->xday = 1; break;
+      case 'Y':
+        if (!sp_num(&s, 0, 9999, 4, &v)) return 0;
+        tm->tm_year = v - 1900; st->cent = -1; st->yy = -1; st->xday = 1; break;
+      case 'g': if (!sp_num(&s, 0, 99, 2, &v)) return 0; break;   /* read, not used */
+      case 'G':
+        if (*s < '0' || *s > '9') return 0;
+        while (*s >= '0' && *s <= '9') s++;
+        break;
+      case 'V': if (!sp_num(&s, 0, 53, 2, &v)) return 0; break;
+      case 'U': if (!sp_num(&s, 0, 53, 2, &v)) return 0; st->week = v; st->uweek = 1; break;
+      case 'W': if (!sp_num(&s, 0, 53, 2, &v)) return 0; st->week = v; st->wweek = 1; break;
+      case 'u': if (!sp_num(&s, 1, 7, 1, &v)) return 0; tm->tm_wday = v % 7; st->wday = 1; break;
+      case 'w': if (!sp_num(&s, 0, 6, 1, &v)) return 0; tm->tm_wday = v; st->wday = 1; break;
+      case 'p':
+        if (!sp_ci_eq(s[0], 'a') && !sp_ci_eq(s[0], 'p')) return 0;
+        if (!sp_ci_eq(s[1], 'm')) return 0;
+        st->pm = sp_ci_eq(s[0], 'p'); s += 2; break;
+      case 's': {
+        long long t = 0;
+        time_t tt;
+        if (*s < '0' || *s > '9') return 0;
+        while (*s >= '0' && *s <= '9') t = t * 10 + (*s++ - '0');
+        tt = (time_t)t;
+        if (!localtime_r(&tt, tm)) return 0;
+        break;
+      }
+      case 'z': {   /* Z, or +hh, +hhmm, +hh:mm */
+        int neg, n = 0;
+        while (*s == ' ') s++;
+        if (*s == 'Z') { s++; tm->tm_gmtoff = 0; break; }
+        if (*s != '+' && *s != '-') return 0;
+        neg = *s++ == '-';
+        v = 0;
+        while (n < 4 && *s >= '0' && *s <= '9') {
+          v = v * 10 + (*s++ - '0');
+          if (++n == 2 && *s == ':') s++;
+        }
+        if (n == 2) v *= 100;
+        else if (n != 4 || v % 100 >= 60) return 0;
+        tm->tm_gmtoff = (v / 100) * 3600 + (v % 100) * 60;
+        if (neg) tm->tm_gmtoff = -tm->tm_gmtoff;
+        break;
+      }
+      case 'Z':   /* a zone's name: read, not used */
+        while (*s == ' ' || (*s >= '\t' && *s <= '\r')) s++;
+        while (*s && *s != ' ' && !(*s >= '\t' && *s <= '\r')) s++;
+        break;
+      case 'c': s = sp_parse(s, "%a %b %e %H:%M:%S %Y", tm, st); if (!s) return 0; break;
+      case 'r': s = sp_parse(s, "%I:%M:%S %p", tm, st); if (!s) return 0; break;
+      case 'T': case 'X': s = sp_parse(s, "%H:%M:%S", tm, st); if (!s) return 0; break;
+      case 'R': s = sp_parse(s, "%H:%M", tm, st); if (!s) return 0; break;
+      case 'D': case 'x': s = sp_parse(s, "%m/%d/%y", tm, st); if (!s) return 0; break;
+      case 'F': s = sp_parse(s, "%Y-%m-%d", tm, st); if (!s) return 0; break;
+      case 'n': case 't':
+        while (*s == ' ' || (*s >= '\t' && *s <= '\r')) s++;
+        break;
+      case '%': if (*s++ != '%') return 0; break;
+      default: return 0;
+    }
+    fmt++;
   }
   return s;
 }

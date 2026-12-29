@@ -1,5 +1,5 @@
 { SPDX-License-Identifier: Zlib }
-unit fptemplate;
+unit fpTemplate;
 { Text with tags to fill in, by the interface of fcl-base. feature-p-xml-units }
 {$mode objfpc}{$H+}
 interface
