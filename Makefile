@@ -6382,7 +6382,7 @@ test-nilpy: $(COMPILER)
 	./$(COMPILER) test/test_nilpy_class_named_object_and_bare_annotations.npy $(TESTTMP)/test_nilpy_b88_88_1_26
 	$(TESTTMP)/test_nilpy_b88_88_1_26 | diff -u test/test_nilpy_class_named_object_and_bare_annotations.expected -
 	@out=$$(./$(COMPILER) test/test_nilpy_library_warnings_are_quiet.npy $(TESTTMP)/test_nilpy_b88_89_1_26 2>&1); \
-	  tools/expect_same.sh library_warnings_are_quiet "$$(printf '%s\n' "$$out" | grep 'warning:')" "pascal26:5: warning: Nil Python: parameter x has a type annotation this frontend cannot read; treating it as Any"
+	  tools/expect_same.sh library_warnings_are_quiet "$$(printf '%s\n' "$$out" | grep 'warning:')" "pascal26:5: warning: Nil Python: parameter x has a type annotation this frontend cannot read; treating it as Any (test/test_nilpy_library_warnings_are_quiet.npy)"
 	tools/expect_same.sh library_warnings_run "$$($(TESTTMP)/test_nilpy_b88_89_1_26)" "1"
 	./$(COMPILER) test/test_nilpy_int_parameters_cut_to_64_bits.npy $(TESTTMP)/test_nilpy_b88_87_1_26
 	$(TESTTMP)/test_nilpy_b88_87_1_26 | diff -u test/test_nilpy_int_parameters_cut_to_64_bits.expected -

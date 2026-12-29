@@ -646,34 +646,6 @@ var
   PyScanClsAttrVisits, PyScanDynAttrVisits: Int64;
 {$ENDIF}
 
-var
-  PyWarnSaid: AnsiString;        { what was said, `:line file message` }
-  PyWarnRtl: AnsiString;         { pxx's own library, '' not asked yet }
-
-{ Is path a file of pxx's own library? }
-function PyPathIsLibrary(const path: AnsiString): Boolean;
-var cdir, bdir, lcldir, asmdir: AnsiString;
-begin
-  if PyWarnRtl = '' then ResolveToolchainDirs(cdir, bdir, PyWarnRtl, lcldir, asmdir);
-  Result := (PyWarnRtl <> '') and (Copy(path, 1, Length(PyWarnRtl)) = PyWarnRtl);
-end;
-
-{ A warning of the Python frontend. It names the file when that is not the main
-  one, is said once, and is not said at all of pxx's own library, where it tells
-  the user nothing (PXXDBG=n.libwarn shows those). }
-procedure PyWarnLine(line: Integer; const msg: AnsiString);
-var path, key: AnsiString;
-begin
-  path := PasSrcOfTok(TokPos - 1);
-  if path = DbgSrcName then path := '';
-  if path <> '' then
-    if PyPathIsLibrary(path) and not PxxDbgEnabled('n.libwarn') then Exit;
-  key := #10 + AIntToStr(line) + ' ' + path + ' ' + msg + #10;
-  if Pos(key, PyWarnSaid) > 0 then Exit;
-  PyWarnSaid := PyWarnSaid + key;
-  if path <> '' then WarnAt(line, msg + ' (in ' + path + ')') else WarnAt(line, msg);
-end;
-
 { A parameter annotation NilPy could not read. CPython does not enforce
   annotations at all, so refusing the program over one breaks the
   upward-compatibility rule for a construct that carries no run-time meaning;
@@ -693,7 +665,7 @@ begin
     registering pass will read, and a doubled warning is the whole of what the
     user would notice about a pass that is meant to be invisible }
   if PyFJDetecting then Exit;
-  PyWarnLine(line, 'Nil Python: ' + what + ' has a type annotation this '
+  WarnAt(line, 'Nil Python: ' + what + ' has a type annotation this '
          + 'frontend cannot read; treating it as Any');
 end;
 
@@ -15005,7 +14977,7 @@ begin
       begin
         dupMsg := Procs[mpi].Name + '() got multiple values for argument '''
                   + Procs[mpi].Params[k].Name + '''';
-        PyWarnLine(CurTok.Line, 'Nil Python: ' + dupMsg + ' -- a TypeError when this call runs');
+        WarnAt(CurTok.Line, 'Nil Python: ' + dupMsg + ' -- a TypeError when this call runs');
       end;
       if dupSide < 0 then dupSide := ASTLeft[n]
       else
@@ -17558,7 +17530,7 @@ procedure PyWarnUnbindableClosure(procIdx: Integer; const why: AnsiString);
 begin
   if PyTypingPass then Exit;               { the types are not settled; the real parse says it }
   if PyCapCount[procIdx] <= 0 then Exit;   { nothing to bind: the address IS the value }
-  PyWarnLine(CurTok.Line,
+  WarnAt(CurTok.Line,
          'Nil Python: the nested def ' + Procs[procIdx].Name +
          ' captures enclosing names but cannot carry them as a value because ' +
          why + ' — calling it after the enclosing call returns will read garbage');
@@ -30344,7 +30316,7 @@ begin
       still worth saying — it is how a typo on a dynamic receiver is caught —
       but it is now a WARNING beside a runtime lookup rather than a refusal.
       See PyMakeDynMethCall for the whole argument. }
-    PyWarnLine(CurTok.Line, 'Nil Python: no class declares a method or callable field .'
+    WarnAt(CurTok.Line, 'Nil Python: no class declares a method or callable field .'
          + mname + '() — dispatching on the receiver at run time');
     Result := PyMakeDynMethCall(baseNode, mname);
     Exit;
@@ -30628,7 +30600,7 @@ begin
     if kwMissName <> '' then
     begin
       if not dictKwMaybe then
-        PyWarnLine(CurTok.Line, 'Nil Python: no class here declares a .' + mname + '() with a '
+        WarnAt(CurTok.Line, 'Nil Python: no class here declares a .' + mname + '() with a '
              + 'parameter named ''' + kwMissName + ''' — dispatching on the '
              + 'receiver at run time');
       Result := PyMakeDynMethCall(baseNode, mname);
@@ -30726,7 +30698,7 @@ begin
        and (smArgs <> -4) and PyStrMethodArityOk(mname, smArgN) then arFits := True;
     if (not arFits) and (smArgN >= 0) and (smArgN <= 4) then
     begin
-      PyWarnLine(CurTok.Line, 'Nil Python: no class here declares a .' + mname + '() taking '
+      WarnAt(CurTok.Line, 'Nil Python: no class here declares a .' + mname + '() taking '
            + AIntToStr(smArgN) + ' argument(s) — dispatching on the receiver '
            + 'at run time');
       Result := PyMakeDynMethCall(baseNode, mname);
@@ -39346,7 +39318,7 @@ begin
           A warning and not a refusal, deliberately: a program that stores such
           a value and never calls it runs correctly today, and this arm cannot
           tell that program from the one that crashes. }
-        PyWarnLine(CurTok.Line, 'Nil Python: ' + Procs[code].Name + ' does not have the signature '
+        WarnAt(CurTok.Line, 'Nil Python: ' + Procs[code].Name + ' does not have the signature '
              + 'of procedural parameter ''' + Procs[procIdx].Params[i].Name
              + ''', so the callable object is stored rather than a code '
              + 'address — calling through that slot will crash. Only a '
@@ -48136,7 +48108,7 @@ begin
     end;
   end
   else
-    PyWarnLine(CurTok.Line, 'Nil Python: ' + GetTokenStr(i) + '.register has no effect here: isinstance asks for the methods');
+    WarnAt(CurTok.Line, 'Nil Python: ' + GetTokenStr(i) + '.register has no effect here: isinstance asks for the methods');
   while TokPos - 1 < i + 6 do Next;
   Result := True;
 end;
@@ -49471,13 +49443,13 @@ begin
             today's registration code, not a property of this branch. The message
             is deliberately NOT the sibling's -- that one says the signature does
             not fit, and here it did. }
-          PyWarnLine(CurTok.Line, 'Nil Python: ' + Procs[cbCode].Name + ' fits the procedural slot '
+          WarnAt(CurTok.Line, 'Nil Python: ' + Procs[cbCode].Name + ' fits the procedural slot '
                + 'it is being stored into, but no native-ABI thunk could be '
                + 'created for it, so the callable object is stored rather than a '
                + 'code address — calling through that slot will crash.');
       end
       else if (cbCode >= 0) and (not PyTypingPass) then
-        PyWarnLine(CurTok.Line, 'Nil Python: ' + Procs[cbCode].Name + ' does not have the signature '
+        WarnAt(CurTok.Line, 'Nil Python: ' + Procs[cbCode].Name + ' does not have the signature '
              + 'of the procedural slot it is being stored into, so the callable '
              + 'object is stored rather than a code address — calling through '
              + 'that slot will crash. Only a top-level def of matching arity '
@@ -74282,7 +74254,7 @@ begin
               asks whether the module has it, and it has not }
             if PyTryCatchesAttr(prevTok) or PyModuleSaysElsewhere(qualRecv, fieldName) then
             begin
-              PyWarnLine(CurTok.Line, qualRecv + ' has no ' + fieldName + ' here: this code raises AttributeError');
+              WarnAt(CurTok.Line, qualRecv + ' has no ' + fieldName + ' here: this code raises AttributeError');
               node := PyMakeImportMissingCall('.module ''' + qualRecv + ''' has no attribute ''' + fieldName + '''');
               while CurTok.Kind = tkLParen do
               begin
@@ -74310,7 +74282,7 @@ begin
             begin
               { once, though a body is parsed again }
               if Pos(':' + AIntToStr(prevTok) + ':', PyUnboundSaid) = 0 then
-                PyWarnLine(CurTok.Line, 'nothing binds ' + fieldName + ': this code raises NameError (' + PasSrcOfTok(prevTok) + ')');
+                WarnAt(CurTok.Line, 'nothing binds ' + fieldName + ': this code raises NameError (' + PasSrcOfTok(prevTok) + ')');
               PyUnboundSaid := PyUnboundSaid + ':' + AIntToStr(prevTok) + ':';
               node := AllocNode(AN_STR_LIT);
               ASTSOffset[node] := StoredName(fieldName);
@@ -75561,7 +75533,7 @@ begin
           recName := REC_UCLASS_BASE + propRecvCi;
         end
         else if propRecvAmbig then
-          PyWarnLine(CurTok.Line, 'Nil Python: several unrelated classes declare a .' + fieldName
+          WarnAt(CurTok.Line, 'Nil Python: several unrelated classes declare a .' + fieldName
                + ' property — reading it through the receiver at run time');
       end;
 

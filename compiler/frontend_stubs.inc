@@ -1151,5 +1151,4 @@ end;
 procedure PyDefaultSymFix(slot: Integer); begin end;
 function PyDcParamDefault(procIdx, slot: Integer; var node: Integer): Boolean; begin PyDcParamDefault := False; end;
 function PyModuleNameOfUnit: AnsiString; begin PyModuleNameOfUnit := ''; end;
-function PyPathIsLibrary(const path: AnsiString): Boolean; begin PyPathIsLibrary := False; end;
 {$endif}

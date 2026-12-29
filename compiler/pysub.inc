@@ -12762,7 +12762,7 @@ var i, o: Integer; b: TPyTokBuf;
 begin
   for i := lo + 1 to TokCount - 3 do
     if (Tokens[i].Kind = tkFunction) and PyNcIs(i + 1, '__getattribute__') then
-      PyWarnLine(Tokens[i].Line, 'Nil Python: __getattribute__ is not asked for an attribute the object has; __getattr__ is, for one it has not');
+      WarnAt(Tokens[i].Line, 'Nil Python: __getattribute__ is not asked for an attribute the object has; __getattr__ is, for one it has not');
   { a weak reference shows as well when an object goes }
   for i := lo + 1 to TokCount - 3 do
     if PyNcIs(i, 'weakref') and ((Tokens[i - 1].Kind in [tkUses, tkComma]) or PyNcIs(i - 1, 'from')) then PyHasDel := True;
@@ -20731,7 +20731,7 @@ begin
       Dec(i, 2);
     end;
     if PxxDbgEnabled('n.misfit') then WriteLn('PXXDBG n.misfit line ', Tokens[i].Line, ': ', msg);
-    PyWarnLine(Tokens[i].Line, 'Nil Python: ' + msg + ' (a TypeError when the call runs)');
+    WarnAt(Tokens[i].Line, 'Nil Python: ' + msg + ' (a TypeError when the call runs)');
     { NAME(a, k=b) is pycall_misfit_l("..", [a, b]) }
     z := i + 1;
     while Tokens[z].Kind <> tkLParen do Inc(z);
