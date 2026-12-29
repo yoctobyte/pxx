@@ -1,0 +1,7 @@
+# getattr(pkg.sub, name), with names that pkg.sub imports
+import py_pmw.use
+print(py_pmw.use.go("P"), py_pmw.use.go("G"))
+import py_pmw.fac as fac
+def f(t): return getattr(fac, t)().n
+print(f("P"), f("Q"), f("G"))
+print(sorted(x for x in dir(fac) if x[0] != "_"))

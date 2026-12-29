@@ -5765,6 +5765,202 @@ begin
   end;
 end;
 
+function PySubHasParam(f: Integer; const nm: AnsiString): Boolean; forward;
+{ The variables of defs around the def at g that its sibling defs read, those
+  that g calls and those that they call, as `:a:!b:`; the ! for a name that is
+  nonlocal over there }
+function PySubSiblingReads(g, lo: Integer): AnsiString;
+const MAXS = 24;
+var seen: array[0..MAXS-1] of Integer;
+    ns, at, z, a, e, h, q, p: Integer; v: AnsiString; known: Boolean;
+
+  { the def around the one at k that has v, or -1 }
+  function OwnerOf(k: Integer): Integer;
+  begin
+    Result := PySubOuter(k, lo);
+    while Result >= 0 do
+    begin
+      if Tokens[Result].Kind = tkFunction then
+        if PySubDefOwn(Result, PyNcEnd(Result), v) then Exit;
+      Result := PySubOuter(Result, lo);
+    end;
+  end;
+
+begin
+  Result := ':';
+  ns := 1;
+  seen[0] := g;
+  at := 0;
+  while at < ns do
+  begin
+    z := seen[at];
+    Inc(at);
+    a := PySubBody(z);
+    e := PyNcEnd(z);
+    if a < 0 then Continue;
+    for h := a to e - 1 do
+    begin
+      if (Tokens[h].Kind <> tkIdent) or (Tokens[h - 1].Kind = tkDot) then Continue;
+      if (Tokens[h + 1].Kind = tkAssign) and (Tokens[h - 1].Kind in [tkComma, tkLParen]) then Continue;
+      v := PyLexTokText(h);
+      if Pos(':!' + v + ':', Result) > 0 then Continue;
+      p := OwnerOf(z);
+      if p < 0 then Continue;
+      if not PySubNonlocal(a, e, v) then
+        if PySubBoundAt(h, z, e, v) then Continue;
+      q := PySubBody(p);
+      while (q < PyNcEnd(p)) and not ((Tokens[q].Kind = tkFunction) and PyNcIs(q + 1, v) and (PySubOuter(q, lo) = p)) do Inc(q);
+      if q < PyNcEnd(p) then
+      begin
+        known := ns >= MAXS;
+        for p := 0 to ns - 1 do
+          if seen[p] = q then known := True;
+        if known then Continue;
+        seen[ns] := q;
+        Inc(ns);
+      end
+      else if z <> g then
+        if PySubNonlocal(a, e, v) then Result := Result + '!' + v + ':'
+        else if Pos(':' + v + ':', Result) = 0 then Result := Result + v + ':';
+    end;
+  end;
+end;
+
+procedure PySubRenameIn(z, b: Integer; const nm, alt: AnsiString); forward;
+
+{ Has the def at g a nonlocal statement of its own? }
+function PySubSaysNonlocal(g: Integer): Boolean;
+var k: Integer;
+begin
+  Result := False;
+  for k := PySubBody(g) to PyNcEnd(g) - 1 do
+    if PyNcIs(k, 'nonlocal') and PyNcLineStart(k, g) then Result := True;
+end;
+
+{ A def in a def passes what its sibling reads by name, so a variable of its own
+  that is called the same gets another name:
+
+    def many(): return c           def g(): _pxxlo_c = 1; return many()
+
+  One that a sibling has as nonlocal is nonlocal in it, too. A generator has
+  only copies: it calls such a sibling by a closure made behind that def,
+  `_pxxsv_bump = bump`. }
+procedure PySubSiblingClash(lo: Integer);
+var g, ge, body, a, z, k, q, line: Integer; names, v: AnsiString; skip: Boolean; b: TPyTokBuf;
+
+  procedure ByValue;
+  { the siblings that the generator g calls and that change a variable }
+  var h, f, e: Integer; w: AnsiString;
+  begin
+    h := PySubBody(g) - 1;
+    while h + 1 < PyNcEnd(g) do
+    begin
+      Inc(h);
+      if (Tokens[h].Kind <> tkIdent) or (Tokens[h - 1].Kind = tkDot) or (Tokens[h + 1].Kind <> tkLParen) then Continue;
+      w := PyLexTokText(h);
+      if PySubBoundAt(h, g, PyNcEnd(g), w) then Continue;
+      f := PySubOuter(g, lo);
+      while f >= 0 do
+      begin
+        if Tokens[f].Kind = tkFunction then
+          if PySubDefOwn(f, PyNcEnd(f), w) then Break;
+        f := PySubOuter(f, lo);
+      end;
+      if f < 0 then Continue;
+      e := PySubBody(f);
+      while (e < PyNcEnd(f)) and not ((Tokens[e].Kind = tkFunction) and PyNcIs(e + 1, w) and (PySubOuter(e, lo) = f)) do Inc(e);
+      if (e >= PyNcEnd(f)) or (PySubDecorated(e, lo) <> e) or PySubIsGen(e) then Continue;
+      { what it changes itself, or a sibling of its }
+      if (Pos(':!', PySubSiblingReads(e, lo)) = 0) and not PySubSaysNonlocal(e) then Continue;
+      PyNcSetName(h, '_pxxsv_' + w);
+      z := PyNcEnd(e);
+      if not (PyNcIs(z, '_pxxsv_' + w) and (Tokens[z + 1].Kind = tkAssign)) then
+      begin
+        line := Tokens[e].Line;
+        PyTbInit(b);
+        PyTbAdd(b, tkIdent, '_pxxsv_' + w, line);
+        PyTbAdd(b, tkAssign, '', line);
+        PyTbAdd(b, tkIdent, w, line);
+        PyTbAdd(b, tkNewline, '', line);
+        PyTbInsert(z, b);
+        if z <= g then begin g := g + b.N; h := h + b.N; end;
+      end;
+    end;
+  end;
+
+begin
+  g := TokCount - 5;
+  while g > lo do
+  begin
+    Dec(g);
+    if (Tokens[g].Kind <> tkFunction) or (Tokens[g + 2].Kind <> tkLParen) then Continue;
+    if not PyNcLineStart(g, lo) or (PySubOuter(g, lo) < 0) then Continue;
+    if PySubIsGen(g) then
+    begin
+      q := g;
+      ByValue;
+      g := q;
+    end;
+  end;
+  for g := TokCount - 5 downto lo do
+  begin
+    if (Tokens[g].Kind <> tkFunction) or (Tokens[g + 2].Kind <> tkLParen) then Continue;
+    if PySubOuter(g, lo) < 0 then Continue;
+    if not PyNcLineStart(g, lo) then Continue;
+    ge := PyNcEnd(g);
+    body := PySubBody(g);
+    if body < 0 then Continue;
+    names := PySubSiblingReads(g, lo);
+    a := 2;
+    for z := 2 to Length(names) do
+      if names[z] = ':' then
+      begin
+        v := Copy(names, a, z - a);
+        a := z + 1;
+        if v[1] = '!' then
+        begin
+          v := Copy(v, 2, Length(v));
+          if not PySubDefOwn(g, ge, v) then
+          begin
+            if PySubIsGen(g) or PySubNonlocal(body, ge, v) or (Tokens[body - 1].Kind <> tkIndent) and (Tokens[body - 1].Kind <> tkNewline) then Continue;
+            line := Tokens[g].Line;
+            PyTbInit(b);
+            PyTbAdd(b, tkIdent, 'nonlocal', line);
+            PyTbAdd(b, tkIdent, v, line);
+            PyTbAdd(b, tkNewline, '', line);
+            PyTbInsert(body, b);
+            ge := PyNcEnd(g);
+            Continue;
+          end;
+        end;
+        if not PySubDefOwn(g, ge, v) or PySubHasParam(g, v) or PySubNonlocal(body, ge, v) then Continue;
+        skip := False;
+        for k := body to ge - 1 do
+          if PyNcIs(k, 'locals') or (Tokens[k].Kind = tkUses) and (PySubOuter(k, lo) = g) or
+             (Tokens[k].Kind in [tkFunction, tkClass]) and PyNcIs(k + 1, v) then skip := True;
+        if not skip then PySubRenameIn(PySubClose(g + 2), ge, v, '_pxxlo_' + v);
+      end;
+  end;
+end;
+
+{ Does the body at k, of a generator that PySubGenWide made, start with
+  `(a, nm, c) = _pxxa`? }
+function PySubUnpacks(k: Integer; const nm: AnsiString): Boolean;
+var e: Integer;
+begin
+  Result := False;
+  if k < 1 then Exit;
+  while Tokens[k].Kind in [tkIndent, tkNewline] do Inc(k);
+  e := k;
+  if Tokens[k].Kind = tkLParen then e := PySubClose(k);
+  if (Tokens[e + 1].Kind <> tkAssign) or not PyNcIs(e + 2, '_pxxa') then Exit;
+  while (k <= e) and not Result do
+  begin
+    Result := PyNcIs(k, nm);
+    Inc(k);
+  end;
+end;
+
 { The step routine of a generator takes SL_MAX_PARAMS values and no star. One
   that needs more, or that is a value with captures (`return go`), its captures counted, gets them in a tuple:
 
@@ -5775,7 +5971,7 @@ end;
                                        return _pxxgw_1((a, b, c)) }
 procedure PySubGenWide(lo: Integer);
 const MAXV = 40;
-var g, ge, f, c, body, k, j, d, n, np, nv, line: Integer;
+var g, ge, f, c, body, k, j, d, n, np, nv, own, line: Integer;
     star, meth, dup: Boolean;
     w, nm: AnsiString;
     vals: array[0..MAXV-1] of AnsiString;
@@ -5789,6 +5985,29 @@ var g, ge, f, c, body, k, j, d, n, np, nv, line: Integer;
   procedure Op_(t: TTokenKind);
   begin
     PyTbAdd(b, t, '', line);
+  end;
+
+  { the names of defs around g that the sibling defs it calls read: their call
+    sites in g pass them on }
+  procedure SiblingVals;
+  var z, a, i: Integer; names, v: AnsiString; known: Boolean;
+  begin
+    names := PySubSiblingReads(g, lo);
+    a := 2;
+    for z := 2 to Length(names) do
+      if names[z] = ':' then
+      begin
+        v := Copy(names, a, z - a);
+        a := z + 1;
+        { one with a `nonlocal` stays a capture }
+        if (v[1] = '!') or PySubDefOwn(g, ge, v) then Continue;
+        known := (nv >= MAXV) or (Pos(':!' + v + ':', names) > 0) or PySubNonlocal(body, ge, v);
+        for i := 0 to nv - 1 do
+          if vals[i] = v then known := True;
+        if known then Continue;
+        vals[nv] := v;
+        Inc(nv);
+      end;
   end;
 
   { the values from the first past self on: a, b, c or (a, b, c) }
@@ -5861,6 +6080,9 @@ begin
         vals[nv] := w;
         Inc(nv);
       end;
+    own := nv;
+    if not meth and (PySubOuter(g, lo) >= 0) then SiblingVals;
+    if nv <= SL_MAX_PARAMS then nv := own;
     { one that reads names of the def around it, and is handed on: its step
       routine is no value }
     if (nv > np) and not meth and not star then
@@ -8860,8 +9082,6 @@ end;
 { A def named as a parameter of the def around it is an assignment to that
   parameter: `if key is None: def key(x): ..` becomes `def _pxxpd_12_key(x): ..`
   and `key = _pxxpd_12_key` behind it. }
-function PySubHasParam(f: Integer; const nm: AnsiString): Boolean; forward;
-
 procedure PySubParamDefs(lo: Integer);
 var i, o, e, body: Integer; nm, num: AnsiString; b: TPyTokBuf;
 begin
@@ -16442,6 +16662,90 @@ end;
             if n == "dumps": return _pxxmi_json.dumps
             raise AttributeError(..)
     _pxxmo_json = _pxxmc_json() }
+{ The names that the module in PyMvText has by `from pkg.mod import a, b`, mod a
+  module of the program too: `a:b:` }
+function PySubFromOwn: AnsiString;
+var t, line, md, all: AnsiString; p, e, q: Integer; keepPas, keepOwn, own: Boolean;
+begin
+  Result := '';
+  t := PyMvText;
+  keepPas := PyMvPas;
+  keepOwn := PyMvOwn;
+  p := 1;
+  while p <= Length(t) do
+  begin
+    e := p;
+    while (e <= Length(t)) and (t[e] <> #10) do Inc(e);
+    if (e - p > 12) and (t[p] = 'f') and (Copy(t, p, 5) = 'from ') and (t[p + 5] in ['a'..'z', 'A'..'Z', '_']) then
+    begin
+      md := '';
+      q := p + 5;
+      while (q < e) and (t[q] <> ' ') do
+      begin
+        if t[q] = '.' then md := md + '/' else md := md + t[q];
+        Inc(q);
+      end;
+      own := False;
+      if PySubFindModule(md, 0) then own := PyMvOwn and not PyMvPas;
+      if own then
+      begin
+        { a bracket goes on to its end }
+        q := p;
+        while (q < e) and (t[q] <> '(') do Inc(q);
+        if q < e then
+          while (e <= Length(t)) and (t[e] <> ')') do Inc(e);
+        line := 'from .' + Copy(t, p + 5, e - p - 4) + #10;
+        PySubBroughtBy(line, '', all);
+        Result := Result + Copy(all, 2, Length(all));
+      end;
+    end;
+    p := e + 1;
+  end;
+  PyMvText := t;
+  PyMvPas := keepPas;
+  PyMvOwn := keepOwn;
+end;
+
+{ `import pkg.sub` and `getattr(pkg.sub, name)`: the submodule as a value gets a
+  name, `import pkg.sub as _pxxpm_sub`. }
+procedure PySubDottedValues(lo: Integer);
+var i, k: Integer; pkg, nm: AnsiString; any: Boolean; b: TPyTokBuf;
+begin
+  i := lo - 1;
+  if i < -1 then i := -1;
+  while i < TokCount - 6 do
+  begin
+    Inc(i);
+    if (Tokens[i].Kind <> tkUses) or (Tokens[i + 1].Kind <> tkIdent) or (Tokens[i + 2].Kind <> tkDot) or
+       (Tokens[i + 3].Kind <> tkIdent) or (Tokens[i + 4].Kind <> tkNewline) then Continue;
+    if not PyNcLineStart(i, lo) or (PySubOuter(i, lo) >= 0) then Continue;
+    pkg := PyLexTokText(i + 1);
+    nm := PyLexTokText(i + 3);
+    if not PySubFindModule(pkg + '/' + nm, 0) then Continue;
+    if not PyMvOwn or PyMvPas then Continue;
+    any := False;
+    k := lo;
+    if k < 1 then k := 1;
+    while k < TokCount - 4 do
+    begin
+      if PyNcIs(k, pkg) and (Tokens[k + 1].Kind = tkDot) and PyNcIs(k + 2, nm) and (Tokens[k + 3].Kind in [tkComma, tkRParen]) and
+         (Tokens[k - 1].Kind in [tkLParen, tkComma]) then
+        if (PySubDefOf(k, lo) >= 0) or (k > i) then
+        begin
+          any := True;
+          PyNcSetName(k, '_pxxpm_' + nm);
+          RemoveTokens(k + 1, 2);
+          if k < i then i := i - 2;
+        end;
+      Inc(k);
+    end;
+    if not any then Continue;
+    PySubSnippet('import ' + pkg + '.' + nm + ' as _pxxpm_' + nm + #10, Tokens[i].Line, b);
+    while b.T[b.N - 1].Kind = tkEOF do Dec(b.N);
+    PyTbInsert(i + 5, b);
+  end;
+end;
+
 procedure PySubModValues(lo: Integer);
 var
   i, j, k, d, at, line, level, stop, count, spot, moved: Integer;
@@ -16605,6 +16909,16 @@ var
       { what a package has from its modules }
       if not PyMvPas and (PySubBroughtBy(PyMvText, '', key) = '') and (key <> ':') then
         names := names + Copy(key, 2, Length(key));
+      if not PyMvPas and PyMvOwn then
+      begin
+        key := PySubFromOwn;
+        while key <> '' do
+        begin
+          t := Copy(key, 1, Pos(':', key));
+          Delete(key, 1, Length(t));
+          if Pos(':' + t, names) = 0 then names := names + t;
+        end;
+      end;
     end;
     computed := False;
     dict := False;
@@ -21785,6 +22099,9 @@ begin
         PyNcIs(i, 'dict') or PyNcIs(i, 'list')) then
     begin
       tx := Value_(PyLexTokText(i), Copy(w, 3, Length(w) - 4));
+      { `__getattr__ = dict.__getitem__` in a class: PySubAliases makes a method of it }
+      if (PyNcIs(i, 'dict') or PyNcIs(i, 'list')) and (i > lo + 2) and (Tokens[i - 1].Kind = tkAssign) and
+         PyNcLineStart(i - 2, lo) and PySubInClassBody(i - 2, lo) then tx := '';
       if tx <> '' then
       begin
         if (i > lo + 2) and (Tokens[i - 1].Kind = tkAssign) and PyNcIs(i - 2, PyLexTokText(i + 2)) and
@@ -25700,7 +26017,7 @@ begin
               x := PyLexTokText(k + 2);
               dir := PyRelativeDir(CurUnitDir, level) + x;
               d := PySubBody(PySubDefOf(k, lo));
-              if (Tokens[k + 3].Kind = tkDot) and (d > 0) and (Pos(':' + PySubReexport(src, x, org) + ':', '::.:' + nm + ':') > 0) and not PyLateHas(src, x) and
+              if (Tokens[k + 3].Kind in [tkDot, tkComma, tkRParen]) and (d > 0) and (k >= d) and (Pos(':' + PySubReexport(src, x, org) + ':', '::.:' + nm + ':') > 0) and not PyLateHas(src, x) and
                  (PySourceExists(dir + '.py') or PySourceExists(dir + '/__init__.py')) and
                  not PySubDefBinds(PySubDefOf(k, lo), PyNcEnd(PySubDefOf(k, lo)), -1, -1, nm) then
               begin
@@ -27739,6 +28056,7 @@ begin
   PySubImpRebound(lo);
   PySubWinCtypes(lo);
   PySubModNamed(lo);
+  PySubDottedValues(lo);
   PySubModValues(lo);
   PySubTargets(lo);
   PySubOsPathAs(lo);
@@ -27910,6 +28228,7 @@ begin
   PySubMethodValues(lo);
   PySubKwLambdas(lo);
   PySubGenExprs(lo);
+  PySubSiblingClash(lo);
   PySubGenCells(lo);
   PySubGenWide(lo);
   PySubOsSystem(lo);

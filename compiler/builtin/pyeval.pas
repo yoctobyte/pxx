@@ -3900,8 +3900,7 @@ type
     NDef:       Int64;
     NDefBase:   Int64;
     DefVarMask: Int64;
-    Bound:  array[0..19] of Int64;
-    { What each Bound[] slot OWNS, so the finalizer can undo exactly what the
+    { What each Bound[] slot (at the end of the record) OWNS, so the finalizer can undo exactly what the
       binder did — the binders are the only writers and each knows its own
       answer, so this is recorded, never guessed from the value:
         BK_PLAIN   0  a copied scalar, or a SHARED frame cell's address; owns nothing
@@ -3915,7 +3914,8 @@ type
       that added this field is to make that allocation cheap enough to reclaim
       — a per-slot array grew the object enough to push it into the next
       allocator size class, which MEASURABLY made the still-leaking shapes
-      leak more. 20 slots x 3 bits = 60 bits, so one Int64 still holds it. }
+      leak more. 20 slots x 3 bits = 60 bits, so one Int64 still holds it; the slots past
+      20 have BKindMask2. }
     BKindMask: Int64;
     { A lambda that COLLECTS: `lambda *a: len(a)`. The own-parameter slot at
       this index is the callee's TPyList, and the caller's surplus arguments
@@ -3935,6 +3935,11 @@ type
       slot is filled by its declared position (PyBoundFnCallLayout). 0 for
       everything else. pyboundfn_setstar's argument, see there. }
     Layout: Int64;
+    { PY_MAX_CAPS of compiler/defs.inc. A closure with at most 20 bound values --
+      nearly every one -- is allocated without the last 8 slots and without
+      BKindMask2: test NBound before touching them. }
+    Bound:  array[0..27] of Int64;
+    BKindMask2: Int64;
   end;
   PBoundFnObj = ^TBoundFnObj;
   TPyBfnWords = array[0..31] of Int64;
@@ -4030,6 +4035,9 @@ const
   finalizer and the call bridge; nothing else may touch the mask. }
 procedure PyBFSetKind(o: PBoundFnObj; idx: Int64; k: Int64);
 begin
+  if (idx > 19) and (idx <= 27) and (o^.NBound > 20) then
+    o^.BKindMask2 := (o^.BKindMask2 and (not (Int64(7) shl ((idx - 20) * 3))))
+                     or ((k and 7) shl ((idx - 20) * 3));
   if (idx < 0) or (idx > 19) then Exit;
   o^.BKindMask := (o^.BKindMask and (not (Int64(7) shl (idx * 3))))
                   or ((k and 7) shl (idx * 3));
@@ -4038,6 +4046,8 @@ end;
 function PyBFGetKind(o: PBoundFnObj; idx: Int64): Int64;
 begin
   PyBFGetKind := BK_PLAIN;
+  if (idx > 19) and (idx <= 27) and (o^.NBound > 20) then
+    PyBFGetKind := (o^.BKindMask2 shr ((idx - 20) * 3)) and 7;
   if (idx < 0) or (idx > 19) then Exit;
   PyBFGetKind := (o^.BKindMask shr (idx * 3)) and 7;
 end;
@@ -4066,7 +4076,9 @@ begin
   PyCallListHook := @pyvar_callv_kw_star;
   PyBoundFnSigHook := @PyBoundFnSigOf;   { f.__name__ on a lifted bound-fn }
   PyEvalDispatchWitness := @PyEvalDispatchMark;   { a callable value exists (see PyEvalDispatchMark) }
-  o := PBoundFnObj(PXXObjAllocRaw2(SizeOf(TBoundFnObj)));
+  i := SizeOf(TBoundFnObj);
+  if n <= 20 then i := i - 9 * 8;         { without Bound[20..27], BKindMask2 }
+  o := PBoundFnObj(PXXObjAllocRaw2(i));
   o^.Magic := @PyBoundFnMagicMarker;
   o^.Code := code;
   o^.NBound := n;
@@ -4083,6 +4095,11 @@ begin
   o^.Sig := nil;                                         { pyboundfn_setsig overrides }
   o^.Layout := 0;
   for i := 0 to 19 do o^.Bound[i] := 0;
+  if n > 20 then
+  begin
+    for i := 20 to 27 do o^.Bound[i] := 0;
+    o^.BKindMask2 := 0;
+  end;
   pyboundfn_new := Pointer(o);
 end;
 
@@ -4197,14 +4214,16 @@ procedure PyBoundFnFreeIfMine(objp: Pointer; var handled: Boolean);
   shapes (a SHARED pycell_new frame cell, bound with the plain binder) must
   NOT be freed here: the frame and every sibling closure still hold it.
   The object block itself is freed by PXXObjRelease, which called us. }
-var bo: PBoundFnObj; pv: PVariant; i: Integer;
+var bo: PBoundFnObj; pv: PVariant; i, top: Integer;
 begin
   handled := False;
   if objp = nil then Exit;
   if PBoundFnObj(objp)^.Magic <> @PyBoundFnMagicMarker then Exit;
   handled := True;
   bo := PBoundFnObj(objp);
-  for i := 0 to 19 do
+  top := 19;
+  if bo^.NBound > 20 then top := 27;
+  for i := 0 to top do
   begin
     if bo^.Bound[i] = 0 then Continue;
     if PyBFGetKind(bo, i) = BK_OBJ then
@@ -4569,6 +4588,9 @@ begin
       else if i = ks then p[i] := Int64(NativeInt(kwd))
       else if (got shr i) and 1 = 0 then lack := lack or (Int64(1) shl i);
     if lack <> 0 then PySigMissing(o^.Sig, lack);
+    if np + o^.NBound - d > 32 then
+      raise TypeError.Create('closure call needs ' + pystr_of(np + o^.NBound - d)
+        + ' argument slots, past the 32 the runtime bridge can pass');
     for i := d to o^.NBound - 1 do p[np + i - d] := Word(i);
     PyBoundFnGo(o^.Code, np + o^.NBound - d, p, rv);
   finally

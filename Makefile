@@ -6375,6 +6375,14 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_submodule_as_a_value.npy $(TESTTMP)/test_nilpy_b88_9X_1_26
+	$(TESTTMP)/test_nilpy_b88_9X_1_26 | diff -u test/test_nilpy_a_submodule_as_a_value.expected -
+	./$(COMPILER) test/test_nilpy_hasattr_beside_a_class_with_setattr.npy $(TESTTMP)/test_nilpy_b88_9W_1_26
+	$(TESTTMP)/test_nilpy_b88_9W_1_26 | diff -u test/test_nilpy_hasattr_beside_a_class_with_setattr.expected -
+	./$(COMPILER) test/test_nilpy_what_a_sibling_def_captures.npy $(TESTTMP)/test_nilpy_b88_9V_1_26
+	$(TESTTMP)/test_nilpy_b88_9V_1_26 | diff -u test/test_nilpy_what_a_sibling_def_captures.expected -
+	./$(COMPILER) test/test_nilpy_nested_defs_with_25_captured_names.npy $(TESTTMP)/test_nilpy_b88_9U_1_26
+	$(TESTTMP)/test_nilpy_b88_9U_1_26 | diff -u test/test_nilpy_nested_defs_with_25_captured_names.expected -
 	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_dunders_that_are_module_defs.npy $(TESTTMP)/test_nilpy_b88_9T_1_26
 	$(TESTTMP)/test_nilpy_b88_9T_1_26 | diff -u test/test_nilpy_dunders_that_are_module_defs.expected -
 	./$(COMPILER) test/test_nilpy_slices_given_to_delitem.npy $(TESTTMP)/test_nilpy_b88_9S_1_26

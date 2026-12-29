@@ -1,0 +1,55 @@
+# up to 28 captured names in a nested def, and generators that call each other with them
+class D:
+    def __init__(self, n): self.n = n
+    def __del__(self): print("gone", self.n)
+def make(a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u, v, w, x, y):
+    y2 = y
+    def first(z, k2=3):
+        nonlocal y2
+        y2 = y2 + 1
+        return (a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u, v.n, w, x, y2, z + k2)
+    def other(*r2, **kw):
+        return a + b + c + d + e + f + g + h + i + j + k + l + m + n + o + p + q + r + s, t, u, v.n, w, x, y2, r2, kw
+    return first, other
+def go():
+    fs = make(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, [20], "u" * 3, D(22), 2.5, {"x": 1}, 25)
+    f, g = fs
+    print(f(1)); print(f(1, k2=9)); print(g(1, 2, z=3)); print(g())
+go()
+print("back")
+def walk(a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u, v):
+    def lst(xs, lvl):
+        yield a + b + c + d + e + f + g + h + i + j + k
+        for z in xs:
+            for y in any_(z, lvl + 1): yield y
+    def any_(z, lvl):
+        if isinstance(z, list):
+            for y in lst(z, lvl): yield y
+        else:
+            yield str(z) + l + m + n + o + p + q + r + s + t + u + v
+    return any_
+w = walk("a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "u", "v")
+print(list(w([1, [2, 3]], 0)))
+def outer3(a, b, c, d, e, f, g, h, i):
+    n = [0]
+    total = 0
+    def bump(x):
+        nonlocal total
+        total += x
+        n[0] += 1
+        return a + b
+    def many(q):
+        aa = 1; bb = 2; cc = 3; dd = 4; ee = 5; ff = 6; gg = 7; hh = 8; ii = 9; jj = 10
+        kk = 1; ll = 2; mm = 3; nn = 4; oo = 5; pp = 6; qq = 7; rr = 8; ss = 9; tt = 10
+        uu = 1; vv = 2; ww = 3; xx = 4; yy = 5; zz = 6; a1 = 7; a2 = 8; a3 = 9; a4 = 10
+        return aa + bb + cc + dd + ee + ff + gg + hh + ii + jj + kk + ll + mm + nn + oo + pp + qq + rr + ss + tt + uu + vv + ww + xx + yy + zz + a1 + a2 + a3 + a4 + c + d + e + f + g + h + i + q
+    def gen(x):
+        c = "own"
+        yield bump(x)
+        yield many(x), c
+        if x: 
+            for z in gen(x - 1): yield z
+    def early(x): return many(x) + bump(x)
+    r = list(gen(2)), early(1)
+    return r, n, total
+print(outer3(1, 2, 3, 4, 5, 6, 7, 8, 9))

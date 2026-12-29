@@ -1,0 +1,105 @@
+# a def that calls a sibling: its own variable of the same name, and a nonlocal of the sibling
+def o(c, d, t=0):
+    def many(k=1): return c, d, k
+    def add(n):
+        nonlocal t
+        t += n
+        return t
+    def g():
+        c = "own"
+        return many(), c
+    def h(d):
+        t = [d]
+        for c in "xy": t.append(many(k=c))
+        return t, add(5), [c for c in "z"], (lambda c: c)(7)
+    def far():
+        c = 9
+        def deep(): return c, many()
+        return deep(), g()
+    return g(), h, far(), add(1), t
+r = o(1, 2)
+print(r[0], r[2:])
+def o2(c):
+    def many(): return c
+    def g():
+        with open("/dev/null") as c: x = c.read()
+        try: raise ValueError("v")
+        except ValueError as c: x += str(c)
+        c, z = f"{x}!", 3
+        c += "?"
+        return many(), c, z, f"{c}{many()}"
+    return g()
+print(o2(4))
+def outer5():
+    total = 0
+    def bump(x):
+        nonlocal total
+        total += x
+    def gen(x):
+        bump(x)
+        yield x
+    print(list(gen(2)), total)
+outer5()
+def outer6():
+    total = 0
+    def bump(x):
+        nonlocal total
+        total += x
+    def plain(x):
+        bump(x)
+        return x
+    print(plain(2), total)
+outer6()
+def outer7():
+    total = 0
+    def bump(x):
+        nonlocal total
+        total += x
+    def plain(x):
+        bump(x)
+        return x
+    r = plain(2)
+    print(r, total)
+outer7()
+def outer9():
+    total = 0
+    def plain(x):
+        nonlocal total
+        total += x
+        return x
+    print(plain(2), total)
+    print(total, plain(2), total)
+    r = plain(1), total
+    print(r, [plain(1), total], total + plain(1), plain(1) + total)
+outer9()
+def outer10():
+    total = 0
+    log = []
+    def gen(x):
+        bump(x)
+        yield total
+        step(1)
+        yield x
+    def two(x):
+        step(x); step(x)
+        return total
+    def step(x):
+        "doc"
+        bump(x)
+        log.append(x)
+    def bump(x):
+        nonlocal total
+        total += x
+    def deep(x):
+        def inner():
+            step(x)
+            return total
+        return inner() + inner()
+    f = lambda q: two(q)
+    print(two(3)); print(total)
+    print(list(gen(2))); print(total)
+    print(deep(1)); print(total, log)
+    print(f(10)); print(total)
+    return two, gen, (lambda: total)
+a, b, c = outer10()
+print(a(1), list(b(1)), c())

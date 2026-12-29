@@ -45623,7 +45623,7 @@ begin
         dup := False;
         for q := 0 to PyFwdCapN - 1 do
           if PyFwdCapNm[q] = c then dup := True;
-        if (not dup) and (PyFwdCapN < PY_MAX_CAPS) then
+        if (not dup) and (PyFwdCapN < PY_MAX_FWD) then
         begin
           PyFwdCapNm[PyFwdCapN] := c;
           Inc(PyFwdCapN);
@@ -45687,7 +45687,7 @@ begin
           dup := False;
           for q := 0 to PyFwdCapN - 1 do
             if PyFwdCapNm[q] = s then dup := True;
-          if (not dup) and (PyFwdCapN < PY_MAX_CAPS) then
+          if (not dup) and (PyFwdCapN < PY_MAX_FWD) then
           begin
             PyFwdCapNm[PyFwdCapN] := s;
             Inc(PyFwdCapN);
@@ -45919,6 +45919,7 @@ begin
                   if PyHdrPNames[j] = cn2 then already := True;
                 for j := 0 to nCaps - 1 do
                   if capNames[j] = cn2 then already := True;
+                if PySubUnpacks(bodyStart, cn2) then already := True;
                 if not already then
                 begin
                   csym2 := FindSym(cn2);
@@ -74522,7 +74523,9 @@ begin
           begin
             { `try: v = os.confstr("X")` / `except AttributeError:`: the program
               asks whether the module has it, and it has not }
-            if PyTryCatchesAttr(prevTok) or PyModuleSaysElsewhere(qualRecv, fieldName) then
+            { ...or it is an entry of a module as a value (PySubModValues), of a
+              module that is not finished yet: modules that import one another }
+            if PyTryCatchesAttr(prevTok) or PyModuleSaysElsewhere(qualRecv, fieldName) or (Copy(qualRecv, 1, 7) = '_pxxmi_') then
             begin
               WarnAt(CurTok.Line, qualRecv + ' has no ' + fieldName + ' here: this code raises AttributeError');
               node := PyMakeImportMissingCall('.module ''' + qualRecv + ''' has no attribute ''' + fieldName + '''');

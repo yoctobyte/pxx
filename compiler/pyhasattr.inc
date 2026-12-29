@@ -21,9 +21,8 @@
   store), and when not every store to it can be followed: one through a call, a
   `for` or `with` target, or a setattr of that very name; one
   with a computed name keeps the mark at run time (PyDeclaredAttrSet), as
-  pylib does for __dict__. In a program with a __setattr__ or __getattr__ only
-  the names that every store spells `self.n`, in classes that have nothing to do
-  with a __setattr__. Of a class with a __getattr__ every such name is marked and
+  pylib does for __dict__. The mark of an object with a __setattr__ is set by the
+  store which that makes in the end. Of a class with a __getattr__ every such name is marked and
   its reads are checked: without the mark the method makes the value,
   `if name == "db": self.db = connect(); return self.db`. }
 
@@ -460,32 +459,16 @@ var
               (Tokens[PyHaClose(i + 2) + 1].Kind in [tkNewline, tkSemicolon]);
   end;
 
-  { Is every store and del of the name at k one of `self.n` in a class without a hook: one that
-    has none, nor a base or a subclass that has }
-  function Apart(k: Integer): Boolean;
-  var x, i, lo, hi, c, h: Integer; always: Boolean;
+  { Can every store of a name be followed by a mark? PyUserSet2Call leaves the
+    mark of an object with a __setattr__ to the store that this makes in the
+    end. Not beside an object of argparse, which has hooks that are none of the
+    program's. }
+  function Apart: Boolean;
+  var h: Integer;
   begin
-    { a __getattr__ is not in the way of a mark }
     Result := True;
-    for h := 0 to nHooks - 1 do Result := Result and hookGet[h];
-    if Result then Exit;
-    x := 0;
-    while PyPyRangeAt(x, lo, hi) do
-    begin
-      for i := lo + 1 to hi - 2 do
-        if (Tokens[i].Kind = tkIdent) and PyOwnSame(i, k) then
-        begin
-          if Tokens[i - 1].Kind <> tkDot then Continue;   { `A(n=3)` }
-          if not PyAttrStoredAt(i) and not (PyHaDel(PyHaStart(i), h) and (h = i)) then Continue;
-          if not PyHaIsSelf(i, c, always) then Exit;
-          for h := 0 to nHooks - 1 do
-            if hookGet[h] then
-            else if (hooks[h] = -1) or (hooks[h] = c) or PyOwnIsBelow(c, hooks[h], 0) or
-               PyOwnIsBelow(hooks[h], c, 0) then Exit;
-        end;
-      Inc(x);
-    end;
-    Result := True;
+    for h := 0 to nHooks - 1 do
+      if hooks[h] = -2 then Result := False;
   end;
 
   function Listed(k: Integer): Boolean;
@@ -575,7 +558,7 @@ var
     if s < 0 then Exit;
     if not PyHaNeeds(s, deleted) then Exit;
     if nHooks > 0 then
-      if not Apart(s) then Exit;
+      if not Apart then Exit;
     if nNames > High(names) then
     begin
       SetLength(names, nNames * 2 + 16);
@@ -713,6 +696,9 @@ begin
           end;
         end;
       end
+      { `super().__getattr__(name)` only asks }
+      else if PyNcIs(i, '__getattr__') and (Tokens[i - 1].Kind = tkDot) and (Tokens[i + 1].Kind = tkLParen) and
+              (Tokens[i - 2].Kind = tkRParen) and (Tokens[i - 3].Kind = tkLParen) and PyNcIs(i - 4, 'super') then
       else if PyNcIs(i, '__setattr__') or PyNcIs(i, '__getattr__') then
       begin
         SetLength(hooks, nHooks + 1);

@@ -1,0 +1,50 @@
+# hasattr in a base class whose other subclasses have a __setattr__ or __getattr__
+class M1:
+    @property
+    def kids(self):
+        if not hasattr(self, "_M1__c"):
+            self.__c = []
+        return self.__c
+class S1(M1):
+    def __getattr__(self, name):
+        if name in ("_M1__c",): return super().__getattr__(name)
+        return getattr(self.t, name)
+class N1(M1):
+    def __init__(self, n): self.n = n
+print(N1(1).kids)
+class M2:
+    @property
+    def kids(self):
+        if not hasattr(self, "_M2__c"):
+            self.__c = []
+        return self.__c
+class S2(M2):
+    def __setattr__(self, name, value):
+        if name in ("_M2__c", "t"): super().__setattr__(name, value)
+        else: setattr(self.t, name, value)
+class N2(M2):
+    def __init__(self, n): self.n = n
+print(N2(1).kids)
+s = S2(); print(s.kids); s.t = N2(2); s.q = 3; print(s.t.q)
+class M3:
+    def go(self):
+        a = hasattr(self, "_c")
+        if not a: self._c = []
+        return a, self._c
+class S3(M3):
+    def __getattr__(self, name): return getattr(self.t, name)
+class N3(M3):
+    def __init__(self, n): self.n = n
+n = N3(1); print(n.go(), n.go())
+class M8:
+    def fill(self): self._c = 1
+    def ask(self): return hasattr(self, "_c")
+    def drop(self): del self._c
+class S8(M8):
+    def __init__(self): self.log = []
+    def __setattr__(self, name, value):
+        if name == "_c" and len(self.log) == 0: self.log.append(name)
+        else: super().__setattr__(name, value)
+class N8(M8): pass
+n = N8(); print(n.ask()); n.fill(); print(n.ask()); n.drop(); print(n.ask())
+s = S8(); print(s.ask()); s.fill(); print(s.ask(), s.log); s.fill(); print(s.ask(), s.log, s._c)

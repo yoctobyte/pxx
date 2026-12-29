@@ -43188,6 +43188,14 @@ begin
   mi := PyFindDunder(cls, dunder);
   if mi = nil then Exit;
   if mi^.Arity < 3 then Exit;
+  { a mark of pyhasattr.inc is not for the program's method: the store that this
+    makes in the end, if any, sets it (PyDeclaredAttrSet) }
+  if (dunder = '__setattr__') and (pyvartag(k) in [5, 6]) then
+    if Copy(pystr_of(k), 1, 9) = '_pxx_has_' then
+    begin
+      if PPyVarRec(@val)^.Payload = 0 then PyDeclaredAttrSet(Pointer(selfObj), pystr_of(k), val);
+      Exit(True);
+    end;
   if mi^.ParamKinds = nil then Exit;
   pk := PInt64(mi^.ParamKinds);
   { or with more parameters, that have defaults }
