@@ -1,0 +1,22 @@
+# dc.replace(self, **changes) under import dataclasses as dc is no replace of bytes
+from __future__ import annotations
+from collections.abc import Callable
+import dataclasses as dc
+from typing import Any
+
+@dc.dataclass(slots=True)
+class Token:
+    type: str
+    n: int = 0
+    kids: list = dc.field(default_factory=list)
+    def copy(self, **changes: Any) -> Token:
+        """copy"""
+        return dc.replace(self, **changes)
+    def as_dict(self):
+        return [f.name for f in dc.fields(self)]
+t = Token("a", 3)
+print(t.copy(n=5), t.as_dict(), t)
+import dataclasses
+def up(o, **k): return dataclasses.replace(o, **k)
+def text(s, *a): return s.replace(*a)
+print(up(t, n=9).n, text("aba", "a", "c", 1), text(b"aba", b"a", b"c"))

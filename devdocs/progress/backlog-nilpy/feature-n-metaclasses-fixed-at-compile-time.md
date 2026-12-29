@@ -1,0 +1,39 @@
+---
+slug: feature-n-metaclasses-fixed-at-compile-time
+title: "Metaclasses, the form that is fixed at compile time"
+track: N
+type: feature
+prio: 85
+status: backlog
+owner: ""
+created: 2026-12-29
+found-by: pxx nilpy
+tags: [nilpy]
+blocked-by: []
+summary: "class M(type) and class C(metaclass=M): copied in as class methods, run after the class statement."
+---
+
+# Metaclasses, the form that is fixed at compile time
+
+`class M(type)` and `class C(metaclass=M)` are refused ("unknown base class
+type"). Owner, 2026-12-29: yes, the simple form that is fixed at compile time,
+with pygments, yaml and inflect as the targets.
+
+What the libraries do (`/data/tmp/testtmp/nilpylibs1`):
+
+- `__call__(cls, *a, **k)`: a singleton or a cache in front of the constructor
+  (dateutil, inflect, pygments' lexers, typing_extensions);
+- `__init__(cls, name, bases, ns)`: registers the class (yaml);
+- `__new__(mcs, name, bases, ns)`: fills in attributes, before or after
+  `type.__new__` (pygments' styles, jinja2, pyrsistent, h11);
+- plain methods, `__iter__`, `__len__`, `__contains__`, `__repr__`,
+  `__instancecheck__` for the class itself.
+
+Plan, a token pass: a metaclass is known by its name. Its methods are copied
+into each class that names it as class methods. `type.__call__(cls, ..)` and
+`super().__call__(..)` are the plain construction. The bodies of `__init__` and
+`__new__` run right after the class statement, and after that of each subclass,
+with the class, its name, its bases and a dict of its attributes; what
+`__new__` changed in the dict is stored on the class.
+
+Not part of it: a metaclass chosen when the program runs.

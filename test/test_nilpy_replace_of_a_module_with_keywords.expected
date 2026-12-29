@@ -1,0 +1,2 @@
+Token(type='a', n=5, kids=[]) ['type', 'n', 'kids'] Token(type='a', n=3, kids=[])
+9 cba b'cbc'

@@ -1307,3 +1307,31 @@ compile takes 11 s), exceptiongroup, pyrsistent and mypy_extensions (metaclasses
 typing_inspection, svgwrite, et_xmlfile, tinyhtml5, bytecode, colorlog, email_validator
 (members or modules missing in the library), `super().make()` of a classmethod in a second base
 (refused by name), `pkg.sub.member` where the package binds a member of that name.
+
+## State 2026-12-29 (batches 112-118, commit PENDING-COMMIT)
+
+The driver output is CPython's for these, unmodified. First set: cachetools
+dotenv pathable iniconfig pluggy pycparser webencodings cssselect2 isodate
+jsonpointer jsonpatch idna packaging more_itertools configobj itsdangerous
+chardet markupsafe click tqdm linkify markdown_it tinycss2 tabulate oauthlib
+uritemplate annotated_types inflection colorama cfgv cycler docopt termcolor
+pyphen reedsolo rfc3986 pyee pathspec tomlkit intelhex platformdirs
+python_multipart pathvalidate autocommand identify jaconv archspec
+language_tags shellingham.
+Second set (run on 2026-12-28, not again since): textdistance roman chevron pystache bech32 hashids dpath stringcase
+json5 bencodepy umsgpack webcolors polyline validators inflector first unidiff
+snowballstemmer porter2stemmer barcode base58 shortuuid colour commonmark
+zxcvbn humanize pyaes jellyfish schema texttable pyfiglet boltons smmap msgpack.
+
+What stops the others of the first set:
+
+| Cause | Libraries |
+|---|---|
+| metaclasses | yaml, mypy_extensions, pyrsistent, h11, dateutil, jinja2, mako |
+| `type(name, bases, ns)` at run time | pygments, mutagen, pytz |
+| `globals()` | dateutil, h11, mido, netaddr |
+| `async` | decorator, blinker, jinja2 |
+| `typing._GenericAlias` | attrs, affine |
+| a module or member of the standard library | docstring_parser (ast.Constant), defusedxml (expat), markdown (HTMLParser base), svgwrite (minidom.parseString), tinyhtml5 and et_xmlfile (ElementTree), colorlog (logging._acquireLock), bytecode (opcode), exceptiongroup (TracebackException), typing_inspection (warnings.deprecated) |
+| another package | inflect (typeguard), email_validator (dns), qrcode (PIL) |
+| other | jsonref (`object.__setattr__` as a value), deprecated (`type.__dict__`), construct (`integertypes[0]` as a base), pyparsing, six (class in a def) |

@@ -10383,6 +10383,16 @@ begin
       if not PyCallHasStarArgAt(i + 1) then Continue;
     end
     else if (Pos(':' + PyLexTokText(i) + ':', NM) <= 0) or not PySubKwStarAt(i + 1) then Continue;
+    { `dc.replace(self, **k)` under `import dataclasses as dc` }
+    if (Tokens[i - 2].Kind = tkIdent) and ((i < 3) or (Tokens[i - 3].Kind <> tkDot)) then
+    begin
+      d := 0;
+      for k := lo + 1 to TokCount - 2 do
+        if (d = 0) and ((Tokens[k - 1].Kind = tkUses) or PyNcIs(k - 1, 'as')) then
+          if PyNcIs(k, PyLexTokText(i - 2)) then
+            if Tokens[PyNcLineOf(k)].Kind = tkUses then d := 1;
+      if d = 1 then Continue;
+    end;
     { where the receiver begins }
     a := i - 2;
     while a > lo do
