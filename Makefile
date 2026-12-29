@@ -22514,7 +22514,7 @@ test-core: $(COMPILER)
 	  tools/expect_same.sh c_i386_a_symbol_address_plus_a_constant_is_one_instruction "$$($(TESTTMP)/c_i386_lp)" "172 26 abZ 53 42 3 23 77"; \
 	else echo "SKIP: c_i386_a_symbol_address_plus_a_constant_is_one_instruction (no gcc -m32 link)"; fi
 	@tools/expect_same.sh c_i386_a_symbol_address_plus_a_constant_is_one_instruction_code "$$(objdump -d --no-show-raw-insn $(TESTTMP)/c_i386_lp.o | sed -n '/<lp_fields>:/,/ret/p' | grep -c 'add    .0x[0-9a-f]*,%eax')" "0"
-	@tools/expect_same.sh c_i386_a_load_through_a_fixed_address_names_it "$$(objdump -d --no-show-raw-insn $(TESTTMP)/c_i386_lp.o | sed -n '/<lp_extern>:/,/ret/p' | grep -c 'mov    0x[0-9a-f]*,%eax')" "3"
+	@tools/expect_same.sh c_i386_a_load_through_a_fixed_address_names_it "$$(objdump -d --no-show-raw-insn $(TESTTMP)/c_i386_lp.o | sed -n '/<lp_extern>:/,/ret/p' | grep -c 'mov    0x[0-9a-f]*,%e[ac]x')" "3"
 	@./$(COMPILER) --target=i386 --emit-obj -O2 -ffreestanding -mregparm=3 -mpreferred-stack-boundary=2 -fno-pic test/c_i386_a_regparm_call_needs_no_argument_block.c $(TESTTMP)/c_i386_rp.o > /dev/null
 	@if gcc -m32 -no-pie -o $(TESTTMP)/c_i386_rp test/c_i386_a_regparm_call_needs_no_argument_block_main.c $(TESTTMP)/c_i386_rp.o 2> /dev/null; then \
 	  tools/expect_same.sh c_i386_a_regparm_call_needs_no_argument_block "$$($(TESTTMP)/c_i386_rp)" "316953 0 11 22 33 44 55 66"; \

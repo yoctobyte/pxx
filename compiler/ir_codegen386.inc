@@ -2008,6 +2008,95 @@ begin
     ]);
 end;
 
+function I386CmpMemImm(at: Integer; imm: Int64): Boolean;
+{ A COMPARE OF ONE LOADED WORD WITH A CONSTANT. The code since at is only
+  `mov eax, [ebp+d]` or `mov eax, [sym+k]` (A1), and the compare's setcc
+  writes eax next: the load goes and the compare names the memory,
+  `cmp dword [ebp+d], imm` (83/81 /7), 3 bytes fewer for an imm8. C at -O1
+  and up, not with -g. }
+var n, fx, kind, v: Integer;
+begin
+  Result := False;
+  if (not CProgramMode) or (OptLevel < 1) or DebugInfo then Exit;
+  if (at < 0) or (imm < -2147483648) or (imm > 2147483647) then Exit;
+  n := CodeLen - at;
+  kind := -1; fx := -1; v := 0;
+  if (n = 3) and (Code[at] = $8B) and (Code[at + 1] = $45) then
+    v := Code[at + 2]
+  else if (n = 6) and (Code[at] = $8B) and (Code[at + 1] = $85) then
+    v := I386SbRead32(at + 2)
+  else if (n = 5) and (Code[at] = $A1) then
+  begin
+    fx := at + 1;
+    if (GlobFixCount > 0) and (GlobFix[GlobFixCount - 1].CodePos = fx) and
+       (not GlobFixPCRel[GlobFixCount - 1]) and (GlobFixTrail[GlobFixCount - 1] = 0) and
+       (GlobFixTls[GlobFixCount - 1] = 0) then kind := 0
+    else if (FixCount > 0) and (Fixups[FixCount - 1].CodePos = fx) and (not FixupPCRel[FixCount - 1]) then
+      kind := 1
+    else Exit;
+    v := I386SbRead32(fx);
+  end
+  else Exit;
+  CodeLen := at;
+  if (imm >= -128) and (imm <= 127) then EmitB($83) else EmitB($81);
+  if n = 3 then begin EmitB($7D); EmitB(Byte(v and $FF)); end           { [ebp+d8] }
+  else if n = 6 then begin EmitB($BD); EmitI32(v); end                   { [ebp+d32] }
+  else
+  begin
+    EmitB($3D);                                                          { [sym+k] }
+    if kind = 0 then GlobFix[GlobFixCount - 1].CodePos := CodeLen
+    else Fixups[FixCount - 1].CodePos := CodeLen;
+    EmitI32(v);
+  end;
+  if (imm >= -128) and (imm <= 127) then EmitB(Byte(imm and $FF)) else EmitI32(Integer(imm));
+  X386InstrStart := -1;
+  I386ConstEaxEnd := -1;
+  I386StoreEnd := -1;
+  Result := True;
+end;
+
+function I386AbsLoadToEcx(pushAt: Integer): Boolean;
+{ A BINOP'S RIGHT OPERAND THAT WAS ONE LOAD FROM A FIXED ADDRESS. The code
+  since pushAt is `push eax` and then only `mov eax, [sym+k]` (A1) or
+  `movzx/movsx eax, [sym+k]` (0F xx 05): the push goes and the load names
+  ecx, `mov ecx, [sym+k]`, where the general form went on with
+  `mov ecx, eax; pop eax`. The one relocation moves with its field. C at
+  -O1 and up, not with -g (no line rows inside). }
+var at, fx, kind, v: Integer;
+begin
+  Result := False;
+  if (not CProgramMode) or (OptLevel < 1) or DebugInfo then Exit;
+  if (pushAt < 0) or (pushAt >= CodeLen) or (Code[pushAt] <> $50) then Exit;
+  at := pushAt + 1;
+  if (CodeLen - at = 5) and (Code[at] = $A1) then fx := at + 1
+  else if (CodeLen - at = 7) and (Code[at] = $0F) and
+          ((Code[at + 1] = $B6) or (Code[at + 1] = $B7) or (Code[at + 1] = $BE) or (Code[at + 1] = $BF)) and
+          (Code[at + 2] = $05) then fx := at + 3
+  else Exit;
+  kind := -1;
+  if (GlobFixCount > 0) and (GlobFix[GlobFixCount - 1].CodePos = fx) and
+     (not GlobFixPCRel[GlobFixCount - 1]) and (GlobFixTrail[GlobFixCount - 1] = 0) and
+     (GlobFixTls[GlobFixCount - 1] = 0) then kind := 0
+  else if (FixCount > 0) and (Fixups[FixCount - 1].CodePos = fx) and (not FixupPCRel[FixCount - 1]) then
+    kind := 1;
+  if kind < 0 then Exit;
+  v := I386SbRead32(fx);
+  CodeLen := pushAt;
+  if Code[at] = $A1 then
+  begin
+    EmitB($8B); EmitB($0D);                         { mov ecx, [sym+k] }
+  end
+  else
+  begin
+    EmitB($0F); EmitB(Code[at + 1]); EmitB($0D);    { movzx/movsx ecx, [sym+k] }
+  end;
+  if kind = 0 then GlobFix[GlobFixCount - 1].CodePos := CodeLen
+  else Fixups[FixCount - 1].CodePos := CodeLen;
+  EmitI32(v);
+  X386InstrStart := -1;
+  Result := True;
+end;
+
 function TryEmitLeaPlus386(base: Integer; k: Int64): Boolean;
 { The address of a plain symbol plus a constant -- a field, or an element at
   a constant index -- as ONE instruction: `lea eax, [ebp+off+k]` for a local,
@@ -2219,9 +2308,10 @@ begin
     Code[st + 1] := Byte($C0 or (reg shl 3) or reg);
     Result := 1;
   end
-  else if (Code[st] = $8B) and (((n = 3) and (Code[st + 1] = $45)) or ((n = 6) and (Code[st + 1] = $85))) then
+  else if ((Code[st] = $8B) or (Code[st] = $8D)) and
+          (((n = 3) and (Code[st + 1] = $45)) or ((n = 6) and (Code[st + 1] = $85))) then
   begin
-    Code[st + 1] := Byte(Code[st + 1] or (reg shl 3));
+    Code[st + 1] := Byte(Code[st + 1] or (reg shl 3));    { mov/lea reg, [ebp+d] }
     Result := 1;
   end
   else if (Code[st] = $0F) and ((Code[st + 1] = $B6) or (Code[st + 1] = $BE) or (Code[st + 1] = $B7) or (Code[st + 1] = $BF)) and
@@ -2241,6 +2331,49 @@ function I386ArgReg(i: Integer): Integer;
 { regparm word i's register: eax, edx, ecx }
 begin
   if i = 0 then Result := 0 else if i = 1 then Result := 2 else Result := 1;
+end;
+
+function I386AddrOneInsn(n: Integer): Boolean;
+{ n is an address IREmitNode386 writes with ONE instruction, `mov eax,
+  sym+k` or `lea eax, [ebp+d+k]`: a symbol's address (IR_LEA's plain tail),
+  or a field or constant element of one (TryEmitLeaPlus386). The same tests
+  those two make, without emitting. C at -O1+, not in a PIC object. }
+var si: Integer;
+    k: Int64;
+    chain: Boolean;
+begin
+  Result := False;
+  if (not CProgramMode) or (OptLevel < 1) or (n < 0) then Exit;
+  if EmitObjMode and not C386NoPic then Exit;
+  k := 0; chain := False;
+  while (n >= 0) and
+        ((IRKind[n] = IR_FIELD) or
+         ((IRKind[n] = IR_INDEX) and (IRB[n] >= 0) and (IRKind[IRB[n]] = IR_CONST_INT) and
+          (not TypeIsFloat(IntToTypeKind(IRTk[IRB[n]]))) and
+          (not IRIndexNeedsStrCOW(IRA[n], Integer(IRIVal[n]))))) do
+  begin
+    if IRKind[n] = IR_FIELD then k := k + IRIVal[n]
+    else k := k + (IRIVal[IRB[n]] - IRC[n]) * IRIVal[n];
+    n := IRA[n];
+    chain := True;
+    if (k < -2147483647) or (k > 2147483647) then Exit;
+  end;
+  if (n < 0) or (IRKind[n] <> IR_LEA) then Exit;
+  si := IRA[n];
+  if si < 0 then Exit;
+  if Syms[si].IsArray and (Syms[si].ArrLen = -1) then Exit;
+  if (Syms[si].TypeKind = tyAnsiString) and not Syms[si].IsArray then Exit;
+  if Syms[si].Kind = skGlobal then
+  begin
+    if chain then
+    begin
+      if (not EmitObjMode) and (si < Length(SymObjDataExternOnly)) and SymObjDataExternOnly[si] then Exit;
+      if (k < 0) or (k >= SymAllocSize[si]) then Exit;
+    end;
+    if I386ImportSlotForOff(Syms[si].Offset) <> 0 then Exit;
+  end
+  else if ABIParamSlotHoldsValueAddr(si) then Exit;
+  Result := True;
 end;
 
 function I386ArgSimple(n: Integer): Boolean;
@@ -2264,6 +2397,7 @@ begin
     if ((IRIVal[n] and $FFFFFFFF) <> 0) and (IRIVal[n] >= -128) and (IRIVal[n] <= 127) then Result := False;
   end
   else if IRKind[n] = IR_CONST_STR then Result := True
+  else if I386AddrOneInsn(n) then Result := True
   else if IRKind[n] = IR_LOAD_SYM then
   begin
     si := IRA[n];
@@ -2387,6 +2521,7 @@ var
   pd386: Int64;          { I386PtrDisp's displacement }
   rw386: Integer;        { the width of a binop's right operand loaded into ecx }
   pd386int, pd386sz: Integer;   { I386SbInsn's branch field, unused here }
+  cmpAt386: Integer;            { where a binop's left operand starts }
   cgf386, cgv386, cgk386: Integer;  { an indirect call's `mov eax, [glob]`: its GlobFix or Fixups row, addend word, which table }
   vaTk: TTypeKind;   { holds IntToTypeKind(...) — keep it the enum so FPC's strict
                        enum/int boundary is satisfied (pxx erases it; FPC does not). }
@@ -4005,6 +4140,7 @@ begin
                 TypeKindSpelling(lhsTk) + ', ' + TypeKindSpelling(rhsTk) + ')' +
                 CurProcNoteForError);
         I386Low32Demand := narrow32;
+        cmpAt386 := CodeLen;
         IREmitNode386(left);
         { A 64-bit element reaching `in`: the membership test below is 32-bit
           and a set holds only 0..255, so any nonzero high dword -- including
@@ -4064,7 +4200,8 @@ begin
           else if op = Ord(tkShr) then begin EmitB($C1); EmitB($F8); EmitB(Byte(imm386 and 31)); end
           else
           begin
-            EmitAsm386(['cmp eax, %', imm386]);
+            if not I386CmpMemImm(cmpAt386, imm386) then
+              EmitAsm386(['cmp eax, %', imm386]);
             EmitSetcc(op, not TypeCompareUnsigned(lhsTk, rhsTk));
           end;
           Exit;
@@ -4112,9 +4249,11 @@ begin
         end
         else
         begin
+          cgv386 := CodeLen;
           EmitAsm386('push eax');
           I386Low32Demand := narrow32;
           IREmitNode386(right);
+          if not I386AbsLoadToEcx(cgv386) then
           EmitAsm386([
             'mov ecx, eax',
             'pop eax'
