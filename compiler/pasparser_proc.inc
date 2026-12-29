@@ -3050,6 +3050,12 @@ begin
       end;
     end;
     pnames[0] := 'Self';
+    { Self's own pointer columns. For a method with no parameters of its own the
+      shift above never runs, so slot 0 still held whatever an earlier routine
+      left there; AllocParam copies ptypesPtrArr into LastTypePointerElemArrAi and
+      SetPtrElemArrayInfo indexed ArrType* with it -- a compiler segfault on a
+      parameterless class function in a unit's implementation. }
+    ptypesPtrArr[0] := -1; ptypesPtrStr[0] := 0; ptypesPtrLink[0] := -1;
     pconst[0] := False;   { Self is never a `const` parameter }
     pout[0] := False;     { ...nor an `out` one }
     puntyped[0] := False; { ...nor an untyped one: Self always has a type }
