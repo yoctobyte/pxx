@@ -24390,6 +24390,13 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_fptemplate26 | diff test/test_fptemplate.expected -
 	./$(COMPILER) test/test_hmac.pas $(TESTTMP)/test_hmac26 > /dev/null
 	$(TESTTMP)/test_hmac26 | diff test/test_hmac.expected -
+	./$(COMPILER) test/c_callback_parameter_keeps_the_outer_signature.c $(TESTTMP)/c_callback_parameter_keeps_the_outer_signature26 > /dev/null
+	$(TESTTMP)/c_callback_parameter_keeps_the_outer_signature26 | diff test/c_callback_parameter_keeps_the_outer_signature.expected -
+	./$(COMPILER) test/c_end_of_file_after_split_declarations.c $(TESTTMP)/c_end_of_file_after_split_declarations26 > /dev/null
+	$(TESTTMP)/c_end_of_file_after_split_declarations26 | diff test/c_end_of_file_after_split_declarations.expected -
+	@if ./$(COMPILER) -DBAD test/c_end_of_file_after_split_declarations.c $(TESTTMP)/c_end_of_file_after_split_declarations26_n > /dev/null 2>&1; then echo "the last line was not read"; exit 1; fi
+	./$(COMPILER) test/c_asm_monitorx_mwaitx.c $(TESTTMP)/c_asm_monitorx_mwaitx26 > /dev/null
+	$(TESTTMP)/c_asm_monitorx_mwaitx26 | diff test/c_asm_monitorx_mwaitx.expected -
 	./$(COMPILER) test/c_wrong_argument_counts_are_errors.c $(TESTTMP)/c_wrong_argument_counts_are_errors26 > /dev/null
 	$(TESTTMP)/c_wrong_argument_counts_are_errors26 | diff test/c_wrong_argument_counts_are_errors.expected -
 	@for n in 1 2 3 4 5 6; do if ./$(COMPILER) -DCASE=$$n test/c_wrong_argument_counts_are_errors.c $(TESTTMP)/c_wrong_argument_counts_are_errors26_n > /dev/null 2>&1; then echo "case $$n compiled"; exit 1; fi; done

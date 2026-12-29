@@ -1171,6 +1171,8 @@ begin
     if CaseEqual(mn,'rdpmc')   then begin AsmB($0F); AsmB($33); Exit; end;
     if CaseEqual(mn,'monitor') then begin AsmB($0F); AsmB($01); AsmB($C8); Exit; end;
     if CaseEqual(mn,'mwait')   then begin AsmB($0F); AsmB($01); AsmB($C9); Exit; end;
+    if CaseEqual(mn,'monitorx') then begin AsmB($0F); AsmB($01); AsmB($FA); Exit; end;
+    if CaseEqual(mn,'mwaitx')  then begin AsmB($0F); AsmB($01); AsmB($FB); Exit; end;
     { pushf/popf are 64-bit in long mode with no REX; gas spells them pushfq }
     if CaseEqual(mn,'pushfq') or CaseEqual(mn,'pushf') then begin AsmB($9C); Exit; end;
     if CaseEqual(mn,'popfq') or CaseEqual(mn,'popf') then begin AsmB($9D); Exit; end;

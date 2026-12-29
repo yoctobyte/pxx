@@ -11894,6 +11894,8 @@ var
   retRowLen, retRowN, retFnSig, fpRank: Integer;
   fpRetConst: Boolean;
   retRowDim: array[0..MAX_ARR_DIMS - 1] of Integer;
+  svN: Integer; svVariadic: Boolean;
+  svTypes: array of TTypeKind; svRecs: array of Integer;
 begin
   fpRank := CDeclLongRank;        { of the return type; the parameters overwrite it }
   fpRetConst := CTypeBaseConst and (fpRet = tyPointer);
@@ -11940,7 +11942,26 @@ begin
       begin
         { NB parens REQUIRED: bare `ParseCDeclType` would read this function's
           own Result (pxx bare-funcname rule), not recurse -> infinite loop. }
+        { a parameter that is a function pointer collects ITS parameters in the
+          same globals: `f(int, long (*)(void *, long), double)` got the inner
+          list's count and types, and its `...`.
+          bug-c-a-callback-parameter-overwrites-the-outer-signature }
+        svN := CFnSigNParams; svVariadic := CFnSigVariadic;
+        if Length(svTypes) < svN then
+        begin
+          SetLength(svTypes, svN * 2 + 8); SetLength(svRecs, svN * 2 + 8);
+        end;
+        for fpRi := 0 to svN - 1 do
+        begin
+          svTypes[fpRi] := CFnSigPTypes[fpRi]; svRecs[fpRi] := CFnSigPRecIds[fpRi];
+        end;
         fpPType := ParseCDeclType();
+        CFnSigNParams := svN; CFnSigVariadic := svVariadic;
+        for fpRi := 0 to svN - 1 do
+        begin
+          CFnSigPTypes[fpRi] := svTypes[fpRi]; CFnSigPRecIds[fpRi] := svRecs[fpRi];
+          CFnSigPNames[fpRi] := 'a';
+        end;
         if CTypeIsVoid then
         begin
           { (void) — no parameter }
@@ -30562,6 +30583,7 @@ begin
 
   { pass 1: lay out types, register every function signature, reserve globals }
   CNoteSplitTags;
+  CMainTokEnd := userTokEnd;
   CHeaderMode := True;
   CPackAlign := 0; CPackSP := 0;
   while CurTok.Kind <> tkEOF do
@@ -30581,7 +30603,7 @@ begin
       if CTopLevelIsFunc then ParseCSubroutine
       else ParseCGlobalVarDecl;
     end
-    else if (CurTok.Kind = tkSemicolon) or ((TokPos - 1) >= userTokEnd) then
+    else if (CurTok.Kind = tkSemicolon) or ((TokPos - 1) >= CMainTokEnd) then
       Next  { stray top-level `;` (empty decl, legal C), or an appended pulled-unit token }
     else if (CurTok.Kind = tkIdent) and
             ((CurTok.SVal = 'asm') or (CurTok.SVal = '__asm') or (CurTok.SVal = '__asm__')) then
@@ -30648,6 +30670,7 @@ begin
     else
       Next;
   end;
+  CMainTokEnd := -1;
   CHeaderMode := False;
 
   { Hand-declared libc prototypes (no header include): pull the crtl modules

@@ -1298,6 +1298,12 @@ begin
 end;
 
 var TokEditGen: Integer;   { one more for each insertion or removal: what was measured in the stream is old }
+    { While C's pass 1 walks the main file: the index of the token after its
+      last one, moved with each insertion and removal; -1 otherwise. A limit
+      measured once fell behind when `extern int a, b;` was split, and the
+      file's last declarations were skipped as if they were not its own.
+      bug-c-the-end-of-a-file-is-not-read-after-split-declarations }
+    CMainTokEnd: Integer = -1;
 
 procedure InsertTokens(insertPos: Integer; const srcTokens: array of TRawToken; count: Integer);
 var i: Integer;
@@ -1314,6 +1320,7 @@ begin
   Inc(TokCount, count);
   AdjustPass2Spans(insertPos, count);
   AdjustSrcRanges(insertPos, count);
+  if insertPos <= CMainTokEnd then Inc(CMainTokEnd, count);
 end;
 
 { Remove `count` tokens starting at atPos (mirror of InsertTokens). Used by
@@ -1327,6 +1334,7 @@ begin
   Dec(TokCount, count);
   AdjustPass2Spans(atPos, -count);
   AdjustSrcRanges(atPos, -count);
+  if atPos < CMainTokEnd then Dec(CMainTokEnd, count);
 end;
 
 procedure Next;
