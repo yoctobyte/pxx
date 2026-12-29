@@ -18553,6 +18553,34 @@ var
   dummySize: Integer;
   immV: Int64;
 begin
+  { A choice of fixed registers, "bdS" (Linux's setup video.c: any of ebx,
+    edx, esi): the first one no other operand names by a single letter. A
+    choice the constraint allows, as `g` read as `r` is. }
+  for i := 0 to CAsmOpCount - 1 do
+    if (CAsmOps[i].TiedTo < 0) and (Length(CAsmOps[i].Cons) > 1) then
+    begin
+      cls := CAsmOps[i].Cons;
+      fixed := 1;
+      for j := 1 to Length(cls) do
+        if CAsmFixedReg(cls[j]) < 0 then fixed := 0;
+      if fixed = 1 then
+      begin
+        nm := '';
+        for j := 1 to Length(cls) do
+          if nm = '' then
+          begin
+            reg := CAsmFixedReg(cls[j]);
+            fixed := 0;
+            for r := 0 to CAsmOpCount - 1 do
+              if (r <> i) and (CAsmOps[r].TiedTo < 0) and (CAsmFixedReg(CAsmOps[r].Cons) = reg) then
+                fixed := 1;
+            if fixed = 0 then nm := cls[j];
+          end;
+        if nm = '' then
+          Error('C: inline asm constraint "' + CAsmOps[i].Raw + '": every register it allows is taken');
+        CAsmOps[i].Cons := nm;
+      end;
+    end;
   { ---- what we can honour at all ---- }
   for i := 0 to CAsmOpCount - 1 do
   begin

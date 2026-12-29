@@ -90,11 +90,23 @@ code, which also pays for the prefixes. gcc -m16 writes these files in
 6. **-m16:** the emitter mode. 66/67 where needed, 16-bit addressing and
    rel16 where safe, `.code16gcc` semantics. Test: small C programs run
    in real mode under QEMU, checked against gcc -m16's results.
+6b. **The runtime's data in a freestanding i386 object.** All 20 files:
+   .data 5881 and .bss 26108 bytes, against gcc's .rodata + .data 1422 and
+   .bss 4992. a20.o alone has 1052 bytes of .bss, most of it unnamed
+   runtime slots (exception top, heap state) that the linker cannot merge
+   across objects. A freestanding object that uses none of them should
+   carry none.
 7. **The setup links (nld) and fits.** Then the disk job boots a kernel whose
    setup pxx compiled.
 8. **realmode/rm** (arch/x86/realmode/rm, also 16-bit).
 
 ## Log
+- 2026-12-29 afternoon (branch m16-setup, off master until the pin): all
+  20 C files compile. cpuflags.c (mov to/from cr0, fninit, fnstsw,
+  fnstcw), pm.c (asm local labels, `.byte` in a poisoned template, `lcallw
+  *m`), video.c ("bdS" read as the first free of b d S, a bare `stosw`,
+  `pushw/popw %es`, a one-operand shift). Code: 47192 bytes for the 20.
+  Data and bss: see 6b.
 
 - 2026-12-29: ticket written. Measurements above. The named data section
   sub-step for video-bios, -vesa and -vga (code writes the section; it holds

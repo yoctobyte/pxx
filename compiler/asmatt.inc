@@ -267,6 +267,9 @@ begin
     bug-c-i386-inline-asm-for-grub-pc }
   else if (AsmOpKind[slot] = AOP_SREG) and (AsmOpReg[slot] >= 0) and (AsmOpReg[slot] <= 5) then
     Result := Copy('escsssdsfsgs', AsmOpReg[slot] * 2 + 1, 2)
+  { a control register (cr0..cr4): asmtext_386's mov to/from it }
+  else if (AsmOpKind[slot] = AOP_CREG) and (AsmOpReg[slot] >= 0) and (AsmOpReg[slot] <= 4) then
+    Result := 'cr' + AsmEncIntToStr(AsmOpReg[slot])
   else if AsmOpKind[slot] = AOP_MEM then
     { A frame slot. The size keyword is always written: the i386 engine refuses
       a memory ALU or `mul` operand whose width nothing else fixes, and a
@@ -303,6 +306,7 @@ begin
     or CaseEqual(mn,'shl') or CaseEqual(mn,'sal') or CaseEqual(mn,'shr')
     or CaseEqual(mn,'sar') or CaseEqual(mn,'rol') or CaseEqual(mn,'ror')
     or CaseEqual(mn,'push') or CaseEqual(mn,'pop')
+    or CaseEqual(mn,'pushw') or CaseEqual(mn,'popw')
     or CaseEqual(mn,'movzx') or CaseEqual(mn,'movsx')
     or CaseEqual(mn,'nop') or CaseEqual(mn,'cdq') or CaseEqual(mn,'leave')
     or CaseEqual(mn,'ret') or CaseEqual(mn,'cpuid')
@@ -324,6 +328,8 @@ begin
     or CaseEqual(mn,'cmpsb') or CaseEqual(mn,'cmpsw') or CaseEqual(mn,'cmpsl')
     or CaseEqual(mn,'scasb') or CaseEqual(mn,'scasw') or CaseEqual(mn,'scasl')
     or CaseEqual(mn,'lfence') or CaseEqual(mn,'mfence') or CaseEqual(mn,'sfence')
+    { the x87 probe of Linux's setup cpuflags.c (has_fpu) }
+    or CaseEqual(mn,'fninit') or CaseEqual(mn,'fnstsw') or CaseEqual(mn,'fnstcw')
     { Linux's bitops and the setcc of its CC_SET, which the 16-bit setup
       code (arch/x86/boot) includes }
     or CaseEqual(mn,'bt') or CaseEqual(mn,'bts') or CaseEqual(mn,'btr') or CaseEqual(mn,'btc')
@@ -361,6 +367,11 @@ begin
   if nops >= 1 then line := line + ' ' + AttRender386(0);
   AttSizeAny := False;
   if nops >= 2 then line := line + ',' + AttRender386(1);
+  { a shift or rotate with one operand shifts by one, as gas reads it
+    (`shrw %cx`, Linux's setup video.c) }
+  if (nops = 1) and (CaseEqual(mn, 'shl') or CaseEqual(mn, 'sal') or CaseEqual(mn, 'shr') or
+     CaseEqual(mn, 'sar') or CaseEqual(mn, 'rol') or CaseEqual(mn, 'ror')) then
+    line := line + ',1';
   AsmAddInlineLine(line, 0, 0);
   Result := True;
 end;
@@ -627,8 +638,16 @@ begin
   if not ((sz = 'b') or (sz = 'w') or (sz = 'l') or (sz = 'q')) then Exit;
   AttSkipSpace;
   if not AttAtSeparator then Exit;     { an explicit-operand form: not handled here }
+  { i386: the line itself, which asmtext_386 encodes (Asm386StringOp, b w l;
+    Linux's setup video.c pads with a bare `stosw`) }
   if AttSinkText then
-    Error('C: inline asm string instruction ' + mn + ' is not supported on the i386 path');
+  begin
+    if sz = 'q' then
+      Error('C: inline asm string instruction ' + mn + ' needs a 64-bit target');
+    AsmAddInlineLine(LowerCase(b) + sz, 0, 0);
+    Result := True;
+    Exit;
+  end;
   if sz = 'w' then AsmB($66);
   if sz = 'q' then
   begin
@@ -2196,8 +2215,14 @@ begin
     feature-c-inline-asm-sse-and-aes-ni }
   if CaseEqual(mn, '.byte') then
   begin
-    if AttSinkText then
-      Error('C: inline asm .byte is not supported on the i386 path');
+    { i386 text path, a template already poisoned (by the .pushsection of
+      an alternatives entry, whose `.byte 662b-661b` lengths follow):
+      its bytes are dropped with it, so they are not read }
+    if AttSinkText and AttPoisonable and (AttUnknown <> '') then
+    begin
+      AttUnsupported(mn);
+      Exit;
+    end;
     Inc(AttInstrOrd);
     AttSkipSpace;
     if AttAtSeparator then Error('C: inline asm .byte needs a value');
@@ -2206,7 +2231,10 @@ begin
       v := AttParseAddExpr;
       if (v < -128) or (v > 255) then
         Error('C: inline asm .byte value ' + AIntToStr(v) + ' does not fit in a byte');
-      AsmB(Integer(v and $FF));
+      if AttSinkText then
+        AsmAddInlineLine('db %', AsmAddInlineHole(v and $FF), 1)
+      else
+        AsmB(Integer(v and $FF));
       AttSkipSpace;
       if AttPeek <> ',' then Break;
       Inc(AttPos);
@@ -2399,7 +2427,8 @@ begin
 
   { `ljmpl *%0` / `lcalll *%0`: the far forms take only memory, and the
     star is spelling; the operand is read as usual (AsmEncode's ljmp) }
-  if ((Length(mn) >= 4) and (CaseEqual(Copy(mn, 1, 4), 'ljmp')) or
+  if (not AttSinkText) and
+     ((Length(mn) >= 4) and (CaseEqual(Copy(mn, 1, 4), 'ljmp')) or
       (Length(mn) >= 5) and CaseEqual(Copy(mn, 1, 5), 'lcall')) and (AttPeek = '*') then
   begin
     if CaseEqual(mn, 'ljmpq') or CaseEqual(mn, 'lcallq') then
@@ -2412,6 +2441,26 @@ begin
     `jmp *%r11` (GRUB's lib/i386/backtrace.c): FF /2 and FF /4, REX.B for
     r8-r15. Only the register form; a memory operand is refused by name.
     bug-c-inline-asm-indirect-call-div-and-tied-earlyclobber }
+  { i386: a FAR call or jump through memory, `lcallw *%0` (Linux's setup,
+    pm.c's realmode_switch_hook): the m16:16 or m16:32 pointer, FF /3 or
+    FF /5, with 66 for the w forms. }
+  if AttSinkText and (AttPeek = '*') and
+     (CaseEqual(mn, 'lcall') or CaseEqual(mn, 'lcallw') or CaseEqual(mn, 'lcalll') or
+      CaseEqual(mn, 'ljmp') or CaseEqual(mn, 'ljmpw') or CaseEqual(mn, 'ljmpl')) then
+  begin
+    Inc(AttPos);
+    AttSkipSpace;
+    AttParseOperand(0);
+    if (AsmOpKind[0] <> AOP_MEM) and (AsmOpKind[0] <> AOP_MEMR) then
+      Error('C: inline asm on i386: ' + mn + ' * takes a memory operand');
+    AttSkipSpace;
+    if not AttAtSeparator then
+      Error('C: inline asm template has trailing text after ' + mn);
+    AttSizeAny := True;
+    AsmAddInlineLine(mn + ' ' + AttRender386(0), 0, 0);
+    AttSizeAny := False;
+    Exit;
+  end;
   if (CaseEqual(mn, 'call') or CaseEqual(mn, 'callq') or CaseEqual(mn, 'calll') or
       CaseEqual(mn, 'jmp') or CaseEqual(mn, 'jmpq') or CaseEqual(mn, 'jmpl')) and (AttPeek = '*') then
   begin
@@ -2692,6 +2741,11 @@ begin
     else
       AsmB(AttSegPfx);
   end;
+  { i386: `pushw %es` / `popw %es` keep their width in the mnemonic, as a
+    segment register operand has none (Linux's setup video.c) }
+  if AttSinkText and (nops = 1) and (AsmOpKind[0] = AOP_SREG) and (size = 2) and
+     (CaseEqual(base, 'push') or CaseEqual(base, 'pop')) then
+    base := base + 'w';
   if not AttEmitInstr(base, nops) then
   begin
     AttUnsupported(mn);

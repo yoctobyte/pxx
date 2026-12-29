@@ -18,6 +18,15 @@ var
   Asm386FwCount:  Integer;
 
 { segment register number for es cs ss ds fs gs, else -1 }
+{ cr0..cr4 as written by the AT&T reader's i386 text sink; -1 otherwise }
+function Asm386CtlReg(const op: AnsiString): Integer;
+begin
+  Result := -1;
+  if (Length(op) = 3) and ((op[1] = 'c') or (op[1] = 'C')) and ((op[2] = 'r') or (op[2] = 'R')) and
+     (op[3] >= '0') and (op[3] <= '4') then
+    Result := Ord(op[3]) - Ord('0');
+end;
+
 function Asm386SegReg(const op: AnsiString): Integer;
 begin
   if CaseEqual(op, 'es') then Result := 0
@@ -100,6 +109,15 @@ begin
     if CaseEqual(mnem, 'gs') then begin EncB($65); Exit; end;
     if CaseEqual(mnem, 'lock') then begin EncB($F0); Exit; end;
   end;
+  { `db %`: one byte, the line's hole -- the AT&T reader's `.byte` on the
+    inline-asm text path (Linux's boot io_delay and friends) }
+  if CaseEqual(mnem, 'db') then
+  begin
+    if nHoles < 1 then Error('EmitAsm386: db takes its byte as a hole');
+    EncB(Integer(holes[0] and $FF));
+    Exit;
+  end;
+  if CaseEqual(mnem, 'fninit') then begin EncB($DB); EncB($E3); Exit; end;   { x87 reset }
   if CaseEqual(mnem, 'leave') then begin EncB($C9); Exit; end;
   if CaseEqual(mnem, 'nop') then begin EncB($90); Exit; end;
   if CaseEqual(mnem, 'cdq') then begin EncB($99); Exit; end;
@@ -214,6 +232,24 @@ begin
   op0 := AsmTextTrim(op0);
   op1 := AsmTextTrim(op1);
 
+  { push/pop of a segment register: 06 0E 16 1E, 0F A0 / 0F A8 (and the
+    pops 07 17 1F, 0F A1 / 0F A9); pushw/popw take the 16-bit form (66) }
+  if (CaseEqual(mnem, 'push') or CaseEqual(mnem, 'pushw') or CaseEqual(mnem, 'pop') or
+      CaseEqual(mnem, 'popw')) and (Length(op1) = 0) and (Asm386SegReg(op0) >= 0) then
+  begin
+    i := Asm386SegReg(op0);
+    if AsmTextCharAt(mnem, Length(mnem)) = 'w' then EncB($66);
+    if (AsmTextCharAt(mnem, 2) = 'o') and (i = 1) then
+      Error('EmitAsm386: there is no pop cs');
+    if i >= 4 then
+    begin
+      EncB($0F);
+      if AsmTextCharAt(mnem, 2) = 'u' then EncB($A0 + (i - 4) * 8) else EncB($A1 + (i - 4) * 8);
+    end
+    else if AsmTextCharAt(mnem, 2) = 'u' then EncB($06 + i * 8)
+    else EncB($07 + i * 8);
+    Exit;
+  end;
   { Single-operand forms }
   if CaseEqual(mnem, 'push') then
   begin
@@ -310,6 +346,33 @@ begin
     if s0 = 1 then EncB($F6) else EncB($F7);
     if k0 = 2 then EncModRMMem(i, mb0, md0, False)
     else EncModRMReg(i, r0);
+    Exit;
+  end;
+
+  { x87 control: fninit DB E3; fnstsw m16 DD /7 (or `fnstsw ax`, DF E0);
+    fnstcw m16 D9 /7 }
+  if (Length(op1) = 0) and (CaseEqual(mnem, 'fnstsw') or CaseEqual(mnem, 'fnstcw')) then
+  begin
+    k0 := AsmTextOperand(op0, holes, holeCur, r0, s0, mb0, md0, imm0);
+    if CaseEqual(mnem, 'fnstsw') and (k0 = 0) and (r0 = 0) and (s0 = 2) then
+      begin EncB($DF); EncB($E0); Exit; end;
+    if k0 <> 2 then Error('EmitAsm386: ' + mnem + ' writes a 16-bit memory word');
+    if CaseEqual(mnem, 'fnstsw') then EncB($DD) else EncB($D9);
+    EncModRMMem(7, mb0, md0, False);
+    Exit;
+  end;
+  { lcall/ljmp m: a far pointer in memory, FF /3 and FF /5; the w forms
+    take the 16:16 pointer (66) }
+  if (Length(op1) = 0) and (CaseEqual(mnem, 'lcall') or CaseEqual(mnem, 'lcallw') or
+     CaseEqual(mnem, 'lcalll') or CaseEqual(mnem, 'ljmp') or CaseEqual(mnem, 'ljmpw') or
+     CaseEqual(mnem, 'ljmpl')) then
+  begin
+    if AsmTextOperand(op0, holes, holeCur, r0, s0, mb0, md0, imm0) <> 2 then
+      Error('EmitAsm386: ' + mnem + ' expects a memory operand');
+    if AsmTextCharAt(mnem, Length(mnem)) = 'w' then EncB($66);
+    EncB($FF);
+    if AsmTextCharAt(mnem, 2) = 'c' then EncModRMMem(3, mb0, md0, False)
+    else EncModRMMem(5, mb0, md0, False);
     Exit;
   end;
 
@@ -438,6 +501,24 @@ begin
 
   { mov r32, sreg (8C /r) / mov sreg, r32 (8E /r): the TLS selector dance in
     the i386 thread stubs. es cs ss ds fs gs = 0..5. }
+  { mov r32, crN / mov crN, r32: 0F 20 /r and 0F 22 /r, the control
+    register in reg, the GPR in r/m (Linux's setup cpuflags.c, has_fpu) }
+  if CaseEqual(mnem, 'mov') and ((Asm386CtlReg(op0) >= 0) or (Asm386CtlReg(op1) >= 0)) then
+  begin
+    if Asm386CtlReg(op1) >= 0 then
+    begin
+      if (not AsmRegNum(op0, r0, s0)) or (s0 <> 4) then
+        Error('EmitAsm386: mov from a control register needs a 32-bit register');
+      EncB($0F); EncB($20); EncModRMReg(Asm386CtlReg(op1), r0);
+    end
+    else
+    begin
+      if (not AsmRegNum(op1, r1, s1)) or (s1 <> 4) then
+        Error('EmitAsm386: mov to a control register needs a 32-bit register');
+      EncB($0F); EncB($22); EncModRMReg(Asm386CtlReg(op0), r1);
+    end;
+    Exit;
+  end;
   if CaseEqual(mnem, 'mov') and ((Asm386SegReg(op0) >= 0) or (Asm386SegReg(op1) >= 0)) then
   begin
     if Asm386SegReg(op1) >= 0 then
