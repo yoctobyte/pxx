@@ -11381,6 +11381,7 @@ var
   tyAutoTok: Integer;   { __auto_type: the token index of its declarator name, else -1 }
   tyArrDims: array[0..MAX_ARR_DIMS - 1] of Int64;   { typeof(T [N]...): the abstract declarator's extents }
   tdLongRank: Integer;   { long rank carried by a typedef-name base; see the CTypeLong assignment }
+  tyofLongRank: Integer; { the long rank of a typeof(expr), -1 for none: 2 makes tdLongRank 2 }
   tdDimI: Integer;       { copies an array typedef's dims out of CTypedefDims into CTypeTypedefDims }
   base, fpRet, fpPType: TTypeKind;
   fpName: AnsiString;
@@ -11424,6 +11425,7 @@ begin
   CDeclLeaveParenPtrArr := False;
   isUnsigned := False; isSigned := False; isFloatTy := False; isVoid := False;
   sawBase := False; isTypedef := False; isAggBase := False;
+  tyofLongRank := -1;
   CTypeBaseConst := False; CTypeLongLong := False; CTypeLong := False;
   tdLongRank := 0;
   CTypeBaseIsEnum := False;
@@ -11794,6 +11796,13 @@ begin
               else if base = tyUnknown then
                 Error('C: typeof of an untyped expression is not supported (feature-c-typeof)');
               if (base = tyBoolean) or (base = tyInteger) then base := tyInt32;   { a comparison has type int in C }
+              { the rank of a 64-bit one: `typeof(cfg->capacity)` of a
+                __u64 (unsigned long long) member is unsigned long long, and
+                Linux's virtio_cread then picks virtio_to_cpu's __virtio64
+                arm of a _Generic (drivers/block/virtio_blk.c refused:
+                "no matching association") }
+              if ((base = tyInt64) or (base = tyUInt64)) and (tyNode >= 0) then
+                tyofLongRank := CExprLongRank(tyNode);
             end;
             if tyAutoTok >= 0 then
             begin
@@ -11802,7 +11811,10 @@ begin
             end
             else
               Expect(tkRParen, ')');
-            if (base = tyInt64) or (base = tyUInt64) then tdLongRank := 1;
+            if (base = tyInt64) or (base = tyUInt64) then
+            begin
+              if tyofLongRank >= 2 then tdLongRank := 2 else tdLongRank := 1;
+            end;
             if base = tySingle then isFloatTy := True;
             if base = tyDouble then isFloatTy := True;
             sawBase := True; isTypedef := True;
@@ -17563,7 +17575,14 @@ begin
       CAsmExprIsPure refuses anything that could observe the second evaluation
       -- a call, ++/--, an assignment, a comma. Evaluating a subscript twice is
       a wrong answer only if evaluating it once changes something. }
-    if not CAsmExprIsPure(CAsmOps[i].Expr) then
+    { A memory output on x86-64 is the exception: its address is taken ONCE
+      into the register the template writes through (memReg, below), nothing
+      is stored back, and no input may be tied to it. Linux's
+      part_stat_local_dec(part, in_flight[op_is_write(req_op(req))]) is
+      local_dec's "+m" of an element whose index calls a function
+      (block/blk-merge.c was refused). }
+    if not ((CAsmOps[i].Cons = 'm') and (TargetArch = TARGET_X86_64)) and
+       not CAsmExprIsPure(CAsmOps[i].Expr) then
       Error('C: inline asm output operand has a side effect'
             + ' — it is evaluated once as the store target and again for any'
             + ' input tied to it, so the two evaluations must agree');

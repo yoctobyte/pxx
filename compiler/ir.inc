@@ -5922,9 +5922,13 @@ begin
       end
       else if (ASTLeft[node] >= 0) and
               ((ASTKind[ASTLeft[node]] = AN_PROCADDR) or
-               (ASTKind[ASTLeft[node]] = AN_COMPOUND_LITERAL)) then
+               (ASTKind[ASTLeft[node]] = AN_COMPOUND_LITERAL) or
+               (ASTKind[ASTLeft[node]] = AN_STR_LIT)) then
         { `&f` of a function is `f` (NetBSD __strict_weak_alias, rump-pxx g30);
-          `&(struct T){..}` is the literal's address (nist_hash_drbg.c) }
+          `&(struct T){..}` is the literal's address (nist_hash_drbg.c);
+          `&"text"` is the string array's, its decay's: Linux's 8250_pci.c
+          REPORT_CONFIG, `(kernel_ulong_t)&"PARPORT_SERIAL"` in a
+          pci_device_id table }
         Result := CBakeAddrValue(ASTLeft[node], kind, target, addend);
     AN_IDENT:
       if (ASTIVal[node] >= 0) and (Syms[ASTIVal[node]].Kind = skGlobal) and

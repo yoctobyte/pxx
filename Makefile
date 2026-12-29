@@ -22174,6 +22174,13 @@ test-core: $(COMPILER)
 	  tools/expect_same.sh c_a_null_stub_result_keeps_its_pointee_type "$$($(TESTTMP)/c_snp 2>&1)" "21 13 16 8 5"
 	@./$(COMPILER) --emit-obj -O2 -ffreestanding -mcmodel=kernel -mno-red-zone test/c_kernel_bss_takes_the_plain_bss_section.c $(TESTTMP)/c_kdsec.o > /dev/null && \
 	  tools/expect_same.sh c_kernel_bss_takes_the_plain_bss_section "$$(readelf -SW $(TESTTMP)/c_kdsec.o | grep -oE ' \.(bss[^ ]*|data\.spin_count|data\.\.read_mostly)' | sort -u | tr -d ' ' | tr '\n' ' ')" ".bss .data..read_mostly .data.spin_count "
+	@./$(COMPILER) -O2 test/c_typeof_of_a_long_long_is_long_long.c $(TESTTMP)/c_tyll > /dev/null && \
+	  tools/expect_same.sh c_typeof_of_a_long_long_is_long_long "$$($(TESTTMP)/c_tyll 2>&1)" "1 2 3 5 1 3"
+	@./$(COMPILER) --emit-obj -O2 -ffreestanding test/c_the_address_of_a_string_literal_in_a_static_table.c $(TESTTMP)/c_strtab.o > /dev/null && \
+	  gcc -no-pie -o $(TESTTMP)/c_strtab $(TESTTMP)/c_strtab.o && \
+	  tools/expect_same.sh c_the_address_of_a_string_literal_in_a_static_table "$$($(TESTTMP)/c_strtab 2>&1 | tr '\n' '|')" "10:20 -|11:21 held by the parallel driver|12:22 OPTION_MISSING|"
+	@./$(COMPILER) -O2 test/c_asm_memory_output_whose_index_calls_a_function.c $(TESTTMP)/c_amidx > /dev/null && \
+	  tools/expect_same.sh c_asm_memory_output_whose_index_calls_a_function "$$($(TESTTMP)/c_amidx 2>&1)" "10 25 29 39 3"
 	@./$(COMPILER) test/c_asm_emms.c $(TESTTMP)/c_aemms > /dev/null && \
 	  tools/expect_same.sh c_asm_emms "$$($(TESTTMP)/c_aemms)" "42"
 	@./$(COMPILER) -O2 test/c_asm_immediate_specialised.c $(TESTTMP)/c_ais > /dev/null && \
