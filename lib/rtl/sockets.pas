@@ -7,8 +7,7 @@ unit sockets;
   the shared plumbing our own net/http code reuses.
 
   Scope: IPv4 (AF_INET). IPv6 types/consts are declared for source compat but the
-  fp* calls operate on TInetSockAddr (IPv4); IPv6 sockaddr is not wired. fpSelect
-  is implemented over PAL's ppoll. Not a port of FPC's Sockets unit — grown to the
+  fp* calls operate on TInetSockAddr (IPv4); IPv6 sockaddr is not wired. Not a port of FPC's Sockets unit — grown to the
   surface Synapse's ssfpc.inc and our net code consume. NetDB / name resolution
   lives elsewhere (lib/rtl/dns). }
 
@@ -71,10 +70,6 @@ type
     sin6_scope_id: cuint32;
   end;
   PInetSockAddr6 = ^TInetSockAddr6;
-
-  { select(2) descriptor set — a fixed bitmask over fd numbers. }
-  TFDSet = record bits: array[0..31] of cuint32; end;  { 1024 fds }
-  PFDSet = ^TFDSet;
 
 const
   AF_UNSPEC = 0;  AF_INET = 2;  AF_INET6 = 10;
@@ -157,12 +152,8 @@ function StrToNetAddr6(IP: string): Tin6_addr;
 function HostAddrToStr(Entry: in_addr): string;
 function StrToHostAddr(IP: string): in_addr;
 
-{ select(2) descriptor-set ops + fpSelect over PAL ppoll. }
-procedure fpFD_ZERO(var fdset: TFDSet);
-procedure fpFD_SET(fd: cint; var fdset: TFDSet);
-procedure fpFD_CLR(fd: cint; var fdset: TFDSet);
-function  fpFD_ISSET(fd: cint; var fdset: TFDSet): cint;
-function  fpSelect(nfds: cint; readfds, writefds, exceptfds: PFDSet; timeoutMs: cint): cint;
+{ TFDSet, fpFD_* and fpSelect are in baseunix, as in FPC: a second set of them
+  here made a program that uses both units take whichever came last. }
 
 implementation
 
@@ -609,73 +600,6 @@ begin
   { the cause of THIS thread's last failed fp* call. Zero if it has not had one
     — errno is not cleared by a success, exactly as in FPC. }
   Result := errnoVal[ErrnoSlot];
-end;
-
-procedure fpFD_ZERO(var fdset: TFDSet);
-var i: Integer;
-begin
-  for i := 0 to 31 do fdset.bits[i] := 0;
-end;
-
-procedure fpFD_SET(fd: cint; var fdset: TFDSet);
-begin
-  if (fd >= 0) and (fd < 1024) then
-    fdset.bits[fd shr 5] := fdset.bits[fd shr 5] or (cuint32(1) shl (fd and 31));
-end;
-
-procedure fpFD_CLR(fd: cint; var fdset: TFDSet);
-begin
-  if (fd >= 0) and (fd < 1024) then
-    fdset.bits[fd shr 5] := fdset.bits[fd shr 5] and (not (cuint32(1) shl (fd and 31)));
-end;
-
-function fpFD_ISSET(fd: cint; var fdset: TFDSet): cint;
-begin
-  if (fd >= 0) and (fd < 1024) and
-     ((fdset.bits[fd shr 5] and (cuint32(1) shl (fd and 31))) <> 0) then
-    Result := 1
-  else
-    Result := 0;
-end;
-
-function fpSelect(nfds: cint; readfds, writefds, exceptfds: PFDSet; timeoutMs: cint): cint;
-var
-  fd, n: cint;
-  wantR, wantW: Boolean;
-  events, got: Integer;
-  rOut, wOut: TFDSet;
-begin
-  { Single-fd-at-a-time readiness over PAL ppoll. Adequate for Synapse's
-    blcksock (it selects one socket with a timeout); a true multi-fd select
-    would batch a pollfd array. }
-  fpFD_ZERO(rOut);
-  fpFD_ZERO(wOut);
-  n := 0;
-  for fd := 0 to nfds - 1 do
-  begin
-    { Read the request bits straight off the pointer (PXX does not accept a
-      pointer-deref as a var argument, so we can't call fpFD_ISSET(.., ptr^);
-      reading the field directly is equivalent and idiomatic). }
-    wantR := (readfds <> nil) and
-             ((readfds^.bits[fd shr 5] and (cuint32(1) shl (fd and 31))) <> 0);
-    wantW := (writefds <> nil) and
-             ((writefds^.bits[fd shr 5] and (cuint32(1) shl (fd and 31))) <> 0);
-    if not (wantR or wantW) then Continue;
-    events := 0;
-    if wantR then events := events or PAL_POLL_IN;
-    if wantW then events := events or PAL_POLL_OUT;
-    got := PalPoll(fd, events, timeoutMs);
-    if got > 0 then
-    begin
-      if wantR and ((got and PAL_POLL_IN) <> 0) then begin fpFD_SET(fd, rOut); Inc(n); end;
-      if wantW and ((got and PAL_POLL_OUT) <> 0) then begin fpFD_SET(fd, wOut); Inc(n); end;
-    end;
-  end;
-  if readfds <> nil then readfds^ := rOut;
-  if writefds <> nil then writefds^ := wOut;
-  if exceptfds <> nil then
-    for fd := 0 to 31 do exceptfds^.bits[fd] := 0;
-  Result := n;
 end;
 
 end.

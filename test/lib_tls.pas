@@ -8,7 +8,7 @@ program lib_tls;
        end via TlsHandshake / TlsWrite / TlsRead / TlsClose. This exercises the
        vtable plumbing + the async-aware result contract -- the seam mechanics,
        independent of any real TLS. }
-uses tls, sockets;
+uses BaseUnix, tls, sockets;
 
 procedure SayBool(const tag: string; b: Boolean);
 begin
