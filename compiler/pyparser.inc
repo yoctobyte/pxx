@@ -7278,7 +7278,7 @@ begin
   else if CaseEqual(mname, 'translate') then
     { one argument, the table — a dict rather than a string, which the generic
       argument parse handles without a special case }
-    begin pname := 'pystr_translate'; retTk := tyAnsiString; wantArgs := 1; end
+    begin pname := 'pystr_translate_any'; retTk := tyAnsiString; wantArgs := 1; end
   else if CaseEqual(mname, 'isdigit') then
     begin pname := 'pystr_isdigit'; retTk := tyBoolean; end
   else if CaseEqual(mname, 'isdecimal') then
@@ -32950,7 +32950,7 @@ var required, total, fwdTotal, n, k, i, argNode, lastArg, callNode, elemNode: In
     nameNode, headNode, hasArg, hasCall: Integer;   { the parameter's name literal and the was-it-supplied test, for a kwargs fetch; the arg chain's head }
     lenNode, cntNode, condNode, pairNode, ternNode, chkArg, a2, a3: Integer;
     listSym, dictSym, asgn, listCi, dictCi, kwIdx: Integer;
-    slotSyms: array[0..15] of Integer;
+    slotSyms: array[0..63] of Integer;
     ptk: TTypeKind;
 begin
   listCi := FindUClass('TPyList');
@@ -33125,8 +33125,8 @@ begin
     hoisted setup — so pystar_arg yields None past the end instead of an index
     error, and a variant PARAMETER (which is by-reference) gets a real lvalue to
     bind rather than a call result. }
-  if total > 16 then
-    Error('Nil Python: cannot forward *args into a callee with more than 16 parameters');
+  if total > 64 then
+    Error('Nil Python: cannot forward *args into a callee with more than 64 parameters');
   for k := 0 to total - 1 do
   begin
     slotSyms[k] := AllocVar(PyHiddenName('fwda'), tyVariant); PyNoteDelTemp(slotSyms[k]);
@@ -74559,7 +74559,9 @@ begin
               asks whether the module has it, and it has not }
             { ...or it is an entry of a module as a value (PySubModValues), of a
               module that is not finished yet: modules that import one another }
-            if PyTryCatchesAttr(prevTok) or PyModuleSaysElsewhere(qualRecv, fieldName) or (Copy(qualRecv, 1, 7) = '_pxxmi_') then
+            if PyTryCatchesAttr(prevTok) or PyModuleSaysElsewhere(qualRecv, fieldName) or (Copy(qualRecv, 1, 7) = '_pxxmi_') or
+               { a def of a library may never run }
+               ((CurProc >= 0) and (CurrentUnitIdx >= 0) and UnitIsPyModule(CurrentUnitIdx)) then
             begin
               WarnAt(CurTok.Line, qualRecv + ' has no ' + fieldName + ' here: this code raises AttributeError');
               node := PyMakeImportMissingCall('.module ''' + qualRecv + ''' has no attribute ''' + fieldName + '''');

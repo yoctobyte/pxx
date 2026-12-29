@@ -16706,6 +16706,56 @@ begin
   PyMvOwn := keepOwn;
 end;
 
+{ Does an indented line of PyMvText, as in a branch of an `if`, import the name
+  from somewhere or assign it? }
+function PySubBoundInBranch(const nm: AnsiString): Boolean;
+var p, e, q: Integer; w: AnsiString; isFrom, names: Boolean;
+begin
+  Result := False;
+  p := 1;
+  while (p <= Length(PyMvText)) and not Result do
+  begin
+    e := p;
+    while (e <= Length(PyMvText)) and (PyMvText[e] <> #10) do Inc(e);
+    q := p;
+    while (q < e) and (PyMvText[q] = ' ') do Inc(q);
+    if (q > p) and (q < e) then
+    begin
+      if Copy(PyMvText, q, Length(nm) + 3) = nm + ' = ' then Result := True;
+      isFrom := (Copy(PyMvText, q, 5) = 'from ') and (Copy(PyMvText, q, 7) <> 'from . ');
+      names := False;
+      if isFrom then
+        while (q <= e) and not Result do
+        begin
+          w := '';
+          while (q <= Length(PyMvText)) and (PyMvText[q] in ['a'..'z', 'A'..'Z', '0'..'9', '_']) do
+          begin
+            w := w + PyMvText[q];
+            Inc(q);
+          end;
+          if w <> '' then
+          begin
+            if w = 'import' then names := True
+            { `b as c`: c }
+            else if names and (w = nm) then
+            begin
+              while (q < e) and (PyMvText[q] = ' ') do Inc(q);
+              Result := Copy(PyMvText, q, 3) <> 'as ';
+            end;
+          end
+          else
+          begin
+            { a bracket goes on to its end }
+            if names and (q <= Length(PyMvText)) and (PyMvText[q] = '(') then
+              while (e < Length(PyMvText)) and (PyMvText[e] <> ')') do Inc(e);
+            Inc(q);
+          end;
+        end;
+    end;
+    p := e + 1;
+  end;
+end;
+
 { `import pkg.sub` and `getattr(pkg.sub, name)`: the submodule as a value gets a
   name, `import pkg.sub as _pxxpm_sub`. }
 procedure PySubDottedValues(lo: Integer);
@@ -16879,7 +16929,8 @@ var
       begin
         id := Copy(sub, q + 1, Length(sub));
         { `from .normalize import normalize`: the function }
-        if (Pos(':' + id + ':', PySubModuleNames(vars)) > 0) or (PySubBroughtBy(PyMvText, id, vars) <> '') then Exit;
+        if (Pos(':' + id + ':', PySubModuleNames(vars)) > 0) or (PySubBroughtBy(PyMvText, id, vars) <> '') or
+           PySubBoundInBranch(id) then Exit;
       end;
     end;
     if not PySubFindModule(sub, level) then Exit;

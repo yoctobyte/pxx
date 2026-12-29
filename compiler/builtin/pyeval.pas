@@ -6947,9 +6947,8 @@ begin
   end
   else if mname = 'translate' then
   begin
-    if (n < 1) or (pyvartag(args.at(0)) <> 7) or not (TObject(pyvarobj(args.at(0))) is TPyDict) then
-      raise TypeError.Create('str.translate() takes a dict here');
-    res := MakeStr(pystr_translate(s, TPyDict(pyvarobj(args.at(0)))));
+    if n <> 1 then raise TypeError.Create('str.translate() takes exactly one argument (' + pystr_of(Int64(n)) + ' given)');
+    res := MakeStr(pystr_translate_any(s, args.at(0)));
   end
   else if mname = 'maketrans' then
   begin

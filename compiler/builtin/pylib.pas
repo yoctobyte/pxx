@@ -4201,6 +4201,7 @@ function pystr_maketrans(const frm: AnsiString; const t: AnsiString; const gone:
   substituted whole (CPython allows a multi-character replacement), and None
   DELETES the character. }
 function pystr_translate(const s: AnsiString; t: TPyDict): AnsiString;
+function pystr_translate_any(const s: AnsiString; const t: Variant): AnsiString;
 function pystr_isspace(const s: AnsiString): Boolean;
 { CPython: "".isdigit()/.isalpha()/.isupper()/.islower() are all FALSE — the
   all-quantifier does not hold vacuously for any of them. }
@@ -6231,6 +6232,41 @@ begin
   Result := PyBufStr(sb);
 end;
 
+function pystr_translate_any(const s: AnsiString; const t: Variant): AnsiString;
+{ The table is anything with a subscript: a dict, or a string or a list indexed
+  by the character's number, a class with a __getitem__. Without a value, a
+  LookupError, the character stays. }
+var i, cp, n: Integer; k, v: Variant; tag: Int64; sb: TPyStrBuf; ob: TObject; found: Boolean;
+begin
+  if pyvartag(t) = 7 then
+  begin
+    ob := TObject(pyvarobj(t));
+    if ob is TPyDict then
+      if not PyIsSubObj(ob) and not TPyDict(ob).FHasFactory then begin Result := pystr_translate(s, TPyDict(ob)); Exit; end;
+  end;
+  PyBufInit(sb);
+  i := 1;
+  while i <= Length(s) do
+  begin
+    cp := PyUtf8At(s, i, n);
+    k := cp;
+    found := True;
+    try
+      v := pyvar_getitem(t, k);
+    except
+      on E: LookupError do found := False;
+    end;
+    if not found then PyBufSub(sb, s, i, n)
+    else
+    begin
+      tag := pyvartag(v);
+      if (tag = 5) or (tag = 6) then PyBufAdd(sb, VariantToStr(v))
+      else if tag <> 0 then PyBufAdd(sb, pychr_s(pyvar_to_int(v)));
+    end;
+    i := i + n;
+  end;
+  Result := PyBufStr(sb);
+end;
 
 function pyvartag(const v: Variant): Int64;
 begin

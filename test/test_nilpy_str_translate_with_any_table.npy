@@ -1,0 +1,16 @@
+# str.translate with a string, a list or an object as its table
+from collections import defaultdict
+t = "".join(map(chr, range(98, 226)))
+print("abc".translate(t), "ab\u00e9".translate(["x"] * 98), "aéb".translate({97: None, 233: "E", 98: 99}))
+class M:
+    def __getitem__(self, k):
+        if k == 97: return "[a]"
+        if k == 98: return None
+        raise LookupError(k)
+class D(dict):
+    def __missing__(self, k): return chr(k).upper()
+print("abcab".translate(M()), "abc".translate(D({98: "-"})), "ab".translate(defaultdict(lambda: "?", {97: "A"})))
+def f(s, t): return s.translate(t)
+print(f("abc", t), f("abc", {97: "z"}), f("ab", M()), "abc".translate(str.maketrans("ab", "xy", "c")))
+try: "abc".translate(5)
+except TypeError as e: print("TypeError")

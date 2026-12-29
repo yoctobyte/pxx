@@ -1,0 +1,5 @@
+# A name that a package binds in a branch, with a submodule of that name
+from functools import lru_cache
+from py_wcp import wcp as _w
+w = lru_cache(maxsize=9)(_w)
+print(w("abc"), _w("ab"), list(map(w, ["a", "bb"])))
