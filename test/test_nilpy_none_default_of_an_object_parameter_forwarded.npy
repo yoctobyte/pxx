@@ -1,0 +1,19 @@
+# The None of an object parameter, in a call that forwards a mapping
+def toks(lines, *, version, ind: list = None, start=7):
+    return lines, version, ind, start
+def tl(lines, **kw): return toks(lines, version=5, **kw)
+print(tl(1)); print(tl(1, start=8)); print(tl(1, ind=[2]))
+class I:
+    pass
+def f(a, *, b: str = "q", c: dict = None, d: I = None, e: float = 1.5, g: int = 3, h: tuple = (1, 2)): return a, b, c, d is None, e, g, h
+def w(a, **kw): return f(a, **kw)
+print(w(1), w(1, c={1: 2}), w(1, h=(3,)), w(1, d=I()), w(1, e=2.5, g=9, b="z"))
+def f2(a, b: dict = None, c: I = None): return a, b, c is None
+def w2(*a): return f2(*a)
+print(w2(1), w2(1, {2: 3}), w2(1, None, I()))
+def f3(a, *, s: str = None, n: int = None, l: list = None, z: float = None, p=None): return a, s is None, n, l, z, p
+print((lambda **k: f3(1, **k))(), (lambda **k: f3(1, **k))(l=[4]))
+class K:
+    def m(self, a, l: list = None, i: I = None): return a, l, i
+    def fw(self, *a, **k): return self.m(*a, **k)
+print(K().fw(1), K().fw(1, [2]), K().fw(1, l=[3]))

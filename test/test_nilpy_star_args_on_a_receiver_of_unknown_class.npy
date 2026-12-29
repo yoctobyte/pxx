@@ -1,0 +1,31 @@
+# Star arguments on a receiver whose class is known at run time only
+class A:
+    def m(self, a, b, r=False): return "A", a, b, r
+    def n(self, a, s="x"): return "A", a, s
+    def o(self, a, k=3, *, w=True): return "A", a, k, w
+    def p(self, a: float, b: list): return "A", a, b
+class B:
+    def m(self, a, b=5): return "B", a, b
+    def n(self, a, s=None): return "B", a, s
+    def o(self): return "B"
+    def p(self, x): return "B", x
+def go(o, nm, args):
+    if nm == "m": return o.m(*args)
+    if nm == "n": return o.n(*args)
+    if nm == "o": return o.o(*args)
+    return o.p(*args)
+print(go(A(), "m", (1, 2)), go(A(), "m", (1, 2, True)), go(B(), "m", (1,)), go(B(), "m", (1, 2)))
+print(go(A(), "n", (1,)), go(A(), "n", (1, "q")), go(B(), "n", (1,)))
+print(go(A(), "o", (1,)), go(A(), "o", (1, 7)), go(B(), "o", ()))
+print(go(A(), "p", (1.5, [2])), go(B(), "p", (3,)))
+class C:
+    def q(self, a: float, b: str, c: int = 4, d: list = None, e: bool = False, f: float = 2.5): return a, b, c, d, e, f
+class D:
+    def q(self): return "D"
+def gq(o, args): return o.q(*args)
+print(gq(C(), (1.5, "b")), gq(C(), (1.5, "b", 3, [1], True, 0.25)), gq(D(), []))
+import re
+class Tok:
+    def match(self, tt, values, regex=False): return tt, values, regex
+def gm(o, a): return o.match(*a)
+print(gm(Tok(), (5, "[")), gm(re.compile("b"), ("ab", 1)).group(), gm(re.compile("b"), ("ab",)))

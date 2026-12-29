@@ -1,0 +1,7 @@
+(1, 5, None, 7)
+(1, 5, None, 8)
+(1, 5, [2], 7)
+(1, 'q', None, True, 1.5, 3, (1, 2)) (1, 'q', {1: 2}, True, 1.5, 3, (1, 2)) (1, 'q', None, True, 1.5, 3, (3,)) (1, 'q', None, False, 1.5, 3, (1, 2)) (1, 'z', None, True, 2.5, 9, (1, 2))
+(1, None, True) (1, {2: 3}, True) (1, None, False)
+(1, True, None, None, None, None) (1, True, None, [4], None, None)
+(1, None, None) (1, [2], None) (1, [3], None)

@@ -43193,8 +43193,9 @@ begin
   if (dunder = '__setattr__') and (pyvartag(k) in [5, 6]) then
     if Copy(pystr_of(k), 1, 9) = '_pxx_has_' then
     begin
-      if PPyVarRec(@val)^.Payload = 0 then PyDeclaredAttrSet(Pointer(selfObj), pystr_of(k), val);
-      Exit(True);
+      if PPyVarRec(@val)^.Payload <> 0 then Exit(True);
+      if PyDeclaredAttrSet(Pointer(selfObj), pystr_of(k), val) then Exit(True);
+      { ...and no slot for it, as in a threading.local: where its attributes are }
     end;
   if mi^.ParamKinds = nil then Exit;
   pk := PInt64(mi^.ParamKinds);

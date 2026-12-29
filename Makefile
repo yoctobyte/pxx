@@ -6375,6 +6375,10 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_none_default_of_an_object_parameter_forwarded.npy $(TESTTMP)/test_nilpy_b88_9Z_1_26
+	$(TESTTMP)/test_nilpy_b88_9Z_1_26 | diff -u test/test_nilpy_none_default_of_an_object_parameter_forwarded.expected -
+	./$(COMPILER) test/test_nilpy_star_args_on_a_receiver_of_unknown_class.npy $(TESTTMP)/test_nilpy_b88_9Y_1_26
+	$(TESTTMP)/test_nilpy_b88_9Y_1_26 | diff -u test/test_nilpy_star_args_on_a_receiver_of_unknown_class.expected -
 	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_submodule_as_a_value.npy $(TESTTMP)/test_nilpy_b88_9X_1_26
 	$(TESTTMP)/test_nilpy_b88_9X_1_26 | diff -u test/test_nilpy_a_submodule_as_a_value.expected -
 	./$(COMPILER) test/test_nilpy_hasattr_beside_a_class_with_setattr.npy $(TESTTMP)/test_nilpy_b88_9W_1_26

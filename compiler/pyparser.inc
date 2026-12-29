@@ -27175,9 +27175,17 @@ end;
   PARAMETER's kind, and a Pascal routine's `const s: AnsiString = ''` makes
   that the managed kind -- right for a direct argument, but boxed into a
   variant it crashed in the variant runtime, so a Pascal method called with
-  `**d` (a tk.Canvas subclass forwarding `**kwargs`) died before the call. }
-function PyStarSlotDefault(node: Integer): Integer;
+  `**d` (a tk.Canvas subclass forwarding `**kwargs`) died before the call.
+  The None of an object parameter (`indents: list = None`) is a nil, or a 0,
+  there: boxed as it was it arrived as the int 0. }
+function PyStarSlotDefault(procIdx, slot, node: Integer): Integer;
 begin
+  if (ASTKind[node] = AN_INT_LIT) and (ASTIVal[node] = 0) and
+     (Procs[procIdx].Params[slot].TypeKind = tyClass) then
+  begin
+    Result := PyMakeNone;
+    Exit;
+  end;
   if ASTKind[node] = AN_STR_LIT then ASTTk[node] := Ord(tyString);
   Result := PyForceVariant(node);
 end;
@@ -27229,7 +27237,7 @@ begin
   v := AllocNode(AN_BOOL_LIT);
   ASTIVal[v] := Ord(hasD);
   PyKwTakeArg(last, v, tyBoolean);
-  if hasD then v := PyStarSlotDefault(PyParamSlotDefaultNode(mpi, dcCi, slot)) else v := PyMakeNone;
+  if hasD then v := PyStarSlotDefault(mpi, slot, PyParamSlotDefaultNode(mpi, dcCi, slot)) else v := PyMakeNone;
   PyKwTakeArg(last, v, tyUnknown);
   sym := AllocVar(PyHiddenName('kwslot'), tyVariant); PyNoteDelTemp(sym);
   asgn := AllocNode(AN_ASSIGN);
@@ -27724,7 +27732,8 @@ begin
     begin
       dfltAsgn := AllocNode(AN_ASSIGN);
       ASTLeft[dfltAsgn] := PyMakeIdent(slotSym);
-      ASTRight[dfltAsgn] := PyStarSlotDefault(PyParamSlotDefaultNode(procIdx, dcCi,
+      ASTRight[dfltAsgn] := PyStarSlotDefault(procIdx, firstSlot + k,
+                                            PyParamSlotDefaultNode(procIdx, dcCi,
                                                                   firstSlot + k));
       PyHoistStmt(dfltAsgn);
     end;
@@ -29601,14 +29610,15 @@ end;
 
 function PyProcBridgeableByStar(pi: Integer): Boolean;
 { Can pyeval's reflected call make this METHOD's call whatever the argument
-  count? Every explicit parameter a variant and at most eight of them -- the
-  all-variant thunk family's reach (TVFn/TVPr, 0..8). }
+  count? At most eight explicit parameters, each of a kind it passes: a variant,
+  a scalar, a string or an object. (Until 2026-12-29 variants only, from when it
+  refused a double before a class; it passes those on every target now.) }
 var k: Integer;
 begin
   Result := (pi >= 0) and (Procs[pi].ParamCount - 1 <= 8);
   if not Result then Exit;
   for k := 1 to Procs[pi].ParamCount - 1 do
-    if Procs[pi].Params[k].TypeKind <> tyVariant then
+    if not (Procs[pi].Params[k].TypeKind in [tyVariant, tyBoolean, tyInt64, tyInteger, tyAnsiString, tyDouble, tyClass]) then
     begin
       Result := False;
       Exit;
@@ -30406,14 +30416,7 @@ begin
     path that splices the star. Only between user classes with fixed parameters:
     a pylib container or a collecting candidate keeps the static arms.
 
-    AND ONLY WHEN EVERY CANDIDATE TAKES VARIANTS (PyProcBridgeableByStar). The
-    run-time bridge passes any all-variant method up to eight arguments, but a
-    TYPED shape -- `accel(self, t: float, y: list)`, a double before a class --
-    is one it refuses, and that call used to work whenever the receiver was the
-    first class found. Measured on the regression test's second row: refused
-    through the bridge, correct through the static pick. So a typed candidate
-    keeps the old static behaviour, and the route only ever replaces a call
-    that the bridge can make. }
+    AND ONLY WHEN THE BRIDGE CAN CALL EVERY CANDIDATE (PyProcBridgeableByStar). }
   if (nDual > 0) and (hitCi >= 0) and (CurTok.Kind = tkLParen) and
      PyCallHasStarArgAt(TokPos - 1) and
      (not PyIsPylibContainerCi(hitCi)) and (ProcPyStarIdx[hitPi] < 0) and
@@ -33185,7 +33188,7 @@ begin
       ASTLeft[hasCall] := hasArg;
       pairNode := AllocNode(AN_PAIR);
       ASTLeft[pairNode] := callNode;
-      ASTRight[pairNode] := DefaultArgValueNode(procIdx, k);
+      ASTRight[pairNode] := PyStarSlotDefault(procIdx, k, DefaultArgValueNode(procIdx, k));
       ternNode := AllocNode(AN_TERNARY);
       ASTLeft[ternNode] := hasCall;
       ASTRight[ternNode] := pairNode;

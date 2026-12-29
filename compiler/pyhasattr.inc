@@ -471,6 +471,35 @@ var
       if hooks[h] = -2 then Result := False;
   end;
 
+  { For a name that is deleted, where the class may have a __delattr__ as well.
+    Is every store and del of the name at k one of `self.n` in a class without a hook: one that
+    has none, nor a base or a subclass that has }
+  function ApartSelf(k: Integer): Boolean;
+  var x, i, lo, hi, c, h: Integer; always: Boolean;
+  begin
+    { a __getattr__ is not in the way of a mark }
+    Result := True;
+    for h := 0 to nHooks - 1 do Result := Result and hookGet[h];
+    if Result then Exit;
+    x := 0;
+    while PyPyRangeAt(x, lo, hi) do
+    begin
+      for i := lo + 1 to hi - 2 do
+        if (Tokens[i].Kind = tkIdent) and PyOwnSame(i, k) then
+        begin
+          if Tokens[i - 1].Kind <> tkDot then Continue;   { `A(n=3)` }
+          if not PyAttrStoredAt(i) and not (PyHaDel(PyHaStart(i), h) and (h = i)) then Continue;
+          if not PyHaIsSelf(i, c, always) then Exit;
+          for h := 0 to nHooks - 1 do
+            if hookGet[h] then
+            else if (hooks[h] = -1) or (hooks[h] = c) or PyOwnIsBelow(c, hooks[h], 0) or
+               PyOwnIsBelow(hooks[h], c, 0) then Exit;
+        end;
+      Inc(x);
+    end;
+    Result := True;
+  end;
+
   function Listed(k: Integer): Boolean;
   var q: Integer;
   begin
@@ -558,7 +587,11 @@ var
     if s < 0 then Exit;
     if not PyHaNeeds(s, deleted) then Exit;
     if nHooks > 0 then
+    begin
       if not Apart then Exit;
+      if deleted then
+        if not ApartSelf(s) then Exit;
+    end;
     if nNames > High(names) then
     begin
       SetLength(names, nNames * 2 + 16);
