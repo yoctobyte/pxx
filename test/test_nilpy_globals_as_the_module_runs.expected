@@ -1,0 +1,10 @@
+5 hi 1 False ['re', 'os', 'sqrt', 'X', 'Y', 'f', 'A', 'look', 'keys']
+1-why
+__name__ __main__
+__doc__ doc
+X 1
+Y why
+A A True
+[1, 2] 7 [1, 2] ['re', 'os', 'sqrt', 'X', 'Y', 'f', 'A', 'look', 'keys', 'k', 'v', 'Z']
+['re', 'os', 'sqrt', 'X', 'Y', 'f', 'A', 'look', 'keys', 'k', 'v', 'Z', 'W']
+KeyError 'V'

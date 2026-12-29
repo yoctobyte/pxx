@@ -1,0 +1,9 @@
+import json
+import sys
+m = sys.modules["json"]
+print(m.__name__, "json" in sys.modules)
+def f():
+    if "readline" in sys.modules: return 1
+    return 0
+print(f())
+print("sys" in sys.modules, sys.modules.get("nope"))

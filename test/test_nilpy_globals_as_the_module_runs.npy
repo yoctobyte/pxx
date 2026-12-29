@@ -1,0 +1,27 @@
+"""doc"""
+import re
+import os
+from math import sqrt
+X = 1
+Y: str = "why"
+def f(a, b=2): return a + b
+class A:
+    def hi(self): return "hi"
+def look(n):
+    return globals()[n]
+def keys(): return [k for k in globals() if k[:2] != "__"]
+print(look("f")(3), look("A")().hi(), look("X"), "Z" in globals(), keys())
+print("{X}-{Y}".format(**globals()))
+for k, v in list(globals().items()):
+    if isinstance(v, type): print(k, v.__name__, issubclass(v, A))
+    elif k in ("X", "Y", "__name__", "__doc__"): print(k, v)
+Z = [1, 2]
+print(look("Z"), globals().get("Q", 7), globals().get("Z"), keys())
+if X:
+    W = 3
+else:
+    V = 4
+print(keys())
+try:
+    look("V")
+except KeyError as e: print("KeyError", e)

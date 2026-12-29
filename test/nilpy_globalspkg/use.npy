@@ -1,0 +1,3 @@
+import pk
+print(pk.look(), pk.other(), pk.g())
+print(pk.again())

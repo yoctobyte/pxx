@@ -1,0 +1,18 @@
+class Meta_a: t = 1
+class Meta_b: t = 2
+class Other: t = 3
+specs = {}
+def add():
+    for name, spec in globals().items():
+        if name.startswith("Meta_"): specs[spec.t] = spec.__name__
+add()
+class Meta_late: t = 9
+print(specs); add(); print(specs)
+import re
+OWS = r"[ \t]*"
+token = r"[-!#$%&'*+.^_`|~0-9a-zA-Z]+"
+field = r"(?P<name>{token}):{OWS}(?P<v>.*?){OWS}".format(**globals())
+print(field)
+print(re.match(field + "$", "Host:  x ").groupdict())
+size = r"({OWS}){{1,20}}".format(**globals())
+print(size)

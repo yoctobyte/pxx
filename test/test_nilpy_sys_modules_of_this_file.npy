@@ -1,0 +1,13 @@
+import sys
+def cmd_a(): return "a"
+X = 4
+def run(n): return getattr(sys.modules[__name__], "cmd_" + n)()
+print(run("a"), getattr(sys.modules[__name__], "X"), hasattr(sys.modules[__name__], "cmd_b"), sys.modules[__name__].X)
+print(sorted(k for k in dir(sys.modules[__name__]) if k[0] != "_"))
+import types
+class A(types.ModuleType): pass
+old = sys.modules[__name__]
+n = A("x")
+n.__dict__.update(old.__dict__)
+print(sorted(k for k in n.__dict__ if k[0] != "_"))
+del n.n

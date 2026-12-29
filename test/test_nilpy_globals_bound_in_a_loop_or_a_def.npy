@@ -1,0 +1,13 @@
+counter = 0
+def bump():
+    global counter, late
+    counter += 1
+    late = counter * 2
+def show(): return {k: v for k, v in globals().items() if k in ("counter", "late", "i", "q")}
+print(show()); bump(); print(show())
+for i in range(3): pass
+print(show())
+for q in []: pass
+print(show())
+del i
+print(show())

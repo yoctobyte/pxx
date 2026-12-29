@@ -1,0 +1,12 @@
+from typing import AnyStr, cast, List, overload, Sequence, Tuple, TYPE_CHECKING, Union
+class H(Sequence[Tuple[bytes, bytes]]):
+    __slots__ = ("_x",)
+    def __init__(self, x): self._x = x
+    @overload
+    def __getitem__(self, i: int): ...
+    @overload
+    def __getitem__(self, i: slice): ...
+    def __getitem__(self, i): return self._x[i]
+    def __len__(self): return len(self._x)
+h = H([1, 2])
+print(list(h), h.count(1), list(reversed(h)))

@@ -157,6 +157,9 @@ type
     { `readline()` — up to and INCLUDING the newline, b'' at EOF. }
     function readline: TPyBytes;
     function readlines: TPyList;
+    { `for line in resp`: the lines that are left }
+    function __iter__: Variant;     { itself }
+    function __next__: TPyBytes;
     { `resp.info()` / `resp.geturl()` / `resp.getcode()` — the addinfourl trio,
       still what a lot of code calls. }
     function info: HTTPMessage;
@@ -483,6 +486,17 @@ begin
     b := readline;
   end;
   readlines := l;
+end;
+
+function HTTPResponse.__iter__: Variant;
+begin
+  Result := Self;
+end;
+
+function HTTPResponse.__next__: TPyBytes;
+begin
+  if pos >= Length(body) then raise StopIteration.Create('');
+  Result := readline;
 end;
 
 function HTTPResponse.info: HTTPMessage;

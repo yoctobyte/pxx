@@ -1,0 +1,7 @@
+a, (b, *c) = 1, (2, 3, 4)
+d = e = 5
+x = {}
+x["k"] = 1
+with open("/dev/null") as fh: pass
+print([k for k in vars() if k[0] != "_"], [k for k in locals() if k[0] != "_"])
+print(eval("a + b", globals()), "a" in vars(), len(globals()))

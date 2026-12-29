@@ -1052,6 +1052,10 @@ begin
                 __init__ does }
               if (base <> 'set') and (Tokens[init + 4].Kind = tkComma) and (Tokens[init + 5].Kind = tkIdent) then
                 PySubSnippet('pysub_take(self, ' + base + '(' + PyLexTokText(init + 5) + '))' + #10, line, b)
+              else if (base <> 'set') and (Tokens[init + 4].Kind = tkComma) and (Tokens[init + 5].Kind = tkStar) and
+                      (Tokens[init + 6].Kind = tkIdent) then       { *args }
+                PySubSnippet('pysub_take(self, ' + base + '(' + PyLexTokText(init + 6) + '[0]) if ' + PyLexTokText(init + 6) +
+                             ' else ' + base + '())' + #10, line, b)
               else
                 PySubSnippet('pysub_take(self, ' + base + '())' + #10, line, b);
               PyTbInsert(PySubBody(init), b);
@@ -6472,6 +6476,8 @@ begin
   w := ':' + nm + ':';
   if m = 'os' then Result := Pos(w, OSX) > 0
   else if m = 'zipfile' then Result := w = ':Path:'
+  else if m = '_thread' then
+    Result := Pos(w, ':allocate_lock:LockType:RLock:TIMEOUT_MAX:error:get_native_id:start_new_thread:exit:') > 0
   else if m = 'time' then Result := Pos(w, ':timezone:altzone:daylight:tzname:tzset:') > 0
   else if m = 'shutil' then
     Result := Pos(w, ':make_archive:unpack_archive:get_archive_formats:get_unpack_formats:register_archive_format:' +
@@ -13084,7 +13090,8 @@ begin
     end;
 end;
 
-{ `from typing import Iterable` and `isinstance(x, Iterable)`: typing's name is
+{ `from typing import Iterable` and `isinstance(x, Iterable)`, or a class of
+  which it is a base, `class Headers(Sequence[bytes])`: typing's name is
   for annotations only here, so the line `from collections.abc import Iterable`
   goes behind it; `typing.Iterable` in the call gets such a name of its own. }
 procedure PySubTypingAbc(lo: Integer);
@@ -13098,12 +13105,15 @@ begin
   while i < TokCount - 5 do
   begin
     Inc(i);
-    if not (PyNcIs(i, 'isinstance') or PyNcIs(i, 'issubclass')) or (Tokens[i + 1].Kind <> tkLParen) then Continue;
-    c := PySubClose(i + 1);
-    k := i + 2;
+    if (Tokens[i].Kind = tkClass) and (Tokens[i + 2].Kind = tkLParen) then k := i + 2      { a base of a class }
+    else if (PyNcIs(i, 'isinstance') or PyNcIs(i, 'issubclass')) and (Tokens[i + 1].Kind = tkLParen) then k := i + 1
+    else Continue;
+    c := PySubClose(k);
+    Inc(k);
     while k < c do
     begin
-      if Tokens[k].Kind = tkIdent then
+      if (Tokens[k].Kind = tkLBrack) and (Tokens[i].Kind = tkClass) then k := PySubClose(k)
+      else if Tokens[k].Kind = tkIdent then
       begin
         nm := PyLexTokText(k);
         if Pos(':' + nm + ':', ABCS) > 0 then
@@ -15138,6 +15148,58 @@ begin
       end;
 end;
 
+{ `def __init__(self, a, *, b=1): super().__init__(a=a, b=b)` for the class at c,
+  after the one its nearest base in the file has; False: there is none }
+function PySubBaseInit(c, lo: Integer; var b: TPyTokBuf): Boolean;
+var f, k, e, depth, line: Integer; args, w: AnsiString; t: TPyTokBuf;
+begin
+  Result := False;
+  line := Tokens[c].Line;
+  depth := 0;
+  repeat
+    if (Tokens[c + 2].Kind <> tkLParen) or (Tokens[c + 3].Kind <> tkIdent) or (Tokens[c + 4].Kind <> tkRParen) then Exit;
+    c := PySubClassAt(PyLexTokText(c + 3), lo);
+    Inc(depth);
+    if (c < 0) or (depth > 20) then Exit;
+    f := PySubOwnDef(c, '__init__', lo);
+  until f >= 0;
+  while (Tokens[f].Kind <> tkLParen) and (Tokens[f].Kind <> tkNewline) do Inc(f);
+  if Tokens[f].Kind <> tkLParen then Exit;
+  e := PySubClose(f);
+  args := '';
+  k := f + 1;
+  if Tokens[k].Kind <> tkIdent then Exit;
+  k := PySubTop(k, e, tkComma, '');      { past self }
+  while (k > 0) and (k < e) do
+  begin
+    Inc(k);
+    if k >= e then Break;
+    if Tokens[k].Kind = tkSlash then Exit;
+    if Tokens[k].Kind = tkStar then
+    begin
+      if Tokens[k + 1].Kind = tkComma then
+      else if Tokens[k + 1].Kind = tkStar then args := args + '**' + PyLexTokText(k + 2) + ', '
+      else Exit;
+    end
+    else
+    begin
+      w := PyLexTokText(k);
+      args := args + w + '=' + w + ', ';
+    end;
+    k := PySubTop(k, e, tkComma, '');
+  end;
+  PyTbInit(b);
+  PyTbAdd(b, tkFunction, 'def', line);
+  PyTbAdd(b, tkIdent, '__init__', line);
+  for k := f to e do PyTbTok(b, Tokens[k]);
+  PySubSnippet('if True:' + #10 + '    super().__init__(' + args + ')' + #10, line, t);
+  { the suite of the `if` is the def's }
+  k := 0;
+  while t.T[k].Kind <> tkColon do Inc(k);
+  while k < t.N do begin PyTbTok(b, t.T[k]); Inc(k); end;
+  Result := True;
+end;
+
 procedure PySubDcNoInit(lo: Integer);
 var i, z, k, c: Integer; b: TPyTokBuf;
 begin
@@ -15160,9 +15222,10 @@ begin
       if Tokens[c].Kind <> tkClass then Continue;
       if PySubOwnDef(c, '__init__', lo) < 0 then
       begin
-        { without one, and no base to have it from: object's, which sets nothing }
-        if Tokens[c + 2].Kind <> tkColon then Continue;
-        PySubSnippet('def __init__(self):'#10'    pass'#10, Tokens[c].Line, b);
+        { without one, and no base to have it from: object's, which sets nothing.
+          A base of this file with one: that is called, with its parameters }
+        if Tokens[c + 2].Kind = tkColon then PySubSnippet('def __init__(self):'#10'    pass'#10, Tokens[c].Line, b)
+        else if not PySubBaseInit(c, lo, b) then Continue;
         while (b.N > 0) and (b.T[b.N - 1].Kind = tkEOF) do Dec(b.N);
         PyTbInsert(PyNcEnd(c) - 1, b);
       end;
@@ -25529,7 +25592,8 @@ begin
         if own then
           for j := e + 1 to TokCount - 2 do
             if PyNcIs(j, nm) and (Tokens[j - 1].Kind <> tkDot) then own := False
-            else if (Tokens[j].Kind = tkString) and (PyLexTokText(j) = nm) then own := False;  { "A" in globals() }
+            else if (Tokens[j].Kind = tkString) and (PyLexTokText(j) = nm) then own := False  { "A" in globals() }
+            else if PyNcIs(j, 'globals') and (Tokens[j + 1].Kind = tkLParen) then own := False;
         if own then
         begin
           if e = i + 1 then
@@ -28206,6 +28270,628 @@ begin
     end;
 end;
 
+var PySubSeqNo: Integer;      { the file that is lowered: PySubSelfModule counts }
+
+{ The number of the file for each % : what one file makes at its end must not be
+  found by another one that has the same names further down. }
+function PySubSeq(const s: AnsiString): AnsiString;
+var k: Integer; n: AnsiString;
+begin
+  n := PyIntLiteralText(PySubSeqNo);
+  Result := '';
+  for k := 1 to Length(s) do
+    if s[k] = '%' then Result := Result + n else AppendChar(Result, s[k]);
+end;
+
+{ --- globals() ------------------------------------------------------------ }
+
+{ `globals()`, and vars() or locals() at the top of a module, for reading: a def at
+  the module's end builds a dict of what the module has bound by then.
+
+    X = 1                      _pxx_gat = 0
+    def f(): ...               _pxxgb_y = 0
+    if X:                      X = 1
+        y = 2                  def f(): ...
+    print(globals())           _pxx_gat = 2
+                               if X:
+                                   y = 2
+                                   _pxxgb_y = 1
+                               print(_pxx_globals())
+
+  _pxx_gat counts the names that are bound for certain, _pxxgb_y tells of one that
+  a branch, a loop or a def binds, or that a `del` takes away. What an import of
+  our own library or of a whole module brings stands there as an object that only
+  has a repr. `globals()["f"]` in a def is a def that returns f. A store into the
+  dict is refused: the name `globals` stays and is not known. }
+procedure PySubGlobals(lo: Integer);
+type TGName = record nm: AnsiString; kinds, order: Integer; sure, now, top: Boolean; end;
+     TGEdit = record at: Integer; text: AnsiString; end;
+const MAXDEPTH = 200;
+      GONE = -MaxInt;
+var i, k, z, q, first, nn, ne, round, sureN, marked, depth, defs, st, line, hits: Integer;
+    names: array of TGName; edits: array of TGEdit;
+    own: array[0..MAXDEPTH] of Boolean;
+    txt, nm, lits, tail: AnsiString; b: TPyTokBuf; def_: Boolean;
+
+  procedure Edit(at: Integer; const text: AnsiString);
+  begin
+    if ne >= Length(edits) then SetLength(edits, 2 * ne + 32);
+    edits[ne].at := at;
+    edits[ne].text := text;
+    Inc(ne);
+  end;
+
+  function Find(const nm: AnsiString): Integer;
+  var k: Integer;
+  begin
+    for k := 0 to nn - 1 do
+      if names[k].nm = nm then begin Result := k; Exit; end;
+    Result := -1;
+  end;
+
+  { The line binds nm; kind 1: to a value, 2: to something that is none here,
+    0: it takes the name away. after: where a line that says so may go }
+  procedure Bind(const nm: AnsiString; kind, after: Integer);
+  var k: Integer;
+  begin
+    if (nm = '') or (Copy(nm, 1, 4) = '_pxx') then Exit;
+    k := Find(nm);
+    if round = 0 then
+    begin
+      if k < 0 then
+      begin
+        if kind = 0 then Exit;
+        if nn >= Length(names) then SetLength(names, 2 * nn + 32);
+        k := nn;
+        Inc(nn);
+        names[k].nm := nm;
+        names[k].kinds := 0;
+        names[k].sure := (depth = 0) and (defs = 0);
+        names[k].now := False;
+        names[k].order := 0;
+        names[k].top := False;
+      end;
+      if after > 0 then names[k].top := True;
+      if kind = 0 then names[k].sure := False
+      else names[k].kinds := names[k].kinds or kind;
+      if names[k].kinds = 3 then names[k].sure := False;
+      Exit;
+    end;
+    if k < 0 then Exit;
+    if names[k].sure then
+    begin
+      if not names[k].now then
+      begin
+        names[k].now := True;
+        Inc(sureN);
+        names[k].order := sureN;
+      end;
+    end
+    else Edit(after, '_pxxgb_%_' + nm + ' = ' + PyIntLiteralText(kind) + #10);
+  end;
+
+  { the names in a target }
+  procedure Targets(a, e, after: Integer);
+  begin
+    while a < e do
+    begin
+      if (Tokens[a].Kind = tkIdent) and (Tokens[a + 1].Kind in [tkDot, tkLBrack, tkLParen]) and (a + 1 < e) then
+      begin
+        Inc(a);
+        while (a < e) and (Tokens[a].Kind in [tkDot, tkLBrack, tkLParen]) do
+          if Tokens[a].Kind = tkDot then a := a + 2 else a := PySubClose(a) + 1;
+        Continue;
+      end;
+      if Tokens[a].Kind = tkIdent then Bind(PyLexTokText(a), 1, after);
+      Inc(a);
+    end;
+  end;
+
+  { `import a.b, c as d` and `from m import a, b as c` }
+  procedure Imports(k, e, after: Integer);
+  var z, level, r: Integer; path, all, vars, w, src: AnsiString; mine, pas: Boolean;
+  begin
+    if Tokens[k].Kind = tkUses then
+    begin
+      z := k + 1;
+      while z < e do
+      begin
+        w := PyLexTokText(z);
+        Inc(z);
+        while (z < e) and (Tokens[z].Kind = tkDot) do z := z + 2;
+        if (z < e) and PyNcIs(z, 'as') then begin w := PyLexTokText(z + 1); z := z + 2; end;
+        Bind(w, 2, after);
+        Inc(z);
+      end;
+      Exit;
+    end;
+    z := k + 1; level := 0; path := '';
+    while Tokens[z].Kind = tkDot do begin Inc(level); Inc(z); end;
+    while (z < e) and (Tokens[z].Kind <> tkUses) do
+    begin
+      if Tokens[z].Kind = tkDot then path := path + '/' else path := path + PyLexTokText(z);
+      Inc(z);
+    end;
+    if z >= e then Exit;
+    mine := (path <> '') and PySubFindModule(path, level) and PyMvOwn and not PyMvPas;
+    all := ':';
+    if mine then
+    begin
+      src := PyMvText;
+      all := PySubModuleNames(vars);
+      PySubBroughtBy(src, '', w);
+      all := all + Copy(w, 2, Length(w));
+    end;
+    if Tokens[z + 1].Kind = tkStar then
+    begin
+      if not mine then Exit;
+      while Length(all) > 1 do
+      begin
+        Delete(all, 1, 1);
+        w := Copy(all, 1, Pos(':', all) - 1);
+        Delete(all, 1, Length(w));
+        if w <> '' then
+          if PySubStarBrings(w) = 1 then Bind(w, 1, after);
+      end;
+      Exit;
+    end;
+    Inc(z);
+    while z < e do
+    begin
+      if Tokens[z].Kind in [tkIdent, tkFunction] then
+      begin
+        w := PyLexTokText(z);
+        if Pos(':' + w + ':', all) > 0 then r := 1 else r := 2;
+        if PyNcIs(z + 1, 'as') then begin w := PyLexTokText(z + 2); z := z + 2; end;
+        Bind(w, r, after);
+      end;
+      Inc(z);
+    end;
+  end;
+
+  { the statement at k, in no def and no class }
+  procedure Statement(k: Integer);
+  var e, z, a, q: Integer; compound, calls: Boolean;
+  begin
+    e := k;
+    while not (Tokens[e].Kind in [tkNewline, tkSemicolon, tkEOF]) do
+      if Tokens[e].Kind in [tkLParen, tkLBrack, tkBegin] then e := PySubClose(e) + 1 else Inc(e);
+    { what runs code sees the names above it }
+    if (round = 1) and (depth = 0) and (sureN > marked) and not PyNcIs(k, 'from') and (Tokens[k].Kind <> tkUses) and
+       not ((Tokens[k].Kind = tkFunction) and (PySubDecorated(k, lo) = k)) then
+    begin
+      calls := (Tokens[e - 1].Kind = tkColon) or (Tokens[k].Kind in [tkClass, tkAt]);
+      for z := k to e do
+        if Tokens[z].Kind in [tkLParen, tkLBrack] then calls := True;
+      if calls and ((Tokens[k].Kind = tkAt) or (PySubDecorated(k, lo) = k)) and not PyNcIs(k, 'else') and
+         not PyNcIs(k, 'elif') and not PyNcIs(k, 'except') and not PyNcIs(k, 'finally') and
+         not (Tokens[k].Kind in [tkElse, tkExcept, tkFinally]) then
+      begin
+        Edit(k, '_pxx_gat% = ' + PyIntLiteralText(sureN) + #10);
+        marked := sureN;
+      end;
+    end;
+    if (Tokens[k].Kind in [tkFunction, tkClass]) or PyNcIs(k, 'async') and (Tokens[k + 1].Kind = tkFunction) then
+    begin
+      z := k + 1;
+      if PyNcIs(k, 'async') then Inc(z);
+      { in front of a def that a branch makes: a line behind it is hard to find }
+      Bind(PyLexTokText(z), 1, PySubDecorated(k, lo));
+      Exit;
+    end;
+    if (Tokens[k].Kind = tkUses) or PyNcIs(k, 'from') then begin Imports(k, e, e + 1); Exit; end;
+    if PySubIsFor(k) then
+    begin
+      z := PySubTop(k + 1, e, tkIn, '');
+      while (e < TokCount - 1) and (Tokens[e].Kind <> tkIndent) do Inc(e);
+      Inc(depth);      { the loop may not run }
+      Targets(k + 1, z, e + 1);
+      Dec(depth);
+      Exit;
+    end;
+    if PyNcIs(k, 'with') then
+    begin
+      z := e;
+      while (z < TokCount - 1) and (Tokens[z].Kind <> tkIndent) do Inc(z);
+      for a := k + 1 to e - 2 do
+        if PyNcIs(a, 'as') then
+          if Tokens[a + 1].Kind = tkLParen then Targets(a + 2, PySubClose(a + 1), z + 1) else Targets(a + 1, a + 2, z + 1);
+      Exit;
+    end;
+    if PyNcIs(k, 'del') then
+    begin
+      for z := k + 1 to e - 1 do
+        if (Tokens[z].Kind = tkIdent) and (Tokens[z - 1].Kind <> tkDot) and
+           (Tokens[z + 1].Kind in [tkComma, tkNewline, tkSemicolon, tkRParen]) then Bind(PyLexTokText(z), 0, e + 1);
+      Exit;
+    end;
+    { a, b = c = value; x: int = 3 }
+    a := k;
+    z := k;
+    q := -1;
+    while z < e do
+    begin
+      if Tokens[z].Kind in [tkLParen, tkLBrack, tkBegin] then begin z := PySubClose(z) + 1; Continue; end;
+      if (Tokens[z].Kind = tkColon) and (Tokens[z + 1].Kind <> tkAssign) and (q < 0) then q := z;
+      if (Tokens[z].Kind = tkAssign) and (Tokens[z - 1].Kind <> tkColon) then
+      begin
+        if (q >= 0) and (q < z) then Targets(a, q, e + 1) else Targets(a, z, e + 1);
+        a := z + 1;
+        if q >= 0 then Break;
+      end;
+      Inc(z);
+    end;
+  end;
+
+  { a def's `global a, b` and what it binds then }
+  procedure GlobalLine(k: Integer);
+  var e, z, f, j, h, w: Integer; nm: AnsiString;
+  begin
+    e := PySubLineEnd(k);
+    f := PySubDefOf(k, lo);
+    if f < 0 then Exit;
+    h := PyNcEnd(f);
+    if h < 0 then Exit;
+    z := k + 1;
+    while z < e do
+    begin
+      nm := PyLexTokText(z);
+      j := Find(nm);
+      if round = 0 then Bind(nm, 1, 0)
+      else if (j >= 0) and not names[j].sure then
+      begin
+        Edit(e, ', _pxxgb_%_' + nm);
+        for j := e to h - 2 do
+          if PyNcIs(j, nm) and PyNcLineStart(j, lo) and (PySubDefOf(j, lo) = f) then
+          begin
+            w := j;
+            while not (Tokens[w].Kind in [tkNewline, tkSemicolon, tkEOF]) do
+              if Tokens[w].Kind in [tkLParen, tkLBrack, tkBegin] then w := PySubClose(w) + 1 else Inc(w);
+            if Tokens[j + 1].Kind = tkAssign then Edit(w + 1, '_pxxgb_%_' + nm + ' = 1' + #10);
+          end
+          else if PyNcIs(j, 'del') and PyNcIs(j + 1, nm) and PyNcLineStart(j, lo) and (Tokens[j + 2].Kind = tkNewline) then
+            Edit(j + 3, '_pxxgb_%_' + nm + ' = 0' + #10);
+      end;
+      z := z + 2;
+    end;
+  end;
+
+  { Is the call at i one that only reads? }
+  function Reads(i: Integer): Boolean;
+  var k, f, e: Integer; nm: AnsiString;
+  begin
+    Result := False;
+    k := i + 3;
+    if Tokens[k].Kind = tkLBrack then
+    begin
+      k := PySubClose(k) + 1;
+      if (Tokens[k].Kind in [tkAssign, tkPlusEq]) or (Tokens[k + 1].Kind = tkAssign) and (Tokens[k].Kind <> tkColon) or
+         PyNcIs(i - 1, 'del') then Exit;
+    end
+    else if Tokens[k].Kind = tkDot then
+    begin
+      if PyNcIs(k + 1, 'update') or PyNcIs(k + 1, 'setdefault') or PyNcIs(k + 1, 'pop') or PyNcIs(k + 1, 'clear') or
+         PyNcIs(k + 1, 'popitem') or PyNcIs(k + 1, '__setitem__') or PyNcIs(k + 1, '__delitem__') then Exit;
+    end
+    else if (Tokens[i - 1].Kind = tkAssign) and (Tokens[k].Kind = tkNewline) and (Tokens[i - 2].Kind = tkIdent) then
+    begin
+      { `g = globals()`, and a store into g later on }
+      nm := PyLexTokText(i - 2);
+      f := PySubDefOf(i, lo);
+      if f >= 0 then e := PyNcEnd(f) else e := TokCount - 3;
+      for k := i + 3 to e - 3 do
+        if PyNcIs(k, nm) and (Tokens[k - 1].Kind <> tkDot) then
+          if (Tokens[k + 1].Kind = tkLBrack) and (Tokens[PySubClose(k + 1) + 1].Kind in [tkAssign, tkPlusEq]) or
+             (Tokens[k + 1].Kind = tkDot) and (PyNcIs(k + 2, 'update') or PyNcIs(k + 2, 'setdefault') or PyNcIs(k + 2, 'pop')) then Exit;
+    end;
+    { exec() would store there }
+    k := i - 1;
+    f := 0;
+    while (k > lo) and not (Tokens[k].Kind in [tkNewline, tkIndent, tkDedent]) do
+    begin
+      if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Inc(f)
+      else if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then
+        if f > 0 then Dec(f)
+        else if (Tokens[k].Kind = tkLParen) and PyNcIs(k - 1, 'exec') then Exit;
+      Dec(k);
+    end;
+    Result := True;
+  end;
+
+begin
+  hits := 0;
+  for i := lo to TokCount - 4 do
+    if (PyNcIs(i, 'globals') or ((PyNcIs(i, 'vars') or PyNcIs(i, 'locals')) and (PySubOuter(i, lo) < 0) and
+        (PySubDefOf(i, lo) < 0))) and (Tokens[i + 1].Kind = tkLParen) and (Tokens[i + 2].Kind = tkRParen) and
+       ((i = lo) or not (Tokens[i - 1].Kind in [tkDot, tkFunction])) then
+      if Reads(i) then Inc(hits);
+  if hits = 0 then Exit;
+  for i := lo + 1 to TokCount - 4 do
+    if PyNcIs(i, 'globals') and ((Tokens[i - 1].Kind = tkFunction) or (Tokens[i + 1].Kind = tkAssign) and PyNcLineStart(i, lo)) then Exit;
+
+  first := PySubImportSpot(lo);
+  nn := 0;
+  ne := 0;
+  sureN := 0;
+  marked := 0;
+  for round := 0 to 1 do
+  begin
+    depth := 0;
+    defs := 0;
+    def_ := False;
+    i := lo;
+    while i < TokCount - 1 do
+    begin
+      if Tokens[i].Kind = tkIndent then
+      begin
+        Inc(depth);
+        if depth <= MAXDEPTH then own[depth] := def_;
+        if def_ then Inc(defs);
+        def_ := False;
+      end
+      else if Tokens[i].Kind = tkDedent then
+      begin
+        if (depth > 0) and (depth <= MAXDEPTH) then
+          if own[depth] then Dec(defs);
+        if depth > 0 then Dec(depth);
+      end
+      else if (Tokens[i].Kind <> tkNewline) and PyNcLineStart(i, lo) then
+      begin
+        if defs = 0 then
+        begin
+          if i >= first then Statement(i);
+        end
+        else if PyNcIs(i, 'global') then GlobalLine(i);
+        def_ := (Tokens[i].Kind in [tkFunction, tkClass]) or PyNcIs(i, 'async') and (Tokens[i + 1].Kind = tkFunction);
+      end;
+      Inc(i);
+    end;
+  end;
+
+  { the calls }
+  lits := ':';
+  tail := '';
+  for i := lo to TokCount - 4 do
+    if (PyNcIs(i, 'globals') or ((PyNcIs(i, 'vars') or PyNcIs(i, 'locals')) and (PySubOuter(i, lo) < 0) and
+        (PySubDefOf(i, lo) < 0))) and (Tokens[i + 1].Kind = tkLParen) and (Tokens[i + 2].Kind = tkRParen) and
+       ((i = lo) or not (Tokens[i - 1].Kind in [tkDot, tkFunction])) and Reads(i) then
+    begin
+      PyNcSetName(i, PySubSeq('_pxx_globals%'));
+      if (Tokens[i + 3].Kind = tkLBrack) and (Tokens[i + 4].Kind = tkString) and (Tokens[i + 5].Kind = tkRBrack) and
+         (PySubDefOf(i, lo) >= 0) then
+      begin
+        nm := PyLexTokText(i + 4);
+        k := Find(nm);
+        if (k >= 0) and names[k].sure and (names[k].kinds = 1) then
+        begin
+          PyNcSetName(i, PySubSeq('_pxx_glob_%_' + nm));
+          Edit(-(i + 3), '');
+          if Pos(':' + nm + ':', lits) = 0 then
+          begin
+            lits := lits + nm + ':';
+            tail := tail + 'def _pxx_glob_%_' + nm + '():' + #10 + '    return ' + nm + #10;
+          end;
+          Dec(hits);
+        end;
+      end;
+    end;
+
+  line := Tokens[TokCount - 1].Line;
+  if hits > 0 then
+  begin
+    txt := '_pxx_gat% = 0' + #10;
+    tail := tail + 'class _PxxGlob%:' + #10 + '    def __init__(self, r: str): self._pxx_r = r' + #10 +
+      '    def __repr__(self): return self._pxx_r' + #10 +
+      'def _pxx_globals%():' + #10 +
+      '    d = {"__name__": __name__, "__doc__": __doc__, "__package__": None, "__loader__": _PxxGlob%("<loader>"), ' +
+      '"__spec__": None, "__builtins__": _PxxGlob%("<module ''builtins'' (built-in)>"), "__file__": __file__, "__cached__": None}' + #10 +
+      '    if __name__ != "__main__": d["__package__"] = __name__.rpartition(".")[0]' + #10;
+    q := 0;
+    for k := 0 to nn - 1 do
+    begin
+      nm := names[k].nm;
+      if names[k].sure then
+      begin
+        if names[k].order = 0 then Continue;
+        tail := tail + '    if _pxx_gat% >= ' + PyIntLiteralText(names[k].order) + ': d["' + nm + '"] = ';
+        if names[k].kinds = 2 then tail := tail + '_PxxGlob%("<' + nm + '>")' else tail := tail + nm;
+        tail := tail + #10;
+      end
+      else
+      begin
+        txt := txt + '_pxxgb_%_' + nm + ' = 0' + #10;
+        if not names[k].top then txt := txt + nm + ' = None' + #10 + 'del ' + nm + #10;   { only a def binds it }
+        if names[k].kinds and 1 <> 0 then tail := tail + '    if _pxxgb_%_' + nm + ' == 1: d["' + nm + '"] = ' + nm + #10;
+        if names[k].kinds and 2 <> 0 then tail := tail + '    if _pxxgb_%_' + nm + ' == 2: d["' + nm + '"] = _PxxGlob%("<' + nm + '>")' + #10;
+      end;
+    end;
+    tail := '_pxx_gat% = ' + PyIntLiteralText(sureN) + #10 + tail + '    return d' + #10;
+  end
+  else
+  begin
+    { only the names in quotes }
+    txt := '';
+    q := 0;
+    for k := 0 to ne - 1 do
+      if edits[k].at < 0 then begin edits[q] := edits[k]; Inc(q); end;
+    ne := q;
+  end;
+
+  { in from the end; the edits of one place in the order they were asked for }
+  PySubSnippet(PySubSeq(tail), line, b);
+  while (b.N > 0) and (b.T[b.N - 1].Kind = tkEOF) do Dec(b.N);
+  i := TokCount - 1;
+  while (i > lo) and (Tokens[i].Kind = tkEOF) do Dec(i);
+  if Tokens[i].Kind in [tkNewline, tkDedent] then PyTbInsert(i + 1, b);
+  if txt <> '' then Edit(first, '');
+  repeat
+    q := -1;
+    for k := 0 to ne - 1 do
+      if edits[k].at <> GONE then
+        if q < 0 then q := k
+        else if Abs(edits[k].at) >= Abs(edits[q].at) then q := k;
+    if q < 0 then Break;
+    z := edits[q].at;
+    edits[q].at := GONE;
+    if z < 0 then RemoveTokens(-z, 3)
+    else
+    begin
+      if edits[q].text = '' then PySubSnippet(PySubSeq(txt), Tokens[z].Line, b)
+      else PySubSnippet(PySubSeq(edits[q].text), Tokens[z].Line, b);
+      while (b.N > 0) and (b.T[b.N - 1].Kind = tkEOF) do Dec(b.N);
+      if (edits[q].text <> '') and (edits[q].text[1] = ',') then
+        while (b.N > 0) and (b.T[b.N - 1].Kind = tkNewline) do Dec(b.N);
+      if z = first then PySubInsertTop(z, lo, b) else PyTbInsert(z, b);
+    end;
+  until False;
+end;
+
+{ Three shapes that ask about what is there already.
+  `hasattr(importlib.resources, "files")` behind `import importlib.resources`:
+  known here. `__reduce__ = object.__reduce__` in a class: what it has anyway.
+  `sys.modules[__name__]`, not stored into: a module object with the names this
+  file has bound by then (PySubGlobals). }
+{ `"readline" in sys.modules`, `sys.modules.get(n)`: a dict of its own
+  (lib/rtl/mimic__pxxsysmod.py) with what this file imports at its top. }
+procedure PySubSysModules(lo: Integer);
+var i, k, e, at: Integer; b: TPyTokBuf; names, w: AnsiString; hit: Boolean;
+
+  procedure Note(const w: AnsiString);
+  begin
+    if (w <> '') and (Copy(w, 1, 4) <> '_pxx') and (Pos(' ' + w + ' ', names) = 0) then names := names + w + ' ';
+  end;
+
+begin
+  hit := False;
+  for i := lo + 2 to TokCount - 2 do
+    if PyNcIs(i, 'modules') and (Tokens[i - 1].Kind = tkDot) and (PyNcIs(i - 2, 'sys') or PyNcIs(i - 2, '_pxxsys')) and
+       ((i = lo + 2) or (Tokens[i - 3].Kind <> tkDot)) and
+       { a store through setattr() would be lost }
+       not ((Tokens[i + 1].Kind = tkLBrack) and PyNcIs(i + 2, '__name__')) then
+    begin
+      PyNcSetName(i - 2, '_pxxsysmod');
+      hit := True;
+    end;
+  if not hit then Exit;
+  names := ' ';
+  for i := lo to TokCount - 3 do
+    if ((Tokens[i].Kind = tkUses) or PyNcIs(i, 'from')) and PyNcLineStart(i, lo) and (PySubOuter(i, lo) < 0) then
+    begin
+      e := PySubLineEnd(i);
+      k := i + 1;
+      while k < e do
+      begin
+        if Tokens[k].Kind <> tkIdent then Break;       { from . import x }
+        w := PyLexTokText(k);
+        Note(w);
+        Inc(k);
+        while (Tokens[k].Kind = tkDot) and (k < e) do
+        begin
+          w := w + '.' + PyLexTokText(k + 1);
+          Note(w);
+          k := k + 2;
+        end;
+        if PyNcIs(i, 'from') then Break;
+        if PyNcIs(k, 'as') then k := k + 2;
+        if Tokens[k].Kind <> tkComma then Break;
+        Inc(k);
+      end;
+    end;
+  at := PySubImportSpot(lo);
+  PySubSnippet('import _pxxsysmod' + #10 + '_pxxsysmod.note("' + Copy(names, 2, Length(names) - 1) + '", __name__)' + #10, Tokens[at].Line, b);
+  PySubInsertTop(at, lo, b);
+end;
+
+procedure PySubSelfModule(lo: Integer);
+var i, k, r, at: Integer; b: TPyTokBuf; known, hit: Boolean; nm: AnsiString;
+begin
+  Inc(PySubSeqNo);
+  hit := False;
+  for i := TokCount - 8 downto lo do
+  begin
+    if PyNcIs(i, 'hasattr') and (Tokens[i + 1].Kind = tkLParen) and (Tokens[i + 2].Kind = tkIdent) and
+       (Tokens[i + 3].Kind = tkDot) and (Tokens[i + 4].Kind = tkIdent) and (Tokens[i + 5].Kind = tkComma) and
+       (Tokens[i + 6].Kind = tkString) and (Tokens[i + 7].Kind = tkRParen) and not PyNcIs(i + 4, 'path') then
+    begin
+      known := False;
+      for k := lo to TokCount - 4 do
+        if (Tokens[k].Kind = tkUses) and PyNcLineStart(k, lo) and PyNcIs(k + 1, PyLexTokText(i + 2)) and
+           (Tokens[k + 2].Kind = tkDot) and PyNcIs(k + 3, PyLexTokText(i + 4)) and
+           (Tokens[k + 4].Kind in [tkNewline, tkSemicolon]) then known := True;
+      if not known then Continue;
+      nm := PyLexTokText(i + 6);
+      if (nm = '') or not PySubFindModule(PyLexTokText(i + 2) + '/' + PyLexTokText(i + 4), 0) then
+        if (nm = '') or not PySubFindModule(PyLexTokText(i + 2) + '_' + PyLexTokText(i + 4), 0) then Continue;
+      r := PySubStarBrings(nm);
+      if r < 0 then Continue;
+      PyTbInit(b);
+      if r = 1 then PyTbAdd(b, tkTrue, 'True', Tokens[i].Line) else PyTbAdd(b, tkFalse, 'False', Tokens[i].Line);
+      RemoveTokens(i, 8);
+      PyTbInsert(i, b);
+      Continue;
+    end;
+    if PyNcIs(i, 'object') and (i > lo + 1) and (Tokens[i - 1].Kind = tkAssign) and (Tokens[i + 1].Kind = tkDot) and
+       (PyNcIs(i + 2, '__reduce__') or PyNcIs(i + 2, '__reduce_ex__')) and PyNcIs(i - 2, PyLexTokText(i + 2)) and
+       PyNcLineStart(i - 2, lo) and (Tokens[i + 3].Kind = tkNewline) and PySubInClassBody(i, lo) then
+    begin
+      RemoveTokens(i - 1, 4);
+      PyNcSetName(i - 2, 'pass');
+      Continue;
+    end;
+    if PyNcIs(i, 'modules') and (i > lo + 1) and (Tokens[i - 1].Kind = tkDot) and (PyNcIs(i - 2, 'sys') or PyNcIs(i - 2, '_pxxsys')) and
+       (Tokens[i + 1].Kind = tkLBrack) and PyNcIs(i + 2, '__name__') and (Tokens[i + 3].Kind = tkRBrack) and
+       not ((i > lo + 3) and (Tokens[i - 3].Kind = tkLParen) and (PyNcIs(i - 4, 'setattr') or PyNcIs(i - 4, 'delattr'))) then
+    begin
+      if (Tokens[i + 4].Kind = tkDot) and (Tokens[i + 6].Kind = tkAssign) then Continue;
+      if Tokens[i + 4].Kind = tkAssign then
+      begin
+        { `sys.modules[__name__] = new`: what this file finds there afterwards.
+          Another file still names the module, whose names are known }
+        if not PyNcLineStart(i - 2, lo) or (PySubDefOf(i, lo) >= 0) then Continue;
+        RemoveTokens(i - 1, 5);
+        PyNcSetName(i - 2, PySubSeq('_pxx_modself%'));
+        Continue;
+      end;
+      PySubSnippet(PySubSeq('_pxx_thismod%()' + #10), Tokens[i].Line, b);
+      while (b.N > 0) and (b.T[b.N - 1].Kind <> tkRParen) do Dec(b.N);
+      RemoveTokens(i - 2, 6);
+      PyTbInsert(i - 2, b);
+      hit := True;
+    end;
+  end;
+  PySubSysModules(lo);
+  if not hit then Exit;
+  { `old = sys.modules[__name__]`: old.__dict__ is what the module has by the time
+    it is read }
+  for i := lo + 1 to TokCount - 6 do
+    if PyNcIs(i, PySubSeq('_pxx_thismod%')) and (Tokens[i - 1].Kind = tkAssign) and (Tokens[i + 3].Kind = tkNewline) and
+       (i >= lo + 2) and PyNcLineStart(i - 2, lo) and (PySubOuter(i, lo) < 0) and (Tokens[i - 2].Kind = tkIdent) then
+    begin
+      nm := PyLexTokText(i - 2);
+      known := True;
+      for k := lo to TokCount - 3 do
+        if (k <> i - 2) and PyNcIs(k, nm) and (Tokens[k + 1].Kind = tkAssign) and PyNcLineStart(k, lo) then known := False;
+      if not known then Continue;
+      PySubSnippet('globals()' + #10, Tokens[i].Line, b);
+      while (b.N > 0) and (b.T[b.N - 1].Kind <> tkRParen) do Dec(b.N);
+      for k := TokCount - 4 downto i + 3 do
+        if PyNcIs(k, nm) and (Tokens[k - 1].Kind <> tkDot) and (Tokens[k + 1].Kind = tkDot) and PyNcIs(k + 2, '__dict__') then
+        begin
+          RemoveTokens(k, 3);
+          PyTbInsert(k, b);
+        end;
+    end;
+  at := TokCount - 1;
+  while (at > lo) and (Tokens[at].Kind = tkEOF) do Dec(at);
+  PySubSnippet(PySubSeq('def _pxx_thismod%():' + #10 + '    if _pxx_modself% is not None: return _pxx_modself%' + #10 + '    m = _pxxtypes.ModuleType(__name__)' + #10 +
+               '    m.__dict__.update(globals())' + #10 + '    return m' + #10), Tokens[at].Line, b);
+  while (b.N > 0) and (b.T[b.N - 1].Kind = tkEOF) do Dec(b.N);
+  PyTbInsert(at + 1, b);
+  at := PySubImportSpot(lo);
+  PySubSnippet(PySubSeq('import types as _pxxtypes' + #10 + '_pxx_modself% = None' + #10), Tokens[at].Line, b);
+  PySubInsertTop(at, lo, b);
+end;
+
 procedure PySubLower(lo: Integer);
 begin
   if not PySubBusy then
@@ -28320,6 +29006,7 @@ begin
   PySubInvert(lo);
   PySubOsNames(lo);
   PySubModSplit(lo, 'sys', '_pxxsys');
+  PySubModSplit(lo, '_thread', '_pxxlowthr');
   PySubModSplit(lo, 'shutil', '_pxxarchive');
   PySubModSplit(lo, 'time', '_pxxtz');
   PySubModSplit(lo, 'zipfile', '_pxxzippath');
@@ -28389,6 +29076,8 @@ begin
   PySubDeadImports(lo);
   PySubTopValues(lo);
   PySubTopHas(lo);
+  PySubSelfModule(lo);
+  PySubGlobals(lo);
   PySubDelNames(lo);
   PySubTypingAbc(lo);
   PySubIsColl(lo);

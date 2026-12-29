@@ -1,0 +1,8 @@
+import _thread, time
+l = _thread.allocate_lock()
+with l: print("in", l.locked())
+print(l.locked())
+got = []
+def w(a, b=1): got.append((a, b))
+_thread.start_new_thread(w, (1,), {"b": 5}); time.sleep(0.2)
+print(got, _thread.get_ident() != 0, _thread.TIMEOUT_MAX > 1, type(_thread.RLock()).__name__)

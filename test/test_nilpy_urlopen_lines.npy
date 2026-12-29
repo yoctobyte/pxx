@@ -1,0 +1,11 @@
+import threading, http.server, urllib.request
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200); self.end_headers(); self.wfile.write(b"a\nbb\nc")
+    def log_message(self, *a): pass
+s = http.server.HTTPServer(("127.0.0.1", 0), H)
+t = threading.Thread(target=s.handle_request); t.start()
+r = urllib.request.urlopen("http://127.0.0.1:%d/" % s.server_port)
+print(r.readline())
+for line in r: print(line.decode().strip())
+t.join()

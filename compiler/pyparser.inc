@@ -1010,6 +1010,36 @@ function PyLocalScalarType(defTok, bodyLo, bodyHi: Integer; const nm: AnsiString
 function PyLocalScalarTypeFrom(defTok, bodyLo, bodyHi: Integer; const nm: AnsiString; base0: TTypeKind): TTypeKind; forward;
 function PyRangeHasBigIntOp(lo, hi: Integer): Boolean; forward;
 
+{ A display of thousands of entries queues a statement for each: walking the
+  chain for every one took longer than all the rest. So the last tail is
+  remembered, with the chain it belongs to and the highest node in it. What cuts
+  a chain forgets it (PyHoistCut); what is added behind it is walked. }
+var PyHoistMemoHead, PyHoistMemoTail, PyHoistMemoMax: Integer;   { 0: none }
+
+procedure PyHoistCut;
+begin
+  PyHoistMemoHead := 0;
+end;
+
+{ The tail of the chain, which is not empty; the memo is right afterwards }
+function PyHoistLast: Integer;
+begin
+  if (PyHoistMemoHead <= 0) or (PyHoistMemoHead <> PyHoistHead) or (PyHoistMemoTail >= ASTNodeCount) then
+  begin
+    PyHoistMemoHead := PyHoistHead;
+    PyHoistMemoTail := PyHoistHead;
+    PyHoistMemoMax := PyHoistHead;
+    if ASTLeft[PyHoistHead] > PyHoistMemoMax then PyHoistMemoMax := ASTLeft[PyHoistHead];
+  end;
+  while ASTRight[PyHoistMemoTail] >= 0 do
+  begin
+    PyHoistMemoTail := ASTRight[PyHoistMemoTail];
+    if PyHoistMemoTail > PyHoistMemoMax then PyHoistMemoMax := PyHoistMemoTail;
+    if ASTLeft[PyHoistMemoTail] > PyHoistMemoMax then PyHoistMemoMax := ASTLeft[PyHoistMemoTail];
+  end;
+  Result := PyHoistMemoTail;
+end;
+
 { Queue a setup statement to run before the current one — see PyHoistHead. }
 procedure PyHoistStmt(node: Integer);
 var scan: Integer;
@@ -1020,13 +1050,24 @@ begin
     typing pre-pass runs several iterations and rolls ASTNodeCount back to the
     same watermark each round, so each round's hoist gets the same node id.
     Queueing a node already on the chain is never meaningful. }
-  scan := PyHoistHead;
-  while scan >= 0 do
+  if node < 0 then Exit;
+  if PyHoistHead < 0 then
   begin
-    if (scan = node) or (ASTLeft[scan] = node) then Exit;
-    scan := ASTRight[scan];
+    PyHoistCut;
+    PyHoistHead := PySeqAppend(-1, node);
+    Exit;
   end;
-  PyHoistHead := PySeqAppend(PyHoistHead, node);
+  PyHoistLast;
+  if node <= PyHoistMemoMax then      { one made after all of them is not among them }
+  begin
+    scan := PyHoistHead;
+    while scan >= 0 do
+    begin
+      if (scan = node) or (ASTLeft[scan] = node) then Exit;
+      scan := ASTRight[scan];
+    end;
+  end;
+  PySeqAppend(PyHoistMemoTail, node);
 end;
 
 { Requeue a stashed hoist chain IN FRONT of whatever is pending. A header
@@ -1049,15 +1090,14 @@ end;
   exactly what that sub-expression added. }
 function PyHoistTail: Integer;
 begin
-  Result := PyHoistHead;
-  if Result < 0 then Exit;
-  while ASTRight[Result] >= 0 do Result := ASTRight[Result];
+  if PyHoistHead < 0 then Result := -1 else Result := PyHoistLast;
 end;
 
 procedure PyHoistDrop(tail: Integer);
 { Forget what was queued after `tail` (PyHoistTail): the parse that queued it
   is rewound, and the next one queues it again. }
 begin
+  PyHoistCut;
   if tail < 0 then PyHoistHead := -1 else ASTRight[tail] := -1;
 end;
 
@@ -1086,6 +1126,7 @@ var newHead, scan, n, k, cm: Integer;
     hStmts: TPyFoldStmts;
 begin
   Result := node;
+  if (savedTail < 0) or (ASTRight[savedTail] >= 0) then PyHoistCut;
   if savedTail < 0 then
   begin
     newHead := PyHoistHead;
@@ -33576,6 +33617,7 @@ begin
   if (k < 0) or not seen then Exit;
   first := ASTRight[tail];
   last := PyHoistTail;
+  PyHoistCut;
   ASTRight[tail] := -1;
   if prev < 0 then
   begin

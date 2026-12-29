@@ -1,0 +1,28 @@
+class T(tuple):
+    def split(self):
+        buf = []; node = self
+        while node is not None:
+            buf.append(node); node = node.parent
+        buf.reverse(); return buf
+    parent = None
+    def __init__(self, *args): self.subtypes = set()
+    def __contains__(self, val):
+        return self is val or (type(val) is self.__class__ and val[:len(self)] == self)
+    def __getattr__(self, val):
+        if not val or not val[0].isupper(): return tuple.__getattribute__(self, val)
+        new = T(self + (val,)); setattr(self, val, new); self.subtypes.add(new); new.parent = self
+        return new
+    def __repr__(self): return "Token" + (self and "." or "") + ".".join(self)
+    def __copy__(self): return self
+Token = T()
+print(Token.A.B in Token.A, Token.C in Token.A, Token.A.B.split(), len(Token.subtypes))
+try: Token.foo
+except AttributeError as e: print("AE")
+class F(frozenset):
+    def __init__(self, *args): self.k = 1
+print(sorted(F([3, 1])), len(F()))
+class T8(tuple):
+    def __init__(self, items):
+        self.n = len(self)
+    def total(self): return sum(self)
+t = T8([1, 2]); print(t.n, t.total(), t == (1, 2), hash(t) == hash((1, 2)), t + (3,), t[0:1], isinstance(t, tuple))

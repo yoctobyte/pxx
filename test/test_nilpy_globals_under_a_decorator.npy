@@ -1,0 +1,20 @@
+def deco(f):
+    print("deco", sorted(k for k in globals() if k[0] != "_"))
+    return f
+A = 1
+@deco
+def g(): return 1
+class K:
+    names = [k for k in globals() if k[0] != "_"]
+print(K.names)
+def gen():
+    yield 1
+import contextlib
+@contextlib.contextmanager
+def cm():
+    yield 5
+async_ = lambda x: x + 1
+def kw(*, a=1, **k): return a, k
+def look(n): return globals()[n]
+print(list(look("gen")()), look("async_")(4), look("kw")(a=3, z=1))
+with look("cm")() as v: print(v)

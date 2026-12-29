@@ -8557,6 +8557,34 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n120_13 | diff -u test/test_nilpy_an_imported_class_under_a_second_name.expected -
 	./$(COMPILER) test/test_nilpy_what_only_the_type_checker_sees.npy $(TESTTMP)/test_nilpy_n121_0
 	$(TESTTMP)/test_nilpy_n121_0 | diff -u test/test_nilpy_what_only_the_type_checker_sees.expected -
+	./$(COMPILER) test/test_nilpy_globals_as_the_module_runs.npy $(TESTTMP)/test_nilpy_n122_0
+	$(TESTTMP)/test_nilpy_n122_0 | diff -u test/test_nilpy_globals_as_the_module_runs.expected -
+	./$(COMPILER) test/test_nilpy_globals_by_a_computed_name.npy $(TESTTMP)/test_nilpy_n122_1
+	$(TESTTMP)/test_nilpy_n122_1 | diff -u test/test_nilpy_globals_by_a_computed_name.expected -
+	./$(COMPILER) test/test_nilpy_globals_bound_in_a_loop_or_a_def.npy $(TESTTMP)/test_nilpy_n122_2
+	$(TESTTMP)/test_nilpy_n122_2 | diff -u test/test_nilpy_globals_bound_in_a_loop_or_a_def.expected -
+	./$(COMPILER) test/test_nilpy_globals_seen_from_a_def_called_early.npy $(TESTTMP)/test_nilpy_n122_3
+	$(TESTTMP)/test_nilpy_n122_3 | diff -u test/test_nilpy_globals_seen_from_a_def_called_early.expected -
+	./$(COMPILER) test/test_nilpy_globals_all_kinds_of_targets.npy $(TESTTMP)/test_nilpy_n122_4
+	$(TESTTMP)/test_nilpy_n122_4 | diff -u test/test_nilpy_globals_all_kinds_of_targets.expected -
+	./$(COMPILER) test/test_nilpy_globals_under_a_decorator.npy $(TESTTMP)/test_nilpy_n122_5
+	$(TESTTMP)/test_nilpy_n122_5 | diff -u test/test_nilpy_globals_under_a_decorator.expected -
+	./$(COMPILER) test/test_nilpy_sys_modules_of_this_file.npy $(TESTTMP)/test_nilpy_n122_6
+	$(TESTTMP)/test_nilpy_n122_6 | diff -u test/test_nilpy_sys_modules_of_this_file.expected -
+	./$(COMPILER) test/test_nilpy_sys_modules_as_a_dict.npy $(TESTTMP)/test_nilpy_n122_7
+	$(TESTTMP)/test_nilpy_n122_7 | diff -u test/test_nilpy_sys_modules_as_a_dict.expected -
+	./$(COMPILER) test/test_nilpy_dataclass_without_init_over_a_base.npy $(TESTTMP)/test_nilpy_n122_8
+	$(TESTTMP)/test_nilpy_n122_8 | diff -u test/test_nilpy_dataclass_without_init_over_a_base.expected -
+	./$(COMPILER) --threadsafe test/test_nilpy_thread_low_level.npy $(TESTTMP)/test_nilpy_n122_9
+	$(TESTTMP)/test_nilpy_n122_9 | diff -u test/test_nilpy_thread_low_level.expected -
+	./$(COMPILER) test/test_nilpy_typing_names_as_bases.npy $(TESTTMP)/test_nilpy_n122_10
+	$(TESTTMP)/test_nilpy_n122_10 | diff -u test/test_nilpy_typing_names_as_bases.expected -
+	./$(COMPILER) test/test_nilpy_tuple_below_with_star_args.npy $(TESTTMP)/test_nilpy_n122_11
+	$(TESTTMP)/test_nilpy_n122_11 | diff -u test/test_nilpy_tuple_below_with_star_args.expected -
+	./$(COMPILER) test/test_nilpy_http_ahead_of_urllib_request.npy $(TESTTMP)/test_nilpy_n122_12
+	$(TESTTMP)/test_nilpy_n122_12 | diff -u test/test_nilpy_http_ahead_of_urllib_request.expected -
+	./$(COMPILER) --threadsafe test/test_nilpy_urlopen_lines.npy $(TESTTMP)/test_nilpy_n122_13
+	$(TESTTMP)/test_nilpy_n122_13 | diff -u test/test_nilpy_urlopen_lines.expected -
 	# a program's own logging.py
 	./$(COMPILER) test/nilpy_ownlog/own_logging.npy $(TESTTMP)/test_nilpy_ownlog
 	$(TESTTMP)/test_nilpy_ownlog | diff -u test/nilpy_ownlog/own_logging.expected -
@@ -8566,6 +8594,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_secondname | diff -u test/nilpy_samename/second_name.expected -
 	./$(COMPILER) test/nilpy_samename/case_names.npy $(TESTTMP)/test_nilpy_casenames
 	$(TESTTMP)/test_nilpy_casenames | diff -u test/nilpy_samename/case_names.expected -
+	./$(COMPILER) test/nilpy_globalspkg/use.npy $(TESTTMP)/test_nilpy_globalspkg
+	$(TESTTMP)/test_nilpy_globalspkg | diff -u test/nilpy_globalspkg/use.expected -
 	# What the compiler has to say about pxx's own library is one line, not a hundred.
 	./$(COMPILER) test/nilpy_samename/library_notes.npy $(TESTTMP)/test_nilpy_libnotes > $(TESTTMP)/test_nilpy_libnotes.out 2>&1
 	! grep -q warning $(TESTTMP)/test_nilpy_libnotes.out

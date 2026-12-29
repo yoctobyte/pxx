@@ -1,0 +1,5 @@
+import http
+import http.client
+import urllib.request
+import http.cookies
+print(http.HTTPStatus.NOT_FOUND.phrase, http.client.OK, urllib.request.Request("http://x/").host)

@@ -1,0 +1,4 @@
+Request(method=b'GET', headers=[1]) b'GET' True
+post 2
+Info(a=1, b=b'x') Resp(a=2, b=b'q') True
+bad 9

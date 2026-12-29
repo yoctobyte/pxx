@@ -1,0 +1,37 @@
+from dataclasses import dataclass
+from abc import ABC
+from typing import Any, Dict, List, Tuple, Union
+class Event(ABC):
+    __slots__ = ()
+@dataclass(init=False, frozen=True)
+class Request(Event):
+    __slots__ = ("method", "headers")
+    method: bytes
+    headers: List[int]
+    def __init__(self, *, method: Union[bytes, str], headers: Any, _parsed: bool = False) -> None:
+        super().__init__()
+        object.__setattr__(self, "method", method)
+        object.__setattr__(self, "headers", headers)
+    __hash__ = None
+r = Request(method=b"GET", headers=[1])
+print(r, r.method, r == Request(method=b"GET", headers=[1]))
+from dataclasses import dataclass
+@dataclass(init=False, frozen=True)
+class Base:
+    a: int
+    b: bytes
+    def __init__(self, *, a: int, b: bytes = b"x") -> None:
+        object.__setattr__(self, "a", a); object.__setattr__(self, "b", b)
+        self.__post_init__()
+    def __post_init__(self): pass
+@dataclass(init=False, frozen=True)
+class Info(Base):
+    """doc"""
+    def __post_init__(self):
+        if self.a > 5: raise ValueError(self.a)
+@dataclass(init=False, frozen=True)
+class Resp(Base):
+    def __post_init__(self): print("post", self.a)
+print(Info(a=1), Resp(a=2, b=b"q"), Info(a=1) == Info(a=1))
+try: Info(a=9)
+except ValueError as e: print("bad", e)

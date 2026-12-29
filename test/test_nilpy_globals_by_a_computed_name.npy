@@ -1,0 +1,18 @@
+def cmd_add(a, b): return a + b
+def cmd_mul(a, b): return a * b
+def run(name, *args):
+    f = globals().get("cmd_" + name)
+    if f is None: return "no " + name
+    return f(*args)
+print(run("add", 1, 2), run("mul", 3, 4), run("div", 1, 2))
+for n in sorted(globals()):
+    if n.startswith("cmd_"): print(n, globals()[n](5, 6))
+# a name in quotes, under a parameter of the same name
+word_sep = ":"
+def f(word_sep=None):
+    if word_sep is None:
+        word_sep = globals()["word_sep"]
+    return word_sep
+print(f(), f("x"))
+word_sep = "-"
+print(f())

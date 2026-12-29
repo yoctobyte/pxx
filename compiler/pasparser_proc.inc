@@ -8620,6 +8620,15 @@ begin
      (not isPath) and (compIdx >= 0) and (CompiledUnitFile[compIdx] >= 0) and
      PathIsPascalSource(KeyStrs[CompiledUnitFile[compIdx]]) then
     isCompiled := False;
+  { ...and the other way round: `import http` was Python's (mimic_http) and has
+    left its name here, with no file. The `uses http` of a Pascal unit of ours,
+    behind `import urllib.request`, means http.pas beside it. }
+  if isCompiled and isNilPy and (pyImportLang <> 'py') and pasLookupOK and (not isPath) and (compIdx >= 0) and (CurUnitDir <> '') then
+    if (CompiledUnitFile[compIdx] < 0) and (aliasEdgeIdx >= 0) and (aliasEdgeIdx <> strIdx) then
+    begin
+      LoadFile(CurUnitDir + LowerCase(Strs[strIdx].Text) + '.pas', emsg);
+      if emsg <> '' then isCompiled := False;
+    end;
   { `import _manylinux` in packaging/_manylinux.py is absolute: the file beside
     it, itself here, is `._manylinux` and no answer }
   if isCompiled and NilPyUserCode and pyLookupOK and (pyRelLevel = 0) and (Pos('.', pyDotted) = 0) and
