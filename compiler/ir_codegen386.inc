@@ -2055,6 +2055,28 @@ begin
   Result := True;
 end;
 
+function I386FrameLeaSince(at: Integer; var off: Integer): Boolean;
+{ The code since at is exactly `lea eax, [ebp+off]`: an address in the
+  frame, which the load or store through it can name itself. C at -O1+,
+  not with -g. }
+var n: Integer;
+begin
+  Result := False;
+  if (not CProgramMode) or (OptLevel < 1) or DebugInfo or (at < 0) then Exit;
+  n := CodeLen - at;
+  if (n = 3) and (Code[at] = $8D) and (Code[at + 1] = $45) then
+  begin
+    off := Code[at + 2];
+    if off > 127 then off := off - 256;
+    Result := True;
+  end
+  else if (n = 6) and (Code[at] = $8D) and (Code[at + 1] = $85) then
+  begin
+    off := I386SbRead32(at + 2);
+    Result := True;
+  end;
+end;
+
 function I386CmpByteImm(at: Integer; imm: Int64): Boolean;
 { `x == k` / `x != k` WHERE x's CODE ENDS IN ITS BYTE LOAD: since at, no
   branch, and the last instruction movzx or movsx eax, byte [m] (m through
@@ -6481,6 +6503,7 @@ begin
           I386EmitRegDisp(0, 0, pd386);
           Exit;
         end;
+        cmpAt386 := CodeLen;
         IREmitNode386(IRA[node]);                    { address -> eax }
         if tk = tyExtended then
         begin
@@ -6546,6 +6569,21 @@ begin
           begin
             if sgn then I386MovzxAbs($BF) else I386MovzxAbs($B7);
           end;
+          Exit;
+        end;
+        { ...through a frame address: `mov/movzx/movsx eax, [ebp+off]`, the
+          lea gone }
+        if ((sz = 1) or (sz = 2) or (sz = 4)) and I386FrameLeaSince(cmpAt386, j) then
+        begin
+          CodeLen := cmpAt386;
+          if sz = 4 then EmitB($8B)
+          else
+          begin
+            EmitB($0F);
+            if sz = 1 then begin if sgn then EmitB($BE) else EmitB($B6); end
+            else if sgn then EmitB($BF) else EmitB($B7);
+          end;
+          EmitFrameDisp386($85, j);
           Exit;
         end;
         if sz = 1 then
@@ -6836,8 +6874,23 @@ begin
             pd386 := 0;
             savedLValueWrite := InLValueWrite;
             InLValueWrite := True;
+            cmpAt386 := CodeLen;
             IREmitNode386(IRA[node]);                  { address -> eax }
             InLValueWrite := savedLValueWrite;
+            { a frame address: `mov [ebp+off], imm`, the lea gone }
+            if (node = I386StmtNode) and I386FrameLeaSince(cmpAt386, j) then
+            begin
+              CodeLen := cmpAt386;
+              imm386 := IRIVal[IRB[node]];
+              if sz = 1 then begin EmitB($C6); EmitFrameDisp386($85, j); EmitB(Byte(imm386 and $FF)); end
+              else if sz = 2 then
+              begin
+                EmitB($66); EmitB($C7); EmitFrameDisp386($85, j);
+                EmitB(Byte(imm386 and $FF)); EmitB(Byte((imm386 shr 8) and $FF));
+              end
+              else begin EmitB($C7); EmitFrameDisp386($85, j); EmitI32(Integer(imm386 and $FFFFFFFF)); end;
+              Exit;
+            end;
           end;
           imm386 := IRIVal[IRB[node]];
           { ...and to a fixed address, the address is the operand:
@@ -6891,8 +6944,21 @@ begin
         EmitAsm386('push eax');
         savedLValueWrite := InLValueWrite;
         InLValueWrite := True;
+        cmpAt386 := CodeLen;
         IREmitNode386(IRA[node]);                    { address -> eax }
         InLValueWrite := savedLValueWrite;
+        { a statement storing to a frame address: `mov [ebp+off], eax`, the
+          push, the lea and the pop gone }
+        if (node = I386StmtNode) and ((sz = 1) or (sz = 2) or (sz = 4)) and (not TypeIsFloat(tk)) and
+           (cmpAt386 >= 1) and (Code[cmpAt386 - 1] = $50) and I386FrameLeaSince(cmpAt386, j) then
+        begin
+          CodeLen := cmpAt386 - 1;
+          if sz = 1 then EmitB($88)
+          else if sz = 2 then begin EmitB($66); EmitB($89); end
+          else EmitB($89);
+          EmitFrameDisp386($85, j);
+          Exit;
+        end;
         { a statement storing to a fixed address (a global's field, a
           constant element): `mov [sym+k], eax` (A2/A3), the value still in
           eax, where push, mov eax and pop came before the store }
