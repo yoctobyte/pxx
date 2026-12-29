@@ -1,0 +1,6 @@
+    puts("\reg");
+    puts("\nr \\ end");
+    puts("mov $(\nr/2), \reg");
+    puts("\a, \"q\\\\ \\\"  two  spaces\", '\\'', '\\\\' \t");
+    puts("x y \"a   b\" \z");
+    puts("\"in \\\\ lit\" \out '\"'");

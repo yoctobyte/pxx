@@ -31787,6 +31787,12 @@ var i, n, k, sym, par, nn, nStmts: Integer;
     if depth > 2000 then begin walkOk := False; Exit; end;
     if nWalk >= Length(walk) then SetLength(walk, nWalk * 2 + 64);
     walk[nWalk] := node; Inc(nWalk);
+    { an AN_ASM's Left/Right are a byte offset and a length in AsmBytes,
+      not nodes: followed as nodes they reached whatever nodes those
+      numbers named, and Linux's devicetable-offsets.c (217 inline-asm
+      strings, AsmBytes past 15000) walked them for 16 GB and 80 s.
+      bug-c-const-local-fold-walks-an-asm-nodes-byte-span-as-children }
+    if ASTKind[node] = AN_ASM then Exit;
     Gather(ASTLeft[node], depth + 1);
     Gather(ASTRight[node], depth + 1);
   end;

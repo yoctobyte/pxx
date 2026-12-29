@@ -4781,6 +4781,9 @@ begin
         else if j <> i then src[j] := src[i];
       end;
     SetLength(src, j);
+    { --dump-pp: the preprocessed text, as gcc -E -x assembler-with-cpp
+      gives it (a linker script, vmlinux.lds.S), and no object }
+    if DumpPp then begin write(src); Halt(0); end;
 {$endif}
   end;
   repeat

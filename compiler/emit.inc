@@ -795,6 +795,31 @@ function GlobRefTrailingImm(op, prev, modrm: Byte; var trail: Integer): Boolean;
 begin
   trail := 0;
   Result := True;
+  { inline asm reaches here too (Linux's _static_cpu_has: `testb $1,
+    %a[cap_byte]`, F6 /0 ib). Left absolute, the operand was R_X86_64_32S,
+    and in arch/x86/boot/startup (run at its physical address before the
+    kernel's mapping) the read faulted: a triple fault after decompression.
+    gcc writes `sym(%rip)`. F6/F7's reg field picks the form: /0 and /1 are
+    test with an immediate (1 or 4 bytes), /2../7 (not, neg, mul, div)
+    carry none. 0F BA is bt/bts/btr/btc with an imm8.
+    bug-c-inline-asm-test-of-a-global-stays-absolute }
+  if (op = $F6) and (prev <> $0F) then
+  begin
+    if ((modrm shr 3) and 7) <= 1 then trail := 1;
+    Exit;
+  end;
+  if (op = $F7) and (prev <> $0F) then
+  begin
+    if ((modrm shr 3) and 7) <= 1 then trail := 4;
+    Exit;
+  end;
+  if (prev = $0F) and (op = $BA) then begin trail := 1; Exit; end;
+  { (behind 0F these bytes are other instructions: xadd, SSE) }
+  if prev <> $0F then
+    case op of
+      $80, $C0, $C1: begin trail := 1; Exit; end;   { grp1 r/m8 imm8, shifts by imm8 }
+      $D0, $D1, $D2, $D3: Exit;                     { shifts by 1 or cl }
+    end;
   case op of
     { no immediate: mov r/m<->r, lea, movsxd, xchg, cmp, inc/dec/call/jmp/push,
       and the arithmetic r/m forms }

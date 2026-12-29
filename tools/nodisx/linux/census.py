@@ -33,7 +33,10 @@ def flags_for(cmd):
     toks = shlex.split(cmd)
     if '-nostdinc' not in toks:
         return HOST_FLAGS
-    if '-fPIE' in toks or '-fpie' in toks:
+    # -fPIC too: arch/x86/boot/startup (run at its physical address before
+    # the kernel's mapping) and the vDSO; kernel-model code there kept
+    # absolute R_X86_64_32S references
+    if '-fPIE' in toks or '-fpie' in toks or '-fPIC' in toks or '-fpic' in toks:
         return PIE_FLAGS
     return PXX_FLAGS
 

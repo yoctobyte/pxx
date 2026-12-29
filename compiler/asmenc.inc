@@ -1171,8 +1171,15 @@ begin
     if CaseEqual(mn,'rdpmc')   then begin AsmB($0F); AsmB($33); Exit; end;
     if CaseEqual(mn,'monitor') then begin AsmB($0F); AsmB($01); AsmB($C8); Exit; end;
     if CaseEqual(mn,'mwait')   then begin AsmB($0F); AsmB($01); AsmB($C9); Exit; end;
+    { AMD's monitorx/mwaitx (Linux's arch/x86/lib/delay.c, mwait.h), and the
+      other operand-less forms gasfront.inc already takes for a .S
+      bug-c-inline-asm-has-no-monitorx-mwaitx }
     if CaseEqual(mn,'monitorx') then begin AsmB($0F); AsmB($01); AsmB($FA); Exit; end;
-    if CaseEqual(mn,'mwaitx')  then begin AsmB($0F); AsmB($01); AsmB($FB); Exit; end;
+    if CaseEqual(mn,'mwaitx')   then begin AsmB($0F); AsmB($01); AsmB($FB); Exit; end;
+    if CaseEqual(mn,'serialize') then begin AsmB($0F); AsmB($01); AsmB($E8); Exit; end;
+    if CaseEqual(mn,'wbnoinvd') then begin AsmB($F3); AsmB($0F); AsmB($09); Exit; end;
+    if CaseEqual(mn,'vmcall')   then begin AsmB($0F); AsmB($01); AsmB($C1); Exit; end;
+    if CaseEqual(mn,'vmmcall')  then begin AsmB($0F); AsmB($01); AsmB($D9); Exit; end;
     { pushf/popf are 64-bit in long mode with no REX; gas spells them pushfq }
     if CaseEqual(mn,'pushfq') or CaseEqual(mn,'pushf') then begin AsmB($9C); Exit; end;
     if CaseEqual(mn,'popfq') or CaseEqual(mn,'popf') then begin AsmB($9D); Exit; end;

@@ -57,6 +57,7 @@ end;
   the header-accurate table is the one that is still -g-only. }
 var
   CPOutLine    : Integer;   { line number the NEXT emitted content lands on }
+  CPAsmSource  : Boolean;   { see its note above CPreprocess; set by gasfront.inc }
   { path of the file being processed at each recursion depth (0 = the main
     translation unit); CPProcessText reads its own depth's entry }
   { Sized to the include limit, not to a literal 17. It was array[0..17] while
@@ -2789,15 +2790,36 @@ begin
         AppendChar(dst, '"');
         if argCount > CPMParamCount[mi] then
         begin
-          vaSp := False; vaAny := False;
-          for k := CPArgStart[argBase + CPMParamCount[mi]] to CPArgEnd[argBase + argCount - 1] do
+          { as for one parameter below: white space in a literal stays, and
+            a backslash is escaped only inside a string or character literal
+            (C 6.10.3.2). Linux's __stringify(x...) of
+            __FILL_RETURN_BUFFER(\reg,\nr) must give gas `\nr`, not `\\nr`.
+            bug-c-stringize-escapes-a-backslash-outside-a-literal }
+          vaSp := False; vaAny := False; litQ := #0;
+          k := CPArgStart[argBase + CPMParamCount[mi]];
+          while k <= CPArgEnd[argBase + argCount - 1] do
           begin
-            if (src[k] = #1) or (src[k] = #2) then Continue;
-            if src[k] in [' ', #9, #10, #13] then begin vaSp := True; Continue; end;
+            if (src[k] = #1) or (src[k] = #2) then begin Inc(k); Continue; end;
+            if (litQ = #0) and (src[k] in [' ', #9, #10, #13]) then begin vaSp := True; Inc(k); Continue; end;
             if vaSp and vaAny then AppendChar(dst, ' ');
             vaSp := False; vaAny := True;
-            if (src[k] = '"') or (src[k] = '\') then AppendChar(dst, '\');
+            if litQ <> #0 then
+            begin
+              if (src[k] = '\') and (k < CPArgEnd[argBase + argCount - 1]) then
+              begin
+                AppendChar(dst, '\'); AppendChar(dst, '\');
+                Inc(k);
+                if (src[k] = '"') or (src[k] = '\') then AppendChar(dst, '\');
+                AppendChar(dst, src[k]);
+                Inc(k);
+                Continue;
+              end;
+              if src[k] = litQ then litQ := #0;
+            end
+            else if ((src[k] = '"') or (src[k] = #39)) and not ((src[k] = #39) and CPDigitSepAt(src, k)) then litQ := src[k];
+            if (src[k] = '"') or ((src[k] = '\') and (litQ <> #0)) then AppendChar(dst, '\');
             AppendChar(dst, src[k]);
+            Inc(k);
           end;
         end;
         AppendChar(dst, '"');
@@ -2837,7 +2859,9 @@ begin
               if src[k] = litQ then litQ := #0;
             end
             else if ((src[k] = '"') or (src[k] = #39)) and not ((src[k] = #39) and CPDigitSepAt(src, k)) then litQ := src[k];
-            if (src[k] = '"') or (src[k] = '\') then AppendChar(dst, '\');
+            { a backslash outside a literal is not escaped (C 6.10.3.2)
+              bug-c-stringize-escapes-a-backslash-outside-a-literal }
+            if (src[k] = '"') or ((src[k] = '\') and (litQ <> #0)) then AppendChar(dst, '\');
             AppendChar(dst, src[k]);
             Inc(k);
           end;
@@ -4792,6 +4816,10 @@ begin
     never arrived. #ident/#sccs/#assert/#unassert are old directives gcc still
     takes; they carry nothing pxx needs. `#` alone (a <= b fails) is the null
     directive. }
+  { a .S source (gcc's assembler-with-cpp): `# only ...` is the
+    assembler's comment, not a directive; gcc passes it through and gas
+    skips it (Linux's verify_cpu.S). Dropped here, the same to gas. }
+  else if CPActive and CPAsmSource then
   else if CPActive and (a <= b) and
           not (CPRangeIsLiteral(line, a, b, 'ident') or
                CPRangeIsLiteral(line, a, b, 'sccs') or
@@ -5002,7 +5030,6 @@ end;
   in (PXX_CRTL_STDARG_H). bug-c-builtin-va-list-needs-stdarg }
 var CPBuiltinVaDone: Boolean;
     CPComplexDone: Boolean;   { pxx/complex_types.h pulled (feature-c-complex-types-as-layout) }
-    CPAsmSource: Boolean;   { see its note above CPreprocess; set by gasfront.inc }
 
 function CPCrtlHeaderAbs(const name: AnsiString): AnsiString;
 var hdir: AnsiString;
@@ -5151,7 +5178,13 @@ begin
     repeat
     joinedCall := False;
     if CPActive and ((p > Length(CPrepLine)) or (CPrepLine[p] <> '#')) then
-      while (pos <= Length(src)) and (CPLineParenDepth(CPrepLine) > 0) do
+      { a .S source: only a function-like macro call's open parenthesis
+        joins lines, as in gcc. A `#` comment is the assembler's text and
+        may open one it never closes (Linux's sha256-ssse3-asm.S:
+        `# y1 = a ^ (a >> (22-13)`), and the join ran on past the `.endm`.
+        bug-gas-an-open-parenthesis-in-an-asm-comment-joins-the-lines-after-it }
+      while (pos <= Length(src)) and (CPLineParenDepth(CPrepLine) > 0) and
+            (not CPAsmSource or CPOpenParenIsMacroCall(CPrepLine)) do
       begin
         CPReadLine(src, pos, inComment, cont);
         Inc(CPCurLine);        { -g: the join swallowed a physical line }

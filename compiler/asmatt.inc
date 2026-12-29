@@ -2106,6 +2106,7 @@ var mn, base: AnsiString;
     callName: AnsiString;
     movxSrc, movxDst: Integer; movxSigned: Boolean;
     tmpVal, v, tmpGB: Int64;
+    strTxt: AnsiString; strN: Integer; strBare: Boolean;
 begin
   AttSkipSpace;
   if AttAtSeparator then Exit;
@@ -2241,6 +2242,84 @@ begin
     until False;
     if not AttAtSeparator then
       Error('C: inline asm .byte has trailing text');
+    Exit;
+  end;
+  { .ascii/.asciz/.string "text"[, "text"...]: the characters as bytes
+    (.asciz and .string end each with a 0). %N in the text is the operand
+    as gcc prints it: a constant as $N, and %cN bare. Linux's
+    asm-offsets.c writes every DEFINE() so (`.ascii "->sym %0 val"`), and
+    kbuild reads the strings back from the assembly as the offsets header. }
+  if CaseEqual(mn, '.ascii') or CaseEqual(mn, '.asciz') or CaseEqual(mn, '.string') then
+  begin
+    Inc(AttInstrOrd);
+    repeat
+      AttSkipSpace;
+      if AttPeek <> '"' then Error('C: inline asm ' + mn + ' needs a quoted string');
+      Inc(AttPos);
+      strTxt := '';
+      while not AttAtEnd and (AttPeek <> '"') do
+      begin
+        if AttPeek = '\' then
+        begin
+          Inc(AttPos);
+          case AttPeek of
+            'n': strTxt := strTxt + #10;
+            't': strTxt := strTxt + #9;
+            'r': strTxt := strTxt + #13;
+            '0'..'7':
+              begin
+                v := 0; strN := 0;
+                while (strN < 3) and (AttPeek in ['0'..'7']) do
+                begin
+                  v := v * 8 + Ord(AttPeek) - Ord('0');
+                  Inc(AttPos); Inc(strN);
+                end;
+                strTxt := strTxt + Chr(Integer(v and $FF));
+                Dec(AttPos);
+              end;
+          else
+            strTxt := strTxt + AttPeek;
+          end;
+          Inc(AttPos);
+        end
+        else if AttExtended and (AttPeek = '%') and (AttPeek2 = '%') then
+        begin
+          strTxt := strTxt + '%';
+          Inc(AttPos, 2);
+        end
+        else if AttExtended and (AttPeek = '%') and
+                (AttIsDigit(AttPeek2) or (AttPeek2 = '[') or (AttPeek2 = 'c')) then
+        begin
+          Inc(AttPos);
+          strBare := AttPeek = 'c';
+          if strBare then Inc(AttPos);
+          if AttPeek = '[' then strN := AttReadNamedOperand else strN := AttReadOperandNumber;
+          if (AttBindKind[strN] <> ATTBIND_IMM) or (AttBindGlob[strN] >= 0) then
+            Error('C: inline asm ' + mn + ' prints operand %' + AIntToStr(strN)
+                  + ', which needs a plain constant ("i"/"n") operand');
+          if not strBare then strTxt := strTxt + '$';
+          strTxt := strTxt + AIntToStr(AttBindImm[strN]);
+        end
+        else
+        begin
+          strTxt := strTxt + AttPeek;
+          Inc(AttPos);
+        end;
+      end;
+      if AttPeek <> '"' then Error('C: inline asm ' + mn + ': the string has no closing quote');
+      Inc(AttPos);
+      if not CaseEqual(mn, '.ascii') then strTxt := strTxt + #0;
+      for strN := 1 to Length(strTxt) do
+        if AttSinkText then
+          AsmAddInlineLine('db %', AsmAddInlineHole(Ord(strTxt[strN])), 1)
+        else
+          AsmB(Ord(strTxt[strN]));
+      AttSkipSpace;
+      if AttPeek <> ',' then Break;
+      Inc(AttPos);
+    until False;
+    if not AttAtSeparator then
+      Error('C: inline asm ' + mn + ' has trailing text');
     Exit;
   end;
   { a SEGMENT-OVERRIDE prefix written as its own word, `ds clflush (%0)`

@@ -347,3 +347,24 @@ Measured with pxx --target=i386 --emit-obj -mregparm=3 (2026-12-29):
    become rel32), and move every relocation and symbol offset in .text by
    the bytes inserted before it. The size limit has to be measured once
    that exists.
+
+## 2026-12-29: one build, all of it by pxx, boots
+
+tools/nodisx/linux/allpxx/allpxx.sh builds the disk config (tinyconfig
+plus virtio, ext2 and the test shell; the same .config as gcc's) with
+every C file (kcc.py: pxx, -m16 for the setup), every .S file (pxx's
+preprocessor and gasfront), the linker scripts (pxx --dump-pp) and every
+link (nld) by pxx. gcc answers the Kconfig/kbuild probes and builds the
+host tools; GNU ld links only those. check.py audits the logs: every link
+input of the image is pxx-made. GNU ar, nm, objcopy and strip are still
+used (startup/*.pi.o is pxx's object renamed by objcopy).
+
+Seven job 20261229-214201-b31c: boots to PXX-SHELL: done, vDSO ok, setup
+output the same as gcc's, setup _end 0x7ea0 (352 bytes left; vga, vesa
+and bios video are in; a defconfig with CONFIG_EDD does not fit). Output
+kept in $SEVEN_CACHE/lx/allpxx (config, commit, logs, check.txt).
+
+Fixes it took: bug-c-inline-asm-test-of-a-global-stays-absolute (the
+triple fault after decompression), the .ascii-with-operands, monitorx,
+stringize-backslash, asm-comment-paren, hash-line and const-fold tickets
+of the same day.

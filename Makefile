@@ -22421,6 +22421,27 @@ test-core: $(COMPILER)
 	@./$(COMPILER) --emit-obj test/gas_notrack_prefixes_an_indirect_jump.s $(TESTTMP)/gas_nt.o > /dev/null && \
 	  objcopy -O binary -j .text $(TESTTMP)/gas_nt.o $(TESTTMP)/gas_nt.bin && \
 	  tools/expect_same.sh gas_notrack_prefixes_an_indirect_jump "$$(od -An -tx1 $(TESTTMP)/gas_nt.bin | tr -s ' \n' ' ')" " 3e ff e1 3e ff 10 c3 "
+	@./$(COMPILER) --emit-obj test/gas_hash_lines_that_are_no_directive_are_comments.S $(TESTTMP)/gas_hl.o > /dev/null && \
+	  objcopy -O binary -j .data $(TESTTMP)/gas_hl.o $(TESTTMP)/gas_hl.bin && \
+	  tools/expect_same.sh gas_hash_lines_that_are_no_directive_are_comments "$$(od -An -tx1 $(TESTTMP)/gas_hl.bin | tr -s ' \n' ' ')" " 05 06 07 "
+	@./$(COMPILER) --emit-obj test/gas_an_open_parenthesis_in_a_comment_joins_nothing.S $(TESTTMP)/gas_opc.o > /dev/null && \
+	  objcopy -O binary -j .data $(TESTTMP)/gas_opc.o $(TESTTMP)/gas_opc.bin && \
+	  tools/expect_same.sh gas_an_open_parenthesis_in_a_comment_joins_nothing "$$(od -An -tx1 $(TESTTMP)/gas_opc.bin | tr -s ' \n' ' ')" " 01 02 06 09 "
+	@./$(COMPILER) --dump-pp test/gas_hash_lines_that_are_no_directive_are_comments.S $(TESTTMP)/gas_hlpp.o > $(TESTTMP)/gas_hlpp.txt && \
+	  tools/expect_same.sh gas_hash_lines_dump_pp "$$(grep -v '^#' $(TESTTMP)/gas_hlpp.txt | grep -v '^[[:space:]]*$$' | tr -s ' \t\n' ' ') $$(test -e $(TESTTMP)/gas_hlpp.o && echo object || echo no-object)" " .data .byte 5, 5 + 1 .byte 7  no-object"
+	./$(COMPILER) test/c_inline_asm_ascii_strings_carry_operands.c $(TESTTMP)/c_iasc > /dev/null
+	tools/expect_same.sh c_inline_asm_ascii_strings_carry_operands "$$($(TESTTMP)/c_iasc | od -An -c | tr -s ' \n' ' ')" "$$(printf '[->size $$16 total]\n[off=8 pct=%%\n][q"t\101\tz]\n' | od -An -c | tr -s ' \n' ' ')"
+	./$(COMPILER) -O2 test/c_inline_asm_ascii_strings_carry_operands.c $(TESTTMP)/c_iasc2 > /dev/null
+	tools/expect_same.sh c_inline_asm_ascii_strings_carry_operands_O2 "$$($(TESTTMP)/c_iasc2 | od -An -c | tr -s ' \n' ' ')" "$$(printf '[->size $$16 total]\n[off=8 pct=%%\n][q"t\101\tz]\n' | od -An -c | tr -s ' \n' ' ')"
+	timeout -k 5 60 ./$(COMPILER) -O2 test/c_many_inline_asm_strings_in_one_function.c $(TESTTMP)/c_mias > /dev/null
+	tools/expect_same.sh c_many_inline_asm_strings_in_one_function "$$($(TESTTMP)/c_mias)" "0"
+	./$(COMPILER) --emit-obj -O2 test/c_inline_asm_test_and_bt_of_a_global_are_rip_relative.c $(TESTTMP)/c_tbg.o > /dev/null
+	gcc -no-pie $(TESTTMP)/c_tbg.o -o $(TESTTMP)/c_tbg
+	tools/expect_same.sh c_inline_asm_test_and_bt_of_a_global_are_rip_relative "$$($(TESTTMP)/c_tbg) $$(readelf -rW $(TESTTMP)/c_tbg.o | grep -c 'R_X86_64_32S\|R_X86_64_32 ')" "1 1 1 33 8 1 0 0"
+	./$(COMPILER) --emit-obj -O2 test/c_inline_asm_monitorx_mwaitx_and_serialize.c $(TESTTMP)/c_mwx.o > /dev/null
+	tools/expect_same.sh c_inline_asm_monitorx_mwaitx_and_serialize "$$(objdump -d $(TESTTMP)/c_mwx.o | grep -oE 'monitorx|mwaitx|serialize|wbnoinvd|vmm?call' | tr '\n' ' ')" "monitorx mwaitx serialize wbnoinvd vmcall vmmcall "
+	./$(COMPILER) --dump-pp test/c_stringize_keeps_a_backslash_outside_a_literal.c /dev/null > $(TESTTMP)/c_strbs.txt
+	tools/expect_same.sh c_stringize_keeps_a_backslash_outside_a_literal "$$(grep '^    puts(' $(TESTTMP)/c_strbs.txt)" "$$(cat test/c_stringize_keeps_a_backslash_outside_a_literal.expected)"
 	@./$(COMPILER) -O2 -fcf-protection=branch test/c_cf_protection_marks_every_function_entry.c $(TESTTMP)/c_cfp > /dev/null && \
 	  tools/expect_same.sh c_cf_protection_marks_every_function_entry "$$($(TESTTMP)/c_cfp)" "20 30 15 12345 7 4 8"
 	@./$(COMPILER) -fcf-protection=branch test/c_cf_protection_marks_every_function_entry.c $(TESTTMP)/c_cfp0 > /dev/null && \
@@ -50093,14 +50114,14 @@ test-emit-obj: $(COMPILER)
 	! readelf -sW $(TESTTMP)/test_emit_obj_x64.o | grep -q 'GLOBAL DEFAULT    1 AddUp'
 	readelf -sW $(TESTTMP)/test_emit_obj_x64.o | grep -q 'FUNC    LOCAL  DEFAULT    1 AddUp'
 	# 3. Externals: the UND symbol is the LINK name, never the Pascal
-	#    identifier (bug-a-emit-obj-ignores-external-name), and the GOT slot
-	#    the x86-64 call goes through is itself relocated against it -- that
-	#    .rela.data entry is what makes an external call work with no PLT and
-	#    no backend change, so it is asserted rather than inferred.
+	#    identifier (bug-a-emit-obj-ignores-external-name), and the call is
+	#    direct: `addr32 call rel32` with R_X86_64_PLT32 against that name
+	#    (0ac8f7f876, 2026-12-23: it went through a slot in .data before,
+	#    relocated R_X86_64_64; a load of the slot, `@f`, still keeps one).
 	readelf -sW $(TESTTMP)/test_emit_obj_x64.o | grep -q 'UND ext_notify'
 	readelf -sW $(TESTTMP)/test_emit_obj_x64.o | grep -q 'UND ext_aliased_link'
 	! readelf -sW $(TESTTMP)/test_emit_obj_x64.o | grep -q 'ext_alias_decl'
-	readelf -rW $(TESTTMP)/test_emit_obj_x64.o | grep -q 'R_X86_64_64 .* ext_notify + 0'
+	readelf -rW $(TESTTMP)/test_emit_obj_x64.o | grep -q 'R_X86_64_PLT32 .* ext_notify - 4'
 	# 3b. THE RELOCATION MODEL, and it INVERTED on 2026-09-01
 	#    (feature-a-x86-64-object-output-is-position-dependent). .text used
 	#    to be full of absolute R_X86_64_32S and that was the -no-pie
