@@ -1306,6 +1306,11 @@ var k: Integer;
 begin
   Result := 0;
   if (TargetArch <> TARGET_I386) or (not EmitObjMode) then Exit;
+  { -fno-pic: no slot. The reference names the import's own symbol,
+    R_386_32 (ObjDataSymIndexForOff), as gcc -fno-pic does: `mov ext, %eax`
+    is 5 bytes where the slot costs an anchor, a load and 4 bytes of .data.
+    The text then needs relocating, which a -fno-pic link accepts. }
+  if C386NoPic then Exit;
   for k := 0 to SymCount - 1 do
     if (Syms[k].Offset = bssOff) and (Syms[k].Kind = skGlobal) and
        (k < Length(SymObjDataExternOnly)) and SymObjDataExternOnly[k] and

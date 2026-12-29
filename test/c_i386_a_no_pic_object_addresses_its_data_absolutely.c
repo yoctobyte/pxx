@@ -1,6 +1,7 @@
 /* An i386 object built -fno-pic addresses its data absolutely (R_386_32)
    and carries no PC anchor, as gcc -fno-pic does; an extern variable of
-   another object is still reached through its slot. Linked -no-pie. */
+   another object too, through its own symbol (no slot, so no R_386_PC32
+   at all). Linked -no-pie. */
 #include <stdio.h>
 
 extern int shared_count;            /* defined in the helper object */
