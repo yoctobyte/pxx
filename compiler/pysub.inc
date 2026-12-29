@@ -27399,6 +27399,131 @@ end;
 
 {$I pymeta.inc}
 
+{ `locals()` in a def: `_pxxl_of([("a", a), ("b", b)])`. A name that is not
+  bound for certain when the call runs starts as _pxxl_un, which _pxxl_of leaves
+  out. A def that names a local of the def around it, or that deletes one, keeps
+  its locals(), which does not compile. }
+procedure PySubLocals(lo: Integer);
+var i, d, k, e, a, at, dep, z, o: Integer; w, seen, txt, unset: AnsiString; ok, used, sure: Boolean; b: TPyTokBuf;
+
+  { the token behind the block of the line at q }
+  function BlockEnd(q: Integer): Integer;
+  var n: Integer;
+  begin
+    while not (Tokens[q].Kind in [tkIndent, tkEOF]) do Inc(q);
+    n := 0;
+    repeat
+      if Tokens[q].Kind = tkIndent then Inc(n) else if Tokens[q].Kind = tkDedent then Dec(n);
+      Inc(q);
+    until (n = 0) or (q >= TokCount);
+    Result := q;
+  end;
+
+begin
+  used := False;
+  i := lo;
+  if i < 1 then i := 1;
+  while i < TokCount - 4 do
+  begin
+    Inc(i);
+    if not PyNcIs(i, 'locals') or (Tokens[i - 1].Kind in [tkDot, tkFunction]) or (Tokens[i + 1].Kind <> tkLParen) or
+       (Tokens[i + 2].Kind <> tkRParen) then Continue;
+    d := PySubDefOf(i, lo);
+    if d < 0 then Continue;
+    a := PySubBody(d);
+    e := PyNcEnd(d);
+    if (a < 0) or (e < i) then Continue;
+    k := a - 1;
+    if (Tokens[k].Kind = tkNewline) and (Tokens[k - 1].Kind = tkString) then k := k - 2;      { behind a docstring }
+    if Tokens[k].Kind <> tkIndent then Continue;
+    ok := True;
+    for k := PyNcLineOf(i) to i do if PyNcIs(k, 'lambda') then ok := False;
+    o := PySubOuter(d, lo);
+    while (o >= 0) and (Tokens[o].Kind <> tkFunction) do o := PySubOuter(o, lo);
+    seen := ':';
+    txt := '';
+    unset := '';
+    { the parameters }
+    dep := 0;
+    for k := d + 3 to PySubClose(d + 2) - 1 do
+      if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(dep)
+      else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(dep)
+      else if (dep = 0) and (Tokens[k].Kind = tkIdent) and (Tokens[k - 1].Kind in [tkLParen, tkComma, tkStar, tkPow]) then
+      begin
+        w := PyLexTokText(k);
+        seen := seen + w + ':';
+        txt := txt + '("' + w + '", ' + w + '), ';
+      end;
+    { the names of the body }
+    k := a;
+    dep := 0;
+    while ok and (k < e) do
+    begin
+      { what this pass put in for an earlier call }
+      if (Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind = tkAssign) and PyNcIs(k + 2, '_pxxl_un') then begin k := k + 4; Continue; end;
+      if Tokens[k].Kind = tkIndent then Inc(dep) else if Tokens[k].Kind = tkDedent then Dec(dep);
+      z := -1;
+      if (Tokens[k].Kind in [tkFunction, tkClass]) and PyNcLineStart(k, lo) then z := k + 1
+      else if (Tokens[k].Kind = tkIdent) and (Tokens[k - 1].Kind <> tkDot) then z := k;
+      if z >= 0 then
+      begin
+        w := PyLexTokText(z);
+        if (Tokens[k - 1].Kind = tkIdent) and PyNcIs(k - 1, 'del') then ok := False;
+        if Pos(':' + w + ':', seen) = 0 then
+        begin
+          if PySubOwnFrom(d, a, e, w) and not PySubSaysGlobal(d, w, lo) then
+          begin
+            { the first place that binds it, not one that reads it }
+            at := PyNcLineOf(z);
+            if (z > k) or PyNcBinds(at, PySubLineEnd(at) + 1, -1, -1, w) then
+            begin
+              seen := seen + w + ':';
+              if Tokens[at].Kind = tkExcept then
+              begin
+                { `except E as x`: gone behind the handler }
+                if (i > at) and (i < BlockEnd(at)) then txt := txt + '("' + w + '", ' + w + '), ';
+              end
+              else
+              begin
+                { on the way to the call: in the def itself, or a block around the call }
+                sure := (at < PyNcLineOf(i)) and ((dep = 0) and not (Tokens[at].Kind in [tkIf, tkWhile]) and not PyNcIs(at, 'for') or
+                                                  PyNcIs(at, 'for') and (i < BlockEnd(at)));
+                txt := txt + '("' + w + '", ' + w + '), ';
+                if not sure then
+                  if (z > k) or (PyNcIs(z, w) and (Tokens[z + 1].Kind = tkColon) and (at = z)) then ok := False
+                  else unset := unset + w + ' = _pxxl_un' + #10;
+              end;
+            end;
+          end
+          else if (o >= 0) and PySubOwnFrom(o, PySubBody(o), PyNcEnd(o), w) then ok := False
+          else if (o >= 0) and PySubHasParam(o, w) then ok := False;
+        end;
+      end;
+      if (z > k) and (PyNcEnd(k) > k) then k := PyNcEnd(k) else Inc(k);
+    end;
+    if not ok then Continue;
+    used := True;
+    PySubSnippet('_pxxl_of([' + txt + '])' + #10, Tokens[i].Line, b);
+    while b.T[b.N - 1].Kind in [tkNewline, tkEOF] do Dec(b.N);
+    RemoveTokens(i, 3);
+    PyTbInsert(i, b);
+    z := i + b.N;
+    if unset <> '' then
+    begin
+      PySubSnippet(unset, Tokens[a].Line, b);
+      while b.T[b.N - 1].Kind = tkEOF do Dec(b.N);
+      PyTbInsert(a, b);
+      z := z + b.N;
+    end;
+    i := z;
+  end;
+  if not used then Exit;
+  k := PySubImportSpot(lo);
+  PySubSnippet('from _pxxbuiltins import locals_of as _pxxl_of, unset as _pxxl_un' + #10, Tokens[k].Line, b);
+  while b.T[b.N - 1].Kind = tkEOF do Dec(b.N);
+  PySubInsertTop(k, lo, b);
+end;
+
 procedure PySubLower(lo: Integer);
 begin
   if not PySubBusy then
@@ -27412,6 +27537,7 @@ begin
     PySubClassChains(lo);
     PySubPropAliases(lo);
     PySubDelDefs(lo);
+    PySubLocals(lo);
   end;
   { before the passes that write down what a def shares with the module }
   if not PySubBusy and not PyLexAppending then

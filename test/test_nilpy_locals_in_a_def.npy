@@ -1,0 +1,53 @@
+# locals(): the names that are bound when the call runs
+import re
+from typing import Any
+class Stamp:
+    def __init__(self): self.year: Any = 0; self.month: Any = 0; self.day: Any = 0
+    def set_text(self, text, splitre=re.compile("[-T:/.]|\\s+")):
+        year, month, day = splitre.split(text + ":::")[:3]
+        for a in "year month day".split():
+            try:
+                v = int(locals()[a])
+            except ValueError:
+                v = None
+            setattr(self, a, v)
+s = Stamp(); s.set_text("2004-05"); print(s.year, s.month, s.day)
+def spec(fmt, extra=(), *rest, **kw):
+    "doc"
+    fill = align = None
+    if fmt[0] == "x":
+        width = 5
+    for i, c in enumerate(fmt):
+        last = c
+    type = fmt[1:]
+    try:
+        z = int(fmt)
+    except ValueError as err:
+        inside = sorted(locals())
+    return locals()
+print(spec("xa")); print(spec("7", 1, 2, k=3))
+def early():
+    a = 1
+    d = dict(locals())
+    b = 2
+    return d, locals()
+print(early())
+def pick(mode):
+    def add(): return "added " + mode
+    def rem(): return "removed " + mode
+    f = locals()[{"a": "add", "r": "rem"}[mode]]
+    return f()
+print(pick("a"), pick("r"))
+def fmt(name, n=2):
+    total = n * 2
+    return "{name} {n} {total}".format(**locals()), "%(name)s-%(total)d" % locals()
+print(fmt("q"))
+def loop():
+    out = []
+    for q in range(3):
+        out.append(sorted(locals()))
+        w = q
+    return out
+print(loop())
+def none(): return locals()
+print(none())

@@ -277,10 +277,79 @@ begin
   PyTbInsert(PyNcEnd(i) - 1, b);
 end;
 
+{ six: what `class C(with_metaclass(M, B))` says is read off the class statement,
+  so the def of that name, which makes a class of its own, only raises.
+  `@add_metaclass(M)` above a class is `metaclass=M` in its header. }
+procedure PyMetaSix(lo: Integer);
+var i, k, e, z, line: Integer; b, m: TPyTokBuf; found: Boolean;
+begin
+  i := lo;
+  while i < TokCount - 6 do
+  begin
+    if (Tokens[i].Kind = tkFunction) and PyNcIs(i + 1, 'with_metaclass') and (Tokens[i + 2].Kind = tkLParen) and (PyNcEnd(i) > i) then
+    begin
+      found := False;
+      e := PyNcEnd(i);
+      for k := i + 3 to e - 5 do
+        if (Tokens[k].Kind = tkClass) and (Tokens[k + 2].Kind = tkLParen) and PyNcIs(k + 3, 'type') then found := True;
+      k := PySubBody(i);
+      if found and (k > 0) then
+      begin
+        line := Tokens[k].Line;
+        PySubSnippet('raise NotImplementedError("with_metaclass() outside the header of a class")' + #10, line, b);
+        while b.T[b.N - 1].Kind = tkEOF do Dec(b.N);
+        RemoveTokens(k, e - 1 - k);
+        PyTbInsert(k, b);
+      end;
+    end
+    else if (Tokens[i].Kind = tkAt) and PyNcLineStart(i, lo) then
+    begin
+      k := i + 1;
+      if PyNcIs(k, 'six') and (Tokens[k + 1].Kind = tkDot) then k := k + 2;
+      if PyNcIs(k, 'add_metaclass') and (Tokens[k + 1].Kind = tkLParen) then
+      begin
+        z := PySubClose(k + 1);
+        { the class, behind other decorators }
+        e := z + 2;
+        while Tokens[e].Kind = tkAt do e := PySubLineEnd(e) + 1;
+        if (Tokens[z + 1].Kind = tkNewline) and (Tokens[e].Kind = tkClass) then
+        begin
+          line := Tokens[e].Line;
+          PyTbInit(m);
+          PyTbInit(b);
+          PyTbAdd(m, tkIdent, 'metaclass', line);
+          PyTbAdd(m, tkAssign, '', line);
+          for e := k + 2 to z - 1 do PyTbTok(m, Tokens[e]);
+          RemoveTokens(i, z + 2 - i);
+          e := i;
+          while Tokens[e].Kind = tkAt do e := PySubLineEnd(e) + 1;
+          if Tokens[e + 2].Kind = tkLParen then
+          begin
+            z := PySubClose(e + 2);
+            if (z > e + 3) and (Tokens[z - 1].Kind <> tkComma) then PyTbAdd(b, tkComma, '', line);
+            PyTbCat(b, m);
+            PyTbInsert(z, b);
+          end
+          else
+          begin
+            PyTbAdd(b, tkLParen, '', line);
+            PyTbCat(b, m);
+            PyTbAdd(b, tkRParen, '', line);
+            PyTbInsert(e + 2, b);
+          end;
+          Continue;
+        end;
+      end;
+    end;
+    Inc(i);
+  end;
+end;
+
 procedure PySubMeta(lo: Integer);
 var i, k, z, q, p, line: Integer; nm, w: AnsiString; isMeta, hooked, called, any: Boolean; b, kw, bases: TPyTokBuf;
 begin
   if lo < 0 then lo := 0;
+  PyMetaSix(lo);
   any := PyMetaAny(lo);
   i := lo;
   while i < TokCount - 5 do

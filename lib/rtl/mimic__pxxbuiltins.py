@@ -131,3 +131,19 @@ def b_callable(x: Any) -> bool:
 
 def b_range(a: Any, b: Any = None, c: Any = 1) -> Any:
     return range(a) if b is None else range(a, b, c)
+
+
+class _Unset:
+    pass
+
+
+unset: Any = _Unset()
+
+
+def locals_of(pairs: Any) -> Any:
+    """locals(): the names of the def that are bound by now"""
+    r: Any = {}
+    for k, v in pairs:
+        if v is not unset:
+            r[k] = v
+    return r

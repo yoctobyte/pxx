@@ -1340,4 +1340,7 @@ Since then: yaml, pytz and inflect run (metaclasses, `typeguard`, stores to
 `strerror`). `type(name, (cls,), ns)` with a base that only the run knows warns
 and raises when it is reached.
 
-sortedcontainers' SortedKeyList with `key=abs` answers as CPython does.
+sortedcontainers runs, `SortedList(key=..)` included (only the repr of `abs`
+differs), and so does parse (`locals()`). Waiting on `globals()`: pygments, mako,
+natsort, slugify, prettytable, pyasn1, and all that import six (ecdsa, treelib,
+transitions). mutagen compiles past its import cycle; not run to the end yet.

@@ -1,0 +1,31 @@
+# with_metaclass and add_metaclass, as six has them
+import abc
+class M(type):
+    def __new__(mcs, name, bases, d):
+        d["tag"] = name.lower()
+        return type.__new__(mcs, name, bases, d)
+def with_metaclass(meta, *bases):
+    "six's"
+    class metaclass(type):
+        def __new__(cls, name, this_bases, d): return meta(name, bases, d)
+    return type.__new__(metaclass, "temporary_class", (), {})
+def add_metaclass(metaclass):
+    def wrapper(cls):
+        v = dict(cls.__dict__); v.pop("__dict__", None); v.pop("__weakref__", None)
+        return metaclass(cls.__name__, cls.__bases__, v)
+    return wrapper
+class B: k = 1
+class C(with_metaclass(M, B)): pass
+@add_metaclass(M)
+class D: pass
+@add_metaclass(M)
+class E(B): pass
+@add_metaclass(abc.ABCMeta)
+class F(object):
+    @abc.abstractmethod
+    def go(self): pass
+class G(F):
+    def go(self): return "go"
+print(C.tag, C.k, D.tag, E().tag, E.k, G().go())
+try: F()
+except TypeError: print("abstract")

@@ -1,0 +1,8 @@
+2004 5 None
+{'fmt': 'xa', 'extra': (), 'rest': (), 'kw': {}, 'fill': None, 'align': None, 'width': 5, 'i': 1, 'c': 'a', 'last': 'a', 'type': 'a', 'inside': ['align', 'c', 'err', 'extra', 'fill', 'fmt', 'i', 'kw', 'last', 'rest', 'type', 'width']}
+{'fmt': '7', 'extra': 1, 'rest': (2,), 'kw': {'k': 3}, 'fill': None, 'align': None, 'i': 0, 'c': '7', 'last': '7', 'type': '', 'z': 7}
+({'a': 1}, {'a': 1, 'd': {'a': 1}, 'b': 2})
+added a removed r
+('q 2 4', 'q-4')
+[['out', 'q'], ['out', 'q', 'w'], ['out', 'q', 'w']]
+{}
