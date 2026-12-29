@@ -101,6 +101,14 @@ code, which also pays for the prefixes. gcc -m16 writes these files in
 8. **realmode/rm** (arch/x86/realmode/rm, also 16-bit).
 
 ## Log
+- 2026-12-29 later (branch m16-setup): step 6b mostly done. The setjmp
+  stubs recorded no body end, so --dce kept them in every object (98 bytes
+  each). The i386 object writer now drops the .bss nothing in the object
+  can reach: the runtime's fixed slots, padding, and small runtime globals
+  DCE left unused (ObjBssPlanGapDrops). The 20 files: code 45252, .bss
+  10516 (was 26108; gcc 4992, of which boot_params is 4096). What is left
+  is about 250 bytes an object of small kept globals; .data is 5881 (gcc
+  1422) and not looked at yet.
 - 2026-12-29 afternoon (branch m16-setup, off master until the pin): all
   20 C files compile. cpuflags.c (mov to/from cr0, fninit, fnstsw,
   fnstcw), pm.c (asm local labels, `.byte` in a poisoned template, `lcallw

@@ -25864,6 +25864,14 @@ begin
   else
     Error('EmitCSetjmpStubs: unsupported target');
   end;
+  { Record where the body ends, so --dce can size it and drop the copy
+    nobody calls. Without an end a body reads as "zero bytes I am sure
+    about" and stays: a freestanding i386 object that never calls setjmp
+    carried all three stubs (98 bytes in each of Linux's 20 setup files).
+    x86 only: elsewhere the end-marker changes the bytes (riscv32 pads with
+    a c.nop) and nothing has measured it there. }
+  if (TargetArch = TARGET_I386) or (TargetArch = TARGET_X86_64) then
+    SetProcBodyEndHere(sjIdx);
   end;   { sjPass }
 
   pn[0] := 'env'; pt[0] := tyPointer; pn[1] := 'val'; pt[1] := tyInteger;
@@ -26037,6 +26045,8 @@ begin
   else
     Error('EmitCSetjmpStubs: unsupported target');
   end;
+  if (TargetArch = TARGET_I386) or (TargetArch = TARGET_X86_64) then
+    SetProcBodyEndHere(ljIdx);
 end;
 
 { Which crtl <header> publishes `name`, or '' if crtl does not publish it.

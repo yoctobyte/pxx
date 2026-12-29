@@ -22470,6 +22470,12 @@ test-core: $(COMPILER)
 	  tools/expect_same.sh c_i386_inline_asm_forms_of_linuxs_setup_O0 "$$(qemu-i386 $(TESTTMP)/c_i386_lsf_O0)" "1 8 42 17942688 720 0"; fi
 	@./$(COMPILER) --target=i386 --emit-obj -O2 -ffreestanding test/c_i386_inline_asm_privileged_forms_encode_as_gas.c $(TESTTMP)/c_i386_pfe.o > /dev/null && \
 	  tools/expect_same.sh c_i386_inline_asm_privileged_forms_encode_as_gas "$$(objdump -d $(TESTTMP)/c_i386_pfe.o | sed -n '/<encodings>:/,/ret/p' | grep -E 'cr[034]|lcall|ljmp|(push|pop)w? +%[defgcs]s$$' | cut -f2 | tr -s ' ' | tr '\n' '|')" "0f 20 c0 |0f 22 c0 |0f 20 d9 |0f 22 e2 |66 ff 18 |ff 1a |66 ff 29 |ff 2b |66 06 |66 07 |66 0f a0 |66 0f a9 |1e |1f |0f a8 |0f a1 |"
+	@./$(COMPILER) --target=i386 --emit-obj -O2 -ffreestanding --dce test/c_i386_object_bss_keeps_what_code_reaches.c $(TESTTMP)/c_i386_obk.o > /dev/null
+	@if gcc -m32 -o $(TESTTMP)/c_i386_obk test/c_i386_object_bss_keeps_what_code_reaches_main.c $(TESTTMP)/c_i386_obk.o 2> /dev/null; then \
+	  tools/expect_same.sh c_i386_object_bss_keeps_what_code_reaches "$$($(TESTTMP)/c_i386_obk)" "i386 ok 102 204 254 49 41"; \
+	else echo "SKIP: c_i386_object_bss_keeps_what_code_reaches (no gcc -m32 link)"; fi
+	@b=$$(size -A $(TESTTMP)/c_i386_obk.o | awk '$$1 == ".bss" {print $$2}'); test -n "$$b" && test "$$b" -lt 256 || \
+	  { echo "FAIL: c_i386_object_bss_keeps_what_code_reaches: .bss is $$b bytes, want under 256 (the runtime slots nothing reaches should be dropped)"; exit 1; }
 	@if gcc -m32 -c -x c /dev/null -o $(TESTTMP)/c_i386nsw_probe.o 2> /dev/null; then \
 	  ./$(COMPILER) --target=i386 --emit-obj -O2 -ffreestanding -fno-pic test/c_i386_a_named_section_global_that_code_writes.c $(TESTTMP)/c_i386nsw.o > /dev/null && \
 	  gcc -m32 -no-pie -o $(TESTTMP)/c_i386nsw $(TESTTMP)/c_i386nsw.o && \

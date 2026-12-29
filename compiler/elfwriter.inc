@@ -6849,6 +6849,10 @@ function ObjSecAlign(req: Integer): Integer; forward;
 
 var
   ObjBssHoleS, ObjBssHoleL: array of Integer;
+  { a soft hole is one of ObjBssPlanGapDrops' runs: nothing addresses it (it
+    checked every section-relative reference), so an offset in it can only
+    be a dead runtime global's own base -- it clamps to the run's start }
+  ObjBssHoleSoft: array of Boolean;
   ObjBssHoleCount: Integer;
   ObjBssDropTotal: Integer;
 
@@ -6858,6 +6862,8 @@ begin
   d := 0;
   for k := 0 to ObjBssHoleCount - 1 do
     if o >= ObjBssHoleS[k] + ObjBssHoleL[k] then d := d + ObjBssHoleL[k]
+    else if (o > ObjBssHoleS[k]) and ObjBssHoleSoft[k] then
+      d := d + (o - ObjBssHoleS[k])
     else if o > ObjBssHoleS[k] then
       ErrorNoPos('internal: .bss offset ' + AIntToStr(o) + ' is inside a dropped import slot ['
                  + AIntToStr(ObjBssHoleS[k]) + ',' + AIntToStr(ObjBssHoleS[k] + ObjBssHoleL[k])
@@ -6912,6 +6918,138 @@ begin
   Result := True;
 end;
 
+procedure ObjBssAddHole(st, len: Integer; soft: Boolean);
+var k: Integer;
+begin
+  if ObjBssHoleCount >= Length(ObjBssHoleS) then
+  begin
+    SetLength(ObjBssHoleS, ObjBssHoleCount * 2 + 8);
+    SetLength(ObjBssHoleL, ObjBssHoleCount * 2 + 8);
+  end;
+  if Length(ObjBssHoleSoft) < Length(ObjBssHoleS) then
+    SetLength(ObjBssHoleSoft, Length(ObjBssHoleS));
+  k := ObjBssHoleCount;
+  while (k > 0) and (ObjBssHoleS[k - 1] > st) do
+  begin
+    ObjBssHoleS[k] := ObjBssHoleS[k - 1];
+    ObjBssHoleL[k] := ObjBssHoleL[k - 1];
+    ObjBssHoleSoft[k] := ObjBssHoleSoft[k - 1];
+    Dec(k);
+  end;
+  ObjBssHoleS[k] := st;
+  ObjBssHoleL[k] := len;
+  ObjBssHoleSoft[k] := soft;
+  Inc(ObjBssHoleCount);
+end;
+
+function ObjBssFsaTarget(i: Integer): Boolean;
+{ Is Syms[i] the target of a file-scope asm alias? Its storage gets a symbol
+  of its own (ObjPlanFsaAliases), so it must keep its bytes. }
+var k: Integer;
+begin
+  Result := False;
+  for k := 0 to CFsaAliasCount - 1 do
+    if CFsaAliasTarget[k] = Syms[i].Name then begin Result := True; Exit; end;
+end;
+
+function ObjBssKeepMask(var keep: array of Boolean): Boolean;
+{ keep[o] = .bss byte o stays. Kept: a named global something still
+  references, or one the object writes a symbol for (a local, an export, an
+  alias target: a written symbol inside a dropped run would alias its
+  neighbour, and another object may bind to it); and every UNNAMED stretch
+  a section-relative reference lands in, whole, from the named global before
+  it to the one after (a C function-local static has no symbol, and an
+  unnamed slot has no known extent; storage never straddles a named global).
+  An import's slot counts as kept: it has its own hole, which begins at its
+  base, as its symbol needs. False when the plan cannot go: a reference
+  lands inside a named global that is otherwise dead. }
+var i, o, lo, hi: Integer;
+    named: array of Boolean;
+  procedure KeepRef(r: Integer; const why: AnsiString);
+  var q: Integer;
+  begin
+    if (r < 0) or (r >= BSSSize) or keep[r] then Exit;
+    if named[r] then
+    begin
+      if PxxDbgEnabled('obj.bssgap') then
+        writeln(StdErr, 'obj.bssgap: kept, ', why, ' reaches .bss ', r, ' inside a dead global');
+      Result := False;
+      Exit;
+    end;
+    lo := r;
+    while (lo > 0) and (not named[lo - 1]) do Dec(lo);
+    hi := r;
+    while (hi < BSSSize) and (not named[hi]) do Inc(hi);
+    for q := lo to hi - 1 do keep[q] := True;
+  end;
+begin
+  Result := True;
+  SetLength(named, BSSSize);
+  for o := 0 to BSSSize - 1 do begin keep[o] := False; named[o] := False; end;
+  for i := 0 to SymCount - 1 do
+    if (Syms[i].Kind = skGlobal) and (Syms[i].Offset >= 0) and (SymAllocSize[i] > 0) and
+       (not SymOffIsData(Syms[i].Offset)) then
+    begin
+      for o := Syms[i].Offset to Syms[i].Offset + SymAllocSize[i] - 1 do
+        if o < BSSSize then named[o] := True;
+      if (not ObjBssRuntimeDead(i)) or ObjDataIsLocal(i) or ObjDataIsExport(i) or
+         ObjBssFsaTarget(i) then
+        for o := Syms[i].Offset to Syms[i].Offset + SymAllocSize[i] - 1 do
+          if o < BSSSize then keep[o] := True;
+    end;
+  for i := 0 to GlobFixCount - 1 do
+    if (not SymOffIsData(GlobFix[i].BSSoff)) and (GlobFix[i].BSSoff >= 0) and
+       (ObjDataSymIndexForOff(GlobFix[i].BSSoff) < 0) then
+      KeepRef(GlobFix[i].BSSoff, 'code');
+  for i := 0 to CDRCount - 1 do
+    if (CDRKind[i] = CDR_SYM) and (not ObjDataIsImport(CDRTarget[i])) and
+       (Syms[CDRTarget[i]].Kind = skGlobal) and (not SymOffIsData(Syms[CDRTarget[i]].Offset)) and
+       (Syms[CDRTarget[i]].Offset >= 0) then
+      KeepRef(Syms[CDRTarget[i]].Offset + Integer(CDRAddend[i]), 'an initialiser');
+end;
+
+procedure ObjBssPlanGapDrops(a: Integer);
+{ i386: the .bss bytes no live named global owns -- the runtime's fixed
+  slots (exception top, heap and I/O state at fixed offsets), the padding
+  between globals, and runtime globals DCE left unreferenced that are too
+  small for a hole of their own (ObjBssRuntimeDead wants a whole alignment
+  unit; side by side, the 4-byte ones make long runs). In an object they are
+  reached only through a .bss relocation (GlobFix, a CDR_SYM initialiser);
+  when none lands outside the kept globals, nothing in the object can
+  address them, and each run goes, rounded inward to the section alignment
+  so what follows keeps its alignment. Imports keep the hole the caller gave
+  them. Linux's 16-bit setup: about 600 bytes of every object's .bss. }
+var i, o, st, en, nx, k: Integer;
+    keep: array of Boolean;
+begin
+  if TargetArch <> TARGET_I386 then Exit;
+  if BSSSize <= 0 then Exit;
+  SetLength(keep, BSSSize);
+  if not ObjBssKeepMask(keep) then Exit;
+  { the per-symbol runtime holes are replaced by the runs; imports stay }
+  k := 0;
+  for i := 0 to ObjBssHoleCount - 1 do
+    if keep[ObjBssHoleS[i]] then
+    begin
+      ObjBssHoleS[k] := ObjBssHoleS[i];
+      ObjBssHoleL[k] := ObjBssHoleL[i];
+      ObjBssHoleSoft[k] := False;
+      Inc(k);
+    end;
+  ObjBssHoleCount := k;
+  o := 0;
+  while o < BSSSize do
+  begin
+    if keep[o] then begin Inc(o); Continue; end;
+    nx := o;
+    while (nx < BSSSize) and (not keep[nx]) do Inc(nx);
+    st := ((o + a - 1) div a) * a;
+    if nx >= BSSSize then en := nx else en := (nx div a) * a;
+    if en > st then ObjBssAddHole(st, en - st, True);
+    o := nx;
+  end;
+end;
+
 procedure ObjBssPlanImportDrops;
 var i, k, a, len, t: Integer;
     ok: Boolean;
@@ -6924,23 +7062,9 @@ begin
        (SymAllocSize[i] >= a) then
     begin
       len := (SymAllocSize[i] div a) * a;
-      if ObjBssHoleCount >= Length(ObjBssHoleS) then
-      begin
-        SetLength(ObjBssHoleS, ObjBssHoleCount * 2 + 8);
-        SetLength(ObjBssHoleL, ObjBssHoleCount * 2 + 8);
-      end;
-      { insertion by start offset }
-      k := ObjBssHoleCount;
-      while (k > 0) and (ObjBssHoleS[k - 1] > Syms[i].Offset) do
-      begin
-        ObjBssHoleS[k] := ObjBssHoleS[k - 1];
-        ObjBssHoleL[k] := ObjBssHoleL[k - 1];
-        Dec(k);
-      end;
-      ObjBssHoleS[k] := Syms[i].Offset;
-      ObjBssHoleL[k] := len;
-      Inc(ObjBssHoleCount);
+      ObjBssAddHole(Syms[i].Offset, len, False);   { by start offset }
     end;
+  ObjBssPlanGapDrops(a);
   if ObjBssHoleCount = 0 then Exit;
   { overlapping slots (two names, one storage) would be counted twice }
   ok := True;
@@ -6965,6 +7089,8 @@ begin
     end;
   if not ok then
   begin
+    if PxxDbgEnabled('obj.bssgap') then
+      writeln(StdErr, 'obj.bssgap: plan abandoned, a reference lands in a hole');
     ObjBssHoleCount := 0;
     Exit;
   end;
