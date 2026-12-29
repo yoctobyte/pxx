@@ -1942,6 +1942,7 @@ var
   valNode, si, left, right, op, procIdx, argNode, nArgs, argBytes, wid, sz, i, j, base: Integer;
   scFrac, scExp: Integer;   { scientific-write format, from SciFormatFor }
   argCls: Integer;   { Arg32Class of the argument being marshalled (A32_*) }
+  flat386: Boolean;  { a call site under -mpreferred-stack-boundary=2: sub/add esp, no saved esp }
   sret386: Boolean;  { cdecl struct result: hidden pointer at [esp], callee pops it (I386SretOnStack) }
   classIdx, elemSize, lo, hi, itemNode, p1, p2, pNil386, pDone386: Integer;
   vaNvw, vaK, vaO1, vaO2: Integer;
@@ -4343,8 +4344,29 @@ begin
              ((nArgs > Procs[procIdx].ParamCount) and not ProcVariadic[procIdx]) then
             Error('target i386: call to ' + Procs[procIdx].Name + ' passes ' + AIntToStr(nArgs)
                   + ' arguments, but it takes ' + AIntToStr(Procs[procIdx].ParamCount));
+          { Under -mpreferred-stack-boundary=2 a call needs no realignment:
+            the arg block is reserved with `sub esp, n` and given back with
+            `add esp, n`, no saved esp. Not with an alloca in the body (the
+            parked esp is a delta from its base). The returns-twice slot
+            (IRCallRspSlot) is not needed: the restore is relative, and a
+            second return comes back with the esp of the first. }
+          flat386 := C386StackBound4 and (X386AllocaBaseOff = 0);
           { Reserve a 16-rounded frame: arg block + 4-byte saved-esp slot. }
           base := ((argBytes + 4 + 15) div 16) * 16;
+          if flat386 then
+          begin
+            base := argBytes;
+            if (base > 0) and (base < 128) then
+            begin
+              EmitB($83); EmitB($EC); EmitB(base);       { sub esp, imm8 }
+            end
+            else if base > 0 then
+            begin
+              EmitB($81); EmitB($EC); EmitI32(base);     { sub esp, imm32 }
+            end;
+          end
+          else
+          begin
           EmitAsm386('mov ecx, esp');
           { Park esp as a DELTA from this body's alloca base, not as an absolute.
             The argument sub-expressions below can contain an alloca, which
@@ -4362,6 +4384,7 @@ begin
           if IRCallRspSlot[node] >= 0 then
           begin
             EmitB($89); EmitFrameDisp386($8D, Syms[IRCallRspSlot[node]].Offset);  { mov [ebp+slot], ecx }
+          end;
           end;
           argNode := IRB[node];
           i := 0;
@@ -4510,6 +4533,20 @@ begin
           { ...and the register words and any callee-popped stack words
             (the hidden pointer among them under regparm: I386ConvOf) }
           Dec(argBytes, cvPop386);
+          if flat386 then
+          begin
+            { what is left of the block after the register pops and the
+              callee's own pops }
+            if (argBytes > 0) and (argBytes < 128) then
+            begin
+              EmitB($83); EmitB($C4); EmitB(argBytes);   { add esp, imm8 }
+            end
+            else if argBytes > 0 then
+            begin
+              EmitB($81); EmitB($C4); EmitI32(argBytes); { add esp, imm32 }
+            end;
+          end
+          else
           if IRCallRspSlot[node] >= 0 then
           begin
             { from the frame: a second return finds it intact. bug-a-i386-a-c-call-that-returns-twice-restores-esp-from-a-reused-slot }
@@ -5265,7 +5302,7 @@ begin
         if ProcAddrFixCount >= MAX_CALLFIX then Error('proc addr fixup overflow');
         ProcAddrPCRel[ProcAddrFixCount] := False;
         ProcAddrPicDelta[ProcAddrFixCount] := 0;
-        if EmitObjMode then
+        if EmitObjMode and not C386NoPic then
         begin
           { `mov eax, @proc` with the address as a 32-bit IMMEDIATE is the last
             absolute .text relocation a Pascal-frontend i386 object carries. It
@@ -6744,7 +6781,7 @@ begin
   if not parked then begin X386PicAnchor := -1; X386PicSlot := 0; end;
   X386AddrImmPic := False;   { a flag left set by a refused rewrite must not cross into the next body }
   X386ImpPending := 0; X386ImpUsed := False;
-  if EmitObjMode and (CurProc >= 0) and not parked then EmitPicAnchorSlot386;
+  if EmitObjMode and (CurProc >= 0) and not parked and not C386NoPic then EmitPicAnchorSlot386;
 
   { Carve this body's alloca base slot plus three scratch words, and record
     where the expression stack starts. Only when the body actually contains an

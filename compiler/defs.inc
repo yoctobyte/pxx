@@ -8493,6 +8493,8 @@ var
   CGccNoRedZone      : Boolean;     { -mno-red-zone }
   CGccGeneralRegs    : Boolean;     { -mgeneral-regs-only }
   C386Regparm        : Integer;     { -mregparm=N (0..3): a C function's first N integer words in eax, edx, ecx (i386) }
+  C386NoPic          : Boolean;     { -fno-pic/-fno-pie: an i386 object addresses its data absolutely (R_386_32), no PC anchor }
+  C386StackBound4    : Boolean;     { -mpreferred-stack-boundary=2 (or less): i386 calls keep 4-byte alignment }
   C386Rtd            : Boolean;     { -mrtd: a non-variadic C function pops its own stack arguments (i386) }
   C386RegStructRet   : Boolean;     { -freg-struct-return: a C struct of 1, 2, 4 or 8 bytes comes back in eax / edx:eax (i386) }
   CGccHardFloat      : Boolean;     { -msse/-msse2/-mhard-float: --freestanding code may use SSE float (Linux's CC_FLAGS_FPU) }

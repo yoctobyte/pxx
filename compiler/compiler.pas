@@ -3223,7 +3223,12 @@ begin
             (option = '-fno-pie') or (option = '-fno-PIE') then
     begin
       { what pxx objects already are: data is reached PC-relative or through
-        absolute 64-bit relocations, never through a GOT }
+        absolute 64-bit relocations, never through a GOT. On i386 it drops
+        the per-body PC anchor: data is addressed absolutely (R_386_32), as
+        gcc -fno-pic does. 12 bytes a function and 6 a reference that
+        Linux's 16-bit setup code cannot spare. An import from another
+        object still goes through its slot, from an inline anchor. }
+      C386NoPic := True;
       Inc(i);
     end
     else if (option = '-fno-asynchronous-unwind-tables') or
@@ -3329,6 +3334,15 @@ begin
         i386-pc builds with it. The last of the two wins, as with gcc.
         feature-c-i386-regparm-and-rtd }
       C386RegStructRet := option = '-freg-struct-return';
+      Inc(i);
+    end
+    else if Copy(option, 1, 27) = '-mpreferred-stack-boundary=' then
+    begin
+      { 2**N-byte stack alignment at a call. N <= 2 on i386 says 4 bytes,
+        which a call site has without realigning: Linux's 16-bit setup and
+        its decompressor build so, and the realignment cost 13 bytes a call
+        against a 32 KB limit. Larger N keeps the SysV 16. }
+      C386StackBound4 := (Length(option) = 28) and (option[28] >= '0') and (option[28] <= '2');
       Inc(i);
     end
     else if option = '-mrtd' then

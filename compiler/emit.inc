@@ -905,6 +905,7 @@ var modrm, sib, src, sc, trail: Integer;
     op, prev: Byte;
 begin
   TryI386PcRelStore := False;
+  if C386NoPic and (X386ImpPending = 0) then Exit;
   popReg := -1;
   if TargetArch <> TARGET_I386 then Exit;
   if not EmitObjMode then Exit;
@@ -1028,6 +1029,8 @@ begin
   TryI386PcRelLoad := False;
   if TargetArch <> TARGET_I386 then Exit;
   if not EmitObjMode then Exit;
+  { -fno-pic: absolute, except an import (its slot is reached PC-relative) }
+  if C386NoPic and (X386ImpPending = 0) then Exit;
   if CodeLen < 2 then Exit;
 
   modrm := Code[CodeLen-1];
@@ -1785,7 +1788,7 @@ function I386AddrImmIsPic: Boolean;
   shorter and correct, and every other target either has no problem or has no
   object writer. }
 begin
-  I386AddrImmIsPic := EmitObjMode and (TargetArch = TARGET_I386);
+  I386AddrImmIsPic := EmitObjMode and (TargetArch = TARGET_I386) and not C386NoPic;
 end;
 
 procedure EmitPushDataAddr(dataOff: Integer);
@@ -1806,7 +1809,8 @@ end;
 procedure EmitPushGlobAddr(bssOff: Integer);
 { `push &bss`. }
 begin
-  if I386AddrImmIsPic then
+  if I386AddrImmIsPic or (C386NoPic and EmitObjMode and (TargetArch = TARGET_I386) and
+                          (I386ImportSlotForOff(bssOff) > 0)) then
   begin
     X386ImpPending := I386ImportSlotForOff(bssOff);
     EmitI386PicAddrOpen;
@@ -1922,7 +1926,8 @@ procedure EmitMovGlobAx16(bssOff: Integer);
   register to hang the anchor on. }
 var gfIdx: Integer;
 begin
-  if (TargetArch <> TARGET_I386) or (not EmitObjMode) then
+  if (TargetArch <> TARGET_I386) or (not EmitObjMode) or
+     (C386NoPic and (I386ImportSlotForOff(bssOff) = 0)) then
   begin
     EmitB($66); EmitB($A3); EmitGlobRef(bssOff);
     Exit;
@@ -1960,7 +1965,8 @@ procedure EmitMovGlobImm32(bssOff, imm: Integer);
   retype would be applied twice and the addend would be silently doubled. }
 var gfIdx: Integer;
 begin
-  if (TargetArch <> TARGET_I386) or (not EmitObjMode) then
+  if (TargetArch <> TARGET_I386) or (not EmitObjMode) or
+     (C386NoPic and (I386ImportSlotForOff(bssOff) = 0)) then
   begin
     EmitB($C7); EmitB($05); EmitGlobRef(bssOff); EmitI32(imm);
     Exit;

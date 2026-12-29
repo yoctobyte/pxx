@@ -22200,6 +22200,14 @@ test-core: $(COMPILER)
 	  printf '#include <stdio.h>\nint sum_of(int n, ...);\nint main(void) { printf("%%d\\n", sum_of(3, 4, 5, 6)); return 0; }\n' > $(TESTTMP)/c_dcev_m.c && \
 	  gcc -m32 -o $(TESTTMP)/c_dcev $(TESTTMP)/c_dcev_m.c $(TESTTMP)/c_dcev.o && \
 	  tools/expect_same.sh c_dce_drops_unused_crtl_helpers_from_an_object "$$(nm $(TESTTMP)/c_dcev.o | grep -c ' W __pxx_va_') $$(nm $(TESTTMP)/c_dcen.o | grep -c ' W __pxx_va_') $$($(TESTTMP)/c_dcev)" "2 0 15"
+	@if command -v qemu-i386 >/dev/null 2>&1; then \
+	  ./$(COMPILER) --target=i386 -O2 -mpreferred-stack-boundary=2 test/c_i386_calls_with_a_four_byte_stack_boundary.c $(TESTTMP)/c_i386sb > /dev/null && \
+	  tools/expect_same.sh c_i386_calls_with_a_four_byte_stack_boundary "$$(qemu-i386 $(TESTTMP)/c_i386sb 2>&1) $$(objdump -D -b binary -m i386 $(TESTTMP)/c_i386sb | grep -c 'and    .0xfffffff0,%esp')" "3 4 123 42949672960 3.5 61 5357000 5050 0"; \
+	else echo "=== c_i386_calls_with_a_four_byte_stack_boundary: qemu-i386 absent, i386 NOT verified ==="; fi
+	@printf 'int shared_count = 40;\n' | gcc -m32 -c -O2 -fno-pic -x c - -o $(TESTTMP)/c_i386np_h.o && \
+	  ./$(COMPILER) --target=i386 --emit-obj -O2 -fno-pic test/c_i386_a_no_pic_object_addresses_its_data_absolutely.c $(TESTTMP)/c_i386np.o > /dev/null && \
+	  gcc -m32 -no-pie -o $(TESTTMP)/c_i386np $(TESTTMP)/c_i386np.o $(TESTTMP)/c_i386np_h.o && \
+	  tools/expect_same.sh c_i386_a_no_pic_object_addresses_its_data_absolutely "$$($(TESTTMP)/c_i386np) $$(readelf -rW $(TESTTMP)/c_i386np.o | awk '/R_386_PC32/' | wc -l)" "105 7 106 two zero 42 3"
 	@./$(COMPILER) test/c_asm_emms.c $(TESTTMP)/c_aemms > /dev/null && \
 	  tools/expect_same.sh c_asm_emms "$$($(TESTTMP)/c_aemms)" "42"
 	@./$(COMPILER) -O2 test/c_asm_immediate_specialised.c $(TESTTMP)/c_ais > /dev/null && \

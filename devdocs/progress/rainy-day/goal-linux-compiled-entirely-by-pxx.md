@@ -217,6 +217,16 @@ Measured with pxx --target=i386 --emit-obj -mregparm=3 (2026-12-29):
    registers saved in every function; rel32 jumps and imm32 where short
    forms fit; compare-to-bool sequences. Each is a separate i386 codegen
    change; the 16-bit pass below only makes sense after them.
+2c. Done: -mpreferred-stack-boundary=2 makes an i386 call site a plain
+   sub/add esp (13 bytes a call), and -fno-pic drops the PC anchor and
+   addresses data absolutely (R_386_32). The 14 objects: 42.8 KB against
+   gcc's 7.9 KB. What remains is the backend itself: no register
+   allocation (every value goes through the stack), and C's int-width
+   idioms lowered in 64 bits: strchr's `(char)c` is
+   `((x & 0xff) ^ 0x80) - 0x80` on register pairs pushed to the stack,
+   where gcc writes one movsbl. That takes an i386 backend several times
+   denser, which is a project of its own, not a step of this goal. realmode
+   (also 16-bit) waits on it too; vdso32 (32-bit, no size limit) does not.
 3. Then the 16-bit encoding itself. pxx's i386 code generator writes
    bytes directly (about 640 raw EmitB beside EmitAsm386), so the prefixes
    cannot be added at one place in the encoder. The contained way is a
