@@ -4357,6 +4357,14 @@ var
   I386StoreEnd, I386StoreOff : Integer;          { ...committed: it ended an IR_STORE_SYM statement; a `mov eax, [ebp+off]` right behind it is dropped. -1 = none }
   I386ConstEaxEnd : Integer;  { i386: CodeLen after the `mov eax, imm32` of an IR_CONST_INT, -1 = none; an argument push right behind it becomes `push imm` }
   I386FoldHits : Integer;     { i386: how many store-then-reload loads EmitFrameDisp386 has dropped }
+  { i386 C bodies under --dce: where each prologue's `sub esp, imm32` and
+    callee-saved store group, and each epilogue's reload group, were emitted
+    (I386CsRecord). DceRun's I386ShrinkBody drops what the body never needs.
+    Kind 0 = sub esp, 1 = the three stores, 2 = the three reloads. }
+  I386CsRecPos, I386CsRecProc, I386CsRecKind : array of Integer;
+  I386CsRecCount : Integer;
+  I386CsKeep : array of Boolean;   { per proc: leave its body as emitted (an asm clobber of ebx/esi/edi, a label address) }
+  I386StmtNode : Integer;     { i386: the IR statement IREmitMachineCode386 is emitting (its value is unused) }
   I386EpiEaxOff : Integer;    { i386: the shared epilogue's result load was dropped, so its entry expects eax = [ebp+this]; MaxInt = no }
   I386EpiProc, I386EpiAt : Integer;  { i386 C -O1+: where the current IREmitMachineCode386's first return epilogue starts, and for which proc; a later return jumps there. -1 = none. }
   X64BodyEndDeadAt : Integer;  { x86-64 and i386: CodeLen at the end of the last IREmitMachineCode when its last emitted code was a return's epilogue (IR_TERMINATE) or an IR_JUMP and no IR label sits at that end, so nothing reaches what follows. -1 = reachable / unknown. The C body's fall-through epilogue is skipped when CodeLen still equals it. }
@@ -6524,6 +6532,9 @@ var
     R_RISCV_CALL_PLT, not a literal word (RvHiLoRefs). Moved with the two
     arrays above. }
   DynCallIsCall  : array[0..MAX_CALLFIX-1] of Boolean;
+  { i386 -fno-pic --emit-obj: a direct `call rel32` to the external, relocated
+    R_386_PC32 against its symbol (addend -4), not a call through its GOT slot }
+  DynCallDirect  : array[0..MAX_CALLFIX-1] of Boolean;
   { i386 --emit-obj: this call site was rewritten to reach its GOT slot through a
     PC anchor, so its relocation is R_386_PC32 and its addend carries the
     distance past the anchor. Parallel to FixupPCRel/FixupPicDelta; see
@@ -7845,6 +7856,10 @@ var
   ObjExtMapActive : Boolean;
   ObjExtNew       : array of Integer;
   ObjExtLiveN     : Integer;
+  { i386 objects: external k's GOT slot is read by nothing (every call to it
+    is a direct one, -fno-pic), so Obj386DropDeadLiterals cut it and the
+    writer emits neither its .rel.data row nor its zero }
+  ObjGotDead      : array of Boolean;
   { .strtab offset of the LOCAL symbol that names external i's GOT slot in
     .data. arm32 only, and it exists because R_ARM_MOVW_ABS_NC's addend lives
     in the instruction's own split immediate field, which is SIGNED 16-BIT:

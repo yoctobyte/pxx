@@ -22514,11 +22514,44 @@ test-core: $(COMPILER)
 	  tools/expect_same.sh c_i386_a_symbol_address_plus_a_constant_is_one_instruction "$$($(TESTTMP)/c_i386_lp)" "172 26 abZ 53 42 3 23 77"; \
 	else echo "SKIP: c_i386_a_symbol_address_plus_a_constant_is_one_instruction (no gcc -m32 link)"; fi
 	@tools/expect_same.sh c_i386_a_symbol_address_plus_a_constant_is_one_instruction_code "$$(objdump -d --no-show-raw-insn $(TESTTMP)/c_i386_lp.o | sed -n '/<lp_fields>:/,/ret/p' | grep -c 'add    .0x[0-9a-f]*,%eax')" "2"
+	@tools/expect_same.sh c_i386_a_load_through_a_fixed_address_names_it "$$(objdump -d --no-show-raw-insn $(TESTTMP)/c_i386_lp.o | sed -n '/<lp_extern>:/,/ret/p' | grep -c 'mov    0x[0-9a-f]*,%eax')" "3"
 	@./$(COMPILER) --target=i386 --emit-obj -O2 -ffreestanding -mregparm=3 -mpreferred-stack-boundary=2 -fno-pic test/c_i386_a_regparm_call_needs_no_argument_block.c $(TESTTMP)/c_i386_rp.o > /dev/null
 	@if gcc -m32 -no-pie -o $(TESTTMP)/c_i386_rp test/c_i386_a_regparm_call_needs_no_argument_block_main.c $(TESTTMP)/c_i386_rp.o 2> /dev/null; then \
 	  tools/expect_same.sh c_i386_a_regparm_call_needs_no_argument_block "$$($(TESTTMP)/c_i386_rp)" "316953 0 11 22 33 44 55 66"; \
 	else echo "SKIP: c_i386_a_regparm_call_needs_no_argument_block (no gcc -m32 link)"; fi
 	@tools/expect_same.sh c_i386_a_regparm_call_needs_no_argument_block_code "$$(objdump -d --no-show-raw-insn $(TESTTMP)/c_i386_rp.o | sed -n '/<rp_run>:/,/ret/p' | grep -c 'sub    .0x[0-9a-f]*,%esp')" "3"
+	@./$(COMPILER) --target=i386 --emit-obj -O2 -ffreestanding -mpreferred-stack-boundary=2 -fno-pic --dce test/c_i386_unused_callee_saved_registers_are_not_saved.c $(TESTTMP)/c_i386_cs.o > /dev/null
+	@if gcc -m32 -no-pie -o $(TESTTMP)/c_i386_cs test/c_i386_unused_callee_saved_registers_are_not_saved_main.c test/c_i386_unused_callee_saved_registers_are_not_saved_check.S $(TESTTMP)/c_i386_cs.o 2> /dev/null; then \
+	  tools/expect_same.sh c_i386_unused_callee_saved_registers_are_not_saved "$$($(TESTTMP)/c_i386_cs)" "$$(printf 'plain 104 0\nreturns -1 0\nreturns 100 0\nreturns 1000 0\nreturns 42 0\nloop 39047 0\nwide -1800573442 0\ncopy 56 0\ncpuid 2 0\nclobber 8 0')"; \
+	else echo "SKIP: c_i386_unused_callee_saved_registers_are_not_saved (no gcc -m32 link)"; fi
+	@tools/expect_same.sh c_i386_unused_callee_saved_registers_are_not_saved_code "$$(objdump -d --no-show-raw-insn $(TESTTMP)/c_i386_cs.o | sed -n '/<cs_plain>:/,/ret/p' | grep -c 'mov    %e[bsd][xi],-0x[0-9a-f]*(%ebp)')" "0"
+	@tools/expect_same.sh c_i386_unused_callee_saved_registers_are_not_saved_asm_clobber "$$(objdump -d --no-show-raw-insn $(TESTTMP)/c_i386_cs.o | sed -n '/<cs_clobber>:/,/ret/p' | grep -c 'mov    %e[bsd][xi],-0x[0-9a-f]*(%ebp)')" "3"
+	@if command -v qemu-i386 > /dev/null; then \
+	  ./$(COMPILER) --target=i386 -O2 test/c_i386_a_signed_char_promotion_is_one_movsx.c $(TESTTMP)/c_i386_sx > /dev/null && \
+	  tools/expect_same.sh c_i386_a_signed_char_promotion_is_one_movsx "$$(qemu-i386 $(TESTTMP)/c_i386_sx)" "$$(printf '65 -128 -1 127\n7531\n-128 -32768 -1 -1 0 0 127 32767 \n-128 -128 1 -32767\n-128000000896 -56000000392\n128 255 32768 65535\n1 1')"; fi
+	@if command -v qemu-i386 > /dev/null; then \
+	  ./$(COMPILER) --target=i386 -O0 test/c_i386_a_signed_char_promotion_is_one_movsx.c $(TESTTMP)/c_i386_sx_O0 > /dev/null && \
+	  tools/expect_same.sh c_i386_a_signed_char_promotion_is_one_movsx_O0 "$$(qemu-i386 $(TESTTMP)/c_i386_sx_O0)" "$$(printf '65 -128 -1 127\n7531\n-128 -32768 -1 -1 0 0 127 32767 \n-128 -128 1 -32767\n-128000000896 -56000000392\n128 255 32768 65535\n1 1')"; fi
+	@./$(COMPILER) --target=i386 --emit-obj -O2 -ffreestanding test/c_i386_a_signed_char_promotion_is_one_movsx.c $(TESTTMP)/c_i386_sx.o > /dev/null && \
+	  tools/expect_same.sh c_i386_a_signed_char_promotion_is_one_movsx_code "$$(objdump -d --no-show-raw-insn $(TESTTMP)/c_i386_sx.o | sed -n '/<sum_text>:/,/ret/p' | grep -c 'xor    .0x80,')" "0"
+	@./$(COMPILER) --target=i386 --emit-obj -O2 -ffreestanding -fno-pic --dce test/c_i386_a_no_pic_object_calls_an_external_directly.c $(TESTTMP)/c_i386_nd.o > /dev/null
+	@if gcc -m32 -no-pie -o $(TESTTMP)/c_i386_nd test/c_i386_a_no_pic_object_calls_an_external_directly_main.c $(TESTTMP)/c_i386_nd.o 2> /dev/null; then \
+	  tools/expect_same.sh c_i386_a_no_pic_object_calls_an_external_directly "$$($(TESTTMP)/c_i386_nd)" "$$(printf 'nd 49\n98')"; \
+	else echo "SKIP: c_i386_a_no_pic_object_calls_an_external_directly (no gcc -m32 link)"; fi
+	@tools/expect_same.sh c_i386_a_no_pic_object_calls_an_external_directly_code "$$(readelf -r $(TESTTMP)/c_i386_nd.o | grep -c 'R_386_PC32 .*\(ext_add\|ext_mix\|printf\|strlen\)')" "4"
+	@./$(COMPILER) --target=i386 --emit-obj -O2 -ffreestanding -fno-pic --dce test/c_i386_an_object_carries_no_unreferenced_data.c $(TESTTMP)/c_i386_od.o > /dev/null
+	@if gcc -m32 -no-pie -o $(TESTTMP)/c_i386_od test/c_i386_an_object_carries_no_unreferenced_data_main.c $(TESTTMP)/c_i386_od.o 2> /dev/null; then \
+	  tools/expect_same.sh c_i386_an_object_carries_no_unreferenced_data "$$($(TESTTMP)/c_i386_od)" "$$(printf 'od 35 4 1\n35')"; \
+	else echo "SKIP: c_i386_an_object_carries_no_unreferenced_data (no gcc -m32 link)"; fi
+	@tools/expect_same.sh c_i386_an_object_carries_no_unreferenced_data_syms "$$(nm $(TESTTMP)/c_i386_od.o | grep -cw current_stack_pointer) $$(readelf -rW $(TESTTMP)/c_i386_od.o | sed -n '/rel.data/,$$p' | grep -c R_386)" "0 1"
+	@if command -v qemu-i386 > /dev/null; then \
+	  ./$(COMPILER) --target=i386 -O2 test/c_i386_a_compound_assignment_works_in_memory.c $(TESTTMP)/c_i386_ca > /dev/null && \
+	  tools/expect_same.sh c_i386_a_compound_assignment_works_in_memory "$$(qemu-i386 $(TESTTMP)/c_i386_ca)" "$$(printf '7 7\n-299952 812 1894838512 4294967301 8 12\n812')"; fi
+	@if command -v qemu-i386 > /dev/null; then \
+	  ./$(COMPILER) --target=i386 -O0 test/c_i386_a_compound_assignment_works_in_memory.c $(TESTTMP)/c_i386_ca_O0 > /dev/null && \
+	  tools/expect_same.sh c_i386_a_compound_assignment_works_in_memory_O0 "$$(qemu-i386 $(TESTTMP)/c_i386_ca_O0)" "$$(printf '7 7\n-299952 812 1894838512 4294967301 8 12\n812')"; fi
+	@./$(COMPILER) --target=i386 --emit-obj -O2 -ffreestanding test/c_i386_a_compound_assignment_works_in_memory.c $(TESTTMP)/c_i386_ca.o > /dev/null && \
+	  tools/expect_same.sh c_i386_a_compound_assignment_works_in_memory_code "$$(objdump -d --no-show-raw-insn $(TESTTMP)/c_i386_ca.o | sed -n '/<ops>:/,/ret/p' | grep -c '\(add\|sub\|and\|or\|xor\)l *.0x[0-9a-f]*,-\?0x[0-9a-f]*(%ebp)')" "8"
 	@if gcc -m32 -c -x c /dev/null -o $(TESTTMP)/c_i386nsw_probe.o 2> /dev/null; then \
 	  ./$(COMPILER) --target=i386 --emit-obj -O2 -ffreestanding -fno-pic test/c_i386_a_named_section_global_that_code_writes.c $(TESTTMP)/c_i386nsw.o > /dev/null && \
 	  gcc -m32 -no-pie -o $(TESTTMP)/c_i386nsw $(TESTTMP)/c_i386nsw.o && \

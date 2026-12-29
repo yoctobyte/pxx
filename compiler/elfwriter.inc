@@ -6993,10 +6993,17 @@ begin
     begin
       for o := Syms[i].Offset to Syms[i].Offset + SymAllocSize[i] - 1 do
         if o < BSSSize then named[o] := True;
-      if (not ObjBssRuntimeDead(i)) or ObjDataIsLocal(i) or ObjDataIsExport(i) or
-         ObjBssFsaTarget(i) then
+      { an import has no storage here: every reference to it relocates
+        against its UND symbol (ObjGlobFixDataSym, CDR_SYM's import arm), so
+        its slot joins the runs around it. Kept, a 4-byte import split the
+        run it sat in, and each half lost up to an alignment unit: most of
+        the 270 bytes left in each of Linux's setup objects. }
+      if ((not ObjBssRuntimeDead(i)) and (not ObjDataIsImport(i))) or
+         ObjDataIsLocal(i) or ObjDataIsExport(i) or ObjBssFsaTarget(i) then
+      begin
         for o := Syms[i].Offset to Syms[i].Offset + SymAllocSize[i] - 1 do
           if o < BSSSize then keep[o] := True;
+      end;
     end;
   for i := 0 to GlobFixCount - 1 do
     if (not SymOffIsData(GlobFix[i].BSSoff)) and (GlobFix[i].BSSoff >= 0) and
@@ -9778,7 +9785,17 @@ begin
   { `call dword [abs32]`: the operand names OUR GOT slot in .data, not the
     callee. The slot's own relocation is in .rel.data. }
   for i := 0 to DynCallCount-1 do
-    ObjRelPush(DynCallCodePos[i], 2, Rel386Type(DynCallPCRel[i]), 0);
+    if DynCallDirect[i] then
+    begin
+      { a direct call: PC32 against the external's own symbol. extSym0 is
+        where the externals start, just below the imports. }
+      if ObjExtMapActive then dsym := impSym0 - ObjExtLiveN else dsym := impSym0 - ExternalCount;
+      dsym := ObjExtSym(dsym, DynCallExtIdx[i]);
+      if dsym < 0 then ErrorNoPos('internal: i386 object: a direct call to an external with no symbol');
+      ObjRelPush(DynCallCodePos[i], dsym, 2, 0);
+    end
+    else
+      ObjRelPush(DynCallCodePos[i], 2, Rel386Type(DynCallPCRel[i]), 0);
   for i := 0 to ProcAddrFixCount-1 do
     ObjRelPush(ProcAddrFix[i].CodePos, 1, Rel386Type(ProcAddrPCRel[i]), 0);
   { A CALL TO A WEAK DEFINITION goes through the callee's symbol, so a strong
@@ -10119,8 +10136,13 @@ begin
   CDRCount := n;
 end;
 
+function ObjGotSlotDead(k: Integer): Boolean;
+begin
+  Result := (k >= 0) and (k < Length(ObjGotDead)) and ObjGotDead[k];
+end;
+
 procedure Obj386DropDeadLiterals;
-var dead, hit: array of Boolean;
+var dead, hit, named, cbyte, alignOnly, slotRead: array of Boolean;
     newOff: array of Integer;
     i, k, a, e, x, shift, runS, cut: Integer;
 
@@ -10144,6 +10166,8 @@ var dead, hit: array of Boolean;
   end;
 
 begin
+  SetLength(ObjGotDead, ExternalCount + 1);
+  for i := 0 to ExternalCount do ObjGotDead[i] := False;
   if DebugInfo or (DataLen <= 0) or (StrCount + CStrCount = 0) then Exit;
   SetLength(hit, DataLen + 1);
   SetLength(dead, DataLen + 1);
@@ -10167,7 +10191,15 @@ begin
     MarkRef(CDRPos[i]);
     if CDRKind[i] = CDR_DATA then MarkRef(CDRTarget[i]);
   end;
-  for i := 0 to ExternalCount - 1 do MarkRef(ExternalGotOff[i]);
+  { a GOT slot is read only by the calls and loads through it; a direct
+    call (DynCallDirect) names the external's symbol instead }
+  SetLength(slotRead, ExternalCount + 1);
+  for i := 0 to ExternalCount do slotRead[i] := False;
+  for i := 0 to DynCallCount - 1 do
+    if (not DynCallDirect[i]) and (DynCallExtIdx[i] >= 0) and (DynCallExtIdx[i] < ExternalCount) then
+      slotRead[DynCallExtIdx[i]] := True;
+  for i := 0 to ExternalCount - 1 do
+    if slotRead[i] then MarkRef(ExternalGotOff[i]);
   for i := 0 to SymCount - 1 do
     if SymOffIsData(Syms[i].Offset) then
     begin
@@ -10180,9 +10212,57 @@ begin
     MarkDeadRange(Strs[i].EntryStart, Strs[i].EntryEnd);
   for i := 0 to CStrCount - 1 do
     MarkDeadRange(CStrOff[i], CStrOff[i] + Length(CStrText[i]) + 1);
+  { the UNNAMED stretches -- the runtime's fixed block and slots, the
+    padding between items -- no data symbol or literal owns: a whole run
+    between two named items with no reference anywhere in it is dead as a
+    literal is. An unnamed item never straddles a named one, so a reference
+    into it lands inside its own run. 150 to 200 bytes of every object. }
+  SetLength(named, DataLen + 1);
+  for i := 0 to DataLen do named[i] := False;
+  for i := 0 to SymCount - 1 do
+    if SymOffIsData(Syms[i].Offset) then
+    begin
+      a := SymOffDataPart(Syms[i].Offset);
+      for x := a to a + SymAllocSize[i] - 1 do
+        if (x >= 0) and (x < DataLen) then named[x] := True;
+      if (a >= 0) and (a < DataLen) then named[a] := True;
+    end;
+  for i := 0 to StrCount - 1 do
+    if Strs[i].EntryStart >= 0 then
+      for x := Strs[i].EntryStart to Strs[i].EntryEnd - 1 do
+        if (x >= 0) and (x < DataLen) then named[x] := True;
+  for i := 0 to CStrCount - 1 do
+    for x := CStrOff[i] to CStrOff[i] + Length(CStrText[i]) do
+      if (x >= 0) and (x < DataLen) then named[x] := True;
+  x := 0;
+  while x < DataLen do
+  begin
+    if named[x] then begin Inc(x); Continue; end;
+    e := x;
+    while (e < DataLen) and (not named[e]) do Inc(e);
+    MarkDeadRange(x, e);
+    x := e;
+  end;
 
+  for i := 0 to ExternalCount - 1 do
+    if (ExternalGotOff[i] >= 0) and (ExternalGotOff[i] < DataLen) then
+      ObjGotDead[i] := dead[ExternalGotOff[i]];
+  { alignOnly[o]: every live byte from o on is a C string's (byte-aligned),
+    so a dead run before o may go whole -- nothing after it has a residue to
+    keep. A C object's literals mostly follow its initialised data. }
+  SetLength(cbyte, DataLen + 1);
+  for i := 0 to DataLen do cbyte[i] := False;
+  for i := 0 to CStrCount - 1 do
+    if (Length(CStrText[i]) = 0) or (CStrText[i][Length(CStrText[i])] <> #0) then   { a wide one is 4-aligned }
+      for x := CStrOff[i] to CStrOff[i] + Length(CStrText[i]) do
+        if (x >= 0) and (x < DataLen) then cbyte[x] := True;
+  SetLength(alignOnly, DataLen + 1);
+  alignOnly[DataLen] := True;
+  for i := DataLen - 1 downto 0 do
+    alignOnly[i] := alignOnly[i + 1] and (dead[i] or cbyte[i]);
   { new offsets: each maximal dead run loses (len div 16) * 16 bytes from its
-    start; the bytes kept of it are dead padding nobody addresses }
+    start (all of it when only C strings follow); the bytes kept of it are
+    dead padding nobody addresses }
   SetLength(newOff, DataLen + 1);
   shift := 0; i := 0;
   while i < DataLen do
@@ -10196,7 +10276,8 @@ begin
     end;
     runS := i;
     while (i < DataLen) and dead[i] do Inc(i);
-    cut := ((i - runS) div 16) * 16;
+    if alignOnly[i] then cut := i - runS
+    else cut := ((i - runS) div 16) * 16;
     for k := runS to i - 1 do
     begin
       if k - runS < cut then newOff[k] := runS - shift   { unaddressed: any value }
@@ -10372,7 +10453,7 @@ begin
   relTextCount := ObjRelCount;
   relDataCount := DataPtrFixCount + MethodFixCount + CDRCount;
   for i := 0 to ExternalCount-1 do
-    if ObjExtSym(0, i) >= 0 then Inc(relDataCount);
+    if (ObjExtSym(0, i) >= 0) and not ObjGotSlotDead(i) then Inc(relDataCount);
 
   { EM_386 = 3 with no flags; EM_ARM = 40 with EF_ARM_EABI_VER5 = $05000000.
     Observed off clang's own arm32 object on 2026-09-22 ("Version5 EABI"), not
@@ -10458,7 +10539,9 @@ begin
     movw's encoding, destroying the instruction. }
   if not isArm then
     for i := 0 to DynCallCount-1 do
-      if DynCallPCRel[i] then
+      if DynCallDirect[i] then
+        Patch32(DynCallCodePos[i], -4)             { S + A - P, A = -4: the rel32 bias }
+      else if DynCallPCRel[i] then
         Patch32(DynCallCodePos[i], ExternalGotOff[DynCallExtIdx[i]] + DynCallPicDelta[i])
       else
         Patch32(DynCallCodePos[i], ExternalGotOff[DynCallExtIdx[i]]);
@@ -10475,7 +10558,7 @@ begin
   for i := 0 to MethodFixCount-1 do
     PatchDataU64(MethodFixups[i].DataPos, Procs[MethodFixups[i].ProcIdx].BodyAddr);
   for i := 0 to ExternalCount-1 do
-    PatchDataU64(ExternalGotOff[i], 0);
+    if not ObjGotSlotDead(i) then PatchDataU64(ExternalGotOff[i], 0);
   { baked C initialiser addresses (CStaticDataMode): the 4-byte slot holds
     the addend, as every REL site here does }
   for i := 0 to CDRCount-1 do
@@ -10753,7 +10836,7 @@ begin
   for i := 0 to MethodFixCount-1 do
     writeRel32(f, MethodFixups[i].DataPos, 1, rAbs32);
   for i := 0 to ExternalCount-1 do
-    if ObjExtSym(extSym0, i) >= 0 then
+    if (ObjExtSym(extSym0, i) >= 0) and not ObjGotSlotDead(i) then
       writeRel32(f, ExternalGotOff[i], ObjExtSym(extSym0, i), rAbs32);
   for i := 0 to CDRCount-1 do
   begin

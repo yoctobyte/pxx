@@ -17939,6 +17939,16 @@ begin
   end;
 end;
 
+function CAsmClobIsCalleeSaved386(const nm: AnsiString): Boolean;
+var s: AnsiString;
+begin
+  s := nm;
+  if (Length(s) > 0) and (s[1] = '%') then s := Copy(s, 2, Length(s) - 1);
+  Result := (s = 'ebx') or (s = 'bx') or (s = 'bl') or (s = 'bh') or
+            (s = 'esi') or (s = 'si') or (s = 'sil') or
+            (s = 'edi') or (s = 'di') or (s = 'dil');
+end;
+
 { The clobber section: bare quoted names. "memory" and "cc" are not registers;
   everything else is one. }
 procedure CAsmParseClobberSection;
@@ -17955,6 +17965,9 @@ begin
     else if nm = 'cc' then CAsmClobCC := True
     else
     begin
+      { a clobbered callee-saved register leaves no trace in the bytes: the
+        body keeps its saves (I386ShrinkBody) }
+      if (TargetArch = TARGET_I386) and CAsmClobIsCalleeSaved386(nm) then I386CsKeepProc(CurProc);
       if CAsmClobRegs <> '' then CAsmClobRegs := CAsmClobRegs + ' ';
       CAsmClobRegs := CAsmClobRegs + nm;
     end;
@@ -27973,7 +27986,8 @@ begin
 end;
 
 { A global register variable on the stack pointer, Linux's
-  `register unsigned long current_stack_pointer asm("rsp");` (asm.h). gcc
+  `register unsigned long current_stack_pointer asm("rsp");` (asm.h; "esp"
+  in an i386 build, the 16-bit setup's every object). gcc
   gives it no storage: a read is %rsp, and in an asm operand list
   (ASM_CALL_CONSTRAINT, `"+r" (current_stack_pointer)`) it names the
   register, which the template leaves as it was. pxx gave it storage under
@@ -28022,7 +28036,7 @@ begin
       while (semi <= toIdx) and (semi < i + 16) and (Tokens[semi].Kind <> tkSemicolon) do Inc(semi);
       if (semi <= toIdx) and (Tokens[semi].Kind = tkSemicolon) and (semi - i >= 6) and
          (Tokens[semi - 1].Kind = tkRParen) and (Tokens[semi - 2].Kind = tkString) and
-         (TokTxt(semi - 2) = 'rsp') and (Tokens[semi - 3].Kind = tkLParen) and
+         ((TokTxt(semi - 2) = 'rsp') or (TokTxt(semi - 2) = 'esp')) and (Tokens[semi - 3].Kind = tkLParen) and
          (Tokens[semi - 4].Kind = tkIdent) and
          ((TokTxt(semi - 4) = 'asm') or (TokTxt(semi - 4) = '__asm__') or (TokTxt(semi - 4) = '__asm')) and
          (Tokens[semi - 5].Kind = tkIdent) then
@@ -28735,7 +28749,7 @@ begin
         { an executable patches i386 GOT sites absolutely (PatchDynCallSites):
           `jmp dword [abs32]` at the sequence's head }
         Code[js] := $FF; Code[js + 1] := $25;
-        DynCallPCRel[DynCallCount] := False;
+        DynCallPCRel[DynCallCount] := False; DynCallDirect[DynCallCount] := False;
         DynCallPicDelta[DynCallCount] := 0;
         DynCallCodePos[DynCallCount] := js + 2;
       end;
@@ -28751,7 +28765,7 @@ begin
       if not EmitObjMode then
         ErrorNoPos('C: asm `.long ' + CFsaCallName[i] + ' - (. + 4)` to another object needs --emit-obj');
       if DynCallCount >= MAX_CALLFIX then ErrorNoPos('external call fixup overflow');
-      DynCallPCRel[DynCallCount] := False;
+      DynCallPCRel[DynCallCount] := False; DynCallDirect[DynCallCount] := False;
       DynCallPicDelta[DynCallCount] := 0;
       DynCallCodePos[DynCallCount] := CFsaCallPos[i];
       DynCallExtIdx[DynCallCount] := RegisterExternal(pi);
@@ -28774,7 +28788,7 @@ begin
       if Code[CFsaCallPos[i] - 1] = $E8 then Code[CFsaCallPos[i] - 1] := $15
       else Code[CFsaCallPos[i] - 1] := $25;
       Code[CFsaCallPos[i] - 2] := $FF;
-      DynCallPCRel[DynCallCount] := False;
+      DynCallPCRel[DynCallCount] := False; DynCallDirect[DynCallCount] := False;
       DynCallPicDelta[DynCallCount] := 0;
       DynCallCodePos[DynCallCount] := CFsaCallPos[i];
       DynCallExtIdx[DynCallCount] := RegisterExternal(pi);

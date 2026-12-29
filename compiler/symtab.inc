@@ -19272,8 +19272,10 @@ begin
       'push ebp',
       'mov ebp, esp'
     ]);
+    I386CsRecord(0, CodeLen);
     EmitB($81); EmitB($EC);              { sub esp, imm32 }
     Result := CodeLen; EmitI32(0);
+    I386CsRecord(1, CodeLen);
     EmitB($89); EmitFrameDisp386($9D, -FrameSize);       { mov [ebp+off+0], ebx }
     EmitB($89); EmitFrameDisp386($B5, -FrameSize + 4);   { mov [ebp+off+4], esi }
     EmitB($89); EmitFrameDisp386($BD, -FrameSize + 8);   { mov [ebp+off+8], edi }
@@ -21003,6 +21005,7 @@ begin
       emitted, and PatchProcPrologue pops the entry once its body is complete. }
     if I386CsSaveTop > 0 then
     begin
+      I386CsRecord(2, CodeLen);
       EmitB($8B); EmitFrameDisp386($9D, I386CsSaveOff[I386CsSaveTop - 1]);
       EmitB($8B); EmitFrameDisp386($B5, I386CsSaveOff[I386CsSaveTop - 1] + 4);
       EmitB($8B); EmitFrameDisp386($BD, I386CsSaveOff[I386CsSaveTop - 1] + 8);
@@ -22571,7 +22574,7 @@ begin
     ProcCdecl[pi] := True;
   end;
   if DynCallCount >= MAX_CALLFIX then Error('external call fixup overflow');
-  DynCallPCRel[DynCallCount] := False;
+  DynCallPCRel[DynCallCount] := False; DynCallDirect[DynCallCount] := False;
   DynCallPicDelta[DynCallCount] := 0;
   DynCallCodePos[DynCallCount] := CodeLen;
   DynCallExtIdx[DynCallCount] := RegisterExternal(pi);
@@ -22606,7 +22609,7 @@ begin
     TargetArch alone, and matched by PatchDynCallSites and the object writer:
     this site uses EmitB directly, never EncB, so there is no AsmBytes case to
     disagree about. }
-  DynCallPCRel[DynCallCount] := False;
+  DynCallPCRel[DynCallCount] := False; DynCallDirect[DynCallCount] := False;
   DynCallPicDelta[DynCallCount] := 0;
   if (TargetArch = TARGET_X86_64) and (TargetKernel = KERNEL_WINDOWS) then
   begin
@@ -22648,6 +22651,16 @@ begin
   if TargetArch = TARGET_X86_64 then
   begin
     EmitB($FF); EmitB($15);
+  end
+  else if EmitObjMode and C386NoPic then
+  begin
+    { i386 -fno-pic --emit-obj: `call ext`, R_386_PC32 against the external's
+      symbol, as gcc -fno-pic emits it -- 5 bytes, where the slot call was a
+      PC anchor and an indirect call (12) and kept ebx live in the body for
+      the anchor. The linker resolves it: a -fno-pic object is for a static
+      link (Linux's setup, a kernel), where every external is in the image. }
+    EmitB($E8);
+    DynCallDirect[DynCallCount] := True;
   end
   else if EmitObjMode then
   begin
@@ -22945,7 +22958,7 @@ begin
     else
     begin
       EmitB($8B); EmitB($05);         { mov eax, [abs32] }
-      DynCallPCRel[DynCallCount] := False;
+      DynCallPCRel[DynCallCount] := False; DynCallDirect[DynCallCount] := False;
       DynCallPicDelta[DynCallCount] := 0;
     end;
     DynCallCodePos[DynCallCount] := CodeLen;

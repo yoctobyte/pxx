@@ -2058,21 +2058,97 @@ begin
   if (argExpr >= 0) and (IRKind[argExpr] = IR_CONST_INT) and
      (not TypeIsFloat(IntToTypeKind(IRTk[argExpr]))) and
      (not Is64Bit386(IntToTypeKind(IRTk[argExpr]))) and
-     (I386ConstEaxEnd >= 5) and (I386ConstEaxEnd = CodeLen) then
-    if Code[CodeLen - 5] = $B8 then
+     (I386ConstEaxEnd >= 2) and (I386ConstEaxEnd = CodeLen) then
+  begin
+    if (Code[CodeLen - 2] = $31) and (Code[CodeLen - 1] = $C0) then
     begin
-      v := IRIVal[argExpr] and $FFFFFFFF;
-      if v > $7FFFFFFF then v := v - $100000000;
-      CodeLen := CodeLen - 5;
+      CodeLen := CodeLen - 2;                          { the zero form, `xor eax, eax` }
       I386ConstEaxEnd := -1;
-      if (v >= -128) and (v <= 127) then
-        begin EmitB($6A); EmitB(Byte(v and $FF)); end   { push imm8 }
-      else
-        begin EmitB($68); EmitI32(v); end;            { push imm32 }
+      EmitB($6A); EmitB(0);                            { push 0 }
       Exit;
     end;
+    if I386ConstEaxEnd >= 5 then
+      if Code[CodeLen - 5] = $B8 then
+      begin
+        v := IRIVal[argExpr] and $FFFFFFFF;
+        if v > $7FFFFFFF then v := v - $100000000;
+        CodeLen := CodeLen - 5;
+        I386ConstEaxEnd := -1;
+        if (v >= -128) and (v <= 127) then
+          begin EmitB($6A); EmitB(Byte(v and $FF)); end   { push imm8 }
+        else
+          begin EmitB($68); EmitI32(v); end;            { push imm32 }
+        Exit;
+      end;
+  end;
   I386ConstEaxEnd := -1;
   EmitAsm386('push eax');
+end;
+
+function I386AbsAddrJustEmitted(addr: Integer): Boolean;
+{ Did the address just emitted end in `mov eax, sym+k` (an absolute global
+  reference, the last fixup, nothing after it)? Only for an address node that
+  emits nothing else -- a global, a field of one, an element at a constant
+  index -- so no join label can sit behind the mov. The load through it can
+  then name the address itself: `mov eax, [sym+k]`. }
+var k: Integer;
+begin
+  Result := False;
+  if addr < 0 then Exit;
+  k := addr;
+  if (IRKind[k] = IR_FIELD) or
+     ((IRKind[k] = IR_INDEX) and (IRB[k] >= 0)) then
+  begin
+    if IRKind[k] = IR_INDEX then
+      if IRKind[IRB[k]] <> IR_CONST_INT then Exit;
+    k := IRA[k];
+  end;
+  if (k < 0) or (IRKind[k] <> IR_LEA) then Exit;
+  if Syms[IRA[k]].Kind <> skGlobal then Exit;
+  if (CodeLen < 5) or (GlobFixCount < 1) then Exit;
+  if Code[CodeLen - 5] <> $B8 then Exit;
+  if GlobFix[GlobFixCount - 1].CodePos <> CodeLen - 4 then Exit;
+  if GlobFixPCRel[GlobFixCount - 1] or (GlobFixTrail[GlobFixCount - 1] <> 0) or
+     (GlobFixTls[GlobFixCount - 1] <> 0) then Exit;
+  Result := True;
+end;
+
+procedure I386MovzxAbs(op2: Byte);
+{ `mov eax, imm32` just emitted (I386AbsAddrJustEmitted) becomes
+  `movzx/movsx eax, [imm32]`: 0F op2 05 disp32, the fixup two bytes on }
+var d0, d1, d2, d3: Byte;
+begin
+  d0 := Code[CodeLen - 4]; d1 := Code[CodeLen - 3]; d2 := Code[CodeLen - 2]; d3 := Code[CodeLen - 1];
+  CodeLen := CodeLen - 5;
+  EmitB($0F); EmitB(op2); EmitB($05);
+  EmitB(d0); EmitB(d1); EmitB(d2); EmitB(d3);
+  GlobFix[GlobFixCount - 1].CodePos := CodeLen - 4;
+end;
+
+function I386SignExtIdiom(node: Integer; var x, sb: Integer): Boolean;
+{ `((x & m) ^ sb) - sb` with sb = 0x80 or 0x8000 and m = 2*sb-1: the C
+  frontend's sign extension of a signed char or short (CPromoteChar, the
+  narrowing cast). It is movsx of x's low byte or word. }
+var xr, ar: Integer;
+begin
+  Result := False;
+  x := -1; sb := 0;
+  if (IRKind[node] <> IR_BINOP) or (IRC[node] <> Ord(tkMinus)) then Exit;
+  if (IRB[node] < 0) or (IRKind[IRB[node]] <> IR_CONST_INT) then Exit;
+  sb := Integer(IRIVal[IRB[node]]);
+  if (sb <> $80) and (sb <> $8000) then Exit;
+  xr := IRA[node];
+  if (xr < 0) or (IRKind[xr] <> IR_BINOP) or (IRC[xr] <> Ord(tkXor)) then Exit;
+  if (IRB[xr] < 0) or (IRKind[IRB[xr]] <> IR_CONST_INT) then Exit;
+  if IRIVal[IRB[xr]] <> sb then Exit;
+  ar := IRA[xr];
+  if (ar < 0) or (IRKind[ar] <> IR_BINOP) or (IRC[ar] <> Ord(tkAnd)) then Exit;
+  if (IRB[ar] < 0) or (IRKind[IRB[ar]] <> IR_CONST_INT) then Exit;
+  if IRIVal[IRB[ar]] <> 2 * sb - 1 then Exit;
+  if TypeIsFloat(IntToTypeKind(IRTk[node])) or TypeIsFloat(IntToTypeKind(IRTk[IRA[ar]])) then Exit;
+  if not TypeIsMachineInt(IntToTypeKind(IRTk[node])) then Exit;
+  x := IRA[ar];
+  Result := x >= 0;
 end;
 
 procedure IREmitNode386(node: Integer);
@@ -2157,15 +2233,21 @@ begin
         if Is64Bit386(IntToTypeKind(IRTk[node])) then
         begin
           { Full 64-bit literal -> edx:eax. }
-          EmitAsm386([
-            'mov eax, %', Integer(IRIVal[node] and $FFFFFFFF), { mov eax, lo }
-            'mov edx, %', Integer(IRIVal[node] shr 32) { mov edx, hi }
-          ]);
+          { a zero word is `xor r, r`, 3 bytes fewer: nothing evaluates a
+            constant between setting flags and reading them (every setcc and
+            jcc here follows its own cmp) }
+          if (IRIVal[node] and $FFFFFFFF) = 0 then begin EmitB($31); EmitB($C0); end   { xor eax, eax }
+          else EmitAsm386(['mov eax, %', Integer(IRIVal[node] and $FFFFFFFF)]);       { mov eax, lo }
+          if ((IRIVal[node] shr 32) and $FFFFFFFF) = 0 then begin EmitB($31); EmitB($D2); end   { xor edx, edx }
+          else EmitAsm386(['mov edx, %', Integer(IRIVal[node] shr 32)]);               { mov edx, hi }
           Exit;
         end;
         { Ordinary ordinals use the low-dword scalar model; keep constants
           consistent with the matching load/store paths. }
-        EmitAsm386(['mov eax, %', IRIVal[node]]);  { mov eax, imm32 }
+        if (IRIVal[node] and $FFFFFFFF) = 0 then
+          begin EmitB($31); EmitB($C0); end                  { xor eax, eax }
+        else
+          EmitAsm386(['mov eax, %', IRIVal[node]]);  { mov eax, imm32 }
         I386ConstEaxEnd := CodeLen;
       end;
 
@@ -2754,6 +2836,51 @@ begin
           end;
           Exit;
         end;
+        { `x op= k` as a STATEMENT on a 4-byte local or value parameter:
+          `op dword [ebp+off], imm` (4 bytes, 7 for an imm32), where the load,
+          the op and the store were 9 or more. + - & | ^ only, whose low 32
+          bits do not depend on the width the binop was computed in; not an
+          overflow-checked one (IRIVal 1). The value is not left in eax, which
+          nothing reads: the statement's value is unused. }
+        if (node = I386StmtNode) and (Syms[si].Kind <> skGlobal) and
+           (not ((Syms[si].Kind = skParam) and Syms[si].IsRef)) and
+           (not Syms[si].IsArray) and TypeIsMachineInt(tk) and (TypeSlotSize(tk) = 4) and
+           (not ABIParamSlotHoldsValueAddr(si)) and
+           (IRB[node] >= 0) and (IRKind[IRB[node]] = IR_BINOP) and (IRIVal[IRB[node]] <> 1) then
+        begin
+          valNode := IRB[node];
+          op := IRC[valNode];
+          j := -1;
+          if op = Ord(tkPlus) then j := 0
+          else if op = Ord(tkOr) then j := 1
+          else if op = Ord(tkAnd) then j := 4
+          else if op = Ord(tkMinus) then j := 5
+          else if op = Ord(tkXor) then j := 6;
+          left := IRA[valNode];
+          right := IRB[valNode];
+          if (j >= 0) and (left >= 0) and (right >= 0) then
+            if (IRKind[left] = IR_LOAD_SYM) and (IRA[left] = si) and
+               (IRKind[right] = IR_CONST_INT) and
+               (not TypeIsFloat(IntToTypeKind(IRTk[right]))) and
+               (not TypeIsFloat(IntToTypeKind(IRTk[valNode]))) and
+               TypeIsMachineInt(IntToTypeKind(IRTk[left])) and
+               (TypeSlotSize(IntToTypeKind(IRTk[left])) = 4) then
+            begin
+              imm386 := IRIVal[right] and $FFFFFFFF;
+              if imm386 > $7FFFFFFF then imm386 := imm386 - $100000000;
+              if (imm386 >= -128) and (imm386 <= 127) then
+              begin
+                EmitB($83); EmitFrameDisp386($85 or (j shl 3), Syms[si].Offset);
+                EmitB(Byte(imm386 and $FF));
+              end
+              else
+              begin
+                EmitB($81); EmitFrameDisp386($85 or (j shl 3), Syms[si].Offset);
+                EmitI32(Integer(imm386));
+              end;
+              Exit;
+            end;
+        end;
         { a store to an integer of at most 4 bytes keeps only eax }
         I386Low32Demand := TypeIsMachineInt(tk) and (not Syms[si].IsArray) and
                            (TypeSlotSize(tk) <= 4);
@@ -3051,6 +3178,19 @@ begin
         right := IRB[node];
         op := IRC[node];
         tk := IntToTypeKind(IRTk[node]);
+
+        { a signed char/short promotion: movsx, where the and/xor/sub
+          triple was 17 bytes (with its 64-bit zero high word) }
+        if I386SignExtIdiom(node, j, wid) then
+        begin
+          IREmitNode386(j);                               { eax's low byte/word = x }
+          if wid = $80 then
+            begin EmitB($0F); EmitB($BE); EmitB($C0); end { movsx eax, al }
+          else
+            begin EmitB($0F); EmitB($BF); EmitB($C0); end;{ movsx eax, ax }
+          if Is64Bit386(tk) then EmitB($99);              { cdq }
+          Exit;
+        end;
 
         if (tk = tyAnsiString) and (op = Ord(tkPlus)) then
         begin
@@ -5504,6 +5644,7 @@ begin
         EmitAsm386('pop eax');
         EmitB($05);                                  { add eax, imm32 }
         if LabelAddrFixCount >= MAX_IR then Error('label address fixup overflow');
+        I386CsKeepProc(CurProc);   { a label's address: I386ShrinkBody leaves the body alone }
         LabelAddrFixPos[LabelAddrFixCount] := CodeLen;
         LabelAddrFixTarget[LabelAddrFixCount] := IRA[node];
         Inc(LabelAddrFixCount);
@@ -5794,6 +5935,21 @@ begin
         end;
         sz := TypeSlotSize(tk);
         sgn := TypeSigned(tk);
+        { through a fixed address: the load names it (A1 moffs32, or movzx/
+          movsx with a disp32), 2 bytes or 1 fewer than address then load }
+        if I386AbsAddrJustEmitted(IRA[node]) and ((sz = 1) or (sz = 2) or (sz = 4)) then
+        begin
+          if sz = 4 then Code[CodeLen - 5] := $A1                  { mov eax, [moffs32] }
+          else if sz = 1 then
+          begin
+            if sgn then I386MovzxAbs($BE) else I386MovzxAbs($B6);
+          end
+          else
+          begin
+            if sgn then I386MovzxAbs($BF) else I386MovzxAbs($B7);
+          end;
+          Exit;
+        end;
         if sz = 1 then
         begin
           if sgn then begin EmitB($0F); EmitB($BE); EmitB($00); end { movsx eax, byte [eax] }
@@ -7149,6 +7305,7 @@ begin
   begin
     DbgRecordRow(i);   { DWARF -g line table }
     stmtStart386 := CodeLen;
+    I386StmtNode := i;
     case IRKind[i] of
       IR_LABEL:
         begin

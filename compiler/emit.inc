@@ -463,6 +463,29 @@ begin
   EmitB(Byte((v shr 16) and $FF)); EmitB(Byte((v shr 24) and $FF));
 end;
 
+procedure I386CsRecord(kind, pos: Integer);
+{ See I386CsRecPos. Only i386 C under --dce: nothing else reads it. }
+begin
+  if (TargetArch <> TARGET_I386) or (not CProgramMode) or (not DceEnabled) or (CurProc < 0) then Exit;
+  if I386CsRecCount >= Length(I386CsRecPos) then
+  begin
+    SetLength(I386CsRecPos, 2 * I386CsRecCount + 256);
+    SetLength(I386CsRecProc, 2 * I386CsRecCount + 256);
+    SetLength(I386CsRecKind, 2 * I386CsRecCount + 256);
+  end;
+  I386CsRecPos[I386CsRecCount] := pos;
+  I386CsRecProc[I386CsRecCount] := CurProc;
+  I386CsRecKind[I386CsRecCount] := kind;
+  Inc(I386CsRecCount);
+end;
+
+procedure I386CsKeepProc(p: Integer);
+begin
+  if p < 0 then Exit;
+  if p >= Length(I386CsKeep) then SetLength(I386CsKeep, p + 256);
+  I386CsKeep[p] := True;
+end;
+
 procedure EmitFrameDisp386(modrm10: Byte; off: Int64);
 { The ModRM and displacement of an i386 [ebp+off] (rm=101) or [esp+off]
   (rm=100, its SIB $24 emitted here too) operand, given the mod=10 ModRM a
