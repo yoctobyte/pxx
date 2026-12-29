@@ -6697,6 +6697,11 @@ begin
           if (CurProc >= 0) and CProgramMode and (OptLevel >= 1) and
              (I386EpiProc = CurProc) and (I386EpiAt >= 0) then
           begin
+            { the shared epilogue dropped its result load: this return brings
+              the result in eax itself, unless it has just stored it }
+            if (I386EpiEaxOff <> MaxInt) and
+               not ((I386StoreEnd = CodeLen) and (I386StoreOff = I386EpiEaxOff)) then
+              begin EmitB($8B); EmitFrameDisp386($85, I386EpiEaxOff); end;   { mov eax, [ebp+result] }
             if I386EpiAt - (CodeLen + 2) >= -128 then
               begin EmitB($EB); EmitB((I386EpiAt - (CodeLen + 1)) and $FF); end   { jmp rel8 }
             else
@@ -6706,8 +6711,15 @@ begin
           begin
             I386EpiProc := CurProc;
             I386EpiAt := CodeLen;
-            I386StoreEnd := -1;     { later returns jump here: the load stays }
+            { The result load that begins the epilogue may be dropped after a
+              store of the result (EmitFrameDisp386): later returns jump here,
+              so the entry then expects eax = the result, and each of them
+              loads it first unless it has just stored it. }
+            j := I386FoldHits;
+            I386EpiEaxOff := MaxInt;
+            if I386StoreEnd = CodeLen then hi := I386StoreOff else hi := MaxInt;
             EmitProcEpilog(Procs[CurProc].RetSymIdx);
+            if (I386FoldHits <> j) and (hi <> MaxInt) then I386EpiEaxOff := hi;
           end
           else
             EmitExit(0);
@@ -7086,7 +7098,7 @@ begin
       end;
 
   lastNoFallEnd := -1;
-  I386EpiProc := -1; I386EpiAt := -1;
+  I386EpiProc := -1; I386EpiAt := -1; I386EpiEaxOff := MaxInt;
   I386StoreEnd := -1; I386StoreCandEnd := -1;
   for i := 0 to IRCount - 1 do
   begin

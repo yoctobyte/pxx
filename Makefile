@@ -22500,7 +22500,7 @@ test-core: $(COMPILER)
 	  ./$(COMPILER) --target=i386 -O0 test/c_i386_a_store_then_reload_reads_eax.c $(TESTTMP)/c_i386_sr_O0 > /dev/null && \
 	  tools/expect_same.sh c_i386_a_store_then_reload_reads_eax_O0 "$$(qemu-i386 $(TESTTMP)/c_i386_sr_O0)" "25 20 14 22 99 9 -6"; fi
 	@./$(COMPILER) --target=i386 --emit-obj -O2 -ffreestanding test/c_i386_a_store_then_reload_reads_eax.c $(TESTTMP)/c_i386_sr.o > /dev/null && \
-	  tools/expect_same.sh c_i386_a_store_then_reload_reads_eax_code "$$(objdump -d --no-show-raw-insn $(TESTTMP)/c_i386_sr.o | sed -n '/<chain>:/,/ret/p' | grep -c 'mov    -0x[0-9a-f]*(%ebp),%eax')" "1"
+	  tools/expect_same.sh c_i386_a_store_then_reload_reads_eax_code "$$(objdump -d --no-show-raw-insn $(TESTTMP)/c_i386_sr.o | sed -n '/<chain>:/,/ret/p' | grep -c 'mov    -0x[0-9a-f]*(%ebp),%eax')" "0"
 	@if command -v qemu-i386 > /dev/null; then \
 	  ./$(COMPILER) --target=i386 -O2 test/c_i386_constant_index_and_constant_store.c $(TESTTMP)/c_i386_ci > /dev/null && \
 	  tools/expect_same.sh c_i386_constant_index_and_constant_store "$$(qemu-i386 $(TESTTMP)/c_i386_ci)" "$$(printf '97 -1 -2 9029 -3\n7 2147483647 1 44\n1 23 12 two e\n100 100 -1')"; fi

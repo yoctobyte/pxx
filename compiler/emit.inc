@@ -492,6 +492,7 @@ begin
   begin
     Dec(CodeLen);                      { the 8B: eax already holds [ebp+off] }
     I386StoreEnd := -1;
+    Inc(I386FoldHits);
     Exit;
   end;
   I386StoreEnd := -1;

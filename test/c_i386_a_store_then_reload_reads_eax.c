@@ -1,7 +1,8 @@
 /* i386: a statement that stores a local leaves it in eax, so the next
    statement's first `mov eax, [local]` is dropped. Not across a label (a
-   loop head, a join), and not at the shared function exit that other
-   returns jump to: those keep the load. Values are gcc -m32's. */
+   loop head, a join): that keeps the load. At the shared function exit the
+   result load goes too, and a later return that jumps there brings the
+   result in eax itself. Values are gcc -m32's. */
 #include <stdio.h>
 
 static int chain(int a)

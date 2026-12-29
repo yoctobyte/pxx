@@ -4356,6 +4356,8 @@ var
   I386StoreCandEnd, I386StoreCandOff : Integer;  { i386: CodeLen after the last `mov [ebp+off], eax` EmitFrameDisp386 wrote, and its off }
   I386StoreEnd, I386StoreOff : Integer;          { ...committed: it ended an IR_STORE_SYM statement; a `mov eax, [ebp+off]` right behind it is dropped. -1 = none }
   I386ConstEaxEnd : Integer;  { i386: CodeLen after the `mov eax, imm32` of an IR_CONST_INT, -1 = none; an argument push right behind it becomes `push imm` }
+  I386FoldHits : Integer;     { i386: how many store-then-reload loads EmitFrameDisp386 has dropped }
+  I386EpiEaxOff : Integer;    { i386: the shared epilogue's result load was dropped, so its entry expects eax = [ebp+this]; MaxInt = no }
   I386EpiProc, I386EpiAt : Integer;  { i386 C -O1+: where the current IREmitMachineCode386's first return epilogue starts, and for which proc; a later return jumps there. -1 = none. }
   X64BodyEndDeadAt : Integer;  { x86-64 and i386: CodeLen at the end of the last IREmitMachineCode when its last emitted code was a return's epilogue (IR_TERMINATE) or an IR_JUMP and no IR label sits at that end, so nothing reaches what follows. -1 = reachable / unknown. The C body's fall-through epilogue is skipped when CodeLen still equals it. }
   ScratchDepth : Integer;  { -O3 W1 operand scheduler (x86-64): how many r8/r9 scratch registers currently hold a live BINOP left value across a right-subtree emission. 0 = r8 free, 1 = r8 live (use r9), 2 = both live (fall back to push/pop). Balanced Inc/Dec around each scratch-path right-operand emission; always 0 between statements. }
