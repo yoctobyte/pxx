@@ -25,7 +25,7 @@ DEST=${2:-}
 
 read -r name sum < "$R/sources.list"
 echo "$sum  $DL/$name" | sha256sum -c - > /dev/null || { echo "onsite: $name: checksum mismatch" >&2; exit 1; }
-mkdir -p "$WORK/src" "$WORK/obj" "$WORK/bin"
+rm -rf "$WORK"; mkdir -p "$WORK/src" "$WORK/obj" "$WORK/bin"  # (afresh: a .fail left by a run before is no failure now)
 xzcat "$DL/$name" | tar -xf - -C "$WORK/src" --strip-components=1
 tar -xf "$R/gen.tar" -C "$WORK/src"
 
