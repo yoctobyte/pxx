@@ -311,3 +311,20 @@ int wcswidth(const wchar_t *s, size_t n)
   }
   return w;
 }
+
+size_t mbsrtowcs(wchar_t *dst, const char **src, size_t len, mbstate_t *ps)
+{
+  const char *s = *src;
+  size_t i = 0;
+  for (;;) {
+    wchar_t wc;
+    size_t r;
+    if (dst && i >= len) { *src = s; return i; }
+    r = mbrtowc(&wc, s, 8, ps);
+    if (r == (size_t)-1 || r == (size_t)-2) { if (dst) *src = s; return (size_t)-1; }
+    if (r == 0) { if (dst) { dst[i] = 0; *src = 0; } return i; }
+    if (dst) dst[i] = wc;
+    s += r;
+    i++;
+  }
+}

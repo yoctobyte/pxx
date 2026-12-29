@@ -15,6 +15,10 @@
 #define _CRTL_MNTENT_H
 
 #include <stdio.h>
+#include <paths.h>
+
+/* glibc's name for the mounted-filesystems table (ntfs-3g's volume.c) */
+#define MOUNTED _PATH_MOUNTED
 
 #define MNTTYPE_IGNORE  "ignore"
 #define MNTTYPE_NFS     "nfs"

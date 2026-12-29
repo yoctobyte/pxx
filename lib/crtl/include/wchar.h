@@ -64,6 +64,10 @@ wchar_t *wmemset(wchar_t *d, wchar_t c, size_t n);
 size_t mbrtowc(wchar_t *pwc, const char *s, size_t n, mbstate_t *ps);
 size_t wcrtomb(char *s, wchar_t wc, mbstate_t *ps);
 size_t mbrlen(const char *s, size_t n, mbstate_t *ps);
+/* mbstowcs with a state and *src moved on: past the last character
+   converted when dst fills, NULL at the terminator (only when dst is
+   given, as glibc); (size_t)-1 and EILSEQ on a bad sequence, *src at it */
+size_t mbsrtowcs(wchar_t *dst, const char **src, size_t len, mbstate_t *ps);
 int mbsinit(const mbstate_t *ps);
 wint_t btowc(int c);
 int wctob(wint_t c);

@@ -172,6 +172,10 @@ extern int fstatat64(int dirfd, const char *path, struct stat64 *buf, int flags)
 #define S_IRUSR  0000400
 #define S_IWUSR  0000200
 #define S_IXUSR  0000100
+/* the old names (glibc: __USE_MISC); ntfs-3g's security.c uses them */
+#define S_IREAD  S_IRUSR
+#define S_IWRITE S_IWUSR
+#define S_IEXEC  S_IXUSR
 #define S_IRWXG  0000070
 #define S_IRGRP  0000040
 #define S_IWGRP  0000020
