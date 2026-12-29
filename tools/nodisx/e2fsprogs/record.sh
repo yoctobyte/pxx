@@ -39,7 +39,9 @@ rm -rf "$REF" "$R"
 mkdir -p "$REF" "$R"
 xz -dc "$W/dl/$TARBALL" | tar -xf - -C "$REF" --strip-components=1
 cd "$REF"
-./configure CFLAGS="-g -O2 -std=gnu17" --enable-libuuid --enable-libblkid \
+# ac_cv_func_ftruncate64=no: pxx's crtl has no ftruncate64 (glibc's LFS
+# name; on x86-64 the same call as ftruncate), which resize2fs would use
+./configure CFLAGS="-g -O2 -std=gnu17" ac_cv_func_ftruncate64=no --enable-libuuid --enable-libblkid \
     --disable-fuse2fs --disable-nls --disable-uuidd --without-libarchive \
     --disable-backtrace --disable-tls \
     > "$W/e2fsprogs-configure.log" 2>&1
