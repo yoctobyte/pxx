@@ -1,0 +1,16 @@
+# a dict or list of a second base is the base's own object
+from py_tables2 import *
+from py_tables1 import *
+class L(SC, RS): pass
+print(L.table, L.cons, RS.table)
+class R2:
+    reg = {}
+    seen = []
+    def note(self, x): self.reg[x] = 1; self.seen.append(x)
+R2.reg["f"] = 0
+class A:
+    log = []
+class L2(A, R2): pass
+L2().note("k")
+L2.log.append(1)
+print(R2.reg, L2.reg, L2.seen is R2.seen, A.log)

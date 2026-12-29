@@ -37,3 +37,14 @@ with the class, its name, its bases and a dict of its attributes; what
 `__new__` changed in the dict is stored on the class.
 
 Not part of it: a metaclass chosen when the program runs.
+## Plan
+
+`compiler/pymeta.inc` makes `class M(type)` a plain class whose defs are class
+methods, and `class C(B, metaclass=M, k=v)` a class with M as an extra base plus
+a call of M's hook behind the class statement (and behind each subclass).
+`lib/rtl/mimic__pxxmeta.py` has `type.__call__`, `type.__new__` and the
+operators a class answers through its metaclass.
+
+Left: a class made at run time, `type(name, bases, ns)` inside a def (pygments,
+mako, mutagen, pytz); `C.__bases__` and `C.__mro__` show the metaclass, and
+instances see its methods.

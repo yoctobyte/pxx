@@ -1,0 +1,5 @@
+init A [] ['tag']
+init B ['A'] ['go', 'y']
+1 1 True 5 5 B False
+9 2
+5 9

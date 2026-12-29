@@ -6375,6 +6375,18 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_metaclass_iteration_len_and_instancecheck.npy $(TESTTMP)/test_nilpy_b88_98_1_26
+	$(TESTTMP)/test_nilpy_b88_98_1_26 | diff -u test/test_nilpy_metaclass_iteration_len_and_instancecheck.expected -
+	./$(COMPILER) test/test_nilpy_metaclass_init_registers_and_factories.npy $(TESTTMP)/test_nilpy_b88_97_1_26
+	$(TESTTMP)/test_nilpy_b88_97_1_26 | diff -u test/test_nilpy_metaclass_init_registers_and_factories.expected -
+	./$(COMPILER) test/test_nilpy_metaclass_new_changes_the_namespace.npy $(TESTTMP)/test_nilpy_b88_96_1_26
+	$(TESTTMP)/test_nilpy_b88_96_1_26 | diff -u test/test_nilpy_metaclass_new_changes_the_namespace.expected -
+	./$(COMPILER) test/test_nilpy_metaclass_call_makes_a_single_instance.npy $(TESTTMP)/test_nilpy_b88_95_1_26
+	$(TESTTMP)/test_nilpy_b88_95_1_26 | diff -u test/test_nilpy_metaclass_call_makes_a_single_instance.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_class_tables_of_a_second_base.npy $(TESTTMP)/test_nilpy_b88_94_1_26
+	$(TESTTMP)/test_nilpy_b88_94_1_26 | diff -u test/test_nilpy_class_tables_of_a_second_base.expected -
+	./$(COMPILER) test/test_nilpy_init_that_a_second_base_inherits.npy $(TESTTMP)/test_nilpy_b88_93_1_26
+	$(TESTTMP)/test_nilpy_b88_93_1_26 | diff -u test/test_nilpy_init_that_a_second_base_inherits.expected -
 	./$(COMPILER) test/test_nilpy_replace_of_a_module_with_keywords.npy $(TESTTMP)/test_nilpy_b88_92_1_26
 	$(TESTTMP)/test_nilpy_b88_92_1_26 | diff -u test/test_nilpy_replace_of_a_module_with_keywords.expected -
 	./$(COMPILER) test/test_nilpy_int_results_that_are_no_int.npy $(TESTTMP)/test_nilpy_b88_91_1_26

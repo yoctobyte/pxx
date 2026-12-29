@@ -1,0 +1,33 @@
+# B.__init__(self) where B, a second base, has its __init__ from its own base
+class Reader(object):
+    def __init__(self, s):
+        self.s = s
+        self.go()
+    def go(self): print("reader go", self.s)
+class BC:
+    def __init__(self):
+        self.made = {}
+    def made_n(self): return len(self.made)
+class SC(BC):
+    def con(self): return "con"
+class BR:
+    def __init__(self):
+        self.paths = []
+    def res(self): return "res", self.paths
+class RS(BR): pass
+class SL(Reader, SC, RS):
+    def __init__(self, s):
+        Reader.__init__(self, s)
+        SC.__init__(self)
+        RS.__init__(self)
+l = SL("x")
+print(l.made_n(), l.con(), l.res(), l.s)
+class S2(Reader, BC, BR):
+    def __init__(self, s):
+        Reader.__init__(self, s)
+        BC.__init__(self)
+        BR.__init__(self)
+l = S2("y")
+print(l.made_n(), l.res(), l.s)
+def mk(c): return c("z")
+print(mk(SL).res(), mk(S2).res())

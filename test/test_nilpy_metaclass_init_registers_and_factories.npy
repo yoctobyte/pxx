@@ -1,0 +1,30 @@
+# metaclasses fixed at compile time, part 3
+class Yaml(type):
+    def __init__(cls, name, bases, kwds):
+        super(Yaml, cls).__init__(name, bases, kwds)
+        if 'yaml_tag' in kwds and kwds['yaml_tag'] is not None:
+            for l in cls.loaders:
+                l.append((cls.yaml_tag, cls.from_yaml))
+L = []
+class Obj(metaclass=Yaml):
+    loaders = [L]
+    yaml_tag = None
+    @classmethod
+    def from_yaml(cls, v): return (cls.__name__, cls.yaml_tag, v)
+class M(Obj):
+    yaml_tag = "!m"
+class N(Obj):
+    yaml_tag = "!n"
+print([(t, f(3)) for t, f in L])
+class Fac(type):
+    def instance(cls, *a, **k): return type.__call__(cls, *a, **k)
+class Off(Fac):
+    def __init__(cls, *a, **k): cls.__made = {}
+    def __call__(cls, name, off):
+        o = cls.__made.get((name, off))
+        if o is None: o = cls.__made.setdefault((name, off), cls.instance(name, off))
+        return o
+class Z(object, metaclass=Off):
+    def __init__(self, name, off): self.name, self.off = name, off
+    def __repr__(self): return "Z(%r, %d)" % (self.name, self.off)
+print(Z("a", 1), Z("a", 1) is Z("a", 1), Z("a", 2) is Z("a", 1), isinstance(Z("b", 1), Z))

@@ -1,0 +1,27 @@
+# metaclasses fixed at compile time, part 2
+class Reg(type):
+    known = {}
+    def __new__(mcs, name, bases, d):
+        d["extra"] = name.lower()
+        if "tags" in d: d["tags"] = tuple(sorted(d["tags"]))
+        d.setdefault("abstract", False)
+        c = type.__new__(mcs, name, bases, d)
+        mcs.known[name] = c
+        return c
+    def shout(cls): return cls.__name__.upper() + cls.suffix()
+    def suffix(cls): return "!"
+class Reg2(Reg):
+    def __new__(mcs, name, bases, d, level=0):
+        c = super().__new__(mcs, name, bases, d)
+        c.level = level
+        return c
+    def suffix(cls): return "?" + super().suffix()
+class P(metaclass=Reg):
+    tags = ["z", "b"]
+class Q(P):
+    abstract = True
+    def f(self): return self.tags, self.extra
+class R(metaclass=Reg2): x = 1
+class T(R, metaclass=Reg2, level=3): pass
+print(P.tags, P.extra, P.abstract, Q.extra, Q.abstract, Q().f(), R.level, T.level, T.x)
+print(sorted(Reg.known), P.shout(), T.shout(), Reg.known["Q"] is Q)

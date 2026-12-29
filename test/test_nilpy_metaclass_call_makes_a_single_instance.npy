@@ -1,0 +1,26 @@
+# metaclasses fixed at compile time, part 1
+class Single(type):
+    def __init__(cls, name, bases, ns):
+        super().__init__(name, bases, ns)
+        print("init", name, [b.__name__ for b in bases], sorted(k for k in ns if k[0] != "_"))
+        cls.__instance = None
+    def __call__(cls, *a, **k):
+        if cls.__instance is None:
+            cls.__instance = super().__call__(*a, **k)
+        return cls.__instance
+    def forget(cls):
+        cls.__instance = None
+class A(metaclass=Single):
+    tag = "a"
+    def __init__(self, n, m=0):
+        self.n = n
+        self.m = m
+class B(A):
+    y = 4
+    def __new__(cls, n): return super().__new__(cls)
+    def go(self): return self.n
+print(A(1).n, A(2, m=3).n, A(1) is A(2), B(5).n, B(6).go(), type(B(7)).__name__, B(1) is A(1))
+A.forget()
+print(A(9, m=2).n, A(8).m)
+def make(c, *a): return c(*a)
+print(make(B, 3).n, make(A, 3).n)

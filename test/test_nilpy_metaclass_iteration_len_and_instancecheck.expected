@@ -1,0 +1,4 @@
+([('a', 1), ('b', 2)], 2, True, '<Style S>', True, False, ['a', 'b']) ([('c', 5)], 1, False, '<Style T>', True, False, ['c'])
+[('a', 1), ('b', 2)] 1 True 4 True False <Style S> <Style T>
+c 5
+{'a': 1, 'b': 2} [('a', 1), ('b', 2)] {'c': 5}

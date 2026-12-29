@@ -12060,16 +12060,25 @@ begin
   Next;                            { onto the expression }
   { the class body is the current scope for the initialiser: an attribute bound
     above this line is readable bare (ina219.py's `{ADC_9BIT: "9-bit", ...}`) }
-  savedBodyCi := PyClsBodyCi;
-  savedBodyUpTo := PyClsBodyUpTo;
-  PyClsBodyCi := ci;
-  PyClsBodyUpTo := eqAt;
-  PyParseBoolExpr;
-  PyClsBodyCi := savedBodyCi;
-  PyClsBodyUpTo := savedBodyUpTo;
-  { a lambda initialiser is a heap closure pointer; box it into a callable
-    variant as `g = lambda` does, or `C.f(2)` reads an int and is not callable }
-  valNode := PyBoxCallableValue(CurASTNode);
+  gsym := -1;
+  { of a flattened base: the value the base has now, the same object and with
+    what was stored since. `_pxx_own_x` says something of one class only }
+  if PyMixReplay and (PyMixCurBase >= 0) and (Copy(nm, 1, 9) <> '_pxx_own_') then
+    gsym := PyClsAttrSlot(PyMixCurBase, nm);
+  if gsym >= 0 then valNode := PyMakeIdent(gsym)
+  else
+  begin
+    savedBodyCi := PyClsBodyCi;
+    savedBodyUpTo := PyClsBodyUpTo;
+    PyClsBodyCi := ci;
+    PyClsBodyUpTo := eqAt;
+    PyParseBoolExpr;
+    PyClsBodyCi := savedBodyCi;
+    PyClsBodyUpTo := savedBodyUpTo;
+    { a lambda initialiser is a heap closure pointer; box it into a callable
+      variant as `g = lambda` does, or `C.f(2)` reads an int and is not callable }
+    valNode := PyBoxCallableValue(CurASTNode);
+  end;
   gname := PyClsAttrGlobalName(ci, nm);
   { the member pre-pass already allocated this slot and registered it as a class
     var (PyClsAttrEnsureGlobal) — RETYPE it here rather than allocating a second
@@ -58310,6 +58319,25 @@ begin
   Result := '$mix_' + PyRawName(UClsNOff[baseCi], UClsNLen[baseCi]) + '_' + origName;
 end;
 
+{ The class whose body has the `def nm` that class ci has or inherits; -1 when
+  the bodies do not tell. }
+function PyMixDefiner(ci: Integer; const nm: AnsiString): Integer;
+var i, d: Integer;
+begin
+  while ci >= 0 do
+  begin
+    if (PyClsBodyS[ci] < 0) or (PyClsBodyE[ci] < 0) then Break;
+    d := 0;
+    for i := PyClsBodyS[ci] to PyClsBodyE[ci] - 1 do
+      if Tokens[i].Kind = tkIndent then Inc(d)
+      else if Tokens[i].Kind = tkDedent then Dec(d)
+      else if (d = 0) and (Tokens[i].Kind = tkFunction) and (Tokens[i + 1].Kind = tkIdent) then
+        if GetTokenStr(i + 1) = nm then begin Result := ci; Exit; end;
+    ci := UClsParent[ci];
+  end;
+  Result := -1;
+end;
+
 { The base whose span is being registered or replayed, and the host's own span:
   set beside every PyMixBuildSkip. }
 { Does the def at `defIdx`, which the host overrides, still have to be compiled?
@@ -58317,7 +58345,7 @@ end;
   overridden methods nobody calls costs nothing. A plain def only: an overridden
   property accessor or static has no such call. }
 function PyMixKeepHidden(defIdx: Integer): Boolean;
-var i: Integer; nm, bn: AnsiString;
+var i, c: Integer; nm, bn: AnsiString;
 begin
   Result := False;
   if PyMixCurBase < 0 then Exit;
@@ -58328,11 +58356,16 @@ begin
   for i := PyMixHostS to PyMixHostE - 4 do
     if (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkDot) and
        (Tokens[i + 2].Kind = tkIdent) and (Tokens[i + 3].Kind = tkLParen) and
-       (GetTokenStr(i + 2) = nm) and (GetTokenStr(i) = bn) and
-       ((i = 0) or (Tokens[i - 1].Kind <> tkDot)) then
+       (GetTokenStr(i + 2) = nm) and ((i = 0) or (Tokens[i - 1].Kind <> tkDot)) then
     begin
-      Result := True;
-      Exit;
+      Result := GetTokenStr(i) = bn;
+      { `Sub.name(` where Sub has it from this base }
+      if not Result then
+      begin
+        c := FindUClass(GetTokenStr(i));
+        if (c >= 0) and (c <> PyMixCurBase) then Result := PyMixDefiner(c, nm) = PyMixCurBase;
+      end;
+      if Result then Exit;
     end;
 end;
 
@@ -58361,6 +58394,12 @@ begin
     if (UClsFlatOwner[k] = host) and (UClsFlatBase[k] = baseCi) then
     begin
       Result := FindUMeth(host, PyMixHiddenName(baseCi, origName));
+      if Result < 0 then
+      begin
+        { ...what B itself inherits }
+        g := PyMixDefiner(baseCi, origName);
+        if (g >= 0) and (g <> baseCi) then Result := FindUMeth(host, PyMixHiddenName(g, origName));
+      end;
       { not overridden: the flattened copy under its own name IS B's }
       if Result < 0 then Result := FindUMeth(host, origName);
       Exit;

@@ -1,0 +1,21 @@
+# metaclasses fixed at compile time, part 4
+class SM(type):
+    def __iter__(cls):
+        for k in cls.table: yield k, cls.pick(k)
+    def __len__(cls): return len(cls.table)
+    def __contains__(cls, k): return k in cls.table
+    def __getitem__(cls, k): return cls.table[k] * 2
+    def __repr__(cls): return "<Style %s>" % cls.__name__
+    def __instancecheck__(cls, o): return isinstance(o, str) and len(o) > 0
+    def pick(cls, k): return cls.table[k]
+    def names(cls): return [n for n, v in cls]
+class S(metaclass=SM):
+    table = {"a": 1, "b": 2}
+class T(S):
+    table = {"c": 5}
+def show(c):
+    return list(c), len(c), "a" in c, repr(c), isinstance("x", c), isinstance("", c), c.names()
+print(show(S), show(T))
+print(list(S), len(T), "c" in T, S["b"], isinstance("q", S), isinstance(3, S), S, str(T))
+for n, v in T: print(n, v)
+print({k: v for k, v in S}, sorted(S), dict(T))

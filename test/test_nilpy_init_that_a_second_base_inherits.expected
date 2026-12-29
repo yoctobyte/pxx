@@ -1,0 +1,7 @@
+reader go x
+0 con ('res', []) x
+reader go y
+0 ('res', []) y
+reader go z
+reader go z
+('res', []) ('res', [])
