@@ -1289,10 +1289,11 @@ float logf(float x)   { return (float)log((double)x); }
 float log2f(float x)  { return (float)log2((double)x); }
 float truncf(float x) { return (float)trunc((double)x); }
 float roundf(float x) { return (float)round((double)x); }
-float fminf(float a, float b) { return a < b ? a : b; }
-float fmaxf(float a, float b) { return a > b ? a : b; }
-double fmin(double a, double b) { return a < b ? a : b; }
-double fmax(double a, double b) { return a > b ? a : b; }
+float fminf(float a, float b) { return a < b || b != b ? a : b; }
+float fmaxf(float a, float b) { return a > b || b != b ? a : b; }
+/* a NaN loses against a number */
+double fmin(double a, double b) { return a < b || b != b ? a : b; }
+double fmax(double a, double b) { return a > b || b != b ? a : b; }
 float modff(float x, float *ip) {
   double di, r;
   r = modf((double)x, &di);
@@ -1663,4 +1664,281 @@ double atanh(double x) {
   w = crtl_dd_muld(w, 0.5);
   r = w.hi + w.lo;
   return x < 0.0 ? -r : r;
+}
+
+/* ---- the rest of C99's <math.h> ------------------------------------------
+   feature-crtl-the-rest-of-c99-math */
+
+/* 1 when the double is an odd multiple of its last place */
+static int crtl_odd_ulp(double x) { return (int)(*(unsigned long long *)&x & 1ull); }
+
+/* a + b rounded to odd: a second rounding to fewer bits is then the only one */
+static double crtl_add_odd(double a, double b) {
+  crtl_dd s = crtl_2sum(a, b);
+  unsigned long long u;
+  if (s.lo != 0.0 && !crtl_odd_ulp(s.hi)) {
+    u = *(unsigned long long *)&s.hi;
+    if ((s.lo > 0.0) == (s.hi > 0.0)) u += 1; else u -= 1;
+    return crtl_bits2d(u);
+  }
+  return s.hi;
+}
+
+/* x*y + z with one rounding (Boldo and Melquiond: the exact product and sum,
+   the tails added to odd). A result in the subnormal range rounds twice. */
+double fma(double x, double y, double z) {
+  int ex, ey, ez, e;
+  crtl_dd p, s;
+  double r;
+  if (!(isfinite)(x) || !(isfinite)(y) || !(isfinite)(z) || x == 0.0 || y == 0.0)
+    return x * y + z;
+  if (z == 0.0) return x * y;
+  x = frexp(x, &ex); y = frexp(y, &ey); e = ex + ey;
+  r = frexp(z, &ez);
+  if (ez - e > 200) return z;                      /* the product is below z's last place */
+  if (ez - e < -200) r = r < 0.0 ? -ldexp(1.0, -200) : ldexp(1.0, -200);
+  else r = ldexp(r, ez - e);
+  p = crtl_2prod(x, y);
+  s = crtl_2sum(p.hi, r);
+  if (s.hi == 0.0) return ldexp(p.lo + s.lo, e);
+  return ldexp(s.hi + crtl_add_odd(p.lo, s.lo), e);
+}
+
+float fmaf(float x, float y, float z) {
+  double p = (double)x * (double)y;                /* exact */
+  if (!(isfinite)(p) || !(isfinite)((double)z)) return (float)(p + (double)z);
+  return (float)crtl_add_odd(p, (double)z);
+}
+
+double fdim(double x, double y) {
+  if (x != x || y != y) return x + y;
+  return x > y ? x - y : 0.0;
+}
+
+int ilogb(double x) {
+  int e;
+  if (x == 0.0 || x != x) return -2147483647 - 1;  /* FP_ILOGB0, FP_ILOGBNAN */
+  if (!(isfinite)(x)) return 2147483647;
+  frexp(x, &e);
+  return e - 1;
+}
+
+double logb(double x) {
+  if (x == 0.0) return -1.0 / fabs(x);
+  if (!(isfinite)(x)) return x * x;
+  return (double)ilogb(x);
+}
+
+double scalbln(double x, long n) {
+  if (n > 5000) n = 5000;
+  if (n < -5000) n = -5000;
+  return ldexp(x, (int)n);
+}
+
+double nexttoward(double x, long double y) {
+  if (y != y) return (double)y;
+  if ((long double)x == y) return (double)y;
+  return nextafter(x, (long double)x < y ? 1e308 * 10.0 : -1e308 * 10.0);
+}
+
+/* the remainder, and the low three bits of the quotient with its sign */
+double remquo(double x, double y, int *quo) {
+  double ax, ay = fabs(y);
+  int q = 0, neg = crtl_signbit_d(x) != crtl_signbit_d(y), nx = crtl_signbit_d(x);
+  *quo = 0;
+  if (x != x || y != y || y == 0.0 || !(isfinite)(x)) return (x * y) / (x * y);
+  if (!(isfinite)(y)) return x;
+  ax = fabs(x);
+  if (ay <= 1e307) ax = fmod(ax, 8.0 * ay);
+  if (ay <= 4e307 && ax >= 4.0 * ay) { ax -= 4.0 * ay; q += 4; }
+  if (ay <= 8e307 && ax >= 2.0 * ay) { ax -= 2.0 * ay; q += 2; }
+  if (ax >= ay) { ax -= ay; q += 1; }
+  if (ax > ay - ax || (ax == ay - ax && (q & 1))) { ax -= ay; q += 1; }
+  q &= 7;
+  *quo = neg ? -q : q;
+  return nx ? -ax : ax;
+}
+
+/* erf for 0 <= x < 6: 2/sqrt(pi) * exp(-x^2) * sum 2^n x^(2n+1) / (2n+1)!!,
+   every term positive */
+static crtl_dd crtl_erf_dd(double x) {
+  crtl_dd x2 = crtl_2prod(x, x), t, s, e, c;
+  int n, k;
+  t.hi = x; t.lo = 0.0;
+  s = t;
+  for (n = 1; n < 400; n++) {
+    t = crtl_dd_divd(crtl_dd_mul(crtl_dd_muld(t, 2.0), x2), (double)(2 * n + 1));
+    s = crtl_dd_add(s, t);
+    if (t.hi < s.hi * 1e-33) break;
+  }
+  e = crtl_exp_core(crtl_dd_muld(x2, -1.0), &k);
+  s = crtl_dd_mul(s, e);
+  s.hi = ldexp(s.hi, k); s.lo = ldexp(s.lo, k);
+  c = crtl_dd_sqrt(crtl_pi());
+  return crtl_dd_div(crtl_dd_muld(s, 2.0), c);
+}
+
+double erf(double x) {
+  double ax = fabs(x), r;
+  crtl_dd s;
+  if (x != x || x == 0.0) return x;
+  if (ax >= 6.0) r = 1.0;
+  else if (ax < 1e-150) return x * 1.1283791670955126;
+  else { s = crtl_erf_dd(ax); r = s.hi + s.lo; }
+  return x < 0.0 ? -r : r;
+}
+
+double erfc(double x) {
+  crtl_dd s, one;
+  double f;
+  int n, k;
+  if (x != x) return x;
+  if (x <= -6.0) return 2.0;
+  if (x > 27.3) return 0.0;
+  if (x < 5.0) {
+    if (fabs(x) < 1e-20) return 1.0;
+    s = crtl_erf_dd(fabs(x));
+    if (x > 0.0) s = crtl_dd_muld(s, -1.0);
+    s = crtl_dd_addd(s, 1.0);
+    return s.hi + s.lo;
+  }
+  /* exp(-x^2)/sqrt(pi) / (x + (1/2)/(x + 1/(x + (3/2)/(x + ...)))) */
+  f = x;
+  for (n = 60; n >= 1; n--) f = x + 0.5 * n / f;
+  s = crtl_exp_core(crtl_dd_muld(crtl_2prod(x, x), -1.0), &k);
+  one.hi = f; one.lo = 0.0;
+  s = crtl_dd_div(s, crtl_dd_mul(one, crtl_dd_sqrt(crtl_pi())));
+  return crtl_dd_scale(s, k);
+}
+
+/* log(gamma(x)) for x > 0: moved up to 20 and beyond, then Stirling's series */
+static crtl_dd crtl_lgamma_dd(double x) {
+  static const double num[] = { 1, -1, 1, -1, 1, -691, 1, -3617, 43867, -174611 };
+  static const double den[] = { 12, 360, 1260, 1680, 1188, 360360, 156, 122400, 244188, 125400 };
+  crtl_dd z, p, l, s, t, iz, iz2;
+  int i, moved = 0;
+  z.hi = x; z.lo = 0.0;
+  p.hi = 1.0; p.lo = 0.0;
+  while (z.hi < 20.0) { p = crtl_dd_mul(p, z); z = crtl_dd_addd(z, 1.0); moved = 1; }
+  t.hi = 1.0; t.lo = 0.0;
+  iz = crtl_dd_div(t, z);
+  iz2 = crtl_dd_mul(iz, iz);
+  s.hi = 0.0; s.lo = 0.0;
+  for (i = 9; i >= 0; i--) {
+    s = crtl_dd_mul(s, iz2);
+    t.hi = num[i]; t.lo = 0.0;
+    s = crtl_dd_add(s, crtl_dd_divd(t, den[i]));
+  }
+  s = crtl_dd_mul(s, iz);
+  l = crtl_log_ddx(z);
+  /* (z - 1/2) (log z - 1) - 1/2 + log(2 pi)/2 */
+  t = crtl_dd_mul(crtl_dd_addd(z, -0.5), crtl_dd_addd(l, -1.0));
+  t = crtl_dd_addd(t, -0.5);
+  t = crtl_dd_add(t, crtl_dd_muld(crtl_log_ddx(crtl_dd_muld(crtl_pi(), 2.0)), 0.5));
+  t = crtl_dd_add(t, s);
+  if (moved) t = crtl_dd_add(t, crtl_dd_muld(crtl_log_ddx(p), -1.0));
+  return t;
+}
+
+/* sin(pi x) */
+static double crtl_sinpi(double x) {
+  double r = fmod(x, 2.0);
+  if (r > 1.0) r -= 2.0;
+  if (r < -1.0) r += 2.0;
+  if (r > 0.5) r = 1.0 - r;
+  if (r < -0.5) r = -1.0 - r;
+  return sin(r * 3.141592653589793);
+}
+
+int signgam;
+
+double lgamma_r(double x, int *sg) {
+  crtl_dd r;
+  double s;
+  *sg = 1;
+  if (x != x) return x;
+  if (!(isfinite)(x)) return fabs(x);
+  if (x == 0.0) { if (crtl_signbit_d(x)) *sg = -1; return 1.0 / fabs(x); }
+  if (x < 0.0) {
+    if (x == floor(x)) return 1.0 / fabs(x - x);
+    if (x > -1e-20) { *sg = -1; return -log(-x); }
+    s = crtl_sinpi(x);                             /* gamma(x) = -pi / (sin(pi x) x gamma(-x)) */
+    if (s > 0.0) *sg = -1;
+    s = s * x;
+    r = crtl_lgamma_dd(-x);
+    return log(3.141592653589793 / fabs(s)) - (r.hi + r.lo);
+  }
+  if (x == 1.0 || x == 2.0) return 0.0;
+  if (x < 1e-20) return -log(x);
+  if (x > 2.6e305) return 1e308 * 10.0;
+  r = crtl_lgamma_dd(x);
+  return r.hi + r.lo;
+}
+
+double lgamma(double x) { return lgamma_r(x, &signgam); }
+
+double tgamma(double x) {
+  double r, s;
+  int i;
+  if (x != x) return x;
+  if (x == 0.0) return 1.0 / x;
+  if (!(isfinite)(x)) return x > 0.0 ? x : x - x;
+  if (x < 0.0) {
+    if (x == floor(x)) return (x - x) / (x - x);
+    if (x > -1e-20) return 1.0 / x;
+    if (x < -185.0) return crtl_sinpi(x) > 0.0 ? -0.0 : 0.0;
+    s = crtl_sinpi(x);
+    if (x < -170.0)                                /* gamma(-x) is out of range */
+      return -3.141592653589793 / (s * x) * crtl_exp_dd(crtl_dd_muld(crtl_lgamma_dd(-x), -1.0));
+    return -3.141592653589793 / (s * x * tgamma(-x));
+  }
+  if (x > 171.7) return 1e308 * 10.0;
+  if (x < 1e-20) return 1.0 / x;
+  if (x == floor(x) && x <= 23.0) {
+    r = 1.0;
+    for (i = 2; i < (int)x; i++) r *= i;
+    return r;
+  }
+  return crtl_exp_dd(crtl_lgamma_dd(x));
+}
+
+float lgammaf_r(float x, int *sg) { return (float)lgamma_r((double)x, sg); }
+
+float cbrtf(float x)   { return (float)cbrt((double)x); }
+float sinhf(float x)   { return (float)sinh((double)x); }
+float coshf(float x)   { return (float)cosh((double)x); }
+float tanhf(float x)   { return (float)tanh((double)x); }
+float asinhf(float x)  { return (float)asinh((double)x); }
+float acoshf(float x)  { return (float)acosh((double)x); }
+float atanhf(float x)  { return (float)atanh((double)x); }
+float exp2f(float x)   { return (float)exp2((double)x); }
+float expm1f(float x)  { return (float)expm1((double)x); }
+float log10f(float x)  { return (float)log10((double)x); }
+float log1pf(float x)  { return (float)log1p((double)x); }
+float erff(float x)    { return (float)erf((double)x); }
+float erfcf(float x)   { return (float)erfc((double)x); }
+float lgammaf(float x) { return (float)lgamma((double)x); }
+float tgammaf(float x) { return (float)tgamma((double)x); }
+float rintf(float x)   { return (float)rint((double)x); }
+float nearbyintf(float x) { return (float)rint((double)x); }
+float logbf(float x)   { return (float)logb((double)x); }
+int   ilogbf(float x)  { return ilogb((double)x); }
+long  lrintf(float x)  { return (long)rint((double)x); }
+long  lroundf(float x) { return (long)round((double)x); }
+long long llrintf(float x)  { return (long long)rint((double)x); }
+long long llroundf(float x) { return (long long)round((double)x); }
+float hypotf(float x, float y) { return (float)hypot((double)x, (double)y); }
+float fdimf(float x, float y)  { return (float)fdim((double)x, (double)y); }
+float copysignf(float x, float y) { return (float)copysign((double)x, (double)y); }
+float remainderf(float x, float y) { return (float)remainder((double)x, (double)y); }
+float remquof(float x, float y, int *q) { return (float)remquo((double)x, (double)y, q); }
+float frexpf(float x, int *e) { return (float)frexp((double)x, e); }
+float ldexpf(float x, int e)  { return (float)ldexp((double)x, e); }
+float scalbnf(float x, int e) { return (float)ldexp((double)x, e); }
+float scalblnf(float x, long e) { return (float)scalbln((double)x, e); }
+float nanf(const char *tag)   { return (float)nan(tag); }
+float nexttowardf(float x, long double y) {
+  if (y != y) return (float)y;
+  if ((long double)x == y) return (float)y;
+  return nextafterf(x, (long double)x < y ? (float)(1e308 * 10.0) : (float)(-1e308 * 10.0));
 }

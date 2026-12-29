@@ -44,6 +44,7 @@ AN_ARG Left AllocNode(AN_STR_LIT)
 AN_ARG Left CPromoteChar(valNode)
 AN_ARG Left CVarRef(s, tyRecord)
 AN_ARG Left CloneAST(ASTLeft[ASTRight[ASTLeft[callNode]]])
+AN_ARG Left CloneAST(argAST)
 AN_ARG Left CloneAST(objNode)
 AN_ARG Left CloneAST(ppBaseVal)
 AN_ARG Left CloneAST(ppExp)
@@ -717,6 +718,7 @@ AN_BINOP Left ASTLeft[nx]
 AN_BINOP Left ASTRight[node]
 AN_BINOP Left CloneAST(SetLenDimNode[0])
 AN_BINOP Left CloneAST(SetLenDimNode[k])
+AN_BINOP Left CurASTNode
 AN_BINOP Left DRef
 AN_BINOP Left PyClsAttrOvrGet(node, fieldName, cvIdx)
 AN_BINOP Left PyForceVariant(left)
@@ -848,6 +850,7 @@ AN_BINOP Right loLit
 AN_BINOP Right mask
 AN_BINOP Right mbCmp
 AN_BINOP Right mbZero
+AN_BINOP Right miEmpty
 AN_BINOP Right mulNode
 AN_BINOP Right n
 AN_BINOP Right nilNode

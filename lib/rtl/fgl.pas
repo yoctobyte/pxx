@@ -153,6 +153,7 @@ type
     function Slot(Index: Integer): Pointer; override;
     procedure Resize(NewCapacity: Integer); override;
     procedure Drop(Index: Integer); override;
+    procedure Replacing(Index: Integer; const NewData: TData); virtual;   { the data of a slot is overwritten }
     function CompareKeys(const A, B: TKey): Integer;
     function SameData(const A, B: TData): Boolean;
     procedure QuickSort(L, R: Integer);
@@ -187,6 +188,7 @@ type
   protected
     FFreeObjects: Boolean;
     procedure Drop(Index: Integer); override;
+    procedure Replacing(Index: Integer; const NewData: TData); override;
   public
     constructor Create(AFreeObjects: Boolean);
     constructor Create;
@@ -687,7 +689,12 @@ end;
 procedure TFPGMap.PutData(Index: Integer; const NewData: TData);
 begin
   CheckIndex(Index);
+  Replacing(Index, NewData);
   FItems[Index].Data := NewData;
+end;
+
+procedure TFPGMap.Replacing(Index: Integer; const NewData: TData);
+begin
 end;
 
 function TFPGMap.GetKeyData(const AKey: TKey): TData;
@@ -831,6 +838,14 @@ end;
 constructor TFPGMapObject.Create;
 begin
   Create(True);
+end;
+
+procedure TFPGMapObject.Replacing(Index: Integer; const NewData: TData);
+var old: TObject;
+begin
+  if not FFreeObjects then Exit;
+  old := TObject(FItems[Index].Data);
+  if old <> TObject(NewData) then old.Free;
 end;
 
 procedure TFPGMapObject.Drop(Index: Integer);

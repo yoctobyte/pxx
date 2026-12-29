@@ -5,7 +5,7 @@ program test_an_overload_candidate_spells_an_array_parameter_as_an_array_fail;
   OWN kind when IsArray is False, its ELEMENT kind when IsArray is True -- and
   the overload-candidate report read it as the first, unconditionally. So
 
-      procedure OnlyArr(const a: array of LongInt);   OnlyArr(3);
+      procedure OnlyArr(const a: array of LongInt);   OnlyArr(3, 4);
 
   was refused with `candidates: OnlyArr(LongInt)`: the message says "this does
   not match" and then displays something that looks exactly like the call the
@@ -38,7 +38,7 @@ procedure Mixed(const a: array of LongInt); overload; begin WriteLn(Length(a)); 
 procedure Mixed(a: LongInt; b: LongInt); overload; begin WriteLn(a + b); end;
 begin
   Mixed(nil, nil, nil);
-  OnlyArr(3);
+  OnlyArr(3, 4);
   OnlyNamed(3);
   OnlyNamed2(3);
 end.

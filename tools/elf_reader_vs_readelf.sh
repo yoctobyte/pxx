@@ -316,7 +316,7 @@ nbad=$(join "$W/our.syms" "$W/ld.syms" | awk '$2!=$3' | wc -l | tr -d ' ')
 # The scope is pxx's and gcc's objects (gcc's .rodata and .eh_frame are taken
 # since tools/nodisx/gcc47/ld.sh). `as` is binutils, like ld and readelf.
 if command -v as >/dev/null 2>&1; then
-  printf '\t.section .foreign.table,"a"\n\t.globl k\nk:\t.long 1\n' > "$W/ro.s"
+  printf '\t.section .foreign.table,"a",@note\n\t.globl k\nk:\t.long 1\n' > "$W/ro.s"
   as -o "$W/ro.o" "$W/ro.s" || fail "as could not assemble the refusal control"
   printf '%s\n%s\n' "$W/c.o" "$W/ro.o" > "$W/ro.lst"
   PXXDBG="a.objlayout:$W/ro.lst" "$COMPILER" > "$W/ro.out" 2>&1

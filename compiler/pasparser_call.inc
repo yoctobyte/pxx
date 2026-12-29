@@ -4562,6 +4562,13 @@ begin
     Result := True;
     Exit;
   end;
+  { `P(TBase(o))`, `P(o as TBase)`: one object
+    bug-p-one-cast-object-for-an-open-array-is-read-as-the-array }
+  if (ASTKind[node] in [AN_CLASS_CAST, AN_AS_CAST]) and (tk = tyClass) then
+  begin
+    Result := True;
+    Exit;
+  end;
   if ASTKind[node] = AN_BINOP then
   begin
     Result := NodeDynDepth(node) = 0;

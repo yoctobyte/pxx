@@ -65,6 +65,9 @@ function PXXWideCat(a: Pointer; b: Pointer): Pointer;
   compiles, is one character of diff, and makes the bug invisible instead of
   fixing it. bug-p-length-of-any-pwidechar-reads-a-managed-length-header }
 function PXXWideFromPWChar(p: Pointer): UnicodeString;
+{ The same without PXX_WIDE_PAYLOAD, where a UnicodeString holds one byte per
+  unit. bug-p-a-pwidechar-reads-back-at-twice-its-length }
+function PXXNarrowFromPWChar(p: Pointer): UnicodeString;
 
 { ---- UTF-8 <-> UTF-16 over raw buffers: FPC declares these in `system` ----
   So FPC source calls them with no `uses` line (FPC widestr.pas:229), and the
@@ -449,6 +452,19 @@ end;
   with no terminator is a caller error in both widths and there is no length
   to bound it with. PU16 and not PByte is the entire difference between this
   and the narrow strlen that would answer 1 for 'abcd'. }
+function PXXNarrowFromPWChar(p: Pointer): UnicodeString;
+var n, i, s: Int64;
+begin
+  Result := '';
+  if p = nil then Exit;
+  s := Int64(p);
+  n := 0;
+  while PU16(s + n * 2)^ <> 0 do n := n + 1;
+  if n = 0 then Exit;
+  SetLength(Result, n);
+  for i := 0 to n - 1 do Result[i + 1] := WideChar(PU16(s + i * 2)^);
+end;
+
 function PXXWideFromPWChar(p: Pointer): UnicodeString;
 { Built on PXXWideAlloc, the one place that lays out a WIDE block (byte length
   in the header, two-byte NUL, PXX_KIND_WIDESTR), and the units copied as raw

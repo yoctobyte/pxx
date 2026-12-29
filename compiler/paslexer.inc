@@ -4483,8 +4483,8 @@ begin
       SetMPlus(dsign = '+')
     else if CaseEqual(command, 'typeinfo') then
     begin
-      if CaseEqual(name, 'on') then SetMPlus(True)
-      else if CaseEqual(name, 'off') then SetMPlus(False)
+      if (dsign = '+') or CaseEqual(name, 'on') then SetMPlus(True)
+      else if (dsign = '-') or CaseEqual(name, 'off') then SetMPlus(False)
       else ErrorAt(SrcLine, 'typeinfo requires on or off');
     end
     else if CaseEqual(command, 'z1') then SetPackEnum(1)

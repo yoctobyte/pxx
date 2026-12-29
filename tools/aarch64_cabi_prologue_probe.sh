@@ -304,7 +304,7 @@ pxx_regs() {
   # after it names the register the argument arrived in, which is the one thing
   # the two conventions disagree about.
   { diff "$WORK/b.txt" "$WORK/a.txt" || true; } | grep '^>' | sed 's/^> //' \
-    | awk '/^x8, x29, x9$/{want=1;next} want{r=$1; sub(",","",r); print r; want=0}' || true
+    | awk '/^x8, x29, (x9$|#)/{want=1;next} want{r=$1; sub(",","",r); print r; want=0}' || true
 }
 
 rc=0

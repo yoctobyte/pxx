@@ -273,6 +273,126 @@ extern double asinh(double x);
 extern double atanh(double x);
 extern float modff(float x, float *ip);
 
+/* the rest of C99's functions
+   feature-crtl-the-rest-of-c99-math */
+extern double fma(double x, double y, double z);
+extern float fmaf(float x, float y, float z);
+extern double fdim(double x, double y);
+extern int ilogb(double x);
+extern double logb(double x);
+extern double scalbln(double x, long n);
+extern double nexttoward(double x, long double y);
+extern float nexttowardf(float x, long double y);
+extern double remquo(double x, double y, int *quo);
+extern double erf(double x);
+extern double erfc(double x);
+extern int signgam;
+extern double lgamma(double x);
+extern double lgamma_r(double x, int *sg);
+extern float lgammaf_r(float x, int *sg);
+extern double tgamma(double x);
+extern float cbrtf(float x);
+extern float sinhf(float x);
+extern float coshf(float x);
+extern float tanhf(float x);
+extern float asinhf(float x);
+extern float acoshf(float x);
+extern float atanhf(float x);
+extern float exp2f(float x);
+extern float expm1f(float x);
+extern float log10f(float x);
+extern float log1pf(float x);
+extern float erff(float x);
+extern float erfcf(float x);
+extern float lgammaf(float x);
+extern float tgammaf(float x);
+extern float rintf(float x);
+extern float nearbyintf(float x);
+extern float logbf(float x);
+extern int ilogbf(float x);
+extern long lrintf(float x);
+extern long lroundf(float x);
+extern long long llrintf(float x);
+extern long long llroundf(float x);
+extern float hypotf(float x, float y);
+extern float fdimf(float x, float y);
+extern float copysignf(float x, float y);
+extern float remainderf(float x, float y);
+extern float remquof(float x, float y, int *q);
+extern float frexpf(float x, int *e);
+extern float ldexpf(float x, int e);
+extern float scalbnf(float x, int e);
+extern float scalblnf(float x, long e);
+extern float nanf(const char *tag);
+#define FP_ILOGB0   (-2147483647 - 1)
+#define FP_ILOGBNAN (-2147483647 - 1)
+/* The `l` ones: glibc's at 80 bits on the system-library path, macros onto the
+   double ones otherwise, as powl above. */
+#if defined(__x86_64__) && defined(__PXX_SYSTEM_MATH__)
+extern long double asinl(long double x);
+extern long double acosl(long double x);
+extern long double sinhl(long double x);
+extern long double coshl(long double x);
+extern long double tanhl(long double x);
+extern long double asinhl(long double x);
+extern long double acoshl(long double x);
+extern long double atanhl(long double x);
+extern long double cbrtl(long double x);
+extern long double exp2l(long double x);
+extern long double expm1l(long double x);
+extern long double log1pl(long double x);
+extern long double logbl(long double x);
+extern int ilogbl(long double x);
+extern long double erfl(long double x);
+extern long double erfcl(long double x);
+extern long double lgammal(long double x);
+extern long double tgammal(long double x);
+extern long double rintl(long double x);
+extern long double nearbyintl(long double x);
+extern long double hypotl(long double x, long double y);
+extern long double fdiml(long double x, long double y);
+extern long double fmaxl(long double x, long double y);
+extern long double fminl(long double x, long double y);
+extern long double fmal(long double x, long double y, long double z);
+extern long double remainderl(long double x, long double y);
+extern long double remquol(long double x, long double y, int *q);
+extern long double nextafterl(long double x, long double y);
+extern long double scalbnl(long double x, int e);
+extern long double scalblnl(long double x, long e);
+extern long double nanl(const char *tag);
+#else
+#define asinl(x) ((long double)asin(x))
+#define acosl(x) ((long double)acos(x))
+#define sinhl(x) ((long double)sinh(x))
+#define coshl(x) ((long double)cosh(x))
+#define tanhl(x) ((long double)tanh(x))
+#define asinhl(x) ((long double)asinh(x))
+#define acoshl(x) ((long double)acosh(x))
+#define atanhl(x) ((long double)atanh(x))
+#define cbrtl(x) ((long double)cbrt(x))
+#define exp2l(x) ((long double)exp2(x))
+#define expm1l(x) ((long double)expm1(x))
+#define log1pl(x) ((long double)log1p(x))
+#define logbl(x) ((long double)logb(x))
+#define ilogbl(x) ilogb(x)
+#define erfl(x) ((long double)erf(x))
+#define erfcl(x) ((long double)erfc(x))
+#define lgammal(x) ((long double)lgamma(x))
+#define tgammal(x) ((long double)tgamma(x))
+#define rintl(x) ((long double)rint(x))
+#define nearbyintl(x) ((long double)nearbyint(x))
+#define hypotl(x, y) ((long double)hypot(x, y))
+#define fdiml(x, y) ((long double)fdim(x, y))
+#define fmaxl(x, y) ((long double)fmax(x, y))
+#define fminl(x, y) ((long double)fmin(x, y))
+#define fmal(x, y, z) ((long double)fma(x, y, z))
+#define remainderl(x, y) ((long double)remainder(x, y))
+#define remquol(x, y, q) ((long double)remquo(x, y, q))
+#define scalbnl(x, e) ldexpl(x, e)
+#define scalblnl(x, e) ldexpl(x, (int)(e))
+#define nanl(t) ((long double)nan(t))
+#endif
+
 /* Constants, as a static initialiser needs (`double t[] = { INFINITY, NAN }`):
    the compiler reads these builtins as float literals. NAN is positive;
    `0.0 / 0.0` has the sign bit set on x86, and printf shows "-nan". */

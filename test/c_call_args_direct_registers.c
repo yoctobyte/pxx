@@ -61,12 +61,13 @@ static long passthrough(long a, int b, char *s, unsigned char c)
 
 int main(void)
 {
-    signed char sc = -5;
-    unsigned char uc = 250;
-    short ss = -30000;
-    unsigned short us = 65000;
-    int si = -123456;
-    unsigned ui = 4000000000u;
+    /* two values each: a local set to one constant is folded into the call */
+    signed char sc = 1;
+    unsigned char uc = 1;
+    short ss = 1;
+    unsigned short us = 1;
+    int si = 1;
+    unsigned ui = 1;
     long l = -9000000000L;
     unsigned long ul = 18000000000000000000UL;
     long long ll = -1;
@@ -77,6 +78,7 @@ int main(void)
     long a = 1, b = 2;
     struct big bg;
 
+    sc = -5; uc = 250; ss = -30000; us = 65000; si = -123456; ui = 4000000000u;
     pr.x = 4; pr.y = 5;
     strcpy(buf, "hello");
 

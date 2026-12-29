@@ -1,9 +1,9 @@
-/* `__builtin_constant_p(x)` reduces to 0 UNCONDITIONALLY here (5cc4af7da),
+/* `__builtin_constant_p(x)` is 1 for a literal since f0bdc59446 and 0 for the
+   rest. Before that it was 0 UNCONDITIONALLY (5cc4af7da),
    where gcc answers 1 when x folds at compile time. That is a DELIBERATE
    divergence and it is the conservative direction: 0 selects the generic arm,
    which computes the same value the constant arm would. Every row below is a
-   property PXX guarantees; row 1 is the one gcc disagrees with, and a
-   gcc_diff_probe on this file is EXPECTED to differ there.
+   property PXX guarantees.
 
    Why this file exists rather than the five gtk tests that the reduction
    turned green: measured 2026-09-02, forcing the reduction to 1 and rebuilding
@@ -49,8 +49,8 @@ int main(void) {
   int v = 3;
   int fails = 0;
 
-  /* 1. a literal argument. gcc says 1; we say 0, by design. */
-  if (__builtin_constant_p(5) != 0) fails |= 1;
+  /* 1. a literal argument: 1, as gcc. */
+  if (__builtin_constant_p(5) != 1) fails |= 1;
 
   /* 2. a runtime value. gcc agrees: 0. */
   if (__builtin_constant_p(v) != 0) fails |= 2;

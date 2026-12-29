@@ -8473,7 +8473,8 @@ end;
 function WrapPWideCharToWideStr(argNode: Integer): Integer;
 var procIdx, wArg, wCall: Integer;
 begin
-  procIdx := FindProc('PXXWideFromPWChar');
+  if PasDefineExists('PXX_WIDE_PAYLOAD') then procIdx := FindProc('PXXWideFromPWChar')
+  else procIdx := FindProc('PXXNarrowFromPWChar');
   if procIdx < 0 then
     Error('PWideChar->widestring conversion needs builtinwide: name PWideChar, ' +
           'WideString or UnicodeString in the program so the UTF-16 runtime is pulled');

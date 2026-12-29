@@ -994,8 +994,7 @@ static int __crtl_vformat(char *buf, size_t cap, const char *fmt, va_list ap) {
     } else if (k == 's') {
       s = va_arg(ap, const char *);
       if (s == 0) s = prec >= 0 && prec < 6 ? "" : "(null)";   /* as glibc */
-      while (s[nl]) nl++;
-      if (prec >= 0 && prec < nl) nl = prec;   /* precision caps a string */
+      while ((prec < 0 || nl < prec) && s[nl]) nl++;   /* no terminator needed within the precision */
     } else if (k == 'm') {
       /* glibc's %m: strerror(errno), and it consumes NO ARGUMENT. That is the
          load-bearing half. This conversion previously fell through to the
@@ -1015,6 +1014,14 @@ static int __crtl_vformat(char *buf, size_t cap, const char *fmt, va_list ap) {
       if (s == 0) s = "(null)";
       while (s[nl]) nl++;
       if (prec >= 0 && prec < nl) nl = prec;   /* width/precision as for %s */
+    } else if (k == 'n') {
+      void *np = va_arg(ap, void *);
+      if (lng >= 2) *(long long *)np = (long long)o;
+      else if (lng == 1) *(long *)np = (long)o;
+      else if (sh >= 2) *(signed char *)np = (signed char)o;
+      else if (sh == 1) *(short *)np = (short)o;
+      else *(int *)np = (int)o;
+      continue;
     } else if (k == '%') {
       one[0] = '%'; one[1] = 0; s = one; nl = 1;
 #if defined(__x86_64__)

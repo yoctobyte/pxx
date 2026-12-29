@@ -5163,6 +5163,7 @@ begin
               node := AllocNode(AN_INT_LIT);
               ASTIVal[node] := ProcConstRetVal[procIdx];
               ASTTk[node] := Ord(Procs[procIdx].RetType);
+              ASTCLongRank[node] := CRetLongRank(procIdx);   { `long long`, for _Generic }
               { a void one (an empty body): an int 0 nobody reads }
               if not TypeIsOrdinal(Procs[procIdx].RetType) then ASTTk[node] := Ord(tyInteger);
               { wrap from the last impure argument back to the first }
@@ -9693,6 +9694,14 @@ begin
       Next;
       idxExpr := ParseCExpr;
       Expect(tkRBrack, ']');
+      { `2[a]` is `a[2]`: a subscript is an addition, either way round
+        bug-c-an-index-in-front-of-its-array-is-refused }
+      if TypeIsOrdinal(TTypeKind(ASTTk[node])) and
+         not (CNodeIsPointer(node) or CNodeDecaysToPointer(node) or (ASTKind[node] = AN_STR_LIT)) and
+         (CNodeIsPointer(idxExpr) or CNodeDecaysToPointer(idxExpr) or (ASTKind[idxExpr] = AN_STR_LIT)) then
+      begin
+        missKind := node; node := idxExpr; idxExpr := missKind;
+      end;
       if CNodeDecaysToPointer(node) then CRefuseIncompletePtrArith(node);
       missKind := 0;
       if ASTKind[node] = AN_IDENT then
@@ -30827,6 +30836,20 @@ var i, n, k, sym, par, nn, nStmts: Integer;
   begin
     if (sy >= 0) and (sy < Length(state)) then state[sy] := 2;
   end;
+  { -2: a variable's node that is an assignment's target and is read through
+    another parent as well (`b++` of a _Bool); it cannot become a literal
+    bug-c-stepping-a-bool-local-set-to-a-constant-does-not-compile }
+  procedure SetParent(node, up: Integer);
+  var old: Integer;
+  begin
+    old := parentOf[node - firstNode];
+    if (old <> -1) and (ASTKind[node] = AN_IDENT) and
+       ((old = -2) or ((ASTKind[old] = AN_ASSIGN) and (ASTLeft[old] = node)) or
+        ((ASTKind[up] = AN_ASSIGN) and (ASTLeft[up] = node))) then
+      parentOf[node - firstNode] := -2
+    else
+      parentOf[node - firstNode] := up;
+  end;
   procedure RefuseUnder(node, depth: Integer);
   begin
     if (node < firstNode) or (node >= ASTNodeCount) or (depth > 200) then Exit;
@@ -30985,6 +31008,7 @@ var i, n, k, sym, par, nn, nStmts: Integer;
       if (ASTKind[i] = AN_IDENT) and (ASTIVal[i] = sym) then
       begin
         par := parentOf[i - firstNode];
+        if par = -2 then Exit;
         if par < 0 then Continue;
         if (ASTKind[par] = AN_ADDR) or (ASTKind[par] = AN_ASM) or (ASTKind[par] = AN_SET_INCL) then Exit;
       end;
@@ -31091,9 +31115,9 @@ begin
   for i := firstNode to n - 1 do
   begin
     k := ASTLeft[i];
-    if (k >= firstNode) and (k < n) then parentOf[k - firstNode] := i;
+    if (k >= firstNode) and (k < n) then SetParent(k, i);
     k := ASTRight[i];
-    if (k >= firstNode) and (k < n) then parentOf[k - firstNode] := i;
+    if (k >= firstNode) and (k < n) then SetParent(k, i);
   end;
   FoldAll;
   KillFold;

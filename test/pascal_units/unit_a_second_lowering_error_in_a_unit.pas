@@ -3,7 +3,9 @@ unit unit_a_second_lowering_error_in_a_unit;
   fixture is not one call site passing for a fix.
 
   CHOSEN BY MEASURING THE PRE-FIX BINARY, not by picking a different-looking
-  error. Five candidate classes were run against it: record ordering (`<` on two
+  error (the element-count form of Initialize it used is valid since
+  010c81cfeb; a number assigned to a dynamic array is ir.inc's too). Five
+  candidate classes were run against it: record ordering (`<` on two
   records) and an undefined `goto` label ALREADY printed `in:` before the fix,
   so a row built on either could never have failed. The element-count form of
   Initialize/Finalize did not -- it is ir.inc's own lowering arm and it reaches
@@ -21,9 +23,10 @@ implementation
 procedure Go;
 var
   a: array[0..3] of Integer;
+  d: array of Integer;
 begin
   a[0] := 0;
-  Initialize(a, 4);
+  d := 5;
 end;
 
 end.

@@ -10,6 +10,7 @@ static long dw(long n, long m) { long s = 1; do { s = s * 3 % m; n--; } while (n
 static long fib(long n) { return n < 2 ? n : fib(n - 1) + fib(n - 2); }   /* no loop: turned away */
 static long mix(long a, long b) { long s = a; if (b > 3) s += b; for (int i = 0; i < 4; i++) s += a; return s; }
 int main(void) {
-  printf("%ld %ld %ld %ld %ld %ld\n", fwd3(5, 7, 2), sum_for(10, 3), sum_while(20, 3), dw(9, 1000003), fib(20), mix(6, 9));
+  volatile long z = 0;   /* a parameter every call passes one literal for is folded away */
+  printf("%ld %ld %ld %ld %ld %ld\n", fwd3(z + 5, z + 7, z + 2), sum_for(z + 10, z + 3), sum_while(z + 20, z + 3), dw(z + 9, z + 1000003), fib(20), mix(z + 6, z + 9));
   return 0;
 }

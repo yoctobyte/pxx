@@ -137,7 +137,7 @@ begin
   v := Unassigned;
   CheckI('VarType(Unassigned)', VarType(v), varEmpty);             { = FPC 0 }
   CheckB('  and VarIsEmpty', VarIsEmpty(v), True);
-  CheckB('  and VarIsNull', VarIsNull(v), True);
+  CheckB('  and VarIsNull', VarIsNull(v), False);   { fpc: only Null is }
   CheckB('  and VarIsClear', VarIsClear(v), True);
   CheckB('  and not VarIsStr', VarIsStr(v), False);
   CheckB('  and not VarIsNumeric', VarIsNumeric(v), False);
@@ -150,8 +150,8 @@ begin
   { VarToStr / VarToStrDef read the private tag too. }
   v := Unassigned;
   if VarToStr(v) <> '' then Fail('VarToStr(Unassigned)', VarToStr(v), '(empty)');
-  if VarToStrDef(v, 'dflt') <> 'dflt' then
-    Fail('VarToStrDef(Unassigned)', VarToStrDef(v, 'dflt'), 'dflt');
+  if VarToStrDef(v, 'dflt') <> '' then   { fpc: the default is for Null }
+    Fail('VarToStrDef(Unassigned)', VarToStrDef(v, 'dflt'), '(empty)');
   v := 'xy';
   if VarToStr(v) <> 'xy' then Fail('VarToStr(string)', VarToStr(v), 'xy');
   v := 'x';

@@ -122,8 +122,8 @@ printf 'long f(int n) { char b[n]; b[0] = 1; return b[0]; }\n' > "$W/vla.c"
 "$PXX" --emit-obj --freestanding "$W/vla.c" "$W/vla.o" > "$W/c0.log" 2>&1 \
   || { cat "$W/c0.log"; fail "a VLA under --freestanding did not compile"; }
 "$PXX" --link --image-base=0x400000 -e start32 -o "$W/k2.elf" "$W/kboot.o" "$W/kmain.o" > "$W/c1.log" 2>&1
-grep -q "allocated section '.multiboot' is not one pxx emits" "$W/c1.log" \
-  || { cat "$W/c1.log"; fail "without --freestanding, .multiboot was not refused by name"; }
+grep -q "allocated section '.note.Xen' is not one pxx emits" "$W/c1.log" \
+  || { cat "$W/c1.log"; fail "without --freestanding, .note.Xen was not refused by name"; }
 "$PXX" --link --freestanding --image-base=$BASE -o "$W/k3.elf" "$W/kboot.o" "$W/kmain.o" > "$W/c2.log" 2>&1
 grep -q "name the entry with -e" "$W/c2.log" \
   || { cat "$W/c2.log"; fail "without -e, the freestanding link did not ask for an entry"; }

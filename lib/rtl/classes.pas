@@ -1665,6 +1665,7 @@ end;
 procedure THandleStream.SetSize(const NewSize: Int64);
 begin
   FileTruncate(FHandle, NewSize);
+  Position := NewSize;          { as FPC leaves it }
 end;
 
 constructor TFileStream.Create(const AFileName: string; Mode: Word);
@@ -2686,8 +2687,12 @@ begin
     end
     else if i <= n then
     begin
-      i := i + 1;                            { the delimiter itself }
-      if i > n then Add('');
+      { behind a closing quote anything but the delimiter starts the next item }
+      if Value[i] = delim then
+      begin
+        i := i + 1;
+        if i > n then Add('');
+      end;
     end;
   end;
 end;
@@ -3366,6 +3371,8 @@ function TStringList.Find(const S: string; var Index: Integer): Boolean;
 var lo, hi, mid, c: Integer;
 begin
   Result := False;
+  if not FSorted then
+    raise EListError.Create('Cannot use find on unsorted list');
   lo := 0;
   hi := FCount - 1;
   while lo <= hi do

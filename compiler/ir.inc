@@ -8792,11 +8792,23 @@ begin
       end;
     if IsPascalFrontend then
       if NodeIsOneValue(argAST) then
-        if ParamTakesOneValue(cpi, pathIdx, IntToTypeKind(ASTTk[argAST])) then
+        { a literal or a ShortString is one AnsiString too; the pointer to its
+          characters was taken for the array
+          bug-p-one-string-literal-for-an-array-of-ansistring-has-a-wild-length }
+        if ParamTakesOneValue(cpi, pathIdx, IntToTypeKind(ASTTk[argAST])) or
+           ((IntToTypeKind(ASTTk[argAST]) in [tyString, tyShortString, tyFixedString]) and
+            (Procs[cpi].Params[pathIdx].TypeKind in [tyString, tyAnsiString]) and
+            ParamTakesOneValue(cpi, pathIdx, tyAnsiString)) then
         begin
           { `P('.')` for an `array of Char`: `P(['.'])` }
           caArg1 := AllocNode(AN_ARG);
           ASTLeft[caArg1] := argAST;
+          if IntToTypeKind(ASTTk[argAST]) in [tyString, tyShortString, tyFixedString] then
+          begin
+            { the call reads the argument's kind off this node }
+            ASTLeft[caArg1] := CloneAST(argAST);
+            ASTTk[argAST] := Ord(tyAnsiString);
+          end;
           caIdent := AllocNode(AN_ARRAY_CTOR);
           ASTLeft[caIdent] := caArg1;
           ASTIVal[caIdent] := Ord(Procs[cpi].Params[pathIdx].TypeKind);

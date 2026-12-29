@@ -285,7 +285,9 @@ end;
   path that defined a macro is long gone. }
 function CPDefinedInCrtlHeader: Boolean;
 begin
-  CPDefinedInCrtlHeader := CPFindSub(CPCurPath, 'crtl/include/') > 0;
+  { <tgmath.h> redefines the functions' own names, for the program only }
+  CPDefinedInCrtlHeader := (CPFindSub(CPCurPath, 'crtl/include/') > 0) and
+                           (CPFindSub(CPCurPath, 'crtl/include/tgmath.h') <= 0);
 end;
 
 { Link macro mi onto its name bucket, newest-first (call right after its

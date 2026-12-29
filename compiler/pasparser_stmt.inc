@@ -8970,6 +8970,16 @@ begin
           Next;
           ParseExpr;
           miCnt := CurASTNode;
+          { the elements are rows: n of them are n * the row's length values
+            bug-p-finalize-of-n-rows-counts-strings }
+          if StaticArraySourceInfo(miArg, miSaCnt, miSaTk, miSaRec, miSaSz) and (miSaCnt > 1) then
+          begin
+            miEmpty := AllocNode(AN_INT_LIT);
+            ASTIVal[miEmpty] := miSaCnt; ASTTk[miEmpty] := Ord(tyInt64);
+            miCnt := AllocNode(AN_BINOP);
+            ASTLeft[miCnt] := CurASTNode; ASTRight[miCnt] := miEmpty;
+            ASTIVal[miCnt] := Ord(tkStar); ASTTk[miCnt] := Ord(tyInt64);
+          end;
         end;
         Expect(tkRParen, ')');
         { Finalize of a STRING is `x := ''` — literally. Assignment already

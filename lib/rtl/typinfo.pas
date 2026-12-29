@@ -629,6 +629,8 @@ function GetPropList(TypeInfo: PTypeInfo; out list: PPropList): Integer; overloa
 function GetPropList(TypeInfo: PTypeInfo; kinds: TTypeKinds; list: PPropList; Sorted: Boolean = True): Integer; overload;
 procedure GetPropInfos(TypeInfo: PTypeInfo; list: PPropList);
 function GetPropInfo(TypeInfo: PTypeInfo; const name: string): PPropInfo; overload;
+{ TypeInfo(T) is a plain Pointer, which every typed form above takes }
+function GetPropInfo(TypeInfo: Pointer; const name: string): PPropInfo; overload;
 function GetPropList(instance: TObject; kinds: TTypeKinds; list: PPropList): Integer; overload;
 function PropType(instance: TObject; const name: string): TTypeKind; overload;
 function IsPublishedProp(instance: TObject; const name: string): Boolean; overload;
@@ -2028,6 +2030,11 @@ end;
 function GetPropInfo(TypeInfo: PTypeInfo; const name: string): PPropInfo;
 begin
   GetPropInfo := GetPropInfo(ClassRttiOf(TypeInfo), name);
+end;
+
+function GetPropInfo(TypeInfo: Pointer; const name: string): PPropInfo;
+begin
+  GetPropInfo := GetPropInfo(ClassRttiOf(PTypeInfo(TypeInfo)), name);
 end;
 
 function GetPropInfo(cls: TClass; const name: string): PPropInfo;

@@ -1430,8 +1430,22 @@ begin
   if expField >= 2047 then
     { overflow -> +Inf, as StrToDoubleBits does }
     CurTok.IVal := 9218868437227405312
+  else if expField < -52 then
+    CurTok.IVal := 0                      { below half the smallest subnormal }
   else if expField <= 0 then
-    CurTok.IVal := 0                      { underflow -> 0 (subnormals flushed) }
+  begin
+    { a subnormal: the leading 1 is stored, shifted down, nearest / ties to even
+      bug-c-a-hex-float-constant-below-the-normal-range-is-zero }
+    roundBit := False;
+    for i := expField to 0 do
+    begin
+      if roundBit then sticky := True;
+      roundBit := (mant - (mant div 2) * 2) <> 0;
+      mant := mant div 2;
+    end;
+    if roundBit and (sticky or ((mant - (mant div 2) * 2) <> 0)) then mant := mant + 1;
+    CurTok.IVal := mant;
+  end
   else
   begin
     bitsv := mant - p52;                  { strip the implicit leading 1 }

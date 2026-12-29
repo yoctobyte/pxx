@@ -4412,7 +4412,7 @@ begin
      (Tokens[TokPos].Kind <> tkDotDot) then
   begin
     eid := FindEnumType(CurTok.SVal);
-    if eid >= 0 then
+    if (eid >= 0) and (Tokens[TokPos].Kind <> tkDot) then   { `TOp.opAdd..` is a range }
     begin
       EnumTypeOrdRange(eid, lo, hi);
       { an enum index reads back as tyInteger PLUS the enum identity -- the same
