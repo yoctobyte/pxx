@@ -1,0 +1,19 @@
+"""An untyped call reaches a generator method whose default is a tuple, a list or a call."""
+
+def mk():
+    print("made"); return {"k": 1}
+class A:
+    def g(self, x, acc=[], *, m=mk(), n=-1, t=(1, "a")):
+        acc.append(x); yield acc, m, n, t
+    def h(self, x=[0] * 2, y={"a": 1}): x[0] += 1; yield x, y
+class B:
+    def g(self, x): yield x
+    def h(self): yield 0
+def run(o, *a): return [list(o.g(*a)) if a else list(o.h())]
+a = A()
+print(run(a, 1), run(B(), 1))
+print(list(a.g(2)))
+print(run(a, 3), run(a), list(a.h()), run(A()), run(B()))
+class C(A):
+    def g(self, x, acc=["c"]): yield from super().g(x, acc)
+print(run(C(), 9), run(C(), 8), list(C().g(7)))

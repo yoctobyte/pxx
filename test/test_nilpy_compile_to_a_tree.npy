@@ -1,0 +1,12 @@
+"""compile() with PyCF_ONLY_AST gives the tree, _ast names its classes; __import__ with all arguments."""
+
+import _ast, ast
+t = compile("x = 1 + y", "f", "exec", _ast.PyCF_ONLY_AST)
+print(isinstance(t, _ast.Module), isinstance(t.body[0], _ast.Assign), _ast.Add is ast.Add)
+from _ast import Add, And, AST
+print(issubclass(Add, AST))
+
+def load(n):
+    try: return __import__("nope_" + n, None, None, ["x"])
+    except ImportError as e: return str(e)
+print(load("a"))

@@ -8585,6 +8585,14 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n122_12 | diff -u test/test_nilpy_http_ahead_of_urllib_request.expected -
 	./$(COMPILER) --threadsafe test/test_nilpy_urlopen_lines.npy $(TESTTMP)/test_nilpy_n122_13
 	$(TESTTMP)/test_nilpy_n122_13 | diff -u test/test_nilpy_urlopen_lines.expected -
+	./$(COMPILER) test/test_nilpy_generators_of_one_name_in_two_branches.npy $(TESTTMP)/test_nilpy_n123_0
+	$(TESTTMP)/test_nilpy_n123_0 | diff -u test/test_nilpy_generators_of_one_name_in_two_branches.expected -
+	./$(COMPILER) test/test_nilpy_generator_method_defaults_of_any_kind.npy $(TESTTMP)/test_nilpy_n123_1
+	$(TESTTMP)/test_nilpy_n123_1 | diff -u test/test_nilpy_generator_method_defaults_of_any_kind.expected -
+	./$(COMPILER) test/test_nilpy_object_has_a_dict.npy $(TESTTMP)/test_nilpy_n123_2
+	$(TESTTMP)/test_nilpy_n123_2 | diff -u test/test_nilpy_object_has_a_dict.expected -
+	./$(COMPILER) test/test_nilpy_compile_to_a_tree.npy $(TESTTMP)/test_nilpy_n123_3
+	$(TESTTMP)/test_nilpy_n123_3 | diff -u test/test_nilpy_compile_to_a_tree.expected -
 	# a program's own logging.py
 	./$(COMPILER) test/nilpy_ownlog/own_logging.npy $(TESTTMP)/test_nilpy_ownlog
 	$(TESTTMP)/test_nilpy_ownlog | diff -u test/nilpy_ownlog/own_logging.expected -

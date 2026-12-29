@@ -10365,6 +10365,26 @@ begin
   Result := PyClassField(v, nm);
 end;
 
+{ object.__dict__: what every class has of it }
+function PyObjectDict(const o: Variant): Variant;
+var d: TPyDict; p, e: Integer; nm: AnsiString; m: Variant;
+begin
+  d := TPyDict.Create;
+  p := 1;
+  while p <= Length(SF_OBJ) do
+  begin
+    if SF_OBJ[p] = ' ' then begin Inc(p); Continue; end;
+    e := p;
+    while (e <= Length(SF_OBJ)) and (SF_OBJ[e] <> ' ') do Inc(e);
+    nm := System.Copy(SF_OBJ, p, e - p);
+    PyBuiltinMethodNew(o, nm, m);
+    d.store(nm, m);
+    p := e;
+  end;
+  Result := d;
+  PXXObjRelease(Pointer(d));
+end;
+
 function pydynattr_look(const v: Variant; const name: AnsiString): Variant;
 var mi: PMethInfo; obj: Pointer; tg: Int64; cn: AnsiString; declFound: Boolean;
     gaRes: Variant; slotAddr: Pointer; slotKind: Int64; sf: Integer;
@@ -10464,6 +10484,12 @@ begin
     if (name = '__mro__') or (name = '__bases__') or (name = '__base__') then
     begin
       Result := pybtype_bases(v, name);
+      Exit;
+    end;
+    if (name = '__dict__') and (PPyVarRec(@v)^.Payload = PYBT_OBJECT) then
+    begin
+      { `for c in cls.__mro__: c.__dict__.get("tokens")` }
+      Result := PyObjectDict(v);
       Exit;
     end;
     if PyTypeHasMeth(pybtype_name(PPyVarRec(@v)^.Payload), name) then

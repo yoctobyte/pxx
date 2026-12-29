@@ -1,0 +1,27 @@
+"""Two generators of one name in the blocks of a def (pygments using())."""
+
+class _This: pass
+this = _This()
+def using(_other, **kwargs):
+    gt = {}
+    if 'state' in kwargs:
+        s = kwargs.pop('state')
+        if isinstance(s, (list, tuple)): gt['stack'] = s
+        else: gt['stack'] = ('root', s)
+    if _other is this:
+        def cb(lexer, match, ctx=None):
+            if kwargs:
+                kwargs.update(lexer.options); lx = lexer.__class__(**kwargs)
+            else: lx = lexer
+            yield lx, match, gt
+    else:
+        def cb(lexer, match, ctx=None):
+            lx = _other(**kwargs)
+            yield lx, match, gt
+    return cb
+class A:
+    def __init__(self, **o): self.options = o; self.n = len(o)
+a = A()
+print([(type(x).__name__, m, g) for x, m, g in using(this)(a, 5)])
+print([(type(x).__name__, x.n, m, g) for x, m, g in using(A, k=1)(a, 5)])
+print([(type(x).__name__, m, g) for x, m, g in using(this, state="q")(a, 5)])

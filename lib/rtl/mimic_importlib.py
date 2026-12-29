@@ -14,6 +14,11 @@ def import_module(name: str, package: Any = None) -> Any:
     raise ModuleNotFoundError("No module named %r" % name)
 
 
+def _import(name: str, globals: Any = None, locals: Any = None, fromlist: Any = (), level: int = 0) -> Any:
+    """__import__() of a name the compiler did not know."""
+    raise ModuleNotFoundError("No module named %r" % name)
+
+
 def invalidate_caches() -> None:
     pass
 

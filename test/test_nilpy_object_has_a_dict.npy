@@ -1,0 +1,6 @@
+"""object.__dict__, met on a walk over __mro__."""
+
+class A:
+    tokens = 1
+class B(A): pass
+print([c.__dict__.get("tokens") for c in B.__mro__], "__init__" in B.__mro__[-1].__dict__)

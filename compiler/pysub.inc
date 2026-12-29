@@ -1947,10 +1947,70 @@ begin
   Result := not PyNcIs(def + 1, w) and PyNcBinds(def, e, xa, xb, w);
 end;
 
+{ Can the default [a, z) be written twice: a name, a.b, a literal, a tuple of
+  them? Not a list, whose object the calls share, and not a call. }
+function PySubCopyable(a, z: Integer): Boolean;
+var k: Integer;
+begin
+  Result := z > a;
+  if z = a + 1 then Exit;
+  for k := a to z - 1 do
+  begin
+    if not (Tokens[k].Kind in [tkIdent, tkInteger, tkFloat, tkString, tkNil, tkTrue, tkFalse, tkMinus, tkPlus,
+                               tkComma, tkDot, tkLParen, tkRParen]) then Result := False;
+    if (Tokens[k].Kind = tkLParen) and (k > a) and
+       (Tokens[k - 1].Kind in [tkIdent, tkRParen, tkString]) then Result := False;
+    { `lambda v`, `x if y` }
+    if (Tokens[k].Kind = tkIdent) and (k > a) and
+       (Tokens[k - 1].Kind in [tkIdent, tkInteger, tkFloat, tkString, tkRParen]) then Result := False;
+  end;
+end;
+
+{ A default of the def at `def` that is a list or a call gets a name of its own
+  above the def, for PySubPassOn; the def's new place. }
+var PySubDfN: Integer;      { never goes back: a name for each in the whole program }
+function PySubNameDefaults(def, lo: Integer): Integer;
+var p, e, z, k: Integer; b: TPyTokBuf; nm: AnsiString; lam: Boolean;
+begin
+  Result := def;
+  p := def + 3;
+  while p < PySubClose(Result + 2) do
+  begin
+    if Tokens[p].Kind = tkColon then p := PySubExprEnd(p + 1);
+    if Tokens[p].Kind = tkAssign then
+    begin
+      e := p + 1;
+      z := PySubExprEnd(e);
+      lam := False;
+      for k := e to z - 1 do if PyNcIs(k, 'lambda') then lam := True;
+      if not lam and (z > e) then
+        if not PySubCopyable(e, z) then
+        begin
+          PyTbInit(b);
+          nm := '_pxxdf' + PyIntLiteralText(PySubDfN);
+          Inc(PySubDfN);
+          PyTbAdd(b, tkIdent, nm, Tokens[Result].Line);
+          PyTbAdd(b, tkAssign, '', Tokens[Result].Line);
+          for k := e to z - 1 do PyTbTok(b, Tokens[k]);
+          PyTbAdd(b, tkNewline, '', Tokens[Result].Line);
+          PyNcSetName(e, nm);
+          Tokens[e].Kind := tkIdent;
+          RemoveTokens(e + 1, z - e - 1);
+          PyTbInsert(Result, b);
+          Result := Result + b.N;
+          p := e + b.N;
+        end
+        else p := z - 1;
+    end;
+    if Tokens[p].Kind in [tkLParen, tkLBrack, tkBegin] then p := PySubClose(p);
+    Inc(p);
+  end;
+end;
+
 { The parameters of the def at `def` past its first, as a lambda declares them
   (b) and as a call passes them on (args); False when one cannot be written so }
 function PySubPassOn(def, line: Integer; var b, args: TPyTokBuf): Boolean;
-var p, e: Integer; only: Boolean;
+var p, e, z: Integer; only: Boolean;
 begin
   only := False;
   Result := False;
@@ -1995,8 +2055,10 @@ begin
     if Tokens[p].Kind = tkAssign then
     begin
       PyTbTok(b, Tokens[p]);
-      PyTbTok(b, Tokens[p + 1]);
-      p := p + 2;
+      if not PySubCopyable(p + 1, PySubExprEnd(p + 1)) then Exit;
+      z := PySubExprEnd(p + 1);
+      Inc(p);
+      while p < z do begin PyTbTok(b, Tokens[p]); Inc(p); end;
     end;
   end;
   Result := True;
@@ -3539,6 +3601,56 @@ begin
         PyTbAdd(b, tkIdent, alt, Tokens[k].Line);
         PyTbAdd(b, tkNewline, '', Tokens[k].Line);
         PyTbInsert(n, b);
+      end;
+    end;
+  end;
+end;
+
+function PySubIsGen(i: Integer): Boolean; forward;
+
+{ `if other is this: def callback(m): yield ..` `else: def callback(m): yield ..`
+  in a def: two generators of one name in its blocks. The object of the second was
+  made with what the first one captures. Each gets a name of its own, and
+  callback is a variable. }
+procedure PySubGenAlts(lo: Integer);
+var i, k, d, z, n: Integer; nm, alt: AnsiString; b: TPyTokBuf; ok, gen: Boolean;
+begin
+  i := lo;
+  while i < TokCount - 5 do
+  begin
+    Inc(i);
+    if (Tokens[i].Kind <> tkFunction) or (Tokens[i + 1].Kind <> tkIdent) or not PyNcLineStart(i, lo) then Continue;
+    d := PySubOuter(i, lo);
+    if d < 0 then Continue;
+    d := PySubDefOf(d, lo);
+    if (d < 0) or PySubInClassBody(i, lo) then Continue;
+    z := PyNcEnd(d);
+    if z < 0 then Continue;
+    nm := PyLexTokText(i + 1);
+    if Pos(PY_CLS_ALT, nm) > 0 then Continue;
+    n := 0;
+    ok := True;
+    gen := False;
+    for k := i to z - 2 do
+      if (Tokens[k].Kind = tkFunction) and PyNcIs(k + 1, nm) and PyNcLineStart(k, lo) then
+      begin
+        if (PySubOuter(k, lo) < 0) or (PySubDefOf(PySubOuter(k, lo), lo) <> d) or PySubInClassBody(k, lo) or
+           (PySubDecorated(k, lo) <> k) or (PyNcEnd(k) < 0) then ok := False
+        else if PySubIsGen(k) then gen := True;
+        Inc(n);
+      end;
+    if not ok or not gen or (n < 2) or PySubSaysGlobal(d, nm, lo) then Continue;
+    k := z;
+    while k > i do
+    begin
+      Dec(k);
+      if (Tokens[k].Kind = tkFunction) and PyNcIs(k + 1, nm) and PyNcLineStart(k, lo) then
+      begin
+        alt := PyNcAltName(nm);
+        PySubSnippet(nm + ' = ' + alt + #10, Tokens[k].Line, b);
+        while (b.N > 0) and (b.T[b.N - 1].Kind = tkEOF) do Dec(b.N);
+        PyTbInsert(PyNcEnd(k), b);
+        PyNcSetName(k + 1, alt);
       end;
     end;
   end;
@@ -5287,7 +5399,7 @@ end;
   each gets one beside it, `def __pxxgen_items(self, n): return self.items(n)`,
   found by PyFindMethByNameScan in place of the step routine. }
 procedure PySubGenMethods(lo: Integer);
-var i, line: Integer; w: AnsiString; b, pars, args: TPyTokBuf;
+var i, line, at: Integer; w: AnsiString; b, pars, args: TPyTokBuf;
 begin
   i := TokCount - 5;
   while i > lo do
@@ -5302,6 +5414,8 @@ begin
           begin
             line := Tokens[i].Line;
             PyTbInit(pars); PyTbInit(args);
+            at := i;
+            i := PySubNameDefaults(i, lo);
             if PySubPassOn(i, line, pars, args) then
             begin
               PyTbInit(b);
@@ -5330,6 +5444,7 @@ begin
               if (Length(w) < 2) or (w[1] <> '_') or (w[2] <> '_') then
                 PyGenMethNames := PyGenMethNames + w + ':';
             end;
+            i := at;
           end;
       end;
     Dec(i);
@@ -7234,7 +7349,7 @@ begin
       if Pos('.', GetTokenStr(i + 2)) > 0 then
       begin
         PyNcSetName(i, '_pxximpm');
-        if Pos('_pxximpm', tops) = 0 then tops := tops + 'from importlib import import_module as _pxximpm' + #10;
+        if Pos('_pxximpm', tops) = 0 then tops := tops + 'from importlib import _import as _pxximpm' + #10;
       end;
     end;
   { `__import__(name)`: importlib's }
@@ -7244,7 +7359,7 @@ begin
       if Tokens[i + 2].Kind = tkString then
         if PySubModuleThere(GetTokenStr(i + 2)) then Continue;
       PyNcSetName(i, '_pxximpm');
-      if Pos('_pxximpm', tops) = 0 then tops := tops + 'from importlib import import_module as _pxximpm' + #10;
+      if Pos('_pxximpm', tops) = 0 then tops := tops + 'from importlib import _import as _pxximpm' + #10;
     end;
   if tops <> '' then
   begin
@@ -28802,6 +28917,33 @@ begin
   PySubInsertTop(at, lo, b);
 end;
 
+{ `compile(text, name, mode, ast.PyCF_ONLY_AST)` is `ast.parse(text, name, mode)` }
+procedure PySubCompileAst(lo: Integer);
+var i, e, k, at: Integer; hit: Boolean; b: TPyTokBuf;
+begin
+  hit := False;
+  for i := TokCount - 6 downto lo + 1 do
+    if PyNcIs(i, 'compile') and (Tokens[i + 1].Kind = tkLParen) and not (Tokens[i - 1].Kind in [tkDot, tkFunction]) then
+    begin
+      e := PySubClose(i + 1);
+      if e < 0 then Continue;
+      if not PyNcIs(e - 1, 'PyCF_ONLY_AST') then Continue;
+      k := e - 1;
+      while (k > i) and (Tokens[k].Kind <> tkComma) do Dec(k);
+      if (k = i) or (e - k > 6) then Continue;
+      RemoveTokens(k, e - k);
+      PySubSnippet('_pxxastm.parse' + #10, Tokens[i].Line, b);
+      while (b.N > 0) and (b.T[b.N - 1].Kind <> tkIdent) do Dec(b.N);
+      RemoveTokens(i, 1);
+      PyTbInsert(i, b);
+      hit := True;
+    end;
+  if not hit then Exit;
+  at := PySubImportSpot(lo);
+  PySubSnippet('import _pxxastm' + #10, Tokens[at].Line, b);
+  PySubInsertTop(at, lo, b);
+end;
+
 procedure PySubSelfModule(lo: Integer);
 var i, k, r, at: Integer; b: TPyTokBuf; known, hit: Boolean; nm: AnsiString;
 begin
@@ -28860,6 +29002,7 @@ begin
     end;
   end;
   PySubSysModules(lo);
+  PySubCompileAst(lo);
   if not hit then Exit;
   { `old = sys.modules[__name__]`: old.__dict__ is what the module has by the time
     it is read }
@@ -29150,6 +29293,7 @@ begin
   PySubClassNonlocals(lo);
   PySubLocalStatics(lo);
   PySubLocalAlts(lo);
+  PySubGenAlts(lo);
   PySubClassCounters(lo);
   PySubLocalVals(lo);
   PySubCaptures(lo);
