@@ -69074,6 +69074,8 @@ begin
        TokenCaseEqual(i, 'TYPE_CHECKING') and
        ((Tokens[i - 1].Kind = tkIf) or (Tokens[i - 1].Kind = tkDot) and (Tokens[i - 3].Kind = tkIf)) then
       tcEnd := PySuiteEndAt(i + 1);
+    if (Tokens[i].Kind = tkFalse) and (i > 0) and (Tokens[i - 1].Kind = tkIf) and (i + 1 < MainProgramTokCount) and
+       (Tokens[i + 1].Kind = tkColon) then tcEnd := PySuiteEndAt(i + 1);
     if Tokens[i].Kind = tkIndent then Inc(depth)
     else if Tokens[i].Kind = tkDedent then
     begin

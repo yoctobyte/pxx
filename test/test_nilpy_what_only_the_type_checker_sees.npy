@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: 0BSD
+# a block under TYPE_CHECKING never runs; annotations may name what it holds
+from __future__ import annotations
+import typing as t
+from typing import Callable, Literal, Optional, Union, TYPE_CHECKING
+if TYPE_CHECKING:
+    from os import PathLike
+    from collections.abc import Sequence
+    from nosuchmodule import Other
+    P = Union[str, "PathLike[str]"]
+    H = Callable[[int], str]
+    Mode = Literal["r", "w"]
+    Js: TypeAlias = "dict[str, Js] | list[Js] | int"
+if t.TYPE_CHECKING:
+    import typing_extensions as te
+    F = t.TypeVar("F", bound=t.Callable[..., t.Any])
+    class Pr(t.Protocol):
+        def g(self) -> int: ...
+if TYPE_CHECKING:
+    print("on")
+    later = 3
+def f(x: P, h: H, m: Mode = "r", *r: Sequence[P]) -> F: return x, h(3), m, r
+def g(o: Other, p: Pr | None = None) -> Js: return o
+def k():
+    if TYPE_CHECKING:
+        import nosuchmodule
+        return 1
+    return 2
+def n():
+    if not TYPE_CHECKING: return 1
+    return 2
+class A:
+    if t.TYPE_CHECKING:
+        x: int
+        def q(self): ...
+    def h(self) -> Other: return self
+print(f("a", str), g([1]), k(), n(), hasattr(A, "q"), A().h().__class__.__name__)
+print(TYPE_CHECKING, t.TYPE_CHECKING, not TYPE_CHECKING, TYPE_CHECKING or 3, 1 if TYPE_CHECKING else 2)
+if TYPE_CHECKING and f:
+    from nosuchmodule import b
+else: print("off")

@@ -8191,6 +8191,189 @@ begin
   RemoveTokens(k, c + 1 - k);
 end;
 
+function PySubCheckGone(k: Integer): Boolean;
+{ Is k an import, for the type checker alone, of a module that is not here? }
+var j, level: Integer; path: AnsiString;
+begin
+  Result := False;
+  j := k + 1;
+  level := 0;
+  path := '';
+  while Tokens[j].Kind = tkDot do begin Inc(level); Inc(j); end;
+  while (Tokens[j].Kind in [tkIdent, tkDot]) and not PyNcIs(j, 'as') do
+  begin
+    if Tokens[j].Kind = tkDot then path := path + '/' else path := path + PyLexTokText(j);
+    Inc(j);
+  end;
+  if (path = '') or (Tokens[j].Kind = tkComma) then Exit;
+  if (level = 0) and (Pos(':' + path + ':', ':typing:collections:collections/abc:abc:dataclasses:enum:types:') > 0) then Exit;
+  Result := not PySubFindModule(path, level) and (PyMvText = '');
+end;
+
+procedure PySubCheckOnly(i, e: Integer);
+{ `if TYPE_CHECKING:` at i, up to e, with imports and then type aliases, type
+  variables and classes: those go behind the block, so that annotations know
+  them. The imports stay under the if. }
+var c, k, j, q, first: Integer; b: TPyTokBuf; w, gone, brought: AnsiString; stays, imp: Boolean;
+begin
+  gone := ':';
+  brought := ':';
+  c := i;
+  while (c < e) and not (Tokens[c].Kind in [tkIndent, tkEOF]) do Inc(c);
+  if (c >= e) or (Tokens[c].Kind <> tkIndent) or (Tokens[e - 1].Kind <> tkDedent) then Exit;
+  { nothing of the block runs: only what an annotation may name stays }
+  k := c + 1;
+  while k < e - 1 do
+  begin
+    if Tokens[k].Kind = tkAt then Exit;
+    q := -1;
+    if (Tokens[k].Kind in [tkClass, tkFunction, tkIf, tkElse, tkFor, tkWhile, tkTry, tkExcept, tkFinally, tkWith]) or
+       PyNcIs(k, 'elif') or PyNcIs(k, 'for') then q := PyNcEnd(k);
+    if q < 0 then q := PySubLineEnd(k) + 1;
+    if (q <= k) or (q > e - 1) then Exit;
+    imp := (Tokens[k].Kind = tkUses) or PyNcIs(k, 'from');
+    if imp then
+    begin
+      stays := not PySubCheckGone(k);
+      if stays and not PyNcIs(k + 1, 'typing') and not PyNcIs(k + 1, 'typing_extensions') then
+        for j := k + 1 to q - 1 do
+          if Tokens[j].Kind = tkIdent then brought := brought + PyLexTokText(j) + ':';
+    end
+    else
+    begin
+      stays := (Tokens[k].Kind = tkClass) or
+               (Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind in [tkAssign, tkColon]);
+      { `Q = Path`, a second name for what only this block imports }
+      j := k + 2;
+      while (Tokens[k + 1].Kind = tkAssign) and (Tokens[j].Kind in [tkIdent, tkDot]) do Inc(j);
+      if (j > k + 2) and (Tokens[j].Kind = tkNewline) then stays := False;
+      { a class over one of those is nothing but a name either }
+      j := k + 2;
+      while (Tokens[k].Kind = tkClass) and not (Tokens[j].Kind in [tkColon, tkNewline, tkEOF]) do
+      begin
+        if (Tokens[j].Kind = tkIdent) and (Pos(':' + PyLexTokText(j) + ':', brought) > 0) then stays := False;
+        Inc(j);
+      end;
+      { one made of what is not here goes with it }
+      for j := k + 1 to q - 1 do
+        if (Tokens[j].Kind = tkIdent) and (Tokens[j - 1].Kind <> tkDot) and
+           (Pos(':' + PyLexTokText(j) + ':', gone) > 0) then stays := False;
+    end;
+    if stays then k := q
+    else
+    begin
+      if imp then
+      begin
+        for j := k + 1 to q - 1 do
+          if Tokens[j].Kind = tkIdent then gone := gone + PyLexTokText(j) + ':';
+      end
+      else
+      begin
+        j := k;
+        if Tokens[k].Kind = tkClass then j := k + 1;
+        if Tokens[j].Kind = tkIdent then gone := gone + PyLexTokText(j) + ':';
+      end;
+      RemoveTokens(k, q - k);
+      e := e - (q - k);
+    end;
+  end;
+  if e - 1 = c + 1 then
+  begin
+    PyTbInit(b);
+    PyTbAdd(b, tkIdent, 'pass', Tokens[i].Line);
+    PyTbAdd(b, tkNewline, '', Tokens[i].Line);
+    PyTbInsert(e - 1, b);
+    PySubUnwrap(i);
+    Exit;
+  end;
+  first := -1;
+  k := c + 1;
+  while k < e - 1 do
+  begin
+    q := -1;
+    if Tokens[k].Kind = tkClass then q := PyNcEnd(k);
+    if q < 0 then q := PySubLineEnd(k) + 1;
+    if (Tokens[k].Kind = tkUses) or PyNcIs(k, 'from') then
+    begin
+      if first >= 0 then Exit;
+    end
+    else if Tokens[k].Kind = tkClass then
+    begin
+      if first < 0 then first := k;
+    end
+    else if (Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind in [tkAssign, tkColon]) then
+    begin
+      j := k + 1;
+      while (j < q) and (Tokens[j].Kind <> tkAssign) do Inc(j);
+      if j >= q then Exit;
+      Inc(j);
+      if not (Tokens[j].Kind in [tkIdent, tkString]) then Exit;
+      while (Tokens[j].Kind = tkIdent) and (Tokens[j + 1].Kind = tkDot) do j := j + 2;
+      w := ':' + PyLexTokText(j) + ':';
+      if Tokens[j + 1].Kind = tkLParen then
+        if Pos(w, ':TypeVar:ParamSpec:TypeVarTuple:NewType:') <= 0 then Exit;
+      if first < 0 then first := k;
+    end
+    else Exit;
+    k := q;
+  end;
+  if first < 0 then Exit;
+  if first = c + 1 then
+  begin
+    PySubUnwrap(i);
+    Exit;
+  end;
+  RemoveTokens(e - 1, 1);
+  PyTbInit(b);
+  PyTbAdd(b, tkDedent, '', Tokens[first].Line);
+  PyTbInsert(first, b);
+end;
+
+procedure PySubCheckFalse(lo: Integer);
+{ TYPE_CHECKING of typing is False. An `if False:` that PySubCheckOnly has left
+  has the imports that annotations may name. }
+var i, k: Integer; mine: Boolean; al: AnsiString;
+begin
+  mine := False;
+  al := ':typing:';
+  for i := lo + 1 to TokCount - 4 do
+  begin
+    if PyNcIs(i, 'from') and PyNcIs(i + 1, 'typing') and (Tokens[i + 2].Kind = tkUses) then
+      for k := i + 3 to PySubLineEnd(i) - 1 do
+        if PyNcIs(k, 'TYPE_CHECKING') and not PyNcIs(k + 1, 'as') then mine := True;
+    if PyNcIs(i, 'typing') and PyNcIs(i + 1, 'as') and (Tokens[i - 1].Kind in [tkUses, tkComma]) then
+      al := al + PyLexTokText(i + 2) + ':';
+  end;
+  if (lo = 0) and PyNcIs(0, 'from') and PyNcIs(1, 'typing') then
+    for k := 3 to PySubLineEnd(0) - 1 do
+      if PyNcIs(k, 'TYPE_CHECKING') and not PyNcIs(k + 1, 'as') then mine := True;
+  for i := lo to TokCount - 3 do
+    if PyNcIs(i, 'TYPE_CHECKING') and (Tokens[i + 1].Kind = tkAssign) and
+       ((Tokens[i + 2].Kind <> tkFalse) or (Tokens[i + 3].Kind <> tkNewline)) then mine := False;
+  i := lo + 1;
+  while i < TokCount - 2 do
+  begin
+    if PyNcIs(i, 'TYPE_CHECKING') then
+      if Tokens[i - 1].Kind = tkDot then
+      begin
+        if (i > lo + 2) and (Tokens[i - 2].Kind = tkIdent) and (Tokens[i - 3].Kind <> tkDot) and
+           (Pos(':' + PyLexTokText(i - 2) + ':', al) > 0) then
+        begin
+          Tokens[i].Kind := tkFalse;
+          RemoveTokens(i - 2, 2);
+          i := i - 2;
+        end;
+      end
+      else if mine and (Tokens[i + 1].Kind <> tkAssign) then
+      begin
+        k := i;
+        while (k > lo) and not (Tokens[k].Kind in [tkNewline, tkSemicolon, tkUses]) do Dec(k);
+        if Tokens[k].Kind <> tkUses then Tokens[i].Kind := tkFalse;
+      end;
+    Inc(i);
+  end;
+end;
+
 procedure PySubKnownIfs(lo: Integer);
 { `if PY3:` where the module says `PY3 = sys.version_info[0] == 3`, and an `if
   TYPE_CHECKING:` that has an else, are the arm that runs. }
@@ -8233,10 +8416,16 @@ begin
           if Pos(w, yes) > 0 then v := 1
           else if (Pos(w, no) > 0) or (w = ':TYPE_CHECKING:') then v := 0;
           { what only the type checker imports is the text of annotations }
-          if (w = ':TYPE_CHECKING:') and not ((Tokens[e].Kind = tkElse) or PyNcIs(e, 'elif')) then v := -1;
+          if (w = ':TYPE_CHECKING:') and not ((Tokens[e].Kind = tkElse) or PyNcIs(e, 'elif')) then
+          begin
+            v := -1;
+            if k = i + 1 then PySubCheckOnly(i, e);
+          end;
           if (v >= 0) and (k > i + 1) then v := 1 - v;
         end
-        else if PyNcIs(k, 'sys') then v := PySubStatic(i + 1, p, lo);
+        else if PyNcIs(k, 'sys') then v := PySubStatic(i + 1, p, lo)
+        else if (p = k + 3) and (Tokens[k + 1].Kind = tkDot) and PyNcIs(k + 2, 'TYPE_CHECKING') and
+                not ((Tokens[e].Kind = tkElse) or PyNcIs(e, 'elif')) then PySubCheckOnly(i, e);
         if v = 1 then
         begin
           while (Tokens[e].Kind = tkElse) or PyNcIs(e, 'elif') do
@@ -8266,6 +8455,7 @@ begin
     end;
     Inc(i);
   end;
+  PySubCheckFalse(lo);
 end;
 
 procedure PySubClassIfs(c, lo: Integer);

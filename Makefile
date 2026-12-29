@@ -8298,6 +8298,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n120_12 | diff -u test/test_nilpy_a_class_known_under_a_second_name.expected -
 	./$(COMPILER) test/test_nilpy_an_imported_class_under_a_second_name.npy $(TESTTMP)/test_nilpy_n120_13
 	$(TESTTMP)/test_nilpy_n120_13 | diff -u test/test_nilpy_an_imported_class_under_a_second_name.expected -
+	./$(COMPILER) test/test_nilpy_what_only_the_type_checker_sees.npy $(TESTTMP)/test_nilpy_n121_0
+	$(TESTTMP)/test_nilpy_n121_0 | diff -u test/test_nilpy_what_only_the_type_checker_sees.expected -
 	# a program's own logging.py
 	./$(COMPILER) test/nilpy_ownlog/own_logging.npy $(TESTTMP)/test_nilpy_ownlog
 	$(TESTTMP)/test_nilpy_ownlog | diff -u test/nilpy_ownlog/own_logging.expected -
