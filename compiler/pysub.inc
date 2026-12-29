@@ -6625,11 +6625,6 @@ begin
   end;
 end;
 
-var
-  PyMvText: AnsiString;       { the source of the module that is looked at }
-  PyMvPas: Boolean;           { ...a Pascal unit of the library }
-  PyMvOwn: Boolean;           { ...a file of the program or of a package, no shim }
-
 function PySubFindModule(const path: AnsiString; level: Integer): Boolean; forward;
 
 { A module without the TLS client, for a file that names what needs it (the
@@ -7177,7 +7172,6 @@ begin
     end;
 end;
 
-function PySubFindModule(const path: AnsiString; level: Integer): Boolean; forward;
 function PySubBasesIn(const t, nm: AnsiString; var bases: AnsiString): Boolean; forward;
 
 var PyExcNames: AnsiString;   { `:A:B:`, classes over an exception }
@@ -18508,7 +18502,7 @@ begin
 end;
 
 { Is w the class cls of this file, or one that stands on it? }
-function PySubStandsOn(const w, cls: AnsiString; lo, depth: Integer): Boolean;
+function PySubNameStandsOn(const w, cls: AnsiString; lo, depth: Integer): Boolean;
 var c, k: Integer;
 begin
   Result := w = cls;
@@ -18518,7 +18512,7 @@ begin
   if Tokens[c + 2].Kind <> tkLParen then Exit;
   for k := c + 3 to PySubClose(c + 2) - 1 do
     if (Tokens[k].Kind = tkIdent) and (Tokens[k - 1].Kind in [tkLParen, tkComma]) then
-      if PySubStandsOn(PyLexTokText(k), cls, lo, depth + 1) then begin Result := True; Exit; end;
+      if PySubNameStandsOn(PyLexTokText(k), cls, lo, depth + 1) then begin Result := True; Exit; end;
 end;
 
 { A property over a class attribute of a base:
@@ -18566,7 +18560,7 @@ begin
           for q := lo + 1 to TokCount - 3 do
             if (Tokens[q].Kind = tkIdent) and (Tokens[q + 1].Kind = tkDot) and PyNcIs(q + 2, nm) and
                (Tokens[q - 1].Kind <> tkDot) then
-              if PySubStandsOn(PyLexTokText(q), cls, lo, 0) then PyNcSetName(q + 2, hid);
+              if PySubNameStandsOn(PyLexTokText(q), cls, lo, 0) then PyNcSetName(q + 2, hid);
           if dels then dl := '    @' + nm + '.deleter' + NL + '    def ' + nm + '(self):' + NL + '        del self.' + hid + NL
           else dl := '';
           PySubSnippet('class X:' + NL + '    @property' + NL + '    def ' + nm + '(self):' + NL +

@@ -1,0 +1,110 @@
+# `-> int` says no more than CPython takes it for: a 2.5, a str or a None comes back as it is. What is surely whole stays a machine int.
+def first() -> int:
+    v = 1
+    v = 2.5
+    return v
+
+def block(x) -> int:
+    v = 1
+    if x:
+        v = 2.5
+    return v
+
+def two(x) -> int:
+    if x: return 2.5
+    return 1
+
+def largest(xs) -> int:
+    b = 0
+    for x in xs:
+        if x > b: b = x
+    return b
+
+def total(xs) -> int:
+    t = 0
+    for x in xs: t += x
+    return t
+
+def text(n) -> int:
+    v = 0
+    for i in range(n): v = 'x'
+    return v
+
+def none(x) -> int:
+    v = 1
+    if x: v = None
+    return v
+
+def some(x) -> int:
+    v = 1
+    if x: v = [1, 2]
+    return v
+
+def early(n: int) -> int:
+    return later(n) + 1
+
+def later(n) -> int:
+    return n * 2
+
+class Base:
+    def __init__(self, xs):
+        self.xs = xs
+    def size(self) -> int:
+        return len(self.xs)
+    def top(self) -> int:
+        b = 0
+        for x in self.xs:
+            if x > b: b = x
+        return b
+    def pick(self, k) -> int:
+        return self.xs[k]
+
+class Sub(Base):
+    def top(self) -> int:
+        return 7
+    def pick(self, k) -> int:
+        return super().pick(k) + 1
+
+print(first(), block(1), block(0), two(1), two(0))
+print(largest([1, 2.5]), largest([3, 2]), total([1, 2.5]), total([1, 2]))
+print(text(2), text(0), none(1), none(0), some(1), some(0))
+print(early(3), early(2.5), later(2 ** 70))
+for c in (Base([1, 2.5]), Sub([4, 0.5])):
+    print(c.size(), c.top(), c.pick(0), c.pick(1), c.pick(-1) * 2)
+fs = [total, largest]
+print([f([1, 0.5]) for f in fs], "abc"[total([1, 1])], list(range(total([1, 2]))))
+n: int = total([4, 5])
+print(n // 2, n << 3, "%d %x" % (n, total([255])), [0] * largest([2, 1]))
+d = {largest([1, 3]): "three"}
+print(d[3], isinstance(largest([1]), int), total([]) == 0, not total([]))
+
+def fib(n: int) -> int:
+    if n < 2: return n
+    return fib(n - 1) + fib(n - 2)
+
+def even(n: int) -> int:
+    return 1 if n == 0 else odd(n - 1)
+
+def odd(n: int) -> int:
+    return 0 if n == 0 else even(n - 1)
+
+def pair(n: int) -> int:
+    a, b = 0.5, n
+    return a + pair(n - 1) if n else b
+
+def step(n: int) -> int:
+    for a, n in [(1, 2.5)]:
+        pass
+    return n + (step(0) if a > 1 else 0)
+
+def half(n: int) -> int:
+    m = n
+    m /= 2
+    return m + 0 * same(n)
+
+def same(n: int) -> int:
+    k = 0
+    for i in range(n): k += i
+    return k + (same(n - 1) if n > 0 else 0)
+
+print(fib(20), even(10), odd(10), pair(2), step(1), half(3), same(5), fib(1.5))

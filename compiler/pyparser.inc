@@ -57638,6 +57638,223 @@ begin
   end;
 end;
 
+{ Are the results of the def at defIdx surely whole numbers, as far as its
+  tokens tell, where the scan answers "any"? `return fib(n - 1) + fib(n - 2)`
+  under `def fib(n: int) -> int`: a variant took twice the time. Of the tokens
+  alone, so that the signature and the frame get one answer. }
+const
+  PYSURE_MAX = 32;
+var
+  PySureN: Integer = 0;
+  PySureDef: array[0..PYSURE_MAX - 1] of Integer;    { the defs being asked about }
+  PySureNmN: Integer = 0;
+  PySureNm: array[0..PYSURE_MAX - 1] of AnsiString;  { ...the names }
+
+function PySureIntExpr(lo, hi, defIdx, bodyAt, bodyEnd: Integer): Boolean; forward;
+
+function PySureIntDef(defIdx: Integer): Boolean;
+var j, q, e, bodyAt, p, keep: Integer;
+begin
+  Result := False;
+  for j := 0 to PySureN - 1 do
+    if PySureDef[j] = defIdx then begin Result := True; Exit; end;
+  if PySureN >= PYSURE_MAX then Exit;
+  { `def name(..) -> int:` }
+  if Tokens[defIdx + 2].Kind <> tkLParen then Exit;
+  p := PyEndOfGroup(defIdx + 2, TokCount - 5);
+  if not ((Tokens[p].Kind = tkMinus) and (Tokens[p + 1].Kind = tkGt) and (Tokens[p + 2].Kind = tkIdent) and
+          (Tokens[p + 3].Kind = tkColon)) then Exit;
+  if GetTokenStr(p + 2) <> 'int' then Exit;
+  bodyAt := defIdx;
+  e := PyDefBlockEnd(defIdx, bodyAt);
+  PySureDef[PySureN] := defIdx;
+  Inc(PySureN);
+  keep := PySureNmN;
+  PySureNmN := 0;
+  Result := True;
+  j := bodyAt;
+  while Result and (j < e) do
+  begin
+    if (Tokens[j].Kind = tkIdent) and (GetTokenStr(j) = 'yield') then Result := False;
+    if (Tokens[j].Kind = tkFunction) and (Tokens[j + 1].Kind = tkIdent) then
+    begin
+      bodyAt := j;
+      q := PyDefBlockEnd(j, bodyAt);
+      bodyAt := j;
+      if q > j then begin j := q; Continue; end;
+    end;
+    if Tokens[j].Kind = tkExit then
+    begin
+      q := j + 1;
+      while (q < e) and not (Tokens[q].Kind in [tkNewline, tkSemicolon, tkDedent, tkEOF]) do Inc(q);
+      Result := PySureIntExpr(j + 1, q, defIdx, p + 4, e);
+      j := q;
+    end;
+    Inc(j);
+  end;
+  PySureNmN := keep;
+  Dec(PySureN);
+end;
+
+{ a name of the def: a parameter `n: int`, a local; every value it is given }
+function PySureIntName(const nm: AnsiString; defIdx, bodyAt, bodyEnd: Integer): Boolean;
+var k, j, e, d, st: Integer; bound: Boolean;
+begin
+  Result := False;
+  for k := 0 to PySureNmN - 1 do
+    if PySureNm[k] = nm then begin Result := True; Exit; end;
+  if PySureNmN >= PYSURE_MAX then Exit;
+  bound := False;
+  e := PyEndOfGroup(defIdx + 2, bodyAt);
+  for k := defIdx + 3 to e - 2 do
+    if (Tokens[k].Kind = tkIdent) and (Tokens[k - 1].Kind in [tkLParen, tkComma]) then
+      if GetTokenStr(k) = nm then
+      begin
+        if (Tokens[k + 1].Kind <> tkColon) or (Tokens[k + 2].Kind <> tkIdent) or
+           not (Tokens[k + 3].Kind in [tkComma, tkRParen, tkAssign]) then Exit;
+        if GetTokenStr(k + 2) <> 'int' then Exit;
+        if (Tokens[k + 3].Kind = tkAssign) and
+           not ((Tokens[k + 4].Kind = tkInteger) and (Tokens[k + 5].Kind in [tkComma, tkRParen])) then Exit;
+        bound := True;
+      end;
+  PySureNm[PySureNmN] := nm;
+  Inc(PySureNmN);
+  k := bodyAt;
+  while k < bodyEnd do
+  begin
+    if (Tokens[k].Kind = tkIdent) and (Tokens[k - 1].Kind <> tkDot) then
+      if GetTokenStr(k) = nm then
+      begin
+        st := k;
+        d := 0;
+        while (st > bodyAt) and not (Tokens[st - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) do
+        begin
+          if (d = 0) and (Tokens[st - 1].Kind = tkColon) then Break;    { `if x: n = 2.5` }
+          Dec(st);
+          if Tokens[st].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+          else if Tokens[st].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d);
+        end;
+        j := k + 1;
+        if (Tokens[k + 1].Kind = tkColon) and (Tokens[k + 2].Kind = tkAssign) then begin Dec(PySureNmN); Exit; end;
+        if (st = k) and (Tokens[k + 1].Kind = tkColon) then
+        begin
+          j := PyClsAttrEqIdx(k, TokCount);
+          if j < 0 then begin Inc(k); Continue; end;
+        end;
+        e := j;
+        while not (Tokens[e].Kind in [tkNewline, tkSemicolon, tkDedent, tkEOF]) do Inc(e);
+        if (st = k) and ((Tokens[j].Kind = tkAssign) or (PyAugFldTok(Tokens[j].Kind) <> tkEOF)) then
+        begin
+          if (Tokens[j].Kind in [tkTrueDivEq, tkPowEq, tkAtEq]) or
+             not PySureIntExpr(j + 1, e, defIdx, bodyAt, bodyEnd) then begin Dec(PySureNmN); Exit; end;
+          bound := True;
+        end
+        else if (st < k) and (Tokens[k - 1].Kind = tkIdent) and ((GetTokenStr(k - 1) = 'as') or (GetTokenStr(st) = 'global') or
+                (GetTokenStr(st) = 'nonlocal')) then begin Dec(PySureNmN); Exit; end
+        else if PyTokIsFor(k - 1) and (Tokens[k + 1].Kind = tkIn) then
+        begin
+          if (Tokens[k + 2].Kind <> tkIdent) or (Tokens[k + 3].Kind <> tkLParen) or (GetTokenStr(k + 2) <> 'range') then
+          begin Dec(PySureNmN); Exit; end;
+          bound := True;
+        end
+        else if (d <= 0) and (st < k) and not (Tokens[k + 1].Kind in [tkLBrack, tkDot, tkLParen]) then
+        begin
+          { `a, n = ..`, `for a, n in ..`, `a = n = ..` }
+          if PyTokIsFor(st) then
+          begin
+            j := st;
+            while (j < k) and (Tokens[j].Kind <> tkIn) do Inc(j);
+            if j = k then begin Dec(PySureNmN); Exit; end;
+          end
+          else
+            for j := k + 1 to e do
+              if (Tokens[j].Kind = tkAssign) and not (Tokens[st].Kind in [tkIf, tkWhile, tkExit]) then
+              begin Dec(PySureNmN); Exit; end;
+        end
+        else if (d > 0) or (st = k) then
+        begin
+          { `(a, n) = ..`, `n, a = ..`, a comprehension over it }
+          if Tokens[k + 1].Kind in [tkComma, tkRParen, tkRBrack] then
+            for j := k + 1 to e do
+              if (Tokens[j].Kind = tkAssign) and ((st = k) or (Tokens[st].Kind in [tkLParen, tkLBrack, tkStar])) then
+              begin Dec(PySureNmN); Exit; end;
+          if (Tokens[k + 1].Kind in [tkComma, tkIn]) and (d > 0) then
+            for j := st to k do
+              if PyTokIsFor(j) then begin Dec(PySureNmN); Exit; end;
+        end;
+      end;
+    Inc(k);
+  end;
+  Dec(PySureNmN);
+  Result := bound;
+end;
+
+function PySureIntExpr(lo, hi, defIdx, bodyAt, bodyEnd: Integer): Boolean;
+var k, d, qi, qe, c, j: Integer; nm: AnsiString;
+begin
+  Result := False;
+  if lo >= hi then Exit;
+  d := 0; qi := -1; qe := -1;
+  for k := lo to hi - 1 do
+    if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+    else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d)
+    else if d = 0 then
+    begin
+      if (Tokens[k].Kind = tkIf) and (qi < 0) then qi := k;
+      if (Tokens[k].Kind = tkElse) and (qi >= 0) and (qe < 0) then qe := k;
+    end;
+  if qe >= 0 then
+  begin
+    Result := PySureIntExpr(lo, qi, defIdx, bodyAt, bodyEnd) and PySureIntExpr(qe + 1, hi, defIdx, bodyAt, bodyEnd);
+    Exit;
+  end;
+  k := lo;
+  while True do
+  begin
+    while (k < hi) and (Tokens[k].Kind in [tkPlus, tkMinus]) do Inc(k);
+    if k >= hi then Exit;
+    if Tokens[k].Kind = tkInteger then Inc(k)
+    else if Tokens[k].Kind = tkLParen then
+    begin
+      c := PyEndOfGroup(k, hi);
+      if not PySureIntExpr(k + 1, c - 1, defIdx, bodyAt, bodyEnd) then Exit;
+      k := c;
+    end
+    else if Tokens[k].Kind = tkIdent then
+    begin
+      nm := GetTokenStr(k);
+      if (k + 1 < hi) and (Tokens[k + 1].Kind = tkLParen) then
+      begin
+        if (nm <> 'len') and (nm <> 'ord') and (nm <> 'int') then
+        begin
+          { the only `def nm` there is }
+          c := -1;
+          for j := 0 to TokCount - 4 do
+            if (Tokens[j].Kind = tkFunction) and (Tokens[j + 1].Kind = tkIdent) then
+              if GetTokenStr(j + 1) = nm then
+              begin
+                if c >= 0 then Exit;
+                c := j;
+              end;
+          if c < 0 then Exit;
+          if not PySureIntDef(c) then Exit;
+        end;
+        k := PyEndOfGroup(k + 1, hi);
+      end
+      else
+      begin
+        if not PySureIntName(nm, defIdx, bodyAt, bodyEnd) then Exit;
+        Inc(k);
+      end;
+    end
+    else Exit;
+    if k >= hi then begin Result := True; Exit; end;
+    if not (Tokens[k].Kind in [tkPlus, tkMinus, tkStar, tkDiv, tkMod, tkShl, tkShr, tkAmp, tkPipe, tkXor]) then Exit;
+    if (Tokens[k].Kind = tkStar) and (Tokens[k + 1].Kind = tkStar) then Exit;
+    Inc(k);
+  end;
+end;
+
 function PyJoinRetAnnotation(annTk: TTypeKind; methodStart: Integer;
                              var annRec: Integer): TTypeKind;
 var infTk: TTypeKind; infRec: Integer;
@@ -57672,6 +57889,13 @@ begin
   if PyNumeric(annTk) and PyNumeric(infTk) and (annTk <> infTk) and
      (not TypeIsPromoInt(annTk)) and (not TypeIsPromoInt(infTk)) and
      (TypeIsFloat(annTk) <> TypeIsFloat(infTk)) then
+  begin
+    PyJoinRetAnnotation := tyVariant;
+    annRec := REC_NONE;
+  end;
+  { `-> int` over a local that held two kinds, or what came out of a list: as an
+    int it gave 2 for 2.5 and stopped at a str }
+  if PyRetIsIntDefault(annTk) and (infTk = tyVariant) and not PySureIntDef(methodStart) then
   begin
     PyJoinRetAnnotation := tyVariant;
     annRec := REC_NONE;
