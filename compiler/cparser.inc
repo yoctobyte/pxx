@@ -28562,6 +28562,10 @@ begin
   nameLen := Length(nm);
   if nameLen = 0 then Exit;
   tokCalls := 0;
+  { pxx's own helpers (__pxx_a_rmw_4 and the rest) are also called from
+    code the compiler writes, a renamed __sync_add_and_fetch, which leaves no
+    token naming them: the recorded calls are never all their uses }
+  if Copy(nm, 1, 6) = '__pxx_' then Exit;
   { a static function has internal linkage: another C module (the crtl's,
     pulled into this stream) cannot name it, and its same-named local is
     some other object }
