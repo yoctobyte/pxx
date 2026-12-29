@@ -316,6 +316,19 @@ Measured with pxx --target=i386 --emit-obj -mregparm=3 (2026-12-29):
    where gcc writes one movsbl. That takes an i386 backend several times
    denser, which is a project of its own, not a step of this goal. realmode
    (also 16-bit) waits on it too; vdso32 (32-bit, no size limit) does not.
+2d. 2026-12-29, three peepholes on the 14 objects (code bytes, same flags):
+   42844 -> 42046 parameter copies with a disp8; -> 37199 a 64-bit
+   &, |, ^, + with a constant whose high word is zero done on the low word
+   (C's promotions make `c & 0xff`, `(u32)x`, `x + 1` 64-bit here: a
+   spilled pair each); -> 35491 a 32-bit constant right operand as the
+   instruction's immediate. Histogram of what is left (objdump over the
+   objects): frame loads and stores of every value (`mov -N(%ebp),%eax`
+   1004, `mov %eax,-N(%ebp)` 606), push/pop around binops (~1400), the
+   callee-saved spills and their restores at every return (~730 movs), a
+   second epilogue after a final return. The first two want register
+   allocation; the last two want the body's register use and its jump
+   targets known at the prologue and at the end. Step 3's prefixes then
+   add to whatever is left.
 3. Then the 16-bit encoding itself. pxx's i386 code generator writes
    bytes directly (about 640 raw EmitB beside EmitAsm386), so the prefixes
    cannot be added at one place in the encoder. The contained way is a

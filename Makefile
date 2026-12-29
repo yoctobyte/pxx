@@ -22233,6 +22233,12 @@ test-core: $(COMPILER)
 	  tools/expect_same.sh c_a_call_through_a_functions_own_address_is_direct_obj "$$(objdump -d $(TESTTMP)/c_cdir.o | awk '/^[0-9a-f]+ <(direct_|via_)/{f=$$2} /^[0-9a-f]+ <[^dv]/{f=""} /call +\*/{if (f != "") print f}' | tr '\n' ' ')" "<via_pointer>: "
 	@./$(COMPILER) --emit-obj -O2 -ffreestanding -mcmodel=kernel -mno-red-zone -mgeneral-regs-only test/c_a_static_call_site_starts_with_its_call.c $(TESTTMP)/c_sct.o > /dev/null && \
 	  tools/expect_same.sh c_a_static_call_site_starts_with_its_call "$$(objdump -d $(TESTTMP)/c_sct.o | sed -n '/<tick_then_other>:/,/^$$/p' | grep -oE '(67 )?e8 00 00 00 00|\s90\s' | tr -s ' \t\n' ' ')" "e8 00 00 00 00 90 67 e8 00 00 00 00 "
+	@if command -v qemu-i386 > /dev/null; then \
+	  ./$(COMPILER) --target=i386 -O2 test/c_i386_a_64_bit_op_with_a_32_bit_constant.c $(TESTTMP)/c_i386_c64 > /dev/null && \
+	  tools/expect_same.sh c_i386_a_64_bit_op_with_a_32_bit_constant "$$(qemu-i386 $(TESTTMP)/c_i386_c64)" "$$(printf 'f0 9abcdef0 80000000 d0f0\n123456789abcdef4 123456789abcdef0 123456789abcdef1\n123456786543210f 123456789abcdef1 123456781abcdef0\n100000000 123456791abcdeef 123456799abcdeef 100000004\n-13 16 240\n15 48879 239 3735928576')"; fi
+	@if command -v qemu-i386 > /dev/null; then \
+	  ./$(COMPILER) --target=i386 -O0 test/c_i386_a_64_bit_op_with_a_32_bit_constant.c $(TESTTMP)/c_i386_c64_O0 > /dev/null && \
+	  tools/expect_same.sh c_i386_a_64_bit_op_with_a_32_bit_constant_O0 "$$(qemu-i386 $(TESTTMP)/c_i386_c64_O0)" "$$(printf 'f0 9abcdef0 80000000 d0f0\n123456789abcdef4 123456789abcdef0 123456789abcdef1\n123456786543210f 123456789abcdef1 123456781abcdef0\n100000000 123456791abcdeef 123456799abcdeef 100000004\n-13 16 240\n15 48879 239 3735928576')"; fi
 	@./$(COMPILER) test/c_asm_emms.c $(TESTTMP)/c_aemms > /dev/null && \
 	  tools/expect_same.sh c_asm_emms "$$($(TESTTMP)/c_aemms)" "42"
 	@./$(COMPILER) -O2 test/c_asm_immediate_specialised.c $(TESTTMP)/c_ais > /dev/null && \

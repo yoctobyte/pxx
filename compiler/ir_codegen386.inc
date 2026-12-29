@@ -1529,8 +1529,50 @@ procedure EmitBinop64_386(left, right, op: Integer; signedOp: Boolean;
 { Evaluate (left OP right) as a 64-bit operation. left is spilled to the stack
   ([esp]=lo, [esp+4]=hi); right is materialized into edx:eax. Arithmetic/bit
   ops leave the 64-bit result in edx:eax; comparisons leave 0/1 in eax. }
-var skipOff, pMulSkip, pMulProc: Integer;
+var skipOff, pMulSkip, pMulProc, k: Integer; c: Int64;
 begin
+  { a constant operand whose high word is zero: `x & 0xff`, `(u32)x`,
+    `x | 4`, `x + 1`, which C code full of int promotions makes 64-bit
+    here. The other word is known, so no pair is spilled: `and eax, c;
+    xor edx, edx` (nothing but the xor for 0xffffffff), `or`/`xor eax, c`,
+    `add eax, c; adc edx, 0`. The spill-and-pair form was 25 bytes; Linux's
+    16-bit setup has some 200 of them, against its 32 KB limit. }
+  if (op = Ord(tkAnd)) or (op = Ord(tkOr)) or (op = Ord(tkXor)) or
+     ((op = Ord(tkPlus)) and not qchk) then
+  begin
+    k := -1;
+    if (right >= 0) and (IRKind[right] = IR_CONST_INT) and (IRIVal[right] >= 0) and
+       (IRIVal[right] <= $FFFFFFFF) then k := right
+    else if (op <> Ord(tkMinus)) and (left >= 0) and (IRKind[left] = IR_CONST_INT) and
+       (IRIVal[left] >= 0) and (IRIVal[left] <= $FFFFFFFF) then
+    begin
+      k := left; left := right;
+    end;
+    if k >= 0 then
+    begin
+      c := IRIVal[k];
+      if c > $7FFFFFFF then c := c - $100000000;   { the imm32's bits }
+      EmitNode64_386(left);
+      if op = Ord(tkAnd) then
+      begin
+        if c <> -1 then EmitAsm386(['and eax, %', c]);
+        EmitAsm386('xor edx, edx');
+      end
+      else if op = Ord(tkOr) then
+      begin
+        if c <> 0 then EmitAsm386(['or eax, %', c]);
+      end
+      else if op = Ord(tkXor) then
+      begin
+        if c <> 0 then EmitAsm386(['xor eax, %', c]);
+      end
+      else
+      begin
+        if c <> 0 then EmitAsm386(['add eax, %', c, 'adc edx, 0']);
+      end;
+      Exit;
+    end;
+  end;
   EmitNode64_386(left);
   EmitAsm386([
     'push edx',                        { left hi }
@@ -1941,6 +1983,7 @@ procedure IREmitNode386(node: Integer);
 var
   valNode, si, left, right, op, procIdx, argNode, nArgs, argBytes, wid, sz, i, j, base: Integer;
   scFrac, scExp: Integer;   { scientific-write format, from SciFormatFor }
+  imm386: Int64;     { a binop's constant right operand, as its imm32 }
   argCls: Integer;   { Arg32Class of the argument being marshalled (A32_*) }
   flat386: Boolean;  { a call site under -mpreferred-stack-boundary=2: sub/add esp, no saved esp }
   sret386: Boolean;  { cdecl struct result: hidden pointer at [esp], callee pops it (I386SretOnStack) }
@@ -3501,6 +3544,38 @@ begin
           moved it to ecx and popped -- four instructions for one. It is the
           commonest right operand there is (`i < n`, `x + 1`, `c == 'a'`).
           Same value: IR_CONST_INT loads the same imm32 into eax. }
+        { ...and for the ops with an immediate form, the constant IS the
+          operand: `add eax, 1` (3 bytes), not `mov ecx, 1; add eax, ecx` (7).
+          Not under {$Q+} (IRIVal[node] = 1), whose check reads the flags of
+          the register form the same; a shift count is its low 5 bits, as
+          `shl eax, cl` takes it. }
+        if (IRKind[right] = IR_CONST_INT) and
+           (not TypeIsFloat(IntToTypeKind(IRTk[right]))) and
+           (not Is64Bit386(IntToTypeKind(IRTk[right]))) and
+           (IRIVal[node] <> 1) and
+           ((op = Ord(tkPlus)) or (op = Ord(tkMinus)) or (op = Ord(tkAnd)) or
+            (op = Ord(tkOr)) or (op = Ord(tkXor)) or (op = Ord(tkShl)) or
+            (op = Ord(tkShrLogical)) or (op = Ord(tkShr)) or
+            (op = Ord(tkEq)) or (op = Ord(tkNeq)) or (op = Ord(tkLt)) or
+            (op = Ord(tkLe)) or (op = Ord(tkGt)) or (op = Ord(tkGe))) then
+        begin
+          imm386 := IRIVal[right];
+          if (imm386 > $7FFFFFFF) and (imm386 <= $FFFFFFFF) then imm386 := imm386 - $100000000;
+          if op = Ord(tkPlus) then EmitAsm386(['add eax, %', imm386])
+          else if op = Ord(tkMinus) then EmitAsm386(['sub eax, %', imm386])
+          else if op = Ord(tkAnd) then EmitAsm386(['and eax, %', imm386])
+          else if op = Ord(tkOr) then EmitAsm386(['or eax, %', imm386])
+          else if op = Ord(tkXor) then EmitAsm386(['xor eax, %', imm386])
+          else if op = Ord(tkShl) then begin EmitB($C1); EmitB($E0); EmitB(Byte(imm386 and 31)); end
+          else if op = Ord(tkShrLogical) then begin EmitB($C1); EmitB($E8); EmitB(Byte(imm386 and 31)); end
+          else if op = Ord(tkShr) then begin EmitB($C1); EmitB($F8); EmitB(Byte(imm386 and 31)); end
+          else
+          begin
+            EmitAsm386(['cmp eax, %', imm386]);
+            EmitSetcc(op, not TypeCompareUnsigned(lhsTk, rhsTk));
+          end;
+          Exit;
+        end;
         if (IRKind[right] = IR_CONST_INT) and
            (not TypeIsFloat(IntToTypeKind(IRTk[right]))) and
            (not Is64Bit386(IntToTypeKind(IRTk[right]))) then
