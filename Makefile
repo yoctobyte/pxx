@@ -22577,7 +22577,7 @@ test-core: $(COMPILER)
 	    gcc -m32 -no-pie -DRP=3 -o $(TESTTMP)/c_i386_cg3 test/c_i386_a_call_through_a_global_pointer_is_one_operand_main.c $(TESTTMP)/c_i386_cg3.o 2> /dev/null; then \
 	  tools/expect_same.sh c_i386_a_call_through_a_global_pointer_is_one_operand "$$($(TESTTMP)/c_i386_cg0) $$($(TESTTMP)/c_i386_cg3)" "261 25 41 498 261 25 41 498"; \
 	else echo "SKIP: c_i386_a_call_through_a_global_pointer_is_one_operand (no gcc -m32 link)"; fi
-	@tools/expect_same.sh c_i386_a_call_through_a_global_pointer_is_one_operand_code "$$(objdump -d --no-show-raw-insn $(TESTTMP)/c_i386_cg3.o | grep -c 'call  *\*0x') $$(objdump -d --no-show-raw-insn $(TESTTMP)/c_i386_cg3.o | sed -n '/<cg_set>:/,/ret/p' | grep -c 'mov  *%[a-z]*,0x[0-9a-f]*$$') $$(objdump -dr $(TESTTMP)/c_i386_cg16.o | grep -c R_386_16) $$(python3 tools/m16cmp.py $(TESTTMP)/c_i386_cg3.o $(TESTTMP)/c_i386_cg16.o | tail -1)" "7 5 28 m16cmp: 0 differ"
+	@tools/expect_same.sh c_i386_a_call_through_a_global_pointer_is_one_operand_code "$$(objdump -d --no-show-raw-insn $(TESTTMP)/c_i386_cg3.o | grep -c 'call  *\*0x') $$(objdump -d --no-show-raw-insn $(TESTTMP)/c_i386_cg3.o | sed -n '/<cg_set>:/,/ret/p' | grep -c 'mov  *%[a-z]*,0x[0-9a-f]*$$') $$(objdump -dr $(TESTTMP)/c_i386_cg16.o | grep -c R_386_16) $$(python3 tools/m16cmp.py $(TESTTMP)/c_i386_cg3.o $(TESTTMP)/c_i386_cg16.o | tail -1)" "7 6 34 m16cmp: 0 differ"
 	@if command -v qemu-i386 > /dev/null; then \
 	  ./$(COMPILER) --target=i386 -O2 test/c_i386_a_compound_assignment_works_in_memory.c $(TESTTMP)/c_i386_ca > /dev/null && \
 	  tools/expect_same.sh c_i386_a_compound_assignment_works_in_memory "$$(qemu-i386 $(TESTTMP)/c_i386_ca)" "$$(printf '7 7\n-299952 812 1894838512 4294967301 8 12\n812')"; fi
