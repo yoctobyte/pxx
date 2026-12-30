@@ -28,3 +28,9 @@ the output is opened: a short re-read, a refused or out-of-range relocation in
 .text or in RW data, and a failed .rodata/.multiboot fill. Proof: row
 c_lnkref26 links a pxx main with a gcc `movl $gv` object (R_X86_64_32).
 The link fails and no file exists. A good link of the same main still runs.
+
+## 2026-12-30: the fixture moved to R_X86_64_8
+
+--link takes R_X86_64_32 since dcbcfc1623 (a static image sits below 4 GB,
+as ld resolves it), so c_lnkref26 linked and the row went red. The gcc side
+now writes `movb $gv, %al` (R_X86_64_8), which --link still refuses.
