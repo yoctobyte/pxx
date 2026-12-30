@@ -1351,3 +1351,16 @@ loads() answers a plain dict), sqlparse (a regular expression that `re`
 refuses), markdown2, pyte (`__getattribute__`), parso, frozendict (`c_ext`),
 toolz (ABSENT of itertools), cerberus ("ErrorList has no method extend"),
 tinydb (update()).
+
+## Batch 119-131 (2026-12-30)
+
+Now the same output as CPython, unmodified: sqlparse, parso, tinydb, markdown2,
+pyte, segno, toml, whatthepatch, portion, num2words, geographiclib, simplejson,
+hjson, boltons, anytree, besides those listed above. What they needed is in the
+commits; the cause that mattered beyond them is
+[[bug-n-a-comparison-chain-of-four-operands-drops-a-link]].
+
+Open, by cause: `globals()` (cerberus, pygments, slugify, natsort, pyasn1,
+prettytable, croniter, isoduration, mpmath and others), `_ast` and classes in a
+def of a def (mako), a diamond over Exception (mutagen), modules as dict keys
+(toolz).

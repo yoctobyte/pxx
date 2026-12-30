@@ -5,7 +5,7 @@ _ranked queue head, live locks, and what not to claim. Full grid with_
 _summaries: [`BOARD.md`](./BOARD.md). Per-track queue:_
 _`tools/progress.sh ready --track X`; single pick: `next --track X`._
 
-`working:3 unfinished:43 blocked:9 backlog:13 backlog_new:2 backlog-umbrella:17 backlog-core:107 backlog-nilpy:35 backlog-tools:71 backlog-pascal:20 backlog-decide:49 backlog-libs:22 backlog-cfront:36 backlog-web:9 backlog-windows:2 backlog-docs:1 backlog-esp:3 experimental:20 rainy-day:53 low-prio:79 known-incompat:6 float:23 done-followup:3 decided:155 done:6321 rejected:90`
+`working:3 unfinished:43 blocked:9 backlog:14 backlog_new:2 backlog-umbrella:17 backlog-core:107 backlog-nilpy:34 backlog-tools:72 backlog-pascal:20 backlog-decide:49 backlog-libs:22 backlog-cfront:41 backlog-web:9 backlog-windows:2 backlog-docs:1 backlog-esp:3 experimental:20 rainy-day:53 low-prio:79 known-incompat:6 float:23 done-followup:3 decided:155 done:6364 rejected:90`
 
 ## Held now (working/ — do not touch these files)
 
@@ -71,13 +71,12 @@ _`tools/progress.sh ready --track X`; single pick: `next --track X`._
 - `regression-test-sqlite-threads-aarch64-output-mismatch-untracked-since-08-29` [A]
 - `task-e-decompose-a-lekkerzeilen-roofs-frame-so-two-perf-tickets-stop-guessing-at-their-own-prize` [E]
 
-## Ready — top 30 of 400, ranked
+## Ready — top 30 of 406, ranked
 
 - `[p 95] [A]` perf-a-every-return-releases-every-managed-local-even-the-untouched-ones (unblocks 1)
 - `[p 95] [N]` perf-n-one-computed-getattr-in-any-imported-module-boxes-every-method-in-the-program (unblocks 1)
 - `[p 90] [N]` umbrella-lekkerzeilen-compiles-and-runs-under-nilpy
 - `[p 85] [T]` bug-t-armed-autopin-has-refused-62-consecutive-times-and-the-tree-has-had-no-pin-for-99-hours
-- `[p 85] [N]` feature-n-metaclasses-fixed-at-compile-time
 - `[p 85] [P]` umbrella-pxx-compiles-fpc-itself
 - `[p 80] [U]` decide-release-signing-key-custody (unblocks 2)
 - `[p 80] [T]` bug-t-the-documented-build-path-never-enumerates-what-it-needs (unblocks 1)
@@ -103,5 +102,6 @@ _`tools/progress.sh ready --track X`; single pick: `next --track X`._
 - `[p 65] [U]` decide-t-the-full-suite-hook-refuses-prose-about-the-suite (unblocks 5)
 - `[p 65] [A]` bug-a-a-hand-built-com-interface-cannot-be-called (unblocks 1)
 - `[p 65] [T]` bug-t-run-target-sh-s-exit-code-is-discarded-at-1082-call-sites
+- `[p 65] [T]` bug-t-six-real-program-jobs-are-in-no-tier-so-they-never-run
 
-_370 more ready — `tools/progress.sh ready --track X` for a lane's full queue._
+_376 more ready — `tools/progress.sh ready --track X` for a lane's full queue._

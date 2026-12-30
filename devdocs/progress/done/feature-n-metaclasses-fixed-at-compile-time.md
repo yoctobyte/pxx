@@ -4,7 +4,7 @@ title: "Metaclasses, the form that is fixed at compile time"
 track: N
 type: feature
 prio: 85
-status: backlog
+status: done
 owner: ""
 created: 2026-12-29
 found-by: pxx nilpy
@@ -48,3 +48,13 @@ operators a class answers through its metaclass.
 Left: a class made at run time, `type(name, bases, ns)` inside a def (pygments,
 mako, mutagen, pytz); `C.__bases__` and `C.__mro__` show the metaclass, and
 instances see its methods.
+
+## Fixed
+
+2026-12-30, commit PENDING-COMMIT. The compile-time form works as planned above;
+`type(name, bases, ns)` with a class made when the program runs warns at compile
+time and raises NotImplementedError when it is reached. pygments still waits for
+`globals()`.
+
+## Log
+- 2026-12-30 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
