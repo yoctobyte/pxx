@@ -10248,6 +10248,18 @@ begin
     ASTLeft[callee] := inner;
     ASTTk[callee] := Ord(tyPointer);
   end
+  else if (ASTKind[inner] = AN_BINOP) and (derefCount >= 1) and
+          (ASTKind[ASTLeft[inner]] <> AN_IDENT) and (CIndexChainBase(inner) >= 0) and
+          Syms[CIndexChainBase(inner)].IsArray then
+  begin
+    { `(ops[1])[0](args)`: a subscript of a parenthesized row of a 2-D
+      function-pointer array is built as `*(row + i)`; valid C, it was refused
+      bug-c-a-call-through-a-parenthesized-row-of-function-pointers-is-refused }
+    Result := SymElemProcSig[CIndexChainBase(inner)];
+    callee := AllocNode(AN_DEREF);
+    ASTLeft[callee] := inner;
+    ASTTk[callee] := Ord(tyPointer);
+  end
   else if ASTKind[inner] = AN_PROCADDR then
     { `(name)(args)` — a parenthesized bare function name decayed to its address
       (AN_PROCADDR). Its own proc is the call signature; the callee value is the

@@ -24714,6 +24714,8 @@ test-core: $(COMPILER)
 	$(TESTTMP)/c_subscripts_of_dereferenced_array_elements26 | diff test/c_subscripts_of_dereferenced_array_elements.expected -
 	./$(COMPILER) test/c_plain_char_bitfields_are_signed.c $(TESTTMP)/c_plain_char_bitfields_are_signed26 > /dev/null
 	$(TESTTMP)/c_plain_char_bitfields_are_signed26 | diff test/c_plain_char_bitfields_are_signed.expected -
+	./$(COMPILER) --target=i386 test/c_i386_a_loop_counter_in_a_register_reaches_its_test.c $(TESTTMP)/c_i386_loopctr26 > /dev/null
+	tools/run_target.sh i386 $(TESTTMP)/c_i386_loopctr26 | diff test/c_i386_a_loop_counter_in_a_register_reaches_its_test.expected -
 	./$(COMPILER) test/c_a_store_to_a_bool_bitfield_is_0_or_1.c $(TESTTMP)/c_a_store_to_a_bool_bitfield_is_0_or_126 > /dev/null
 	$(TESTTMP)/c_a_store_to_a_bool_bitfield_is_0_or_126 | diff test/c_a_store_to_a_bool_bitfield_is_0_or_1.expected -
 	./$(COMPILER) test/c_callback_parameter_keeps_the_outer_signature.c $(TESTTMP)/c_callback_parameter_keeps_the_outer_signature26 > /dev/null

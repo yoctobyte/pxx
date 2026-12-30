@@ -2247,6 +2247,7 @@ begin
     end;
     pos := pos + len;
   end;
+  if pos <> b then Exit;   { out of step: leave every local in its slot }
   { the registers, the most-accessed slots first, each only where it pays
     for the save in the prologue and the restore in every epilogue, priced
     as -m16 writes them (66 89 76 f0). One price for both encodings, so a
@@ -2422,6 +2423,12 @@ begin
   { the ranges, in order: they are disjoint (whole instructions, or the tail
     of one), so a sort by start is all they need }
   nr := 0;
+  { Before any byte changes: it decodes the body again. After the `sub esp`
+    below, its three dead bytes read as instructions, the walk was out of step
+    for a while, and the accesses in that stretch kept the frame slot while
+    the others took the register: a loop counter never reached its test
+    (strtof crashed). bug-c-i386-a-register-local-is-half-in-its-frame-slot }
+  if OptLevel >= 1 then I386RlPromote(p, a, b, stPos + s0 + s1 + s2, nRest, m, rs, re, nr);
   imm := I386SbRead32(subPos + 2);
   if (imm >= 0) and (imm <= 127) then
   begin
@@ -2430,7 +2437,6 @@ begin
     rs[nr] := subPos + 3; re[nr] := subPos + 6; Inc(nr);
   end;
   bit[0] := 8; bit[1] := 64; bit[2] := 128;
-  if OptLevel >= 1 then I386RlPromote(p, a, b, stPos + s0 + s1 + s2, nRest, m, rs, re, nr);
   for i := 0 to nRl - 1 do
     if OptLevel >= 1 then
     begin
