@@ -41,6 +41,7 @@ var
   PyHaN: Integer = 0;
 
 function PyHaStart(j: Integer): Integer; forward;
+function PyHaIsSelf(j: Integer; out c: Integer; out always: Boolean): Boolean; forward;
 
 procedure PyHaEdit(where, kind: Integer; const t: AnsiString; copyLo, copyHi: Integer);
 var q: Integer;
@@ -239,6 +240,35 @@ begin
   Result := Tokens[k].Kind <> tkAssign;
 end;
 
+{ Does class c, or a base of it, have a `def __setattr__`? That one sees the
+  object at the first store, without any name. }
+function PyHaHooked(c: Integer): Boolean;
+var i, k: Integer;
+begin
+  Result := True;
+  for i := 0 to PyOwnN - 1 do
+    if (i = c) or PyOwnIsBelow(c, i, 0) then
+      for k := PyOwnLo[i] + 1 to PyOwnHi[i] - 1 do
+        if PyNcIs(k, '__setattr__') then if Tokens[k - 1].Kind = tkFunction then Exit;
+  Result := False;
+end;
+
+{ The object of `del o.n`, n at k: is it of a class with a __setattr__? Where o
+  is not self, that is so when every class that stores the name has one. }
+function PyHaHookStores(k: Integer): Boolean;
+var i, c: Integer; always: Boolean;
+begin
+  if PyHaIsSelf(k, c, always) then begin Result := PyHaHooked(c); Exit; end;
+  Result := False;
+  for i := 0 to PyAttrStoreCount - 1 do
+    if PyOwnSame(PyAttrStoreTok[i], k) then
+      if PyHaIsSelf(PyAttrStoreTok[i], c, always) then
+      begin
+        Result := PyHaHooked(c);
+        if not Result then Exit;
+      end;
+end;
+
 { Is the receiver of the attribute at j the first parameter of the method
   around it? Then c is the class, and always says that the store stands
   directly in the body of __init__. }
@@ -263,6 +293,7 @@ begin
         if (Tokens[k + 1].Kind = tkDot) and (Tokens[k + 3].Kind = tkLParen) or
            (Tokens[k + 1].Kind in [tkComma, tkRParen]) and (Tokens[k - 1].Kind in [tkComma, tkLParen]) and
            not (PyNcIs(k - 2, '__init__') or PyNcIs(k - 4, 'super')) then always := False;
+  if always and PyHaHooked(c) then always := False;
   { `if x: self.n = 0` }
   if always and PyHaInline(j) then
   begin
@@ -843,7 +874,11 @@ begin
           nm := PyLexTokText(at);
           PyHaEdit(i + 1, 5, 'pyattr_check(' + recv + ', "' + nm + '", getattr(' + recv + ', "' +
                    PYHA_FLAG + nm + '", True)); x', 0, -1);
-          PyHaEdit(at + 1, 4, 'x = None; ' + recv + '.' + PYHA_FLAG + nm + ' = False', 0, -1);
+          { a `del` does not go by __setattr__ }
+          if PyHaHookStores(at) then
+            PyHaEdit(at + 1, 4, 'x; object.__setattr__(' + recv + ', "' + nm + '", None); ' + recv + '.' + PYHA_FLAG + nm + ' = False', 0, -1)
+          else
+            PyHaEdit(at + 1, 4, 'x = None; ' + recv + '.' + PYHA_FLAG + nm + ' = False', 0, -1);
         end;
       end
       else if (Tokens[i].Kind = tkIdent) and (Tokens[i - 1].Kind = tkDot) then

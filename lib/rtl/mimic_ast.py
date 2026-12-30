@@ -837,6 +837,33 @@ class Slice(expr):
         if kw: _rest(self, kw)
 
 
+class Param(expr_context):
+    _fields = ()
+
+
+class AugLoad(expr_context):
+    _fields = ()
+
+
+class AugStore(expr_context):
+    _fields = ()
+
+
+class Index(expr):
+    """No tree has one since Python 3.9: a program names it for older ones."""
+    _fields = ("value",)
+    def __init__(self, value: Any = None, **kw: Any):
+        self.value: Any = value
+        if kw: _rest(self, kw)
+
+
+class ExtSlice(expr):
+    _fields = ("dims",)
+    def __init__(self, dims: Any = None, **kw: Any):
+        self.dims: Any = [] if dims is None else dims
+        if kw: _rest(self, kw)
+
+
 class Starred(expr):
     _fields = ("value", "ctx",)
     def __init__(self, value: Any = None, ctx: Any = None, **kw: Any):

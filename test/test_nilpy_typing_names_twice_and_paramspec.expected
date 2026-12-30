@@ -1,0 +1,6 @@
+['List', 'Dict'] [typing.List, typing.Dict]
+2 3
+Iterator False
+Callable True
+([(0, 4)], 'list', True) False True
+(None, 3, None) ([1], 'q', 2)

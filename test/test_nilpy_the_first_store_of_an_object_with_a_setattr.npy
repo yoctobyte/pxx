@@ -1,0 +1,49 @@
+# __setattr__ sees the object without the name, `del` does not go through it, locals() with del args["self"]
+class P:
+    def __init__(self, k=0):
+        self.x = 1
+        self.y = 2
+    def __setattr__(self, a, v):
+        print(a, hasattr(self, "x"), getattr(self, "x", "dflt"))
+        self.__dict__[a] = v
+class Q(P):
+    def __init__(self):
+        self.x = 7
+        super().__init__()
+p = P()
+p.x = 4
+print(p.x, p.y)
+q = Q()
+q.x += 1
+print(q.x)
+class D:
+    def __init__(self): self.z = 1
+    def __setattr__(self, a, v):
+        print(a)
+        super().__setattr__(a, v)
+    def drop(self): del self.z
+d = D()
+d.drop()
+print(hasattr(d, "z"))
+d.z = 5
+del d.z
+print(getattr(d, "z", "none"))
+class ReadOnly:
+    def __init__(self, name):
+        self.__open__ = True
+        self.name = name
+        self.fail = self.bad
+        self.__open__ = False
+    def bad(self, node, exc=None, msg=""): print("refused", node, exc, msg)
+    def __setattr__(self, a, v):
+        if not getattr(self, "__open__", True): self.fail(None, exc=TypeError, msg=a)
+        self.__dict__[a] = v
+r = ReadOnly("n")
+r.name = "m"
+print(r.name)
+class E:
+    def overlay(self, a=1, b=2, *c, **k):
+        args = dict(locals())
+        del args["self"], args["b"]
+        return sorted(args.items())
+print(E().overlay(3, z=5))

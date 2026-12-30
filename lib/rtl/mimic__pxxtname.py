@@ -7,6 +7,10 @@ class _Name:
     def __init__(self, name: str) -> None:
         self._name: str = name
 
+    @property
+    def __name__(self) -> str:
+        return self._name
+
     def __repr__(self) -> str:
         return "typing." + self._name
 

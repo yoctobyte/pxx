@@ -1,0 +1,18 @@
+# Callable[P, T], a name of typing imported again from collections.abc, isinstance(x, enumerate)
+import typing as t
+from typing import Callable, List, Dict
+print([a.__name__ for a in [List, Dict]], [List, Dict])
+P = t.ParamSpec("P")
+T = t.TypeVar("T")
+def after(func: t.Callable[P, T], n: int) -> int: return n
+def same(f: Callable[t.Concatenate[int, P], T]) -> Callable[P, T]: return f
+print(after(len, 2), same(3))
+from collections.abc import Callable, Iterator
+for a in (Iterator, Callable): print(a.__name__, isinstance(len, a))
+class A:
+    def f(self, ret):
+        if isinstance(ret, enumerate): ret = list(ret)
+        return ret, type(ret).__name__, isinstance(ret, (list, zip))
+print(A().f(enumerate([4])), isinstance([], enumerate), isinstance(map(len, []), (map, filter)))
+def br(v: None | (t.Callable[[int], int] | t.Iterable[t.Callable[[int], int]]) = None, k: (int | str) = 3, *, z: (int | None) = None): return v, k, z
+print(br(), br([1], "q", z=2))

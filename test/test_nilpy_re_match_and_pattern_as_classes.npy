@@ -1,0 +1,14 @@
+# isinstance(m, re.Match) was always False
+import re, typing
+from typing import Pattern, Any
+m = re.match("a", "a")
+p = re.compile("a")
+print(isinstance(m, re.Match), isinstance(p, re.Match), isinstance(p, re.Pattern), isinstance("a", Pattern), isinstance(p, Pattern))
+print(isinstance(m, typing.Match), isinstance(3, (str, re.Pattern)), isinstance(p, (str, re.Pattern)))
+print(type(m).__name__, type(p).__name__, type(m) is re.Match, type(p) == re.Pattern, type(m), type(p).__qualname__)
+def g(x): return isinstance(x, re.Match), isinstance(x, re.Pattern), type(x).__name__
+print(g(m), g(p), g(3))
+def f(q: Pattern[str], r: re.Pattern = None) -> typing.Match: return q.match("a")
+print(f(p).group())
+K = re.Pattern
+print(K, isinstance(p, K))

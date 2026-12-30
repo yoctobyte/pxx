@@ -1,0 +1,22 @@
+# builtins.__dict__, __builtins__, eval and compile as values, exec of an import, help and os.system as values
+import builtins, os
+print("len" in builtins.__dict__, {v: k for k, v in builtins.__dict__.items() if k == "len"}[len])
+b = __builtins__
+if not isinstance(b, dict): b = b.__dict__
+print(b["len"]("ab"), hasattr(__builtins__, "print"))
+v = builtins
+print(v.len("ab"), list(v.map(v.str, [1, 2])), v.sorted([2, 1]), v.round(2.5), v.pow(2, 5, 7))
+c = compile
+print(eval(c("1 + 1", "x", "eval")))
+class C:
+    def eval(self, x): return x
+DENY = {eval, exec, compile, globals, locals, help, os.system, len}
+print(len(DENY), C().eval(3), eval in DENY, print in DENY)
+f = os.system
+print(f("true"))
+for n in ["lextabq"]:
+    try: exec("import %s" % n)
+    except ImportError as e: print(e)
+names = {}
+exec("y = 2 + 3", globals(), names)
+print(names["y"])

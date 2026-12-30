@@ -8677,6 +8677,18 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n128_1 | diff -u test/test_nilpy_init_chosen_by_an_if_or_returning_a_call.expected -
 	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_struct_methods_as_values.npy $(TESTTMP)/test_nilpy_n128_2
 	$(TESTTMP)/test_nilpy_n128_2 | diff -u test/test_nilpy_struct_methods_as_values.expected -
+	./$(COMPILER) test/test_nilpy_builtins_and_eval_as_values.npy $(TESTTMP)/test_nilpy_n129_0
+	$(TESTTMP)/test_nilpy_n129_0 | diff -u test/test_nilpy_builtins_and_eval_as_values.expected -
+	./$(COMPILER) test/test_nilpy_re_match_and_pattern_as_classes.npy $(TESTTMP)/test_nilpy_n129_1
+	$(TESTTMP)/test_nilpy_n129_1 | diff -u test/test_nilpy_re_match_and_pattern_as_classes.expected -
+	./$(COMPILER) test/test_nilpy_optional_imports_that_fail_or_not.npy $(TESTTMP)/test_nilpy_n129_2
+	$(TESTTMP)/test_nilpy_n129_2 | diff -u test/test_nilpy_optional_imports_that_fail_or_not.expected -
+	./$(COMPILER) test/test_nilpy_typing_names_twice_and_paramspec.npy $(TESTTMP)/test_nilpy_n129_3
+	$(TESTTMP)/test_nilpy_n129_3 | diff -u test/test_nilpy_typing_names_twice_and_paramspec.expected -
+	./$(COMPILER) test/test_nilpy_the_first_store_of_an_object_with_a_setattr.npy $(TESTTMP)/test_nilpy_n129_4
+	$(TESTTMP)/test_nilpy_n129_4 | diff -u test/test_nilpy_the_first_store_of_an_object_with_a_setattr.expected -
+	./$(COMPILER) test/test_nilpy_stars_to_a_builtin_base.npy $(TESTTMP)/test_nilpy_n129_5
+	$(TESTTMP)/test_nilpy_n129_5 | diff -u test/test_nilpy_stars_to_a_builtin_base.expected -
 	# a program's own logging.py
 	./$(COMPILER) test/nilpy_ownlog/own_logging.npy $(TESTTMP)/test_nilpy_ownlog
 	$(TESTTMP)/test_nilpy_ownlog | diff -u test/nilpy_ownlog/own_logging.expected -

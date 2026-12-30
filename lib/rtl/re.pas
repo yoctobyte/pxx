@@ -16,7 +16,7 @@ unit re;
     the matches are the same.
   * a flag is a plain int, so print(re.I) says 2 and not re.IGNORECASE.
   * the classes cannot be named: `re.Match` and the function `re.match` are one
-    name to a Pascal unit. type(m) says TMatch, and TPattern.
+    name to a Pascal unit. type(m) says TPyReMatch, and TPyRePattern.
   * not here: \N(NAME) in a pattern, re.DEBUG, re.Scanner, and matching by
     locale. IGNORECASE compares a letter's lower and upper case, without the
     extra pairs CPython adds (the Kelvin sign and k, the long s and s). }
@@ -51,7 +51,7 @@ type
   end;
   error = PatternError;
 
-  TMatch = class
+  TPyReMatch = class
     &string: Variant;            { the subject, as it was given }
     &re: Variant;                { the pattern }
     FText: AnsiString;
@@ -96,15 +96,15 @@ type
     property lastgroup: Variant read __prop_get_lastgroup;
   end;
 
-  TPattern = class
+  TPyRePattern = class
     pattern: Variant;
     flags: Integer;
     groups: Integer;
     FRe: TRegex;
     FBytes: Boolean;
-    function match(const &string: Variant; pos: Integer = 0; endpos: Integer = 2147483647): TMatch;
-    function search(const &string: Variant; pos: Integer = 0; endpos: Integer = 2147483647): TMatch;
-    function fullmatch(const &string: Variant; pos: Integer = 0; endpos: Integer = 2147483647): TMatch;
+    function match(const &string: Variant; pos: Integer = 0; endpos: Integer = 2147483647): TPyReMatch;
+    function search(const &string: Variant; pos: Integer = 0; endpos: Integer = 2147483647): TPyReMatch;
+    function fullmatch(const &string: Variant; pos: Integer = 0; endpos: Integer = 2147483647): TPyReMatch;
     function findall(const &string: Variant; pos: Integer = 0; endpos: Integer = 2147483647): TPyList;
     function finditer(const &string: Variant; pos: Integer = 0; endpos: Integer = 2147483647): TPyIter;
     function split(const &string: Variant; maxsplit: Integer = 0): TPyList;
@@ -116,10 +116,10 @@ type
   end;
 
 { `pattern` is a str, a bytes, or a compiled pattern everywhere. }
-function compile(const pattern: Variant; flags: Integer = 0): TPattern;
-function match(const pattern, &string: Variant; flags: Integer = 0): TMatch;
-function search(const pattern, &string: Variant; flags: Integer = 0): TMatch;
-function fullmatch(const pattern, &string: Variant; flags: Integer = 0): TMatch;
+function compile(const pattern: Variant; flags: Integer = 0): TPyRePattern;
+function match(const pattern, &string: Variant; flags: Integer = 0): TPyReMatch;
+function search(const pattern, &string: Variant; flags: Integer = 0): TPyReMatch;
+function fullmatch(const pattern, &string: Variant; flags: Integer = 0): TPyReMatch;
 function findall(const pattern, &string: Variant; flags: Integer = 0): TPyList;
 function finditer(const pattern, &string: Variant; flags: Integer = 0): TPyIter;
 function split(const pattern, &string: Variant; maxsplit: Integer = 0; flags: Integer = 0): TPyList;
@@ -273,16 +273,16 @@ begin
   raise e;
 end;
 
-{ ---- TMatch -------------------------------------------------------------- }
+{ ---- TPyReMatch -------------------------------------------------------------- }
 
-function TMatch.Num(const g: Variant): Integer;
-var k, t: Int64; nm: AnsiString; p: TPattern;
+function TPyReMatch.Num(const g: Variant): Integer;
+var k, t: Int64; nm: AnsiString; p: TPyRePattern;
 begin
   k := -1;
   t := pyvartag(g);
   if (t = 6) or (t = 5) then
   begin
-    p := TPattern(pyvarobj(Self.&re));
+    p := TPyRePattern(pyvarobj(Self.&re));
     nm := AnsiString(g);
     for t := 0 to Length(p.FRe.names) - 1 do
       if p.FRe.names[t] = nm then k := p.FRe.nameGroup[t];
@@ -292,30 +292,30 @@ begin
   Result := k;
 end;
 
-function TMatch.GroupText(n: Integer; const &default: Variant): Variant;
+function TPyReMatch.GroupText(n: Integer; const &default: Variant): Variant;
 begin
   if FM.starts[n] <= 0 then Result := &default
   else Result := Give(Copy(FText, FM.starts[n], FM.stops[n] - FM.starts[n]), FBytes);
 end;
 
-function TMatch.CharPos(b: Integer): Integer;
+function TPyReMatch.CharPos(b: Integer): Integer;
 begin
   if (b < 0) or FBytes then Result := b
   else if b >= FBaseB then Result := FBaseC + CharsIn(FText, FBaseB, b)
   else Result := CharsIn(FText, 0, b);
 end;
 
-function TMatch.group: Variant;
+function TPyReMatch.group: Variant;
 begin
   Result := GroupText(0, pynone);
 end;
 
-function TMatch.group(const g: Variant): Variant;
+function TPyReMatch.group(const g: Variant): Variant;
 begin
   Result := GroupText(Num(g), pynone);
 end;
 
-function TMatch.group(const g, g2: Variant): Variant;
+function TPyReMatch.group(const g, g2: Variant): Variant;
 var r: TPyList;
 begin
   r := TPyList.Create;
@@ -326,7 +326,7 @@ begin
   PXXObjRelease(Pointer(r));
 end;
 
-function TMatch.group(const g, g2, g3: Variant): Variant;
+function TPyReMatch.group(const g, g2, g3: Variant): Variant;
 var r: TPyList;
 begin
   r := TPyList.Create;
@@ -338,7 +338,7 @@ begin
   PXXObjRelease(Pointer(r));
 end;
 
-function TMatch.group(const g, g2, g3, g4: Variant): Variant;
+function TPyReMatch.group(const g, g2, g3, g4: Variant): Variant;
 var r: TPyList;
 begin
   r := TPyList.Create;
@@ -351,7 +351,7 @@ begin
   PXXObjRelease(Pointer(r));
 end;
 
-function TMatch.group(const g, g2, g3, g4, g5: Variant): Variant;
+function TPyReMatch.group(const g, g2, g3, g4, g5: Variant): Variant;
 var r: TPyList;
 begin
   r := TPyList.Create;
@@ -365,7 +365,7 @@ begin
   PXXObjRelease(Pointer(r));
 end;
 
-function TMatch.group(const g, g2, g3, g4, g5, g6: Variant): Variant;
+function TPyReMatch.group(const g, g2, g3, g4, g5, g6: Variant): Variant;
 var r: TPyList;
 begin
   r := TPyList.Create;
@@ -380,12 +380,12 @@ begin
   PXXObjRelease(Pointer(r));
 end;
 
-function TMatch.__getitem__(const g: Variant): Variant;
+function TPyReMatch.__getitem__(const g: Variant): Variant;
 begin
   Result := GroupText(Num(g), pynone);
 end;
 
-function TMatch.groups(const &default: Variant): TPyList;
+function TPyReMatch.groups(const &default: Variant): TPyList;
 var k: Integer;
 begin
   Result := TPyList.Create;
@@ -393,57 +393,57 @@ begin
   for k := 1 to FM.count - 1 do Result.append(GroupText(k, &default));
 end;
 
-function TMatch.groups: TPyList;
+function TPyReMatch.groups: TPyList;
 begin
   Result := groups(pynone);
 end;
 
-function TMatch.groupdict(const &default: Variant): TPyDict;
-var k: Integer; p: TPattern;
+function TPyReMatch.groupdict(const &default: Variant): TPyDict;
+var k: Integer; p: TPyRePattern;
 begin
   Result := TPyDict.Create;
-  p := TPattern(pyvarobj(Self.&re));
+  p := TPyRePattern(pyvarobj(Self.&re));
   for k := 0 to Length(p.FRe.names) - 1 do
     Result.store(p.FRe.names[k], GroupText(p.FRe.nameGroup[k], &default));
 end;
 
-function TMatch.groupdict: TPyDict;
+function TPyReMatch.groupdict: TPyDict;
 begin
   Result := groupdict(pynone);
 end;
 
 { -1 for a group that took no part }
-function TMatch.start(const g: Variant): Integer;
+function TPyReMatch.start(const g: Variant): Integer;
 begin
   Result := CharPos(FM.starts[Num(g)] - 1);
 end;
 
-function TMatch.start: Integer;
+function TPyReMatch.start: Integer;
 begin
   Result := CharPos(FM.starts[0] - 1);
 end;
 
-function TMatch.&end(const g: Variant): Integer;
+function TPyReMatch.&end(const g: Variant): Integer;
 begin
   Result := CharPos(FM.stops[Num(g)] - 1);
 end;
 
-function TMatch.&end: Integer;
+function TPyReMatch.&end: Integer;
 begin
   Result := CharPos(FM.stops[0] - 1);
 end;
 
-function TMatch.stop(const g: Variant): Integer;
+function TPyReMatch.stop(const g: Variant): Integer;
 begin
   Result := CharPos(FM.stops[Num(g)] - 1);
 end;
 
-function TMatch.stop: Integer;
+function TPyReMatch.stop: Integer;
 begin
   Result := CharPos(FM.stops[0] - 1);
 end;
 
-function TMatch.span(const g: Variant): TPyList;
+function TPyReMatch.span(const g: Variant): TPyList;
 var n: Integer;
 begin
   n := Num(g);
@@ -453,31 +453,31 @@ begin
   Result.append(CharPos(FM.stops[n] - 1));
 end;
 
-function TMatch.span: TPyList;
+function TPyReMatch.span: TPyList;
 begin
   Result := span(0);
 end;
 
-function TMatch.__prop_get_pos: Integer;
+function TPyReMatch.__prop_get_pos: Integer;
 begin
   Result := CharPos(FPos);
 end;
 
-function TMatch.__prop_get_endpos: Integer;
+function TPyReMatch.__prop_get_endpos: Integer;
 begin
   Result := CharPos(FStop);
 end;
 
-function TMatch.__prop_get_lastindex: Variant;
+function TPyReMatch.__prop_get_lastindex: Variant;
 begin
   if FM.lastIndex = 0 then Result := pynone else Result := FM.lastIndex;
 end;
 
-function TMatch.__prop_get_lastgroup: Variant;
-var k: Integer; p: TPattern;
+function TPyReMatch.__prop_get_lastgroup: Variant;
+var k: Integer; p: TPyRePattern;
 begin
   Result := pynone;
-  p := TPattern(pyvarobj(Self.&re));
+  p := TPyRePattern(pyvarobj(Self.&re));
   for k := 0 to Length(p.FRe.names) - 1 do
     if p.FRe.nameGroup[k] = FM.lastIndex then Result := p.FRe.names[k];
 end;
@@ -489,7 +489,7 @@ begin
   Result := Copy(Result, 1, ByteOf(Result, n, False));
 end;
 
-function TMatch.__repr__: AnsiString;
+function TPyReMatch.__repr__: AnsiString;
 var a, b: AnsiString;
 begin
   Str(start, a);
@@ -500,7 +500,7 @@ end;
 
 { ---- templates ----------------------------------------------------------- }
 
-procedure ParseTemplate(const v: Variant; p: TPattern; var t: TTemplate);
+procedure ParseTemplate(const v: Variant; p: TPyRePattern; var t: TTemplate);
 var s, cur, nm: AnsiString; i, g, at0, k, j: Integer; c: Char; isBytes, digits: Boolean;
 
   function Dig(k: Integer; top: Char): Boolean;
@@ -629,23 +629,23 @@ begin
   ReTextAdd(o, t.text[t.n], 1, Length(t.text[t.n]));
 end;
 
-function TMatch.expand(const template: Variant): Variant;
+function TPyReMatch.expand(const template: Variant): Variant;
 var t: TTemplate; o: TReText;
 begin
-  ParseTemplate(template, TPattern(pyvarobj(Self.&re)), t);
+  ParseTemplate(template, TPyRePattern(pyvarobj(Self.&re)), t);
   o.s := ''; o.n := 0;
   ExpandInto(t, FM, FText, o);
   Result := Give(ReTextDone(o), FBytes);
 end;
 
-{ ---- TPattern ------------------------------------------------------------ }
+{ ---- TPyRePattern ------------------------------------------------------------ }
 
 { nil, which is None, when there is no match }
-function MakeMatch(p: TPattern; const raw: TReMatch; const subj: Variant; const s: AnsiString;
-                   from, stop: Integer): TMatch;
+function MakeMatch(p: TPyRePattern; const raw: TReMatch; const subj: Variant; const s: AnsiString;
+                   from, stop: Integer): TPyReMatch;
 begin
   if not raw.matched then begin Result := nil; Exit; end;
-  Result := TMatch.Create;
+  Result := TPyReMatch.Create;
   Result.&string := subj;
   Result.&re := p;
   Result.FText := s;
@@ -666,7 +666,7 @@ begin
   sc.bar := 0;
 end;
 
-function NextMatch(p: TPattern; const s: AnsiString; var sc: TScan; var m: TReMatch): Boolean;
+function NextMatch(p: TPyRePattern; const s: AnsiString; var sc: TScan; var m: TReMatch): Boolean;
 begin
   m := ReExec(p.FRe, s, sc.from, sc.stop, RE_SEARCH, sc.bar);
   Result := m.matched;
@@ -675,7 +675,7 @@ begin
   if m.stops[0] = m.starts[0] then sc.bar := sc.from else sc.bar := 0;
 end;
 
-function One(p: TPattern; const subj: Variant; pos, endpos, how: Integer): TMatch;
+function One(p: TPyRePattern; const subj: Variant; pos, endpos, how: Integer): TPyReMatch;
 var s: AnsiString; sc: TScan;
 begin
   TakeSubject(subj, p.FBytes, s);
@@ -683,22 +683,22 @@ begin
   Result := MakeMatch(p, ReExec(p.FRe, s, sc.from, sc.stop, how, 0), subj, s, sc.from - 1, sc.stop - 1);
 end;
 
-function TPattern.match(const &string: Variant; pos: Integer; endpos: Integer): TMatch;
+function TPyRePattern.match(const &string: Variant; pos: Integer; endpos: Integer): TPyReMatch;
 begin
   Result := One(Self, &string, pos, endpos, RE_ANCHOR);
 end;
 
-function TPattern.search(const &string: Variant; pos: Integer; endpos: Integer): TMatch;
+function TPyRePattern.search(const &string: Variant; pos: Integer; endpos: Integer): TPyReMatch;
 begin
   Result := One(Self, &string, pos, endpos, RE_SEARCH);
 end;
 
-function TPattern.fullmatch(const &string: Variant; pos: Integer; endpos: Integer): TMatch;
+function TPyRePattern.fullmatch(const &string: Variant; pos: Integer; endpos: Integer): TPyReMatch;
 begin
   Result := One(Self, &string, pos, endpos, RE_FULL);
 end;
 
-function TPattern.findall(const &string: Variant; pos: Integer; endpos: Integer): TPyList;
+function TPyRePattern.findall(const &string: Variant; pos: Integer; endpos: Integer): TPyList;
 var s: AnsiString; sc: TScan; m: TReMatch; g: Integer; row: TPyList;
 begin
   TakeSubject(&string, FBytes, s);
@@ -717,8 +717,8 @@ begin
     end;
 end;
 
-function TPattern.finditer(const &string: Variant; pos: Integer; endpos: Integer): TPyIter;
-var s: AnsiString; sc: TScan; m: TReMatch; all: TPyList; one: TMatch; from, b, c: Integer;
+function TPyRePattern.finditer(const &string: Variant; pos: Integer; endpos: Integer): TPyIter;
+var s: AnsiString; sc: TScan; m: TReMatch; all: TPyList; one: TPyReMatch; from, b, c: Integer;
 begin
   TakeSubject(&string, FBytes, s);
   Bounds(s, pos, endpos, FBytes, sc);
@@ -740,7 +740,7 @@ begin
   PXXObjRelease(Pointer(all));
 end;
 
-function TPattern.split(const &string: Variant; maxsplit: Integer): TPyList;
+function TPyRePattern.split(const &string: Variant; maxsplit: Integer): TPyList;
 var s: AnsiString; sc: TScan; m: TReMatch; g, done, pos: Integer;
 begin
   TakeSubject(&string, FBytes, s);
@@ -762,7 +762,7 @@ begin
 end;
 
 { count: 0 is every match, less than 0 none }
-function Replace(p: TPattern; const repl, subj: Variant; count: Integer; var done: Integer): AnsiString;
+function Replace(p: TPyRePattern; const repl, subj: Variant; count: Integer; var done: Integer): AnsiString;
 var s, r, u: AnsiString; sc: TScan; m: TReMatch; t: TTemplate; pos, piece: Integer;
     call, b: Boolean; mv, rv: Variant; o: TReText;
 begin
@@ -807,13 +807,13 @@ begin
   end;
 end;
 
-function TPattern.sub(const repl, &string: Variant; count: Integer): Variant;
+function TPyRePattern.sub(const repl, &string: Variant; count: Integer): Variant;
 var n: Integer;
 begin
   Result := Give(Replace(Self, repl, &string, count, n), FBytes);
 end;
 
-function TPattern.subn(const repl, &string: Variant; count: Integer): TPyList;
+function TPyRePattern.subn(const repl, &string: Variant; count: Integer): TPyList;
 var n: Integer; s: AnsiString;
 begin
   s := Replace(Self, repl, &string, count, n);
@@ -823,14 +823,14 @@ begin
   Result.append(n);
 end;
 
-function TPattern.__prop_get_groupindex: TPyDict;
+function TPyRePattern.__prop_get_groupindex: TPyDict;
 var k: Integer;
 begin
   Result := TPyDict.Create;
   for k := 0 to Length(FRe.names) - 1 do Result.store(FRe.names[k], FRe.nameGroup[k]);
 end;
 
-function TPattern.__repr__: AnsiString;
+function TPyRePattern.__repr__: AnsiString;
 var f: AnsiString;
 
   procedure Flag(bit: Integer; const nm: AnsiString);
@@ -859,24 +859,24 @@ end;
   compiles on every call otherwise. Nothing is ever thrown out, so what this
   holds is the number of DIFFERENT patterns a program mentions, not the number
   of calls. CPython empties its cache now and then; there a pattern in use
-  survives that, being counted, and here a TMatch would be left with nothing. }
+  survives that, being counted, and here a TPyReMatch would be left with nothing. }
 var
   PatCacheSrc: array of AnsiString;
   PatCacheFlg: array of Integer;
-  PatCacheVal: array of TPattern;
+  PatCacheVal: array of TPyRePattern;
   PatLast: Integer;
 
-function MakePattern(const pattern: Variant; flags: Integer): TPattern;
+function MakePattern(const pattern: Variant; flags: Integer): TPyRePattern;
 var k, n, key: Integer; o: TObject; s: AnsiString; b: Boolean;
 begin
   if pyvar_is_objtag(pattern) then
   begin
     o := TObject(pyvarobj(pattern));
-    if o is TPattern then
+    if o is TPyRePattern then
     begin
       if flags <> 0 then
         raise ValueError.Create('cannot process flags argument with a compiled pattern');
-      Result := TPattern(o);
+      Result := TPyRePattern(o);
       Exit;
     end;
   end;
@@ -900,7 +900,7 @@ begin
       Result := PatCacheVal[k];
       Exit;
     end;
-  Result := TPattern.Create;
+  Result := TPyRePattern.Create;
   Result.pattern := pattern;
   Result.FBytes := b;
   Result.FRe := ReCompile(s, key);
@@ -919,22 +919,22 @@ begin
   PatLast := n;
 end;
 
-function compile(const pattern: Variant; flags: Integer): TPattern;
+function compile(const pattern: Variant; flags: Integer): TPyRePattern;
 begin
   Result := MakePattern(pattern, flags);
 end;
 
-function match(const pattern, &string: Variant; flags: Integer): TMatch;
+function match(const pattern, &string: Variant; flags: Integer): TPyReMatch;
 begin
   Result := One(MakePattern(pattern, flags), &string, 0, 2147483647, RE_ANCHOR);
 end;
 
-function search(const pattern, &string: Variant; flags: Integer): TMatch;
+function search(const pattern, &string: Variant; flags: Integer): TPyReMatch;
 begin
   Result := One(MakePattern(pattern, flags), &string, 0, 2147483647, RE_SEARCH);
 end;
 
-function fullmatch(const pattern, &string: Variant; flags: Integer): TMatch;
+function fullmatch(const pattern, &string: Variant; flags: Integer): TPyReMatch;
 begin
   Result := One(MakePattern(pattern, flags), &string, 0, 2147483647, RE_FULL);
 end;

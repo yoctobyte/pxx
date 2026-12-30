@@ -1,0 +1,5 @@
+('m', 1) {'k': 2}
+{'a': 1} True
+a [('x', 'a', '>4', 'r'), ('y', None, None, None)]
+[(True, 'b'), (False, 0)]
+Index ExtSlice Param False

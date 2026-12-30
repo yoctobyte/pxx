@@ -9453,7 +9453,9 @@ begin
   cls := PClassRTTI(Pointer(NativeInt(PPyVarRec(@v)^.Payload)));
   if cls = nil then Result := 'type' else Result := PyClsNameOf(cls);
   if Result = 'TPyDeque' then Result := 'deque'
-  else if Result = 'TPyRange' then Result := 'range';
+  else if Result = 'TPyRange' then Result := 'range'
+  else if Result = 'TPyReMatch' then Result := 'Match'
+  else if Result = 'TPyRePattern' then Result := 'Pattern';
 end;
 
 function PyClsAttrRefSet(const v: Variant; const name: AnsiString;
@@ -10439,7 +10441,9 @@ begin
     begin
       Result := PClassRTTI(pyvarobj(v))^.NamePtr^;
       if Result = 'TPyDeque' then Result := 'deque'
-      else if Result = 'TPyRange' then Result := 'range';
+      else if Result = 'TPyRange' then Result := 'range'
+  else if Result = 'TPyReMatch' then Result := 'Match'
+  else if Result = 'TPyRePattern' then Result := 'Pattern';
       Exit;
     end;
     if name = '__class__' then begin Result := pytype_look(v); Exit; end;
@@ -11053,6 +11057,8 @@ begin
       into a DYNAMIC ATTRIBUTE fetch instead of the RTTI call, and a user class
       then died with "'Dog' object has no attribute 'ClassName'". }
     Result := PyClsNameOf(PClassRTTI(GetInstanceRTTI(obj)));
+  if Result = 'TPyReMatch' then Result := 'Match'
+  else if Result = 'TPyRePattern' then Result := 'Pattern';
 end;
 
 { hasattr's last word: `prior` is what the class-identity predicates answered,
@@ -28461,10 +28467,13 @@ begin
 end;
 
 function pyimport_missing(const name: AnsiString): Variant;
+var e: ModuleNotFoundError;
 begin
   pyimport_missing := pynone;
   if Copy(name, 1, 1) = '.' then raise AttributeError.Create(Copy(name, 2, Length(name)));
-  raise ModuleNotFoundError.Create('No module named ''' + name + '''');
+  e := ModuleNotFoundError.Create('No module named ''' + name + '''');
+  e.name := name;
+  raise e;
 end;
 
 function pyoptional_missing(const what: AnsiString): Variant;
@@ -42772,6 +42781,8 @@ begin
     par := '';
     if cls^.ParentRTTI <> nil then par := PClassRTTI(cls^.ParentRTTI)^.NamePtr^;
     if nm = 'TPyRange' then nm := 'range'
+    else if nm = 'TPyReMatch' then nm := 're.Match'
+    else if nm = 'TPyRePattern' then nm := 're.Pattern'
     else if nm = 'TPyFile' then nm := '_io.TextIOWrapper'    { the class does not tell which }
     else if nm = 'TPyComplex' then nm := 'complex'
     else if nm = 'TPyDeque' then nm := 'collections.deque'

@@ -1,0 +1,18 @@
+# ValueError.__init__(self, msg, *args, **kw), dict.__new__(cls, *args), _string, ast's old names
+import ast, _string
+class V(ValueError):
+    def __init__(self, msg, *args, **kw):
+        self.kw = kw
+        ValueError.__init__(self, msg, *args)
+class D(dict):
+    def __new__(cls, *args, **kw):
+        self = dict.__new__(cls, *args, **kw)
+        self.made = True
+        return self
+try: raise V("m", 1, k=2)
+except ValueError as e: print(e.args, e.kw)
+d = D(a=1)
+print(d, d.made)
+print(_string.formatter_field_name_split("a.b[0]")[0], [(l, f, s, c) for l, f, s, c in _string.formatter_parser("x{a!r:>4}y")])
+print([(i, k) for i, k in _string.formatter_field_name_split("a.b[0]")[1]])
+print(ast.Index.__name__, ast.ExtSlice.__name__, ast.Param.__name__, isinstance(ast.parse("a[1]").body[0].value.slice, ast.Index))

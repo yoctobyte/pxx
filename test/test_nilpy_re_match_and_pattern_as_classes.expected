@@ -1,0 +1,6 @@
+True False True False True
+True False True
+Match Pattern True True <class 're.Match'> Pattern
+(True, False, 'Match') (False, True, 'Pattern') (False, False, 'int')
+a
+<class 're.Pattern'> True

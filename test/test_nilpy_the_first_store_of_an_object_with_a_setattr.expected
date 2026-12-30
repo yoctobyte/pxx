@@ -1,0 +1,16 @@
+x False dflt
+y True 1
+x True 1
+4 2
+x False dflt
+x True 7
+y True 1
+x True 1
+2
+z
+False
+z
+none
+refused None <class 'TypeError'> name
+m
+[('a', 3), ('c', ()), ('k', {'z': 5})]

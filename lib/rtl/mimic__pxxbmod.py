@@ -40,12 +40,12 @@ def _eval(*a: Any) -> None:
 NAMES: dict = {
     "next": _next, "isinstance": _isinstance, "getattr": _getattr, "hasattr": _hasattr,
     "setattr": _setattr, "exec": _exec, "eval": _eval,
-    "print": _b.b_print, "open": _b.b_open, "input": _b.b_input, "len": _b.b_len, "repr": _b.b_repr,
-    "hash": _b.b_hash, "abs": _b.b_abs, "round": _b.b_round, "pow": _b.b_pow, "divmod": _b.b_divmod,
-    "sum": _b.b_sum, "sorted": _b.b_sorted, "min": _b.b_min, "max": _b.b_max, "any": _b.b_any,
-    "all": _b.b_all, "iter": _b.b_iter, "reversed": _b.b_reversed, "enumerate": _b.b_enumerate,
-    "zip": _b.b_zip, "map": _b.b_map, "filter": _b.b_filter, "id": _b.b_id, "chr": _b.b_chr,
-    "ord": _b.b_ord, "hex": _b.b_hex, "oct": _b.b_oct, "bin": _b.b_bin, "ascii": _b.b_ascii,
+    "print": _b.b_print, "open": _b.b_open, "input": _b.b_input, "len": len, "repr": repr,
+    "hash": hash, "abs": abs, "round": round, "pow": pow, "divmod": _b.b_divmod,
+    "sum": _b.b_sum, "sorted": sorted, "min": _b.b_min, "max": _b.b_max, "any": any,
+    "all": all, "iter": _b.b_iter, "reversed": _b.b_reversed, "enumerate": _b.b_enumerate,
+    "zip": zip, "map": map, "filter": filter, "id": id, "chr": chr,
+    "ord": ord, "hex": hex, "oct": oct, "bin": bin, "ascii": ascii,
     "format": _b.b_format, "callable": _b.b_callable, "range": _b.b_range,
     "bool": bool, "bytearray": bytearray, "bytes": bytes, "complex": complex, "dict": dict,
     "float": float, "frozenset": frozenset, "int": int, "list": list, "object": object, "set": set,
@@ -73,6 +73,10 @@ NAMES: dict = {
 
 
 class _Builtins(ModuleType):
+    @property
+    def __dict__(self) -> Any:
+        return NAMES
+
     def __getattr__(self, name: str) -> Any:
         if name in NAMES:
             return NAMES[name]

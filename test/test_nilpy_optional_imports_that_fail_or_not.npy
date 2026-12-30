@@ -1,0 +1,28 @@
+# a module the library has, one it has not, and names bound beside the import
+try:
+    import json
+except ImportError:
+    json = None
+try:
+    import numpyx
+    HAS = True
+    kernel = numpyx.make()
+except ImportError:
+    HAS = False
+try:
+    import numbax
+    if HAS: kernel = numbax.jit(kernel)
+except ModuleNotFoundError:
+    pass
+L = []
+if json is not None: L.append(json)
+print(len(L), json in L, HAS)
+def f(x):
+    if HAS and isinstance(x, numpyx.ndarray): return 1
+    return 2
+def g(x): return kernel(x)
+print(f(3))
+try: g(3)
+except NameError as e: print(e)
+try: numpyx.any(3)
+except NameError as e: print(e)
