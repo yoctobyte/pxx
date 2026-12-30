@@ -31,3 +31,21 @@ summary: "unit.cpp + unit-json_pointer.cpp compiles in 3202 s on plexus (master 
   (perf, or splitting the unit's TEST_CASEs) is the next step.
 - Seen while checking the json units for the 31 Dec release; not a
   regression check (no earlier timing on record).
+
+# Narrowed (30 Dec, seven, parts of the unit as scratch copies)
+
+- unit.cpp + the unit's preamble alone: 50 s. Every TEST_CASE after the
+  first: 273 s together. The first TEST_CASE ("JSON pointers"), split by
+  sections: 95-332 144 s, 333-642 188 s, 643-877 121 s, 878-978 162 s,
+  979-1045 82 s, 1120-1153 77 s; lines 1046-1119 ("usable as map key",
+  "backwards compatibility and mixing") did not finish in 20 minutes.
+- Outside doctest the same operations are quick (35-39 s each, with the
+  header's 30 s): std::map<json::json_pointer, int>, json_pointer<json> and
+  json_pointer<ordered_json> against json_pointer<std::string> (==, !=,
+  contains, at, [], value).
+- Under doctest, a CHECK (j.at (p) == j.at (pj)) plus CHECK_FALSE (p != pj)
+  costs about 4 s per pair, linearly (1, 4, 8 pairs: 74, 85, 103 s). So
+  the blow-up is a combination still to find in 1046-1119: next, those
+  lines bisected inside the section (the ordered_json CHECKs, the
+  is_same CHECKs, the nested SECTION).
+- Timing scripts: ~/.claude/projects/-home-neo-pxx/scripts/jptime*-seven.sh.
