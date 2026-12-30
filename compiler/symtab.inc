@@ -8120,6 +8120,8 @@ begin
       bug-a-a-pointer-to-a-dynamic-array-indexes-with-a-4-byte-stride }
     SymPtrElemDynDepth[si] := ArrTypeDynDepth[LastTypePointerElemArrAi];
     if SymPtrElemDynDepth[si] < 1 then SymPtrElemDynDepth[si] := 1;
+    { ...and the N of its string[N] elements: `p^[0] := s` was not cut to it }
+    SymPtrElemStrCap[si] := ArrTypeElemStrCap[LastTypePointerElemArrAi];
     Exit;
   end;
   SymPtrElemArrLen[si] := ArrTypeHi[LastTypePointerElemArrAi] -

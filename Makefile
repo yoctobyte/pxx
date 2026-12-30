@@ -24937,6 +24937,78 @@ test-core: $(COMPILER)
 	tools/run_target.sh riscv32 $(TESTTMP)/ssvar_riscv32 | diff - test/test_var_short_string_parameters.expected
 	./$(COMPILER) --target=xtensa --platform=posix --xtensa-soft-mulhigh --xtensa-long-calls test/test_var_short_string_parameters.pas $(TESTTMP)/ssvar_xtensa > /dev/null
 	tools/run_target.sh xtensa $(TESTTMP)/ssvar_xtensa | diff - test/test_var_short_string_parameters.expected
+	./$(COMPILER) test/test_array_of_set_copies.pas $(TESTTMP)/ascp_x64 > /dev/null
+	$(TESTTMP)/ascp_x64 | diff - test/test_array_of_set_copies.expected
+	./$(COMPILER) --target=i386 test/test_array_of_set_copies.pas $(TESTTMP)/ascp_i386 > /dev/null
+	tools/run_target.sh i386 $(TESTTMP)/ascp_i386 | diff - test/test_array_of_set_copies.expected
+	./$(COMPILER) --target=aarch64 test/test_array_of_set_copies.pas $(TESTTMP)/ascp_aarch64 > /dev/null
+	tools/run_target.sh aarch64 $(TESTTMP)/ascp_aarch64 | diff - test/test_array_of_set_copies.expected
+	./$(COMPILER) --target=arm32 test/test_array_of_set_copies.pas $(TESTTMP)/ascp_arm32 > /dev/null
+	tools/run_target.sh arm32 $(TESTTMP)/ascp_arm32 | diff - test/test_array_of_set_copies.expected
+	./$(COMPILER) --target=riscv32 --platform=posix test/test_array_of_set_copies.pas $(TESTTMP)/ascp_riscv32 > /dev/null
+	tools/run_target.sh riscv32 $(TESTTMP)/ascp_riscv32 | diff - test/test_array_of_set_copies.expected
+	./$(COMPILER) --target=xtensa --platform=posix --xtensa-soft-mulhigh --xtensa-long-calls test/test_array_of_set_copies.pas $(TESTTMP)/ascp_xtensa > /dev/null
+	tools/run_target.sh xtensa $(TESTTMP)/ascp_xtensa | diff - test/test_array_of_set_copies.expected
+	./$(COMPILER) test/test_array_of_set_copies_everywhere.pas $(TESTTMP)/asce_x64 > /dev/null
+	$(TESTTMP)/asce_x64 | diff - test/test_array_of_set_copies_everywhere.expected
+	./$(COMPILER) --target=i386 test/test_array_of_set_copies_everywhere.pas $(TESTTMP)/asce_i386 > /dev/null
+	tools/run_target.sh i386 $(TESTTMP)/asce_i386 | diff - test/test_array_of_set_copies_everywhere.expected
+	./$(COMPILER) --target=aarch64 test/test_array_of_set_copies_everywhere.pas $(TESTTMP)/asce_aarch64 > /dev/null
+	tools/run_target.sh aarch64 $(TESTTMP)/asce_aarch64 | diff - test/test_array_of_set_copies_everywhere.expected
+	./$(COMPILER) --target=arm32 test/test_array_of_set_copies_everywhere.pas $(TESTTMP)/asce_arm32 > /dev/null
+	tools/run_target.sh arm32 $(TESTTMP)/asce_arm32 | diff - test/test_array_of_set_copies_everywhere.expected
+	./$(COMPILER) --target=riscv32 --platform=posix test/test_array_of_set_copies_everywhere.pas $(TESTTMP)/asce_riscv32 > /dev/null
+	tools/run_target.sh riscv32 $(TESTTMP)/asce_riscv32 | diff - test/test_array_of_set_copies_everywhere.expected
+	./$(COMPILER) --target=xtensa --platform=posix --xtensa-soft-mulhigh --xtensa-long-calls test/test_array_of_set_copies_everywhere.pas $(TESTTMP)/asce_xtensa > /dev/null
+	tools/run_target.sh xtensa $(TESTTMP)/asce_xtensa | diff - test/test_array_of_set_copies_everywhere.expected
+	./$(COMPILER) test/test_array_of_char_copies.pas $(TESTTMP)/accp_x64 > /dev/null
+	$(TESTTMP)/accp_x64 | diff - test/test_array_of_char_copies.expected
+	./$(COMPILER) --target=i386 test/test_array_of_char_copies.pas $(TESTTMP)/accp_i386 > /dev/null
+	tools/run_target.sh i386 $(TESTTMP)/accp_i386 | diff - test/test_array_of_char_copies.expected
+	./$(COMPILER) --target=aarch64 test/test_array_of_char_copies.pas $(TESTTMP)/accp_aarch64 > /dev/null
+	tools/run_target.sh aarch64 $(TESTTMP)/accp_aarch64 | diff - test/test_array_of_char_copies.expected
+	./$(COMPILER) --target=arm32 test/test_array_of_char_copies.pas $(TESTTMP)/accp_arm32 > /dev/null
+	tools/run_target.sh arm32 $(TESTTMP)/accp_arm32 | diff - test/test_array_of_char_copies.expected
+	./$(COMPILER) --target=riscv32 --platform=posix test/test_array_of_char_copies.pas $(TESTTMP)/accp_riscv32 > /dev/null
+	tools/run_target.sh riscv32 $(TESTTMP)/accp_riscv32 | diff - test/test_array_of_char_copies.expected
+	./$(COMPILER) --target=xtensa --platform=posix --xtensa-soft-mulhigh --xtensa-long-calls test/test_array_of_char_copies.pas $(TESTTMP)/accp_xtensa > /dev/null
+	tools/run_target.sh xtensa $(TESTTMP)/accp_xtensa | diff - test/test_array_of_char_copies.expected
+	./$(COMPILER) test/test_rows_of_pointers_copy.pas $(TESTTMP)/rpcp_x64 > /dev/null
+	$(TESTTMP)/rpcp_x64 | diff - test/test_rows_of_pointers_copy.expected
+	./$(COMPILER) --target=i386 test/test_rows_of_pointers_copy.pas $(TESTTMP)/rpcp_i386 > /dev/null
+	tools/run_target.sh i386 $(TESTTMP)/rpcp_i386 | diff - test/test_rows_of_pointers_copy.expected
+	./$(COMPILER) --target=aarch64 test/test_rows_of_pointers_copy.pas $(TESTTMP)/rpcp_aarch64 > /dev/null
+	tools/run_target.sh aarch64 $(TESTTMP)/rpcp_aarch64 | diff - test/test_rows_of_pointers_copy.expected
+	./$(COMPILER) --target=arm32 test/test_rows_of_pointers_copy.pas $(TESTTMP)/rpcp_arm32 > /dev/null
+	tools/run_target.sh arm32 $(TESTTMP)/rpcp_arm32 | diff - test/test_rows_of_pointers_copy.expected
+	./$(COMPILER) --target=riscv32 --platform=posix test/test_rows_of_pointers_copy.pas $(TESTTMP)/rpcp_riscv32 > /dev/null
+	tools/run_target.sh riscv32 $(TESTTMP)/rpcp_riscv32 | diff - test/test_rows_of_pointers_copy.expected
+	./$(COMPILER) --target=xtensa --platform=posix --xtensa-soft-mulhigh --xtensa-long-calls test/test_rows_of_pointers_copy.pas $(TESTTMP)/rpcp_xtensa > /dev/null
+	tools/run_target.sh xtensa $(TESTTMP)/rpcp_xtensa | diff - test/test_rows_of_pointers_copy.expected
+	./$(COMPILER) test/test_short_strings_in_nested_dynamic_arrays.pas $(TESTTMP)/ssnd_x64 > /dev/null
+	$(TESTTMP)/ssnd_x64 | diff - test/test_short_strings_in_nested_dynamic_arrays.expected
+	./$(COMPILER) --target=i386 test/test_short_strings_in_nested_dynamic_arrays.pas $(TESTTMP)/ssnd_i386 > /dev/null
+	tools/run_target.sh i386 $(TESTTMP)/ssnd_i386 | diff - test/test_short_strings_in_nested_dynamic_arrays.expected
+	./$(COMPILER) --target=aarch64 test/test_short_strings_in_nested_dynamic_arrays.pas $(TESTTMP)/ssnd_aarch64 > /dev/null
+	tools/run_target.sh aarch64 $(TESTTMP)/ssnd_aarch64 | diff - test/test_short_strings_in_nested_dynamic_arrays.expected
+	./$(COMPILER) --target=arm32 test/test_short_strings_in_nested_dynamic_arrays.pas $(TESTTMP)/ssnd_arm32 > /dev/null
+	tools/run_target.sh arm32 $(TESTTMP)/ssnd_arm32 | diff - test/test_short_strings_in_nested_dynamic_arrays.expected
+	./$(COMPILER) --target=riscv32 --platform=posix test/test_short_strings_in_nested_dynamic_arrays.pas $(TESTTMP)/ssnd_riscv32 > /dev/null
+	tools/run_target.sh riscv32 $(TESTTMP)/ssnd_riscv32 | diff - test/test_short_strings_in_nested_dynamic_arrays.expected
+	./$(COMPILER) --target=xtensa --platform=posix --xtensa-soft-mulhigh --xtensa-long-calls test/test_short_strings_in_nested_dynamic_arrays.pas $(TESTTMP)/ssnd_xtensa > /dev/null
+	tools/run_target.sh xtensa $(TESTTMP)/ssnd_xtensa | diff - test/test_short_strings_in_nested_dynamic_arrays.expected
+	./$(COMPILER) test/test_short_strings_read_from_nested_dynamic_arrays.pas $(TESTTMP)/ssnr_x64 > /dev/null
+	$(TESTTMP)/ssnr_x64 | diff - test/test_short_strings_read_from_nested_dynamic_arrays.expected
+	./$(COMPILER) --target=i386 test/test_short_strings_read_from_nested_dynamic_arrays.pas $(TESTTMP)/ssnr_i386 > /dev/null
+	tools/run_target.sh i386 $(TESTTMP)/ssnr_i386 | diff - test/test_short_strings_read_from_nested_dynamic_arrays.expected
+	./$(COMPILER) --target=aarch64 test/test_short_strings_read_from_nested_dynamic_arrays.pas $(TESTTMP)/ssnr_aarch64 > /dev/null
+	tools/run_target.sh aarch64 $(TESTTMP)/ssnr_aarch64 | diff - test/test_short_strings_read_from_nested_dynamic_arrays.expected
+	./$(COMPILER) --target=arm32 test/test_short_strings_read_from_nested_dynamic_arrays.pas $(TESTTMP)/ssnr_arm32 > /dev/null
+	tools/run_target.sh arm32 $(TESTTMP)/ssnr_arm32 | diff - test/test_short_strings_read_from_nested_dynamic_arrays.expected
+	./$(COMPILER) --target=riscv32 --platform=posix test/test_short_strings_read_from_nested_dynamic_arrays.pas $(TESTTMP)/ssnr_riscv32 > /dev/null
+	tools/run_target.sh riscv32 $(TESTTMP)/ssnr_riscv32 | diff - test/test_short_strings_read_from_nested_dynamic_arrays.expected
+	./$(COMPILER) --target=xtensa --platform=posix --xtensa-soft-mulhigh --xtensa-long-calls test/test_short_strings_read_from_nested_dynamic_arrays.pas $(TESTTMP)/ssnr_xtensa > /dev/null
+	tools/run_target.sh xtensa $(TESTTMP)/ssnr_xtensa | diff - test/test_short_strings_read_from_nested_dynamic_arrays.expected
 	cc -O1 -shared -fPIC -o $(TESTTMP)/libpxxrecbyval.so test/records_by_value_to_c_lib.c
 	./$(COMPILER) -O0 test/test_records_by_value_to_c.pas $(TESTTMP)/recbyval_c > /dev/null
 	LD_LIBRARY_PATH=$(TESTTMP) $(TESTTMP)/recbyval_c | diff - test/test_records_by_value_to_c.expected

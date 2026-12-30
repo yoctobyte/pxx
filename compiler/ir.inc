@@ -2722,6 +2722,11 @@ begin
     bug-a-a-store-through-a-pointer-loses-the-shortstring-capacity-clamp }
   else if DerefPtrArraySym(base) >= 0 then
     Result := SymPtrElemStrCap[DerefPtrArraySym(base)];
+  { an element of a dynamic array inside another array, or behind a pointer:
+    `l[1][0] := s` was not cut to N and ran over the next element, and
+    `l[1][0][2]` read the wrong byte
+    bug-p-a-short-string-in-a-nested-dynamic-array-is-not-truncated }
+  if (Result = 0) and (ASTKind[base] in [AN_INDEX, AN_DEREF]) then Result := NodeDynBaseStrCap(base);
   if Result = 0 then Result := PtrPointeeStrCap(base);   { `p[i] := s`, `r.p[i] := s` }
 end;
 
@@ -20403,7 +20408,12 @@ begin
       if PasSourceNow and not PyExprMode and (PasNodeProcSig(ASTLeft[node]) >= 0) then
         CheckProcValueSource(node);
       if IsPascalFrontend and (IntToTypeKind(ASTTk[ASTLeft[node]]) = tyPointer) then
-        if not IsNodeArray(ASTLeft[node]) then ASTRight[node] := PasRowAsPtr(ASTRight[node]);
+        { ...but not for a destination that is itself a row, of pointers:
+          `x[0] := x[1]` stored the source's address over the first element
+          bug-p-a-copy-of-an-array-of-sets-copies-one-element }
+        if not IsNodeArray(ASTLeft[node]) and
+           not ((ASTKind[ASTLeft[node]] = AN_INDEX) and (ASTNDRowSubs[ASTLeft[node]] > 0)) then
+          ASTRight[node] := PasRowAsPtr(ASTRight[node]);
       if ASTStrLenByte(ASTLeft[node]) then
       begin
         { s[0] := Chr(n): SetLength(s, n) }
@@ -20454,6 +20464,13 @@ begin
           store from a plain string[16] VARIABLE was right. FPC
           machoutils.pas:624. bug-p-a-string-assigned-to-a-char-array-field-is-refused-as-a-char }
         if (ASTCharArrayCap(ASTLeft[node]) >= 0) and
+           { an array of the same length, or a function's array result, is
+             copied whole: as a string it ended at the first #0, and a result
+             was read as one character
+             bug-p-a-copy-of-an-array-of-char-stops-at-a-zero }
+           not ((IntToTypeKind(ASTTk[ASTRight[node]]) = tyChar) and
+                ((ASTCharArrayCap(ASTRight[node]) = ASTCharArrayCap(ASTLeft[node])) or
+                 NodeIsFixedArrayCallResult(ASTRight[node]))) and
            ((IntToTypeKind(ASTTk[ASTRight[node]]) in [tyAnsiString, tyChar]) or
             TypeIsFrozenString(IntToTypeKind(ASTTk[ASTRight[node]]))) then
         begin
@@ -21792,7 +21809,13 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
                  held -- nil, a SEGFAULT; fpc prints the elements. A
                  dyn-array destination is a handle store, made below.
                  bug-a-a-nested-set-literal-assigned-to-a-dynamic-array-of-sets-segfaults }
-               (NodeDynDepth(ASTLeft[node]) = 0)) or
+               (NodeDynDepth(ASTLeft[node]) = 0) and
+               { ...and so does a whole FIXED array of sets: `b := a` copied the
+                 first element only
+                 bug-p-a-copy-of-an-array-of-sets-copies-one-element }
+               not NodeIsWholeArrayObject(ASTLeft[node]) and
+               not ((not CProgramMode) and (ASTKind[ASTLeft[node]] in [AN_DEREF, AN_INDEX]) and
+                    FixedArrayNodeInfo(ASTLeft[node], faCnt, faElTk, faElRec, elemSize))) or
               ((ASTKind[ASTLeft[node]] = AN_IDENT) and
                (ASTIVal[ASTLeft[node]] >= 0) and
                (Syms[ASTIVal[ASTLeft[node]]].TypeKind = tySet) and
