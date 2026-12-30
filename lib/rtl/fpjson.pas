@@ -601,8 +601,24 @@ type
     function MoveNext: Boolean; override;
   end;
 
+  { a scalar enumerates once, as itself, with key '' and number 0: arrays and
+    objects override GetEnumerator to walk their items }
+  TSelfEnumerator = class(TBaseJSONEnumerator)
+  private
+    FOf: TJSONData;
+    FDone: Boolean;
+  public
+    constructor Create(d: TJSONData);
+    function GetCurrent: TJSONEnum; override;
+    function MoveNext: Boolean; override;
+  end;
+
 var
   InstClass: array[TJSONInstanceType] of TJSONDataClass;
+  { the class each kind must descend from: the check is against this, not
+    against the class set now, or a test that installs its own subclasses can
+    never put the defaults back (FPC's MinJSONInstanceTypes) }
+  MinClass: array[TJSONInstanceType] of TJSONDataClass;
   Plain: TFormatSettings;   { a point, whatever the locale }
   OnParse: TJSONParserHandler;
   OnParseText: TJSONStringParserHandler;
@@ -645,7 +661,7 @@ begin
 end;
 
 function JSONStringToString(const S: TJSONStringType): TJSONStringType;
-var i, v, w: Integer; u: UnicodeString;
+var i, v, w: Integer;
 begin
   Result := '';
   i := 1;
@@ -668,15 +684,27 @@ begin
         begin
           v := StrToInt('$' + Copy(S, i + 1, 4));
           Inc(i, 4);
-          u := WideChar(v);
-          { a surrogate pair is one character }
+          { a surrogate pair is one character. It is combined here into its
+            code point and written as UTF-8 by hand: a lone surrogate held in
+            a UnicodeString is dropped while the string is UTF-8 bytes (the
+            default, without PXX_WIDE_PAYLOAD), so building the pair from two
+            WideChars gave '' }
           if (v >= $D800) and (v < $DC00) and (Copy(S, i + 1, 2) = '\u') and
              TryStrToInt('$' + Copy(S, i + 3, 4), w) and (w >= $DC00) and (w < $E000) then
           begin
-            u := u + WideChar(w);
+            v := $10000 + ((v - $D800) shl 10) + (w - $DC00);
             Inc(i, 6);
           end;
-          Result := Result + UTF8Encode(u);
+          if v < $80 then
+            Result := Result + Chr(v)
+          else if v < $800 then
+            Result := Result + Chr($C0 or (v shr 6)) + Chr($80 or (v and $3F))
+          else if v < $10000 then
+            Result := Result + Chr($E0 or (v shr 12)) + Chr($80 or ((v shr 6) and $3F)) +
+              Chr($80 or (v and $3F))
+          else
+            Result := Result + Chr($F0 or (v shr 18)) + Chr($80 or ((v shr 12) and $3F)) +
+              Chr($80 or ((v shr 6) and $3F)) + Chr($80 or (v and $3F));
         end;
     else
       Result := Result + S[i];
@@ -693,9 +721,11 @@ end;
 
 function SetJSONInstanceType(AType: TJSONInstanceType; AClass: TJSONDataClass): TJSONDataClass;
 begin
+  if AClass = nil then
+    raise EJSON.CreateFmt(SErrWrongInstanceClass, ['Nil', MinClass[AType].ClassName]);
+  if not AClass.InheritsFrom(MinClass[AType]) then
+    raise EJSON.CreateFmt(SErrWrongInstanceClass, [AClass.ClassName, MinClass[AType].ClassName]);
   Result := InstClass[AType];
-  if not AClass.InheritsFrom(Result) then
-    raise EJSON.CreateFmt(SErrWrongInstanceClass, [AClass.ClassName, Result.ClassName]);
   InstClass[AType] := AClass;
 end;
 
@@ -847,6 +877,25 @@ begin
   Result := FAt < FOf.Count;
 end;
 
+constructor TSelfEnumerator.Create(d: TJSONData);
+begin
+  inherited Create;
+  FOf := d;
+end;
+
+function TSelfEnumerator.GetCurrent: TJSONEnum;
+begin
+  Result.KeyNum := 0;
+  Result.Key := '';
+  Result.Value := FOf;
+end;
+
+function TSelfEnumerator.MoveNext: Boolean;
+begin
+  Result := not FDone;
+  FDone := True;
+end;
+
 class function TJSONData.GetCompressedJSON: Boolean;
 begin
   Result := FCompressedJSON;
@@ -943,7 +992,7 @@ end;
 
 function TJSONData.GetEnumerator: TBaseJSONEnumerator;
 begin
-  Result := TItemEnumerator.Create(Self);
+  Result := TSelfEnumerator.Create(Self);
 end;
 
 function TJSONData.FormatJSON(Options: TFormatOptions; IndentSize: Integer): TJSONStringType;
@@ -2442,9 +2491,11 @@ end;
 function TJSONObject.DoFindPath(const APath: TJSONStringType; out NotFound: TJSONStringType): TJSONData;
 var p, from, i: Integer; d: TJSONData;
 begin
-  if APath = '' then Exit(inherited DoFindPath(APath, NotFound));
+  { any run of leading dots is one separator, and a path of dots alone names
+    the object itself }
   from := 1;
-  if APath[1] = '.' then from := 2;
+  while (from <= Length(APath)) and (APath[from] = '.') do Inc(from);
+  if from > Length(APath) then Exit(inherited DoFindPath('', NotFound));
   p := from;
   while (p <= Length(APath)) and not (APath[p] in ['.', '[']) do Inc(p);
   i := IndexOfName(Copy(APath, from, p - from));
@@ -2455,7 +2506,8 @@ begin
     NotFound := Copy(APath, from, p - from + 1);
     Exit(nil);
   end;
-  if (p <= Length(APath)) and (APath[p] = '.') then Inc(p);
+  { the separator goes to the child with the rest, so `a.` on a scalar is nil,
+    not the scalar }
   Result := d.DoFindPath(Copy(APath, p, Length(APath)), NotFound);
 end;
 
@@ -2771,4 +2823,5 @@ initialization
   InstClass[jitNull] := TJSONNull;
   InstClass[jitArray] := TJSONArray;
   InstClass[jitObject] := TJSONObject;
+  MinClass := InstClass;
 end.
