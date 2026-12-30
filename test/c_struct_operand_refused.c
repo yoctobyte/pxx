@@ -1,6 +1,6 @@
-/* A struct, a union or a _Complex value is not an operand of a scalar
-   operator; gcc refuses every case below, and pxx compiled them silently.
-   CASE=0 is the legal neighbourhood, which must still compile and run: struct
+/* A struct or a union is not an operand of a scalar operator; gcc refuses
+   CASE 1-8, and pxx compiled them silently. CASE 9-13 are _Complex arithmetic,
+   which is legal: the exit status shows the result. CASE=0 is the legal neighbourhood, which must still compile and run: struct
    assignment, a struct through the comma operator and through ?:, member
    access, and _Complex objects copied and passed.
    bug-c-struct-operands-to-scalar-operators-compile-silently,
@@ -41,15 +41,15 @@ int main(void) {
 #elif CASE == 8
   r = a.x ? 1 : 0; r = b ? 1 : 0;
 #elif CASE == 9
-  w = z + w;
+  w = z + w; memcpy(&r, &w, sizeof r);
 #elif CASE == 10
-  w = z * 2.0;
+  w = z * 2.0; memcpy(&r, &w, sizeof r);
 #elif CASE == 11
   r = (double)z;
 #elif CASE == 12
-  z = 1.0;
+  z = 1.0; memcpy(&r, &z, sizeof r);
 #elif CASE == 13
-  z = (_Complex double)r;
+  r = 3; z = (_Complex double)r; r = 0; memcpy(&r, &z, sizeof r);
 #endif
   return (int)r;
 }

@@ -25614,11 +25614,12 @@ test-core: $(COMPILER)
 	./$(COMPILER) --no-host-include test/c_complex_layout.c $(TESTTMP)/c_cxlayout26 > /dev/null
 	@gcc -w test/c_complex_layout.c -o $(TESTTMP)/c_cxlayout26_gcc
 	tools/expect_same.sh c_cxlayout26 "$$(timeout 20 $(TESTTMP)/c_cxlayout26)" "$$(timeout 20 $(TESTTMP)/c_cxlayout26_gcc)"
-	# a struct, union or _Complex value as the operand of a scalar operator, condition, cast or scalar assignment is refused by name (CASE 1-13); the legal neighbours still run as gcc (CASE 0) (bug-c-struct-operands-to-scalar-operators-compile-silently)
+	# a struct or union as the operand of a scalar operator, condition, cast or scalar assignment is refused by name (CASE 1-8); the legal neighbours (CASE 0) and _Complex arithmetic (CASE 9-13) run as gcc (bug-c-struct-operands-to-scalar-operators-compile-silently)
 	./$(COMPILER) --no-host-include -DCASE=0 test/c_struct_operand_refused.c $(TESTTMP)/c_structop26 > /dev/null
 	@gcc -w -DCASE=0 test/c_struct_operand_refused.c -o $(TESTTMP)/c_structop26_gcc
 	tools/expect_same.sh c_structop26 "$$(timeout 20 $(TESTTMP)/c_structop26)" "$$(timeout 20 $(TESTTMP)/c_structop26_gcc)"
-	tools/expect_same.sh c_structop26_ref "$$(for c in 1 2 3 4 5 6 7 8 9 10 11 12 13; do ./$(COMPILER) --no-host-include -DCASE=$$c test/c_struct_operand_refused.c $(TESTTMP)/c_structop26r 2>&1 | grep -c 'needs a scalar operand\|on a _Complex value\|a cast to a _Complex type'; done | tr -d '\n')" "1111111111111"
+	tools/expect_same.sh c_structop26_ref "$$(for c in 1 2 3 4 5 6 7 8; do ./$(COMPILER) --no-host-include -DCASE=$$c test/c_struct_operand_refused.c $(TESTTMP)/c_structop26r 2>&1 | grep -c 'needs a scalar operand'; done | tr -d '\n')" "11111111"
+	@for c in 9 10 11 12 13; do ./$(COMPILER) --no-host-include -DCASE=$$c test/c_struct_operand_refused.c $(TESTTMP)/c_structop26c > /dev/null || exit 1; gcc -w -DCASE=$$c test/c_struct_operand_refused.c -o $(TESTTMP)/c_structop26c_gcc || exit 1; tools/expect_same.sh c_structop26c.$$c "$$(timeout 20 $(TESTTMP)/c_structop26c; echo $$?)" "$$(timeout 20 $(TESTTMP)/c_structop26c_gcc; echo $$?)" || exit 1; done
 	# pointer arithmetic on an array of structs (it decays; not a struct
 	# operand): locals, globals, a struct's array field; against gcc at both widths
 	@if command -v gcc >/dev/null 2>&1; then \
@@ -31956,9 +31957,10 @@ test-core: $(COMPILER)
 	printf 'program a; type TC = class public threadvar F: LongInt; end; begin end.\n' > $(TESTTMP)/tv_cls.pas
 	! ./$(COMPILER) $(TESTTMP)/tv_cls.pas $(TESTTMP)/tv_5 >$(TESTTMP)/tv_5.err 2>&1
 	grep -q 'not allowed in a class or record body' $(TESTTMP)/tv_5.err
-	printf 'program a; type TR = record public class threadvar F: LongInt; end; begin end.\n' > $(TESTTMP)/tv_rec.pas
-	! ./$(COMPILER) $(TESTTMP)/tv_rec.pas $(TESTTMP)/tv_6 >$(TESTTMP)/tv_6.err 2>&1
-	grep -q 'not allowed in a class or record body' $(TESTTMP)/tv_6.err
+	# `class threadvar` in a record is legal (fpc) and per thread; the plain
+	# `threadvar` above stays refused.
+	./$(COMPILER) --threadsafe test/test_class_threadvar_in_a_record.pas $(TESTTMP)/tv_6 > /dev/null
+	tools/expect_same.sh tv_6 "$$($(TESTTMP)/tv_6)" "0 5"
 	# ...and the target refusal, which is the one that must NOT become a silent
 	# shared global -- that is the whole complaint in the C sibling ticket.
 	# riscv32: aarch64 and arm32 gained a per-thread block on 2026-09-24 and
@@ -50819,12 +50821,17 @@ test-emit-obj: $(COMPILER)
 	@grep -q 'a.impwaste total imports=1 bytes>=4000 ' $(TESTTMP)/impw_ext.log || { echo "test-emit-obj: PXXDBG=a.impwaste did not report the 4000-byte reservation an extern-only array still takes"; grep impwaste $(TESTTMP)/impw_ext.log; exit 1; }
 	@grep -q 'a.impwaste total imports=0 bytes>=0 ' $(TESTTMP)/impw_def.log || { echo "test-emit-obj: PXXDBG=a.impwaste reported an import for a DEFINING translation unit -- the predicate is not ObjDataIsImport"; grep impwaste $(TESTTMP)/impw_def.log; exit 1; }
 	@a=$$(grep -oE 'bss=[0-9]+' $(TESTTMP)/impw_ext.log | tail -1); b=$$(grep -oE 'bss=[0-9]+' $(TESTTMP)/impw_def.log | tail -1); 	 [ "$$a" = "$$b" ] || { echo "test-emit-obj: the extern-only and defining TUs no longer have the same bss ($$a vs $$b) -- either the defect was FIXED (update the ticket and this row) or the fixture drifted"; exit 1; }; 	 echo "test-emit-obj: a.impwaste sees the 4000 B an import reserves and nothing in the defining TU, at identical bss ($$a)"
-	#    REFUSED, NOT SILENT, where there is no import to bind to. An executable
-	#    has no linker step that could resolve it, and the pre-implementation
-	#    behaviour -- local storage reading zero -- is exactly what must not
-	#    come back by accident.
-	@! ./$(COMPILER) -Fulib/rtl test/c_obj_import_pascal.pas $(TESTTMP)/cimp_exe >$(TESTTMP)/cimp_exe.err 2>&1 || { echo "test-emit-obj: 'external' on a variable was ACCEPTED in a non-object build -- it allocates local storage and reads zero"; exit 1; }
-	@grep -q 'needs --emit-obj' $(TESTTMP)/cimp_exe.err || { echo "test-emit-obj: the non-object build failed for some OTHER reason, so the row above proves nothing"; head -3 $(TESTTMP)/cimp_exe.err; exit 1; }
+	#    LOUD, NOT SILENT, in an executable. The variable is a dynamic import
+	#    there (as in fpc), so a name nothing defines stops the program at start;
+	#    what must not come back is local storage reading zero. A bare
+	#    `external` names no library, so there is no DT_NEEDED with an empty name
+	#    (bug-p-a-bare-external-variable-needs-a-library-with-an-empty-name).
+	./$(COMPILER) -Fulib/rtl test/c_obj_import_pascal.pas $(TESTTMP)/cimp_exe > /dev/null
+	@! $(TESTTMP)/cimp_exe >$(TESTTMP)/cimp_exe.err 2>&1 || { echo "test-emit-obj: an executable started without a definition of its external variables -- they read local storage"; exit 1; }
+	@grep -q 'undefined symbol: ImpCount' $(TESTTMP)/cimp_exe.err || { echo "test-emit-obj: the executable failed for some OTHER reason"; head -3 $(TESTTMP)/cimp_exe.err; exit 1; }
+	@! readelf -d $(TESTTMP)/cimp_exe | grep -qF 'library: []' || { echo "test-emit-obj: a bare external asks for a library with an empty name"; exit 1; }
+	./$(COMPILER) test/test_a_bare_external_variable.pas $(TESTTMP)/cimp_bare > /dev/null
+	tools/expect_same.sh cimp_bare "$$($(TESTTMP)/cimp_bare) $$(readelf -d $(TESTTMP)/cimp_bare | grep -c NEEDED)" "TRUE TRUE 1"
 	@if command -v gcc >/dev/null 2>&1; then \
 	  gcc -no-pie test/c_obj_import_host.c $(TESTTMP)/cimp_x64.o -o $(TESTTMP)/cimp_x64 || { echo "test-emit-obj: the importing Pascal object FAILED to link with its C host"; exit 1; }; \
 	  tools/expect_same.sh cimp_x64 "$$($(TESTTMP)/cimp_x64)" "35 6" || exit 1; \

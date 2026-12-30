@@ -563,6 +563,7 @@ begin
   begin
     if ProcWeakExternal[ExternalProc[i]] then Continue;
     libIdx := ProcLibrary[ExternalProc[i]];
+    if Strs[libIdx].Len = 0 then Continue;   { `external name 'x'` names no library: the symbol comes from whatever is loaded }
     found := False;
     for j := 0 to n - 1 do
       if libs[j] = libIdx then begin found := True; Break; end;
@@ -635,6 +636,7 @@ begin
       feature-a-optional-imports-an-undefined-weak-dynamic-symbol }
     if ProcWeakExternal[ExternalProc[i]] then Continue;
     libIdx := ProcLibrary[ExternalProc[i]];
+    if Strs[libIdx].Len = 0 then Continue;   { `external name 'x'` names no library: the symbol comes from whatever is loaded }
     found := False;
     for j := 0 to DynamicNeededCount-1 do
       if neededLibStr[j] = libIdx then begin found := True; break; end;
@@ -839,6 +841,7 @@ begin
       of this loop. feature-a-optional-imports-an-undefined-weak-dynamic-symbol }
     if ProcWeakExternal[ExternalProc[i]] then Continue;
     libIdx := ProcLibrary[ExternalProc[i]];
+    if Strs[libIdx].Len = 0 then Continue;   { `external name 'x'` names no library: the symbol comes from whatever is loaded }
     found := False;
     for j := 0 to DynamicNeededCount-1 do
       if neededLibStr[j] = libIdx then begin found := True; break; end;
@@ -11345,6 +11348,7 @@ begin
       of this loop. feature-a-optional-imports-an-undefined-weak-dynamic-symbol }
     if ProcWeakExternal[ExternalProc[i]] then Continue;
     libIdx := ProcLibrary[ExternalProc[i]];
+    if Strs[libIdx].Len = 0 then Continue;   { `external name 'x'` names no library: the symbol comes from whatever is loaded }
     found := False;
     for j := 0 to neededCount - 1 do
       if neededLibStr[j] = libIdx then found := True;
