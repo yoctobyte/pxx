@@ -5440,8 +5440,8 @@ begin
               PyTbAdd(b, tkDedent, '', line);
               PyTbInsert(i, b);
               if PyGenMethNames = '' then PyGenMethNames := ':';
-              { a dunder's is for super() alone: the run time asks for dunders by name }
-              if (Length(w) < 2) or (w[1] <> '_') or (w[2] <> '_') then
+              { these are for super() alone: the run time asks for them by name }
+              if (w <> '__iter__') and (w <> '__reversed__') then
                 PyGenMethNames := PyGenMethNames + w + ':';
             end;
             i := at;
@@ -7916,6 +7916,381 @@ begin
         if exc or (Pos(w, PyPlainNames) > 0) or (Pos(w, ':dict:list:set:') > 0) then Raw(i, i + 3);
       end;
     end;
+end;
+
+var PySubTmpNo: Integer;      { `_pxxyo_N`, the values PySubYieldOrder puts ahead }
+
+{ The end of the item at k in its group: a comma, `=`, `:`, or its closer }
+function PySubItemEnd(k, stop: Integer): Integer;
+var d: Integer;
+begin
+  d := 0;
+  while k < stop do
+  begin
+    if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+    else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then
+    begin
+      if d = 0 then Break;
+      Dec(d);
+    end
+    else if (d = 0) and PyNcIs(k, 'lambda') then
+    begin
+      while (k < stop) and (Tokens[k].Kind <> tkColon) do Inc(k);
+    end
+    else if (d = 0) and (Tokens[k].Kind in [tkComma, tkColon, tkAssign]) then Break;
+    Inc(k);
+  end;
+  Result := k;
+end;
+
+{ Has [a, b) a call or a yield, which other code can see the time of? }
+function PySubHasCall(a, b: Integer): Boolean;
+var k: Integer;
+begin
+  Result := True;
+  for k := a to b - 1 do
+    if PyNcIs(k, 'yield') then Exit
+    else if (k > a) and (Tokens[k].Kind = tkLParen) and
+            ((Tokens[k - 1].Kind in [tkRParen, tkRBrack]) or (Tokens[k - 1].Kind = tkIdent) and
+             (PyNcIs(k - 1, 'print') or not PyNcIs(k - 1, 'in') and not PyNcIs(k - 1, 'is') and not PyNcIs(k - 1, 'bytes'))) then Exit;
+  Result := False;
+end;
+
+{ A yield in a larger statement runs when its turn comes. PySubYieldValues puts
+  it ahead of the statement, so what comes before it goes ahead too, and what
+  runs under a condition is written under one:
+
+      f(g(), (yield x))        ->   t1 = g(); f(t1, (yield x))
+      r = c and (yield x)      ->   t1 = c
+                                    if t1: t1 = (yield x)
+                                    r = t1
+      elif (yield x): ..       ->   else:
+                                        if (yield x): .. }
+procedure PySubYieldOrder(lo: Integer);
+var i, s, e, y, k, a, b, g, line, q, m: Integer; w: AnsiString; h, t: TPyTokBuf; seen, done, isOr: Boolean;
+    rf, rt: array[0..63] of Integer; rn: array[0..63] of AnsiString; nr: Integer;
+
+  { `if c: s` becomes the block it stands for; the colon, or -1 }
+  function Open(p: Integer): Integer;
+  var c, z: Integer; o: TPyTokBuf;
+  begin
+    Open := -1;
+    z := p;
+    while not (Tokens[z].Kind in [tkNewline, tkEOF]) do Inc(z);
+    c := PySubItemEnd(p + 1, z);
+    while (c < z) and (Tokens[c].Kind <> tkColon) do c := PySubItemEnd(c + 1, z);
+    if (c >= z) or (c + 1 = z) then Exit;
+    PyTbInit(o);
+    PyTbAdd(o, tkDedent, '', line);
+    PyTbInsert(z + 1, o);
+    PyTbInit(o);
+    PyTbAdd(o, tkNewline, '', line);
+    PyTbAdd(o, tkIndent, '', line);
+    PyTbInsert(c + 1, o);
+    Open := c;
+  end;
+
+  procedure Fresh;
+  begin
+    Inc(PySubTmpNo);
+    w := '_pxxyo_' + AIntToStr(PySubTmpNo);
+  end;
+
+  { w = [x, z) goes into h }
+  procedure Put(const nm: AnsiString; x, z: Integer);
+  var j: Integer;
+  begin
+    PyTbAdd(h, tkIdent, nm, line);
+    PyTbAdd(h, tkAssign, '', line);
+    for j := x to z - 1 do PyTbTok(h, Tokens[j]);
+    PyTbAdd(h, tkNewline, '', line);
+  end;
+
+  procedure Swap(x, z: Integer; const nm: AnsiString);
+  begin
+    if nr > 63 then ErrorAt(line, 'Nil Python: too many calls before a yield in one statement');
+    rf[nr] := x;
+    rt[nr] := z;
+    rn[nr] := nm;
+    Inc(nr);
+  end;
+
+  { [x, z) is evaluated now }
+  procedure Hoist(x, z: Integer);
+  begin
+    if (z <= x) or not PySubHasCall(x, z) then Exit;
+    Fresh;
+    Put(w, x, z);
+    Swap(x, z, w);
+  end;
+
+  { the suite `if [not] c:` / `else:` holding nm = [x, z) }
+  procedure Under(const c: AnsiString; neg: Boolean; const nm: AnsiString; x, z: Integer);
+  begin
+    if c = '' then PyTbAdd(h, tkElse, 'else', line)
+    else
+    begin
+      PyTbAdd(h, tkIf, 'if', line);
+      if neg then PyTbAdd(h, tkNot, 'not', line);
+      PyTbAdd(h, tkIdent, c, line);
+    end;
+    PyTbAdd(h, tkColon, '', line);
+    PyTbAdd(h, tkNewline, '', line);
+    PyTbAdd(h, tkIndent, '', line);
+    Put(nm, x, z);
+    PyTbAdd(h, tkDedent, '', line);
+  end;
+
+  { the first `kd` of [x, z) that is in no group and no lambda; -1 }
+  function Bare(x, z: Integer; kd: TTokenKind): Integer;
+  var d: Integer;
+  begin
+    Bare := -1;
+    d := 0;
+    while x < z do
+    begin
+      if Tokens[x].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+      else if Tokens[x].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d)
+      else if (d = 0) and PyNcIs(x, 'lambda') then Exit
+      else if (d = 0) and (Tokens[x].Kind = kd) then begin Bare := x; Exit; end;
+      Inc(x);
+    end;
+  end;
+
+  function Loops(x, z: Integer): Boolean;
+  var d: Integer;
+  begin
+    Loops := True;
+    d := 0;
+    while x < z do
+    begin
+      if Tokens[x].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+      else if Tokens[x].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d)
+      else if (d = 0) and PySubIsFor(x) then Exit;
+      Inc(x);
+    end;
+    Loops := False;
+  end;
+
+begin
+  seen := False;
+  for i := lo to TokCount - 1 do
+    if PyNcIs(i, 'yield') then begin seen := True; Break; end;
+  if not seen then Exit;
+  i := TokCount - 1;
+  while i > lo do
+  begin
+    Dec(i);
+    if not PyNcIs(i, 'yield') or (Tokens[i - 1].Kind in [tkDot, tkNewline, tkIndent, tkDedent, tkSemicolon]) then Continue;
+    s := i;
+    while (s > lo) and not (Tokens[s - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) do Dec(s);
+    e := i;
+    while not (Tokens[e].Kind in [tkNewline, tkSemicolon, tkEOF]) do Inc(e);
+    line := Tokens[i].Line;
+    { a head with its suite on the line, and what declares }
+    if (Tokens[s].Kind in [tkFunction, tkClass, tkAt]) or PyNcIs(s, 'case') then Continue;
+    k := s;
+    while (k > lo) and not (Tokens[k - 1].Kind in [tkNewline, tkIndent, tkDedent]) do Dec(k);
+    if PySubHeadWord(k) then
+    begin
+      m := Open(k);
+      if m >= 0 then
+      begin
+        if m < i then Inc(i, 2);
+        Inc(i);
+        Continue;
+      end;
+    end;
+    if PyNcIs(s, 'elif') then
+    begin
+      m := PyNcEnd(s);
+      if m < 0 then Continue;
+      while PyNcIs(m, 'elif') or (Tokens[m].Kind = tkElse) do
+      begin
+        if Open(m) >= 0 then ;
+        if PyNcEnd(m) <= m then Break;
+        m := PyNcEnd(m);
+      end;
+      PyTbInit(h);
+      PyTbAdd(h, tkDedent, '', line);
+      PyTbInsert(m, h);
+      PyTbInit(h);
+      PyTbAdd(h, tkElse, 'else', line);
+      PyTbAdd(h, tkColon, '', line);
+      PyTbAdd(h, tkNewline, '', line);
+      PyTbAdd(h, tkIndent, '', line);
+      PyTbAdd(h, tkIf, 'if', line);
+      RemoveTokens(s, 1);
+      PyTbInsert(s, h);
+      i := i + h.N;       { the same yield again }
+      Continue;
+    end;
+    { the last yield of the statement is this one, or was done }
+    y := i;
+    PyTbInit(h);
+    nr := 0;
+    done := False;
+    { where the statement's expression starts }
+    a := s;
+    if (Tokens[s].Kind in [tkIf, tkWhile, tkExit, tkRaise]) or PyNcIs(s, 'while') or PyNcIs(s, 'if') or
+       PyNcIs(s, 'assert') or PyNcIs(s, 'with') then Inc(a)
+    else if PySubIsFor(s) then
+    begin
+      while (a < y) and (Tokens[a].Kind <> tkIn) do Inc(a);
+      Inc(a);
+    end
+    else
+    begin
+      { behind the last `=`; a yield in a target runs behind the value }
+      k := s;
+      m := 0;
+      b := -1;
+      while k < e do
+      begin
+        if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(m)
+        else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(m)
+        else if (m = 0) and PyNcIs(k, 'lambda') then Break
+        else if (m = 0) and (Tokens[k].Kind in [tkAssign, tkPlusEq, tkMinusEq, tkStarEq, tkSlashEq, tkModEq, tkTrueDivEq]) then b := k;
+        Inc(k);
+      end;
+      if b > y then
+      begin
+        if (Tokens[b].Kind = tkAssign) and PySubHasCall(b + 1, e) then
+        begin
+          Fresh;
+          Put(w, b + 1, e);
+          Swap(b + 1, e, w);
+          done := True;
+        end;
+      end
+      else if b >= 0 then a := b + 1;
+    end;
+    { from the statement in, group by group, to the yield }
+    while not done do
+    begin
+      { the items before the yield's own }
+      b := PySubItemEnd(a, e);
+      while b <= y do
+      begin
+        if Loops(a, b) then Break;
+        { `*x`, `**x` }
+        while Tokens[a].Kind in [tkStar, tkPow] do Inc(a);
+        Hoist(a, b);
+        a := b + 1;
+        b := PySubItemEnd(a, e);
+      end;
+      while Tokens[a].Kind in [tkStar, tkPow] do Inc(a);
+      if (b <= y) or Loops(a, b) then
+        ErrorAt(line, 'Nil Python: a yield inside a comprehension is not supported');
+      if PyNcIs(a, 'lambda') then Break;
+      if PyNcIs(a, 'yield') then
+      begin
+        if a = y then Break;
+        Inc(a);
+        if PyNcIs(a, 'from') then Inc(a);
+        Continue;
+      end;
+      { a conditional expression }
+      m := Bare(a, b, tkIf);
+      if m >= 0 then
+      begin
+        k := Bare(m, b, tkElse);
+        if k < 0 then Break;
+        Fresh;
+        Put(w, m + 1, k);
+        { the condition's name serves for the value }
+        Under(w, False, w + 'v', a, m);
+        Under('', False, w + 'v', k + 1, b);
+        Swap(a, b, w + 'v');
+        done := True;
+        Break;
+      end;
+      g := b;
+      m := Bare(a, b, tkOr);
+      isOr := m >= 0;
+      if isOr and (m > y) then begin g := m; m := -1; isOr := False; end;
+      if m < 0 then m := Bare(a, g, tkAnd);
+      if (m >= 0) and (m < y) then
+      begin
+        Fresh;
+        Put(w, a, m);
+        Under(w, isOr, w, m + 1, g);
+        Swap(a, g, w);
+        done := True;
+        Break;
+      end;
+      { the operands before it, each call on its own }
+      k := a;
+      while k < y do
+      begin
+        if (Tokens[k].Kind in [tkNot, tkIn, tkMinus, tkPlus, tkStar, tkSlash, tkDiv, tkMod, tkPow, tkAt, tkShl, tkPipe, tkAmp]) or
+           not (Tokens[k].Kind in [tkIdent, tkString, tkInteger, tkFloat, tkNil, tkTrue, tkFalse, tkLParen, tkLBrack, tkBegin]) or
+           PyNcIs(k, 'is') or PyNcIs(k, 'await') then begin Inc(k); Continue; end;
+        { the operand [k, m), q behind its last closed group }
+        m := k;
+        q := k;
+        g := -1;
+        if Tokens[m].Kind in [tkLParen, tkLBrack, tkBegin] then
+        begin
+          if PySubClose(m) > y then g := m else begin m := PySubClose(m) + 1; q := m; end;
+        end
+        else Inc(m);
+        while g < 0 do
+          if Tokens[m].Kind = tkDot then m := m + 2
+          else if Tokens[m].Kind in [tkLParen, tkLBrack] then
+          begin
+            if PySubClose(m) > y then g := m
+            else begin m := PySubClose(m) + 1; q := m; end;
+          end
+          else Break;
+        if q > k then Hoist(k, q);
+        if g >= 0 then
+        begin
+          { into the group that holds the yield }
+          a := g + 1;
+          k := -1;
+          Break;
+        end;
+        k := m;
+      end;
+      if k >= 0 then Break;
+    end;
+    if (nr = 0) or (h.N = 0) then Continue;
+    { a `while` asks at every turn: its condition goes into the loop first }
+    if (Tokens[s].Kind = tkWhile) or PyNcIs(s, 'while') then
+    begin
+      m := PyNcEnd(s);
+      if (m < 0) or (Tokens[m].Kind = tkElse) then
+        ErrorAt(line, 'Nil Python: a yield in the condition of a while with an else is not supported');
+      PySubSnippet('if not (0):' + #10 + '    break' + #10, line, t);
+      while (t.N > 0) and (t.T[t.N - 1].Kind = tkEOF) do Dec(t.N);
+      PyTbInit(h);
+      for k := 0 to t.N - 1 do
+        if t.T[k].Kind = tkInteger then
+          for q := s + 1 to e - 2 do PyTbTok(h, Tokens[q])
+        else PyTbTok(h, t.T[k]);
+      PyTbInsert(e + 2, h);
+      m := e + 2 + h.N;
+      RemoveTokens(s + 1, e - 1 - (s + 1));
+      PyTbInit(h);
+      PyTbAdd(h, tkTrue, 'True', line);
+      PyTbInsert(s + 1, h);
+      i := m - (e - 1 - (s + 1)) + 1;
+      Continue;
+    end;
+    for k := nr - 1 downto 0 do
+    begin
+      RemoveTokens(rf[k], rt[k] - rf[k]);
+      PyTbInit(t);
+      PyTbAdd(t, tkIdent, rn[k], line);
+      PyTbInsert(rf[k], t);
+      e := e - (rt[k] - rf[k]) + 1;
+    end;
+    if Tokens[s - 1].Kind = tkSemicolon then Tokens[s - 1].Kind := tkNewline;
+    PyTbInsert(s, h);
+    { what was put ahead has its own yields to look at }
+    i := e + h.N;
+  end;
 end;
 
 { What a generator is sent. `x = yield v` is `yield v; x = pygen_sent()`, and a
@@ -29445,6 +29820,7 @@ begin
   PySubCallChain(lo);
   PySubParamDefs(lo);
   PySubModTargets(lo);
+  PySubYieldOrder(lo);
   PySubYieldValues(lo);
   PySubClassDecos(lo);
   PySubInitSub(lo);

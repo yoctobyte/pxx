@@ -1,0 +1,83 @@
+# return value kept while other generators are closed
+def fin(g):
+    while True:
+        try: next(g)
+        except StopIteration as s: return s.value
+def bad():
+    yield 1
+    raise ValueError(3)
+def f1():
+    try:
+        yield 1
+        raise ValueError(3)
+    except ValueError as e:
+        pass
+    return 5
+def f2():
+    try:
+        yield from bad()
+    except ValueError as e:
+        pass
+    return 6
+def f3():
+    try:
+        x = yield from bad()
+    except ValueError:
+        pass
+    return 7
+def f4():
+    try:
+        for q in bad(): pass
+    except ValueError:
+        pass
+    yield 1
+    return 8
+def f5():
+    try:
+        yield from bad()
+    except ValueError:
+        print("caught")
+    print("after")
+    yield 2
+    print("more")
+    return 9
+print("f1", fin(f1()))
+print("f2", fin(f2()))
+print("f3", fin(f3()))
+print("f4", fin(f4()))
+print("f5", fin(f5()))
+def bad2():
+    try:
+        yield 1
+        raise ValueError(3)
+    finally:
+        print("fin")
+g = bad2()
+print(next(g))
+try: next(g)
+except ValueError as e: print("V", e)
+print(next(g, "done"), list(g))
+g.close()
+del g
+def other():
+    try: yield 1
+    finally: print("other closed")
+def r():
+    o = other()
+    next(o)
+    try:
+        yield 5
+        return "kept"
+    finally:
+        for q in other(): print(q)
+def drive(g):
+    while True:
+        try: next(g)
+        except StopIteration as s: return s.value
+print(drive(r()))
+def ig():
+    while True:
+        try: yield 1
+        except GeneratorExit: pass
+        break
+h = ig(); next(h); h.close(); print(next(h, "end"))

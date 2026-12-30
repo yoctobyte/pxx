@@ -8807,7 +8807,8 @@ function PyGenTwin(cls: PClassRTTI; mi: PMethInfo): PMethInfo;
 var meths: PMethInfo; j: Integer; gen: AnsiString;
 begin
   PyGenTwin := mi;
-  if Copy(mi^.NamePtr^, 1, 2) = '__' then Exit;
+  if (mi^.NamePtr^ = '__iter__') or (mi^.NamePtr^ = '__reversed__') then Exit;
+  if Copy(mi^.NamePtr^, 1, 9) = '__pxxgen_' then Exit;
   gen := '__pxxgen_' + mi^.NamePtr^;
   meths := cls^.MethsPtr;
   for j := 0 to Integer(cls^.MethCount) - 1 do
@@ -29427,6 +29428,9 @@ begin
     on x: BaseException do
     begin
       if Pointer(x) = o then Exit;
+      { a StopIteration thrown in and let through }
+      if (x is RuntimeError) and pydynattr_has(Pointer(x), '__cause__') then
+        if pyvarobj(pydynattr_get(Pointer(x), '__cause__')) = o then Exit;
       raise;
     end;
   end;
@@ -29514,19 +29518,59 @@ begin
   Result.FGenWide := True;
 end;
 
+function PyGenStepOnce(it: TPyIter): Boolean; forward;
+
+function PyGenStopped(x: BaseException): BaseException;
+var v: Variant;
+begin
+  Result := RuntimeError.Create('generator raised StopIteration');
+  v := x;
+  pydynattr_set(Pointer(Result), '__cause__', v);
+  pydynattr_set(Pointer(Result), '__context__', v);
+end;
+
+{ A step while another generator is on its way out with `return v`: its finally
+  suite, or the release of its locals, runs this one. The value is kept. }
+function PyGenStepKeep(it: TPyIter; st: PPyThState): Boolean;
+var saved: Variant;
+begin
+  saved := st^.GenRet;
+  st^.GenRet := pynone;
+  try
+    Result := PyGenStepOnce(it);
+  finally
+    st^.GenRet := saved;
+  end;
+end;
+
 { One step of a generator cursor, in the shape its step function takes. }
 function PyGenStepOnce(it: TPyIter): Boolean;
 var st: PPyThState;
 begin
   st := PyTh;
+  if pyvartag(st^.GenRet) <> 0 then begin Result := PyGenStepKeep(it, st); Exit; end;
+  it.FEnd := True;      { and so it stays when the step raises }
   st^.GenSent := st^.GenSend;
   st^.GenSend := pynone;
   st^.GenRet := pynone;
-  if it.FGenWide then
-    Result := TPyGenStepWide(it.FGenStep)(it.FGenInst, nil, nil, nil, nil, nil, nil)
-  else
-    Result := TPyGenStep(it.FGenStep)(it.FGenInst);
-  if (not Result) and (pyvartag(st^.GenRet) <> 0) then
+  try
+    if it.FGenWide then
+      Result := TPyGenStepWide(it.FGenStep)(it.FGenInst, nil, nil, nil, nil, nil, nil)
+    else
+      Result := TPyGenStep(it.FGenStep)(it.FGenInst);
+  except
+    on x: BaseException do
+    begin
+      st^.GenRet := pynone;
+      if not (x is StopIteration) then raise;
+      { it would end the loop over the generator in silence (PEP 479) }
+      raise PyGenStopped(x);
+    end;
+  end;
+  if Result then it.FEnd := False;
+  { also when a finally suite yields on the way out: the value waits behind the
+    slot of the cursor }
+  if pyvartag(st^.GenRet) <> 0 then
   begin
     if it.FBox = nil then it.FBox := TPyList.Create;
     it.FBox.append(st^.GenRet);

@@ -1,0 +1,12 @@
+# if False: yield still makes a generator
+def a():
+    if False: yield
+    return 1, 2
+def b():
+    return
+    yield
+def c():
+    if False:
+        yield 1
+    print("c")
+print(list(a()), list(b()), list(c()))

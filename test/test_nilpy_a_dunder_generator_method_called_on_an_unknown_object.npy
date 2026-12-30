@@ -1,0 +1,11 @@
+# a generator method with a dunder name, called through a value
+class Fut:
+    def __init__(self, n): self.n = n
+    def __await__(self):
+        r = yield self.n
+        return r
+class C2:
+    def __init__(self, g): self._g = g
+    def __await__(self): return self._g
+def aw(x): return x.__await__()
+print(next(aw(Fut(3))), next(aw(C2(iter([4])))))

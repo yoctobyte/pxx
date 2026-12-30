@@ -55067,8 +55067,7 @@ begin
       No PyPrependResultZero: the step function's Result is the Boolean has-next
       and every exit — each yield, and the fall-off tail BuildStacklessStep
       appends — assigns it explicitly. }
-    if not CurGenSeenYield then
-      Error('Nil Python: internal — a def marked generator has no yield');
+    { `if False: yield`, folded away, leaves none: it ends at the first step }
     SLCheckEligible(bodyNode);
     AssignStacklessSlots(procIdx);
     bodyNode := BuildStacklessStep(bodyNode, procIdx);

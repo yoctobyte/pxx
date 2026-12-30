@@ -1,0 +1,58 @@
+# PEP 479, and a finally suite that yields behind a return value
+from contextlib import contextmanager
+def g():
+    yield 1
+    raise StopIteration(4)
+try: print(list(g()))
+except RuntimeError as e: print("R", e, repr(e.__cause__))
+@contextmanager
+def cm():
+    yield 5
+try:
+    with cm() as v: raise StopIteration("mine")
+except StopIteration as e: print("S", e)
+@contextmanager
+def cm2():
+    try: yield 5
+    except StopIteration as e: print("inside", e)
+with cm2(): raise StopIteration("two")
+def k():
+    try:
+        yield 1
+    except ValueError: raise StopIteration
+x = k(); next(x)
+try: x.throw(ValueError())
+except RuntimeError as e: print("R", e)
+def m():
+    try: return next(iter([]))
+    except StopIteration: yield 8
+print(list(m()))
+def a(x):
+    yield x
+    print("a", x)
+    return x
+def fin(g):
+    while True:
+        try: next(g)
+        except StopIteration as s: return s.value
+def t(c):
+    if c:
+        x = 1
+    try: return [(yield from a(1))]
+    finally:
+        yield 5
+        print("f")
+def u():
+    for i in range(3):
+        try:
+            if i == 1: continue
+            if i == 2: break
+            yield i
+        finally:
+            yield from a(i)
+    return "u"
+def w(o):
+    with o as q:
+        x = (yield from a(3)) + 1
+        return x
+print(fin(t(1)), fin(u()))

@@ -6377,6 +6377,16 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_stopiteration_out_of_a_generator_is_a_runtimeerror.npy $(TESTTMP)/test_nilpy_b89_1X_1_26
+	$(TESTTMP)/test_nilpy_b89_1X_1_26 | diff -u test/test_nilpy_stopiteration_out_of_a_generator_is_a_runtimeerror.expected -
+	./$(COMPILER) test/test_nilpy_yield_in_a_larger_statement_runs_in_its_turn.npy $(TESTTMP)/test_nilpy_b89_1W_1_26
+	$(TESTTMP)/test_nilpy_b89_1W_1_26 | diff -u test/test_nilpy_yield_in_a_larger_statement_runs_in_its_turn.expected -
+	./$(COMPILER) test/test_nilpy_a_generator_return_value_survives_what_ends_on_the_way_out.npy $(TESTTMP)/test_nilpy_b89_1V_1_26
+	$(TESTTMP)/test_nilpy_b89_1V_1_26 | diff -u test/test_nilpy_a_generator_return_value_survives_what_ends_on_the_way_out.expected -
+	./$(COMPILER) test/test_nilpy_a_generator_whose_only_yield_is_never_reached.npy $(TESTTMP)/test_nilpy_b89_1U_1_26
+	$(TESTTMP)/test_nilpy_b89_1U_1_26 | diff -u test/test_nilpy_a_generator_whose_only_yield_is_never_reached.expected -
+	./$(COMPILER) test/test_nilpy_a_dunder_generator_method_called_on_an_unknown_object.npy $(TESTTMP)/test_nilpy_b89_1T_1_26
+	$(TESTTMP)/test_nilpy_b89_1T_1_26 | diff -u test/test_nilpy_a_dunder_generator_method_called_on_an_unknown_object.expected -
 	./$(COMPILER) test/test_nilpy_typing_cast_in_an_expression_and_in_yield_from.npy $(TESTTMP)/test_nilpy_b89_1S_1_26
 	$(TESTTMP)/test_nilpy_b89_1S_1_26 | diff -u test/test_nilpy_typing_cast_in_an_expression_and_in_yield_from.expected -
 	./$(COMPILER) test/test_nilpy_dotted_type_aliases_and_their_type_arguments.npy $(TESTTMP)/test_nilpy_b89_1R_1_26
