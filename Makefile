@@ -24889,6 +24889,26 @@ test-core: $(COMPILER)
 	./$(COMPILER) --target=xtensa --platform=posix --xtensa-soft-mulhigh --xtensa-long-calls -O2 test/c_variadics_after_a_named_64_bit_argument.c $(TESTTMP)/c_vapad_xtensa > /dev/null
 	tools/run_target.sh xtensa $(TESTTMP)/c_vapad_xtensa | diff test/c_variadics_after_a_named_64_bit_argument.expected -
 	tools/c_objects_cross.sh ./$(COMPILER) $(TESTTMP)
+	./$(COMPILER) -O2 test/c_bit_fields_of_64_bits.c $(TESTTMP)/c_bf64_x86 > /dev/null
+	$(TESTTMP)/c_bf64_x86 | diff test/c_bit_fields_of_64_bits.expected -
+	./$(COMPILER) --target=i386 -O2 test/c_bit_fields_of_64_bits.c $(TESTTMP)/c_bf64_i386 > /dev/null
+	tools/run_target.sh i386 $(TESTTMP)/c_bf64_i386 | diff test/c_bit_fields_of_64_bits.expected -
+	./$(COMPILER) --target=arm32 -O2 test/c_bit_fields_of_64_bits.c $(TESTTMP)/c_bf64_arm32 > /dev/null
+	tools/run_target.sh arm32 $(TESTTMP)/c_bf64_arm32 | diff test/c_bit_fields_of_64_bits.expected -
+	./$(COMPILER) --target=aarch64 -O2 test/c_bit_fields_of_64_bits.c $(TESTTMP)/c_bf64_aarch64 > /dev/null
+	tools/run_target.sh aarch64 $(TESTTMP)/c_bf64_aarch64 | diff test/c_bit_fields_of_64_bits.expected -
+	./$(COMPILER) --target=riscv32 --platform=posix -O2 test/c_bit_fields_of_64_bits.c $(TESTTMP)/c_bf64_riscv32 > /dev/null
+	tools/run_target.sh riscv32 $(TESTTMP)/c_bf64_riscv32 | diff test/c_bit_fields_of_64_bits.expected -
+	./$(COMPILER) -O2 test/c_printf_alternative_octal.c $(TESTTMP)/c_altoct_x86 > /dev/null
+	$(TESTTMP)/c_altoct_x86 | diff test/c_printf_alternative_octal.expected -
+	./$(COMPILER) --target=i386 -O2 test/c_printf_alternative_octal.c $(TESTTMP)/c_altoct_i386 > /dev/null
+	tools/run_target.sh i386 $(TESTTMP)/c_altoct_i386 | diff test/c_printf_alternative_octal.expected -
+	./$(COMPILER) --target=arm32 -O2 test/c_printf_alternative_octal.c $(TESTTMP)/c_altoct_arm32 > /dev/null
+	tools/run_target.sh arm32 $(TESTTMP)/c_altoct_arm32 | diff test/c_printf_alternative_octal.expected -
+	./$(COMPILER) --target=aarch64 -O2 test/c_printf_alternative_octal.c $(TESTTMP)/c_altoct_aarch64 > /dev/null
+	tools/run_target.sh aarch64 $(TESTTMP)/c_altoct_aarch64 | diff test/c_printf_alternative_octal.expected -
+	./$(COMPILER) --target=riscv32 --platform=posix -O2 test/c_printf_alternative_octal.c $(TESTTMP)/c_altoct_riscv32 > /dev/null
+	tools/run_target.sh riscv32 $(TESTTMP)/c_altoct_riscv32 | diff test/c_printf_alternative_octal.expected -
 	./$(COMPILER) -O0 test/c_a_signed_shift_by_an_unsigned_long_long_count.c $(TESTTMP)/c_shrcnt30_O0_x86 > /dev/null
 	$(TESTTMP)/c_shrcnt30_O0_x86 | diff test/c_a_signed_shift_by_an_unsigned_long_long_count.expected -
 	./$(COMPILER) -O2 test/c_a_signed_shift_by_an_unsigned_long_long_count.c $(TESTTMP)/c_shrcnt30_O2_x86 > /dev/null

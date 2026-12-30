@@ -4698,7 +4698,9 @@ end;
 
 function ObjAppMainIsWeak: Boolean;
 begin
-  Result := EspFreestandingObj or
+  { a C object of routines for an IDF project: the project's app_main, in
+    another object, wins. bug-c-two-c-objects-for-esp-idf-both-define-app-main }
+  Result := EspFreestandingObj or CEspObjNoMain or
             ((TargetPlatform = PLATFORM_POSIX) and (FindProc('main') < 0));
 end;
 

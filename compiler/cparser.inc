@@ -31384,6 +31384,7 @@ begin
     mainIdx := FindProc('app_main');
   if cEspObjEntry and (mainIdx < 0) then
   begin
+    CEspObjNoMain := True;
     { No main and no app_main: an object of routines for an IDF project. The
       entry must still return rather than jump to offset 0 of nothing, so the
       two call words become NOPs (addi x0, x0, 0), and callPatch is spent. }

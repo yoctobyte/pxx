@@ -8703,6 +8703,7 @@ var
   CCtorProcs, CDtorProcs : array of Integer;
   CCtorCount, CDtorCount : Integer;
   CCtorInMain : Integer;   { constructors main's init proc calls (an executable) }
+  CEspObjNoMain : Boolean;    { a C object for ESP-IDF without main or app_main: its app_main is an empty weak stub }
   CMainInitEmpty : Boolean;   { the last CEmitMainInitProc had nothing to initialise }
   { File-scope asm (`__asm(".weak a\na = b")`, NetBSD's __weak_alias /
     __strong_alias): the aliases and the .globl/.weak binds it named, for the

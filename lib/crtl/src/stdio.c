@@ -945,7 +945,13 @@ static int __crtl_vformat(char *buf, size_t cap, const char *fmt, va_list ap) {
          a zero -- `%#o` of 8 is "010". Only IF it is not already zero: the
          value 0 renders as "0", which already satisfies the rule, so `%#o` of
          0 stays "0" and does not become "00". */
-      if (alt && prec <= nl && num[0] != '0') prec = nl + 1;
+      /* (without a precision it is a prefix: a precision here would switch the
+         0 flag off, and `%#010o` padded with spaces) */
+      if (alt && uv == 0 && prec == 0) prec = 1;   /* `%#.0o` of 0 is "0" */
+      if (alt && num[0] != '0') {
+        if (prec < 0) { prefix = "0"; preflen = 1; }
+        else if (prec <= nl) prec = nl + 1;
+      }
     } else if (k == 'p') {
       uv = (unsigned long long)(unsigned long)va_arg(ap, void *);
       if (uv == 0) {

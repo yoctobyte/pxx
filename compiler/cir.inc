@@ -114,7 +114,15 @@ begin
     is signed. Full-width (:32) and long-long bitfields can't fit in int, so they
     keep the storage-type extension path below. }
   if RecFieldBitPas(recId, fieldName) = 2 then fieldTk := tyUInt64;   { only the sign matters below }
-  if width < 32 then
+  if width >= 64 then
+  begin
+    { `long long f : 64` fills its unit: nothing to extend. IRBitMask(64) is -1,
+      so the sign bit below came out as -1 too and the field read negated.
+      bug-c-a-64-bit-wide-signed-bit-field-reads-negated }
+    if ((fieldTk = tyInt64) or (fieldTk = tyNativeInt)) then
+      Result := IRAppend(IR_BINOP, value, maskNode, Ord(tkAnd), 0, Ord(tyInt64));
+  end
+  else if width < 32 then
   begin
     maskNode := IRAppend(IR_CONST_INT, -1, -1, -1, IRBitMask(width), Ord(tyInteger));
     Result := IRAppend(IR_BINOP, Result, maskNode, Ord(tkAnd), 0, Ord(tyInteger));
