@@ -1,0 +1,24 @@
+# raise e if c else E(..): the one raised is not released on the way
+class Inv(Exception): pass
+class Multi(Inv):
+    def __init__(self, errors=None): self.errors = errors or []
+class P:
+    def __init__(self, errors=None): self.errors = errors or []
+def h4(c):
+    e = Multi([1])
+    return e if c else Multi([2])
+def h7(c):
+    e = Multi([1])
+    x = e if c else Multi([2])
+    raise x
+def h8(c):
+    e = Multi([1])
+    raise e if c else Multi([2])
+def p(c):
+    e = P([1])
+    return e if c else P([2])
+print(h4(1).errors, h4(0).errors, p(1).errors, p(0).errors)
+for f in (h7, h8):
+  for c in (1, 0):
+    try: f(c)
+    except Multi as e: print(e.errors)

@@ -1,0 +1,25 @@
+# image is no Image
+try:
+    from no_such_library import Image, Draw
+except ImportError:
+    Image = None
+class S:
+    def __init__(self, n): self.n = n
+def f(n):
+    image = S(n)
+    setattr(image, "co" + "mp", lambda: n + 1)
+    return image.comp()
+def h(n):
+    image = [S(n), n][0]
+    setattr(image, "co" + "mp", lambda: n + 1)
+    return image.comp()
+def k(image):
+    def inner(): return image.comp()
+    setattr(image, "co" + "mp", lambda: 7)
+    return inner()
+draw = [S(5)][0]
+setattr(draw, "comp", lambda: "drawn")
+print(f(3), h(4), k(S(1)), draw.comp())
+def g(): return Image.open("x")
+try: g()
+except Exception as e: print("fails when it runs")

@@ -1572,6 +1572,8 @@ begin
   if v >= 0 then
     if (IntToTypeKind(ASTTk[v]) <> tyClass) or
        not ((ASTKind[v] in [AN_IDENT, AN_FIELD, AN_INDEX]) or
+            { `raise e if c else E(..)`: its temporary keeps the reference it has }
+            (ASTKind[v] = AN_TERNARY) or
             { `raise E(..).with_traceback(tb)` answers the receiver itself, borrowed }
             (ASTKind[v] = AN_CALL) and IRCallReturnsBorrowedArg(v)) then Exit;
   retPi := FindProc('PXXObjRetain');

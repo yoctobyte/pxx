@@ -3779,7 +3779,7 @@ var i, ni: Integer;
 begin
   PyOptionalMissingNamed := False;
   if nm = '' then Exit;
-  ni := InternStr(LowerCase(nm));
+  ni := InternStr(nm);
   for i := 0 to PyOptMissingCount - 1 do
     if (PyOptMissingSym[i] = ni) and (PyOptMissingUnit[i] = CurrentUnitIdx) then
     begin
@@ -3792,7 +3792,8 @@ procedure PyNoteOptionalMissingName(const nm: AnsiString);
 begin
   if PyOptionalMissingNamed(nm) then Exit;
   if PyOptMissingCount >= 128 then Exit;
-  PyOptMissingSym[PyOptMissingCount] := InternStr(LowerCase(nm));
+  PyOptMissingSym[PyOptMissingCount] := InternStr(nm);
+  if PxxDbgEnabled('n.optmiss') then WriteLn('n.optmiss ', nm, ' unit ', CurrentUnitIdx, ' line ', CurTok.Line);
   PyOptMissingUnit[PyOptMissingCount] := CurrentUnitIdx;
   Inc(PyOptMissingCount);
 end;
