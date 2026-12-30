@@ -53,6 +53,10 @@ var
   CxgInitKey: array of Integer;      { ... one part per global, by source position }
   CxgInitPart: array of AnsiString;
   CxgInitN: Integer;
+  { the variable CxgGlobalDecl just emitted is one definition shared by
+    every object that uses it (weak: a class template's static member, an
+    inline static member), so its initializer runs once, behind a guard }
+  CxgDeclShared: Boolean = False;
   CxgSdtorN: Integer = 0;           { CxgStaticDtor's thunks (cxsdtorN) }
   CxgTlsNow: Boolean = False;       { emitting a thread_local: CxgStaticDtor registers per thread }
   CxgTlsHelp: Boolean = False;      { cxtl_atexit and its anchor are emitted }
@@ -6853,11 +6857,17 @@ begin
     format.cc includes, was a second id in each test object, and a facet
     the test installed was not the one fmt's library looked up
     (format-test format_facet). }
-  if (cls >= 0) and (i < 0) and ((CtDFlags[d] and cdfDefined) = 0) and ((CtDFlags[d] and cdfExplicitInst) = 0) then
+  if (cls >= 0) and (i < 0) and ((CtDFlags[d] and cdfDefined) = 0) and ((CtDFlags[d] and cdfExplicitInst) = 0) and
+     ((CtDFlags[d] and cdfInline) = 0) then
   begin
     AppendString(CxgGlobals, 'extern ' + CxgDeclarator(t, nm) + ';' + #10);
     Exit;
   end;
+  { an inline static data member with no initializer (`static inline P
+    dp;`): its declaration is the definition, one for the program as for
+    an inline function; extern, a program that used it named nothing }
+  if (cls >= 0) and (i < 0) and ((CtDFlags[d] and cdfInline) <> 0) and (st = '') then
+    st := '__attribute__((weak)) ';
   { a static data member of an `extern template class` instance is the one
     its explicit instantiation defines, in another object or the library.
     std::collate<char>::id was a copy of ours with a number of its own, and
@@ -6925,6 +6935,7 @@ begin
     end;
   end;
   if CxbAlignReq(d) > 0 then st := st + '__attribute__((aligned(' + CtIntS(CxbAlignReq(d)) + '))) ';
+  CxgDeclShared := (Pos('weak', st) > 0) and not CtDWeak[d];
   cls := CxsClassOf(CtUnqual(t));
   { an integral constant: its value (`int g = S::value;`,
     `constexpr bool is_integral_v<long> = is_integral<long>::value;`) }
@@ -7083,9 +7094,29 @@ begin
   n0 := CxgInitN;
   tl := (CtDFlags[d] and cdfThreadLocal) <> 0;
   CxgTlsNow := tl;
+  CxgDeclShared := False;
   CxgGlobalDecl(d);
   CxgTlsNow := False;
   if tl then CxgTlsMark(from);
+  { one definition for the program, an initializer in every object that
+    uses it: a class template's static member (`template <typename T> P
+    TT<T>::tp;`) and an inline static member were constructed once per
+    object, so a later object's initializer rebuilt what an earlier one had
+    already built and used. g++'s guard variable (_ZGV) runs it once, the
+    destructor's registration with it }
+  if CxgDeclShared and not tl and (CxgInitN > n0) then
+  begin
+    nm := CxgSym(d, '');
+    if Copy(nm, 1, 2) = '_Z' then wd := '_ZGV' + Copy(nm, 3, Length(nm)) else wd := 'cxgv_' + nm;
+    AppendString(CxgGlobals, '__attribute__((weak)) long long ' + wd + ';' + #10);
+    j := CxgInitKey[n0];
+    for k := n0 to CxgInitN - 1 do
+    begin
+      CxgInitPart[k] := '  if (!' + wd + ')' + #10 + CxgInitPart[k];
+      if CxgInitKey[k] > j then j := CxgInitKey[k];
+    end;
+    CxgAddInit(j, '  ' + wd + ' = 1;' + #10);
+  end;
   if tl and CxgTlsLazy(d) then
   begin
     body := '';

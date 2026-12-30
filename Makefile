@@ -26286,6 +26286,19 @@ test-core: $(COMPILER)
 	else \
 	  echo "=== cxx17 end to end: libstdc++ 15 headers or g++ absent, NOT verified ==="; \
 	fi
+	@# a definition two objects share (an inline static member, a class template's static
+	@# member) is constructed once, behind g++'s guard: each object constructed it again
+	@if [ -d /usr/include/c++/15 ] && command -v g++ > /dev/null; then \
+	  for p in a b; do \
+	    ./$(COMPILER) --cxx17 -c -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
+	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
+	      -I/usr/include/x86_64-linux-gnu -I/usr/include -include tools/cxx/gxx15-cxx17-predefs.h \
+	      test/cpp17/shared_static_once_$$p.cpp $(TESTTMP)/cx17_sso_$$p.o > $(TESTTMP)/cx17_sso_$$p.err 2>&1 \
+	      || { echo "=== cxx17 shared_static_once_$$p does not compile ==="; grep 'error' $(TESTTMP)/cx17_sso_$$p.err | head -3; exit 1; }; \
+	  done; \
+	  g++ -no-pie -o $(TESTTMP)/cx17_sso $(TESTTMP)/cx17_sso_a.o $(TESTTMP)/cx17_sso_b.o || exit 1; \
+	  tools/expect_same.sh cx17_shared_static_once "$$($(TESTTMP)/cx17_sso)" "built=2 inl=43 tm=52" || exit 1; \
+	fi
 	@# no static_assert of an instance only a signature names: Ref<const unsigned char>'s
 	@# std::vector<T> in its signatures made std::vector<const unsigned char>, which warned
 	@if [ -d /usr/include/c++/15 ] && command -v g++ > /dev/null; then \

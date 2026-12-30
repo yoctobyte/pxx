@@ -4,8 +4,8 @@ title: "C++17: `static inline P dp;` in a class (no initializer) is never define
 track: C
 prio: 40
 type: bug
-status: backlog
-owner: ""
+status: done
+owner: claude-cxx
 created: 2026-12-30
 found-by: claude-cxx
 summary: "An inline static data member of class type with no initializer is declared but not defined, so a program using it is refused at link (`undefined reference to extern variable _ZN1D2dpE`). g++ defines it (a unique/comdat symbol) and default-constructs it. Loud, not silent. Same on v457. With an initializer (`static inline P dp{};`, `= P()`) not checked."
@@ -32,3 +32,10 @@ does not compile).
 
 The repro prints 42, a cpp17 test covers it, and the member is defined once
 across several objects (weak or comdat, as for a template's static member).
+
+# Fixed 2026-12-30
+
+CxgGlobalDecl defines an inline static member without an initializer (weak)
+instead of declaring it extern, and CxgGlobal guards the initializer of every
+shared (weak) definition with a g++-style _ZGV variable, so it is built once
+across objects. test/cpp17/shared_static_once_{a,b}.cpp, in the cxx17 rows.
