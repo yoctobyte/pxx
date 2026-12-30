@@ -5122,7 +5122,11 @@ begin
       { a constructor callable with no arguments must be the defaulted one;
         any other constructor, even with defaults, is code to run }
       if (ft < 0) or (CtTKind[ft] <> ctkFunc) then Exit;
-      if (CtListLen(CtTList[ft]) = 0) and ((CtDFlags[f] and cdfDefaulted) = 0) then Exit;
+      { callable with no arguments is every parameter defaulted, not no
+        parameters: `hash_set<rtx> compact_syntax;` (gcc gensupport.cc,
+        hash_set (size_t n = 13, ...)) passed as zero-filled, its table stayed
+        null and genoutput crashed in hash_set::contains }
+      if (CxoRequired(f) = 0) and ((CtDFlags[f] and cdfDefaulted) = 0) then Exit;
       if (CtDKind[f] <> cdkFunc) or (f <> d) then Exit;
     end;
     if CtDKind[d] = cdkField then
