@@ -24684,6 +24684,8 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_fptemplate26 | diff test/test_fptemplate.expected -
 	./$(COMPILER) test/test_hmac.pas $(TESTTMP)/test_hmac26 > /dev/null
 	$(TESTTMP)/test_hmac26 | diff test/test_hmac.expected -
+	./$(COMPILER) test/c_a_store_to_a_bool_bitfield_is_0_or_1.c $(TESTTMP)/c_a_store_to_a_bool_bitfield_is_0_or_126 > /dev/null
+	$(TESTTMP)/c_a_store_to_a_bool_bitfield_is_0_or_126 | diff test/c_a_store_to_a_bool_bitfield_is_0_or_1.expected -
 	./$(COMPILER) test/c_callback_parameter_keeps_the_outer_signature.c $(TESTTMP)/c_callback_parameter_keeps_the_outer_signature26 > /dev/null
 	$(TESTTMP)/c_callback_parameter_keeps_the_outer_signature26 | diff test/c_callback_parameter_keeps_the_outer_signature.expected -
 	./$(COMPILER) test/c_end_of_file_after_split_declarations.c $(TESTTMP)/c_end_of_file_after_split_declarations26 > /dev/null

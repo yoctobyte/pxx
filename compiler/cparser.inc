@@ -10790,8 +10790,10 @@ begin
           unsigned and `>= 0` is always true (bf-sign-2.c, gcc-torture bitfield
           cluster). The bitfield READ still uses the field's true type/width for
           zero/sign extension; only the promoted expression type changes here. A
-          full-width `:32` field can't fit in int and keeps its declared type. }
-        if (RecFieldBitWidth(recId, fieldName) > 0) and
+          full-width `:32` field can't fit in int and keeps its declared type.
+          So does a _Bool one: as an int, `s.flag = 2` stored the low bit, 0
+          (6.3.1.2; bug-c-a-store-to-a-bool-bitfield-keeps-the-low-bit). }
+        if (ASTTk[fnode] <> Ord(tyBool8)) and (RecFieldBitWidth(recId, fieldName) > 0) and
            (RecFieldBitWidth(recId, fieldName) < 32) then
           ASTTk[fnode] := Ord(tyInteger);
       end
