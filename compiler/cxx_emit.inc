@@ -2865,7 +2865,7 @@ begin
 end;
 
 function CxgNewExpr(n: Integer): AnsiString;
-var t, elem, cls, acls, k, i: Integer; p, sz, q, c, mem: AnsiString; cookie: Boolean; cv: Int64;
+var t, elem, cls, acls, k, i: Integer; p, sz, q, c, mem, eh, pop: AnsiString; cookie, rest: Boolean; cv: Int64;
 begin
   t := CtNType2[n];
   elem := CtTSub[CtNType[n]];
@@ -2890,6 +2890,41 @@ begin
                 '((unsigned long *)' + p + ')[-1] = ' + q + ', '
     else
       Result := Result + p + ' = (' + CxgDeclarator(CtNType[n], '') + ')' + CxgArrNewFn(acls) + '(' + sz + '), ';
+    { a constant count the list fills leaves nothing to value-initialize
+      (and APFloat has no default constructor to do it with) }
+    i := 0;
+    k := CtNKid[CtNKid[n]];
+    while k >= 0 do begin Inc(i); k := CtNNext[k]; end;
+    if CtNA[n] >= 0 then
+    begin
+      if not CxeEval(CtNA[n], cv) then cv := High(Int64);
+    end
+    else cv := CtTN[t];
+    rest := (cv > i) and (cls >= 0) and CxgNeedsCtor(cls, 0);
+    { an element that throws destroys the ones before it and gives the
+      memory back ([except.ctor]/3, [expr.new]/26): new T[3]{0, 0, 1}
+      leaked the array and both elements before the throwing one }
+    eh := ''; pop := '';
+    if CxgEhEnabled and
+       (not CxgEhNoThrow(CtNKid[n], 0) or (rest and not CxgEhDefaultNoThrow(cls, 0))) then
+    begin
+      eh := 'ehan' + CtIntS(CxgTempN);
+      Inc(CxgTempN);
+      if cls >= 0 then
+      begin
+        AppendString(CxgTemps, '  struct cxehpart ' + eh + '; pxx_cxx_cleanup ' + eh + 'c;' + #10);
+        if cookie then c := '(char *)' + p + ' - 8' else c := '(void *)' + p;
+        sz := CxgArrPart(cls);
+        Result := Result + '(' + eh + '.p = ' + p + ', ' + eh + '.b = 0, ' + eh + '.i = 0, ' +
+                  eh + '.m = ' + c + ', pxx_cxx_cleanup_push(&' + eh + 'c, ' + sz + ', &' + eh + ')), ';
+      end
+      else
+      begin
+        AppendString(CxgTemps, '  pxx_cxx_cleanup ' + eh + 'c;' + #10);
+        Result := Result + 'pxx_cxx_cleanup_push(&' + eh + 'c, _ZdaPv, (void *)' + p + '), ';
+      end;
+      pop := 'pxx_cxx_cleanup_pop(&' + eh + 'c, 0), ';
+    end;
     i := 0;
     k := CtNKid[CtNKid[n]];
     while k >= 0 do
@@ -2901,26 +2936,24 @@ begin
       else
         Result := Result + '(' + p + ')[' + CtIntS(i) + '] = ' + CxgExpr(k) + ', ';
       Inc(i);
+      if (eh <> '') and (cls >= 0) then Result := Result + eh + '.i = ' + CtIntS(i) + ', ';
       k := CtNNext[k];
     end;
-    { a constant count the list fills leaves nothing to value-initialize
-      (and APFloat has no default constructor to do it with) }
-    if CtNA[n] >= 0 then
-    begin
-      if not CxeEval(CtNA[n], cv) then cv := High(Int64);
-    end
-    else cv := CtTN[t];
     if cv <= i then
     begin
-      Result := Result + p + ')';
+      Result := Result + pop + p + ')';
       Exit;
     end;
     if (cls < 0) or CxgValueInitZeroes(cls) or not CxgNeedsCtor(cls, 0) then
       Result := Result + '(' + q + ' > ' + CtIntS(i) + ' ? (void)__builtin_memset(' + p + ' + ' + CtIntS(i) +
                 ', 0, (' + q + ' - ' + CtIntS(i) + ') * sizeof(' + CxgDeclarator(elem, '') + ')) : (void)0), ';
-    if (cls >= 0) and CxgNeedsCtor(cls, 0) then
-      Result := Result + CxgArrNewCtor(cls, p, CtIntS(i), q) + ', ';
-    Result := Result + p + ')';
+    { the rest: their own partial cleanup only, this one frees the memory }
+    if rest then
+    begin
+      if eh <> '' then Result := Result + CxgArrCtor(cls) + '(' + p + ', ' + CtIntS(i) + ', ' + q + '), '
+      else Result := Result + CxgArrNewCtor(cls, p, CtIntS(i), q) + ', ';
+    end;
+    Result := Result + pop + p + ')';
     Exit;
   end;
   if (cls >= 0) and ((CtNA[n] >= 0) or (CtTKind[t] = ctkArray)) and
