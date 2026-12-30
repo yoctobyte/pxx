@@ -2333,7 +2333,7 @@ end;
 
 { construction of class cls into the object at address addr }
 function CxgConstructInto(n: Integer; const addr: AnsiString): AnsiString;
-var cls, k: Integer; s, seq: AnsiString;
+var cls, k, x: Integer; s, seq: AnsiString;
 begin
   cls := CtTDecl[CtUnqual(CtNType[n])];
   CxgNeedStruct(cls);
@@ -2361,6 +2361,22 @@ begin
     Exit;
   end;
   k := CtNKid[n];
+  { the copy of a temporary a braced list of the class made is elided
+    ([dcl.init]/17.6.1): the list goes straight to addr. Copied, the
+    temporary's destructor ran at the end of the full expression too, and
+    `new D[2] {{4}, {5}}` destroyed every element twice }
+  x := k;
+  while (x >= 0) and ((CtNKind[x] = cnkTemp) or (CtNKind[x] = cnkCast)) and (CtNA[x] >= 0) and
+        (CtUnqual(CtNonRef(CtNType[CtNA[x]])) = CtUnqual(CtNonRef(CtNType[x]))) do
+    x := CtNA[x];
+  if (k >= 0) and (CtNNext[k] < 0) and (x >= 0) and (CtNKind[x] = cnkInitList) and (CtNStr[x] <> 'static') and
+     (CtUnqual(CtNType[x]) = CtUnqual(CtNType[n])) and
+     (CtDKind[cls] <> cdkUnion) and not CxsNontrivialCopy(cls, 0) then
+  begin
+    if CxgListInPlace(x) >= 0 then Result := CxgListInto(x, addr)
+    else Result := '(*(' + addr + ') = ' + CxgExpr(x) + ')';
+    Exit;
+  end;
   if (k >= 0) and CxsNontrivialCopy(cls, 0) then
     Result := CxgImplCopyM(cls, CtNIVal[n] = 1) + '(' + addr + ', ' + CxgExpr(k) + ')'
   else if (k >= 0) and CxrIsEmpty(cls) then

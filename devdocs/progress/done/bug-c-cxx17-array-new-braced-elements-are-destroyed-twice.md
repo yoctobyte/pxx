@@ -4,7 +4,7 @@ title: "C++17: `new D[2] {{4}, {5}}` copies each element from a temporary and de
 track: C
 prio: 30
 type: bug
-status: backlog
+status: done
 owner: ""
 created: 2026-12-30
 found-by: claude-cxx
