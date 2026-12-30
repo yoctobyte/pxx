@@ -4176,7 +4176,13 @@ begin
           CxgIndent := CxgIndent + '  ';
           CxgLoopMark := CxgCleanN;
           s := CxgCondText(CtNA[n]);
-          CxgLine('if (!(' + s + ')) break;');
+          { a class-typed condition variable is destroyed on the way out too }
+          CxgLine('if (!(' + s + ')) {');
+          CxgIndent := CxgIndent + '  ';
+          CxgEmitCleanups(CxgLoopMark);
+          CxgLine('break;');
+          CxgIndent := Copy(CxgIndent, 3, Length(CxgIndent));
+          CxgLine('}');
           CxgSub(CtNB[n]);
           CxgEmitCleanups(CxgLoopMark);
           CxgCleanN := CxgLoopMark;
@@ -4809,6 +4815,24 @@ end;
   destructor), an implicit destructor, or a this-adjusting thunk }
 procedure CxgVtFunction(cls: Integer; const sym: AnsiString);
 var d, c, k, adj, p, vc: Integer; variant, target, args, ret, athis: AnsiString; neg, sret: Boolean;
+    rk: Char; rn, rv: Integer;
+
+  { a number of a mangled call offset at k, `n` for minus; and its `_` }
+  function CallNum: Integer;
+  var m: Boolean;
+  begin
+    Result := 0;
+    m := (k <= Length(sym)) and (sym[k] = 'n');
+    if m then Inc(k);
+    while (k <= Length(sym)) and (sym[k] >= '0') and (sym[k] <= '9') do
+    begin
+      Result := Result * 10 + Ord(sym[k]) - Ord('0');
+      Inc(k);
+    end;
+    if m then Result := -Result;
+    Inc(k);
+  end;
+
 begin
   if CxgProtoSeen('vtfn-' + sym) then Exit;
   d := CxgFindFn(cls, sym, variant, 0);
@@ -4834,6 +4858,52 @@ begin
                 CxgTag(c) + '(this);' + #10);
     if variant = '0' then CxgFuncs := CxgFuncs + '  ' + CxgOpDeleteCall(c, 'this') + ';' + #10;
     AppendString(CxgFuncs, '}' + #10);
+    Exit;
+  end;
+  if Copy(sym, 1, 4) = '_ZTc' then
+  begin
+    { _ZTc<this adjustment><return adjustment><encoding>, each h<n>_ or
+      v<n>_<slot>_: a covariant return thunk. The pointer the overrider
+      returns goes to the overridden function's return class: the virtual
+      step (an offset its vtable holds) first, then the fixed one; null
+      stays null }
+    k := 6;
+    adj := CallNum;
+    athis := '((char *)this + ' + CtIntS(adj) + ')';
+    if sym[5] = 'v' then
+    begin
+      vc := CallNum;
+      athis := '(' + athis + ' + *(long *)(*(char **)' + athis + ' + ' + CtIntS(vc) + '))';
+    end;
+    rk := sym[k];
+    Inc(k);
+    rn := CallNum;
+    rv := 0;
+    if rk = 'v' then rv := CallNum;
+    target := '_Z' + Copy(sym, k, MaxInt);
+    CxgVtFunction(cls, target);
+    d := CxgFindFn(cls, target, variant, 0);
+    if d < 0 then
+    begin
+      AppendString(CxgProtos, '/* thunk ' + sym + ': target not found */' + #10);
+      Exit;
+    end;
+    args := '(void *)' + athis;
+    if CtDInner[d] >= 0 then
+    begin
+      p := CtSFirst[CtDInner[d]];
+      while p >= 0 do
+      begin
+        if CtDKind[p] = cdkParam then args := args + ', ' + CxgLocalName(p);
+        p := CtDNextInScope[p];
+      end;
+    end;
+    AppendString(CxgProtos, 'static ' + CxgSignature(d, sym, False) + ';' + #10);
+    AppendString(CxgFuncs, 'static ' + CxgSignature(d, sym, True) + #10 + '{' + #10 +
+                '  char *cxr = (char *)' + CxgFnName(d, variant) + '(' + args + ');' + #10);
+    if rk = 'v' then
+      AppendString(CxgFuncs, '  if (cxr) cxr = cxr + *(long *)(*(char **)cxr + ' + CtIntS(rv) + ');' + #10);
+    AppendString(CxgFuncs, '  return (void *)(cxr ? cxr + ' + CtIntS(rn) + ' : cxr);' + #10 + '}' + #10);
     Exit;
   end;
   if (Copy(sym, 1, 4) = '_ZTh') or (Copy(sym, 1, 4) = '_ZTv') then

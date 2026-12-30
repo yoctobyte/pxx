@@ -1934,7 +1934,10 @@ begin
         builtin_known_function *: that class then had no vtable, and
         its pure builtin_code() was called directly, an undefined symbol) }
       rc := CtTSub[CtDType[m]];
-      if (rc >= 0) and ((CtTKind[rc] = ctkPtr) or CtIsRef(rc)) and (CxbClassOf(CtTSub[rc]) >= 0) and
+      { d itself (`M *clone() const override`): its record is c }
+      if (rc >= 0) and ((CtTKind[rc] = ctkPtr) or CtIsRef(rc)) and (CxbClassOf(CtTSub[rc]) = d) then
+        CxaVirtReturns(v, c)
+      else if (rc >= 0) and ((CtTKind[rc] = ctkPtr) or CtIsRef(rc)) and (CxbClassOf(CtTSub[rc]) >= 0) and
          not CxbDerivesFrom(CxbClassOf(CtTSub[rc]), d, 0) then begin
         rc := CxbClass(CxbClassOf(CtTSub[rc]));
         if rc >= 0 then CxaVirtReturns(v, rc);

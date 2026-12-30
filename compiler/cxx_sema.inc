@@ -43,6 +43,7 @@ procedure CxsCast(n: Integer); forward;
 procedure CxsStmt(n: Integer); forward;
 function CxsSynName(d, tok: Integer): Integer; forward;
 procedure CxsConvert(n, t: Integer); forward;
+function CxsCompositePtr(tb, tc: Integer): Integer; forward;
 function CxsVecElemSize(t: Integer): Integer; forward;
 procedure CxsInitListTo(n, t: Integer); forward;
 function CxsAnonFieldIn(sc: Integer; const name: AnsiString; depth: Integer): Integer; forward;
@@ -5635,7 +5636,17 @@ begin
         Exit;
       end;
       if CxsIsPtr(ta) and not CxsIsPtr(tb) then CxsConvert(b, ta)
-      else if CxsIsPtr(tb) and not CxsIsPtr(ta) then CxsConvert(a, tb);
+      else if CxsIsPtr(tb) and not CxsIsPtr(ta) then CxsConvert(a, tb)
+      else if CxsIsPtr(ta) and CxsIsPtr(tb) and CxsIsClassT(CtUnqual(CtTSub[ta])) and
+              CxsIsClassT(CtUnqual(CtTSub[tb])) and (CtUnqual(CtTSub[ta]) <> CtUnqual(CtTSub[tb])) then
+      begin
+        { a derived and a base pointer: both to the base ([expr.eq]/3). The
+          addresses differ when the base is not at offset 0 }
+        t := CxsCompositePtr(ta, tb);
+        if CtUnqual(CtTSub[t]) <> CtUnqual(CtTSub[ta]) then CxsConvert(a, t)
+        else if (CxsClassOf(CtUnqual(CtTSub[t])) >= 0) and
+                CxoIsBaseOf(CxsClassOf(CtUnqual(CtTSub[t])), CxsClassOf(CtUnqual(CtTSub[tb]))) then CxsConvert(b, t);
+      end;
       CtNType[n] := CxsBoolT;
     end
     else if (op = '-') and CxsIsPtr(ta) and CxsIsPtr(tb) then
