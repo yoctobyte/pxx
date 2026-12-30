@@ -1,0 +1,26 @@
+# def f(): import os; class C: a method that uses os
+def f(n):
+    import os.path as op, warnings, json
+    from math import sqrt
+    x = json.dumps([n])
+    class B:
+        "doc"
+        def __init__(self, a): self.a = a
+        def g(self):
+            "gdoc"
+            return op.join("a", n), warnings.__name__, sqrt(4), self.a, json.loads(x)
+        def h(self):
+            return [json.dumps(i) for i in range(2)]
+    return B
+b = f("z")(5)
+print(b.g(), b.h())
+def k():
+    import os
+    class P:
+        sep = "/"
+        def j(self, os): return os
+        def l(self):
+            def inner(): return os.path.basename("q/r")
+            return inner()
+    return P().l(), P().j(3), os.sep
+print(k())

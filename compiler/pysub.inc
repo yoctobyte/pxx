@@ -11325,6 +11325,62 @@ begin
   end;
 end;
 
+{ `def f(): import os; class C: def g(self): return os.getcwd()`: a module is no
+  value that the class could be given, so the method imports it itself. }
+procedure PySubClassImports(lo: Integer);
+var i, d, c, m, k, x, z, e, dEnd, cEnd, mEnd: Integer; w, txt: AnsiString; b: TPyTokBuf; reads: Boolean;
+begin
+  for i := TokCount - 3 downto lo + 1 do
+  begin
+    if (Tokens[i].Kind <> tkUses) or (Tokens[i + 1].Kind <> tkIdent) or not PyNcLineStart(i, lo) then Continue;
+    d := PySubDefOf(i, lo);
+    if d < 0 then Continue;
+    if PySubInClassBody(i, lo) then Continue;
+    dEnd := PyNcEnd(d);
+    z := PySubLineEnd(i);
+    { each `a.b as w` or `a.b` of it }
+    k := i + 1;
+    while (k < z) and (Tokens[k].Kind = tkIdent) do
+    begin
+      w := PyLexTokText(k);
+      txt := 'import ' + w;
+      x := k + 1;
+      while (Tokens[x].Kind = tkDot) and (Tokens[x + 1].Kind = tkIdent) do
+      begin
+        txt := txt + '.' + PyLexTokText(x + 1);
+        x := x + 2;
+      end;
+      if PyNcIs(x, 'as') then
+      begin
+        w := PyLexTokText(x + 1);
+        txt := txt + ' as ' + w;
+        x := x + 2;
+      end;
+      for c := dEnd - 4 downto d + 4 do
+        if (Tokens[c].Kind = tkClass) and PyNcLineStart(c, lo) and (Tokens[c + 1].Kind = tkIdent) then
+        begin
+          if PySubDefOf(c, lo) <> d then Continue;
+          cEnd := PyNcEnd(c);
+          for m := cEnd - 4 downto c + 3 do
+            if (Tokens[m].Kind = tkFunction) and (PySubOuter(m, lo) = c) then
+            begin
+              mEnd := PyNcEnd(m);
+              if (mEnd < 0) or (PySubBody(m) < 0) or PySubDefOwn(m, mEnd, w) then Continue;
+              reads := False;
+              for e := PySubBody(m) to mEnd - 1 do
+                if PyNcIs(e, w) and (Tokens[e - 1].Kind <> tkDot) then reads := True;
+              if not reads then Continue;
+              PySubSnippet(txt + #10, Tokens[m].Line, b);
+              PyTbInsert(PySubBody(m), b);
+              dEnd := dEnd + b.N;
+            end;
+        end;
+      if Tokens[x].Kind <> tkComma then Break;
+      k := x + 1;
+    end;
+  end;
+end;
+
 { Where the module binds the class nm ahead of token s, `class nm` or an item of
   a `from m import nm`: the token of the name, or -1. }
 function PySubClassBound(const nm: AnsiString; s, lo: Integer): Integer;
@@ -30874,6 +30930,7 @@ begin
   if not PySubBusy then PySubOwnBuiltins(lo);
   if not PySubBusy then PySubRebinds(lo);
   if not PySubBusy then PySubBaseCopies(lo);
+  if not PySubBusy then PySubClassImports(lo);
   if not PySubBusy then PySubLocalNames(lo);
   PySubNoBases(lo);
   PySubSmallImports(lo);
