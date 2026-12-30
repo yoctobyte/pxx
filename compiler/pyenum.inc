@@ -47,6 +47,8 @@ begin
 end;
 
 { Python source to tokens, all of them on `line`, without the final EOF. }
+var PySnippetDepth: Integer = 0;     { > 0: a text of the compiler is lexed, no file }
+
 procedure PyLexSnippet(const text: AnsiString; line: Integer; var b: TPyTokBuf);
 var savedSource: AnsiString; savedLine, start, i: Integer; savedApp: Boolean;
 begin
@@ -57,7 +59,9 @@ begin
   start := TokCount;
   savedApp := PyLexAppending;
   PyLexAppending := True;
+  Inc(PySnippetDepth);
   PyLexAll(False);
+  Dec(PySnippetDepth);
   PyLexAppending := savedApp;
   PyTbInit(b);
   for i := start to TokCount - 1 do

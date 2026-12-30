@@ -366,6 +366,11 @@ begin
   PyModuleAgain := False;
 end;
 
+function PyFromImportsModule(const nm: AnsiString): Boolean;
+begin
+  PyFromImportsModule := False;
+end;
+
 function PyImportsHere(const nm: AnsiString): Boolean;
 begin
   PyImportsHere := False;

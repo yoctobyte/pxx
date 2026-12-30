@@ -4366,6 +4366,7 @@ begin
   DbgSrcName := inFile;   { -g: file name recorded in .debug_line + CU DIE }
   if DebugTrace then writeln('Loaded file length: ', Length(Source));
   SourceFileDir := GetFilePath(inFile);
+  PyMainFile := inFile;
   { A GNU as source is assembled straight to an object and nothing else runs:
     there is no program to compile, only sections and symbols to write. }
   if isGas then

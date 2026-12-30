@@ -8645,6 +8645,14 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n126_4 | diff -u test/test_nilpy_generator_throw_gives_the_return_value.expected -
 	./$(COMPILER) --threadsafe test/test_nilpy_threaded_copies_are_freed.npy $(TESTTMP)/test_nilpy_n126_5
 	$(TESTTMP)/test_nilpy_n126_5 | diff -u test/test_nilpy_threaded_copies_are_freed.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_class_attribute_assigned_in_a_later_module.npy $(TESTTMP)/test_nilpy_n127_0
+	$(TESTTMP)/test_nilpy_n127_0 | diff -u test/test_nilpy_class_attribute_assigned_in_a_later_module.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_module_by_its_name_in_sys_modules.npy $(TESTTMP)/test_nilpy_n127_1
+	$(TESTTMP)/test_nilpy_n127_1 | diff -u test/test_nilpy_a_module_by_its_name_in_sys_modules.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_range_and_typing_names_as_values.npy $(TESTTMP)/test_nilpy_n127_2
+	$(TESTTMP)/test_nilpy_n127_2 | diff -u test/test_nilpy_range_and_typing_names_as_values.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_class_in_a_def_with_a_base_imported_there.npy $(TESTTMP)/test_nilpy_n127_3
+	$(TESTTMP)/test_nilpy_n127_3 | diff -u test/test_nilpy_a_class_in_a_def_with_a_base_imported_there.expected -
 	# a program's own logging.py
 	./$(COMPILER) test/nilpy_ownlog/own_logging.npy $(TESTTMP)/test_nilpy_ownlog
 	$(TESTTMP)/test_nilpy_ownlog | diff -u test/nilpy_ownlog/own_logging.expected -

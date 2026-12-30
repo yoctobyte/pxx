@@ -5268,6 +5268,16 @@ begin
   res := pynone;
   cls := PClassRTTI(Pointer(NativeInt(PPyRec(@cb)^.Payload)));
   if cls = nil then Exit;
+  { range through a value }
+  if (nargs >= 1) and (nargs <= 3) and (kwd = nil) and (cls^.NamePtr^ = 'TPyRange') then
+  begin
+    if nargs = 1 then inst := Pointer(pyrange1(pyvar_as_int(av[0])))
+    else if nargs = 2 then inst := Pointer(pyrange2(pyvar_as_int(av[0]), pyvar_as_int(av[1])))
+    else inst := Pointer(pyrange3(pyvar_as_int(av[0]), pyvar_as_int(av[1]), pyvar_as_int(av[2])));
+    PyObjAsVar(TObject(inst), res);
+    PXXObjRelease(inst);
+    Exit;
+  end;
   { collections.deque through a value }
   if (nargs <= 2) and (cls^.NamePtr^ = 'TPyDeque') then
   begin

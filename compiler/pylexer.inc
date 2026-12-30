@@ -1820,7 +1820,7 @@ begin
 end;
 
 function PyNcBinds(a, b, xa, xb: Integer; const nm: AnsiString): Boolean;
-var k, j, e, br, use, ann: Integer; hdr: Boolean;
+var k, j, e, br, use, ann: Integer; hdr, past: Boolean;
 begin
   { the word of `import a as b`, an identifier for the lexer }
   if (nm = 'as') or (nm = 'lambda') then begin Result := False; Exit; end;
@@ -1843,13 +1843,15 @@ begin
         if PyNcIs(j, nm) and PyNcCaptures(k, j) then Exit;
     ann := PyNcAnnColon(k, e);
     br := 0;
+    past := False;              { `def f(self): return a, b`: behind its header }
     for j := k to e - 1 do
     begin
+      if hdr and (br = 0) and (Tokens[j].Kind = tkColon) then past := True;
       if Tokens[j].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(br)
       else if Tokens[j].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(br)
       else if (j < ann) and PyNcIs(j, nm) and ((j = a) or (Tokens[j - 1].Kind <> tkDot)) then
       begin
-        if hdr and (br <= 1) and (j > k) and
+        if hdr and not past and (br <= 1) and (j > k) and
            (Tokens[j - 1].Kind in [tkFunction, tkLParen, tkComma, tkStar]) then Exit;
         if (j > k) and ((Tokens[j - 1].Kind = tkClass) or PyNcIs(j - 1, 'for')) then Exit;
         if (j > k) and PyNcIs(j - 1, 'as') then Exit;
@@ -1907,7 +1909,7 @@ begin
     for j := k to e - 1 do
     begin
       if PyNcIs(j, 'for') or (Tokens[j].Kind = tkFor) or (Tokens[j].Kind = tkUses) or
-         ((j = k) and (PyNcIs(j, 'from') or PyNcIs(j, 'global') or PyNcIs(j, 'nonlocal'))) then hdr := True
+         ((j = k) and (PyNcIs(j, 'global') or PyNcIs(j, 'nonlocal'))) then hdr := True   { `from m import a`: a, not m }
       else if (Tokens[j].Kind = tkIn) or PyNcIs(j, 'in') then hdr := False
       else if hdr and PyNcIs(j, nm) then
       begin

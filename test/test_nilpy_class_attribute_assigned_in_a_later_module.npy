@@ -1,0 +1,5 @@
+# a method of the base reads what a subclass in a module read after it assigns
+from py_libforms import base
+from py_libforms import subs
+print(base.Con().parts, subs.Set_().n, subs.Set_().parts, subs.Of().parts, subs.Set_(parts=[7]).n)
+print(base.Plain().show(), subs.Named().show(), subs.Deeper().show())

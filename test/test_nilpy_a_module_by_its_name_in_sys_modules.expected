@@ -1,0 +1,4 @@
+3 8 py_libforms.calc
+module 'py_libforms.calc' has no attribute 'nope'
+['isa', 'is_cont', 'one', 'Kind'] True False typing.Any
+<class 'py_libforms.error.Under'> (Under('u'), False, '/') The doc of use. 1

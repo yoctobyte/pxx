@@ -137,6 +137,8 @@ function PyBuiltinFold(const nm: AnsiString): AnsiString; forward;
 function PyUnitBringsClass(const nm: AnsiString; u: Integer): Boolean; forward;
 function PySymHidesUnit(const nm: AnsiString): Boolean; forward;
 function PyModuleAgain(const nm: AnsiString): Boolean; forward;
+function PyFromImportsModule(const nm: AnsiString): Boolean; forward;
+function PySubOwnModule(const path: AnsiString; level: Integer): Boolean; forward;
 function PyImportsHere(const nm: AnsiString): Boolean; forward; { does the file at the cursor say `import nm`? }
 function PyQualifyNested(const name: AnsiString): AnsiString; forward; { Nil Python nested-def name lookup (pyparser.inc) }
 function PyNestedDefOutranksSym(const name: AnsiString): Boolean; forward; { Nil Python: a nested def shadows a module global (pyparser.inc) }
@@ -313,6 +315,7 @@ function PyMakeFuncValueFor(pi: Integer; const nm: AnsiString): Integer; forward
 function PyFindVariantParamOverload(const nm: AnsiString; wantArity, ofPi: Integer): Integer; forward; { Nil Python: same-arity all-Variant-param overload of nm, IN ofPi's OWN UNIT (pyparser.inc) }
 function PyGetOrMakeCallableWrapper(realPi: Integer): Integer; forward; { Nil Python: Variant-ABI wrapper around realPi, cached by name (pyparser.inc) }
 function PyMakeCallablePtrArg(node: Integer; const what: AnsiString): Integer; forward; { Nil Python: a callable VALUE heading for a Pointer parameter (pyparser.inc) }
+function PyMcNamedTwice(const nm: AnsiString): Boolean; forward;
 function PyClsAttrRedeclaredInChain(const clsName, attrName: AnsiString): Boolean; forward;
 function PyClsAttrNamedTwice(const attrName: AnsiString): Boolean; forward;
 function PyClsAttrRedeclaredCi(ci: Integer; const nm: AnsiString): Boolean; forward; { Nil Python: is this class attribute redeclared down the chain? (pyparser.inc) }

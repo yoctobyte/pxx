@@ -6277,6 +6277,7 @@ var
   PyValueNames: AnsiString;   { `:T:U:`, the classes over str, int or float (PySubValues) }
   PyReNames, PyNewNames, PyPlainNames: AnsiString; { `:A:B:`, the classes with a __new__, own or inherited, and those whose bases are ordinary ones (PySubNew) }
   PyInitSubNames: AnsiString; { `:A:B:`, the classes with an __init_subclass__, own or inherited (PySubInitSub) }
+  PyMainFile: AnsiString;    { NilPy: the program's own file }
   PyHasMarks: Boolean;       { NilPy: PyHasLower gave the program `_pxx_has_n` marks; pylib is told at its start }
   PyOpenSetattr: Boolean;      { some module stores to objects of others by computed names: no method is known to be missing }
   PyOpenFieldNames: AnsiString; { `:A:B:`, the classes whose fields a computed setattr may write (PySubOpenFields) }

@@ -9452,7 +9452,8 @@ var cls: PClassRTTI;
 begin
   cls := PClassRTTI(Pointer(NativeInt(PPyVarRec(@v)^.Payload)));
   if cls = nil then Result := 'type' else Result := PyClsNameOf(cls);
-  if Result = 'TPyDeque' then Result := 'deque';
+  if Result = 'TPyDeque' then Result := 'deque'
+  else if Result = 'TPyRange' then Result := 'range';
 end;
 
 function PyClsAttrRefSet(const v: Variant; const name: AnsiString;
@@ -10437,7 +10438,8 @@ begin
     if (name = '__qualname__') and (pyvarobj(v) <> nil) then
     begin
       Result := PClassRTTI(pyvarobj(v))^.NamePtr^;
-      if Result = 'TPyDeque' then Result := 'deque';
+      if Result = 'TPyDeque' then Result := 'deque'
+      else if Result = 'TPyRange' then Result := 'range';
       Exit;
     end;
     if name = '__class__' then begin Result := pytype_look(v); Exit; end;

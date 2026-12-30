@@ -1,0 +1,10 @@
+# sys.modules[n] of another module has that module's names; a module called like a variable of os
+from py_libforms import calc
+from py_libforms import looked
+m = calc.r.mod
+print(m.LIMIT, m.twice(4), m.__name__)
+try: m.nope
+except AttributeError as e: print(e)
+print(looked.__all__, looked.is_cont(range(2)), looked.is_cont(3), looked.Kind)
+from py_libforms import use
+print(use.Under, use.f(), use.g("__doc__"), use.level())

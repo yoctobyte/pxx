@@ -1,0 +1,20 @@
+class Keys:
+    n = 5
+    @classmethod
+    def load(cls, data):
+        """doc"""
+        from py_libforms import base, other
+        from py_libforms.other import T as TT
+        class Rec(base.Seq):
+            kind = 7
+            fields = other.T("a", base.Seq())
+            def m(self): return len(self.fields.a), other.mk(2).a, TT(1).a
+        r = Rec()
+        return cls.n, r.n(), r.m(), isinstance(r, base.Seq), other.mk(3).a
+    def save(self):
+        from py_libforms import base
+        class Rec(base.Seq):
+            kind = 8
+        return Rec().n(), [Rec().kind for base2 in (1, 2)], self.n
+base = "a module variable"
+print(Keys.load(1), Keys().save(), base)

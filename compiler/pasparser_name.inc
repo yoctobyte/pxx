@@ -471,7 +471,7 @@ begin
       { ...or a global of ANOTHER module, `from random import random` or `json =
         None` over there, while this file says `import random` }
       if not (isNilPy and (SymUnitIdx[u] >= 0) and (SymUnitIdx[u] <> CurrentUnitIdx) and
-              (PyFindUnitDotted(name) >= 0) and PyImportsHere(name)) then Exit;
+              (PyFindUnitDotted(name) >= 0) and (PyImportsHere(name) or PyFromImportsModule(name))) then Exit;
   end;
 
   { …and, under NilPy, a CLASS spelled exactly beats a unit that only matched by

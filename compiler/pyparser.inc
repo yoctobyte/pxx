@@ -11033,6 +11033,7 @@ begin
     if (Tokens[PyRdAtTok[a]].SLen = Length(nm)) and (GetTokenStr(PyRdAtTok[a]) = nm) then
       if first < 0 then first := PyRdAtCls[a]
       else if first <> PyRdAtCls[a] then begin Result := True; Exit; end;
+  Result := (CurrentUnitIdx >= 0) and PyMcNamedTwice(nm);
 end;
 
 function PyClsAttrSharedSym(const fname: AnsiString; var needsOvr: Boolean): Integer;
@@ -11067,10 +11068,18 @@ begin
   begin Result := -1; needsOvr := False; end;
 end;
 
+var
+  PyFnHeldNames: AnsiString;    { `nm = <a name or a lambda>` of the main file, as ':a:b:', }
+  PyFnHeldTok: Integer;         { for this many tokens of it }
+  PyFnHeldAt: array of Integer; { ...and where they stand }
+  PyFnHeldN: Integer;
+  PyFnDefAt: array of Integer;  { the defs, for the same tokens }
+  PyFnDefN: Integer;
+
 function PyTokIsFnValue(k: Integer): Boolean;
 { Is the value at token k a lambda, or the whole of it the name of a def (bare,
   or a class's: `C.run`)? }
-var j, e: Integer; nm: AnsiString;
+var h, j, e: Integer; nm: AnsiString;
 begin
   Result := False;
   if Tokens[k].Kind <> tkIdent then Exit;
@@ -11079,16 +11088,13 @@ begin
   if (Tokens[k + 1].Kind = tkDot) and (Tokens[k + 2].Kind = tkIdent) then e := k + 2;
   if not (Tokens[e + 1].Kind in [tkNewline, tkSemicolon, tkEOF, tkDedent]) then Exit;
   nm := GetTokenStr(e);
-  for j := 0 to MainProgramTokCount - 2 do
-    if (Tokens[j].Kind = tkFunction) and (Tokens[j + 1].Kind = tkIdent) and (GetTokenStr(j + 1) = nm) then
+  for h := 0 to PyFnDefN - 1 do
+  begin
+    j := PyFnDefAt[h];
+    if (Tokens[j].Kind = tkFunction) and (Tokens[j + 1].Kind = tkIdent) and (Tokens[j + 1].SLen = Length(nm)) and (GetTokenStr(j + 1) = nm) then
     begin Result := True; Exit; end;
+  end;
 end;
-
-var
-  PyFnHeldNames: AnsiString;    { `nm = <a name or a lambda>` of the main file, as ':a:b:', }
-  PyFnHeldTok: Integer;         { for this many tokens of it }
-  PyFnHeldAt: array of Integer; { ...and where they stand }
-  PyFnHeldN: Integer;
 
 function PyAttrHoldsFn(const nm: AnsiString): Boolean;
 { Is a function assigned to an attribute nm of a class: `nm = go` in its body,
@@ -11103,6 +11109,14 @@ begin
     PyFnHeldTok := MainProgramTokCount;
     PyFnHeldNames := ':';
     PyFnHeldN := 0;
+    PyFnDefN := 0;
+    for i := 0 to MainProgramTokCount - 2 do
+      if Tokens[i].Kind = tkFunction then
+      begin
+        if PyFnDefN > High(PyFnDefAt) then SetLength(PyFnDefAt, 2 * PyFnDefN + 256);
+        PyFnDefAt[PyFnDefN] := i;
+        Inc(PyFnDefN);
+      end;
     for i := 1 to MainProgramTokCount - 3 do
       if (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkAssign) and
          (Tokens[i + 2].Kind = tkIdent) and
@@ -11119,19 +11133,21 @@ begin
   for h := 0 to PyFnHeldN - 1 do
   begin
     i := PyFnHeldAt[h];
-    if (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkAssign) and (GetTokenStr(i) = nm) and
-       PyTokIsFnValue(i + 2) then
+    if (Tokens[i].Kind = tkIdent) and (Tokens[i].SLen = Length(nm)) and (Tokens[i + 1].Kind = tkAssign) and (GetTokenStr(i) = nm) then
     begin
       k := i;
       if Tokens[i - 1].Kind = tkDot then
       begin
         if (i < 2) or (Tokens[i - 2].Kind <> tkIdent) or (FindUClass(GetTokenStr(i - 2)) < 0) then Continue;
+        if not PyTokIsFnValue(i + 2) then Continue;
         Result := True;
         Exit;
       end;
       { a line of a class body: the nearest line of less indent is `class` }
       atLine := Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent];
-      if atLine and PySubInClassBody(k, 0) then begin Result := True; Exit; end;
+      if atLine then
+        if PySubInClassBody(k, 0) then
+          if PyTokIsFnValue(i + 2) then begin Result := True; Exit; end;
     end;
   end;
 end;
@@ -11813,6 +11829,336 @@ begin
   Result := True;
 end;
 
+{ ---- the classes of modules that are not read yet -------------------------
+  A module is compiled when it is imported, and a class in one that is imported
+  later may declare a class attribute again: `self.ct` in a method of the base
+  has to read it off the object's class. So the texts of the program's modules
+  are looked through once, along their imports, for the class statements: name,
+  bases and what the body assigns. Nothing of lib/rtl: those are read whole. }
+const PYMC_FILES = 1500;
+var
+  PyMcDone: Boolean;
+  PyMcN: Integer;
+  PyMcName, PyMcBases, PyMcAttrs: array of AnsiString;   { `Con`, `:Item:`, `:ct:n:` }
+  PyMcOnce, PyMcTwice: AnsiString;    { the names that one, that two classes assign }
+  PyMcPaths: AnsiString;              { `|path|`, the files looked through or waiting }
+  PyMcFile: array of AnsiString;
+  PyMcFiles: Integer;
+
+procedure PyMcAdd(const path: AnsiString);
+begin
+  if (PyMcFiles >= PYMC_FILES) or (Pos('|' + path + '|', PyMcPaths) > 0) then Exit;
+  PyMcPaths := PyMcPaths + path + '|';
+  if PyMcFiles >= Length(PyMcFile) then SetLength(PyMcFile, 2 * PyMcFiles + 64);
+  PyMcFile[PyMcFiles] := path;
+  Inc(PyMcFiles);
+end;
+
+{ The module of the dotted name nm, level leading dots, asked for in dir, with
+  the packages on the way: False when it is none of the program's own. }
+function PyMcModule(const dir, nm: AnsiString; level: Integer): Boolean;
+var i, k: Integer; rel, text, where, root: AnsiString;
+begin
+  Result := False;
+  rel := '';
+  for i := 1 to Length(nm) + 1 do
+    if (i > Length(nm)) or (nm[i] = '.') then
+    begin
+      text := '';
+      where := '';
+      if level > 0 then
+      begin
+        root := PyRelativeDir(dir, level);
+        PyTryPackageSource(root, rel, True, where, text);
+      end
+      else
+      begin
+        if (dir = SourceFileDir) or not PySourceExists(dir + '__init__.py') then PyTryPackageSource(dir, rel, True, where, text);
+        PyTryPackageSource(SourceFileDir, rel, True, where, text);
+        for k := 0 to PasUnitDirCount - 1 do PyTryPackageSource(PasUnitDirs[k], rel, True, where, text);
+      end;
+      if text = '' then
+      begin
+        { a package without an __init__ goes on }
+        if i > Length(nm) then Exit;
+      end
+      else PyMcAdd(where);
+      if i <= Length(nm) then rel := rel + '/';
+      Result := text <> '';
+    end
+    else AppendChar(rel, nm[i]);
+end;
+
+{ One file: its class statements to the table, its imports to the list. }
+procedure PyMcScan(const path: AnsiString);
+const DEPTH = 24;
+var text, dir, w, m: AnsiString; p, n, ind, k, d, br, level: Integer; q: Char;
+    cls: array[0..DEPTH] of Integer;       { the class a block belongs to, -1 for another block }
+    at: array[0..DEPTH] of Integer;        { the indentation of its header }
+    known: Boolean;
+
+  function Word_: AnsiString;
+  begin
+    Result := '';
+    while (p <= n) and (text[p] in ['a'..'z', 'A'..'Z', '0'..'9', '_', #128..#255]) do
+    begin
+      AppendChar(Result, text[p]);
+      Inc(p);
+    end;
+  end;
+
+  procedure Blanks_;
+  begin
+    while p <= n do
+      if text[p] in [' ', #9] then Inc(p)
+      else if (text[p] = '\') and (p < n) and (text[p + 1] = #10) then p := p + 2
+      else Exit;
+  end;
+
+  function Dotted_: AnsiString;
+  begin
+    Result := '';
+    while (p <= n) and (text[p] in ['a'..'z', 'A'..'Z', '0'..'9', '_', '.', #128..#255]) do
+    begin
+      AppendChar(Result, text[p]);
+      Inc(p);
+    end;
+  end;
+
+  { to the end of the logical line, over strings, brackets and comments }
+  procedure Rest_;
+  begin
+    br := 0;
+    while p <= n do
+    begin
+      case text[p] of
+        '(', '[', '{': Inc(br);
+        ')', ']', '}': Dec(br);
+        '\': Inc(p);
+        '#':
+          begin
+            while (p <= n) and (text[p] <> #10) do Inc(p);
+            Continue;
+          end;
+        #10: if br <= 0 then begin Inc(p); Exit; end;
+        '"', '''':
+          begin
+            q := text[p];
+            if (p + 2 <= n) and (text[p + 1] = q) and (text[p + 2] = q) then
+            begin
+              p := p + 3;
+              while (p <= n) and not ((text[p] = q) and (p + 2 <= n) and (text[p + 1] = q) and (text[p + 2] = q)) do
+              begin
+                if text[p] = '\' then Inc(p);
+                Inc(p);
+              end;
+              p := p + 2;
+            end
+            else
+            begin
+              Inc(p);
+              while (p <= n) and (text[p] <> q) and (text[p] <> #10) do
+              begin
+                if text[p] = '\' then Inc(p);
+                Inc(p);
+              end;
+              if (p <= n) and (text[p] = #10) then Continue;
+            end;
+          end;
+      end;
+      Inc(p);
+    end;
+  end;
+
+  procedure Note(const nm: AnsiString);
+  var c: Integer;
+  begin
+    c := cls[d];
+    if Pos(':' + nm + ':', PyMcAttrs[c]) > 0 then Exit;
+    PyMcAttrs[c] := PyMcAttrs[c] + nm + ':';
+    if Pos(':' + nm + ':', PyMcOnce) = 0 then PyMcOnce := PyMcOnce + nm + ':'
+    else if Pos(':' + nm + ':', PyMcTwice) = 0 then PyMcTwice := PyMcTwice + nm + ':';
+  end;
+
+begin
+  text := '';
+  LoadPySource(path, text);
+  dir := GetFilePath(path);
+  n := Length(text);
+  p := 1;
+  d := 0;
+  cls[0] := -1;
+  at[0] := -1;
+  while p <= n do
+  begin
+    ind := 0;
+    while (p <= n) and (text[p] in [' ', #9]) do
+    begin
+      if text[p] = #9 then ind := (ind div 8 + 1) * 8 else Inc(ind);
+      Inc(p);
+    end;
+    if (p <= n) and (text[p] in [#10, #13, '#']) then begin Rest_; Continue; end;
+    while (d > 0) and (ind <= at[d]) do Dec(d);
+    k := p;
+    w := Word_;
+    if w = 'async' then begin Blanks_; w := Word_; end;
+    if w = 'class' then
+    begin
+      Blanks_;
+      w := Word_;
+      if PyMcN >= Length(PyMcName) then
+      begin
+        SetLength(PyMcName, 2 * PyMcN + 64);
+        SetLength(PyMcBases, 2 * PyMcN + 64);
+        SetLength(PyMcAttrs, 2 * PyMcN + 64);
+      end;
+      PyMcName[PyMcN] := w;
+      PyMcAttrs[PyMcN] := ':';
+      m := ':';
+      Blanks_;
+      if (p <= n) and (text[p] = '(') then
+      begin
+        { the last name of each base }
+        k := p + 1;
+        while (k <= n) and (text[k] <> ')') do
+        begin
+          p := k;
+          w := '';
+          if text[k] in ['a'..'z', 'A'..'Z', '_'] then w := Word_;
+          if w = '' then Inc(k)
+          else
+          begin
+            k := p;
+            if (k <= n) and not (text[k] in ['.', '=']) then m := m + w + ':';
+          end;
+        end;
+      end;
+      PyMcBases[PyMcN] := m;
+      if d < DEPTH then Inc(d);
+      cls[d] := PyMcN;
+      at[d] := ind;
+      Inc(PyMcN);
+    end
+    else if w = 'def' then
+    begin
+      Blanks_;
+      w := Word_;
+      if cls[d] >= 0 then Note(w);
+      if d < DEPTH then Inc(d);
+      cls[d] := -1;
+      at[d] := ind;
+    end
+    else if (w = 'import') or (w = 'from') then
+    begin
+      Blanks_;
+      if w = 'import' then
+        repeat
+          m := Dotted_;
+          if m <> '' then PyMcModule(dir, m, 0);
+          Blanks_;
+          k := p;
+          if Word_ = 'as' then begin Blanks_; Word_; Blanks_; end else p := k;
+          if (p > n) or (text[p] <> ',') then Break;
+          Inc(p);
+          Blanks_;
+        until False
+      else
+      begin
+        level := 0;
+        while (p <= n) and (text[p] = '.') do begin Inc(level); Inc(p); end;
+        m := Dotted_;
+        known := (m = '') and (level > 0);
+        if m <> '' then known := PyMcModule(dir, m, level);
+        Blanks_;
+        if (Word_ = 'import') and (known or (level = 0) and (Pos('.', m) = 0)) then
+        begin
+          { a name may be a module of the package }
+          Blanks_;
+          k := 0;
+          if (p <= n) and (text[p] = '(') then begin k := 1; Inc(p); end;
+          while p <= n do
+          begin
+            if text[p] = '#' then while (p <= n) and (text[p] <> #10) do Inc(p);
+            if p > n then Break;
+            if (text[p] = ')') or (text[p] = ';') or (text[p] = #10) and (k = 0) then Break;
+            w := Word_;
+            if w = '' then begin Inc(p); Continue; end;
+            if w <> 'as' then
+              if m = '' then PyMcModule(dir, w, level) else PyMcModule(dir, m + '.' + w, level);
+          end;
+        end;
+      end;
+    end
+    else if (cls[d] >= 0) and (w <> '') then
+    begin
+      { `ct = ..`, `ct: T = ..` }
+      Blanks_;
+      if (p < n) and ((text[p] = '=') and (text[p + 1] <> '=') or (text[p] = ':')) and
+         (w <> 'else') and (w <> 'try') and (w <> 'finally') and (w <> 'except') then Note(w);
+    end;
+    if (p <= k) and (w = '') then p := k;
+    Rest_;
+  end;
+end;
+
+procedure PyMcAll;
+var i: Integer;
+begin
+  if PyMcDone then Exit;
+  PyMcDone := True;
+  PyMcN := 0;
+  PyMcFiles := 0;
+  PyMcOnce := ':';
+  PyMcTwice := ':';
+  PyMcPaths := '|';
+  PyMcAdd(PyMainFile);
+  i := 0;
+  while i < PyMcFiles do
+  begin
+    PyMcScan(PyMcFile[i]);
+    Inc(i);
+  end;
+end;
+
+{ Does the class desc of the table have one called anc above it? }
+function PyMcReaches(desc: Integer; const anc: AnsiString; depth: Integer): Boolean;
+var k: Integer;
+begin
+  Result := Pos(':' + anc + ':', PyMcBases[desc]) > 0;
+  if Result or (PyMcBases[desc] = ':') or (depth > 20) then Exit;
+  for k := 0 to PyMcN - 1 do
+    if (k <> desc) and (Pos(':' + PyMcName[k] + ':', PyMcBases[desc]) > 0) then
+      if PyMcReaches(k, anc, depth + 1) then begin Result := True; Exit; end;
+end;
+
+{ Is the class attribute nm of the class cls declared again above or below it,
+  in any module of the program? }
+function PyMcRedeclared(const cls, nm: AnsiString): Boolean;
+var k, j: Integer; key: AnsiString;
+begin
+  Result := False;
+  PyMcAll;
+  key := ':' + nm + ':';
+  if Pos(key, PyMcTwice) = 0 then Exit;
+  for k := 0 to PyMcN - 1 do
+    if Pos(key, PyMcAttrs[k]) > 0 then
+      if PyMcName[k] <> cls then
+      begin
+        if PyMcReaches(k, cls, 0) then begin Result := True; Exit; end;
+      end
+      else
+        for j := 0 to PyMcN - 1 do
+          if (j <> k) and (Pos(key, PyMcAttrs[j]) > 0) then
+            if PyMcReaches(k, PyMcName[j], 0) then begin Result := True; Exit; end;
+end;
+
+{ Do two classes of the program's modules, read or not, assign the attribute nm? }
+function PyMcNamedTwice(const nm: AnsiString): Boolean;
+begin
+  PyMcAll;
+  Result := Pos(':' + nm + ':', PyMcTwice) > 0;
+end;
+
 procedure PyClsAttrRedeclScan;
 { Build the redeclaration table: every class-level attribute declaration in the
   program (a base is often in another module than the class that redeclares), with its class and that class's base, from TOKENS.
@@ -11952,7 +12298,7 @@ begin
   n := 0;
   for a := 0 to PyRdAtCount - 1 do
     if (Tokens[PyRdAtTok[a]].SLen = Length(attrName)) and (GetTokenStr(PyRdAtTok[a]) = attrName) then Inc(n);
-  Result := (n > 1) or PyRdOverflow;
+  Result := (n > 1) or PyRdOverflow or (CurrentUnitIdx >= 0) and PyMcNamedTwice(attrName);
 end;
 
 function PyRdIsAncestor(descIdx, ancIdx: Integer): Boolean;
@@ -11970,7 +12316,8 @@ begin
     baseNm := GetTokenStr(PyRdBaseTok[cur]);
     cur := -1;
     for k := 0 to PyRdCount - 1 do
-      if GetTokenStr(PyRdClsTok[k]) = baseNm then begin cur := k; Break; end;
+      if Tokens[PyRdClsTok[k]].SLen = Length(baseNm) then
+        if GetTokenStr(PyRdClsTok[k]) = baseNm then begin cur := k; Break; end;
     Inc(guard);
   end;
 end;
@@ -11997,10 +12344,10 @@ begin
   begin
     if (Tokens[PyRdAtTok[a]].SLen <> Length(attrName)) or (GetTokenStr(PyRdAtTok[a]) <> attrName) then Continue;
     ia := PyRdAtCls[a];
-    if GetTokenStr(PyRdClsTok[ia]) <> clsName then Continue;
+    if (Tokens[PyRdClsTok[ia]].SLen <> Length(clsName)) or (GetTokenStr(PyRdClsTok[ia]) <> clsName) then Continue;
     for b := 0 to PyRdAtCount - 1 do
     begin
-      if b = a then Continue;
+      if (b = a) or (Tokens[PyRdAtTok[b]].SLen <> Length(attrName)) then Continue;
       if GetTokenStr(PyRdAtTok[b]) <> attrName then Continue;
       ib := PyRdAtCls[b];
       if ib = ia then Continue;
@@ -12008,6 +12355,8 @@ begin
       begin Result := True; Exit; end;
     end;
   end;
+  { ...or in a module that is still to come }
+  if CurrentUnitIdx >= 0 then Result := PyMcRedeclared(clsName, attrName);
 end;
 
 function PyRdInitSees(idx: Integer; const attrName: AnsiString): Boolean;
@@ -59880,6 +60229,43 @@ begin
   end;
 end;
 
+{ `from pkg import nm` in the file the cursor is in, nm a module of pkg }
+function PyFromImportsModule(const nm: AnsiString): Boolean;
+var r, lo, hi, i, k, lev: Integer; found: Boolean; path: AnsiString;
+begin
+  Result := False;
+  r := 0;
+  found := False;
+  while not found and PyPyRangeAt(r, lo, hi) do
+  begin
+    found := (TokPos - 1 >= lo) and (TokPos - 1 < hi);
+    Inc(r);
+  end;
+  if not found then Exit;
+  for i := lo to hi - 4 do
+    if PyNcIs(i, 'from') and PyNcLineStart(i, lo) then
+    begin
+      k := i + 1;
+      lev := 0;
+      while Tokens[k].Kind = tkDot do begin Inc(lev); Inc(k); end;
+      path := '';
+      while Tokens[k].Kind in [tkIdent, tkDot] do
+      begin
+        if Tokens[k].Kind = tkDot then path := path + '/' else path := path + GetTokenStr(k);
+        Inc(k);
+      end;
+      if Tokens[k].Kind <> tkUses then Continue;
+      if path <> '' then path := path + '/';
+      Inc(k);
+      while (k < hi) and not (Tokens[k].Kind in [tkNewline, tkSemicolon, tkEOF]) do
+      begin
+        if PyNcIs(k, nm) and not PyNcIs(k - 1, 'as') and not PyNcIs(k + 1, 'as') then
+          if PySubOwnModule(path + nm, lev) then begin Result := True; Exit; end;
+        Inc(k);
+      end;
+    end;
+end;
+
 function PyImportsHere(const nm: AnsiString): Boolean;
 { `import nm`, `import a, b as nm` in the file the cursor is in; not the names
   of a `from x import nm` }
@@ -59919,7 +60305,7 @@ begin
   u := FindSym(nm);
   Result := u >= 0;
   if Result and (SymUnitIdx[u] >= 0) and (SymUnitIdx[u] <> CurrentUnitIdx) then
-    Result := not ((PyFindUnitDotted(nm) >= 0) and PyImportsHere(nm));
+    Result := not ((PyFindUnitDotted(nm) >= 0) and (PyImportsHere(nm) or PyFromImportsModule(nm)));
 end;
 
 { Is nm a built-in type here, whatever module of that name the program has? }
