@@ -1357,6 +1357,9 @@ var
   CxaVN: Integer = 0;
   CxaVOwner, CxaVFn, CxaVParams, CxaVCV, CxaVRefQ, CxaVFlags, CxaVNext: array of Integer;
   CxaVRet: array of Integer;   { the class a virtual function returns a pointer or reference to, or -1 }
+  { CxaVKey's answer per virtual function, '' not made yet: a function's
+    record never changes once made (CxaClsVirt) }
+  CxaVKeyMemo: array of AnsiString;
 
   CxaRTTI: Boolean = True;        { False: -fno-rtti, the type_info slot is 0 }
 
@@ -1804,22 +1807,101 @@ function CxaVKey(v: Integer): AnsiString;
 var i: Integer;
 begin
   if (CxaVFlags[v] and cxvDtor) <> 0 then begin Result := '~'; Exit; end;
+  { made once: CxaVDeclared asks for every function of a class per vtable
+    slot, a raw mangling each time. clang's DynamicRecursiveASTVisitor,
+    a thousand and more virtual Traverse/WalkUpFrom/Visit functions,
+    spent its 40 minutes mangling those keys again }
+  if (v < Length(CxaVKeyMemo)) and (CxaVKeyMemo[v] <> '') then begin Result := CxaVKeyMemo[v]; Exit; end;
   CxaNoTags := True;
   Result := CxaUnqRaw(CxaVFn[v]) + '(';
   CxaNoTags := False;
   for i := 0 to CxaListLen(CxaVParams[v]) - 1 do Result := Result + CxaRawType(CxaListAt(CxaVParams[v], i));
   Result := Result + ')' + CxaCVStr(CxaVCV[v]) + CxaIntStr(CxaVRefQ[v]);
+  if v >= Length(CxaVKeyMemo) then SetLength(CxaVKeyMemo, v * 2 + 64);
+  CxaVKeyMemo[v] := Result;
+end;
+
+{ CxaVDeclared's index: (class, key) -> the class's first virtual function
+  with that key, an open-addressing table; CxaVDDone[c] says how many of
+  c's functions (in list order) are in it. CxaVtMethods asks it per slot
+  and per class of the primary chain; it scanned the class's functions
+  each time, which for clang's DynamicRecursiveASTVisitor (a thousand and
+  more virtual functions) was the larger part of 40 minutes }
+var
+  CxaVDCls, CxaVDV: array of Integer;
+  CxaVDKey: array of AnsiString;
+  CxaVDUsed: Integer = 0;
+  CxaVDDone: array of Integer;
+
+{ FNV-1a over the key, mixed with the class (as CtHashStr; the ABI
+  harnesses include this file without cxx_ast.inc) }
+function CxaVDHash(c: Integer; const key: AnsiString): Integer;
+var i: Integer; h: QWord;
+begin
+  h := 2166136261;
+  for i := 1 to Length(key) do
+    h := ((h xor QWord(Ord(key[i]))) * 16777619) and $FFFFFFFF;
+  Result := Integer((h xor (QWord(c) * 40503)) and $7FFFFFFF);
+end;
+
+function CxaVDSlot(c: Integer; const key: AnsiString): Integer;
+var cap: Integer;
+begin
+  cap := Length(CxaVDCls);
+  Result := CxaVDHash(c, key) and (cap - 1);
+  while (CxaVDCls[Result] >= 0) and not ((CxaVDCls[Result] = c) and (CxaVDKey[Result] = key)) do
+    Result := (Result + 1) and (cap - 1);
+end;
+
+procedure CxaVDInsert(c: Integer; const key: AnsiString; v: Integer);
+var oc, ov: array of Integer; ok: array of AnsiString; i, h, cap: Integer;
+begin
+  if (CxaVDUsed + 1) * 2 > Length(CxaVDCls) then
+  begin
+    oc := CxaVDCls; ov := CxaVDV; ok := CxaVDKey;
+    cap := Length(CxaVDCls) * 2;
+    if cap < 1024 then cap := 1024;
+    CxaVDCls := nil; CxaVDV := nil; CxaVDKey := nil;
+    SetLength(CxaVDCls, cap); SetLength(CxaVDV, cap); SetLength(CxaVDKey, cap);
+    for i := 0 to cap - 1 do CxaVDCls[i] := -1;
+    CxaVDUsed := 0;
+    for i := 0 to Length(oc) - 1 do
+      if oc[i] >= 0 then
+      begin
+        h := CxaVDSlot(oc[i], ok[i]);
+        CxaVDCls[h] := oc[i]; CxaVDKey[h] := ok[i]; CxaVDV[h] := ov[i];
+        CxaVDUsed := CxaVDUsed + 1;
+      end;
+  end;
+  h := CxaVDSlot(c, key);
+  if CxaVDCls[h] >= 0 then Exit;   { the first one with the key stays }
+  CxaVDCls[h] := c; CxaVDKey[h] := key; CxaVDV[h] := v;
+  CxaVDUsed := CxaVDUsed + 1;
 end;
 
 function CxaVDeclared(c: Integer; const key: AnsiString): Integer;
-var v: Integer;
+var v, k, n, i: Integer;
 begin
   Result := -1;
-  v := CxaCVirt0[c];
-  while v >= 0 do begin
-    if CxaVKey(v) = key then begin Result := v; Exit; end;
-    v := CxaVNext[v];
+  if c >= Length(CxaVDDone) then
+  begin
+    n := Length(CxaVDDone);
+    SetLength(CxaVDDone, c * 2 + 64);
+    for i := n to Length(CxaVDDone) - 1 do CxaVDDone[i] := 0;
   end;
+  if CxaVDDone[c] < CxaCVirtN[c] then
+  begin
+    v := CxaCVirt0[c]; k := 0;
+    while v >= 0 do begin
+      if k >= CxaVDDone[c] then CxaVDInsert(c, CxaVKey(v), v);
+      k := k + 1;
+      v := CxaVNext[v];
+    end;
+    CxaVDDone[c] := k;
+  end;
+  if Length(CxaVDCls) = 0 then Exit;
+  i := CxaVDSlot(c, key);
+  if CxaVDCls[i] = c then Result := CxaVDV[i];
 end;
 
 { the slot keys of c's primary vtable, each followed by '|' }
@@ -2224,7 +2306,8 @@ end;
   the overrider the thunk adjusts by a fixed amount. Otherwise it adjusts
   to the virtual base vb holding b, then by vb's vcall offset. }
 function CxaVtMethods(s: Integer): AnsiString;
-var i, x, v, ovn, intro, bn, vb, chainN, p, lostAt, c, slotCls: Integer; keys, key: AnsiString;
+var i, x, v, ovn, intro, bn, vb, chainN, p, lostAt, c, slotCls, kn, ki: Integer; keys, key: AnsiString;
+    kl: array of AnsiString;
     chain: array of Integer; nv, vc, rnv, rv: Int64; inside: Boolean;
 begin
   Result := '';
@@ -2241,10 +2324,20 @@ begin
     end else x := -1;
   end;
   if lostAt < 0 then lostAt := chainN;
+  { the slot keys, split once: taking the head off the string each time
+    copied the rest, a thousand slots long }
   keys := CxaSlotList(CxaSoCls[s]);
-  while keys <> '' do begin
-    p := Pos('|', keys);
-    key := Copy(keys, 1, p - 1); keys := Copy(keys, p + 1, Length(keys));
+  kn := 0; p := 1;
+  for i := 1 to Length(keys) do
+    if keys[i] = '|' then
+    begin
+      if kn >= Length(kl) then SetLength(kl, kn * 2 + 16);
+      kl[kn] := Copy(keys, p, i - p);
+      kn := kn + 1;
+      p := i + 1;
+    end;
+  for ki := 0 to kn - 1 do begin
+    key := kl[ki];
     { the declaration the slot was made for: the deepest of the chain, or for key@c, c's }
     slotCls := -1;
     if Pos('@', key) > 0 then begin
