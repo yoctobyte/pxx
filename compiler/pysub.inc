@@ -28073,7 +28073,7 @@ end;
 
 { Fills PyRebindLocals and PyRebindShared (defs.inc) from this module. }
 procedure PySubRebinds(lo: Integer);
-var i, j, k, d, initD: Integer; init, all: Boolean;
+var i, j, k, d, initD, br: Integer; init, all: Boolean;
 
   procedure Note(var names: AnsiString; const nm: AnsiString);
   begin
@@ -28083,7 +28083,7 @@ var i, j, k, d, initD: Integer; init, all: Boolean;
 
 begin
   if lo < 0 then lo := 0;
-  d := 0; initD := 0; init := False;
+  d := 0; initD := 0; init := False; br := 0;
   for i := lo to TokCount - 2 do
   begin
     if Tokens[i].Kind = tkIndent then Inc(d)
@@ -28092,6 +28092,11 @@ begin
       Dec(d);
       if init and (d <= initD) then init := False;
     end;
+    { a colon in brackets starts no statement: a table of a thousand rows was
+      read to its end from each of them }
+    if Tokens[i].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(br)
+    else if Tokens[i].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(br);
+    if (br > 1) or (br = 1) and not (Tokens[i].Kind in [tkLParen, tkLBrack, tkBegin]) then Continue;
     if (i > lo) and not (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon, tkColon]) then Continue;
     if (Tokens[i].Kind = tkFunction) and not init and PyNcIs(i + 1, '__init__') then
     begin
@@ -32851,6 +32856,42 @@ begin
           body := body + '    if name == "' + w + '":' + #10 + '        import ' + w + ' as _m' + #10 + '        return _m' + #10;
         end;
       end;
+  { 'pkg.styles.' + name, with the names in a table of a module this file imports from }
+  for i := TokCount - 2 downto lo + 1 do
+    if (Tokens[i].Kind = tkString) and (Tokens[i + 1].Kind = tkPlus) then
+    begin
+      pre := GetTokenStr(i);
+      if (Length(pre) < 3) or (pre[Length(pre)] <> '.') or not Found(Copy(pre, 1, Length(pre) - 1)) then Continue;
+      for at := lo to TokCount - 5 do
+        if PyNcIs(at, 'from') and (Tokens[at + 1].Kind = tkIdent) and PyNcLineStart(at, lo) then
+        begin
+          w := PyLexTokText(at + 1);
+          e := at + 2;
+          while (Tokens[e].Kind = tkDot) and (Tokens[e + 1].Kind = tkIdent) do begin w := w + '/' + PyLexTokText(e + 1); e := e + 2; end;
+          if (Tokens[e].Kind <> tkUses) or not PySubFindModule(w, 0) or not PyMvOwn or PyMvPas then Continue;
+          f := PyMvText;
+          e := 1;
+          while e < Length(f) - Length(pre) do
+          begin
+            if (f[e] in ['''', '"']) and (f[e + 1] = pre[1]) then
+              if Copy(f, e + 1, Length(pre)) = pre then
+              begin
+                q := e + 1;
+                while (q <= Length(f)) and (f[q] in ['a'..'z', 'A'..'Z', '0'..'9', '_', '.']) do Inc(q);
+                w := Copy(f, e + 1, q - e - 1);
+                if (q <= Length(f)) and (f[q] = f[e]) and (Pos(':' + w + ':', seen) = 0) and (nMods < 300) then
+                  if Found(w) then
+                  begin
+                    seen := seen + w + ':';
+                    Inc(nMods);
+                    body := body + '    if name == "' + w + '":' + #10 + '        import ' + w + ' as _m' + #10 + '        return _m' + #10;
+                  end;
+                e := q;
+              end;
+            Inc(e);
+          end;
+        end;
+    end;
   if nMods = 0 then Exit;
   Inc(PySubSeqNo);
   t := PySubSeq('_pxx_import%');

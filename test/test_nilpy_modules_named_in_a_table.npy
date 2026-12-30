@@ -1,0 +1,7 @@
+# __import__ of a module whose name stands in a table of another module
+from py_tablepk.styles import get
+for n in ("r", "b", "red", "g", "zz"):
+    try:
+        print(get(n).__name__, get(n).c)
+    except KeyError as e:
+        print(e)

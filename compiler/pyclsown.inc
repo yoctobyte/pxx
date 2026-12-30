@@ -60,8 +60,16 @@ begin
 end;
 
 function PyOwnSame(a, b: Integer): Boolean;
+var k, p, q: Integer;
 begin
-  Result := (Tokens[a].SLen = Tokens[b].SLen) and (PyLexTokText(a) = PyLexTokText(b));
+  Result := False;
+  if Tokens[a].SLen <> Tokens[b].SLen then Exit;
+  p := Tokens[a].SOffset;
+  q := Tokens[b].SOffset;
+  if p <> q then
+    for k := 0 to Tokens[a].SLen - 1 do
+      if TokChars[p + k] <> TokChars[q + k] then Exit;
+  Result := True;
 end;
 
 { The class the name at token k means, seen from the module starting at m: that

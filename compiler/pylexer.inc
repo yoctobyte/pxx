@@ -1164,9 +1164,8 @@ end;
 function PyLexTokText(i: Integer): AnsiString;
 var k: Integer;
 begin
-  Result := '';
-  for k := 0 to Tokens[i].SLen - 1 do
-    AppendChar(Result, TokChars[Tokens[i].SOffset + k]);
+  SetLength(Result, Tokens[i].SLen);
+  for k := 1 to Tokens[i].SLen do Result[k] := TokChars[Tokens[i].SOffset + k - 1];
 end;
 
 { The decorator line Tokens[lo] = '@' .. hi-1: 0 = leave it alone (recognised,

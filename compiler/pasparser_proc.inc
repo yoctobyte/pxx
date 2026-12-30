@@ -6790,7 +6790,9 @@ begin
   NChecksVal := savN; StmtNChecks := savStmtN;
 end;
 
-procedure ResolveToolchainDirs(var cdir, bdir, rtldir, lcldir, asmdir: AnsiString);
+var TcDirFor, TcDirC, TcDirB, TcDirR, TcDirL, TcDirA: AnsiString; TcDirKnown: Boolean = False;
+
+procedure ProbeToolchainDirs(var cdir, bdir, rtldir, lcldir, asmdir: AnsiString);
 { Where the compiler's own libraries live, resolved from the binary's location
   (ExeDir) so a unit resolves regardless of CWD. ExeDir is e.g. <root>/compiler/,
   so the RTL/PCL dirs are its siblings via '../lib/...'. Falls back to
@@ -6864,6 +6866,18 @@ begin
     end;
     probeContent := '';
   end;
+end;
+
+{ The answer does not change in one run, and the probe reads a unit. }
+procedure ResolveToolchainDirs(var cdir, bdir, rtldir, lcldir, asmdir: AnsiString);
+begin
+  if not TcDirKnown or (TcDirFor <> ExeDir) then
+  begin
+    ProbeToolchainDirs(TcDirC, TcDirB, TcDirR, TcDirL, TcDirA);
+    TcDirFor := ExeDir;
+    TcDirKnown := True;
+  end;
+  cdir := TcDirC; bdir := TcDirB; rtldir := TcDirR; lcldir := TcDirL; asmdir := TcDirA;
 end;
 
 { THE UNIT SOURCE SEARCH CHAIN, AND IT IS ONE COPY ON PURPOSE.

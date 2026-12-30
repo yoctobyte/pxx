@@ -60296,6 +60296,15 @@ begin
   end;
 end;
 
+var PyKeyPy: array of Byte;       { by key: 0 not asked yet, 1 no, 2 a Python path }
+
+function PyKeyIsPython(id: Integer): Boolean;
+begin
+  if id > High(PyKeyPy) then SetLength(PyKeyPy, id * 2 + 64);
+  if PyKeyPy[id] = 0 then PyKeyPy[id] := 1 + Ord(PyPathIsPython(KeyStrs[id]));
+  Result := PyKeyPy[id] = 2;
+end;
+
 function PyPyRangeAt(idx: Integer; var lo, hi: Integer): Boolean;
 { The idx-th PYTHON source range of the token stream, in stream order: 0 is
   the main file when the program is NilPy, then every appended .py/.npy
@@ -60318,7 +60327,7 @@ begin
     n := 1;
   end;
   for m := 0 to PasSrcRangeCount - 1 do
-    if (PasSrcRangeStart[m] > 0) and PyPathIsPython(KeyStrs[PasSrcRangeId[m]]) then
+    if (PasSrcRangeStart[m] > 0) and PyKeyIsPython(PasSrcRangeId[m]) then
     begin
       if n = idx then
       begin
