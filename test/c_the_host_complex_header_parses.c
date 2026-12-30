@@ -1,4 +1,4 @@
-/* <complex.h> is the host's (crtl ships none), and its bits/floatn.h asks
+/* <complex.h> was the host's (crtl ships its own now), whose bits/floatn.h asks
    __GNUC_PREREQ and __glibc_clang_prereq which compiler this is. Undefined,
    `0 (4, 3)` was a syntax error. Defining them must not claim glibc.
    bug-c-host-headers-need-gnuc-prereq */

@@ -25568,6 +25568,11 @@ begin
     if CurTok.Kind = tkComma then begin Next; Continue; end;
     Break;
   end;
+  { `long v asm("sym");`: the label is read by CParseFileScopeAsm, which takes
+    the `;` as well
+    bug-c-an-asm-label-on-a-global-variable-is-refused }
+  if (CurTok.Kind = tkIdent) and
+     ((CurTok.SVal = 'asm') or (CurTok.SVal = '__asm') or (CurTok.SVal = '__asm__')) then Exit;
   CEndStmt;
 end;
 

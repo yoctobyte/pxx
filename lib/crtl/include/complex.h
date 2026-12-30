@@ -4,6 +4,8 @@
 #ifndef PXX_CRTL_COMPLEX_H
 #define PXX_CRTL_COMPLEX_H 1
 
+#include <sys/cdefs.h>   /* __GNUC_PREREQ, as glibc's gives it */
+
 #define complex _Complex
 #define _Complex_I (__extension__ 1.0iF)
 #undef I
