@@ -1,0 +1,29 @@
+"""`from tkinter import font`, by itself and among other names. No window is opened."""
+
+from tkinter import font
+f = font.Font
+print(1)
+
+import tkinter as tk
+from tkinter import font as tkfont
+def g1(): return tkfont.Font(family="Courier", size=9), tkfont.nametofont("TkDefaultFont"), tkfont.families()
+print(1)
+
+from tkinter import font, messagebox
+from tkinter import *
+def g2(): return font.Font(family="Courier", size=9)
+print(font.NORMAL)
+
+from tkinter import (ttk, font as f, messagebox)
+def g3(): return f.Font(size=1), ttk.Button, messagebox.showinfo
+print(f.BOLD)
+
+from tkinter import (
+    font,
+)
+print(font.BOLD)
+
+def h():
+    from tkinter import Tk, font
+    return font.BOLD
+print(h())

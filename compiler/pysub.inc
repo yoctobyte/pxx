@@ -28951,6 +28951,46 @@ begin
   PySubInsertTop(at, lo, b);
 end;
 
+{ `from tkinter import font as f, ttk`: font is a module beside tkinter and no
+  name in it, so it is `import tkinter.font as f; from tkinter import ttk`. }
+procedure PySubTkFont(lo: Integer);
+var i, e, k, z, first: Integer; nm: AnsiString; b: TPyTokBuf;
+begin
+  first := lo;
+  if first < 0 then first := 0;
+  for i := TokCount - 4 downto first do
+    if PyNcIs(i, 'from') and PyNcIs(i + 1, 'tkinter') and (Tokens[i + 2].Kind = tkUses) and PyNcLineStart(i, lo) then
+    begin
+      e := PySubLineEnd(i);
+      k := i + 3;
+      while (k < e) and not (PyNcIs(k, 'font') and not PyNcIs(k - 1, 'as')) do Inc(k);
+      if k >= e then Continue;
+      z := k + 1;
+      nm := 'font';
+      if PyNcIs(z, 'as') then begin nm := PyLexTokText(z + 1); z := z + 2; end;
+      { the name with one comma beside it, or the whole statement }
+      if Tokens[z].Kind = tkComma then
+      begin
+        Inc(z);
+        if (Tokens[z].Kind = tkRParen) and (Tokens[k - 1].Kind = tkComma) then Dec(k);
+      end
+      else if Tokens[k - 1].Kind = tkComma then Dec(k);
+      if ((k = i + 3) or (Tokens[k - 1].Kind = tkLParen)) and (not (Tokens[z].Kind in [tkIdent, tkStar])) then
+      begin
+        PySubSnippet('import tkinter.font as ' + nm + #10, Tokens[i].Line, b);
+        while (b.N > 0) and (b.T[b.N - 1].Kind <> tkIdent) do Dec(b.N);
+        RemoveTokens(i, e - i);
+      end
+      else
+      begin
+        PySubSnippet('import tkinter.font as ' + nm + #10, Tokens[i].Line, b);
+        while (b.N > 0) and (b.T[b.N - 1].Kind <> tkNewline) do Dec(b.N);
+        RemoveTokens(k, z - k);
+      end;
+      PyTbInsert(i, b);
+    end;
+end;
+
 { `import_module(path)` and `__import__(path, None, None, [name])` with a path
   that is known only at run time, in a file whose strings name modules beside the
   program: "pkg.plugins.table", or "pkg.plugins.table.fn" with what is wanted of
@@ -29181,6 +29221,7 @@ begin
   if not PySubBusy then PySubLocalNames(lo);
   PySubNoBases(lo);
   PySubSmallImports(lo);
+  if not PySubBusy then PySubTkFont(lo);
   if not PySubBusy then PySubImportComputed(lo);
   PySubFromOwnPkg(lo);
   PySubOwnPkgAttrs(lo);

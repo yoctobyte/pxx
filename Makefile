@@ -1831,6 +1831,8 @@ test-nilpy: $(COMPILER)
 	# (a PROGRAM named Strings) ahead of the RTL unit tk.pas uses - the resolver
 	# searches the source file's own directory first.
 	./$(COMPILER) examples/tk/tkinter_facade.npy $(TESTTMP)/test_nilpy_tkinter26
+	# `from tkinter import font` is the module tkinter.font (compiled, not run)
+	./$(COMPILER) examples/tk/font_by_from.npy $(TESTTMP)/test_nilpy_tkfont26
 	# ...and the OPPOSITE polarity: `Text` the widget must NOT capture `Text` the
 	# RTL file record inside a unit that never named tkinter. `uses tkinter,
 	# configparser` failed to build IN lib/rtl/configparser.pas, on `Assign(f,
@@ -8599,6 +8601,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n124_1 | diff -u test/test_nilpy_frozen_with_marks.expected -
 	./$(COMPILER) test/test_nilpy_chained_store_through_a_checked_attribute.npy $(TESTTMP)/test_nilpy_n124_2
 	$(TESTTMP)/test_nilpy_n124_2 | diff -u test/test_nilpy_chained_store_through_a_checked_attribute.expected -
+	./$(COMPILER) test/test_nilpy_urequests_on_a_desktop.npy $(TESTTMP)/test_nilpy_n125_1
+	$(TESTTMP)/test_nilpy_n125_1 | diff -u test/test_nilpy_urequests_on_a_desktop.expected -
 	# a program's own logging.py
 	./$(COMPILER) test/nilpy_ownlog/own_logging.npy $(TESTTMP)/test_nilpy_ownlog
 	$(TESTTMP)/test_nilpy_ownlog | diff -u test/nilpy_ownlog/own_logging.expected -

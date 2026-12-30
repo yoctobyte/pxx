@@ -1,0 +1,6 @@
+"""urequests is not in CPython: that it compiles on a desktop, and what it does without a server."""
+import urequests
+print(callable(urequests.get), callable(urequests.post))
+for u in ("http://127.0.0.1:1/", "https://127.0.0.1:1/"):
+    try: urequests.get(u)
+    except OSError as e: print("OSError")

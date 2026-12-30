@@ -26,12 +26,12 @@ until .content is read or close() is called, so a caller that only checks
 status_code leaks a socket per request. On an ESP32 that is one of about ten
 lwIP sockets, so it runs out quickly. close() is kept, and it is harmless.
 
-HTTPS, as MicroPython does it: ssl.wrap_socket(s, server_hostname=host),
-which sends SNI and DOES NOT VERIFY THE CERTIFICATE (ssl's default,
-CERT_NONE) -- the connection is encrypted, not authenticated. `ssl` exists
-where a TLS backend does, which is an ESP build (lib/rtl/platform/esp/
-mimic_ssl.pas, the chip's mbedTLS); on any other target https:// raises
-ValueError naming the missing module, at the call and not at compile time.
+HTTPS: on the ESP32 as MicroPython does it, ssl.wrap_socket(s,
+server_hostname=host), which sends SNI and DOES NOT VERIFY THE CERTIFICATE --
+the connection is encrypted, not authenticated. On a desktop the certificate and
+the host name ARE checked, as ssl does there by default. Which of the two it is
+lies in platform/*/mimic__pxxureqtls.py; a target without one refuses https://
+with a ValueError, at the call and not at compile time.
 MEASURED 2026-09-27 under QEMU, S3 and C3 (tools/esp_qemu_urequests.sh
 --tls): the transcript below over https:// equals CPython requests'.
 
@@ -102,17 +102,16 @@ def _split_url(url):
 
 
 def _wrap_tls(s, host):
-    # MicroPython's urequests: ssl.wrap_socket(s, server_hostname=host), which
-    # sends SNI and does NOT verify the certificate (ssl's default,
-    # CERT_NONE). ssl exists only where a TLS backend does -- an ESP build,
-    # lib/rtl/platform/esp/mimic_ssl.pas -- so elsewhere https:// is refused
+    # What this does is the platform's: MicroPython's ssl.wrap_socket(), which
+    # does not verify the certificate, on the ESP32, and a verifying context
+    # where ssl is CPython's. A platform without a TLS backend refuses https://
     # here, by name, instead of failing the program's compile.
     try:
-        import ssl
+        import _pxxureqtls
     except ImportError:
         s.close()
         raise ValueError("urequests: https needs the ssl module, which this platform does not have")
-    return ssl.wrap_socket(s, server_hostname=host)
+    return _pxxureqtls.wrap(s, host)
 
 
 def _read_head(s):
