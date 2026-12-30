@@ -61,8 +61,6 @@ static const char *pxx_ti_name(const void *ti)
 typedef struct pxx_cxx_rec {
   const void *type_info;
   void (*dtor)(void *);
-  struct pxx_cxx_rec *next_caught;  /* the caught stack */
-  pxx_cxx_frame *handler_top;       /* the frame stack while its handler runs */
   int handlers;                     /* handlers currently handling it */
   int rethrown;
   int refs;                         /* std::exception_ptr references */
@@ -77,7 +75,16 @@ struct pxx_cxx_state {
   pxx_cxx_frame *top;          /* innermost active try */
   pxx_cxx_cleanup *cleanups;   /* innermost registered destructor */
   pxx_cxx_rec *propagating;    /* thrown, not yet caught */
-  pxx_cxx_rec *caught;         /* being handled, innermost first */
+  pxx_cxx_rec *caught;         /* being handled: the innermost handler's */
+  /* every running handler, innermost last, with the frame stack while it
+     runs. One exception can be in several at once: a function a handler
+     calls may rethrow it into a try of its own (`try { throw; } catch`, a
+     Lippincott function). Linked through the exception record, that
+     second catch made the record its own successor, and the next throw
+     walked the cycle forever (nlohmann json's allocator test, rethrows
+     inside std::map's copy) */
+  struct pxx_cxx_handling { pxx_cxx_rec *rec; pxx_cxx_frame *handler_top; } *hs, hs0[32];
+  int hn, hcap;
   int uncaught;
   int in_cleanup;              /* a destructor is running during unwinding */
   pxx_cxx_frame *cleanup_top;  /* the frame that unwinding is headed for:
@@ -112,7 +119,7 @@ __attribute__((weak)) void *pxx_cxx_alloc_exception(size_t size)
     dprintf(2, "terminate called: out of memory allocating an exception\n");
     abort();
   }
-  r->type_info = 0; r->dtor = 0; r->next_caught = 0; r->handler_top = 0;
+  r->type_info = 0; r->dtor = 0;
   r->handlers = 0; r->rethrown = 0; r->refs = 0;
   return PXX_OBJ_OF(r);
 }
@@ -191,17 +198,19 @@ static void pxx_cxx_propagate(pxx_cxx_rec *r)
   /* A handler running with the frame stack at f (or deeper) is abandoned by
      this jump: its catch clause ends here, as if it had reached its end --
      except that the exception it rethrew is the one now propagating. */
-  while (pxx_cxx_st.caught) {
-    pxx_cxx_rec *h = pxx_cxx_st.caught;
+  while (pxx_cxx_st.hn > 0) {
+    pxx_cxx_rec *h = pxx_cxx_st.hs[pxx_cxx_st.hn - 1].rec;
+    pxx_cxx_frame *ht = pxx_cxx_st.hs[pxx_cxx_st.hn - 1].handler_top;
     pxx_cxx_frame *g = pxx_cxx_st.top;
     int abandoned = 0;
     while (g) {
-      if (g == h->handler_top) { abandoned = 1; break; }
+      if (g == ht) { abandoned = 1; break; }
       if (g == f) break;
       g = g->prev;
     }
-    if (!abandoned && h->handler_top != f) break;
-    pxx_cxx_st.caught = h->next_caught;
+    if (!abandoned && ht != f) break;
+    pxx_cxx_st.hn--;
+    pxx_cxx_st.caught = pxx_cxx_st.hn > 0 ? pxx_cxx_st.hs[pxx_cxx_st.hn - 1].rec : 0;
     h->handlers--;
     pxx_cxx_maybe_destroy(h);           /* never r: it is propagating */
   }
@@ -278,16 +287,29 @@ __attribute__((weak)) void pxx_cxx_begin_catch(void)
   pxx_cxx_st.uncaught--;
   r->handlers++;
   r->rethrown = 0;
-  r->handler_top = pxx_cxx_st.top;
-  r->next_caught = pxx_cxx_st.caught;
+  if (!pxx_cxx_st.hs) { pxx_cxx_st.hs = pxx_cxx_st.hs0; pxx_cxx_st.hcap = 32; }
+  if (pxx_cxx_st.hn == pxx_cxx_st.hcap) {
+    struct pxx_cxx_handling *n = malloc(sizeof *n * (size_t)pxx_cxx_st.hcap * 2);
+    if (!n) {
+      dprintf(2, "terminate called: out of memory for nested exception handlers\n");
+      abort();
+    }
+    for (int i = 0; i < pxx_cxx_st.hn; i++) n[i] = pxx_cxx_st.hs[i];
+    if (pxx_cxx_st.hs != pxx_cxx_st.hs0) free(pxx_cxx_st.hs);
+    pxx_cxx_st.hs = n; pxx_cxx_st.hcap *= 2;
+  }
+  pxx_cxx_st.hs[pxx_cxx_st.hn].rec = r;
+  pxx_cxx_st.hs[pxx_cxx_st.hn].handler_top = pxx_cxx_st.top;
+  pxx_cxx_st.hn++;
   pxx_cxx_st.caught = r;
 }
 
 __attribute__((weak)) void pxx_cxx_end_catch(void)
 {
   pxx_cxx_rec *r = pxx_cxx_st.caught;
-  if (!r) return;
-  pxx_cxx_st.caught = r->next_caught;
+  if (!r || pxx_cxx_st.hn == 0) return;
+  pxx_cxx_st.hn--;
+  pxx_cxx_st.caught = pxx_cxx_st.hn > 0 ? pxx_cxx_st.hs[pxx_cxx_st.hn - 1].rec : 0;
   r->handlers--;
   pxx_cxx_maybe_destroy(r);
 }
