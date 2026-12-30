@@ -1,0 +1,53 @@
+# async def as functions, methods, closures; await in any expression
+class Fut:
+    def __init__(self, n): self.n = n
+    def __await__(self):
+        r = yield self
+        return r
+def run(c):
+    v = None
+    while True:
+        try: f = c.send(v)
+        except StopIteration as s: return s.value
+        v = f.n
+def show(c):
+    try: print("->", run(c))
+    except BaseException as e: print("!!", type(e).__name__, e)
+async def inner(x):
+    "doc of inner"
+    return await Fut(x)
+async def outer(a, *r, k=3, l=[1], n: int = None, **kw) -> int:
+    t = [await inner(a), await inner(k)]
+    if await inner(0) or await inner(4): t.append("y")
+    x = await inner(5) if await inner(0) else await inner(6)
+    await inner(9)
+    async def loc(q): return (await inner(q)) + a
+    return t, x, r, l, n, kw, await loc(7) ** 2, -await inner(3)
+show(outer(1, 2, k=4, z=5))
+print(inner.__doc__, inner.__name__, repr(inner(1))[:23])
+class B:
+    def __init__(self): self.v = 1
+    async def m(self, x, /, y=2):
+        self.v += await inner(x)
+        return self.v, y
+    @staticmethod
+    async def s(x): return "s", await inner(x)
+    @classmethod
+    async def c(cls, x): return cls.__name__, await inner(x)
+class D(B):
+    async def m(self, x, /, y=5):
+        "D.m"
+        r = await super().m(x, y)
+        return "D", r, await self.s(1), await D.s(2), await self.c(3), await D.c(4)
+show(D().m(3)); show(B().m(4, y=9)); show(B.s(1))
+async def oneliner(): return 5
+async def empty(): pass
+show(oneliner()); show(empty())
+async def bad(): raise KeyError("k")
+async def tr():
+    try: await bad()
+    except KeyError as e: return "caught", repr(e)
+    finally: print("fin", await inner(1))
+show(tr()); show(bad())
+async def notaw(): await 3
+show(notaw())

@@ -1,0 +1,11 @@
+-> ([1, 4, 'y'], 6, (2,), [1], None, {'z': 5}, 64, -3)
+doc of inner inner <coroutine object inner
+-> ('D', (4, 5), ('s', 1), ('s', 2), ('D', 3), ('D', 4))
+-> (5, 9)
+-> ('s', 1)
+-> 5
+-> None
+fin 1
+-> ('caught', "KeyError('k')")
+!! KeyError 'k'
+!! TypeError 'int' object can't be awaited

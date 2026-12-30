@@ -6423,6 +6423,16 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_b89_2E_1_26 | diff -u test/test_nilpy_a_class_named_like_a_builtin_in_capitals.expected -
 	./$(COMPILER) test/test_nilpy_a_method_whose_only_yield_is_never_reached.npy $(TESTTMP)/test_nilpy_b89_2D_1_26
 	$(TESTTMP)/test_nilpy_b89_2D_1_26 | diff -u test/test_nilpy_a_method_whose_only_yield_is_never_reached.expected -
+	./$(COMPILER) test/test_nilpy_inspect_knows_async_defs.npy $(TESTTMP)/test_nilpy_b89_2C_1_26
+	$(TESTTMP)/test_nilpy_b89_2C_1_26 | diff -u test/test_nilpy_inspect_knows_async_defs.expected -
+	./$(COMPILER) test/test_nilpy_async_defs_decorated_nested_and_nonlocal.npy $(TESTTMP)/test_nilpy_b89_2B_1_26
+	$(TESTTMP)/test_nilpy_b89_2B_1_26 | diff -u test/test_nilpy_async_defs_decorated_nested_and_nonlocal.expected -
+	./$(COMPILER) test/test_nilpy_async_comprehensions.npy $(TESTTMP)/test_nilpy_b89_2A_1_26
+	$(TESTTMP)/test_nilpy_b89_2A_1_26 | diff -u test/test_nilpy_async_comprehensions.expected -
+	./$(COMPILER) test/test_nilpy_async_with_async_for_and_async_generators.npy $(TESTTMP)/test_nilpy_b89_1Z_1_26
+	$(TESTTMP)/test_nilpy_b89_1Z_1_26 | diff -u test/test_nilpy_async_with_async_for_and_async_generators.expected -
+	./$(COMPILER) test/test_nilpy_async_def_and_await.npy $(TESTTMP)/test_nilpy_b89_1Y_1_26
+	$(TESTTMP)/test_nilpy_b89_1Y_1_26 | diff -u test/test_nilpy_async_def_and_await.expected -
 	./$(COMPILER) test/test_nilpy_stopiteration_out_of_a_generator_is_a_runtimeerror.npy $(TESTTMP)/test_nilpy_b89_1X_1_26
 	$(TESTTMP)/test_nilpy_b89_1X_1_26 | diff -u test/test_nilpy_stopiteration_out_of_a_generator_is_a_runtimeerror.expected -
 	./$(COMPILER) test/test_nilpy_yield_in_a_larger_statement_runs_in_its_turn.npy $(TESTTMP)/test_nilpy_b89_1W_1_26

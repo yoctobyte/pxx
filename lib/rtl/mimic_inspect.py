@@ -11,6 +11,8 @@ import _pxxattr
 CO_VARARGS = 4
 CO_VARKEYWORDS = 8
 CO_GENERATOR = 32
+CO_COROUTINE = 128
+CO_ASYNC_GENERATOR = 512
 
 
 class _empty:
@@ -90,23 +92,29 @@ def isgenerator(object: Any) -> bool:
 
 
 def iscoroutine(object: Any) -> bool:
-    return False
+    return _tname(object) == "coroutine"
 
 
 def isawaitable(object: Any) -> bool:
     return hasattr(object, "__await__")
 
 
+def _codeflag(obj: Any, flag: int) -> bool:
+    if not (isfunction(obj) or ismethod(obj)):
+        return False
+    return bool(obj.__code__.co_flags & flag)
+
+
 def iscoroutinefunction(obj: Any) -> bool:
-    return False
+    return _codeflag(obj, CO_COROUTINE)
 
 
 def isasyncgenfunction(obj: Any) -> bool:
-    return False
+    return _codeflag(obj, CO_ASYNC_GENERATOR)
 
 
 def isasyncgen(object: Any) -> bool:
-    return False
+    return _tname(object) == "async_generator"
 
 
 def istraceback(object: Any) -> bool:

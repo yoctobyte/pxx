@@ -6,6 +6,8 @@ types are here so that `isinstance(x, types.CodeType)` answers False.
 """
 from typing import Any
 
+from _pxxcoro import async_generator as AsyncGeneratorType, coroutine as CoroutineType
+
 
 def _function():
     pass
@@ -40,14 +42,6 @@ class FrameType:
 
 
 class TracebackType:
-    pass
-
-
-class CoroutineType:
-    pass
-
-
-class AsyncGeneratorType:
     pass
 
 

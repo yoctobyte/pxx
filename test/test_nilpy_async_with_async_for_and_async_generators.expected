@@ -1,0 +1,44 @@
+enter a 1
+body a
+exit a None None 2
+enter b 1
+enter c 1
+b c
+exit c ValueError v 2
+exit b ValueError v 2
+enter d 1
+enter e 1
+d
+exit e None None 2
+exit d None None 2
+enter f 1
+enter g 1
+exit g None None 2
+exit f None None 2
+-> g
+enter 0 1
+exit 0 None None 2
+enter 1 1
+i 1
+exit 1 None None 2
+enter 2 1
+exit 2 None None 2
+enter h 1
+exit h OSError o 2
+!! OSError o
+1 2 3 else
+1
+3
+-> [(0, 0, 1), (0, 0, 2), (1, 2, 1), (1, 2, 2), (2, 4, 1), (2, 4, 2)]
+got A
+got B
+1 2 None
+ag fin 8
+stop
+ag fin 8
+ag fin 8
+K 'x'
+<async_generator object ag
+-> None
+!! TypeError 'async for' requires an object with __aiter__ method, got int
+!! TypeError 'int' object does not support the asynchronous context manager protocol (missed __aexit__ method)

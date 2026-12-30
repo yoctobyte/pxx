@@ -1,0 +1,8 @@
+# iscoroutinefunction, isasyncgenfunction by code flags
+import inspect
+async def inner(x): return x
+async def ag(): yield 1
+class K:
+    async def m(self): "d"; return 1
+def g(): yield 1
+for f in (inner, ag, K.m, K().m, g): print(f.__code__.co_flags & 0x2a0, inspect.iscoroutinefunction(f), inspect.isasyncgenfunction(f), inspect.isgeneratorfunction(f))

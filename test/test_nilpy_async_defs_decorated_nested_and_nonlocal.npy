@@ -1,0 +1,98 @@
+# functools.wraps, __await__ of a class, recursion, nonlocal, match
+class Fut:
+    def __init__(self, n): self.n = n
+    def __await__(self):
+        r = yield self
+        return r
+def run(c):
+    v = None
+    while True:
+        try: f = c.send(v)
+        except StopIteration as s: return s.value
+        v = f.n
+def show(c):
+    try: print("->", run(c))
+    except BaseException as e: print("!!", type(e).__name__, e)
+import types, functools
+from typing import AsyncIterator, Awaitable, Optional
+async def inner(x): return await Fut(x)
+def deco(f):
+    @functools.wraps(f)
+    async def w(*a, **k):
+        print("call", f.__name__)
+        return await f(*a, **k)
+    return w
+@deco
+async def d(x, *, z=1) -> "int": return x + z + await inner(1)
+show(d(3, z=4)); print(d.__name__)
+async def ag(n: int) -> AsyncIterator[int]:
+    """Doc"""
+    while n:
+        n -= 1
+        if n == 2: continue
+        yield n
+class Lazy:
+    def __init__(self, v): self.v = v
+    def __await__(self): return inner(self.v).__await__()
+class Stream:
+    def __init__(self): self.items = [3, 1, 2]
+    async def __aiter__(self):
+        for i in self.items: yield await Lazy(i)
+    @property
+    async def size(self): return len(self.items)
+async def m1():
+    r = []
+    async for i in Stream(): r.append(i)
+    r.append(await Stream().size)
+    fs = [inner, lambda x: inner(x * 2)]
+    for f in fs: r.append(await f(4))
+    table = {"a": inner}
+    r.append(await table["a"](await inner(6)))
+    async def rec(k): return 1 if k <= 1 else k * await rec(k - 1)
+    r.append(await rec(5))
+    cnt = 0
+    async def bump():
+        nonlocal cnt
+        cnt += await inner(1)
+    await bump(); await bump()
+    r.append(cnt)
+    match await inner(7):
+        case 7: r.append("seven")
+        case _: r.append("other")
+    while (y := await inner(len(r))) < 14: r.append(y)
+    with open("/dev/null") as fh: r.append(await inner(fh.read() == ""))
+    try:
+        async for i in Stream():
+            raise LookupError(await inner(i))
+    except (LookupError, OSError) as e: r.append(str(e))
+    a, b = await inner((1, 2))
+    r += [a, b]
+    r.append(sorted([await inner(q) for q in (3, 1)], key=lambda t: -t))
+    assert await inner(1), "no"
+    del r[0]
+    return r
+show(m1())
+async def early(o: Optional[int] = None):
+    if o is None: return
+    for i in range(3):
+        try:
+            if await inner(i) == o: return i
+        finally: print("f", i)
+show(early()); show(early(1))
+c = inner(5); print(type(c).__name__, c.__name__, c.__qualname__); c.close()
+async def g(): yield 1
+print(type(g()).__name__, isinstance(c, types.CoroutineType))
+async def chain():
+    try:
+        try: await inner(1); raise ValueError("a")
+        except ValueError as e:
+            await inner(2)
+            raise KeyError("b") from e
+    except KeyError as e: return repr(e), repr(e.__cause__)
+show(chain())
+async def rr():
+    try: raise ValueError("again")
+    except ValueError:
+        await inner(1)
+        raise
+show(rr())

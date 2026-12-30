@@ -54040,7 +54040,15 @@ begin
     end;
     t := t + 'r' + #9 + ann + #10;
   end;
-  if (not lam) and PyDefAtHasYield(defTok) then t := t + 'g' + #9 + #10;
+  if (not lam) and PyDefAtHasYield(defTok) then t := t + 'g' + #9 + #10
+  { what PyAsyncWrap wrote for an `async def` }
+  else if not lam then
+  begin
+    i := PySubBody(defTok);
+    if (i > 0) and (Tokens[i].Kind = tkExit) then
+      if PyNcIs(i + 1, '_pxxcr_new') then t := t + 'gc' + #9 + #10
+      else if PyNcIs(i + 1, '_pxxcr_ag') then t := t + 'gy' + #9 + #10;
+  end;
   if PyHdrTxN > High(PyHdrTxProc) then
   begin
     SetLength(PyHdrTxProc, PyHdrTxN * 2 + 64);

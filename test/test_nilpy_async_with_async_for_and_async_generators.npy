@@ -1,0 +1,87 @@
+# their protocols, break/continue/return out of them
+class Fut:
+    def __init__(self, n): self.n = n
+    def __await__(self):
+        r = yield self
+        return r
+def run(c):
+    v = None
+    while True:
+        try: f = c.send(v)
+        except StopIteration as s: return s.value
+        v = f.n
+def show(c):
+    try: print("->", run(c))
+    except BaseException as e: print("!!", type(e).__name__, e)
+async def inner(x): return await Fut(x)
+class CM:
+    def __init__(self, n, eat=False): self.n = n; self.eat = eat
+    async def __aenter__(self):
+        print("enter", self.n, await inner(1)); return self.n
+    async def __aexit__(self, t, e, tb):
+        print("exit", self.n, t and t.__name__, e, await inner(2)); return self.eat
+async def w1():
+    async with CM("a") as x: print("body", x)
+    async with CM("b", True) as x, CM("c") as y:
+        print(x, y)
+        raise ValueError("v")
+    async with (CM("d") as x, CM("e")):
+        print(x)
+    async with CM("f"):
+        async with CM("g") as z: return z
+async def w2():
+    for i in range(4):
+        async with CM(i):
+            if i == 0: continue
+            if i == 2: break
+            print("i", i)
+    async with CM("h"): raise OSError("o")
+show(w1()); show(w2())
+class It:
+    def __init__(self, n): self.n = n; self.i = 0
+    def __aiter__(self): return self
+    async def __anext__(self):
+        if self.i >= self.n: raise StopAsyncIteration
+        self.i += 1
+        return await inner(self.i)
+async def f1():
+    async for x in It(3): print(x, end=" ")
+    else: print("else")
+    async for x in It(5):
+        if x == 2: continue
+        if x == 4: break
+        print(x)
+    else: print("never")
+    r = []
+    async for a, b in pairs(3):
+        async for c in It(2): r.append((a, b, c))
+    return r
+async def pairs(n):
+    for i in range(n):
+        yield i, await inner(i * 2)
+show(f1())
+async def ag():
+    try:
+        x = yield 1
+        print("got", x)
+        x = yield await inner(2)
+        print("got", x)
+        yield
+    finally: print("ag fin", await inner(8))
+async def g1():
+    g = ag()
+    print(await g.__anext__(), await g.asend("A"), await g.asend("B"))
+    try: await g.__anext__()
+    except StopAsyncIteration: print("stop")
+    g = ag(); await g.asend(None); await g.aclose()
+    g = ag(); await g.asend(None)
+    try: await g.athrow(KeyError("x"))
+    except KeyError as e: print("K", e)
+    print(repr(g)[:26])
+show(g1())
+async def nota():
+    async for x in 5: pass
+show(nota())
+async def notw():
+    async with 5: pass
+show(notw())

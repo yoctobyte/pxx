@@ -1,0 +1,12 @@
+call d
+-> 8
+d
+-> [1, 2, 3, 4, 8, 6, 120, 2, 'seven', 10, 11, 12, 13, True, '3', 1, 2, [3, 1]]
+-> None
+f 0
+f 1
+-> 1
+coroutine inner inner
+async_generator True
+-> ("KeyError('b')", "ValueError('a')")
+!! ValueError again

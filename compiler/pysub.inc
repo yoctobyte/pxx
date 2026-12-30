@@ -8726,6 +8726,8 @@ begin
   throws := False;
   for i := lo to TokCount - 4 do
     if (Tokens[i].Kind = tkDot) and PyNcIs(i + 1, 'send') and (Tokens[i + 2].Kind = tkLParen) then sends := True
+    { a coroutine is sent to and thrown into by its loop }
+    else if PyNcIs(i, '_pxxcr_new') then begin sends := True; throws := True; end
     else if PyNcIs(i, 'yield') then yf := True
     { an exception thrown in is for the inner generator; `with` does that too }
     else if (Tokens[i].Kind = tkDot) and PyNcIs(i + 1, 'throw') or PyNcIs(i, 'contextmanager') or PyNcIs(i, 'contextlib') then
@@ -30731,6 +30733,7 @@ begin
 end;
 
 {$I pymeta.inc}
+{$I pyasync.inc}
 
 { `locals()` in a def: `_pxxl_of([("a", a), ("b", b)])`. A name that is not
   bound for certain when the call runs starts as _pxxl_un, which _pxxl_of leaves
@@ -31843,6 +31846,9 @@ begin
   if not PySubBusy then
   begin
     PySubDeadMain(lo);
+    PySubBusy := True;      { its snippets are lowered with the rest }
+    PySubAsync(lo);
+    PySubBusy := False;
     PySubMeta(lo);
     PySubStdDecos(lo);
     PySubAstModule(lo);

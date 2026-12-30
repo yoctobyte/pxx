@@ -10162,7 +10162,11 @@ begin
         'k': Inc(c.co_kwonlyargcount);
         's': c.co_flags := c.co_flags or 4;
         'w': c.co_flags := c.co_flags or 8;
-        'g': c.co_flags := c.co_flags or 32;
+        { a generator, a coroutine, an async generator }
+        'g':
+          if pystr_of(row.at(1)) = 'c' then c.co_flags := c.co_flags or 128
+          else if pystr_of(row.at(1)) = 'y' then c.co_flags := c.co_flags or 512
+          else c.co_flags := c.co_flags or 32;
       end;
       if kd[1] in ['s', 'w'] then stars.append(row.at(1))
       else if (kd <> 'r') and (kd <> 'g') then c.co_varnames.append(row.at(1));

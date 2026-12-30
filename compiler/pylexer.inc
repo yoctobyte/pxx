@@ -1234,6 +1234,12 @@ begin
     if q > Length(Source) then Exit;
     if (Source[q] = #10) or (Source[q] = #13) or (Source[q] = '#') or (Source[q] = '@') then
       Continue;
+    { `async def` }
+    if (Copy(Source, q, 5) = 'async') and (Source[q + 5] in [' ', #9]) then
+    begin
+      q := q + 5;
+      while (Source[q] = ' ') or (Source[q] = #9) do Inc(q);
+    end;
     Result := (q + 3 <= Length(Source)) and (Source[q] = 'd') and
               (Source[q + 1] = 'e') and (Source[q + 2] = 'f') and
               ((Source[q + 3] = ' ') or (Source[q + 3] = #9));
@@ -4436,7 +4442,8 @@ begin
            ((k = tkFunction) or (k = tkClass) or
             (k = tkTry) or (k = tkExcept) or (k = tkFinally)) and
            ((TokCount = streamBase) or
-            (Tokens[TokCount - 1].Kind in [tkNewline, tkIndent, tkDedent])) then
+            (Tokens[TokCount - 1].Kind in [tkNewline, tkIndent, tkDedent]) or
+            (k = tkFunction) and (Tokens[TokCount - 1].Kind = tkIdent) and PyNcIs(TokCount - 1, 'async')) then
           lineIsDefClass := True;
         PyEmitToken(k, 0, SrcLine, s);
         continue;
@@ -4969,7 +4976,11 @@ begin
         if (PyDecPendCount > 0) and (TokCount > lineStartTok + 1) and
            (Tokens[lineStartTok].Kind = tkFunction) and
            (Tokens[lineStartTok + 1].Kind = tkIdent) then
-          PyDecBindDef(lineStartTok + 1, IndentStackTop);
+          PyDecBindDef(lineStartTok + 1, IndentStackTop)
+        else if (PyDecPendCount > 0) and (TokCount > lineStartTok + 2) and
+                (Tokens[lineStartTok].Kind = tkIdent) and (Tokens[lineStartTok + 1].Kind = tkFunction) and
+                (Tokens[lineStartTok + 2].Kind = tkIdent) then
+          PyDecBindDef(lineStartTok + 2, IndentStackTop);      { `async def` }
         if TokCount > lineStartTok then lastLineFirstKind := Tokens[lineStartTok].Kind;
         PyEmitToken(tkNewline, 0, SrcLine, '');
       end;
