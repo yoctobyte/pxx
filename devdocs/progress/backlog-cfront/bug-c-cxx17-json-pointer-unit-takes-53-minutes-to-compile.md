@@ -1,0 +1,33 @@
+---
+slug: bug-c-cxx17-json-pointer-unit-takes-53-minutes-to-compile
+title: "C++17: nlohmann json's unit-json_pointer.cpp takes 53 minutes to compile (other units 2-5)"
+track: C
+prio: 30
+type: bug
+status: open
+owner: ""
+created: 2026-12-30
+found-by: claude-cxx
+summary: "unit.cpp + unit-json_pointer.cpp compiles in 3202 s on plexus (master 19e449a23d, busy box), RSS climbing past 1.8 GB at a steady rate; the binary is right (10/10 test cases, as g++). The other json units take 90-500 s. Something in this unit is superlinear: not located yet."
+---
+
+# Repro
+
+    J=/data/tmp/testtmp/dupwt/repos/json   # nlohmann json, the dupwt corpus
+    printf '#include "unit.cpp"\n#include "unit-json_pointer.cpp"\n' > jp.cpp
+    pascal26 --cxx17 <the gxx15 flags of tools/cxx> \
+      -DDOCTEST_CONFIG_SUPER_FAST_ASSERTS -DJSON_TEST_KEEP_MACROS \
+      -DJSON_TEST_USING_MULTIPLE_HEADERS=0 -DJSON_NO_SIMD \
+      -I$J/single_include -I$J/tests/thirdparty/doctest -I$J/tests/src jp.cpp jp.x
+
+# What is known
+
+- Not a hang: CPU at ~95% throughout, memory grows ~4 MB/s early and more
+  slowly later; it finishes and the result runs correctly.
+- json_pointer is json's most template-heavy unit after the parser tests
+  (json_pointer<string> and json_pointer<basic_json::string_t> both,
+  many operator/ and comparison overloads). A first guess is overload
+  resolution or instantiation work repeated per call site; a profile
+  (perf, or splitting the unit's TEST_CASEs) is the next step.
+- Seen while checking the json units for the 31 Dec release; not a
+  regression check (no earlier timing on record).
