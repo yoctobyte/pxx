@@ -1,0 +1,17 @@
+# @abc.Mapping.register over a class
+from collections import abc
+import collections.abc
+def deco(c):
+    c.k = 7
+    return c
+@abc.Mapping.register
+class C:
+    def __init__(self): self.d = {"a": 1}
+    def __getitem__(self, k): return self.d[k]
+    def keys(self): return self.d.keys()
+@deco
+@collections.abc.Sequence.register
+@deco
+class D(C):
+    pass
+print(C()["a"], D.k, D()["a"])

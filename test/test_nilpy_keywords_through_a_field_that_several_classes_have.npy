@@ -1,0 +1,14 @@
+# o.f(1, hit=True), f a field of several classes
+class D:
+    def __init__(self, f): self.f = f
+def show(a, b=0, c=0, d=0, e=0, hit=False, z=0): return (a, b, c, d, e, hit, z)
+class P:
+    def __init__(self, d): self.d = d
+    def go(self, n): return self.d.f(n, 2, 3, 4, 5, hit=True)
+    def few(self, n): return self.d.f(n, hit=True, z=n + 1)
+class Q:
+    def __init__(self, f): self.f = f
+class R:
+    def __init__(self, e, f): self.f = f
+for x in (D(show), Q(show), R(1, show)):
+    print(P(x).go(9), P(x).few(1))

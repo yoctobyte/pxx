@@ -1,0 +1,16 @@
+# a method named compile, exec, eval or vars does not take the bare name
+class E:
+    def _compile(self, source, filename):
+        return compile(source, filename, "exec")
+    def compile(self, source, name=None, raw=False):
+        return self._compile(source, "fn")
+    def run(self, c):
+        ns = {}
+        exec(c, ns)
+        return ns["x"], eval("x + 1", ns)
+    def exec(self): return "method"
+    def eval(self): return "method"
+    def vars(self): return sorted(vars(self))
+c = E().compile("x = 1")
+e = E(); e.b = 2; e.a = 1
+print(c.co_filename, E().run(c), E().exec(), E().eval(), e.vars())

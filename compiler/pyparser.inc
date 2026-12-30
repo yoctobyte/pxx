@@ -24291,11 +24291,16 @@ begin
       ASTLeft[kwLit] := kwCnt;
       ASTRight[dispArg] := kwLit;
       kwTail := kwLit;
+      { a chain of its own: each class that has the field gets such a call, and
+        the slots behind the arguments are not the next one's }
       kwN := argsHead;
       while kwN >= 0 do
       begin
-        ASTRight[kwTail] := kwN;
-        kwTail := kwN;
+        kwNone := AllocNode(AN_ARG);
+        ASTLeft[kwNone] := ASTLeft[kwN];
+        ASTRight[kwNone] := -1;
+        ASTRight[kwTail] := kwNone;
+        kwTail := kwNone;
         kwN := ASTRight[kwN];
       end;
       if n > 4 then kwPad := 7 else kwPad := 3;
@@ -48726,8 +48731,6 @@ end;
 { `Base.register(Cls)` of abc: Cls is a Base for isinstance and issubclass, and
   inherits nothing. That is what a row in UClsFlatOwner says. }
 function PyParseAbcRegister: Boolean;
-const ABCS = ':Sequence:MutableSequence:Mapping:MutableMapping:Set:MutableSet:Hashable:Iterable:Iterator:Container:Sized:' +
-             'Collection:Callable:Reversible:Generator:Number:Real:Integral:Complex:Rational:ByteString:Awaitable:Coroutine:';
 var i, base, c, k: Integer;
 begin
   Result := False;
@@ -48740,7 +48743,7 @@ begin
   if FindSym(GetTokenStr(i)) >= 0 then Exit;
   base := FindUClassNonRecord(GetTokenStr(i));
   c := FindUClassNonRecord(GetTokenStr(i + 4));
-  if (base < 0) and not (Pos(':' + GetTokenStr(i) + ':', ABCS) > 0) or (c < 0) then Exit;
+  if (base < 0) and not (Pos(':' + GetTokenStr(i) + ':', PY_ABC_NAMES) > 0) or (c < 0) then Exit;
   if base >= 0 then
   begin
     if FindUMeth(base, 'register') >= 0 then Exit;

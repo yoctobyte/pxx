@@ -1,0 +1,31 @@
+# each __new__ with its own defaults, and one of 20 parameters
+class T:
+    def __new__(cls, source, p0=0, p1=0, p2=0, p3=0, p4=0, p5=0, p6=0, p7=0, p8=0, p9=0, p10=0, p11=0, p12=0, p13=0, p14=0, p15=0, p16=0, p17=0): return (cls.__name__, source, p3, p17)
+class U(T):
+    pass
+class V:
+    def __new__(cls, a): return (cls.__name__, a)
+print(T("a"), T("b", p17=4), U("c", 1, 2, 3, 4), V(5))
+def go(f): print(f())
+go(lambda: T("x"))
+for c in (T, U): print(c("q", p3=8))
+class T2:
+    def __new__(cls, source, a=1, b=2): return (cls.__name__, source, b)
+class V2:
+    def __new__(cls, a):
+        o = super().__new__(cls); o.a = a
+        return o
+    def __init__(self, a): self.b = a + 1
+class W(V2):
+    pass
+class X(V2):
+    def __new__(cls, a, z=5):
+        o = super().__new__(cls, a + z); return o
+    def __init__(self, a, z=5): self.b = -a
+print(T2("a"), V2(5).a, V2(5).b, W(a=2).b, X(1).a, X(1, z=2).a, X(1).b)
+for c in (V2, W, X): o = c(7); print(o.a, o.b, type(o).__name__)
+class E(Exception):
+    def __new__(cls, a, b=0):
+        o = super().__new__(cls, a); o.k = b
+        return o
+print(E(1).k, E(1).args, repr(E(1, 2)))

@@ -711,6 +711,15 @@ type
   TPWI_15 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14: NativeInt): Int64;
   TPWI_16 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15: NativeInt): Int64;
   TPWI_17 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16: NativeInt): Int64;
+  TPWI_18 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16, w17: NativeInt): Int64;
+  TPWI_19 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16, w17, w18: NativeInt): Int64;
+  TPWI_20 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16, w17, w18, w19: NativeInt): Int64;
+  TPWI_21 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16, w17, w18, w19, w20: NativeInt): Int64;
+  TPWI_22 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16, w17, w18, w19, w20, w21: NativeInt): Int64;
+  TPWI_23 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16, w17, w18, w19, w20, w21, w22: NativeInt): Int64;
+  TPWI_24 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16, w17, w18, w19, w20, w21, w22, w23: NativeInt): Int64;
+  TPWI_25 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16, w17, w18, w19, w20, w21, w22, w23, w24: NativeInt): Int64;
+  TPWI_26 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16, w17, w18, w19, w20, w21, w22, w23, w24, w25: NativeInt): Int64;
   TPWV_0 = function(self: Pointer): Variant;
   TPWV_1 = function(self: Pointer; w0: NativeInt): Variant;
   TPWV_2 = function(self: Pointer; w0, w1: NativeInt): Variant;
@@ -729,6 +738,15 @@ type
   TPWV_15 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14: NativeInt): Variant;
   TPWV_16 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15: NativeInt): Variant;
   TPWV_17 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16: NativeInt): Variant;
+  TPWV_18 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16, w17: NativeInt): Variant;
+  TPWV_19 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16, w17, w18: NativeInt): Variant;
+  TPWV_20 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16, w17, w18, w19: NativeInt): Variant;
+  TPWV_21 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16, w17, w18, w19, w20: NativeInt): Variant;
+  TPWV_22 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16, w17, w18, w19, w20, w21: NativeInt): Variant;
+  TPWV_23 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16, w17, w18, w19, w20, w21, w22: NativeInt): Variant;
+  TPWV_24 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16, w17, w18, w19, w20, w21, w22, w23: NativeInt): Variant;
+  TPWV_25 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16, w17, w18, w19, w20, w21, w22, w23, w24: NativeInt): Variant;
+  TPWV_26 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16, w17, w18, w19, w20, w21, w22, w23, w24, w25: NativeInt): Variant;
   TPWS_0 = function(self: Pointer): AnsiString;
   TPWS_1 = function(self: Pointer; w0: NativeInt): AnsiString;
   TPWS_2 = function(self: Pointer; w0, w1: NativeInt): AnsiString;
@@ -1578,7 +1596,8 @@ begin
 end;
 
 {$ifdef PY_HOST_WORDS}
-type TPyHostWords = array[0..16] of NativeInt;
+const PY_HOST_MAXW = 26;    { words behind self; 17 with a str or float result }
+type TPyHostWords = array[0..PY_HOST_MAXW - 1] of NativeInt;
 
 { One 8-byte value as this target passes it. }
 procedure PyHostPut64(v: Int64; var w: TPyHostWords; var nw: Integer; hidden: Boolean);
@@ -1593,7 +1612,7 @@ begin
 {$ifdef PXX_XTENSA_WINDOWED}
   if hidden then Inc(slot);
 {$endif}
-  if Odd(slot) and (nw < 17) then
+  if Odd(slot) and (nw < PY_HOST_MAXW) then
   begin
     w[nw] := 0;
     Inc(nw);
@@ -1602,13 +1621,13 @@ begin
 {$ifdef CPURISCV32}
   { on the stack (self and seven words are in registers) it starts at an even
     slot: Rv32PadStackPair }
-  if (nw >= 8) and (nw < 17) and not Odd(nw) then
+  if (nw >= 8) and (nw < PY_HOST_MAXW) and not Odd(nw) then
   begin
     w[nw] := 0;
     Inc(nw);
   end;
 {$endif}
-  if nw + 8 div SizeOf(Pointer) <= 17 then
+  if nw + 8 div SizeOf(Pointer) <= PY_HOST_MAXW then
   begin
 {$ifdef PY_HOST_WORDS_HIFIRST}
     w[nw] := NativeInt(v shr 32);
@@ -1646,6 +1665,15 @@ begin
     15: Result := TPWI_15(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14]);
     16: Result := TPWI_16(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15]);
     17: Result := TPWI_17(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], w[16]);
+    18: Result := TPWI_18(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], w[16], w[17]);
+    19: Result := TPWI_19(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], w[16], w[17], w[18]);
+    20: Result := TPWI_20(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], w[16], w[17], w[18], w[19]);
+    21: Result := TPWI_21(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], w[16], w[17], w[18], w[19], w[20]);
+    22: Result := TPWI_22(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], w[16], w[17], w[18], w[19], w[20], w[21]);
+    23: Result := TPWI_23(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], w[16], w[17], w[18], w[19], w[20], w[21], w[22]);
+    24: Result := TPWI_24(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], w[16], w[17], w[18], w[19], w[20], w[21], w[22], w[23]);
+    25: Result := TPWI_25(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], w[16], w[17], w[18], w[19], w[20], w[21], w[22], w[23], w[24]);
+    26: Result := TPWI_26(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], w[16], w[17], w[18], w[19], w[20], w[21], w[22], w[23], w[24], w[25]);
   end;
 end;
 
@@ -1670,6 +1698,15 @@ begin
     15: Result := TPWV_15(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14]);
     16: Result := TPWV_16(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15]);
     17: Result := TPWV_17(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], w[16]);
+    18: Result := TPWV_18(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], w[16], w[17]);
+    19: Result := TPWV_19(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], w[16], w[17], w[18]);
+    20: Result := TPWV_20(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], w[16], w[17], w[18], w[19]);
+    21: Result := TPWV_21(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], w[16], w[17], w[18], w[19], w[20]);
+    22: Result := TPWV_22(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], w[16], w[17], w[18], w[19], w[20], w[21]);
+    23: Result := TPWV_23(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], w[16], w[17], w[18], w[19], w[20], w[21], w[22]);
+    24: Result := TPWV_24(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], w[16], w[17], w[18], w[19], w[20], w[21], w[22], w[23]);
+    25: Result := TPWV_25(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], w[16], w[17], w[18], w[19], w[20], w[21], w[22], w[23], w[24]);
+    26: Result := TPWV_26(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], w[16], w[17], w[18], w[19], w[20], w[21], w[22], w[23], w[24], w[25]);
   end;
 end;
 
@@ -1729,7 +1766,7 @@ var pk: PInt64; i, nw: Integer; kind, q: Int64; d: Double; a: Variant;
     { VARIANT args, whose ADDRESS is what travels. A raw record, deliberately not
       a Variant: a marshalling buffer, not an owner. `args` owns the value for
       the whole call }
-    hold: array[0..16] of TPyRec;
+    hold: array[0..PY_HOST_MAXW - 1] of TPyRec;
     texts: array of AnsiString;     { AnsiString-by-value args, kept alive across the call }
     why: AnsiString;
 begin
@@ -1739,7 +1776,7 @@ begin
   begin
     kind := TK_VARIANT;
     if pk <> nil then kind := pk[i];
-    if (nw >= 17) or not (kind in [1, 2, 3, 6, 13, 17, 23, TK_VARIANT, TK_DOUBLE]) then
+    if (nw >= PY_HOST_MAXW) or not (kind in [1, 2, 3, 6, 13, 17, 23, TK_VARIANT, TK_DOUBLE]) then
     begin
       why := ' is refused: its parameter shape is not one this bridge can pass (arity ' + pystr_of(Int64(n)) + '), kinds:';
       if pk <> nil then
@@ -1800,7 +1837,7 @@ begin
       Inc(nw);
     end;
   end;
-  if nw > 17 then
+  if (nw > PY_HOST_MAXW) or (nw > 17) and ((rk = 23) or (rk = TK_DOUBLE)) then
     raise TypeError.Create('reflected call to ' + PyHostClsName(cls) + '.' + name + ' is refused: arity '
             + pystr_of(Int64(n)) + ' is more than this bridge has thunks for');
   if rk = TK_VARIANT then res := PyHostWordsV(mi^.Code, vmobj, w, nw)

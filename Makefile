@@ -6377,6 +6377,18 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_keywords_through_a_field_that_several_classes_have.npy $(TESTTMP)/test_nilpy_b89_2Z_1_26
+	$(TESTTMP)/test_nilpy_b89_2Z_1_26 | diff -u test/test_nilpy_keywords_through_a_field_that_several_classes_have.expected -
+	./$(COMPILER) test/test_nilpy_dunder_new_of_two_classes_and_with_many_parameters.npy $(TESTTMP)/test_nilpy_b89_2Y_1_26
+	$(TESTTMP)/test_nilpy_b89_2Y_1_26 | diff -u test/test_nilpy_dunder_new_of_two_classes_and_with_many_parameters.expected -
+	./$(COMPILER) test/test_nilpy_a_namedtuple_keeps_what_it_is_given.npy $(TESTTMP)/test_nilpy_b89_2X_1_26
+	$(TESTTMP)/test_nilpy_b89_2X_1_26 | diff -u test/test_nilpy_a_namedtuple_keeps_what_it_is_given.expected -
+	./$(COMPILER) test/test_nilpy_a_method_named_like_compile_exec_or_vars.npy $(TESTTMP)/test_nilpy_b89_2W_1_26
+	$(TESTTMP)/test_nilpy_b89_2W_1_26 | diff -u test/test_nilpy_a_method_named_like_compile_exec_or_vars.expected -
+	./$(COMPILER) test/test_nilpy_abc_register_as_a_class_decorator.npy $(TESTTMP)/test_nilpy_b89_2V_1_26
+	$(TESTTMP)/test_nilpy_b89_2V_1_26 | diff -u test/test_nilpy_abc_register_as_a_class_decorator.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_exec_imports_a_module_of_the_program.npy $(TESTTMP)/test_nilpy_b89_2U_1_26
+	$(TESTTMP)/test_nilpy_b89_2U_1_26 | diff -u test/test_nilpy_exec_imports_a_module_of_the_program.expected -
 	./$(COMPILER) test/test_nilpy_inspect_getattr_static.npy $(TESTTMP)/test_nilpy_b89_2T_1_26
 	$(TESTTMP)/test_nilpy_b89_2T_1_26 | diff -u test/test_nilpy_inspect_getattr_static.expected -
 	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_variable_of_a_module_that_is_still_being_read.npy $(TESTTMP)/test_nilpy_b89_2S_1_26

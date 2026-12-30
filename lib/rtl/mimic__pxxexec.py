@@ -17,6 +17,7 @@ from typing import Any
 
 import sys
 import _pxxattr
+import _pxxown
 
 NORMAL = 0
 BREAK = 1
@@ -1449,6 +1450,7 @@ class XImport(XNode):
         self.module: str = module
         self.names: list = names    # (name, target); empty: import module as target
         self.target: Any = None
+        self.root: Any = None       # `import a.b` binds a
 
     def held(self, fr: XFrame) -> bool:
         """Does the namespace have each name of `from m import a, b as c`?"""
@@ -1460,6 +1462,18 @@ class XImport(XNode):
     def ex(self, fr: XFrame) -> int:
         m: Any = None
         root = self.module.split(".")[0]
+        if _pxxown.find(self.module):
+            own = _pxxown.OwnModule(self.module)
+            for name, target in self.names:
+                if not own._pxx_has(name) and not _pxxown.find(self.module + "." + name):
+                    raise ImportError("cannot import name '" + name + "' from '" + self.module + "'")
+                node: XNode = target
+                node.store(fr, own.__getattr__(name))
+            if self.target is not None:
+                self.target.store(fr, own)
+            elif self.root is not None:
+                self.root.store(fr, _pxxown.OwnModule(root))
+            return NORMAL
         if root in fr.l:
             m = fr.l[root]
         elif root in fr.g:
@@ -4250,6 +4264,8 @@ class XParser:
                         imp.target = None
                         if "." not in module:
                             imp.target = self.target_name(module)
+                        else:
+                            imp.root = self.target_name(module.split(".")[0])
                     nodes.append(imp)
                     if not self.take_op(","):
                         break

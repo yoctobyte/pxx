@@ -555,6 +555,10 @@ begin
               PySubLo[2 * PySubN - 2] := c + 2;
               PySubHi[2 * PySubN - 2] := PySubExprEnd(c + 2);
               p := PySubHi[2 * PySubN - 2];
+              { a tuple keeps what it is given: jinja2 puts numbers in a
+                `value: str`. The type comes from the calls }
+              if (p = c + 3) and (PyNcIs(c + 2, 'int') or PyNcIs(c + 2, 'str') or PyNcIs(c + 2, 'float') or
+                 PyNcIs(c + 2, 'bool')) then PySubHi[2 * PySubN - 2] := c + 2;
               if Tokens[p].Kind = tkAssign then
               begin
                 PySubLo[2 * PySubN - 1] := p + 1;
@@ -4196,20 +4200,206 @@ begin
   PySubInsertTop(at, lo, b);
 end;
 
-{ Does the module, or a def of it, bind nm? A method of that name does not. }
-function PySubFileBinds(lo: Integer; const nm: AnsiString): Boolean;
-var k, from: Integer;
+{ Is w in t as a word of its own; quoted: in quotes? }
+function PySubTextHas(const t, w: AnsiString; quoted: Boolean): Boolean;
+var i, n: Integer;
 begin
-  Result := True;
-  from := lo;
-  for k := lo + 1 to TokCount - 3 do
-    if (Tokens[k - 1].Kind = tkFunction) and PyNcIs(k, nm) then
-      if PySubInClassBody(k - 1, lo) then
+  Result := False;
+  n := Length(w);
+  for i := 2 to Length(t) - n do
+    if t[i] = w[1] then
+      if Copy(t, i, n) = w then
+        if quoted then
+        begin
+          if (t[i - 1] in ['"', '''']) and (t[i + n] = t[i - 1]) then begin Result := True; Exit; end;
+        end
+        else if not (t[i - 1] in ['a'..'z', 'A'..'Z', '0'..'9', '_']) and not (t[i + n] in ['a'..'z', 'A'..'Z', '0'..'9', '_']) then
+        begin
+          Result := True;
+          Exit;
+        end;
+end;
+
+{ The names that the text t imports at its top from the program's own modules, as 'a:b:' }
+function PySubOwnFromNames(const t: AnsiString): AnsiString;
+var p, n, q, lev: Integer; md, w, path: AnsiString; own, asNext, br: Boolean;
+begin
+  Result := '';
+  n := Length(t);
+  p := 1;
+  while p <= n do
+  begin
+    if Copy(t, p, 5) = 'from ' then
+    begin
+      p := p + 5;
+      q := p;
+      while (p <= n) and not (t[p] in [' ', #10]) do Inc(p);
+      md := Copy(t, q, p - q);
+      lev := 0;
+      while (lev < Length(md)) and (md[lev + 1] = '.') do Inc(lev);
+      path := '';
+      for q := lev + 1 to Length(md) do if md[q] = '.' then path := path + '/' else path := path + md[q];
+      own := lev > 0;
+      if not own then own := PySubFindModule(path, 0) and PyMvOwn;
+      if own and (Copy(t, p, 8) = ' import ') then
       begin
-        if PyNcBinds(from, k - 1, -1, -1, nm) then Exit;
-        from := k + 1;
+        p := p + 8;
+        br := False;
+        asNext := False;
+        w := '';
+        while (p <= n) and (br or (t[p] <> #10)) do
+        begin
+          if t[p] = '#' then while (p < n) and (t[p + 1] <> #10) do Inc(p);
+          if t[p] in ['a'..'z', 'A'..'Z', '_'] then
+          begin
+            q := p;
+            while (p <= n) and (t[p] in ['a'..'z', 'A'..'Z', '0'..'9', '_']) do Inc(p);
+            path := Copy(t, q, p - q);
+            if path = 'as' then asNext := True
+            else
+            begin
+              if (w <> '') and not asNext then Result := Result + w + ':';
+              w := path;
+              asNext := False;
+            end;
+            Continue;
+          end;
+          if t[p] = '(' then br := True;
+          if t[p] = ')' then br := False;
+          Inc(p);
+        end;
+        if w <> '' then Result := Result + w + ':';
       end;
-  Result := PyNcBinds(from, TokCount - 1, -1, -1, nm);
+    end;
+    while (p <= n) and (t[p] <> #10) do Inc(p);
+    Inc(p);
+  end;
+end;
+
+{ Does the file import the module whose source is text? }
+function PySubImportsText(const text: AnsiString; lo: Integer): Boolean;
+var i, k, n: Integer; w: AnsiString;
+begin
+  Result := False;
+  i := lo;
+  if i < 0 then i := 0;
+  while (i < TokCount - 1) and not Result do
+  begin
+    if ((Tokens[i].Kind = tkUses) or PyNcIs(i, 'from')) and PyNcLineStart(i, lo) then
+    begin
+      w := '';
+      k := i + 1;
+      n := 0;
+      while Tokens[k].Kind = tkDot do begin Inc(n); Inc(k); end;
+      while (Tokens[k].Kind in [tkIdent, tkDot]) and not PyNcIs(k, 'as') do
+      begin
+        if Tokens[k].Kind = tkDot then w := w + '/' else w := w + PyLexTokText(k);
+        Inc(k);
+      end;
+      if w <> '' then
+        if PySubFindModule(w, n) then Result := PyMvText = text;
+    end;
+    Inc(i);
+  end;
+end;
+
+{ `exec("from pkg.mod import a, b", ns)`: code that is made when the program runs
+  imports a module of the program. A file that has such a line in a string, and
+  imports that module itself, notes for _pxxexec what the module has:
+
+      def _pxxown_7():
+          from pkg.mod import a, b
+          return {"a": a, "b": b}
+      _pxxown.note("pkg.mod", _pxxown_7)
+
+  The names are those in the string, or, when it ends behind `import`, those that
+  the module has in quotes (jinja2's `exported = ["LoopContext", ..]`). }
+procedure PySubExecImports(lo: Integer);
+var i, p, n, q, at, cnt: Integer; s, md, path, seen, text, names, nm, vars, src, froms, dict: AnsiString; open_: Boolean;
+    b: TPyTokBuf;
+begin
+  if NoDefaultRtl then Exit;
+  seen := ':';
+  src := '';
+  cnt := 0;
+  for i := lo + 1 to TokCount - 2 do
+    if (Tokens[i].Kind = tkString) and (Tokens[i].SLen > 9) and not (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) then
+    begin
+      s := PyLexTokText(i);
+      n := Length(s);
+      p := 1;
+      while p <= n do
+      begin
+        while (p <= n) and (s[p] in [' ', #9, #10]) do Inc(p);
+        md := '';
+        if Copy(s, p, 5) = 'from ' then q := p + 5
+        else if Copy(s, p, 7) = 'import ' then q := p + 7
+        else q := 0;
+        if q > 0 then
+          while (q <= n) and (s[q] in ['a'..'z', 'A'..'Z', '0'..'9', '_', '.']) do begin md := md + s[q]; Inc(q); end;
+        open_ := (md <> '') and (Copy(s, q, 8) = ' import ') and (q + 7 = n);
+        if (Copy(s, p, 5) = 'from ') and (md <> '') and (Copy(s, q, 8) <> ' import ') then md := '';
+        while (p <= n) and (s[p] <> #10) do Inc(p);
+        if (md = '') or (md[1] = '.') or (Pos(':' + md + ':', seen) > 0) then Continue;
+        path := '';
+        for q := 1 to Length(md) do if md[q] = '.' then path := path + '/' else path := path + md[q];
+        if not PySubFindModule(path, 0) or not PyMvOwn or PyMvPas then Continue;
+        text := PyMvText;
+        names := Copy(PySubModuleNames(vars), 2, MaxInt);
+        if not PySubImportsText(text, lo) then Continue;
+        seen := seen + md + ':';
+        names := names + PySubOwnFromNames(text);
+        froms := '';
+        dict := '';
+        vars := ':';
+        nm := '';
+        for q := 1 to Length(names) do
+          if names[q] <> ':' then nm := nm + names[q]
+          else
+          begin
+            if (nm <> '') and (Pos(':' + nm + ':', vars) = 0) then
+              if PySubTextHas(s + ' ', nm, False) or open_ and PySubTextHas(text, nm, True) then
+              begin
+                if froms <> '' then begin froms := froms + ', '; dict := dict + ', '; end;
+                froms := froms + nm;
+                dict := dict + '"' + nm + '": ' + nm;
+                vars := vars + nm + ':';
+              end;
+            nm := '';
+          end;
+        Inc(cnt);
+        nm := '_pxxown_' + PyIntLiteralText(cnt);
+        src := src + 'def ' + nm + '():' + #10;
+        if froms <> '' then src := src + '    from ' + md + ' import ' + froms + #10;
+        src := src + '    return {' + dict + '}' + #10 + '_pxxown.note("' + md + '", ' + nm + ')' + #10;
+      end;
+    end;
+  if cnt = 0 then Exit;
+  at := PySubImportSpot(lo);
+  PySubSnippet('import _pxxown' + #10 + src, Tokens[at].Line, b);
+  PySubInsertTop(at, lo, b);
+end;
+
+{ Does the file give the built-in name nm another meaning? A method of that name
+  does not: `def compile(self)`, and a bare `compile(..)` is Python's. }
+function PySubRebinds(lo: Integer; const nm: AnsiString): Boolean;
+var i, n: Integer; at: array of Integer;
+begin
+  Result := PyNcBinds(lo, TokCount - 1, -1, -1, nm);
+  if not Result then Exit;
+  SetLength(at, 0);
+  n := 0;
+  for i := lo to TokCount - 2 do
+    if (i >= 0) and (Tokens[i].Kind = tkFunction) and PyNcIs(i + 1, nm) and PySubInClassBody(i, lo) then
+    begin
+      SetLength(at, n + 1);
+      at[n] := i + 1;
+      Inc(n);
+    end;
+  if n = 0 then Exit;
+  for i := 0 to n - 1 do PyNcSetName(at[i], '__pxxmeth');
+  Result := PyNcBinds(lo, TokCount - 1, -1, -1, nm);
+  for i := 0 to n - 1 do PyNcSetName(at[i], nm);
 end;
 
 { `exec(src, g)`, `eval(src)` and `compile(src, name, mode)` are the library's
@@ -4226,7 +4416,7 @@ begin
       if PyNcIs(i, nm[w]) and (Tokens[i + 1].Kind = tkLParen) and
          not (Tokens[i - 1].Kind in [tkDot, tkFunction]) then
       begin
-        if PySubFileBinds(lo, nm[w]) then Break;
+        if PySubRebinds(lo, nm[w]) then Break;
         c := PySubClose(i + 1);
         comma := False;
         d := 0;
@@ -4320,7 +4510,7 @@ begin
     if PyNcIs(i, 'vars') and (Tokens[i + 1].Kind = tkLParen) and (Tokens[i + 2].Kind <> tkRParen) and
        not (Tokens[i - 1].Kind in [tkDot, tkFunction]) then
     begin
-      if PyNcBinds(lo, TokCount - 1, -1, -1, 'vars') then Exit;
+      if PySubRebinds(lo, 'vars') then Exit;
       c := PySubClose(i + 1);
       PyTbInit(b);
       PyTbAdd(b, tkDot, '', Tokens[i].Line);
@@ -7028,7 +7218,6 @@ begin
   end;
 end;
 
-function PySubFindModule(const path: AnsiString; level: Integer): Boolean; forward;
 
 { A module without the TLS client, for a file that names what needs it (the
   class cls, or the method meth): its variant with TLS. cls may be more names,
@@ -7945,7 +8134,7 @@ begin
 end;
 
 procedure PySubNew(lo: Integer);
-var i, j, k, e, d, z, own, line: Integer; plain, hasNew, dated, other, init, exc: Boolean; nm, base, w: AnsiString; b: TPyTokBuf;
+var i, j, k, e, d, z, own, line: Integer; plain, hasNew, dated, other, init, exc: Boolean; nm, base, w, callee: AnsiString; b: TPyTokBuf;
 
   procedure Raw(at, open: Integer);
   { tokens at..open are the callee: keep the first argument only }
@@ -8058,9 +8247,13 @@ begin
         begin
           w := '';
           if exc then w := '        else:' + #10 + '            pynew_excargs(o, cls, a)' + #10;
+          { by name: through cls it would get the defaults of whatever __new__ the
+            program has. A class over this one with a __new__ has its own _pxx_make }
+          callee := 'cls';
+          if PySubOuter(i, lo) < 0 then callee := nm;
           PySubSnippet('class X:' + #10 + '    @staticmethod' + #10 +
             '    def _pxx_make(cls, *a, **k) -> Any:' + #10 +
-            '        o = cls._pxx_new(cls, *a, **k)' + #10 +
+            '        o = ' + callee + '._pxx_new(cls, *a, **k)' + #10 +
             '        if pynew_init(o, cls):' + #10 +
             '            o.__init__(*a, **k)' + #10 + w +
             '        return o' + #10, line, b);
@@ -11369,6 +11562,44 @@ begin
           Result := i;
           Exit;
         end;
+  end;
+end;
+
+{ `@abc.Mapping.register` over a class: `abc.Mapping.register(C)` behind it. }
+procedure PySubRegisterDeco(lo: Integer);
+var i, k, c, z, d: Integer; b: TPyTokBuf;
+begin
+  for i := TokCount - 8 downto lo do
+  begin
+    if (i < 0) or (Tokens[i].Kind <> tkAt) or (Tokens[i + 1].Kind <> tkIdent) then Continue;
+    k := i + 1;
+    while (Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind = tkDot) and (Tokens[k + 2].Kind = tkIdent) do Inc(k, 2);
+    if (k = i + 1) or not PyNcIs(k, 'register') or (Tokens[k + 1].Kind <> tkNewline) or
+       (Pos(':' + PyLexTokText(k - 2) + ':', PY_ABC_NAMES) = 0) then Continue;
+    c := k + 2;
+    while Tokens[c].Kind = tkAt do
+    begin
+      while not (Tokens[c].Kind in [tkNewline, tkEOF]) do
+        if Tokens[c].Kind = tkLParen then c := PySubClose(c) + 1 else Inc(c);
+      if Tokens[c].Kind = tkNewline then Inc(c);
+    end;
+    if (Tokens[c].Kind <> tkClass) or (Tokens[c + 1].Kind <> tkIdent) then Continue;
+    z := c + 2;
+    while not (Tokens[z].Kind in [tkIndent, tkEOF]) do Inc(z);
+    d := 0;
+    repeat
+      if Tokens[z].Kind = tkIndent then Inc(d) else if Tokens[z].Kind = tkDedent then Dec(d);
+      Inc(z);
+    until (d = 0) or (z >= TokCount);
+    if d <> 0 then Continue;
+    PyTbInit(b);
+    for d := i + 1 to k do PyTbTok(b, Tokens[d]);
+    PyTbAdd(b, tkLParen, '', Tokens[k].Line);
+    PyTbTok(b, Tokens[c + 1]);
+    PyTbAdd(b, tkRParen, '', Tokens[k].Line);
+    PyTbAdd(b, tkNewline, '', Tokens[k].Line);
+    PyTbInsert(z, b);
+    RemoveTokens(i, k + 2 - i);
   end;
 end;
 
@@ -31639,6 +31870,8 @@ begin
   if not PySubBusy then PySubOwnBuiltins(lo);
   if not PySubBusy then PySubRebinds(lo);
   if not PySubBusy then PySubImportGuards(lo);
+  if not PySubBusy then PySubExecImports(lo);
+  if not PySubBusy then PySubRegisterDeco(lo);
   if not PySubBusy then PySubBaseCopies(lo);
   if not PySubBusy then PySubClassImports(lo);
   if not PySubBusy then PySubLocalNames(lo);

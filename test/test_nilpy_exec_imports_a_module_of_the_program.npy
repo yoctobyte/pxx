@@ -1,0 +1,16 @@
+# code given to exec imports the program's own modules
+import py_execd.rt
+from py_execd import make
+print(make.run([1, 2]))
+ns = {}
+exec("from py_execd.rt import shout as s, Loop", ns)
+print(ns["s"]("a"), ns["Loop"] is py_execd.rt.Loop)
+ns = {}
+exec("import py_execd.rt\nx = py_execd.rt.shout('b')", ns)
+print(ns["x"])
+exec("import py_execd.rt as z\nx = z.shout('c')", ns)
+print(ns["x"])
+try:
+    exec("from py_execd.rt import nope", ns)
+except ImportError as e:
+    print(str(e)[:43])

@@ -1,0 +1,7 @@
+P(x=1.5, y=2, name='p') 6.25 P P(x=3, y=2, name='p') 2.5 1 Q True 1
+p!2 True {'x': 1.5, 'y': 2, 'name': 'p'}
+Tok(line=1, value=5, ok=5) 5
+Tok(line=1, value='a', ok='a') a
+Tok(line=1, value=2.5, ok=2.5) 2.5
+Tok(line=1, value=None, ok=None) None
+Tok(line=1, value=True, ok=True) True

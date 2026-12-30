@@ -1,0 +1,22 @@
+# a NamedTuple field of int, str, float or bool keeps the value as it is
+from typing import NamedTuple
+class P(NamedTuple):
+    x: float
+    y: float = 0
+    name: str = "p"
+    def norm(self): return self.x * self.x + self.y * self.y
+    def up(self): return self.name.upper()
+p = P(1.5, 2)
+print(p, p.norm(), p.up(), p._replace(x=3), p.x + 1, P(1).norm(), P._make([1, 2, "q"]).up(), p == (1.5, 2, "p"), sorted([P(3), P(1)])[0].x)
+def f(q: P): return q.name + "!" + str(q.y)
+print(f(p), hash(p) == hash((1.5, 2, "p")), p._asdict())
+
+
+class Tok(NamedTuple):
+    line: int
+    value: str
+    ok: bool
+
+
+for v in (5, "a", 2.5, None, True):
+    print(Tok(1, v, v), Tok(1, value=v, ok=0).value)
