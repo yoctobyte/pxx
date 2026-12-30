@@ -24840,6 +24840,8 @@ test-core: $(COMPILER)
 	  p=; [ $$t = riscv32 ] && p=--platform=posix; \
 	  ./$(COMPILER) --target=$$t $$p test/test_a_pwidechar_keeps_its_length.pas $(TESTTMP)/test_a_pwidechar_keeps_its_length_$$t > /dev/null && tools/run_target.sh $$t $(TESTTMP)/test_a_pwidechar_keeps_its_length_$$t | diff test/test_a_pwidechar_keeps_its_length.expected - || exit 1; \
 	done
+	./$(COMPILER) test/test_finalize_of_interfaces_and_of_arrays_of_two_dimensions.pas $(TESTTMP)/test_finalize_of_interfaces_and_of_arrays_of_two_dimensions26 > /dev/null
+	$(TESTTMP)/test_finalize_of_interfaces_and_of_arrays_of_two_dimensions26 | diff test/test_finalize_of_interfaces_and_of_arrays_of_two_dimensions.expected -
 	./$(COMPILER) test/test_finalize_of_rows_and_typeinfo_of_a_class.pas $(TESTTMP)/test_finalize_of_rows_and_typeinfo_of_a_class26 > /dev/null
 	$(TESTTMP)/test_finalize_of_rows_and_typeinfo_of_a_class26 | diff test/test_finalize_of_rows_and_typeinfo_of_a_class.expected -
 	@for t in i386; do \

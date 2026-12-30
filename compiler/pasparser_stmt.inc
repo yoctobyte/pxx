@@ -9007,9 +9007,21 @@ begin
           Result := GenMakeAssign(miArg, miEmpty);
           Exit;
         end;
+        { an interface: `x := nil`, which releases it
+          bug-p-finalize-of-interfaces-and-of-arrays-of-two-dimensions }
+        if miIsFin and (miCnt < 0) and (miArgTk = tyRecord) and
+           RecIsComInterface(ResolveNodeRec(miArg)) and
+           (not FinalizeArrayInfo(miArg, miSaCnt, miSaTk, miSaRec, miSaSz)) then
+        begin
+          miEmpty := AllocNode(AN_INT_LIT);
+          ASTIVal[miEmpty] := 0;
+          ASTTk[miEmpty] := Ord(tyPointer);
+          Result := GenMakeAssign(miArg, miEmpty);
+          Exit;
+        end;
         if miIsFin and (miCnt < 0) and
            ((miArgTk = tyAnsiString) or (miArgTk = tyString)) and
-           (not StaticArraySourceInfo(miArg, miSaCnt, miSaTk, miSaRec, miSaSz)) then
+           (not FinalizeArrayInfo(miArg, miSaCnt, miSaTk, miSaRec, miSaSz)) then
         begin
           miEmpty := AllocNode(AN_STR_LIT);
           ASTSOffset[miEmpty] := 0; ASTSLen[miEmpty] := 0;

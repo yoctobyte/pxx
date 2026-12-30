@@ -7896,6 +7896,48 @@ begin
   end;
 end;
 
+function FinalizeArrayInfo(argAST: Integer; var cnt: Integer;
+                           var elemTk: TTypeKind; var elemRec: Integer;
+                           var elemSz: Integer): Boolean;
+{ StaticArraySourceInfo for Initialize/Finalize, which walk every element of a
+  fixed array whatever its number of dimensions; that one answers for a single
+  dimension, so of `array[0..2, 0..1] of string` only the first was emptied.
+  bug-p-finalize-of-interfaces-and-of-arrays-of-two-dimensions }
+var s, r: Integer; f: AnsiString;
+begin
+  Result := True;
+  if StaticArraySourceInfo(argAST, cnt, elemTk, elemRec, elemSz) then Exit;
+  Result := False;
+  if argAST < 0 then Exit;
+  if ASTKind[argAST] = AN_IDENT then
+  begin
+    s := ASTIVal[argAST];
+    if (s < 0) or (s >= SymCount) then Exit;
+    if not (Syms[s].IsArray and (Syms[s].ArrLen > 0) and (SymArrNDims[s] > 1) and
+            ((Syms[s].Kind <> skParam) or SymFixedArrParam[s])) then Exit;
+    elemTk := Syms[s].ElemType;
+    elemRec := Syms[s].ElemRecName;
+    cnt := Syms[s].ArrLen;
+  end
+  else if ASTKind[argAST] = AN_FIELD then
+  begin
+    r := ResolveNodeRec(ASTLeft[argAST]);
+    f := GetASTIdentName(argAST);
+    if not (RecFieldIsArray(r, f) and (RecFieldArrLen(r, f) > 0) and
+            (RecFieldDynDepth(r, f) = 0) and (RecFieldArrNDims(r, f) > 1)) then Exit;
+    elemTk := RecFieldType(r, f);
+    elemRec := RecFieldRecId(r, f);
+    cnt := RecFieldArrLen(r, f);
+  end
+  else
+    Exit;
+  if TypeIsFrozenString(elemTk) then Exit;   { owns nothing }
+  elemSz := TypeStorageSize(elemTk, elemRec);
+  if HandleArrayElem(argAST, elemRec) then
+  begin elemTk := tyRecord; elemSz := TARGET_PTR_SIZE; end;
+  Result := elemSz > 0;
+end;
+
 { The same question for the parameter it is going to: a parameter whose element
   is a fixed row (`const a: array of T3`) also takes a fixed array of such rows,
   which to the arrays above is one array of two or more dimensions. }
@@ -18395,7 +18437,7 @@ begin
       miCnt := ASTRight[node];          { the ELEMENT COUNT, or -1 }
       miTk := IntToTypeKind(ASTTk[miArg]);
       if (miCnt < 0) and
-         StaticArraySourceInfo(miArg, miSaCnt, miSaTk, miSaRec, miSaSz) then
+         FinalizeArrayInfo(miArg, miSaCnt, miSaTk, miSaRec, miSaSz) then
       begin
         { A WHOLE FIXED ARRAY: every element, not the first. The node carries
           the ELEMENT's type, so this has to be asked before the record arm
@@ -18445,7 +18487,7 @@ begin
                       REC_NONE, miSaCnt * miSaSz, Ord(tyRecord));
         end;
       end
-      else if miTk = tyRecord then
+      else if (miTk = tyRecord) and not RecIsComInterface(ResolveNodeRec(miArg)) then
       begin
         miRec := ResolveNodeRec(miArg);
         if miRec < REC_UCLASS_BASE then
@@ -18509,12 +18551,20 @@ begin
               (TypeIsOrdinal(miTk) or TypeIsFloat(miTk) or (miTk = tyPointer) or (miTk = tyClass)) and (ManagedElemKind(Ord(miTk), REC_NONE) = 0) then
         { n copies of nothing }
         Result := IRAppend(IR_NOP, -1, -1, -1, 0, Ord(tyInteger))
-      else if (miCnt >= 0) and (NodeDynDepth(miArg) = 0) and (miTk in [tyAnsiString, tyVariant]) and
+      else if (miCnt >= 0) and (miTk = tyRecord) and
+              ((NodeDynDepth(miArg) > 0) or HandleArrayElem(miArg, miRec)) then
+        { n dynamic arrays of interfaces: they are released with the variable }
+        Result := IRAppend(IR_NOP, -1, -1, -1, 0, Ord(tyInteger))
+      else if (miCnt >= 0) and (NodeDynDepth(miArg) = 0) and (miTk in [tyAnsiString, tyVariant, tyRecord]) and
               (FindProc('PXXMemZero') >= 0) and (FindProc('PXXArrayReleaseImmediate') >= 0) then
       begin
-        { `Finalize(names^[0], n)`: release n strings or variants, then blank them
+        { `Finalize(names^[0], n)`: release n strings, variants or interfaces
+          (the only tyRecord left here), then blank them
           bug-p-initialize-with-a-count-takes-records-only }
+        miRec := REC_NONE;
         miSaSz := TypeSlotSize(miTk);
+        if miTk = tyRecord then
+        begin miRec := ResolveNodeRec(miArg); miSaSz := TARGET_PTR_SIZE; end;
         miSaAddr := AllocVar('', tyPointer);
         if miTk = tyVariant then
           IRAppend(IR_STORE_SYM, miSaAddr, IRVariantAddr(miArg), -1, 0, Ord(tyPointer))
@@ -18530,12 +18580,12 @@ begin
                       -1, -1, 0, Ord(tyNativeInt));
           IRB[miArgN] := miSaA2;
           miSaA3 := IRAppend(IR_ARG, IRAppend(IR_CONST_INT, -1, -1, -1,
-                      ManagedElemKind(Ord(miTk), REC_NONE), Ord(tyInteger)),
+                      ManagedElemKind(Ord(miTk), miRec), Ord(tyInteger)),
                       -1, -1, 0, Ord(tyInteger));
           IRB[miSaA2] := miSaA3;
           IRB[miSaA3] := IRAppend(IR_ARG,
                            IRAppend(IR_CONST_INT, -1, -1, -1,
-                             ManagedElemRef(Ord(miTk), REC_NONE), Ord(tyPointer)),
+                             ManagedElemRef(Ord(miTk), miRec), Ord(tyPointer)),
                            -1, -1, 0, Ord(tyPointer));
           miDescN := IRAppendCall(FindProc('PXXArrayReleaseImmediate'), miArgN, -1, Ord(tyNativeInt));
           IRIVal[miDescN] := 1;   { statement: emit for effect }
@@ -18561,7 +18611,8 @@ begin
         ErrorAtRecoverTok(ASTLine[node], ASTTok[node],
           'Initialize/Finalize(x, n): the element-count form is implemented for'
           + ' a RECORD element type only')
-      else if (NodeDynDepth(miArg) > 0) or (miTk = tyAnsiString) or (miTk = tyString) then
+      else if (NodeDynDepth(miArg) > 0) or (miTk = tyAnsiString) or (miTk = tyString) or
+              (miTk = tyRecord) then   { an interface: the other records went above }
         { A dynamic array likewise: its Finalize is `a := nil`.
           Initialize only — the parser desugars Finalize of a string into
           `x := ''` and never builds this node for it. A raw store, NOT an
