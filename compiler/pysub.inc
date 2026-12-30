@@ -12195,7 +12195,6 @@ begin
   end;
 end;
 
-function PySubModuleNames(var vars: AnsiString): AnsiString; forward;
 
 { Does PyMvText have `from collections import .., nm`, and no class nm at its
   left margin? }
