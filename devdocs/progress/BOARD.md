@@ -361,7 +361,7 @@ _none_
 | --- | --- | --- | --- | --- | --- |
 | bug-p-a-conditional-sizeof-of-a-record-a-used-unit-declares-is-refused | P | 40 | bug | FPC nadd.pas:1352 `{$if sizeof(bestrealrec) = sizeof(bestreal)}` (bestrealrec = TDoubleRec, from cpuinfo/floatrec) dies with `sizeof cannot size this type here: bestrealrec`. The obvious fix, asking the record table from the lexer, is wrong: tried 2026-12-05 and dropped. Needs a design choice. | — |
 | bug-p-a-generic-function-and-a-generic-method-of-one-name-clash | P | 25 | bug | `generic function Conv<T>` beside a class with `generic function Conv<T>`: the call of the free one is `undefined variable (Conv_Integer)` | — |
-| bug-p-a-global-routine-for-a-nested-procedural-type | P | 30 | bug | f := @GlobalRoutine and Apply(@GlobalRoutine) are refused when the type is `is nested`; fpc takes them | — |
+| bug-p-a-global-routine-for-a-nested-procedural-type | P | 50 | bug | f := @GlobalRoutine and Apply(@GlobalRoutine) crash or are refused when the type is `is nested`; fpc takes them | — |
 | bug-p-a-nested-routine-cannot-use-an-operators-named-result | P | 20 | bug | operator + (a, b: T) r: T; with a nested routine that writes r is refused: undefined variable (r) | — |
 | bug-p-a-pointer-constant-counts-as-a-number | P | 25 | bug | `const T = Pointer(8)`: SizeOf(T) is 4 and an overload for Integer is chosen | — |
 | bug-p-a-program-that-redefines-integer-changes-a-units-generic | P | 25 | bug | A program with `type Integer = Byte` changes a unit generic body | — |
@@ -461,15 +461,18 @@ _none_
 | task-b-five-system-names-still-in-sysutils-are-waiting-on-a-pin-not-on-a-decision | B | 30 | task | ELEVEN names, not five, and the number changed because the SIX THAT MOVED CAME BACK as a deliberate duplicate on 2026-09-11. LowerCase, StrLen, StrPas, SysBackTraceStr and StringOfChar are still declared only in lib/rtl/sysutils.pas; AllocMem, DynArraySize, SetString, sLineBreak, UTF8Decode and UTF8Encode are now declared in BOTH sysutils.pas and compiler/builtin/builtin.pas. Nothing here is undecided: lib/rtl and every external corpus build with $(PXX_STABLE) against a FROZEN copy of compiler/builtin, so a name that lives only in builtin/ is invisible to them. Measured three times -- `undefined variable (LowerCase)` from inside sysutils.pas, `undefined variable (StringOfChar)` at lib_strpchar.pas:49, and on seven `undefined variable (SetString)` in external/synapse/synautil.pas plus `undefined variable (UTF8Encode)` in testjsondata.pp, which took out four tstate rows for two days. THE TRIGGER IS A PIN whose stable_linux_amd64/default/builtin/builtin.pas carries these names; grep it there, that is the whole test. Then move the five and DELETE the six duplicates from sysutils.pas. Do NOT start before that pin exists. `Error` is a twelfth name and is NOT part of this row: it is compiler-internal here and needs sysutils' exception hierarchy first. | — |
 | task-b-four-fpc-build-artefacts-are-committed-under-lib-asmcore | B | 20 | task | `lib/asmcore/asmcore_base.{o,ppu}` and `lib/asmcore/asmcore_x64.{o,ppu}` are TRACKED IN GIT -- four FPC build artefacts committed at 3d3ed9ab3, in a directory `compiler/compiler.pas` uses and `make bootstrap` compiles with fpc. They are INERT TODAY and that is measured, not assumed: fpc records the source timestamp inside a ppu and rebuilds on any mismatch in either direction, so any checkout makes the .pas disagree with the recorded time and the unit is recompiled. What they are is two committed .ppu in a source tree that nobody knows are there, in the one directory where an fpc-side compile happens. The live version of the hazard is an OPTION change, which the source-time check cannot see: a ppu built with -dFOO is silently reused by a compile without it. Remove them and add the extensions to .gitignore; verify with `make bootstrap` plus the FPC seed canary, which is the consumer that would notice. | — |
 
-## backlog-cfront (41)
+## backlog-cfront (44)
 
 | Ticket | Track | Prio | Type | Summary | Blocked-by |
 | --- | --- | --- | --- | --- | --- |
 | bug-c-a-shared-library-cannot-create-threads-with-crtl | C | 25 | bug | pthread_create in a --shared --threadsafe library returns EAGAIN | — |
 | bug-c-constraint-violations-are-accepted | A | 40 | bug | C: constraint violations that gcc refuses compile without a message | — |
 | bug-c-crtl-weak-libc-definitions-preempt-glibc-in-a-mixed-link | C | 40 | bug | A C object pxx builds without --system-libs carries crtl's libc as WEAK definitions (malloc, free, realloc, fopen, fread, fclose, getc, fileno, ...). Linked into a program that also uses glibc (g++ objects, libstdc++), those weak definitions preempt libc.so's for every caller in the executable and for libstdc++ (the executable exports them), while glibc's own internals keep glibc's: a crtl FILE reaches glibc (`Fatal error: glibc detected an invalid stdio handle`) and memory one allocator made is freed by the other. cmake built by pxx with its C units in this mode aborted at configure. | — |
+| bug-c-cxx17-array-new-braced-elements-are-destroyed-twice | C | 30 | bug | Aggregate elements of a braced array new (class with a destructor) are built in a temporary, copied in, and the temporary is destroyed at the end of the full expression: ~D runs at the new and again at delete[]. g++ builds them in place. Silent; in v457. A class with a constructor taking the value (`new C[2]{6, 7}`) is right. | — |
 | bug-c-generic-on-a-call-through-a-pointer-to-a-function-returning-a-double-pointer | A | 15 | bug | C: `_Generic` on a call through a function pointer that returns `T **` finds no association | — |
 | bug-c-inline-asm-leaq-symbol-tpoff-operand | A | 50 | bug | C inline asm: `leaq SYM@tpoff, %0` is rejected | — |
+| bug-c-pointer-to-array-shapes-that-are-still-lost | A | 45 | bug | C: pointer-to-array shapes that are still lost | — |
+| bug-c-signed-int-overflow-does-not-wrap-when-widened-on-64-bit-targets | C | 40 | bug | C: `long long r = a * b` of two ints keeps the 64-bit product on x86-64 and aarch64 | — |
 | bug-c-thread-local-storage-still-shares-one-copy-off-x86-64-and-a-warning-is-all-that-stands-there | C | 40 | bug | UPDATE 2026-11-22 (claude-pxx): thrd_create is routed too (crtl has its own C11 <threads.h> over its pthreads; --system-libs renames glibc's thrd_create to palhostthread's wrapper; test c_c11thr). Item (2) for an x86-64 --emit-obj PROGRAM object is fixed since 2026-11-21 (real ELF TLS without --system-libs, c_ltlo); --shared still shares. FIXED 2026-11-20 (claude-dupwt) for item (1), the --system-libs executable on x86-64 and i386: pthread_create is routed through palhostthread (see the bottom section); (2) and (3) below stay open. RE-MEASURED 2026-11-19 (rd): the silent half below is FIXED. Statically linked, an initialised scalar, an array, a struct and a function-scope static `__thread` are per-thread and initialised from the image on x86-64, i386, aarch64 and arm32 (gcc's output; test/c_tls_threads_libc_warns.c). What still shares one copy: (1) a DYNAMIC binary (--system-libs) whose threads the loaded libc starts. A C program there calls the host pthread_create directly and its threads inherit the creator's block. On x86-64 this was SILENT until 2026-11-19 and now warns; aarch64/arm32 warned already. Fix: route those threads through PxxPthreadStart, or emit real ELF TLS (PT_TLS + fs-relative local-exec) in pxx's own dynamic link. (2) --emit-obj/--shared without --system-libs (warns; with --system-libs objects carry real ELF TLS since 877d42f8b5). (3) targets with no block install (riscv32, xtensa: no threads). The old text below is the history. | — |
 | bug-c-types-compatible-p-says-long-and-long-long-are-the-same | A | 30 | bug | C: `__builtin_types_compatible_p(long, long long)` is 1 on x86-64 | — |
 | bug-c-volatile-is-dropped-by-the-lexer | C | 60 | bug | The C lexer drops `volatile` before it becomes a token, so no symbol or type records it. Today every pass that could reuse a load either excludes C globals or declines a whole function whose tokens mention volatile (CAttrFlags $8000, CBodyMentionsVolatile). Gap: a volatile scalar local declared through a typedef (`typedef volatile int vint; vint x;`) is not seen, and any future pass that caches loads must remember the rule. Fix: record volatile on the symbol (and pointee) like const. | — |
@@ -924,9 +927,9 @@ _none_
 | decide-x86-64-baseline-for-arch-level-dispatch | U | 40 | decide | What x86-64 baseline does pxx target? The ticket says outright that the baseline row is the user's call, not an engineering one — and the gate box constrains it hard: plexus is Ivy Bridge (AVX, no FMA) = x86-64-v2, so a v3 baseline would SIGILL on the machine that gates every push. Whoever claims the feature otherwise has to guess something the project cannot un-choose. | — |
 | decide-xml-etree-thin-tree-model-or-a-real-xml-library | U | 62 | decide | The last shim row on the corpus is xml.etree.ElementTree (4 files). MEASURED: html5lib uses it as a TREE MODEL, not as an XML library — 3 factories and 10 element members, no parse, no fromstring, no XPath, and html5lib writes its own tostring. So a ~60-line thin shim would serve every corpus caller. The fork is not effort, it is NAMING: may a module called xml.etree.ElementTree ship without the ability to parse XML? Recommendation: yes, thin, with the parser surface absent and loud. | — |
 
-## done (6372)
+## done (6390)
 
-6372 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
+6390 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
 
 ## rejected (90)
 
@@ -1130,6 +1133,7 @@ _none_
 - [p 50] [A] bug-cxx17-detection-on-incomplete-class-sees-later-definition
 - [p 50] [A] bug-cxx17-llvm-openmpdecompositiontest-runs-out-of-memory
 - [p 50] [A] bug-i386-two-test-i386-rows-fail-at-2088373c9f
+- [p 50] [P] bug-p-a-global-routine-for-a-nested-procedural-type
 - [p 50] [P] bug-pascal-a-store-whose-index-is-a-call-lands-in-the-array-before-the-right-side-grows-it
 - [p 50] [T] bug-t-a-commit-made-in-the-watcher-clone-during-a-gate-is-unreachable-from-any-ref
 - [p 50] [T] bug-t-a-ranked-ticket-that-blocks-itself-in-prose-is-invisible-to-every-check
@@ -1162,6 +1166,7 @@ _none_
 - [p 45] [A] refactor-a-carve-the-nilpy-arms-out-of-the-shared-pascal-argument-loops (unblocks 1) [parked — re-claim, do not duplicate]
 - [p 45] [A] bug-a-exceptions-in-two-threads-crash-on-i386-aarch64-and-arm32
 - [p 45] [A] bug-a-the-compilers-own-source-means-two-different-things-to-fpc-and-to-pxx
+- [p 45] [A] bug-c-pointer-to-array-shapes-that-are-still-lost
 - [p 45] [A] bug-cxx17-a-throw-leaves-temporaries-and-listed-elements-undestroyed
 - [p 45] [D] bug-d-claude-md-still-prescribes-a-touch-the-stamp-fix-made-unnecessary
 - [p 45] [N] bug-n-a-global-rebound-by-one-thread-while-another-reads-it-is-a-use-after-free
@@ -1213,6 +1218,7 @@ _none_
 - [p 40] [B] bug-b-the-from-scratch-crypto-has-no-side-channel-claim-and-the-vectors-cannot-find-one
 - [p 40] [A] bug-c-constraint-violations-are-accepted
 - [p 40] [C] bug-c-crtl-weak-libc-definitions-preempt-glibc-in-a-mixed-link
+- [p 40] [C] bug-c-signed-int-overflow-does-not-wrap-when-widened-on-64-bit-targets
 - [p 40] [C] bug-c-thread-local-storage-still-shares-one-copy-off-x86-64-and-a-warning-is-all-that-stands-there
 - [p 40] [A] bug-cxx17-async-and-call-once-need-tls-variables-of-libstdcxx
 - [p 40] [C] bug-cxx17-llvm-sizeof-largestsdnode-has-no-size-in-three-codegen-units
@@ -1285,11 +1291,11 @@ _none_
 - [p 30] [N] bug-b-reportlab-mimic-multi-font-heap-corruption (unblocks 1) [parked — re-claim, do not duplicate]
 - [p 30] [U] decide-what-should-pxx-selfcheck-assert-when-the-compiler-cannot-spawn (unblocks 1)
 - [p 30] [B+S] feature-pal-esp-posix-fd-semantics (unblocks 1) [parked — re-claim, do not duplicate]
+- [p 30] [C] bug-c-cxx17-array-new-braced-elements-are-destroyed-twice
 - [p 30] [A] bug-c-types-compatible-p-says-long-and-long-long-are-the-same
 - [p 30] [C] bug-cxx17-llvm-attributor-pair-member-type-stays-a-template-id
 - [p 30] [N] bug-n-a-variant-argument-picks-the-class-overload-without-a-tag-test
 - [p 30] [N] bug-n-pyparser-property-accessor-sites-do-not-know-an-interface-receiver
-- [p 30] [P] bug-p-a-global-routine-for-a-nested-procedural-type
 - [p 30] [P] bug-p-a-units-class-named-as-a-nested-type-of-an-imported-generic
 - [p 30] [P] bug-p-an-enum-or-array-type-cannot-be-named-as-an-operator-operand [parked — re-claim, do not duplicate]
 - [p 30] [P] bug-p-an-operator-enumerator-cannot-be-declared-for-an-array-type [parked — re-claim, do not duplicate]

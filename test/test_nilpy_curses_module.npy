@@ -170,5 +170,8 @@ while True:
                 os.write(fd, bytes.fromhex(line[5:].decode()))
             else:
                 print(line.decode())
+# the terminal can be gone before the last line of the log is read
+for line in (log + b"".join(iter(lambda: os.read(r, 65536), b""))).split(b"\n")[:-1]:
+    print(line.decode())
 print(os.waitpid(pid, 0)[1], [x in screen for x in (b"Hello you", "é中→".encode(), b"\x1b[31m", b"\x1b[?1049h", b"\x1b[?1049l", b"line 5", b"nothing")])
 print([f(c) for c in (0, 65, "a", 127, 200, "\t") for f in (a.isalnum, a.iscntrl, a.isgraph, a.ispunct, a.isspace, a.isxdigit, a.ismeta, a.ascii, a.ctrl, a.alt, a.unctrl)], a.controlnames[32], a.ESC)
