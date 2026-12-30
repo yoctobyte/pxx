@@ -1,0 +1,48 @@
+# sys.exc_info()[2], e.__traceback__, with_traceback and __exit__'s third argument
+import sys
+import types
+import traceback
+
+
+def boom():
+    raise ValueError("x")
+
+
+try:
+    boom()
+except ValueError as e:
+    t, v, tb = sys.exc_info()
+    print(tb is not None, type(tb).__name__, isinstance(tb, types.TracebackType), v is e)
+    print(e.__traceback__ is tb, isinstance(tb.tb_frame, types.FrameType), isinstance(tb.tb_frame.f_code, types.CodeType))
+    n = 0
+    while tb is not None:
+        n += 1
+        last = tb
+        tb = tb.tb_next
+    print(n > 0, isinstance(last.tb_lineno, int), isinstance(last.tb_frame.f_code.co_name, str))
+    saved = e
+print(saved.__traceback__ is not None, sys.exc_info())
+print(ValueError("new").__traceback__)
+r = saved.with_traceback(None)
+print(r is saved, saved.__traceback__)
+try:
+    raise saved
+except ValueError as e2:
+    print(e2 is saved, e2.__traceback__ is not None)
+mine = types.TracebackType(None, last.tb_frame, -1, 7)
+mine.tb_next = types.TracebackType(None, last.tb_frame, -1, 9)
+q = KeyError("k").with_traceback(mine)
+print(q.__traceback__ is mine, q.__traceback__.tb_next.tb_lineno)
+
+
+class CM:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, et, ev, etb):
+        print(et.__name__, ev, etb is not None, etb is ev.__traceback__)
+        return True
+
+
+with CM():
+    boom()

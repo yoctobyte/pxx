@@ -4383,7 +4383,13 @@ function PyEnumNamesOf(const v: Variant): Variant;   { its __members__, or None 
 { What a metaclass says of len(C), iter(C), C[k], k in C, repr(C) and
   isinstance(x, C): f is lib/rtl/mimic__pxxmeta.py's, None without metaclasses. }
 var PyMetaV: Variant;
+type TPyTbFn = function(e: TObject; setIt: Boolean; const tb: Variant): Variant;
+var PyTbV: Variant;     { makes the traceback of an exception: pytb_set }
+    PyTbHook: TPyTbFn;  { PyTbDo in a program with _pxxtb; nil keeps it out of the others }
 procedure pymeta_set(const f: Variant);
+procedure pytb_set(const f: Variant);
+function PyTbOf(e: TObject): Variant;
+function pytb_of_v(const e: Variant): Variant;
 function PyMetaAsk(const c: Variant; const op: AnsiString; const arg: Variant; var res: Variant): Boolean;
 
 var PyDelOn: Boolean;   { a class of the program has a __del__ }
@@ -9171,6 +9177,50 @@ begin
   PyMetaV := f;
 end;
 
+{ The traceback of the exception e: the one it has, or, for what is being
+  handled now, a new one from lib/rtl/mimic__pxxtb.py. setIt: tb is its new one;
+  with None the next raise makes one. }
+function PyTbDo(e: TObject; setIt: Boolean; const tb: Variant): Variant;
+var l: TPyList; now_: Boolean;
+begin
+  Result := pynone;
+  if e = nil then Exit;
+  now_ := Pointer(e) = Pointer(__pxxExceptObject);
+  if setIt then
+  begin
+    if (pyvartag(tb) <> 0) or now_ then pydynattr_set_raw(Pointer(e), '__traceback__', tb)
+    else if pydynattr_has(Pointer(e), '__traceback__') then pydynattr_del(Pointer(e), '__traceback__');
+    Exit;
+  end;
+  if pydynattr_has(Pointer(e), '__traceback__') then
+  begin
+    Result := pydynattr_get(Pointer(e), '__traceback__');
+    if pyvartag(Result) <> 0 then Exit;
+  end;
+  if not now_ then Exit;
+  l := TPyList.Create;
+  l.append(e);
+  Result := PyCallListHook(PyTbV, l, nil, nil);
+  PXXObjRelease(Pointer(l));
+  pydynattr_set_raw(Pointer(e), '__traceback__', Result);
+end;
+
+procedure pytb_set(const f: Variant);
+begin
+  PyTbV := f;
+  PyTbHook := @PyTbDo;
+end;
+
+function PyTbOf(e: TObject): Variant;
+begin
+  if Assigned(PyTbHook) then Result := PyTbHook(e, False, pynone) else Result := pynone;
+end;
+
+function pytb_of_v(const e: Variant): Variant;
+begin
+  if pyvartag(e) = 7 then Result := PyTbOf(TObject(pyvarobj(e))) else Result := pynone;
+end;
+
 function PyMetaAsk(const c: Variant; const op: AnsiString; const arg: Variant; var res: Variant): Boolean;
 var l: TPyList; r: Variant;
 begin
@@ -9781,7 +9831,7 @@ begin
     if ((name = '__cause__') or (name = '__context__') or (name = '__traceback__')) and
        (TObject(obj) is ExceptionBase) then
     begin
-      Result := pynone;
+      if name = '__traceback__' then Result := PyTbOf(TObject(obj)) else Result := pynone;
       Exit;
     end;
     if (name = 'name') and ((TObject(obj) is AttributeError) or (TObject(obj) is NameError)) then
@@ -10641,7 +10691,7 @@ begin
     if ((name = '__cause__') or (name = '__context__') or (name = '__traceback__')) and
        (TObject(obj) is ExceptionBase) then
     begin
-      Result := pynone;
+      if name = '__traceback__' then Result := PyTbOf(TObject(obj)) else Result := pynone;
       Exit;
     end;
     if (name = 'name') and ((TObject(obj) is AttributeError) or (TObject(obj) is NameError)) then
@@ -27924,6 +27974,7 @@ end;
 { there is no traceback to change; the exception is what callers want back }
 function BaseException.with_traceback(const tb: Variant): BaseException;
 begin
+  if Assigned(PyTbHook) then PyTbHook(Self, True, tb);
   Result := Self;
 end;
 
@@ -28783,7 +28834,7 @@ begin
     t.append(pytype_of_v(v));
     t.append(v);
   end;
-  t.append(pynone);
+  t.append(PyTbOf(o));
   Result := t;
   PXXObjRelease(Pointer(t));
 end;

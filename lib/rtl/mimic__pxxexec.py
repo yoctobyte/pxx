@@ -4378,6 +4378,13 @@ class XProgram:
         return "<code object <module> at " + hex(id(self)) + ", file \"" + self.co_filename + \
             "\", line 1>"
 
+    def replace(self, **kw: Any) -> Any:
+        c = XProgram(self.tree, self.mode, self.co_filename)
+        c.co_name = self.co_name
+        for k in kw:
+            setattr(c, k, kw[k])
+        return c
+
 
 CACHE: dict = {}
 

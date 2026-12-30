@@ -6377,6 +6377,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_a_traceback_object_in_a_handler.npy $(TESTTMP)/test_nilpy_b89_3E_1_26
+	$(TESTTMP)/test_nilpy_b89_3E_1_26 | diff -u test/test_nilpy_a_traceback_object_in_a_handler.expected -
 	./$(COMPILER) test/test_nilpy_type_over_classes_that_only_the_run_knows.npy $(TESTTMP)/test_nilpy_b89_3D_1_26
 	$(TESTTMP)/test_nilpy_b89_3D_1_26 | diff -u test/test_nilpy_type_over_classes_that_only_the_run_knows.expected -
 	./$(COMPILER) test/test_nilpy_generator_context_manager_as_a_base.npy $(TESTTMP)/test_nilpy_b89_3C_1_26

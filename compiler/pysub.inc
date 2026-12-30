@@ -4622,7 +4622,7 @@ procedure PySubWithAt(i: Integer);
           try: BODY
           except BaseException as e:
               ok = False
-              if not cm.__exit__(type(e), e, None): raise
+              if not cm.__exit__(type(e), e, e.__traceback__): raise
       finally:
           if ok: cm.__exit__(None, None, None)
 
@@ -4717,7 +4717,7 @@ begin
        'try:' + #10 + ' try:' + #10 + '  __a2__' + #10 +
        ' except BaseException as __pxxwe' + n + ':' + #10 +
        '  __pxxwk' + n + ' = False' + #10 +
-       '  if not __pxxcm' + n + '.__exit__(type(__pxxwe' + n + '), __pxxwe' + n + ', None):' + #10 +
+       '  if not __pxxcm' + n + '.__exit__(type(__pxxwe' + n + '), __pxxwe' + n + ', pytb_of_v(__pxxwe' + n + ')):' + #10 +
        '   raise' + #10 +
        'finally:' + #10 +
        ' if __pxxwk' + n + ':' + #10 +
@@ -11834,6 +11834,28 @@ begin
           Result := i;
           Exit;
         end;
+  end;
+end;
+
+{ A file that looks at a traceback gets the module that makes them. }
+procedure PySubTraceback(lo: Integer);
+var i, at: Integer; b: TPyTokBuf;
+begin
+  if NoDefaultRtl or (Pos('lib/rtl', CurUnitDir) > 0) then Exit;
+  i := lo;
+  if i < 0 then i := 0;
+  while i < TokCount - 2 do
+  begin
+    if (Tokens[i].Kind = tkDot) and (Tokens[i + 1].Kind = tkIdent) then
+      if PyNcIs(i + 1, 'tb_next') or PyNcIs(i + 1, 'tb_frame') or PyNcIs(i + 1, 'tb_lineno') or
+         PyNcIs(i + 1, '__traceback__') then
+      begin
+        at := PySubImportSpot(lo);
+        PySubSnippet('import _pxxtb' + #10, Tokens[at].Line, b);
+        PySubInsertTop(at, lo, b);
+        Exit;
+      end;
+    Inc(i);
   end;
 end;
 
@@ -32799,6 +32821,7 @@ begin
   if not PySubBusy then PySubImportGuards(lo);
   if not PySubBusy then PySubExecImports(lo);
   if not PySubBusy then PySubRegisterDeco(lo);
+  if not PySubBusy then PySubTraceback(lo);
   if not PySubBusy then PySubBaseCopies(lo);
   if not PySubBusy then PySubClassImports(lo);
   if not PySubBusy then PySubLocalNames(lo);

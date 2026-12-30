@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: 0BSD
 """types for Nil Python: the names of the interpreter's own types.
 
-Code objects, frames and descriptors do not exist in a compiled program: their
-types are here so that `isinstance(x, types.CodeType)` answers False.
+Descriptors do not exist in a compiled program: their types are here so that
+`isinstance(x, types.MemberDescriptorType)` answers False.
 """
 from typing import Any
 
 from _pxxcoro import async_generator as AsyncGeneratorType, coroutine as CoroutineType
+from _pxxframe import code as CodeType, frame as FrameType, traceback as TracebackType
 
 
 def _function():
@@ -31,18 +32,6 @@ GeneratorType = type(_generator())
 NoneType = type(None)
 EllipsisType = type(...)
 NotImplementedType = type(NotImplemented)
-
-
-class CodeType:
-    pass
-
-
-class FrameType:
-    pass
-
-
-class TracebackType:
-    pass
 
 
 class CellType:
