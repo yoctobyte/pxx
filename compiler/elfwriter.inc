@@ -6690,6 +6690,49 @@ begin
   Result := nxt;
 end;
 
+{ ...and the zero padding BEFORE it, when that starts where another read-only
+  range ends: the alignment padding its own allocation laid down. Left behind
+  it is an RW piece of its own, with no symbol, which keeps the 16-byte
+  residue: since the _Complex layouts are pulled into every C file
+  (047fff63a8) `greeting` sits 8-aligned after an RO range, and `counter`
+  moved to .data+0x10. Only a run shorter than 16 bytes, all zero, with no
+  symbol in it and nothing pointing into it.
+  bug-c-esp-object-data-keeps-the-padding-before-a-const-object }
+function ConstObjPaddedStart(d: Integer): Integer;
+var k, p, x, s: Integer;
+begin
+  Result := d;
+  p := -1;
+  for k := 0 to RoRangeCount - 1 do
+    if (RoRangeEnd[k] <= d) and (RoRangeEnd[k] > p) then p := RoRangeEnd[k];
+  for k := 0 to RoAddCount - 1 do
+    if (RoAddE[k] <= d) and (RoAddE[k] > p) then p := RoAddE[k];
+  if (p < 0) or (p >= d) or (d - p >= RO_RESIDUE) or (p < DataResvLen) then Exit;
+  for x := p to d - 1 do
+    if Data[x] <> 0 then Exit;
+  for k := 0 to SymCount - 1 do
+    if (Syms[k].Kind = skGlobal) and SymOffIsData(Syms[k].Offset) and (SymAllocSize[k] > 0) then
+    begin
+      s := SymOffDataPart(Syms[k].Offset);
+      if (s < d) and (s + SymAllocSize[k] > p) then Exit;
+    end;
+  for k := 0 to GlobFixCount - 1 do
+    if SymOffIsData(GlobFix[k].BSSoff) then
+    begin
+      x := SymOffDataPart(GlobFix[k].BSSoff);
+      if (x >= p) and (x < d) then Exit;
+    end;
+  for k := 0 to FixCount - 1 do
+    if (Fixups[k].DataOff >= p) and (Fixups[k].DataOff < d) then Exit;
+  for k := 0 to DataPtrFixCount - 1 do
+    if ((DataPtrFix[k].TargetOff >= p) and (DataPtrFix[k].TargetOff < d)) or
+       ((DataPtrFix[k].DataPos >= p) and (DataPtrFix[k].DataPos < d)) then Exit;
+  for k := 0 to DataRelFixCount - 1 do
+    if ((DataRelFixPos[k] >= p) and (DataRelFixPos[k] < d)) or
+       ((DataRelFixTarget[k] >= p) and (DataRelFixTarget[k] < d)) then Exit;
+  Result := p;
+end;
+
 procedure ObjRoAdoptDeadTypedConsts;
 var k, i, j, d, e, t: Integer;
     live, relTouch: Boolean;
@@ -6749,6 +6792,7 @@ begin
       begin
         live := False;
         e := ConstObjPaddedEnd(e);
+        d := ConstObjPaddedStart(d);
       end;
       if not live then RoAddPush(d, e);
     end;
