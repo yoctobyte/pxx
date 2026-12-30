@@ -1,0 +1,10 @@
+"""import_module() and __import__() of a path from a table, as mistune finds its plugins."""
+import pl
+print("start")
+print(pl.load("a")(2), pl.load2("a")(5))
+print(pl.load("b")(3).a)
+print(pl.load3("one").hello(1), pl.load3("one").N)
+for f in (pl.load, pl.load3):
+    try: f("c")
+    except ImportError as e: print(type(e).__name__, e)
+print(pl.load("b") is pl.load2("b"))

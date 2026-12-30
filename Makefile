@@ -8610,6 +8610,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_casenames | diff -u test/nilpy_samename/case_names.expected -
 	./$(COMPILER) test/nilpy_globalspkg/use.npy $(TESTTMP)/test_nilpy_globalspkg
 	$(TESTTMP)/test_nilpy_globalspkg | diff -u test/nilpy_globalspkg/use.expected -
+	./$(COMPILER) test/nilpy_pluginpkg/use.npy $(TESTTMP)/test_nilpy_pluginpkg
+	$(TESTTMP)/test_nilpy_pluginpkg | diff -u test/nilpy_pluginpkg/use.expected -
 	# What the compiler has to say about pxx's own library is one line, not a hundred.
 	./$(COMPILER) test/nilpy_samename/library_notes.npy $(TESTTMP)/test_nilpy_libnotes > $(TESTTMP)/test_nilpy_libnotes.out 2>&1
 	! grep -q warning $(TESTTMP)/test_nilpy_libnotes.out

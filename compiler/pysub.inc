@@ -28951,6 +28951,98 @@ begin
   PySubInsertTop(at, lo, b);
 end;
 
+{ `import_module(path)` and `__import__(path, None, None, [name])` with a path
+  that is known only at run time, in a file whose strings name modules beside the
+  program: "pkg.plugins.table", or "pkg.plugins.table.fn" with what is wanted of
+  it. A def of the file's own imports the one that is asked for, when it is. }
+procedure PySubImportComputed(lo: Integer);
+var i, e, q, at, nMods: Integer; b: TPyTokBuf; w, t, seen, body: AnsiString; hit: Boolean;
+
+  function Asks(i: Integer): Boolean;
+  begin
+    Result := False;
+    if (Tokens[i + 1].Kind <> tkLParen) or (Tokens[i + 2].Kind = tkRParen) then Exit;
+    if i > lo + 1 then if Tokens[i - 1].Kind = tkFunction then Exit;
+    if (Tokens[i + 2].Kind = tkString) and (Tokens[i + 3].Kind in [tkComma, tkRParen]) then Exit;
+    if PyNcIs(i, 'import_module') then
+    begin
+      Result := True;
+      if i > lo + 2 then
+        if Tokens[i - 1].Kind = tkDot then Result := PyNcIs(i - 2, 'importlib');
+    end
+    { without a list of names it is the package in front that is wanted }
+    else if PyNcIs(i, '__import__') and (Tokens[PySubExprEnd(i + 2)].Kind = tkComma) then
+      Result := (i <= lo + 1) or (Tokens[i - 1].Kind <> tkDot);
+  end;
+
+  function Found(const w: AnsiString): Boolean;
+  var t: AnsiString; e: Integer;
+  begin
+    t := '';
+    for e := 1 to Length(w) do if w[e] = '.' then t := t + '/' else t := t + w[e];
+    Result := PySubFindModule(t, 0);
+    if Result then Result := PyMvOwn and not PyMvPas;
+  end;
+
+begin
+  if lo < 0 then i := 0 else i := lo;
+  hit := False;
+  while (i < TokCount - 4) and not hit do
+  begin
+    if PyNcIs(i, 'import_module') or PyNcIs(i, '__import__') then hit := Asks(i);
+    Inc(i);
+  end;
+  if not hit then Exit;
+  seen := ':';
+  body := '';
+  nMods := 0;
+  for i := TokCount - 2 downto lo + 1 do
+    if (Tokens[i].Kind = tkString) and (nMods < 300) then
+    begin
+      w := GetTokenStr(i);
+      q := 0;
+      for e := 1 to Length(w) do
+        if w[e] = '.' then
+        begin
+          if (e = 1) or (e = Length(w)) or (w[e - 1] = '.') then begin q := 0; Break; end;
+          q := e;
+        end
+        else if not (w[e] in ['a'..'z', 'A'..'Z', '0'..'9', '_']) then begin q := 0; Break; end;
+      if q = 0 then Continue;
+      if w[1] in ['0'..'9'] then Continue;
+      if not Found(w) then
+      begin
+        w := Copy(w, 1, q - 1);
+        if Pos(':' + w + ':', seen) > 0 then Continue;
+        if Pos('.', w) = 0 then Continue;
+        if not Found(w) then Continue;
+      end;
+      if Pos(':' + w + ':', seen) > 0 then Continue;
+      seen := seen + w + ':';
+      Inc(nMods);
+      body := body + '    if name == "' + w + '":' + #10 + '        import ' + w + ' as _m' + #10 + '        return _m' + #10;
+    end;
+  if nMods = 0 then Exit;
+  Inc(PySubSeqNo);
+  t := PySubSeq('_pxx_import%');
+  for i := TokCount - 4 downto lo + 1 do
+    if PyNcIs(i, 'import_module') or PyNcIs(i, '__import__') then
+      if Asks(i) then
+      begin
+        if PyNcIs(i, 'import_module') and (Tokens[i - 1].Kind = tkDot) then
+        begin
+          RemoveTokens(i - 2, 2);
+          PyNcSetName(i - 2, t);
+        end
+        else PyNcSetName(i, t);
+      end;
+  at := PySubImportSpot(lo);
+  PySubSnippet('def ' + t + '(name, package=None, a=None, b=None, c=0):' + #10 +
+               '    if name[:1] == "." and isinstance(package, str): name = package + name' + #10 + body +
+               '    raise ModuleNotFoundError("No module named %r" % name)' + #10, Tokens[at].Line, b);
+  PySubInsertTop(at, lo, b);
+end;
+
 procedure PySubSelfModule(lo: Integer);
 var i, k, r, at: Integer; b: TPyTokBuf; known, hit: Boolean; nm: AnsiString;
 begin
@@ -29089,6 +29181,7 @@ begin
   if not PySubBusy then PySubLocalNames(lo);
   PySubNoBases(lo);
   PySubSmallImports(lo);
+  if not PySubBusy then PySubImportComputed(lo);
   PySubFromOwnPkg(lo);
   PySubOwnPkgAttrs(lo);
   PySubTypingExt(lo);
