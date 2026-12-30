@@ -2187,6 +2187,8 @@ begin
   if NilPyUserCode and (UClsUnitIdx[ci] <> CurrentUnitIdx) then
   begin
     i := FindSym(nm);
+    { `m.width(..)` where a parameter is called width }
+    if PyCtorDotted and (i >= 0) and (Syms[i].Kind <> skGlobal) then i := -1;
     if i >= 0 then
       { ...but `W = P` for an imported P is that class under a second name
         (PyRegisterClassAliases): typed as a P by the scan that comes first, it
@@ -73929,6 +73931,24 @@ begin
   Result := tern;
 end;
 
+function PyModuleDocTok(u: Integer): Integer;
+{ The token of the docstring of the module that unit u is, or -1 }
+var i, t: Integer; path: AnsiString;
+begin
+  Result := -1;
+  for i := 0 to CompiledUnitCount - 1 do
+    if (CompiledUnits[i] = u) and (CompiledUnitFile[i] >= 0) then
+    begin
+      path := KeyStrs[CompiledUnitFile[i]];
+      if Pos('/mimic_', path) > 0 then Continue;
+      t := PyLexedRangeStart(path);
+      if t < 0 then Continue;
+      while Tokens[t].Kind = tkNewline do Inc(t);
+      if (Tokens[t].Kind = tkString) and (Tokens[t + 1].Kind in [tkNewline, tkSemicolon, tkEOF]) then Result := t;
+      Exit;
+    end;
+end;
+
 function PyParseLValueAST(idx: Integer; identTokIdx: Integer): Integer;
 var
   augBin: TTokenKind; augRead, augNode: Integer;   { `d[k] += v` }
@@ -75170,9 +75190,21 @@ begin
             Result := node;
             Exit;
           end;
-          { a module of ours without a docstring }
+          { a module of ours, with a docstring or without one }
           if (fieldName = '__doc__') and (qualRecv <> '') and (PyFindUnitDotted(qualRecv) >= 0) then
           begin
+            node := PyModuleDocTok(PyFindUnitDotted(qualRecv));
+            if node >= 0 then
+            begin
+              fieldName := PyCleanDoc(PyLexTokText(node));
+              node := AllocNode(AN_STR_LIT);
+              ASTSOffset[node] := StoredName(fieldName); ASTSLen[node] := Length(fieldName);
+              ASTTk[node] := Ord(tyString);
+              CurASTNode := node;
+              LastExprTk := tyString;
+              Result := node;
+              Exit;
+            end;
             CurASTNode := PyMakeNone;
             LastExprTk := tyVariant;
             Result := CurASTNode;
@@ -77837,6 +77869,14 @@ begin
     end;
 end;
 
+function PyIsExactCtorDotted(const nm: AnsiString): Boolean;
+{ PyIsExactCtorName for a name after a dot: no local of this def is meant }
+begin
+  PyCtorDotted := True;
+  PyIsExactCtorDotted := PyIsExactCtorName(nm);
+  PyCtorDotted := False;
+end;
+
 function PyQualCtorSegs(var unitIdx: Integer): Integer;
 var k, ti, u: Integer; nm: AnsiString;
 begin
@@ -77900,7 +77940,7 @@ begin
         { the module's own function comes before a class of another module:
           `time.time()` beside `import datetime`, which has a class `time` }
         ((FindProcInUnit(GetTokenStr(ti + 1), FindUnitOrAlias(nm)) < 0) and
-         PyIsExactCtorName(PyMapReservedMember(GetTokenStr(ti + 1))))) then
+         PyIsExactCtorDotted(PyMapReservedMember(GetTokenStr(ti + 1))))) then
     begin
       unitIdx := FindUnitOrAlias(nm);
       Result := k;
@@ -79980,7 +80020,7 @@ begin
         CurASTNode := node; LastExprTk := tyString;
         Exit;
       end;
-      if (name = '__doc__') then
+      if (name = '__doc__') and (FindSymInUnit(name, CurrentUnitIdx) < 0) then
       begin
         { The module docstring. THIS is the door a .npy actually comes through —
           pyparser.inc carries NilPy's own identifier factor, and pasparser_expr

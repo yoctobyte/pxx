@@ -4968,6 +4968,7 @@ var
     token index, so a nested parse can never hand it to another name. }
   PyQualNameTok, PyQualNameUnit: Integer;
   PyCtorQualUnit : Integer;  { the unit named by a QUALIFIED NilPy construction (`canvas.Canvas(...)`), so the class resolves in that unit rather than by first match; -1 when unqualified. }
+  PyCtorDotted : Boolean;   { PyIsExactCtorName is asked about a name after a dot }
   PyStarSpliceDepth : Integer;  { open `f(*[...])` argument splices: the elements are parsed as ordinary comma-separated arguments and the closing ']' is consumed by the ParseExpr call that lands on it. }
   PyOpenN : Integer = 0;   { the Python modules being read, the outermost first }
   PyOpenName : array[0..63] of AnsiString;     { dotted name }

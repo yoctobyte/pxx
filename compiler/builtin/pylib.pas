@@ -2235,7 +2235,7 @@ function pyos_path_split(const p: AnsiString): TPyList;
 { os.path.normpath — collapse '.', '..' and repeated slashes, textually and
   without touching the filesystem, exactly as CPython's does. }
 function pyos_path_normpath(const p: AnsiString): AnsiString;
-{ os.path.relpath — the path to `p` as seen FROM `startDir`, computed
+{ os.path.relpath — the path to `p` as seen FROM `start`, computed
   textually after both are made absolute and normalised, exactly as CPython's
   POSIX implementation does. No filesystem access and no symlink resolution:
   CPython's does not either, which is why its answer can name a path that does

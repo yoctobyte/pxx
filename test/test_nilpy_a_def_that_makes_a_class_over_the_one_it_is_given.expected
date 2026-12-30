@@ -1,0 +1,13 @@
+warn T
+('go', 3) T doc T
+warn U
+warn U
+5 U True True U
+warn U
+8 True U U True
+warn V
+('go', 3) V
+warn V
+warn T
+(('go', 4), ('go', 5))
+of m of m ../b/c

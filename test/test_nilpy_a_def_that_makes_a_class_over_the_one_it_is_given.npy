@@ -1,0 +1,34 @@
+# def dep(c): class D(c), as a call and as a decorator
+from py_handed.tm import T
+def dep(c):
+    "doc of dep"
+    msg = "warn " + c.__name__
+    class priv(c):
+        __doc__ = c.__doc__
+        def __init__(self, *a, **k):
+            print(msg)
+            super().__init__(*a, **k)
+    priv.__name__ = c.__name__
+    return priv
+T = dep(T)
+print(T(3).go(), T.__name__, T.__doc__)
+class U:
+    "du"
+    def __init__(self, a, b=2): self.a = a; self.b = b
+    def me(self): return U
+W = dep(U)
+print(W(1, b=5).b, W.__name__, issubclass(W, U), isinstance(W(1), U), type(U(1)).__name__)
+U = dep(U)
+u = U(8)
+print(u.a, isinstance(u, U), U.__name__, type(u).__name__, u.me() is U)
+@dep
+class V:
+    def __init__(self, a): self.a = a
+    def go(self): return ("go", self.a)
+print(V(3).go(), V.__name__)
+def late(): return V(4).go(), T(5).go()
+print(late())
+import os
+import py_handed.docs
+from py_handed.docs import m
+print(py_handed.docs.__doc__, m.__doc__, os.path.relpath("/a/b/c", start="/a/x"))
