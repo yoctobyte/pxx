@@ -1,0 +1,13 @@
+# t.cast(T, v) + x, yield from t.cast(T, v)
+import typing as t
+def g(x):
+    for y in t.cast("list", x): print(y)
+    return [k for k in t.cast("list", x)] + list(t.cast("list", x)) + t.cast("list", x)
+print(g([3]), t.cast(int, "4") + "a")
+import typing as t
+def f(x):
+    yield from t.cast("list", x)
+def g(x):
+    y = t.cast("list", x)
+    yield from y
+print(list(f([1,2])), list(g([3])))

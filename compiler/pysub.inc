@@ -6472,13 +6472,21 @@ begin
           else if (d = 1) and (Tokens[c].Kind = tkFunction) and PyNcIs(c + 1, '__init_subclass__') then own := c;
         if far and (own >= 0) then inh := False;
         if inh and (own >= 0) then
-          ErrorAt(line, 'Nil Python: class ' + nm + ' has an __init_subclass__ and so has its base; one of them only is supported');
+        begin
+          { its base's runs for the class itself, through a def that has a super() }
+          PySubSnippet('@classmethod' + #10 + 'def _pxxi_up(cls, **k):' + #10 + '    super().__init_subclass__(**k)' + #10, line, b);
+          while b.T[b.N - 1].Kind = tkEOF do Dec(b.N);
+          PyTbInsert(PySubDecorated(own, lo), b);
+          own := own + b.N;
+          e := e + b.N;
+        end;
         if inh and (Copy(nm, 1, 7) <> '_pxxmi_') then   { a copy of PySubMro is no class of the program }
         begin
           PyTbInit(b);
           PyTbAdd(b, tkIdent, nm, line);
           PyTbAdd(b, tkDot, '', line);
-          PyTbAdd(b, tkIdent, '__init_subclass__', line);
+          if own >= 0 then PyTbAdd(b, tkIdent, '_pxxi_up', line)
+          else PyTbAdd(b, tkIdent, '__init_subclass__', line);
           PyTbAdd(b, tkLParen, '', line);
           PyTbCat(b, kw);
           PyTbAdd(b, tkRParen, '', line);
@@ -6488,6 +6496,7 @@ begin
         if own >= 0 then
         begin
           c := own;
+          if inh then c := e;
           while c < e do
           begin
             if PyNcIs(c, 'super') and (Tokens[c + 1].Kind = tkLParen) and (Tokens[PySubClose(c + 1) + 1].Kind = tkDot) and
@@ -15792,13 +15801,14 @@ end;
   `P: TypeAlias = ..` at the top of a module: a type under a name of its own.
   Every use of the name is written out, for the annotations to be read. }
 procedure PySubTypeAliases(lo: Integer);
-var i, k, r, e, d, j: Integer; nm, w: AnsiString; b: TPyTokBuf; ok, typ, pipe, builtin: Boolean;
+var i, k, r, e, d, j: Integer; nm, w: AnsiString; b: TPyTokBuf; ok, typ, pipe, builtin, said: Boolean;
 begin
   i := lo;
   while i < TokCount - 4 do
   begin
     if (Tokens[i].Kind <> tkIdent) or not PyNcLineStart(i, lo) then begin Inc(i); Continue; end;
     { `type P[T] = ..` and `P: TypeAlias = ..` }
+    k := TokCount;
     if PyNcIs(i, 'type') and (Tokens[i + 1].Kind = tkIdent) and (Tokens[i + 2].Kind in [tkAssign, tkLBrack]) then
     begin
       if Tokens[i + 2].Kind = tkLBrack then
@@ -15809,7 +15819,11 @@ begin
       RemoveTokens(i, 1);
     end
     else if (Tokens[i + 1].Kind = tkColon) and PyNcIs(i + 2, 'TypeAlias') and (Tokens[i + 3].Kind = tkAssign) then
-      RemoveTokens(i + 1, 2);
+      RemoveTokens(i + 1, 2)
+    else if (Tokens[i + 1].Kind = tkColon) and (Tokens[i + 2].Kind = tkIdent) and (Tokens[i + 3].Kind = tkDot) and
+            PyNcIs(i + 4, 'TypeAlias') and (Tokens[i + 5].Kind = tkAssign) then
+      RemoveTokens(i + 1, 4);     { `P: t.TypeAlias = ..` }
+    said := TokCount < k;
     if (Tokens[i + 1].Kind <> tkAssign) or (Tokens[i + 2].Kind <> tkIdent) or not PySubAtTop(i, lo) then
     begin Inc(i); Continue; end;
     nm := PyLexTokText(i);
@@ -15870,7 +15884,7 @@ begin
     end;
     w := PyLexTokText(r);
     if not typ then
-      ok := ok and ((pipe and builtin) or
+      ok := ok and ((pipe and (builtin or said)) or
                     (PySubPlainType(w) and (e = r + 1)) or
                     (PySubBuiltinColl(w) and (Tokens[r + 1].Kind = tkLBrack)));
     { the name means this and nothing else }
@@ -15901,7 +15915,7 @@ begin
           for j := 0 to b.n - 1 do b.t[j].Line := Tokens[k].Line;
           { `Impl[object]` of a `Impl = Callable[.., T]` }
           j := 1;
-          if typ and (Tokens[k + 1].Kind = tkLBrack) and (PySubClose(k + 1) > k) then j := PySubClose(k + 1) - k + 1;
+          if (typ or (e > r + 1)) and (Tokens[k + 1].Kind = tkLBrack) and (PySubClose(k + 1) > k) then j := PySubClose(k + 1) - k + 1;
           RemoveTokens(k, j);
           PyTbInsert(k, b);
           k := k + (e - r);
@@ -24504,8 +24518,11 @@ begin
     begin
       z := PySubClose(i + 1);
       if z < 0 then Continue;
-      if not (Tokens[z + 1].Kind in [tkLParen, tkLBrack, tkDot]) and
-         not (Tokens[i - 1].Kind in [tkPlus, tkMinus, tkStar, tkSlash, tkMod, tkEq, tkIn, tkNot, tkAnd, tkOr]) then Continue;
+      a := i;
+      if (Tokens[i - 1].Kind = tkDot) and (i - 2 > lo) then a := i - 2;
+      if not (Tokens[z + 1].Kind in [tkLParen, tkLBrack, tkDot, tkPlus, tkMinus, tkStar, tkSlash, tkMod, tkEq, tkNeq, tkLt, tkGt, tkIn]) and
+         not PyNcIs(a - 1, 'from') and
+         not (Tokens[a - 1].Kind in [tkPlus, tkMinus, tkStar, tkSlash, tkMod, tkEq, tkIn, tkNot, tkAnd, tkOr]) then Continue;
       own := False;
       a := i;
       if Tokens[i - 1].Kind = tkDot then

@@ -1,0 +1,23 @@
+# __init_subclass__ in a class and in its base, with super()
+class A:
+    seen = []
+    def __init_subclass__(cls, **k):
+        super().__init_subclass__(**k)
+        A.seen.append("A" + cls.__name__)
+class B(A):
+    def __init_subclass__(cls, tag=None, **k):
+        super().__init_subclass__(**k)
+        A.seen.append("B" + cls.__name__ + str(tag))
+class C(B, tag=3): pass
+class D(C): pass
+print(A.seen)
+class E(D, tag=5):
+    """doc"""
+    @classmethod
+    def __init_subclass__(cls, /, *, tag=0, **k):
+        super().__init_subclass__(tag=tag, **k)
+        cls.mark = "E" + str(tag)
+    def m(self): return self.mark
+class F(E, tag=7): pass
+class G(F): pass
+print(A.seen[3:], F().m(), G().m())

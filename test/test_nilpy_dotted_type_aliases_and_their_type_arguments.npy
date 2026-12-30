@@ -1,0 +1,20 @@
+# X: t.TypeAlias = ..., and X[T] of it in annotations
+import typing as t
+from typing import Callable
+R: t.TypeAlias = Callable[[int], int]
+Q: t.TypeAlias = "t.Callable[[int], int]"
+Z: t.TypeAlias = t.Union[t.Callable[[int], str], t.List[int]]
+import typing as t
+KT = t.TypeVar("KT")
+VT = t.TypeVar("VT")
+class M: pass
+OKT: t.TypeAlias = KT | M
+OVT: t.TypeAlias = VT | M
+Old: t.TypeAlias = tuple[OKT[KT], OVT[VT]]
+Ded: t.TypeAlias = Old[KT, VT] | None
+Un: t.TypeAlias = list[tuple[t.Any, ...]]
+def f(a: OKT[KT], b: Old[KT, VT], c: "Ded[KT, VT]" = None, d: Un = []) -> Ded[KT, VT]:
+    x: OVT[VT] = 3
+    print(a, b, c, d, x)
+    return b
+print(f(1, (2, 3)))
