@@ -19628,6 +19628,207 @@ begin
   end;
 end;
 
+{ Is the class at c one of threading.local's? }
+function PySubOfLocal(c, lo: Integer): Boolean;
+var i, k, e: Integer; al: AnsiString;
+begin
+  Result := False;
+  if Tokens[c + 2].Kind <> tkLParen then Exit;
+  e := PySubClose(c + 2);
+  for i := c + 3 to e - 1 do
+    if PyNcIs(i, 'local') and (Tokens[i + 1].Kind in [tkComma, tkRParen]) then
+    begin
+      if Tokens[i - 1].Kind in [tkLParen, tkComma] then
+        Result := PySubImports(lo, 'threading', 'local')
+      else if (Tokens[i - 1].Kind = tkDot) and (Tokens[i - 2].Kind = tkIdent) and (Tokens[i - 3].Kind in [tkLParen, tkComma]) then
+      begin
+        al := PyLexTokText(i - 2);
+        if al = 'threading' then begin Result := True; Exit; end;
+        k := lo;
+        if k < 0 then k := 0;
+        while (k < c) and not Result do
+        begin
+          if PyNcIs(k, 'threading') and PyNcIs(k + 1, 'as') and PyNcIs(k + 2, al) then Result := True;
+          Inc(k);
+        end;
+      end;
+      Exit;
+    end;
+end;
+
+{ A class over threading.local:
+      class Now(threading.local):        class Now(threading.local):
+          depth = 0                          _pxx_ld_depth = 0
+          def __init__(self, a, *b):         def __init__(self, a, *b):
+              self.name: str = a                 self._local_keep((a, b))
+                                                 self.name = a
+  with a property over the thread's own table for `depth` and for `name`, and a
+  _local_again(t) that calls __init__(t[0], *t[1]) in a thread that is new to the
+  object. The attributes would be fields, which every thread shares and no store
+  through the class's __setattr__ reached: they read as None. }
+procedure PySubThreadLocal(lo: Integer);
+const NL = #10;
+var c, i, k, d, e, p, n, star, first: Integer; nm, me, seen, defs, props, args, again: AnsiString; b: TPyTokBuf;
+    named, split: Boolean;
+begin
+  first := lo;
+  if first < 0 then first := 0;
+  split := False;
+  c := first;
+  while c < TokCount - 5 do
+  begin
+    if (Tokens[c].Kind <> tkClass) or (Tokens[c + 1].Kind <> tkIdent) or not PySubOfLocal(c, lo) then begin Inc(c); Continue; end;
+    if (PySubBody(c) < 0) and not split then
+    begin
+      PySubOneLineSuites(lo);          { `class Now(threading.local): depth = 0` }
+      split := True;
+      c := first;
+      Continue;
+    end;
+    if PySubBody(c) < 0 then begin Inc(c); Continue; end;
+    { the defs of the class are no attributes of the object }
+    defs := ':';
+    d := 1;
+    for i := PySubBody(c) to PyNcEnd(c) - 2 do
+      if Tokens[i].Kind = tkIndent then Inc(d)
+      else if Tokens[i].Kind = tkDedent then Dec(d)
+      else if (d = 1) and (Tokens[i].Kind in [tkFunction, tkClass]) and (Tokens[i + 1].Kind = tkIdent) then
+        defs := defs + PyLexTokText(i + 1) + ':';
+    seen := ':';
+    props := '';
+    again := '';
+    me := '';
+    d := 1;
+    i := PySubBody(c);
+    while i < PyNcEnd(c) - 1 do
+    begin
+      nm := '';
+      if Tokens[i].Kind = tkIndent then Inc(d)
+      else if Tokens[i].Kind = tkDedent then Dec(d)
+      else if (d = 1) and (Tokens[i].Kind = tkFunction) and (Tokens[i + 1].Kind = tkIdent) and (Tokens[i + 2].Kind = tkLParen) then
+      begin
+        me := '';
+        if Tokens[i + 3].Kind = tkIdent then me := PyLexTokText(i + 3);
+        if PyNcIs(i + 1, '__init__') and (PySubBody(i) > 0) then
+        begin
+          { what it was called with, for the other threads }
+          args := '';
+          again := '';
+          n := 0;
+          named := False;
+          p := PySubClose(i + 2);
+          k := i + 4;
+          while k < p do
+          begin
+            if Tokens[k].Kind = tkComma then
+            begin
+              Inc(k);
+              star := 0;
+              while Tokens[k].Kind = tkStar do begin Inc(star); Inc(k); end;
+              if (Tokens[k].Kind = tkIdent) and (k < p) then
+              begin
+                nm := PyLexTokText(k);
+                args := args + nm + ', ';
+                if star = 2 then again := again + '**'
+                else if star = 1 then again := again + '*'
+                else if named then again := again + nm + '=';
+                again := again + '_pxxt[' + AIntToStr(n) + '], ';
+                Inc(n);
+                nm := '';
+              end;
+              if star = 1 then named := True;
+            end
+            else if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then k := PySubClose(k) + 1
+            else Inc(k);
+          end;
+          again := '    def _local_again(self, _pxxt):' + NL + '        self.__init__(' + again + ')' + NL;
+          PySubSnippet(me + '._local_keep((' + args + '))' + NL, Tokens[i].Line, b);
+          while (b.N > 0) and (b.T[b.N - 1].Kind <> tkNewline) do Dec(b.N);
+          PyTbInsert(PySubBody(i), b);
+        end;
+      end
+      else if (d = 1) and (Tokens[i].Kind = tkIdent) and PyNcLineStart(i, lo) and (Tokens[i + 1].Kind in [tkAssign, tkColon]) then
+      begin
+        nm := PyLexTokText(i);
+        if (Copy(nm, 1, 2) = '__') or (Pos(':' + nm + ':', defs) > 0) then nm := ''
+        else
+        begin
+          e := i + 2;
+          if Tokens[i + 1].Kind = tkColon then e := PySubExprEnd(i + 2);
+          if (Tokens[i + 1].Kind = tkColon) and (Tokens[e].Kind <> tkAssign) then
+          begin
+            { `depth: int` declares, and gives no value }
+            PySubSnippet('pass' + NL, Tokens[i].Line, b);
+            while (b.N > 0) and (b.T[b.N - 1].Kind <> tkNewline) do Dec(b.N);
+            if b.N > 0 then Dec(b.N);
+            RemoveTokens(i, e - i);
+            PyTbInsert(i, b);
+          end
+          else
+          begin
+            if Tokens[i + 1].Kind = tkColon then RemoveTokens(i + 1, e - i - 1);
+            PySubSnippet('_pxx_ld_' + nm + NL, Tokens[i].Line, b);
+            b.N := 1;
+            RemoveTokens(i, 1);
+            PyTbInsert(i, b);
+            if Pos(':' + nm + ':', seen) = 0 then
+            begin
+              seen := seen + nm + ':';
+              props := props + '    @property' + NL + '    def ' + nm + '(self) -> Any:' + NL +
+                '        return self._local_get("' + nm + '", (' + PyLexTokText(c + 1) + '._pxx_ld_' + nm + ',))' + NL +
+                '    @' + nm + '.setter' + NL + '    def ' + nm + '(self, _pxxv: Any) -> None:' + NL +
+                '        self._local_set("' + nm + '", _pxxv)' + NL;
+            end;
+          end;
+          nm := '';
+        end;
+      end
+      else if (d > 1) and (me <> '') and PyNcIs(i, me) and (Tokens[i - 1].Kind <> tkDot) and (Tokens[i + 1].Kind = tkDot) and
+              (Tokens[i + 2].Kind = tkIdent) then
+      begin
+        nm := PyLexTokText(i + 2);
+        if (Copy(nm, 1, 2) = '__') and (Copy(nm, Length(nm) - 1, 2) = '__') or (Copy(nm, 1, 7) = '_local_') or
+           (Tokens[i + 3].Kind = tkLParen) or (Pos(':' + nm + ':', defs) > 0) then nm := '';
+        if (nm <> '') and (Tokens[i + 3].Kind = tkColon) and PyNcLineStart(i, lo) then
+        begin
+          e := PySubExprEnd(i + 4);
+          if Tokens[e].Kind = tkAssign then RemoveTokens(i + 3, e - i - 3);
+        end;
+      end;
+      if (nm <> '') and (Pos(':' + nm + ':', seen) = 0) then
+      begin
+        { a default further down in the class wins over this }
+        k := PySubBody(c);
+        n := 1;
+        named := False;
+        while k < PyNcEnd(c) - 1 do
+        begin
+          if Tokens[k].Kind = tkIndent then Inc(n)
+          else if Tokens[k].Kind = tkDedent then Dec(n)
+          else if (n = 1) and PyNcIs(k, nm) and PyNcLineStart(k, lo) and (Tokens[k + 1].Kind in [tkAssign, tkColon]) then named := True;
+          Inc(k);
+        end;
+        if not named then
+        begin
+          seen := seen + nm + ':';
+          props := props + '    @property' + NL + '    def ' + nm + '(self) -> Any:' + NL +
+            '        return self._local_get("' + nm + '", ())' + NL +
+            '    @' + nm + '.setter' + NL + '    def ' + nm + '(self, _pxxv: Any) -> None:' + NL +
+            '        self._local_set("' + nm + '", _pxxv)' + NL;
+        end;
+      end;
+      Inc(i);
+    end;
+    if props + again <> '' then
+    begin
+      PySubSnippet('class X:' + NL + props + again, Tokens[c].Line, b);
+      PySubSuiteOnly(b);
+      PyTbInsert(PyNcEnd(c) - 1, b);
+    end;
+    c := PyNcEnd(c);
+  end;
+end;
+
 { Does the class at c, or a base of it in this file, have `@nm.setter`? A base
   that binds nm without one ends the search. }
 function PySubHasSetter(c: Integer; const nm: AnsiString; lo, depth: Integer): Boolean;
@@ -29804,6 +30005,7 @@ begin
   PySubMethodsOverProps(lo);
   PySubOverProps(lo);
   PySubMethodsOverProps(lo);
+  PySubThreadLocal(lo);
   PySubPropsOverFields(lo);
   PySubReadOnlyProps(lo);
   PySubDataFields(lo);

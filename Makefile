@@ -8621,6 +8621,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n125_1 | diff -u test/test_nilpy_urequests_on_a_desktop.expected -
 	./$(COMPILER) test/test_nilpy_captured_before_a_keyword_argument.npy $(TESTTMP)/test_nilpy_n126_0
 	$(TESTTMP)/test_nilpy_n126_0 | diff -u test/test_nilpy_captured_before_a_keyword_argument.expected -
+	./$(COMPILER) --threadsafe test/test_nilpy_threading_local_subclasses.npy $(TESTTMP)/test_nilpy_n126_1
+	$(TESTTMP)/test_nilpy_n126_1 | diff -u test/test_nilpy_threading_local_subclasses.expected -
 	# a program's own logging.py
 	./$(COMPILER) test/nilpy_ownlog/own_logging.npy $(TESTTMP)/test_nilpy_ownlog
 	$(TESTTMP)/test_nilpy_ownlog | diff -u test/nilpy_ownlog/own_logging.expected -

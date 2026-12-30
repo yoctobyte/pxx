@@ -1,0 +1,106 @@
+import threading
+import threading as th
+from threading import local
+
+
+class Defaults(threading.local):
+    """with values of the class"""
+    loop = None
+    depth: int = 0
+    names = ("a", "b")
+
+
+class Args(th.local):
+    count = 0
+
+    def __init__(self, start, *rest, step=1, **more):
+        self.value: int = start
+        self.rest = rest
+        self.more = more
+        self.step = step
+        self.log = []
+
+    def bump(self):
+        self.value += self.step
+        self.count += 1
+        self.log.append(self.value)
+        return self.value
+
+
+class Short(local): x = 1
+
+
+class Plain(local):
+    pass
+
+
+class Declared(local):
+    size: int
+    late = 3
+
+    def fill(self):
+        self.size = 4
+        self.late, self.other = 5, 6
+
+
+def in_thread(f):
+    t = threading.Thread(target=f)
+    t.start()
+    t.join()
+
+
+d = Defaults()
+print(d.loop, d.depth, d.names, d.loop is None)
+d.loop = "main"
+d.depth += 2
+d.extra = [1]
+
+
+def show():
+    print(d.loop, d.depth, d.names, hasattr(d, "extra"), hasattr(d, "loop"))
+    d.loop = "other"
+    d.depth -= 1
+    print(d.loop, d.depth)
+    if d.loop is None:
+        print("wrong")
+
+
+in_thread(show)
+print(d.loop, d.depth, d.extra, getattr(d, "loop"), getattr(d, "nope", "none"))
+
+a = Args(10, "r", 7, step=3, key="k")
+print(a.bump(), a.bump(), a.count, a.log, a.rest, a.more, a.step)
+
+
+def other():
+    print(a.value, a.count, a.log, a.rest, a.more, a.step)
+    print(a.bump(), a.log)
+
+
+in_thread(other)
+in_thread(other)
+print(a.value, a.log)
+b = Args(1)
+print(b.value, b.log, b.rest, a.value)
+
+s = Short()
+s.x += 1
+in_thread(lambda: print(s.x))
+print(s.x)
+
+p = Plain()
+p.y = 1
+in_thread(lambda: print(hasattr(p, "y")))
+print(p.y)
+
+e = Declared()
+print(hasattr(e, "size"), e.late)
+e.fill()
+print(e.size, e.late, e.other)
+in_thread(lambda: print(hasattr(e, "size"), e.late, hasattr(e, "other")))
+try:
+    in_thread(lambda: None)
+    del p.y
+    print(p.y)
+except AttributeError as err:
+    print("gone", err)

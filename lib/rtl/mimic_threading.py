@@ -32,6 +32,7 @@ class _State:
         self.active: dict = {}          # ident: Thread
         self.starting: list = []        # start() was called, not running yet
         self.values: dict = {}          # ident: {number of the local: its attributes}
+        self.kept: dict = {}            # number of the local: the arguments of its __init__
 
 
 _state = _State()
@@ -477,9 +478,38 @@ class local(_pxxthread.LocalBase):
             if me not in _state.values:
                 _state.values[me] = {}
             mine: dict = _state.values[me]
-            if number not in mine:
+            known = number in mine
+            if not known:
                 mine[number] = {}
-            return mine[number]
+            args: Any = None
+            if not known and number in _state.kept:
+                args = _state.kept[number]
+        if args is not None:
+            self._local_again(args)     # this thread's first use of it
+        return mine[number]
+
+    # What the compiler writes into a class over this one (PySubThreadLocal)
+    def _local_keep(self, args: Any) -> None:
+        self._mine()
+        with _state.lock:
+            number = self._local_number()
+            if number not in _state.kept:
+                _state.kept[number] = args
+
+    def _local_again(self, args: Any) -> None:
+        pass
+
+    def _local_get(self, name: str, default: Any) -> Any:
+        values: dict = self._mine()
+        if name in values:
+            return values[name]
+        if len(default) == 1:
+            return default[0]
+        raise AttributeError("'" + type(self).__name__ + "' object has no attribute '" + name + "'")
+
+    def _local_set(self, name: str, value: Any) -> None:
+        values: dict = self._mine()
+        values[name] = value
 
     def __getattr__(self, name: str) -> Any:
         values: dict = self._mine()

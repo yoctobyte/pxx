@@ -1,0 +1,19 @@
+None 0 ('a', 'b') True
+None 0 ('a', 'b') False True
+other -1
+main 2 [1] main none
+13 16 2 [13, 16] ('r', 7) {'key': 'k'} 3
+10 0 [] ('r', 7) {'key': 'k'} 3
+13 [13]
+10 0 [] ('r', 7) {'key': 'k'} 3
+13 [13]
+16 [13, 16]
+1 [] () 16
+1
+2
+False
+1
+False 3
+4 5 6
+False 3 False
+gone 'Plain' object has no attribute 'y'
