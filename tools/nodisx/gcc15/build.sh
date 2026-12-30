@@ -32,6 +32,9 @@ set -e
 MODE=$1; WORK=$2; JOBS=${3:-2}
 case $MODE in gcc|pxx|census) ;; *) echo "usage: build.sh gcc|pxx|census WORK [JOBS]" >&2; exit 2 ;; esac
 HERE=$(cd "$(dirname "$0")" && pwd)
+# pxxcc.py reads PXX_HOME for every C++ file (the predefines header under
+# tools/cxx), as gcc14/build.sh exports it: without it libcpp died on a KeyError
+export PXX_HOME=${PXX_HOME:-$(cd "$HERE/../../.." && pwd)}
 mkdir -p "$WORK/dl"
 WORK=$(cd "$WORK" && pwd)
 cd "$WORK/dl"
