@@ -6209,6 +6209,21 @@ begin
   Result := callN;
 end;
 
+{ `raise c`, c a class: an instance of it (pyeval's pyraise_class). Not on an
+  ESP32, where every `raise err` would keep the dispatch of calls in the image. }
+function PyRaiseClassVariant(varNode: Integer): Integer;
+var argN, pi: Integer;
+begin
+  Result := varNode;
+  pi := FindProc('pyraise_class');
+  if (pi < 0) or (TargetPlatform = PLATFORM_ESP) then Exit;
+  argN := AllocNode(AN_ARG); ASTLeft[argN] := varNode; ASTRight[argN] := -1;
+  Result := AllocNode(AN_CALL);
+  ASTIVal[Result] := pi;
+  ASTTk[Result] := Ord(tyVariant);
+  ASTLeft[Result] := argN;
+end;
+
 { `A.__bases__` and its like, asked of the class as a value. }
 function PyClassBasesCall(ci: Integer; const nm: AnsiString): Integer;
 var c, l, a: Integer;
@@ -48873,7 +48888,7 @@ begin
       if (PyLibBaseExceptionCi >= 0) and
          (IntToTypeKind(ASTTk[CurASTNode]) <> tyClass) and not PyExcChain then
         CurASTNode := PyUnboxVariantToClass(
-                        PyRaiseCheckVariant(PyForceVariant(CurASTNode)),
+                        PyRaiseCheckVariant(PyRaiseClassVariant(PyForceVariant(CurASTNode))),
                         PyLibBaseExceptionCi);
       ASTLeft[node] := CurASTNode;
       { `raise X from e` — PEP 3134 exception chaining. The cause is metadata
@@ -48881,7 +48896,9 @@ begin
         `from EXPR` is consumed and dropped. }
       if PyExcChain and (PyLibBaseExceptionCi >= 0) then
       begin
+        k := ASTTk[CurASTNode];
         asrtMsg := PyForceVariant(CurASTNode);
+        if IntToTypeKind(k) <> tyClass then asrtMsg := PyRaiseClassVariant(asrtMsg);
         k := 0;
         if PyIsIdent('from') then
         begin
@@ -76308,6 +76325,13 @@ begin
       begin
         cvIdx := PyClsAttrOvrSlot(recName - REC_UCLASS_BASE, fieldName);
         Next;   { consume the field name }
+        { `self.x: T = v`: the annotation says nothing about the shared slot }
+        if (CurTok.Kind = tkColon) and (TokPos > 4) then
+          if PyNcLineStart(TokPos - 4, 0) and (Tokens[TokPos - 3].Kind = tkDot) then
+          begin
+            fldSigPi := PySubTop(TokPos, PySubLineEnd(TokPos), tkAssign, '');
+            if fldSigPi > 0 then begin TokPos := fldSigPi; Next; end;
+          end;
         if CurTok.Kind = tkAssign then
         begin
           Next;

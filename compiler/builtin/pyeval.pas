@@ -323,6 +323,7 @@ procedure pycall_value(const cb: Variant; const arg: Variant; withArg: Boolean);
 
   Lives here, not in pylib, because two of the four shapes are objects only this
   unit can recognise — and pyeval is always loaded for a .npy program. }
+function pyraise_class(const v: Variant): Variant;
 function pyvar_callv0(const cb: Variant): Variant;
 function pyvar_callv1(const cb: Variant; const a0: Variant): Variant;
 function pyvar_callv_kw(const cb: Variant; nPos: Integer;
@@ -8367,6 +8368,12 @@ begin
   m := pydynattr_get_v(cb, '__call__');
   res := pyvar_callv_kw_star(m, args, kwNames, kwVals);
   Result := True;
+end;
+
+{ what `raise v` raises: an instance of v where that is a class }
+function pyraise_class(const v: Variant): Variant;
+begin
+  if pyclassref_is(v) or pybtype_is(v) then Result := pyvar_callv0(v) else Result := v;
 end;
 
 function pyvar_callv0(const cb: Variant): Variant;

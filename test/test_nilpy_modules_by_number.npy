@@ -1,0 +1,12 @@
+# __import__("pkg.tab%03x" % n, ..): the modules of that form are part of the program
+Cache = {}
+def table(n):
+    try: return Cache[n]
+    except KeyError:
+        try: mod = __import__("py_libforms.tab%03x" % (n), globals(), locals(), ["data"])
+        except ImportError:
+            Cache[n] = None
+            return None
+        Cache[n] = mod.data
+        return mod.data
+print(table(0), table(1), table(26), table(26))

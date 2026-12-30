@@ -1,0 +1,11 @@
+# `self.error: str = v` over the class attribute of a base; its name is a variable of another module
+from py_libforms import names, checks
+print(checks.Length().error, checks.Length("q").error, checks.Validator().error, checks.Length("a").show(), names.Validator)
+class V:
+    error: str = "k"
+    def show(self): return self.error, V.error
+class E(V):
+    def __init__(self, e: str | None = None):
+        self.error: str | None = e
+V.error = "z"
+print(E().error, E("q").error, V().error, E("a").show())

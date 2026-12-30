@@ -238,21 +238,19 @@ _none_
 | task-a-add-fu-to-the-compiler-usage-line | A | 40 | task | One line: `-FuDIR` is missing from the compiler's own `usage:` output, so the flag that makes a third-party Python package resolvable is undiscoverable from the compiler itself. The docs half is done (doc-n-fu-is-how-a-python-package-is-found); this is the code half that ticket split off. | — |
 | task-a-devdocs-developer-is-83-unowned-pages-and-73-are-two-months-stale | A | 40 | task | devdocs/developer/ is 83 .md files that CLAUDE.md and devdocs/dev/README.md both fail to name, so no lane owns it. 73 of 83 were last touched on 2026-06-26 by the commit that CREATED the tree, and that same commit broke citations inside it: 35 of 157 distinct cited paths do not resolve, including one that points at docs/historic/ for a file the split moved to devdocs/developer/historic/. Rationale is measured, not assumed: across the whole night's audit, doc accuracy tracked WHO IS ACCOUNTABLE for a page, not how many people read it -- docs/** (owned by D, fewer readers who could check it) was more accurate than devdocs/dev/** (heavily read, unowned). | — |
 
-## backlog-nilpy (37)
+## backlog-nilpy (35)
 
 | Ticket | Track | Prio | Type | Summary | Blocked-by |
 | --- | --- | --- | --- | --- | --- |
 | addendum-2026-09-16-value-parity-and-the-first-fully-restatable-toolchain | A | 50 | addendum | Addendum, 2026-09-16 — value parity on 7bf3860e0, and a toolchain that can be restated | — |
 | addendum-the-property-warning-fires-on-the-safe-pair-and-is-silent-on-the-lethal-one | A | 50 | addendum | Addendum: the property warning fires on the SAFE pair and is silent on the lethal one | — |
 | bug-n-a-class-attribute-bound-to-a-def-that-is-defined-twice-takes-the-first | N | 25 | bug | `def f` twice in a module, then `class K: z = f`: K().z() runs the first f, or raises a TypeError about a missing argument. | — |
-| bug-n-a-fallback-class-in-an-import-guard-is-what-other-modules-import | N | 50 | bug | from compat import OrderedDict gives the unread fallback class of compat's try/except ImportError instead of the imported one | — |
 | bug-n-a-global-rebound-by-one-thread-while-another-reads-it-is-a-use-after-free | N | 45 | bug | --threadsafe: a global, class attribute or field that one thread rebinds while another reads it: the reader may retain an object that is already freed | — |
 | bug-n-a-slice-or-sum-nobody-keeps-leaks-under-threads | N | 20 | bug | A slice or a sum that nobody keeps leaks under --threadsafe | — |
 | bug-n-a-variant-argument-picks-the-class-overload-without-a-tag-test | N | 30 | bug | A variant argument to a typed receiver's overload set picks the CLASS overload by declaration order; ttk Notebook.select(idx) with idx from JSON raises TypeError | — |
 | bug-n-an-argument-object-dies-later-than-in-cpython | N | 25 | bug | f(C()) keeps the C in a hidden temp until its slot is reused or the scope ends; generators alone are released when the statement ends (PyHoldGenValue). | — |
 | bug-n-async-def-and-await-are-not-implemented | N | 60 | bug | `async def` is refused -- `undefined variable (async)`, so the keyword is not in the grammar at all. Python 3.5. Distinct from yield-from in that a correct implementation needs an event loop and not just a parser arm, so the honest first step may be deciding how far to go rather than typing. Found by the same probe suite as the sys.version_info ruling. | — |
 | bug-n-pyparser-property-accessor-sites-do-not-know-an-interface-receiver | N | 30 | bug | `pyparser.inc` has ~9 hand-written copies of the property-accessor call decision, and each knows exactly two answers (AN_VIRTUAL_CALL / AN_CALL, Self at argument 0). The choice is three-way: an interface receiver needs AN_INTF_CALL, slot in ASTSOffset, Self from the fat pointer. The Pascal-side twins had the identical defect and were fixed by extracting one MakeAccessorCall (0f0fd6642); pyparser.inc was deliberately NOT touched because it is Track N's file and N is parked. NOT KNOWN TO BE REACHABLE from NilPy today -- this is the sibling half of a fixed double case, filed so it is not rediscovered, not a measured failure. | — |
-| bug-n-raising-a-class-held-in-a-variable-is-a-typeerror | N | 55 | bug | `c = KeyError; raise c` raises TypeError 'exceptions must derive from BaseException'; only a class named in the raise statement itself is made an instance of. | — |
 | bug-n-the-dunder-subscript-arm-is-duplicated-verbatim-in-two-lvalue-parsers | N | 40 | bug | The ~60-line __getitem__/__setitem__ subscript arm exists TWICE, character for character: compiler/pyparser.inc ~38087 and compiler/pasparser_lval.inc ~1290. Which one a NilPy statement reaches depends on which lvalue parser its statement path entered, so a fix applied to one and not the other silently leaves a shape behind. Both copies had to be edited to close the augmented-subscript ticket. | — |
 | bug-n-two-return-type-inference-passes-answer-different-kinds-for-one-def | N | 35 | bug | > | — |
 | bug-n-type-of-a-member-read-on-a-bare-receiver-jumps-through-a-null-pointer-in-the-lekkerzeilen-demo | N | 45 | bug | A BARE READ of a method as a value off an unannotated receiver -- `m = env.current`, no call -- segfaults with PC 0x0 in the lekkerzeilen demo, an indirect call whose callee address was never filled in. THE OPERATOR IS THE READ, NOT type(): the original probe bundled a read, a type() call and an __name__ fetch into one expression, and split into four markers it dies before type() is reached, so the old title and the `no isolated repro` finding were both measured against the wrong operator. Cause UNKNOWN; three candidates are eliminated by measurement -- blocker 03's name collision, ASLR, and the module-scan normalisation bug whose fix clears an identical-looking sibling and does nothing here. Demo-only, one variable. | — |
@@ -463,7 +461,7 @@ _none_
 | task-b-five-system-names-still-in-sysutils-are-waiting-on-a-pin-not-on-a-decision | B | 30 | task | ELEVEN names, not five, and the number changed because the SIX THAT MOVED CAME BACK as a deliberate duplicate on 2026-09-11. LowerCase, StrLen, StrPas, SysBackTraceStr and StringOfChar are still declared only in lib/rtl/sysutils.pas; AllocMem, DynArraySize, SetString, sLineBreak, UTF8Decode and UTF8Encode are now declared in BOTH sysutils.pas and compiler/builtin/builtin.pas. Nothing here is undecided: lib/rtl and every external corpus build with $(PXX_STABLE) against a FROZEN copy of compiler/builtin, so a name that lives only in builtin/ is invisible to them. Measured three times -- `undefined variable (LowerCase)` from inside sysutils.pas, `undefined variable (StringOfChar)` at lib_strpchar.pas:49, and on seven `undefined variable (SetString)` in external/synapse/synautil.pas plus `undefined variable (UTF8Encode)` in testjsondata.pp, which took out four tstate rows for two days. THE TRIGGER IS A PIN whose stable_linux_amd64/default/builtin/builtin.pas carries these names; grep it there, that is the whole test. Then move the five and DELETE the six duplicates from sysutils.pas. Do NOT start before that pin exists. `Error` is a twelfth name and is NOT part of this row: it is compiler-internal here and needs sysutils' exception hierarchy first. | — |
 | task-b-four-fpc-build-artefacts-are-committed-under-lib-asmcore | B | 20 | task | `lib/asmcore/asmcore_base.{o,ppu}` and `lib/asmcore/asmcore_x64.{o,ppu}` are TRACKED IN GIT -- four FPC build artefacts committed at 3d3ed9ab3, in a directory `compiler/compiler.pas` uses and `make bootstrap` compiles with fpc. They are INERT TODAY and that is measured, not assumed: fpc records the source timestamp inside a ppu and rebuilds on any mismatch in either direction, so any checkout makes the .pas disagree with the recorded time and the unit is recompiled. What they are is two committed .ppu in a source tree that nobody knows are there, in the one directory where an fpc-side compile happens. The live version of the hazard is an OPTION change, which the source-time check cannot see: a ppu built with -dFOO is silently reused by a compile without it. Remove them and add the extensions to .gitignore; verify with `make bootstrap` plus the FPC seed canary, which is the consumer that would notice. | — |
 
-## backlog-cfront (45)
+## backlog-cfront (47)
 
 | Ticket | Track | Prio | Type | Summary | Blocked-by |
 | --- | --- | --- | --- | --- | --- |
@@ -472,10 +470,12 @@ _none_
 | bug-c-an-array-of-pointers-to-pointers-behind-a-pointer-loses-its-base-type | A | 30 | bug | C: `****(r + 1)` on `short **(*r)[2]` loads four bytes | — |
 | bug-c-constraint-violations-are-accepted | A | 40 | bug | C: constraint violations that gcc refuses compile without a message | — |
 | bug-c-crtl-weak-libc-definitions-preempt-glibc-in-a-mixed-link | C | 40 | bug | A C object pxx builds without --system-libs carries crtl's libc as WEAK definitions (malloc, free, realloc, fopen, fread, fclose, getc, fileno, ...). Linked into a program that also uses glibc (g++ objects, libstdc++), those weak definitions preempt libc.so's for every caller in the executable and for libstdc++ (the executable exports them), while glibc's own internals keep glibc's: a crtl FILE reaches glibc (`Fatal error: glibc detected an invalid stdio handle`) and memory one allocator made is freed by the other. cmake built by pxx with its C units in this mode aborted at configure. | — |
+| bug-c-cxx17-a-throw-leaks-the-temporaries-of-its-full-expression | C | 40 | bug | `f(R(1), R(-1))`: the second argument's constructor throws, and the first temporary is never destroyed (g++ destroys it: [except.ctor]/2). The same for by-value, const-ref and forwarded arguments and for temporaries anywhere in an expression. Exception paths only: a leak, plus destructor side effects that never happen. nlohmann json's allocator test 'parse() survives a failing allocation at every point' fails on it (std::map::emplace(S(...), S(...)) under a failing allocator). In v457. | — |
 | bug-c-generic-on-a-call-through-a-pointer-to-a-function-returning-a-double-pointer | A | 15 | bug | C: `_Generic` on a call through a function pointer that returns `T **` finds no association | — |
 | bug-c-inline-asm-leaq-symbol-tpoff-operand | A | 50 | bug | C inline asm: `leaq SYM@tpoff, %0` is rejected | — |
 | bug-c-pointer-to-array-shapes-that-are-still-lost | A | 45 | bug | C: pointer-to-array shapes that are still lost | — |
 | bug-c-signed-int-overflow-does-not-wrap-when-widened-on-64-bit-targets | C | 40 | bug | C: `long long r = a * b` of two ints keeps the 64-bit product on x86-64 and aarch64 | — |
+| bug-c-structs-by-value-are-not-the-platform-abi-on-arm32-riscv32-and-xtensa | C | 40 | bug | On arm32, riscv32 and xtensa a named struct parameter or a struct result does not follow the platform ABI; only pxx objects agree with each other. | — |
 | bug-c-thread-local-storage-still-shares-one-copy-off-x86-64-and-a-warning-is-all-that-stands-there | C | 40 | bug | UPDATE 2026-11-22 (claude-pxx): thrd_create is routed too (crtl has its own C11 <threads.h> over its pthreads; --system-libs renames glibc's thrd_create to palhostthread's wrapper; test c_c11thr). Item (2) for an x86-64 --emit-obj PROGRAM object is fixed since 2026-11-21 (real ELF TLS without --system-libs, c_ltlo); --shared still shares. FIXED 2026-11-20 (claude-dupwt) for item (1), the --system-libs executable on x86-64 and i386: pthread_create is routed through palhostthread (see the bottom section); (2) and (3) below stay open. RE-MEASURED 2026-11-19 (rd): the silent half below is FIXED. Statically linked, an initialised scalar, an array, a struct and a function-scope static `__thread` are per-thread and initialised from the image on x86-64, i386, aarch64 and arm32 (gcc's output; test/c_tls_threads_libc_warns.c). What still shares one copy: (1) a DYNAMIC binary (--system-libs) whose threads the loaded libc starts. A C program there calls the host pthread_create directly and its threads inherit the creator's block. On x86-64 this was SILENT until 2026-11-19 and now warns; aarch64/arm32 warned already. Fix: route those threads through PxxPthreadStart, or emit real ELF TLS (PT_TLS + fs-relative local-exec) in pxx's own dynamic link. (2) --emit-obj/--shared without --system-libs (warns; with --system-libs objects carry real ELF TLS since 877d42f8b5). (3) targets with no block install (riscv32, xtensa: no threads). The old text below is the history. | — |
 | bug-c-types-compatible-p-says-long-and-long-long-are-the-same | A | 30 | bug | C: `__builtin_types_compatible_p(long, long long)` is 1 on x86-64 | — |
 | bug-c-volatile-is-dropped-by-the-lexer | C | 60 | bug | The C lexer drops `volatile` before it becomes a token, so no symbol or type records it. Today every pass that could reuse a load either excludes C globals or declines a whole function whose tokens mention volatile (CAttrFlags $8000, CBodyMentionsVolatile). Gap: a volatile scalar local declared through a typedef (`typedef volatile int vint; vint x;`) is not seen, and any future pass that caches loads must remember the rule. Fix: record volatile on the symbol (and pointee) like const. | — |
@@ -931,9 +931,9 @@ _none_
 | decide-x86-64-baseline-for-arch-level-dispatch | U | 40 | decide | What x86-64 baseline does pxx target? The ticket says outright that the baseline row is the user's call, not an engineering one — and the gate box constrains it hard: plexus is Ivy Bridge (AVX, no FMA) = x86-64-v2, so a v3 baseline would SIGILL on the machine that gates every push. Whoever claims the feature otherwise has to guess something the project cannot un-choose. | — |
 | decide-xml-etree-thin-tree-model-or-a-real-xml-library | U | 62 | decide | The last shim row on the corpus is xml.etree.ElementTree (4 files). MEASURED: html5lib uses it as a TREE MODEL, not as an XML library — 3 factories and 10 element members, no parse, no fromstring, no XPath, and html5lib writes its own tostring. So a ~60-line thin shim would serve every corpus caller. The fork is not effort, it is NAMING: may a module called xml.etree.ElementTree ship without the ability to parse XML? Recommendation: yes, thin, with the parser surface absent and loud. | — |
 
-## done (6400)
+## done (6411)
 
-6400 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
+6411 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
 
 ## rejected (90)
 
@@ -1089,7 +1089,6 @@ _none_
 - [p 55] [T] task-t-run-c-crtl-wait-on-borg-under-qemu-10-2-1 (unblocks 1)
 - [p 55] [A] bug-a-address-of-an-open-array-element-points-at-the-marshalling-temp
 - [p 55] [A] bug-a-compiler-emitted-runtime-stubs-are-invisible-to-every-gate-we-run
-- [p 55] [N] bug-n-raising-a-class-held-in-a-variable-is-a-typeerror
 - [p 55] [P] bug-p-nilpy-diagnostics-exist-on-both-arms-of-the-parsefactorcore-carve-out [parked — re-claim, do not duplicate]
 - [p 55] [T] bug-t-a-backgrounded-tier-reports-the-wrappers-exit-code-over-the-tiers-verdict
 - [p 55] [T] bug-t-a-claim-removes-a-ticket-from-every-queue-permanently-and-nothing-re-checks-the-holder
@@ -1138,7 +1137,6 @@ _none_
 - [p 50] [A] bug-cxx17-detection-on-incomplete-class-sees-later-definition
 - [p 50] [A] bug-cxx17-llvm-openmpdecompositiontest-runs-out-of-memory
 - [p 50] [A] bug-i386-two-test-i386-rows-fail-at-2088373c9f
-- [p 50] [N] bug-n-a-fallback-class-in-an-import-guard-is-what-other-modules-import
 - [p 50] [P] bug-p-a-global-routine-for-a-nested-procedural-type
 - [p 50] [P] bug-pascal-a-store-whose-index-is-a-call-lands-in-the-array-before-the-right-side-grows-it
 - [p 50] [T] bug-t-a-commit-made-in-the-watcher-clone-during-a-gate-is-unreachable-from-any-ref
@@ -1224,7 +1222,9 @@ _none_
 - [p 40] [B] bug-b-the-from-scratch-crypto-has-no-side-channel-claim-and-the-vectors-cannot-find-one
 - [p 40] [A] bug-c-constraint-violations-are-accepted
 - [p 40] [C] bug-c-crtl-weak-libc-definitions-preempt-glibc-in-a-mixed-link
+- [p 40] [C] bug-c-cxx17-a-throw-leaks-the-temporaries-of-its-full-expression
 - [p 40] [C] bug-c-signed-int-overflow-does-not-wrap-when-widened-on-64-bit-targets
+- [p 40] [C] bug-c-structs-by-value-are-not-the-platform-abi-on-arm32-riscv32-and-xtensa
 - [p 40] [C] bug-c-thread-local-storage-still-shares-one-copy-off-x86-64-and-a-warning-is-all-that-stands-there
 - [p 40] [A] bug-cxx17-async-and-call-once-need-tls-variables-of-libstdcxx
 - [p 40] [C] bug-cxx17-llvm-sizeof-largestsdnode-has-no-size-in-three-codegen-units

@@ -1,0 +1,16 @@
+# stringprep over every code point: a sum for each table
+import stringprep as sp, zlib
+T = [sp.in_table_a1, sp.in_table_b1, sp.in_table_c11, sp.in_table_c12, sp.in_table_c11_c12, sp.in_table_c21, sp.in_table_c22,
+     sp.in_table_c21_c22, sp.in_table_c3, sp.in_table_c4, sp.in_table_c5, sp.in_table_c6, sp.in_table_c7, sp.in_table_c8,
+     sp.in_table_c9, sp.in_table_d1, sp.in_table_d2]
+for f in T:
+    n = s = 0
+    for c in range(0, 0x2000):
+        if f(chr(c)): n += 1; s = (s * 31 + c) % 1000003
+    print(n, s)
+for g in (sp.map_table_b3, sp.map_table_b2):
+    h = 0
+    for c in range(0, 0x600, 3):
+        h = zlib.crc32(g(chr(c)).encode("utf-8", "surrogatepass"), h)
+    print(h)
+print([sp.map_table_b2(c) for c in "\u00df\u0130\u2126A\uff21"])

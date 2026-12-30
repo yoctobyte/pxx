@@ -1,0 +1,28 @@
+# `raise c`, c a class
+class Own(Exception):
+    def __init__(self, a=1): super().__init__("own", a)
+def a(c): raise c
+for c in (KeyError, Own, OSError, Own("x"), int, 5, dict):
+    try: a(c)
+    except TypeError as e: print("T", e)
+    except Exception as e: print(type(e).__name__, e.args)
+class X:
+    exc = OSError
+    def go(self): raise self.exc
+try: X().go()
+except OSError as e: print("o", e.args)
+try: raise [ValueError, KeyError][1]
+except KeyError: print(2)
+def f(c): raise ValueError if c else KeyError
+for c in (0, 1):
+    try: f(c)
+    except (ValueError, KeyError) as e: print(type(e).__name__)
+def g(c, d):
+    try: raise c from d
+    except Exception as e: return type(e).__name__, type(e.__cause__).__name__
+print(g(Own, KeyError("k")), g(OSError(3), None))
+err = None
+try: raise KeyError("q")
+except KeyError as e: err = e
+try: raise err
+except KeyError as e: print(e is err, e)

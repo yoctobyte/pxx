@@ -4,7 +4,7 @@ title: Raising a class that a variable holds is a TypeError
 track: N
 type: bug
 prio: 55
-status: backlog
+status: done
 owner:
 created: 2026-12-30
 found-by: voluptuous (raise e if self.msg is None else ..)
@@ -32,3 +32,6 @@ whole callable dispatch (about 300 KB on the ESP32), also where it only does
 `raise err` with an instance. So the call needs what the defaultdict factory
 has (`DceCondLite` in dce.inc, `pyvar_callv0Lite`): dropped when no routine that
 makes a class value is in the image.
+
+## Log
+- 2026-12-30 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

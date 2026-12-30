@@ -1,0 +1,6 @@
+# names of the library that another module has imported, in a try with a class of its own behind it, or plainly
+from py_libforms.compat import OrderedDict, nope, array, TextWrapper, dedent, nowrap, O, defaultdict, Counter, deque
+print(OrderedDict(a=1), nope(), array.k, O)
+print(TextWrapper(width=5).wrap("aaa bbb ccc"), dedent("  x"), nowrap.k)
+class C(OrderedDict): pass
+print(defaultdict(int, a=1), Counter(a=1), OrderedDict([(1, 2)], b=3), C(b=2), deque([1, 2, 3], maxlen=2))

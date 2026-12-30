@@ -1,0 +1,13 @@
+KeyError ()
+Own ('own', 1)
+OSError ()
+Own ('own', 'x')
+T exceptions must derive from BaseException
+T exceptions must derive from BaseException
+T exceptions must derive from BaseException
+o ()
+2
+KeyError
+ValueError
+('Own', 'KeyError') ('OSError', 'NoneType')
+True 'q'

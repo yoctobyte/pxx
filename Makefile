@@ -8689,6 +8689,16 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n129_4 | diff -u test/test_nilpy_the_first_store_of_an_object_with_a_setattr.expected -
 	./$(COMPILER) test/test_nilpy_stars_to_a_builtin_base.npy $(TESTTMP)/test_nilpy_n129_5
 	$(TESTTMP)/test_nilpy_n129_5 | diff -u test/test_nilpy_stars_to_a_builtin_base.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_modules_by_number.npy $(TESTTMP)/test_nilpy_n130_0
+	$(TESTTMP)/test_nilpy_n130_0 | diff -u test/test_nilpy_modules_by_number.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_variable_named_like_a_base_class_elsewhere.npy $(TESTTMP)/test_nilpy_n130_1
+	$(TESTTMP)/test_nilpy_n130_1 | diff -u test/test_nilpy_a_variable_named_like_a_base_class_elsewhere.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_the_stringprep_module.npy $(TESTTMP)/test_nilpy_n130_2
+	$(TESTTMP)/test_nilpy_n130_2 | diff -u test/test_nilpy_the_stringprep_module.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_raising_a_class_from_a_variable.npy $(TESTTMP)/test_nilpy_n130_3
+	$(TESTTMP)/test_nilpy_n130_3 | diff -u test/test_nilpy_raising_a_class_from_a_variable.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_library_classes_through_a_module.npy $(TESTTMP)/test_nilpy_n130_4
+	$(TESTTMP)/test_nilpy_n130_4 | diff -u test/test_nilpy_library_classes_through_a_module.expected -
 	# a program's own logging.py
 	./$(COMPILER) test/nilpy_ownlog/own_logging.npy $(TESTTMP)/test_nilpy_ownlog
 	$(TESTTMP)/test_nilpy_ownlog | diff -u test/nilpy_ownlog/own_logging.expected -

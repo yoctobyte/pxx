@@ -11953,6 +11953,98 @@ begin
   PySubInsertTop(i, lo, b);
 end;
 
+{ Is there a `class nm` in the tokens a .. z - 1? }
+function PySubClassIn(const nm: AnsiString; a, z: Integer): Boolean;
+begin
+  Result := False;
+  while (a < z - 1) and not Result do
+  begin
+    Result := (Tokens[a].Kind = tkClass) and PyNcIs(a + 1, nm);
+    Inc(a);
+  end;
+end;
+
+function PySubModuleNames(var vars: AnsiString): AnsiString; forward;
+
+{ Does PyMvText have `from collections import .., nm`, and no class nm at its
+  left margin? }
+function PySubTextTakes(const nm: AnsiString): Boolean;
+var t, w: AnsiString; p, q: Integer; paren: Boolean;
+begin
+  Result := False;
+  t := #10 + PyMvText + #10;
+  if Pos(#10 + 'class ' + nm, t) > 0 then Exit;
+  p := Pos('from collections import ', t);
+  while p > 0 do
+  begin
+    q := p - 1;
+    while t[q] = ' ' do Dec(q);
+    Delete(t, 1, p + 23);
+    if q <= 0 then Exit;
+    p := 1;
+    paren := False;
+    w := '';
+    while p <= Length(t) do
+    begin
+      if t[p] in ['a'..'z', 'A'..'Z', '0'..'9', '_'] then w := w + t[p]
+      else
+      begin
+        if w = nm then
+        begin
+          q := p;
+          while t[q] = ' ' do Inc(q);
+          Result := Copy(t, q, 3) <> 'as ';
+          Exit;
+        end;
+        w := '';
+        if t[p] = '(' then paren := True;
+        if (t[p] = ')') or (t[p] = #10) and not paren then Break;
+      end;
+      Inc(p);
+    end;
+    p := Pos('from collections import ', t);
+  end;
+end;
+
+{ `from compat import OrderedDict`, compat a module of the program that has it
+  from collections: imported from there as well, for its calls and subclasses
+  are rewritten by that import. }
+procedure PySubCollThrough(lo: Integer);
+var i, k, e, level: Integer; path, nm, add: AnsiString; b: TPyTokBuf;
+begin
+  for i := TokCount - 5 downto lo do
+    if PyNcIs(i, 'from') and PyNcLineStart(i, lo) then
+    begin
+      e := PySubLineEnd(i);
+      if e <= i then Continue;
+      add := '';
+      level := 0;
+      path := '';
+      k := i + 1;
+      while Tokens[k].Kind = tkDot do begin Inc(level); Inc(k); end;
+      while Tokens[k].Kind in [tkIdent, tkDot] do
+      begin
+        if Tokens[k].Kind = tkDot then path := path + '/' else path := path + PyLexTokText(k);
+        Inc(k);
+      end;
+      if (path = '') or (path = 'collections') or (Tokens[k].Kind <> tkUses) then Continue;
+      while k < e do
+      begin
+        Inc(k);
+        if (Tokens[k].Kind <> tkIdent) or not (Tokens[k + 1].Kind in [tkComma, tkRParen, tkNewline]) then Continue;
+        if PyNcIs(k - 1, 'as') then Continue;
+        nm := PyLexTokText(k);
+        if not PySubIsCollBase(nm) then Continue;
+        if not PySubFindModule(path, level) or not PyMvOwn or PyMvPas then Break;
+        if PySubTextTakes(nm) then add := add + 'from collections import ' + nm + #10;
+      end;
+      if add = '' then Continue;
+      PySubSnippet(add, Tokens[i].Line, b);
+      while (b.N > 0) and (b.T[b.N - 1].Kind = tkEOF) do Dec(b.N);
+      PyTbInsert(e + 1, b);
+    end;
+end;
+
 { `try: import ctypes / except ImportError: ctypes = None`, ctypes a module of
   the library: only the import, for the name is that module and nothing else. }
 procedure PySubSureImports(lo: Integer);
@@ -11966,6 +12058,8 @@ begin
       e := PyNcEnd(i);
       if (e <> i + 8) or (Tokens[e].Kind <> tkExcept) then Continue;
       nm := PyLexTokText(i + 5);
+      { only there with --threadsafe, on some targets }
+      if nm = 'threading' then Continue;
       z := PyNcEnd(e);
       if z < 0 then Continue;
       if Tokens[z].Kind in [tkExcept, tkElse, tkFinally] then Continue;
@@ -12032,6 +12126,74 @@ begin
   Result := False;
 end;
 
+{ `try: from collections import OrderedDict / except ImportError: class
+  OrderedDict: ..`, where the library has the name: only the import. The class,
+  though never read, was what another module got from this one. }
+procedure PySubSureClasses(lo: Integer);
+var i, e, k, z: Integer; path, nm, known, vars: AnsiString; ok, cls: Boolean;
+begin
+  for i := TokCount - 14 downto lo do
+    if (Tokens[i].Kind = tkTry) and (Tokens[i + 1].Kind = tkColon) and (Tokens[i + 2].Kind = tkNewline) and
+       (Tokens[i + 3].Kind = tkIndent) and PyNcIs(i + 4, 'from') and (Tokens[i + 5].Kind = tkIdent) and PyNcLineStart(i, lo) then
+    begin
+      e := PyNcEnd(i);
+      if e < 0 then Continue;
+      if Tokens[e].Kind <> tkExcept then Continue;
+      z := PyNcEnd(e);
+      if z < 0 then Continue;
+      if Tokens[z].Kind in [tkExcept, tkElse, tkFinally] then Continue;
+      if not PyNcIs(e + 1, 'ImportError') and not PyNcIs(e + 1, 'ModuleNotFoundError') then Continue;
+      k := i + 5;
+      path := '';
+      while Tokens[k].Kind in [tkIdent, tkDot] do
+      begin
+        if Tokens[k].Kind = tkDot then path := path + '/' else path := path + PyLexTokText(k);
+        Inc(k);
+      end;
+      if Tokens[k].Kind <> tkUses then Continue;
+      if path = 'collections' then known := ':OrderedDict:defaultdict:deque:Counter:namedtuple:ChainMap:'
+      else
+      begin
+        if not PySubFindModule(path, 0) or PyMvOwn then Continue;
+        known := PySubModuleNames(vars);
+      end;
+      { one line of names, all there; one of them is a class of the handler }
+      ok := True;
+      cls := False;
+      while ok do
+      begin
+        Inc(k);
+        nm := PyLexTokText(k);
+        ok := (Tokens[k].Kind = tkIdent) and (Pos(':' + nm + ':', known) > 0) and (Tokens[k + 1].Kind in [tkComma, tkNewline]);
+        if ok and PySubClassIn(nm, e, z) then cls := True;
+        Inc(k);
+        if Tokens[k].Kind = tkNewline then Break;
+      end;
+      if not ok or not cls or (k + 2 <> e) then Continue;
+      RemoveTokens(e, z - e);
+      PySubUnwrap(i);
+    end;
+end;
+
+{ Has the `except` at e no `else` behind it and no import in it? Those are read
+  as the choice between two modules. }
+function PySubPlainGuard(e: Integer): Boolean;
+var z: Integer;
+begin
+  Result := False;
+  while Tokens[e].Kind = tkExcept do
+  begin
+    z := PyNcEnd(e);
+    if z < 0 then Exit;
+    while e < z do
+    begin
+      if Tokens[e].Kind = tkUses then Exit;
+      Inc(e);
+    end;
+  end;
+  Result := Tokens[e].Kind <> tkElse;
+end;
+
 { `try: import numpy / except ImportError: HAS = False` without a numpy: a use of
   the name, guarded by HAS, is a NameError when it is reached. }
 procedure PySubMissingImports(lo: Integer);
@@ -12069,7 +12231,8 @@ begin
         if not bound then add := add + nm + ' = None' + #10 + 'del ' + nm + #10;
       end;
       { nothing behind the import runs: the suite is its raise }
-      if (e - 1 > i + 2) and (Tokens[e - 1].Kind = tkDedent) and not PySubForeignUnit(PyLexTokText(i + 1)) then
+      if (e - 1 > PySubLineEnd(i) + 1) and (Tokens[e - 1].Kind = tkDedent) and PySubPlainGuard(e) and
+         not PySubForeignUnit(PyLexTokText(i + 1)) then
       begin
         k := Tokens[i].Line;
         nm := PyLexTokText(i + 1);
@@ -31197,12 +31360,40 @@ begin
     end;
 end;
 
+{ `pkg.x%03x` and `pkg.t%d`: the name with n in it, '' for another string and
+  where n has more digits than there are places. pre is what is in front. }
+function PySubNumberedName(const f: AnsiString; n: Integer; out pre: AnsiString): AnsiString;
+const HEX = '0123456789abcdef';
+var i, p, w, base: Integer; d: AnsiString;
+begin
+  Result := '';
+  pre := '';
+  p := Pos('%', f);
+  if (p < 3) or (Pos('.', f) = 0) then Exit;
+  for i := 1 to p - 1 do if not (f[i] in ['a'..'z', 'A'..'Z', '0'..'9', '_', '.']) then Exit;
+  i := p + 1;
+  w := 0;
+  while (i <= Length(f)) and (f[i] in ['0'..'9']) do begin w := w * 10 + Ord(f[i]) - Ord('0'); Inc(i); end;
+  if (i <> Length(f)) or (w > 4) then Exit;
+  if f[i] = 'x' then base := 16 else if f[i] = 'd' then base := 10 else Exit;
+  d := '';
+  repeat
+    d := HEX[n mod base + 1] + d;
+    n := n div base;
+  until n = 0;
+  if (w > 0) and (Length(d) > w) then Exit;
+  while Length(d) < w do d := '0' + d;
+  pre := Copy(f, 1, p - 1);
+  Result := pre + d;
+end;
+
 { `import_module(path)` and `__import__(path, None, None, [name])` with a path
   that is known only at run time, in a file whose strings name modules beside the
   program: "pkg.plugins.table", or "pkg.plugins.table.fn" with what is wanted of
-  it. A def of the file's own imports the one that is asked for, when it is. }
+  it, or 'pkg.x%03x' % n. A def of the file's own imports the one that is asked
+  for, when it is. }
 procedure PySubImportComputed(lo: Integer);
-var i, e, q, at, nMods: Integer; b: TPyTokBuf; w, t, seen, body: AnsiString; hit: Boolean;
+var i, e, q, at, nMods, fn: Integer; f, pre: AnsiString; b: TPyTokBuf; w, t, seen, body: AnsiString; hit: Boolean;
 
   function Asks(i: Integer): Boolean;
   begin
@@ -31268,6 +31459,27 @@ begin
       Inc(nMods);
       body := body + '    if name == "' + w + '":' + #10 + '        import ' + w + ' as _m' + #10 + '        return _m' + #10;
     end;
+  { the numbered ones }
+  for i := TokCount - 2 downto lo + 1 do
+    if Tokens[i].Kind = tkString then
+      if (Tokens[i + 1].Kind = tkMod) or PyNcIs(i + 1, '%') then
+      begin
+        f := GetTokenStr(i);
+        if PySubNumberedName(f, 0, pre) = '' then Continue;
+        q := Length(pre);
+        while (q > 0) and (pre[q] <> '.') do Dec(q);
+        if not Found(Copy(pre, 1, q - 1)) then Continue;
+        for fn := 0 to 4095 do
+        begin
+          w := PySubNumberedName(f, fn, pre);
+          if (w = '') or (nMods >= 300) then Break;
+          if Pos(':' + w + ':', seen) > 0 then Continue;
+          if not Found(w) then Continue;
+          seen := seen + w + ':';
+          Inc(nMods);
+          body := body + '    if name == "' + w + '":' + #10 + '        import ' + w + ' as _m' + #10 + '        return _m' + #10;
+        end;
+      end;
   if nMods = 0 then Exit;
   Inc(PySubSeqNo);
   t := PySubSeq('_pxx_import%');
@@ -31470,6 +31682,8 @@ begin
   PySubHints(lo);
   PySubBaseAccessors(lo);
   if not PySubBusy and (PySnippetDepth = 0) then PySubSureImports(lo);
+  if not PySubBusy and (PySnippetDepth = 0) then PySubSureClasses(lo);
+  if not PySubBusy and (PySnippetDepth = 0) then PySubCollThrough(lo);
   if not PySubBusy and (PySnippetDepth = 0) then PySubMissingImports(lo);
   if not PySubBusy and (PySnippetDepth = 0) then PySubReClasses(lo);
   PySubParamSpecs(lo);
