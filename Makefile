@@ -24889,6 +24889,23 @@ test-core: $(COMPILER)
 	./$(COMPILER) --target=xtensa --platform=posix --xtensa-soft-mulhigh --xtensa-long-calls -O2 test/c_variadics_after_a_named_64_bit_argument.c $(TESTTMP)/c_vapad_xtensa > /dev/null
 	tools/run_target.sh xtensa $(TESTTMP)/c_vapad_xtensa | diff test/c_variadics_after_a_named_64_bit_argument.expected -
 	tools/c_objects_cross.sh ./$(COMPILER) $(TESTTMP)
+	cc -O1 -shared -fPIC -o $(TESTTMP)/libpxxrecbyval.so test/records_by_value_to_c_lib.c
+	./$(COMPILER) -O0 test/test_records_by_value_to_c.pas $(TESTTMP)/recbyval_c > /dev/null
+	LD_LIBRARY_PATH=$(TESTTMP) $(TESTTMP)/recbyval_c | diff - test/test_records_by_value_to_c.expected
+	./$(COMPILER) -O0 test/test_cdecl_record_parameters.pas $(TESTTMP)/cdecl_recs > /dev/null
+	$(TESTTMP)/cdecl_recs | diff - test/test_cdecl_record_parameters.expected
+	./$(COMPILER) -O2 test/test_records_by_value_to_c.pas $(TESTTMP)/recbyval_c > /dev/null
+	LD_LIBRARY_PATH=$(TESTTMP) $(TESTTMP)/recbyval_c | diff - test/test_records_by_value_to_c.expected
+	./$(COMPILER) -O2 test/test_cdecl_record_parameters.pas $(TESTTMP)/cdecl_recs > /dev/null
+	$(TESTTMP)/cdecl_recs | diff - test/test_cdecl_record_parameters.expected
+	./$(COMPILER) --target=i386 test/test_cdecl_record_parameters.pas $(TESTTMP)/cdecl_recs_i386 > /dev/null
+	tools/run_target.sh i386 $(TESTTMP)/cdecl_recs_i386 | diff - test/test_cdecl_record_parameters.expected
+	./$(COMPILER) --target=aarch64 test/test_cdecl_record_parameters.pas $(TESTTMP)/cdecl_recs_aarch64 > /dev/null
+	tools/run_target.sh aarch64 $(TESTTMP)/cdecl_recs_aarch64 | diff - test/test_cdecl_record_parameters.expected
+	./$(COMPILER) --target=arm32 test/test_cdecl_record_parameters.pas $(TESTTMP)/cdecl_recs_arm32 > /dev/null
+	tools/run_target.sh arm32 $(TESTTMP)/cdecl_recs_arm32 | diff - test/test_cdecl_record_parameters.expected
+	./$(COMPILER) --target=riscv32 --platform=posix test/test_cdecl_record_parameters.pas $(TESTTMP)/cdecl_recs_riscv32 > /dev/null
+	tools/run_target.sh riscv32 $(TESTTMP)/cdecl_recs_riscv32 | diff - test/test_cdecl_record_parameters.expected
 	./$(COMPILER) --target=esp32s3 --emit-obj test/c_objects_initialised_globals_b.c $(TESTTMP)/c_objinit_esp32s3.o > /dev/null
 	readelf -SW $(TESTTMP)/c_objinit_esp32s3.o | grep -qF " .rela.ctors "
 	./$(COMPILER) --target=esp32c3 --emit-obj test/c_objects_initialised_globals_b.c $(TESTTMP)/c_objinit_esp32c3.o > /dev/null

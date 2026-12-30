@@ -17875,7 +17875,7 @@ begin
   SetLength(DceRemEnd, n);  SetLength(DceRemDrop, n);  SetLength(ProcHashNext, n);  SetLength(ProcOverloadDirective, n);
   SetLength(ProcFlexColumn, n);  SetLength(ProcExternal, n);  SetLength(ProcWeakExternal, n);  SetLength(ProcCWeakDef, n); SetLength(ProcCVis, n);  SetLength(ProcNoSelf, n);  SetLength(ProcCModule, n);  SetLength(ProcObjRuntimeCopy, n);  SetLength(ProcCStaticLink, n);  SetLength(ProcCInlineDef, n);  SetLength(ProcCEmptyList, n);  SetLength(ProcCExtDecl, n);  SetLength(ProcCGnuExtInline, n);
   SetLength(ProcCaseSensitive, n);  SetLength(ProcPasExtern, n);  SetLength(ProcLibrary, n);  SetLength(ProcExtName, n);
-  SetLength(ProcCdecl, n);  SetLength(ProcConv386, n);  SetLength(ProcMsAbi, n);  SetLength(ProcWinCb, n);  SetLength(ProcVariadic, n);  SetLength(ProcNamedGP, n);
+  SetLength(ProcCdecl, n);  SetLength(ProcConv386, n);  SetLength(ProcMsAbi, n);  SetLength(ProcWinCb, n);  SetLength(ProcCRecParams, n);  SetLength(ProcVariadic, n);  SetLength(ProcNamedGP, n);
   SetLength(ProcLexParent, n);
   SetLength(ProcNamedFP, n);  SetLength(ProcUnitIdx, n);  SetLength(ProcDeclImpl, n);  SetLength(ProcPyDefTok, n);  SetLength(ProcPyRebindTok, n);  SetLength(ProcPyAliasRebindTok, n);
   SetLength(ProcHdrTok, n);  SetLength(ProcRetRecId, n);  SetLength(ProcResultFresh, n);  SetLength(ProcResultArgIdx, n);  SetLength(ProcResultFreshOrArg, n);  SetLength(ProcParamStays, n);  SetLength(ProcAggregateDestSym, n);  SetLength(ProcLdRetPtrSym, n);
@@ -17970,7 +17970,7 @@ begin
   ProcFlexColumn[ProcCount]   := False;
   ProcLibrary[ProcCount]      := -1;
   ProcExtName[ProcCount]      := -1;
-  ProcCdecl[ProcCount]        := False;
+  ProcCdecl[ProcCount]        := False;  ProcCRecParams[ProcCount] := False;
   ProcConv386[ProcCount]      := 0;
   ProcWinCb[ProcCount]        := False;
   ProcUnitIdx[ProcCount] := CurrentUnitIdx; ProcDeclImpl[ProcCount] := DeclInImplNow;
@@ -20877,6 +20877,53 @@ begin
   if have >= MAX_PROC_PARAMS then
     Error('too many parameters (' + AIntToStr(have + 1) + ', max '
           + AIntToStr(MAX_PROC_PARAMS) + ', counting Self for a method)');
+end;
+
+function ABICRecordParamByValue(recId: Integer): Boolean; forward;   { abi.inc }
+
+function CdeclRecParamByValue(rec: Integer): Boolean;
+{ Does a Pascal cdecl routine take this record parameter as C does, its own
+  bytes in registers or on the stack? A record with managed fields keeps the
+  address of a copy: its references are counted. }
+begin
+  Result := (rec >= REC_UCLASS_BASE) and (not UClsIsInterface[rec - REC_UCLASS_BASE]) and
+            (not RecordHasManagedFields(rec)) and ABICRecordParamByValue(rec);
+end;
+
+function ProcRecParamIsC(procIdx, i: Integer): Boolean;
+{ ...and does parameter i of this routine (or procedural type)? }
+begin
+  Result := (procIdx >= 0) and (i >= 0) and (i < MAX_PROC_PARAMS) and
+            (i < Procs[procIdx].ParamCount) and ProcCRecParams[procIdx] and
+            (Procs[procIdx].Params[i].TypeKind = tyRecord) and
+            (not Procs[procIdx].Params[i].IsArray) and
+            (not ProcParamExplicitByRef[procIdx * MAX_PROC_PARAMS + i]) and
+            CdeclRecParamByValue(ProcParamRecId[procIdx * MAX_PROC_PARAMS + i]);
+end;
+
+function ProcRecParamIsArm32Addr(procIdx, i: Integer): Boolean;
+{ arm32's cdecl arms move one word for a record held in its slot, so one of
+  five to eight bytes travels by address there, as the larger ones do. }
+begin
+  Result := (TargetArch = TARGET_ARM32) and (i < MAX_PROC_PARAMS) and ProcCRecParams[procIdx] and
+            (Procs[procIdx].Params[i].TypeKind = tyRecord) and
+            (not Procs[procIdx].Params[i].IsArray) and
+            (RecSize(ProcParamRecId[procIdx * MAX_PROC_PARAMS + i]) > 4);
+end;
+
+procedure SetCdeclRecParams(procIdx: Integer);
+{ An external routine, a cdecl one with a body, or a cdecl procedural type:
+  its records go as C passes them. The directive follows the parameters, which
+  were given pxx's own rule. Not a method, and not on Windows, where winabi's
+  adapter has its own rule. }
+var i: Integer;
+begin
+  if TargetKernel = KERNEL_WINDOWS then Exit;
+  ProcCRecParams[procIdx] := True;
+  for i := 0 to Procs[procIdx].ParamCount - 1 do
+    if ProcRecParamIsC(procIdx, i) then Procs[procIdx].Params[i].IsRef := False
+    else if (not ProcExternal[procIdx]) and ProcRecParamIsArm32Addr(procIdx, i) then
+      Procs[procIdx].Params[i].IsRef := True;
 end;
 
 function TargetSelectsCdecl: Boolean;

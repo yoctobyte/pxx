@@ -2873,6 +2873,7 @@ begin
     end;
     Procs[procIdx].BodyAddr := -1;
     ProcExternal[procIdx] := True;
+    SetCdeclRecParams(procIdx);
     { bug-p-an-external-routine-is-found-by-its-exact-case-only }
     ProcPasExtern[procIdx] := PasSourceNow;
     if sawWeakExternal then ProcWeakExternal[procIdx] := True;
@@ -3506,10 +3507,18 @@ begin
       ProcRetPtrBaseRec[procIdx] := retPtrBaseRec;
       if retIsDynArr then Procs[procIdx].RetType := tyPointer; { 8-byte heap handle ABI }
     end;
-    { EVERYTHING BELOW THIS EXIT IS SKIPPED IN THE PRE-SCAN, AND THAT INCLUDES
-      THE CALLING-CONVENTION FLAGS. `sawCdecl` is read above, but ProcCdecl
-      (and ProcIram, ProcIsInterrupt) are only ASSIGNED further down, on the
-      body pass. So after declaration pass 1 every routine still reads as
+    { A call above the body has to know the convention: it put a Double in an
+      integer register for a body that read xmm0.
+      bug-p-a-cdecl-routine-called-above-its-body-gets-wrong-arguments }
+    if sawCdecl and TargetSelectsCdecl and (methOwnerCi < 0) then
+    begin
+      ProcCdecl[procIdx] := True;
+      SetCdeclRecParams(procIdx);
+    end;
+    { EVERYTHING BELOW THIS EXIT IS SKIPPED IN THE PRE-SCAN, AND FOR A METHOD
+      THAT INCLUDES THE CALLING-CONVENTION FLAGS. `sawCdecl` is read above, but
+      ProcCdecl (and ProcIram, ProcIsInterrupt) are only ASSIGNED further down,
+      on the body pass. So after declaration pass 1 a method still reads as
       non-cdecl -- not "unknown", but the wrong answer, silently.
 
       This is not a bug to fix by hoisting the assignment: the pre-scan
@@ -3694,7 +3703,13 @@ begin
   begin
     Procs[procIdx].Params[i].IsArray := parr[i];
     Procs[procIdx].Params[i].IsRef := pbyref[i];
+    if i < MAX_PROC_PARAMS then
+    begin
+      ProcParamRecId[procIdx * MAX_PROC_PARAMS + i] := ptypesRec[i];
+      ProcParamExplicitByRef[procIdx * MAX_PROC_PARAMS + i] := pbyref[i];
+    end;
   end;
+  if ProcCdecl[procIdx] and (methOwnerCi < 0) then SetCdeclRecParams(procIdx);
 
   { Save scope }
   savedSC := SymCount;
@@ -3852,6 +3867,7 @@ begin
       LastTypeSubLo := AliasSubLo[ptypesBnd[i]];
       LastTypeSubHi := AliasSubHi[ptypesBnd[i]];
     end;
+    if ProcRecParamIsC(procIdx, i) then LastTypeRecId := ptypesRec[i];   { it sizes the slot }
     idx := AllocParam(pnames[i], ptypes[i], pbyref[i], parr[i]);
     LastTypeIsSub := False;
     Procs[procIdx].Params[i].SymIdx := idx;
@@ -4152,7 +4168,9 @@ begin
         already by-ref there, but 8 bytes on 32-bit. The defect is not: a record
         that is <=8 bytes on x86-64 too (a lone dynarray or string field)
         corrupts identically. Measured on x86-64, arm32, aarch64 and riscv32. }
-      if (ptypes[i] = tyRecord) and RecParamGoesByAddress(ptypesRec[i]) then
+      if (ptypes[i] = tyRecord) and
+         (RecParamGoesByAddress(ptypesRec[i]) or ProcRecParamIsArm32Addr(procIdx, i)) and
+         not ProcRecParamIsC(procIdx, i) then
       begin
         Syms[idx].IsRef := True;
         Procs[procIdx].Params[i].IsRef := True;

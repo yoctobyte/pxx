@@ -10653,7 +10653,7 @@ begin
   if (argTk = tyRecord) and not argIsWholeArray then
   begin
     argRecId := ResolveNodeRec(argAST);
-    if CProgramMode then
+    if CProgramMode or ((not isRefArg) and ProcRecParamIsC(cpi, pathIdx)) then
       { C struct-by-value: a record param is by-ref ABI (8-byte pointer slot),
         so ALWAYS copy the record to a temp and pass &temp — true by-value with
         correct field access for any size. C-mode-gated -> Pascal byte-identical. }

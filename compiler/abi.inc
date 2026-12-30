@@ -541,7 +541,7 @@ begin
   if TargetArch <> TARGET_X86_64 then Exit;
   if TargetKernel = KERNEL_WINDOWS then Exit;
   if (procIdx < 0) or (procIdx >= ProcCount) then Exit;
-  if not ProcCdecl[procIdx] then Exit;
+  if not (ProcCdecl[procIdx] or ProcCRecParams[procIdx]) then Exit;
   if Procs[procIdx].RetType <> tyRecord then Exit;
   if ProcRetFixedArrBytes[procIdx] > 0 then Exit;
   r := ProcRetRecId[procIdx];
@@ -882,7 +882,7 @@ begin
   isFp := False; fpTk := tyUnknown;
   if TargetArch <> TARGET_AARCH64 then Exit;
   if (procIdx < 0) or (procIdx >= ProcCount) then Exit;
-  if not ProcCdecl[procIdx] then Exit;
+  if not (ProcCdecl[procIdx] or ProcCRecParams[procIdx]) then Exit;
   if Procs[procIdx].RetType <> tyRecord then Exit;
   if ProcRetFixedArrBytes[procIdx] > 0 then Exit;
   r := ProcRetRecId[procIdx];

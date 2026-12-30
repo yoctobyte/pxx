@@ -5849,6 +5849,7 @@ var
   ProcPasExtern : array of Boolean; { `external` in Pascal source: Pascal's rule for the name, unlike a C header's }
   ProcLibrary  : array of Integer; { Strs[] entry for DT_NEEDED name }
   ProcExtName  : array of Integer; { Strs[] link symbol from `external 'lib' name 'sym'`; -1 = use the Pascal routine name }
+  ProcCRecParams : array of Boolean; { Pascal: by-value records of this routine travel as C passes them (SetCdeclRecParams) }
   ProcWinCb    : array of Boolean; { --os=nt, a routine declared `stdcall`: a callback Windows calls. Every address taken of it (@R, into a variable or a record field such as lpfnWndProc) is winabi's PxxWinCallback adapter, which takes the Microsoft convention; direct calls stay internal. feature-port-windows-pe }
   ProcConv386  : array of Integer; { i386 C calling convention, C-declared procs only: 64 = a C function or C function-pointer signature (the convention applies); +8+N = regparm(N); +16 = cdecl (caller pops); +32 = stdcall (callee pops). The defaults come from -mregparm=N / -mrtd (C386Regparm, C386Rtd); I386ConvOf answers both sides. feature-c-i386-regparm-and-rtd }
   ProcMsAbi    : array of Boolean; { a C function-pointer signature declared __attribute__((ms_abi)): an x86-64 indirect call through it is made in the Microsoft x64 convention (rcx, rdx, r8, r9, 32 bytes of shadow space) -- EFI firmware entry points. }

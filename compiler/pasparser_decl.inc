@@ -8779,7 +8779,11 @@ begin
   if (CurTok.Kind = tkSemicolon) and (TokPos < TokCount) and
      (Tokens[TokPos].Kind = tkIdent) and IsCallConvName(GetTokenStr(TokPos)) then
   begin
-    if TokenCaseEqual(TokPos, 'cdecl') then ProcCdecl[mpi] := True;
+    if TokenCaseEqual(TokPos, 'cdecl') then
+    begin
+      ProcCdecl[mpi] := True;
+      if TargetSelectsCdecl then SetCdeclRecParams(mpi);
+    end;
     if TokenCaseEqual(TokPos, 'stdcall') and (TargetKernel = KERNEL_WINDOWS) and
        TargetSelectsCdecl then ProcCdecl[mpi] := True;
     Next;   { consume ';' }
