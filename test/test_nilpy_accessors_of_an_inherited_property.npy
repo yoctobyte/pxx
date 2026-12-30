@@ -1,0 +1,31 @@
+# the getter and the setter of an inherited property, called by hand
+class A:
+    def __init__(self): self._v = 0
+    @property
+    def v(self): return self._v
+    @v.setter
+    def v(self, x): self._v = x
+class M(A): pass
+class B(M):
+    @property
+    def v(self): return super(B, self.__class__).v.fget(self) + 1
+    @v.setter
+    def v(self, x):
+        if x > 3: super(B, type(self)).v.fset(self, x * 2)
+        else: super(B, B).v.fset(self, -x)
+class C(A):
+    @property
+    def v(self): return A.v.fget(self) + 5
+    @v.setter
+    def v(self, value): A.v.fset(self, value - 1)
+class D(B):
+    def set(this, x):
+        super(D, this.__class__).v.fset(this, x)
+        return this.v
+for c in B, C, D:
+    o = c()
+    o.v = 5
+    print(c.__name__, o.v, o._v, end=" ")
+    o.v = 2
+    print(o.v, o._v)
+print(D().set(7), A.v.fget(C()))

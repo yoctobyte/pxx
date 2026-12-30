@@ -8759,6 +8759,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n133_7 | diff -u test/test_nilpy_asyncio_streams.expected -
 	./$(COMPILER) --threadsafe test/test_nilpy_asyncio_subprocesses.npy $(TESTTMP)/test_nilpy_n133_8
 	$(TESTTMP)/test_nilpy_n133_8 | diff -u test/test_nilpy_asyncio_subprocesses.expected -
+	./$(COMPILER) test/test_nilpy_accessors_of_an_inherited_property.npy $(TESTTMP)/test_nilpy_n134_0
+	$(TESTTMP)/test_nilpy_n134_0 | diff -u test/test_nilpy_accessors_of_an_inherited_property.expected -
 	./$(COMPILER) test/test_nilpy_division_by_a_zero_known_at_run_time.npy $(TESTTMP)/test_nilpy_n127_z0
 	$(TESTTMP)/test_nilpy_n127_z0 | diff -u test/test_nilpy_division_by_a_zero_known_at_run_time.expected -
 	# a program's own logging.py

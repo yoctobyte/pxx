@@ -14604,6 +14604,63 @@ begin
   PySubInsertTop(i, lo, b);
 end;
 
+{ An inherited property's accessors by hand, inside a class C:
+
+      super(C, type(self)).p.fset(self, v)   ->   super().__prop_set_p(v)
+      A.p.fget(self)                         ->   A.__prop_get_p(self)
+
+  also with self.__class__ or C for type(self). A is a class of the file. }
+procedure PySubPropCalls(lo: Integer);
+var i, k, c, d: Integer; w: AnsiString; ok: Boolean;
+begin
+  i := lo + 4;
+  while i < TokCount - 3 do
+  begin
+    Inc(i);
+    if (Tokens[i].Kind <> tkIdent) or (Tokens[i + 1].Kind <> tkLParen) or (Tokens[i - 1].Kind <> tkDot) or
+       (Tokens[i - 2].Kind <> tkIdent) or (Tokens[i - 3].Kind <> tkDot) or
+       not (PyNcIs(i, 'fget') or PyNcIs(i, 'fset')) then Continue;
+    if PyNcIs(i, 'fset') then w := '__prop_set_' else w := '__prop_get_';
+    w := w + PyLexTokText(i - 2);
+    if Tokens[i - 4].Kind = tkIdent then
+    begin
+      ok := Tokens[i - 5].Kind <> tkDot;
+      if ok then
+      begin
+        ok := False;
+        for k := lo to TokCount - 2 do
+          if (Tokens[k].Kind = tkClass) and PyNcIs(k + 1, PyLexTokText(i - 4)) and PyNcLineStart(k, lo) and
+             (PySubOuter(k, lo) < 0) then begin ok := True; Break; end;
+      end;
+      if not ok then Continue;
+      RemoveTokens(i - 1, 2);
+      PyNcSetName(i - 2, w);
+      Continue;
+    end;
+    if (Tokens[i - 4].Kind <> tkRParen) or (Tokens[i + 2].Kind <> tkIdent) or not (Tokens[i + 3].Kind in [tkComma, tkRParen]) then Continue;
+    { back to `super(C,` }
+    k := i - 4;
+    while (k > lo) and (Tokens[k].Kind <> tkComma) and not (Tokens[k].Kind in [tkNewline, tkIndent, tkDedent]) do Dec(k);
+    if (Tokens[k].Kind <> tkComma) or (k - 3 < lo) or not PyNcIs(k - 3, 'super') or (Tokens[k - 2].Kind <> tkLParen) or
+       (Tokens[k - 1].Kind <> tkIdent) then Continue;
+    if PySubClose(k - 2) <> i - 4 then Continue;
+    { the def's own receiver, in a method of C }
+    d := PySubDefOf(i, lo);
+    if (d < 0) or (Tokens[d + 2].Kind <> tkLParen) or not PyNcIs(d + 3, PyLexTokText(i + 2)) then Continue;
+    c := PySubOuter(d, lo);
+    if (c < 0) or (Tokens[c].Kind <> tkClass) or not PyNcIs(c + 1, PyLexTokText(k - 1)) then Continue;
+    ok := (i - 4 = k + 2) and PyNcIs(k + 1, PyLexTokText(k - 1)) or
+          (i - 4 = k + 4) and PyNcIs(k + 1, PyLexTokText(i + 2)) and (Tokens[k + 2].Kind = tkDot) and PyNcIs(k + 3, '__class__') or
+          (i - 4 = k + 5) and PyNcIs(k + 1, 'type') and (Tokens[k + 2].Kind = tkLParen) and PyNcIs(k + 3, PyLexTokText(i + 2));
+    if not ok then Continue;
+    if Tokens[i + 3].Kind = tkComma then RemoveTokens(i + 2, 2) else RemoveTokens(i + 2, 1);
+    PyNcSetName(i, w);
+    RemoveTokens(i - 2, 2);
+    RemoveTokens(k - 1, i - 4 - (k - 1));
+    i := k;
+  end;
+end;
+
 { `global q` and `from m import x as q` or `import m as q` in one def: the import
   binds a name of its own, and an assignment gives q the value. It bound a local
   one, and everybody else read None. }
@@ -24178,7 +24235,7 @@ begin
            (TokChars[Tokens[i].SOffset + 1] = '_') and (name[n - 1] <> '') then
         begin
           w := PyLexTokText(i);
-          if (Copy(w, Length(w) - 1, 2) <> '__') and (Copy(w, 1, 5) <> '__pxx') then
+          if (Copy(w, Length(w) - 1, 2) <> '__') and (Copy(w, 1, 5) <> '__pxx') and (Copy(w, 1, 7) <> '__prop_') then
             PyNcSetName(i, '_' + name[n - 1] + w);
         end;
     end;
@@ -32585,6 +32642,7 @@ begin
     PySubDeadMain(lo);
     PySubOperNames(lo);
     PySubGlobalImports(lo);
+    PySubPropCalls(lo);
     PySubBusy := True;      { its snippets are lowered with the rest }
     PySubAsync(lo);
     PySubBusy := False;
