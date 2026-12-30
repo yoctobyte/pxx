@@ -2467,6 +2467,14 @@ begin
           the instance Tr<char> in A: one type (libstdc++'s
           hash<basic_string<char, char_traits<char>, _Alloc>>) }
         if not CxtSameTypeLoose(CtAType[pa], CtAType[aa], 0) and
+           { or a concrete decltype on one side: doctest's std::size_t, a
+             typedef of decltype (sizeof (void *)), in json's index_sequence
+             <Is...> = integer_sequence<size_t, Is...> against the instance's
+             unsigned long (make_ascii_copyable had no viable function) }
+           not (Assigned(CxtResolveHook) and
+                ((CtTKind[CtUnqual(CtAType[pa])] = ctkDecltype) or (CtTKind[CtUnqual(CtAType[aa])] = ctkDecltype)) and
+                (CxtResolveHook(CtAType[pa]) >= 0) and
+                (CxtResolveHook(CtAType[pa]) = CxtResolveHook(CtAType[aa]))) and
            { or one written through an alias template: std::true_type,
              libstdc++'s __bool_constant<true>, is the instance
              integral_constant<bool, true> (fmt's is_back_insert_iterator
@@ -5247,9 +5255,37 @@ begin
   Result := (c >= 0) and (c < Length(CxtWanted)) and CxtWanted[c];
 end;
 
+{ targs with each type argument that is a concrete decltype resolved
+  (a new list when one changes): doctest's `namespace std { typedef
+  decltype (sizeof (void *)) size_t; }` made std::atomic<std::size_t> the
+  primary atomic<decltype (...)>, not atomic<unsigned long>. It has no
+  operator ++, so MultiLaneAtomic's `laneCounter++` became an increment of
+  a struct in C and crashed every nlohmann json unit; its load's `alignas
+  (_Tp) __buf` had no size, too }
+function CxtResolveDecltypeArgs(targs: Integer): Integer;
+var i, j, a, t, r: Integer;
+begin
+  Result := targs;
+  if (targs < 0) or not Assigned(CxtResolveHook) then Exit;
+  for i := 0 to CtListLen(targs) - 1 do begin
+    a := CtListAt(targs, i);
+    if (a < 0) or (CtAKind[a] <> 1) or (CtAType[a] < 0) then Continue;
+    t := CtAType[a];
+    if (CtTKind[t] <> ctkDecltype) or not CtDecltypeIsConcrete(CtTN[t]) then Continue;
+    r := CxtResolveHook(t);
+    if (r < 0) or (CtTKind[CtUnqual(r)] = ctkDecltype) then Continue;
+    if Result = targs then begin
+      Result := CtList(CtListLen(targs));
+      for j := 0 to CtListLen(targs) - 1 do CtListSet(Result, j, CtListAt(targs, j));
+    end;
+    CtListSet(Result, i, CtArg(1, r, -1, -1, 0));
+  end;
+end;
+
 function CxtInstantiateClass(tmpl, targs: Integer): Integer;
 var sc: Boolean;
 begin
+  targs := CxtResolveDecltypeArgs(targs);
   sc := CxtSigCtx; CxtSigCtx := False;
   if sc then Inc(CxtSigOnlyN);
   Inc(CxtClassInstDepth);
@@ -6606,6 +6642,14 @@ begin
           invalid operands (TrailingObjects.h) }
         if (CtNType[Result] >= 0) and (CtTKind[CtUnqual(CtNType[Result])] = ctkAuto) then
           CtNType[Result] := CxtAutoArgType(a);
+        { a parameter type spelled through a typedef of decltype: doctest's
+          own `namespace std { typedef decltype (sizeof (void *)) size_t; }`
+          made every `template <std::size_t N>` value a decltype operand,
+          and json's put_literal `N - 1` had invalid operands (every
+          nlohmann json unit). Resolved as sema resolves the typedef }
+        if (CtNType[Result] >= 0) and (CtTKind[CtUnqual(CtNType[Result])] = ctkDecltype) and
+           Assigned(CxtResolveHook) and (CxtResolveHook(CtUnqual(CtNType[Result])) >= 0) then
+          CtNType[Result] := CxtResolveHook(CtUnqual(CtNType[Result]));
         CxiCurScope := saved;
         if CxtPackIdx < 0 then CxiMapPut(CxiNodeMap, n, Result);
         Exit;
