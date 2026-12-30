@@ -35993,6 +35993,22 @@ begin
   if Result then sysclose(fd);
 end;
 
+const PY_STDLIB_NAMES =          { the modules of CPython 3.14, whether or not pxx has them }
+  ':abc:annotationlib:antigravity:argparse:array:ast:asyncio:atexit:base64:bdb:binascii:bisect:builtins:bz2:cProf' +
+  'ile:calendar:cmath:cmd:code:codecs:codeop:collections:colorsys:compileall:compression:concurrent:configparser:' +
+  'contextlib:contextvars:copy:copyreg:csv:ctypes:curses:dataclasses:datetime:dbm:decimal:difflib:dis:doctest:ema' +
+  'il:encodings:ensurepip:enum:errno:faulthandler:fcntl:filecmp:fileinput:fnmatch:fractions:ftplib:functools:gc:g' +
+  'enericpath:getopt:getpass:gettext:glob:graphlib:grp:gzip:hashlib:heapq:hmac:html:http:idlelib:imaplib:importli' +
+  'b:inspect:io:ipaddress:itertools:json:keyword:linecache:locale:logging:lzma:mailbox:marshal:math:mimetypes:mma' +
+  'p:modulefinder:msvcrt:multiprocessing:netrc:nt:ntpath:nturl2path:numbers:opcode:operator:optparse:os:pathlib:p' +
+  'db:pickle:pickletools:pkgutil:platform:plistlib:poplib:posix:posixpath:pprint:profile:pstats:pty:pwd:py_compil' +
+  'e:pyclbr:pydoc:pydoc_data:pyexpat:queue:quopri:random:re:readline:reprlib:resource:rlcompleter:runpy:sched:sec' +
+  'rets:select:selectors:shelve:shlex:shutil:signal:site:smtplib:socket:socketserver:sqlite3:sre_compile:sre_cons' +
+  'tants:sre_parse:ssl:stat:statistics:string:stringprep:struct:subprocess:symtable:sys:sysconfig:syslog:tabnanny' +
+  ':tarfile:tempfile:termios:textwrap:this:threading:time:timeit:tkinter:token:tokenize:tomllib:trace:traceback:t' +
+  'racemalloc:tty:turtle:turtledemo:types:typing:unicodedata:unittest:urllib:uuid:venv:warnings:wave:weakref:webb' +
+  'rowser:winreg:winsound:wsgiref:xml:xmlrpc:zipapp:zipfile:zipimport:zlib:zoneinfo:';
+
 var PyImpLeftOut: AnsiString;     { the module that was missing there }
 
 { Does the module at path, a part of a package, import at its own level a part of
@@ -36119,6 +36135,8 @@ begin
         if Folder(t) or PyNameOfALibModule(LowerCase(t + '_' + w)) or (Pos(':' + t + ':', ':os:collections:') > 0) then t := '';
       end
       else if (t <> '') and (Anywhere(t) or PySubForeignUnit(t)) then t := '';
+      { one of CPython's that pxx has not: what is asked of it raises }
+      if (t <> '') and (Pos(':' + t + ':', PY_STDLIB_NAMES) > 0) then t := '';
       if t <> '' then
         begin
           PyImpLeftOut := t;
