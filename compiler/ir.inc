@@ -5297,7 +5297,8 @@ begin
     if (dfN >= 0) and ((dfK > 0) or (ASTKind[dfN] = AN_FIELD)) then
     begin
       dfDepth := 0; dfBaseTk := 0; dfBaseRec := REC_NONE;
-      if (ASTKind[dfN] = AN_IDENT) and (Syms[ASTIVal[dfN]].TypeKind = tyPointer) then
+      if (ASTKind[dfN] = AN_IDENT) and (Syms[ASTIVal[dfN]].TypeKind = tyPointer) and
+         not Syms[ASTIVal[dfN]].IsArray then   { an array's depth is its element's: below }
       begin
         dfDepth := SymTR[ASTIVal[dfN]].PtrDepth;
         dfBaseTk := SymTR[ASTIVal[dfN]].PtrBaseTk; dfBaseRec := SymTR[ASTIVal[dfN]].PtrBaseRec;
@@ -5458,6 +5459,24 @@ begin
   begin
     ResolveDerefShape(node, elemTk, recId, dfDepth, dfBaseTk, dfBaseRec);
     if dfDepth > 0 then elemTk := tyPointer;
+  end;
+  { C: the forms the arms above do not name, `*f[i]` and `**f` on an array of
+    `int **`, `*p[i][j]`: the C front end knows the expression's own type. It
+    was the 1-byte default, so `(*f[1])[1]` read one byte in.
+    bug-c-a-subscript-of-a-dereferenced-array-element-steps-bytes }
+  if (elemTk = tyUnknown) and CProgramMode and (ASTTk[node] = Ord(tyPointer)) and
+     ((ASTKind[node] = AN_INDEX) or (ASTKind[node] = AN_DEREF)) then
+  begin
+    if CNodePtrDepth(node) >= 2 then elemTk := tyPointer
+    else
+    begin
+      elemTk := IntToTypeKind(CNodePtrBaseTk(node));
+      if elemTk = tyRecord then
+      begin
+        recId := CNodePtrElemRec(node);
+        if recId = REC_NONE then elemTk := tyUnknown;
+      end;
+    end;
   end;
   if elemTk = tyRecord then
     Result := RecSize(recId)

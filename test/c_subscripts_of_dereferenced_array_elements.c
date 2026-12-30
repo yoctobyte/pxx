@@ -1,0 +1,8 @@
+/* Output as gcc. bug-c-a-subscript-of-a-dereferenced-array-element-steps-bytes */
+#include <stdio.h>
+int ga[5] = { 1, 2, 3, 4, 5 }, *p = ga, **pp = &p, ***ppp = &pp;
+int main(void) { int *ar[2] = { ga, ga + 2 }, **f[2] = { &p, &p }, ***g[1] = { &pp }; printf("%d %d %d %d\n", (*f[1])[1], *(*f[1] + 1), (*(f[1]))[1], (**f)[1] );
+ printf("%d %d %d\n", (*f[0] + 1)[0], (int)((char *)(*f[1] + 1) - (char *)*f[1]), (int)((char *)(f[1] + 1) - (char *)f[1])); printf("%d %d %d\n", (**g[0])[1], (*g[0])[0][1], **g[0][0]); printf("%d %d %d\n", (**ppp)[1], (*pp)[1], (*ppp[0])[1]); int *(*ab)[2] = &ar; printf("%d %d\n", (*ab)[1][1], *(*ab)[1]);
+ struct R { int a, b, c; } r[3] = { { 1, 2, 3 }, { 4, 5, 6 }, { 7, 8, 9 } }, *rp = r, *ra[2] = { r, r + 1 }, **rf[2] = { &rp, &ra[1] }; struct T { int **f[2]; struct R **q[2]; int ***g[1]; char **s; } t = { { &p, &ar[1] }, { &rp, &ra[1] }, { &pp }, 0 }, *tp = &t; char *w[2] = { "abc", "def" }, **wp[1] = { w }; t.s = w;
+ printf("%d %d %d %d %d\n", (*rf[1])[1].b, (*rf[1] + 1)->c, (**rf)[2].a, (*ra[1]).b, (*(rf + 1))[0]->b); printf("%d %d %d %d %d\n", (*t.f[1])[1], (**t.f)[1], (*tp->q[1])[1].c, (**tp->q + 2)->a, (**tp->g[0])[3]); printf("%c %c %c %s %c\n", (*wp[0])[1], (*(wp[0] + 1))[2], (**wp)[2], wp[0][1] + 1, (*tp->s)[1]);
+ int ***p3 = &pp, i = 0; printf("%d %d %d %d\n", *(p3[0][0] + 2), (*p3[i])[2], *(*(*p3 + 0) + 3), (int)(***g + 4 - ga)); (*f[1])[1] = 77; (*f[0])++; printf("%d %d\n", ga[1], *p); *++*f[0] = 5; printf("%d %d\n", ga[2], (int)(p - ga)); void **vf[1]; void *vq = ga; vf[0] = &vq; printf("%d\n", (int)((char *)(*vf[0] + 3) - (char *)ga)); short sm[4] = { 1, 2, 3, 4 }, *sp = sm, **sf[2][2] = { { &sp, &sp }, { &sp, &sp } }; printf("%d %d %d\n", (*sf[1][0])[2], (**sf[1][1]), (*sf[0][1] + 1)[1]); }

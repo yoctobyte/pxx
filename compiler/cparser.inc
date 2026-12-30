@@ -496,7 +496,6 @@ function ParseCSwitchAST: Integer; forward;
 function CNodeIsPointer(node: Integer): Boolean; forward;
 { CNodeDecaysToPointer forward moved to forwards.inc (must sit above ir.inc:901,
   which calls it; this spot is below that use — too late for the FPC seed). }
-function CNodePtrElemRec(node: Integer): Integer; forward;
 function CRecAlign(rec: Integer): Integer; forward;
 function CAtomicIntrinsic(const name: AnsiString; argHead, argN: Integer): Integer; forward;
 function CAtomicRewrite(var name: AnsiString; var argHead: Integer; argN: Integer;
@@ -5774,7 +5773,15 @@ begin
   begin
     if IntToTypeKind(ASTTk[node]) = tyPointer then
     begin
-      Result := CNodePtrDepth(ASTLeft[node]) - 1;
+      fi := CCommaValue(ASTLeft[node]);
+      Result := CNodePtrDepth(fi) - 1;
+      { `*f` of an array is its first element, whose depth the array reports }
+      if (fi >= 0) and (ASTKind[fi] = AN_IDENT) and Syms[ASTIVal[fi]].IsArray then Inc(Result)
+      else if (fi >= 0) and (ASTKind[fi] = AN_FIELD) then
+      begin
+        fi := CNodeFieldIdx(fi);
+        if (fi >= 0) and UFldIsArray[fi] and (UFldTk[fi] = Ord(tyPointer)) then Inc(Result);
+      end;
       if Result < 1 then Result := 1;
     end;
   end
@@ -6250,7 +6257,13 @@ begin
          (ASTKind[ASTLeft[baseNode]] = AN_IDENT) and Syms[ASTIVal[ASTLeft[baseNode]]].IsArray and
          (Syms[ASTIVal[ASTLeft[baseNode]]].ElemType = tyPointer) then
         Result := Syms[ASTIVal[ASTLeft[baseNode]]].PtrElemRec;
-    end;
+    end
+    { `(*(rf + 1))[0]->b` on `struct R **rf[2]`: the record of the base, one
+      level up. It was none, and `->b` read offset 0.
+      bug-c-a-subscript-of-a-dereferenced-array-element-steps-bytes }
+    else if (ASTTk[node] = Ord(tyPointer)) and
+            ((ASTKind[baseNode] = AN_DEREF) or (ASTKind[baseNode] = AN_INDEX)) then
+      Result := CNodePtrElemRec(baseNode);
   end
   else if ASTKind[node] = AN_BINOP then
   begin
@@ -6306,7 +6319,21 @@ begin
             (ASTKind[ASTLeft[ASTRight[CCommaValue(ASTLeft[node])]]] = AN_ADDR) then
       Result := CNodePtrElemRec(ASTLeft[ASTLeft[ASTRight[CCommaValue(ASTLeft[node])]]])
     else
-      Result := CNodePtrElemRec(ASTLeft[node])
+    begin
+      Result := CNodePtrElemRec(ASTLeft[node]);
+      baseNode := CCommaValue(ASTLeft[node]);
+      { `*a` of an array of struct pointers: its elements point at the record }
+      if (Result = REC_NONE) and (baseNode >= 0) and (ASTTk[node] = Ord(tyPointer)) then
+      begin
+        if (ASTKind[baseNode] = AN_IDENT) and Syms[ASTIVal[baseNode]].IsArray then
+          Result := Syms[ASTIVal[baseNode]].PtrElemRec
+        else if ASTKind[baseNode] = AN_FIELD then
+        begin
+          recId := ResolveNodeRec(ASTLeft[baseNode]);
+          Result := RecFieldPtrElemRec(recId, GetASTIdentName(baseNode));
+        end;
+      end;
+    end
   else if ASTKind[node] = AN_ASSIGN then
     Result := CNodePtrElemRec(ASTLeft[node]);
 end;
@@ -12749,6 +12776,23 @@ begin
                 begin
                   tyDepth := CNodePtrDepth(tyNode);
                   tyBaseTk := CNodePtrBaseTk(tyNode);
+                  { `typeof(&p)` of a pointer p: one level over p's own. It was
+                    a pointer to an unknown pointer, `(*e)[1]` read 8 bytes
+                    bug-c-typeof-of-the-address-of-a-pointer-loses-its-depth }
+                  if (ASTKind[tyNode] = AN_ADDR) and (ASTLeft[tyNode] >= 0) and
+                     (IntToTypeKind(ASTTk[ASTLeft[tyNode]]) = tyPointer) and
+                     (CTypeTypedefArrLen < 1) and not CTypeofFlexArr and
+                     ((ASTKind[ASTLeft[tyNode]] <> AN_IDENT) or
+                      (SymPtrElemArrLen[ASTIVal[ASTLeft[tyNode]]] <= 0)) then
+                  begin
+                    tyDepth := CNodePtrDepth(ASTLeft[tyNode]);
+                    tyBaseTk := CNodePtrBaseTk(ASTLeft[tyNode]);
+                    if tyDepth < 1 then tyDepth := 1;
+                    if (tyDepth = 1) and (tyBaseTk = Ord(tyUnknown)) then
+                      tyBaseTk := CNodePointeeTk(ASTLeft[tyNode]);
+                    if tyBaseTk = Ord(tyPointer) then tyBaseTk := Ord(tyUnknown);
+                    Inc(tyDepth);
+                  end;
                   { the record at the bottom of the descriptor chain }
                   tyArrD := tyCg;
                   while (tyArrD > 0) and (CGKindA[tyArrD] = cgPtr) do tyArrD := CGSubA[tyArrD];
@@ -13087,6 +13131,9 @@ begin
   if isTypedef and (Result = tyPointer) and (tdPaNDims > 0) and (CurTok.Kind <> tkStar) then
   begin
     CTypePtrDepth := 1;
+    { the level is the typedef's, no written star: in `rowp a, b;` b was an
+      int. bug-c-a-pointer-declared-after-a-pointer-to-array-takes-its-row }
+    CTypeTdLvl := 1;
     CTypePtrBaseTk := tdElemTk;
     CTypePtrBaseRec := tdElemRec;
     CTypePtrElemNDims := tdPaNDims;
@@ -13296,8 +13343,9 @@ begin
     fpRet := Result;                 { element scalar type (before the pointer) }
     { `short *(*q)[16]`: the elements are `short *`, and the star loop left
       their pointee in CTypeElemTk; nothing below keeps it }
-    if (fpRet = tyPointer) and (CTypePtrDepth = 1) then
-      CTypePtrArrElemPteTk := CTypeElemTk;
+    if (fpRet = tyPointer) and
+       ((CTypePtrDepth = 1) or ((CTypePtrDepth = 0) and (CTypeProcSig < 0) and (CTypeElemTk <> Ord(tyPointer)))) then
+      CTypePtrArrElemPteTk := CTypeElemTk;   { or a pointer typedef's, `IP (*q)[16]` }
     Next;                            { consume '(' }
     Next;                            { consume '*' }
     if paTwo then Next;              { the second '*' }
@@ -14413,9 +14461,19 @@ begin
       elemTkOrd := ProcRetPtrElemTk[procSig]; elemRec := ProcRetPtrElemRec[procSig];
       if elemTkOrd <> Ord(tyUnknown) then
       begin sibTdLvl := 1; sibTdBaseTk := elemTkOrd; sibTdBaseRec := elemRec; end;
+    end
+    else if (scalarTk = tyPointer) and (paPteTk > 0) and (paPteTk <> Ord(tyPointer)) then
+    begin
+      { `IP (*a)[2], x;`: x is an IP, what the row's elements point at }
+      elemTkOrd := paPteTk;
+      sibTdLvl := 1; sibTdBaseTk := elemTkOrd; sibTdBaseRec := elemRec;
     end;
     baseTk := scalarTk; ptrDepth := 0; ptrBaseTk := Ord(tyUnknown); ptrBaseRec := REC_NONE;
     procSig := -1; ptrElemSig := -1; declPtrElemSig := -1;
+    { the row belonged to that declarator: in `int (*p)[5] = &a, *q = a;` q
+      took it too, so `*q` was an address and `q + 1` stepped 20 bytes.
+      bug-c-a-pointer-declared-after-a-pointer-to-array-takes-its-row }
+    paLen := 0; lclPaNDims := 0;
     Next;   { consume the ',' — the loop handles stars/name of each sibling }
     declPtr := 0;
     while CurTok.Kind = tkStar do begin Inc(declPtr); Next; while CurTok.Kind = tkConst do Next; end;
@@ -14468,7 +14526,7 @@ begin
     sibTdLvl := 1; sibTdBaseTk := ptrBaseTk; sibTdBaseRec := ptrBaseRec;
   end
   else if (not hadStar) and (baseTk = tyPointer) and (procSig < 0) and
-          (elemTkOrd <> Ord(tyPointer)) and
+          ((elemTkOrd <> Ord(tyPointer)) or (tdLvl = 1)) and
           ((elemRec <> REC_NONE) or (elemTkOrd <> Ord(tyUnknown))) then
   begin
     sibTdLvl := 1; sibTdBaseTk := elemTkOrd; sibTdBaseRec := elemRec;
@@ -14574,6 +14632,8 @@ begin
           declTk := tyPointer; declPtrDepth := 0;
           declElemTk := sibTdBaseTk; declElemRec := sibTdBaseRec;
           declBaseTk := Ord(tyUnknown); declBaseRec := REC_NONE;
+          if lclPaNDims > 0 then   { `rowp *a, b;`: b keeps the row }
+          begin declPtrDepth := 1; declBaseTk := sibTdBaseTk; declBaseRec := sibTdBaseRec; end;
           declProcSig := -1; declPtrElemSig := -1;
         end
         else if declPtr > 0 then
@@ -15661,6 +15721,8 @@ begin
         declTk := tyPointer; declPtrDepth := 0;
         declElemTk := sibTdBaseTk; declElemRec := sibTdBaseRec;
         declBaseTk := Ord(tyUnknown); declBaseRec := REC_NONE;
+        if lclPaNDims > 0 then   { `rowp *a, b;`: b keeps the row }
+        begin declPtrDepth := 1; declBaseTk := sibTdBaseTk; declBaseRec := sibTdBaseRec; end;
         declProcSig := -1; declPtrElemSig := -1;
       end
       else if declPtr > 0 then
@@ -24001,7 +24063,7 @@ begin
     declarator's do and as ParseCLocalDeclAST's sibTdLvl has it. Without it
     `b` was one level short, `r = b[i]` read a struct. }
   gSibLvl := 0;
-  if gHadStar and (CTypeTdLvl >= 2) then gSibLvl := CTypeTdLvl
+  if gHadStar and (CTypeTdLvl >= 1) then gSibLvl := CTypeTdLvl
   else if gHadStar and CTypeTdPtrFolded then gSibLvl := 1;
   gBaseConst := CTypeBaseConst;
   gRank := 0;
@@ -24013,6 +24075,15 @@ begin
   gFirstPtrBaseRec := CTypePtrBaseRec; gFirstPtrElemSig := CTypePtrElemProcSig;
   if gHadStar then begin gScalarTk := IntToTypeKind(CTypePtrBaseTk); gScalarRec := CTypePtrBaseRec; end
   else begin gScalarTk := baseTk; gScalarRec := recId; end;
+  { `IP a, *b;`: b stands over the typedef's own level, as in a body; it was
+    a pointer to an unknown pointer
+    bug-c-a-later-struct-member-takes-the-first-ones-pointer-level }
+  if (not gHadStar) and (baseTk = tyPointer) and (CTypePtrDepth = 0) and
+     (CTypeProcSig < 0) and (CTypePtrElemProcSig < 0) and (tdArrLen < 1) and
+     (CTypeElemTk <> Ord(tyUnknown)) and (CTypeElemTk <> Ord(tyPointer)) then
+  begin
+    gSibLvl := 1; gScalarTk := IntToTypeKind(CTypeElemTk); gScalarRec := CTypeElemRec;
+  end;
   gFirstDecl := True;
   while True do
   begin
@@ -24576,6 +24647,7 @@ begin
       end;
       { a POINTER-TO-ARRAY typedef base, `rowp gp`: the row the type parser
         left. bug-c-a-pointer-to-array-typedef-loses-the-row }
+      if (gPaLen > 0) and (tdArrLen < 1) and not gFirstDecl then gPtrD := gStars + gSibLvl;
       if (gPaLen > 0) and (tdArrLen < 1) and (gPtrD >= 1) and (gPtrD <= 2) and (not wasArr) then
       begin
         SymPtrElemArrLen[idx] := gPaLen;
@@ -37060,6 +37132,7 @@ var
   bfPaZero: array of Boolean;   { points at an array of zero elements (CFldPaZero) }
   bfLongRank: array of Byte;
   fldTdDims: array[0..MAX_ARR_DIMS - 1] of Integer;
+  sibLvl, sibBaseTk, sibBaseRec: Integer;   { a later member's own base: see the capture }
   fldPaNDims: Integer; fldPaDims: array[0..MAX_ARR_DIMS - 1] of Integer;   { a pointer-to-array typedef base's row (`rowp r;`) }
   fldNDims, dimVal, ndi, bitWidth, bitUnitOff, bitUnitUsed, bitUnitSize, bitUnitAlign, bitBytes: Integer;
   bitUnitBytes: Integer;   { bytes a bitfield storage unit occupies (8 for long-long) }
@@ -37367,7 +37440,7 @@ begin
         bug-c-a-pointer-to-array-typedef-loses-the-row }
       fldPaNDims := 0;
       if (CTypeFnPtrName = '') and (CTypePtrElemArrLen > 0) and (CTypePtrElemNDims > 0) and
-         (fldTdArrLen < 1) and (CTypePtrDepth = 1) then
+         (fldTdArrLen < 1) and ((CTypePtrDepth = 1) or ((CTypePtrDepth = 2) and CTypeTdPtrFolded)) then
       begin
         fldPaNDims := CTypePtrElemNDims;
         for fldTdK := 0 to MAX_ARR_DIMS - 1 do fldPaDims[fldTdK] := CTypePtrElemDim[fldTdK];
@@ -37410,7 +37483,14 @@ begin
             omission, one scope down from ParseCGlobalVarDecl's.
             bug-c-sizeof-of-a-pointer-to-array-struct-field-answers-the-pointer-size }
           bfPaZero[bfCount] := CTypePtrElemZero;
-          if CTypePtrElemArrLen > 0 then
+          if (CTypePtrElemArrLen > 0) and (CTypePtrDepth = 2) then
+          begin
+            { `int (**c)[5];`: its own pointee is a pointer; a member has no
+              place for the row below that }
+            bfElemTk[bfCount] := Ord(tyPointer); bfElemRec[bfCount] := CTypePtrBaseRec;
+            bfPtrElemArrLen[bfCount] := 0; bfPtrElemNDims[bfCount] := 0;
+          end
+          else if CTypePtrElemArrLen > 0 then
           begin
             bfElemTk[bfCount] := CTypeElemTk; bfElemRec[bfCount] := CTypeElemRec;
             bfPtrElemArrLen[bfCount] := CTypePtrElemArrLen;
@@ -37451,6 +37531,10 @@ begin
             bfElemTk[bfCount] := Ord(tyPointer);
           end;
           bfPtrDepth[bfCount] := 0; bfPtrBaseTk[bfCount] := Ord(tyUnknown); bfPtrBaseRec[bfCount] := REC_NONE;
+          if (CTypePtrElemArrLen > 0) and (CTypePtrDepth = 2) then
+          begin
+            bfPtrDepth[bfCount] := 2; bfPtrBaseTk[bfCount] := CTypePtrBaseTk; bfPtrBaseRec[bfCount] := CTypePtrBaseRec;
+          end;
           bfPtrPteConst[bfCount] := CTypeBaseConst;
           Inc(bfCount);
         end;
@@ -37488,6 +37572,28 @@ begin
         end;
       end;
       baseRecId := CTypeBaseRec;
+      { What the LATER declarators stand on: the specifiers' type, not the first
+        one's pointee, plus the levels a pointer typedef brings. In
+        `IP *l, k;` and `int **a, b;` k was an `int **` and b a pointer.
+        An array typedef keeps its own rule (its elements may be pointers), a
+        function pointer's its signature channel.
+        bug-c-a-later-struct-member-takes-the-first-ones-pointer-level }
+      sibLvl := -1; sibBaseTk := Ord(tyUnknown); sibBaseRec := REC_NONE;
+      if (fldTdArrLen < 1) and (not fldTdUnsized) and (fldProcSig < 0) and (fldElemProcSig < 0) then
+      begin
+        if (CTypePtrDepth > 0) and (CTypePtrBaseTk <> Ord(tyUnknown)) and (CTypePtrBaseTk <> Ord(tyPointer)) then
+        begin
+          sibBaseTk := CTypePtrBaseTk; sibBaseRec := CTypePtrBaseRec;
+          if CTypeTdLvl > 0 then sibLvl := CTypeTdLvl
+          else if CTypeTdPtrFolded then sibLvl := 1
+          else sibLvl := 0;
+        end
+        else if (CTypePtrDepth = 0) and (fTk = tyPointer) and (CTypeElemTk <> Ord(tyUnknown)) and
+                (CTypeElemTk <> Ord(tyPointer)) then
+        begin
+          sibBaseTk := CTypeElemTk; sibBaseRec := CTypeElemRec; sibLvl := 1;
+        end;
+      end;
 
       firstDecl := True;
       repeat
@@ -37503,6 +37609,12 @@ begin
         begin
           declStars := 0;
           while CurTok.Kind = tkStar do begin Inc(declStars); Next; while CurTok.Kind = tkConst do Next; end;
+          if sibLvl >= 0 then
+          begin
+            declStars := declStars + sibLvl;
+            baseScalarTk := sibBaseTk; baseElemTk := sibBaseTk; baseElemRec := sibBaseRec;
+            if IntToTypeKind(sibBaseTk) = tyRecord then baseRecId := sibBaseRec;
+          end;
         end;
         { ANONYMOUS bit-field `T : width;` -- no name, so the declarator has a `:` where
           the identifier would be. It reserves BITS but declares no member:
@@ -37860,7 +37972,7 @@ begin
             bfPtrElemArrLen[bfCount] := 1;
             bfPtrElemDim[bfCount * MAX_ARR_DIMS] := 1;
           end
-          else if (fldPaNDims > 0) and not isArr then   { depth 1 only: fldPaNDims is captured at depth 1 }
+          else if (fldPaNDims > 0) and (declStars = 1) and not isArr then
           begin
             bfPtrElemArrLen[bfCount] := 1;
             for fldTdK := 0 to fldPaNDims - 1 do
@@ -37885,7 +37997,11 @@ begin
               the record has to carry the distinction: store the field as the unsigned kind
               and IRLowerBitFieldRead's signed test then simply does not fire. }
             if fldBaseIsEnum then
-              bfTk[bfCount] := Ord(CUnsignedOf(IntToTypeKind(bfTk[bfCount])));
+              bfTk[bfCount] := Ord(CUnsignedOf(IntToTypeKind(bfTk[bfCount])))
+            { plain `char c : 4` is signed where plain char is: -3 read back 13
+              bug-c-a-plain-char-bitfield-reads-unsigned }
+            else if (bfTk[bfCount] = Ord(tyChar)) and CPlainCharSigned then
+              bfTk[bfCount] := Ord(tyInt8);
           end
           else
           begin

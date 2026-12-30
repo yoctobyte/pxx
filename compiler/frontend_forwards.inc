@@ -58,6 +58,10 @@ function IRRangeChkStrIdx(baseNode, idx: Integer): Integer; forward;
   self-hosted cleanly and only the FPC seed canary saw it. }
 function CPFindSub(const s, sub: AnsiString): Integer; forward;
 procedure ParseCUnit; forward;
+{ IRPointerStride (ir.inc) asks these what a C expression points at }
+function CNodePtrDepth(node: Integer): Integer; forward;
+function CNodePtrBaseTk(node: Integer): Integer; forward;
+function CNodePtrElemRec(node: Integer): Integer; forward;
 procedure RegisterCMacroConsts; forward;
 {$endif}
 procedure EmitAnsiStringRuntime; forward;

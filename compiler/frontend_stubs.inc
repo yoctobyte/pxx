@@ -37,6 +37,21 @@ begin
   FindCTypedef := -1;
 end;
 
+function CNodePtrDepth(node: Integer): Integer;
+begin
+  CNodePtrDepth := 0;
+end;
+
+function CNodePtrBaseTk(node: Integer): Integer;
+begin
+  CNodePtrBaseTk := Ord(tyUnknown);
+end;
+
+function CNodePtrElemRec(node: Integer): Integer;
+begin
+  CNodePtrElemRec := REC_NONE;
+end;
+
 { Reached only from the C dispatch arm and from a `uses './x.c'`, both of which
   refuse before they get here in this configuration. }
 procedure AddDefaultCIncludeDirs;

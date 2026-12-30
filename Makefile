@@ -24700,6 +24700,20 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_fptemplate26 | diff test/test_fptemplate.expected -
 	./$(COMPILER) test/test_hmac.pas $(TESTTMP)/test_hmac26 > /dev/null
 	$(TESTTMP)/test_hmac26 | diff test/test_hmac.expected -
+	./$(COMPILER) test/c_later_struct_members_have_their_own_type.c $(TESTTMP)/c_later_struct_members_have_their_own_type26 > /dev/null
+	$(TESTTMP)/c_later_struct_members_have_their_own_type26 | diff test/c_later_struct_members_have_their_own_type.expected -
+	./$(COMPILER) test/c_later_file_scope_pointers_over_a_pointer_typedef.c $(TESTTMP)/c_later_file_scope_pointers_over_a_pointer_typedef26 > /dev/null
+	$(TESTTMP)/c_later_file_scope_pointers_over_a_pointer_typedef26 | diff test/c_later_file_scope_pointers_over_a_pointer_typedef.expected -
+	./$(COMPILER) test/c_pointers_declared_after_a_pointer_to_array.c $(TESTTMP)/c_pointers_declared_after_a_pointer_to_array26 > /dev/null
+	$(TESTTMP)/c_pointers_declared_after_a_pointer_to_array26 | diff test/c_pointers_declared_after_a_pointer_to_array.expected -
+	./$(COMPILER) test/c_pointer_to_array_typedefs_in_every_scope.c $(TESTTMP)/c_pointer_to_array_typedefs_in_every_scope26 > /dev/null
+	$(TESTTMP)/c_pointer_to_array_typedefs_in_every_scope26 | diff test/c_pointer_to_array_typedefs_in_every_scope.expected -
+	./$(COMPILER) test/c_typeof_the_address_of_a_pointer.c $(TESTTMP)/c_typeof_the_address_of_a_pointer26 > /dev/null
+	$(TESTTMP)/c_typeof_the_address_of_a_pointer26 | diff test/c_typeof_the_address_of_a_pointer.expected -
+	./$(COMPILER) test/c_subscripts_of_dereferenced_array_elements.c $(TESTTMP)/c_subscripts_of_dereferenced_array_elements26 > /dev/null
+	$(TESTTMP)/c_subscripts_of_dereferenced_array_elements26 | diff test/c_subscripts_of_dereferenced_array_elements.expected -
+	./$(COMPILER) test/c_plain_char_bitfields_are_signed.c $(TESTTMP)/c_plain_char_bitfields_are_signed26 > /dev/null
+	$(TESTTMP)/c_plain_char_bitfields_are_signed26 | diff test/c_plain_char_bitfields_are_signed.expected -
 	./$(COMPILER) test/c_a_store_to_a_bool_bitfield_is_0_or_1.c $(TESTTMP)/c_a_store_to_a_bool_bitfield_is_0_or_126 > /dev/null
 	$(TESTTMP)/c_a_store_to_a_bool_bitfield_is_0_or_126 | diff test/c_a_store_to_a_bool_bitfield_is_0_or_1.expected -
 	./$(COMPILER) test/c_callback_parameter_keeps_the_outer_signature.c $(TESTTMP)/c_callback_parameter_keeps_the_outer_signature26 > /dev/null
