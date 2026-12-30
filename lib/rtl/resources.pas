@@ -8,7 +8,7 @@ unit Resources;
 
 interface
 
-uses typinfo;   { PString — declaring it here too would duplicate the type and corrupt RTTI }
+uses typinfo;   { PRttiStr — declaring it here too would duplicate the type and corrupt RTTI }
 
 type
   { Emitted (resources_emit.inc) as uniform 8-byte slots: nameptr(8), dataptr(8),
@@ -16,7 +16,7 @@ type
     matches the blob (else `e[i]` steps 16 bytes and reads garbage). Mirrors the
     typinfo RTTI-record padding. }
   TResEntry = record
-    NamePtr: PString;
+    NamePtr: PRttiStr;
     {$ifdef CPU32} _pad_name: LongInt; {$endif}
     DataPtr: Pointer;
     {$ifdef CPU32} _pad_data: LongInt; {$endif}

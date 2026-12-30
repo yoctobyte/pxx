@@ -8054,6 +8054,15 @@ begin
   GMNPar := GenParamCount(ltIdx, gtIdx, True);
   declEnd := TokHeaderSemi(gtIdx);
   if declEnd < 0 then Error('unterminated declaration of ' + mname);
+  { its directives belong to it: `static;` stayed behind when nothing called the
+    method, and was read as a field; of two instances only one was static.
+    bug-p-an-unused-generic-static-method-is-refused }
+  while (declEnd + 2 < TokCount) and (Tokens[declEnd + 2].Kind = tkSemicolon) and
+        (TokenCaseEqual(declEnd + 1, 'static') or TokenCaseEqual(declEnd + 1, 'inline') or
+         (Tokens[declEnd + 1].Kind = tkOverload) or TokenCaseEqual(declEnd + 1, 'reintroduce') or
+         TokenCaseEqual(declEnd + 1, 'cdecl') or TokenCaseEqual(declEnd + 1, 'stdcall') or
+         TokenCaseEqual(declEnd + 1, 'register') or TokenCaseEqual(declEnd + 1, 'deprecated')) do
+    Inc(declEnd, 2);
 
   { The DEFINITION, found by its own spelling: the class body is parsed before
     any table knows the implementation exists. }

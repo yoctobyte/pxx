@@ -24752,6 +24752,20 @@ test-core: $(COMPILER)
 	tools/run_target.sh aarch64 $(TESTTMP)/c_fnarrpar28_aarch64 | diff test/c_an_array_of_function_pointers_as_a_parameter.expected -
 	./$(COMPILER) --target=riscv32 --platform=posix test/c_an_array_of_function_pointers_as_a_parameter.c $(TESTTMP)/c_fnarrpar28_riscv32 > /dev/null
 	tools/run_target.sh riscv32 $(TESTTMP)/c_fnarrpar28_riscv32 | diff test/c_an_array_of_function_pointers_as_a_parameter.expected -
+	./$(COMPILER) -O0 test/c_a_constant_shifted_into_the_sign_bit.c $(TESTTMP)/c_shlsign28_O0 > /dev/null
+	$(TESTTMP)/c_shlsign28_O0 | diff test/c_a_constant_shifted_into_the_sign_bit.expected -
+	./$(COMPILER) -O2 test/c_a_constant_shifted_into_the_sign_bit.c $(TESTTMP)/c_shlsign28_O2 > /dev/null
+	$(TESTTMP)/c_shlsign28_O2 | diff test/c_a_constant_shifted_into_the_sign_bit.expected -
+	./$(COMPILER) --target=i386 -O2 test/c_a_constant_shifted_into_the_sign_bit.c $(TESTTMP)/c_shlsign28_O2_i386 > /dev/null
+	tools/run_target.sh i386 $(TESTTMP)/c_shlsign28_O2_i386 | diff test/c_a_constant_shifted_into_the_sign_bit.expected -
+	./$(COMPILER) --target=aarch64 -O2 test/c_a_constant_shifted_into_the_sign_bit.c $(TESTTMP)/c_shlsign28_O2_aarch64 > /dev/null
+	tools/run_target.sh aarch64 $(TESTTMP)/c_shlsign28_O2_aarch64 | diff test/c_a_constant_shifted_into_the_sign_bit.expected -
+	./$(COMPILER) --target=riscv32 --platform=posix -O2 test/c_a_constant_shifted_into_the_sign_bit.c $(TESTTMP)/c_shlsign28_O2_riscv32 > /dev/null
+	tools/run_target.sh riscv32 $(TESTTMP)/c_shlsign28_O2_riscv32 | diff test/c_a_constant_shifted_into_the_sign_bit.expected -
+	./$(COMPILER) test/test_an_unused_generic_static_method.pas $(TESTTMP)/p_ungenst28 > /dev/null
+	$(TESTTMP)/p_ungenst28 | diff test/test_an_unused_generic_static_method.expected -
+	./$(COMPILER) test/test_pstring_beside_typinfo.pas $(TESTTMP)/p_pstrti28 > /dev/null
+	$(TESTTMP)/p_pstrti28 | diff test/test_pstring_beside_typinfo.expected -
 	./$(COMPILER) test/c_a_dead_branch_after_and_zero_calls_nothing.c $(TESTTMP)/c_deadand26 > /dev/null
 	$(TESTTMP)/c_deadand26 | diff test/c_a_dead_branch_after_and_zero_calls_nothing.expected -
 	./$(COMPILER) test/c_a_character_constant_has_the_sign_of_char.c $(TESTTMP)/c_charsign26 > /dev/null

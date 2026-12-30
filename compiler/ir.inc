@@ -26609,7 +26609,7 @@ begin
       begin
         v := va shl vb;
         if (lsz < 8) and (nsz < 8) then
-          if TypeSigned(ltk) then v := IRFoldSext32(v) else v := v and $FFFFFFFF;
+          if ShlWrapsSigned(ltk, ntk) then v := IRFoldSext32(v) else v := v and $FFFFFFFF;
       end
       else if op = Ord(tkShr) then
       begin

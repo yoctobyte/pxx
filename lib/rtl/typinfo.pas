@@ -50,7 +50,10 @@ type
     this back to 255.
     feature-p-implement-the-real-tyshortstring-byte-prefix-layout }
   TRttiStr = string[256];
-  PString = ^TRttiStr;
+  { NOT called PString: a program with `uses TypInfo` and `PString(@s)^` read
+    its string through this internal layout.
+    bug-p-uses-typinfo-replaces-pstring }
+  PRttiStr = ^TRttiStr;
   { Managed-string pointer for live instance string FIELDS (Get/SetStrProp): a
     `string` property field holds a managed handle under the default model. }
   PAnsiStr = ^string;
@@ -79,7 +82,7 @@ type
     unpadded: it is a runtime method-pointer value (8 bytes = 2 ptrs on i386),
     not a blob record. }
   TMethInfo = record
-    NamePtr: PString;
+    NamePtr: PRttiStr;
     {$ifdef CPU32} _pad_name: LongInt; {$endif}
     Code:    Pointer;
     {$ifdef CPU32} _pad_code: LongInt; {$endif}
@@ -112,7 +115,7 @@ type
   PMethInfo = ^TMethInfo;
 
   TFieldInfo = record
-    NamePtr: PString;
+    NamePtr: PRttiStr;
     {$ifdef CPU32} _pad_name: LongInt; {$endif}
     Offset:   Int64;      { byte offset of the field within the instance }
     TypeKind: Int64;      { the field's COMPILER kind tag -- a `pxxTk*`
@@ -123,7 +126,7 @@ type
   PFieldInfo = ^TFieldInfo;
 
   TClassRTTI = record
-    NamePtr:      PString;
+    NamePtr:      PRttiStr;
     {$ifdef CPU32} _pad_name: LongInt; {$endif}
     ParentRTTI:   Pointer; { actually PClassRTTI }
     {$ifdef CPU32} _pad_parent: LongInt; {$endif}
@@ -142,16 +145,16 @@ type
   end;
   PClassRTTI = ^TClassRTTI;
 
-  PPString = ^PString;   { indexable array of PString (enum value-name table) }
+  PPRttiStr = ^PRttiStr;   { indexable array of PRttiStr (enum value-name table) }
 
   { The enum value-name table is emitted in the blob with the same uniform
     8-byte slots as every other RTTI pointer (see rtti_emit.inc EmitEnumRTTI:
     `cnt * 8` reservation, `i * 8` fixups). Read it through an 8-byte-padded
-    slot so the stride matches on 32-bit too — a plain `array of PString` would
+    slot so the stride matches on 32-bit too — a plain `array of PRttiStr` would
     step the native 4-byte pointer size on i386 and read every other slot as the
     zeroed high half (nil). Mirrors the TClassRTTI/TPropInfo padding. }
   TEnumValSlot = record
-    P: PString;
+    P: PRttiStr;
     {$ifdef CPU32} _pad: LongInt; {$endif}
   end;
   PEnumValArr = ^TEnumValSlot;
@@ -159,9 +162,9 @@ type
   { Enum type RTTI blob (see rtti_emit.inc EmitEnumRTTI):
       +0  NamePtr   -> enum type name
       +8  Count     : Int64
-      +16 ValuesPtr -> array[Count] of PString (member names, by ordinal) }
+      +16 ValuesPtr -> array[Count] of PRttiStr (member names, by ordinal) }
   TEnumRTTI = record
-    NamePtr:   PString;
+    NamePtr:   PRttiStr;
     {$ifdef CPU32} _pad_name: LongInt; {$endif}
     Count:     Int64;
     ValuesPtr: Pointer; { actually PStringArr }
@@ -212,7 +215,7 @@ type
   TTypeInfoHdr = record
     Kind:    TTypeKind;  { a word of eight bytes }
     _pad_kind: LongInt;
-    NamePtr: PString;
+    NamePtr: PRttiStr;
     {$ifdef CPU32} _pad_name: LongInt; {$endif}
     DataPtr: Pointer;    { category-specific, see above; nil if none }
     {$ifdef CPU32} _pad_data: LongInt; {$endif}
@@ -334,7 +337,7 @@ type
   PTypeDataDims = ^TTypeDataDims;
 
   TPropInfo = record
-    NamePtr: PString;
+    NamePtr: PRttiStr;
     {$ifdef CPU32} _pad_name: LongInt; {$endif}
     Kind:    Int64;      { 0=int, 1=string, 2=class, 3=enum, 4=set, 5=method }
     TypeRef: Pointer;    { pointer to EnumRTTI or ClassRTTI or nil }
@@ -375,7 +378,7 @@ const
 
 type
   TRTTIEntry = record
-    NamePtr: PString;
+    NamePtr: PRttiStr;
     {$ifdef CPU32} _pad_name: LongInt; {$endif}
     RTTIPtr: PClassRTTI;
     {$ifdef CPU32} _pad_rtti: LongInt; {$endif}
@@ -832,7 +835,7 @@ begin
 end;
 
 function GetClassName(cls: PClassRTTI): string;
-var ps: PString;
+var ps: PRttiStr;
 begin
   GetClassName := '';
   if cls = nil then Exit;
@@ -1337,7 +1340,7 @@ end;
 function GetEnumName(TypeInfo: PEnumRTTI; Value: Integer): string;
 var
   arr: PEnumValArr;
-  sp: PString;
+  sp: PRttiStr;
 begin
   GetEnumName := '';
   if IsBooleanInfo(TypeInfo) then
@@ -1358,7 +1361,7 @@ end;
 function GetEnumValue(et: PEnumRTTI; const name: string): Integer;
 var
   arr: PEnumValArr;
-  sp: PString;
+  sp: PRttiStr;
   i: Integer;
 begin
   GetEnumValue := -1;
@@ -1443,7 +1446,7 @@ function SetFieldByName(instance: Pointer; cls: PClassRTTI; const name: string; 
 var
   curr: PClassRTTI;
   fields: PFieldInfo;
-  ps: PString;
+  ps: PRttiStr;
   addr: Pointer;
   i: Integer;
 begin

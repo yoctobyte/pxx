@@ -1376,7 +1376,7 @@ begin
   { a runtime method that collects (its last parameter is `pykw: TPyDict`): the
     keywords it does not name go there, and the list ends with that dict }
   rest := nil;
-  if (pk[n] = TK_CLASS) and (PString(NativeInt(pk[arity + n]))^ = 'pykw') then
+  if (pk[n] = TK_CLASS) and (PRttiStr(NativeInt(pk[arity + n]))^ = 'pykw') then
   begin
     rest := TPyDict.Create;
     restv := rest;
@@ -1408,7 +1408,7 @@ begin
     tgt := -1;
     { param p of the user-visible signature is Params[p+1]; Self is 0 }
     for p := 0 to n - 1 do
-      if PyEqCI(PString(NativeInt(pk[arity + p + 1]))^, nm) then
+      if PyEqCI(PRttiStr(NativeInt(pk[arity + p + 1]))^, nm) then
       begin tgt := p; Break; end;
     { CPython's TypeErrors, word for word, and CATCHABLE: a call like this is
       only wrong when it runs, and a driver that spells one in a branch it never
@@ -1568,7 +1568,7 @@ begin
         if left > 1 then names := names + ', '
         else if k = 2 then names := names + ' and '
         else names := names + ', and ';
-      names := names + Chr(39) + PString(NativeInt(pk[Integer(mi^.Arity) + i + 1]))^ + Chr(39);
+      names := names + Chr(39) + PRttiStr(NativeInt(pk[Integer(mi^.Arity) + i + 1]))^ + Chr(39);
       Dec(left);
     end;
   m := qual + '() missing ' + pystr_of(Int64(k)) + ' required positional argument';

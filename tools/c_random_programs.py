@@ -175,9 +175,13 @@ for seed in range(S0, S0 + N):
         open(c, 'w').write(txt + 'int main(void) { ' + ' '.join('run_%d();' % j for j in live) + ' return 0; }\n')
         if not os.environ.get('UB'):
             break
-        sh(['gcc', '-w', '-O0', '-fsanitize=signed-integer-overflow', c, '-o', '%s/z%d.u' % (OUT, S0)], 60)
+        _, _, ew = sh(['gcc', '-Woverflow', '-O0', '-fsanitize=signed-integer-overflow', c, '-o', '%s/z%d.u' % (OUT, S0)], 60)
         _, _, er = sh(['%s/z%d.u' % (OUT, S0)], 10)
         ub = set()
+        for l in ew.decode(errors='replace').split('\n'):
+            if 'integer overflow in expression' in l:     # a constant: not checked at run time
+                ln = int(l.split(':')[1])
+                ub.add([j for f, j in first if f <= ln][-1])
         for l in er.decode(errors='replace').split('\n'):
             if 'runtime error' in l:
                 ln = int(l.split(':')[1])

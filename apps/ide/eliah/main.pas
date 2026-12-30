@@ -190,7 +190,7 @@ end;
 
 { read a published property's name from its RTTI (frozen NamePtr string) }
 function PropName(p: PPropInfo): AnsiString;
-var ps: PString;
+var ps: PRttiStr;
 begin
   PropName := '';
   if p = nil then Exit;
