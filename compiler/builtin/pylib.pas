@@ -8284,13 +8284,14 @@ begin
   Result := PPyVarRec(@v)^.Payload;
 end;
 
-{ Has a builtin type the method, for `getattr(str, "upper")`? Not the names in
-  double underscores: there is nothing behind those. }
+{ Has a builtin type the method, for `getattr(str, "upper")`? Its dunders are
+  asked of the first argument too; those of the type itself are no such ones. }
 function PyTypeHasMeth(const t, nm: AnsiString): Boolean;
 var key, l: AnsiString;
 begin
   Result := False;
-  if (nm = '') or (nm[1] = '_') then Exit;
+  if (nm = '') or (nm = '__doc__') or (nm = '__hash__') and
+     ((t = 'list') or (t = 'dict') or (t = 'set') or (t = 'bytearray')) then Exit;
   key := ' ' + nm + ' ';
   if t = 'str' then l := SF_TEXT + SF_STR
   else if t = 'int' then l := SF_NUM + SF_INT
@@ -8305,7 +8306,9 @@ begin
   else if t = 'bytearray' then l := SF_TEXT + SF_BARR
   else Exit;
   if (nm = 'real') or (nm = 'imag') or (nm = 'numerator') or (nm = 'denominator') then Exit;
-  Result := Pos(key, l) > 0;
+  Result := (Pos(key, l) > 0) or (Pos(key, ' __eq__ __ne__ __lt__ __le__ __gt__ __ge__ __repr__ __str__ __format__ __hash__ '
+    + '__init__ __new__ __sizeof__ __reduce__ __reduce_ex__ __getstate__ __dir__ __getattribute__ __setattr__ '
+    + '__delattr__ __init_subclass__ __subclasshook__ ') > 0);
 end;
 
 { The same for an object: -1 for anything but an instance of exactly such a
@@ -10491,6 +10494,12 @@ begin
     begin
       { `for c in cls.__mro__: c.__dict__.get("tokens")` }
       Result := PyObjectDict(v);
+      Exit;
+    end;
+    if (name = '__doc__') or (name = '__hash__') and
+       (Pos(':' + pybtype_name(PPyVarRec(@v)^.Payload) + ':', ':list:dict:set:bytearray:') > 0) then
+    begin
+      Result := pynone;                 { no text of the builtins is kept; no hash }
       Exit;
     end;
     if PyTypeHasMeth(pybtype_name(PPyVarRec(@v)^.Payload), name) then

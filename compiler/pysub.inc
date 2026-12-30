@@ -3944,6 +3944,7 @@ begin
         hit := True;
         selfs := PyNcIs(i - 2, 'self');
       end;
+      if hit and not selfs and (Pos('lib/rtl', CurUnitDir) = 0) then PyOpenSetattr := True;
       if hit then
       begin
         { the innermost class around it }
@@ -14091,9 +14092,10 @@ begin
   else
     PyTbAdd(b, tkNil, 'None', 0);
   for i := k + 1 to TokCount - 2 do
-    if PyNcIs(i, '__doc__') and (Tokens[i - 1].Kind <> tkDot) and (Tokens[i + 1].Kind = tkAssign) then Exit;
+    if PyNcIs(i, '__doc__') and (Tokens[i - 1].Kind <> tkDot) and (Tokens[i + 1].Kind = tkAssign) and
+       not PySubInClassBody(i, lo) then Exit;
   for i := k + 1 to TokCount - 2 do
-    if PyNcIs(i, '__doc__') and (Tokens[i - 1].Kind <> tkDot) then
+    if PyNcIs(i, '__doc__') and (Tokens[i - 1].Kind <> tkDot) and (Tokens[i + 1].Kind <> tkAssign) then
     begin
       b.T[0].Line := Tokens[i].Line;
       Tokens[i] := b.T[0];
@@ -19082,6 +19084,9 @@ begin
     begin
       nm := ':' + PyLexTokText(i) + ':';
       if (Pos(nm, OLD) > 0) and (Pos(nm, bad) = 0) then bad := bad + nm;
+      { a good name for a variable: only as the type it was }
+      if (nm = ':file:') and (i > lo + 4) and (Pos(nm, bad) = 0) then
+        if PyNcIs(i - 4, 'isinstance') and (Tokens[i - 1].Kind = tkComma) then bad := bad + nm;
     end;
   end;
   if bad = '' then Exit;

@@ -2732,8 +2732,21 @@ begin
             (u = 'mimic_numbers') or (u = 'numbers') or (nm = 'PathLike');
 end;
 
+{ Does nm mean a class of this module's own, or one it imported from another? }
+function PyAnnOwnClass(const nm: AnsiString): Boolean;
+var ci: Integer;
+begin
+  Result := False;
+  ci := FindUClassNonRecord(nm);
+  if ci < 0 then Exit;
+  if (PyRawName(UClsNOff[ci], UClsNLen[ci]) <> nm) or PyIsAbcName(nm) then Exit;
+  Result := (UClsUnitIdx[ci] = CurrentUnitIdx) or
+            (UClsUnitIdx[ci] >= 0) and UnitIsPyModule(UClsUnitIdx[ci]) and
+            PyUnitImportedName(nm, CurrentUnitIdx, UClsUnitIdx[ci]);
+end;
+
 function PyAnnTypeTermAt(var i: Integer): TTypeKind;
-var lo: AnsiString; depth: Integer;
+var lo: AnsiString; depth: Integer; typ: Boolean;
     sigN, sigPi: Integer; sigIsFunc: Boolean; sigRet: TTypeKind;
     sigPNames: array[0..15] of AnsiString;
     sigPTypes: array[0..15] of TTypeKind;
@@ -2779,6 +2792,8 @@ begin
   while (i + 2 < MainProgramTokCount) and (Tokens[i + 1].Kind = tkDot) and
         (Tokens[i + 2].Kind = tkIdent) do
     i := i + 2;
+  typ := (i = depth + 2) and ((GetTokenStr(depth) = 'typing') or (GetTokenStr(depth) = 'typing_extensions') or
+         PyAliasOfTyping(GetTokenStr(depth)));
   { `re.Pattern` beside a class Pattern of the module's own; `re2.Set`, a Set of
     a module that is not typing }
   if (i > depth) and
@@ -2801,8 +2816,17 @@ begin
       end;
       Exit;
     end;
-  lo := PyBuiltinFold(GetTokenStr(i));
-  if GetTokenStr(i) = 'Any' then lo := 'any';           { typing's }
+  { typing's List and Optional are read like list and None's union, unless this
+    module has a class of its own by that name }
+  lo := LowerCase(GetTokenStr(i));
+  if (lo <> GetTokenStr(i)) and NilPyUserCode then
+    if typ then
+    begin
+      if IsClassType(GetTokenStr(i)) and (Pos(':' + lo + ':', ':list:dict:set:tuple:optional:callable:any:') = 0) and
+         not PyIsAbcName(GetTokenStr(i)) then lo := 'any';
+    end
+    else if (Pos(':' + lo + ':', ':int:float:bool:str:bytes:bytearray:') > 0) or PyAnnOwnClass(GetTokenStr(i)) then
+      lo := GetTokenStr(i);
   if lo = 'int' then begin Result := tyInt64; Inc(i); Exit; end;   { 64-bit cell }
   if lo = 'float' then begin Result := tyDouble; Inc(i); Exit; end;
   if lo = 'bool' then begin Result := tyBoolean; Inc(i); Exit; end;
@@ -2817,7 +2841,12 @@ begin
     Inc(i); Exit;
   end;
   if (lo = 'any') or (PyValueNames <> '') and (Pos(':' + GetTokenStr(i) + ':', PyValueNames) > 0) then
-  begin Result := tyVariant; Inc(i); Exit; end;
+  begin
+    Result := tyVariant;
+    Inc(i);
+    if typ and (i < MainProgramTokCount) and (Tokens[i].Kind = tkLBrack) then i := PySubClose(i) + 1;
+    Exit;
+  end;
   { `bytes` / `bytearray` annotate the pylib TPyBytes class — the same object
     bytearray(n) returns, so an annotated parameter and an inferred local agree. }
   if (lo = 'bytes') or (lo = 'bytearray') then
@@ -10627,7 +10656,10 @@ begin
             (Tokens[i + 1].Kind = tkAssign) and
             (Tokens[i + 2].Kind = tkIdent) and
             ((i + 3 >= MainProgramTokCount) or
-             (Tokens[i + 3].Kind in [tkNewline, tkSemicolon, tkDedent])) then
+             (Tokens[i + 3].Kind in [tkNewline, tkSemicolon, tkDedent]) or
+             { `P = m.P` }
+             ((Tokens[i + 3].Kind = tkDot) and (Tokens[i + 4].Kind = tkIdent) and
+              (Tokens[i + 5].Kind in [tkNewline, tkSemicolon, tkDedent]))) then
     begin
       nm := GetTokenStr(i);
       { The RHS must resolve to a class NOW — the shell pass and the import
@@ -10651,6 +10683,17 @@ begin
         MEMBER field lookup and the flat-namespace shadow rule. }
       if (ci >= 0) and (not PyIsClassTypeExact(GetTokenStr(i + 2))) then
         ci := -1;
+      if Tokens[i + 3].Kind = tkDot then
+      begin
+        ci := FindUnitOrAlias(GetTokenStr(i + 2));
+        if (ci >= 0) and UnitIsPyModule(ci) and
+           (PyIsExactCtorNameInUnit(GetTokenStr(i + 4), ci) or PyUnitBringsClass(GetTokenStr(i + 4), ci)) then
+          ci := PyClassOfUnit(GetTokenStr(i + 4), ci)
+        else
+          ci := -1;
+        if ci >= 0 then
+          if UClsIsRecord[ci] then ci := -1;
+      end;
       { …and the LHS must not already name a class, so this can only ever ADD
         a name, never redirect one. A class of that name in a module this one
         did not import it from is no such name: `error = OSError` went
@@ -25527,7 +25570,7 @@ function PyDynAttrEverAssigned(const nm: AnsiString): Boolean;
   does not declare, that one detects a value use of one it does. }
 var j: Integer;
 begin
-  if PyNoInfer then begin Result := True; Exit; end;
+  if PyNoInfer or PyOpenSetattr then begin Result := True; Exit; end;
   Result := False;
 {$IFDEF PXX_SCANCOUNT}
   PyScanDynAttrCalls := PyScanDynAttrCalls + 1;

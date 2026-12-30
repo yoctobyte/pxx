@@ -1,0 +1,9 @@
+str []
+list []
+dict []
+tuple []
+set []
+bytes []
+ab 12 2
+True 6 True
+None True False

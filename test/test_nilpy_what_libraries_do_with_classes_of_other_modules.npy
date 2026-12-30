@@ -1,0 +1,25 @@
+# a base that is an alias of another module's class, methods stored by setattr, a class's own __doc__
+from py_modnames import docs as dcg
+print(dcg.B.__doc__, dcg.look("B") is dcg.B, dcg.md(), dcg.look("__doc__"))
+from py_modnames import m3
+print(m3.P().who(), m3.P.s, m3.Q.z, m3.T().who())
+from py_modnames.mach import Mach
+class M:
+    def own(self): return "own"
+m = M()
+x = Mach(m, ["go", "stop"])
+print(m.go(), m.is_go(), m.is_stop(), m.stop(1, 2), m.own())
+try: m.fly()
+except AttributeError as e: print(e)
+# a type Python 3 has not got, in code for Python 2
+def f(x):
+    if isinstance(x, unicode): return 1
+    return 2
+def g(x):
+    if isinstance(x, file) and x: return 1
+    return 2
+def h(x):
+    return long(x)
+for k in (f, g, h):
+    try: print(k(3))
+    except NameError as e: print(e)

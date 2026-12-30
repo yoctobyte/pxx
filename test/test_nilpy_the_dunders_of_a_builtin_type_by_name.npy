@@ -1,0 +1,10 @@
+# getattr(str, "__add__") and the others dir() lists
+for t in (str, list, dict, tuple, set, bytes):
+    bad = []
+    for n in dir(t):
+        x = getattr(t, n)
+        if n not in ("__doc__", "__hash__") and not callable(x): bad.append(n)
+    print(t.__name__, bad)
+print(getattr(str, "__add__")("a", "b"), getattr(int, "__mul__")(3, 4), getattr(list, "__len__")([1, 2]))
+print(getattr(dict, "__contains__")({1: 2}, 1), getattr(list, "__getitem__")([5, 6], 1), getattr(int, "__lt__")(1, 2))
+print(getattr(dict, "__hash__"), hasattr(str, "__iter__"), hasattr(int, "__iter__"))

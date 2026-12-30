@@ -1,0 +1,7 @@
+A doc True mod doc mod doc
+ber False 1 ber
+('go', ()) True False ('stop', (1, 2)) own
+'M' object has no attribute 'fly'
+name 'unicode' is not defined
+name 'file' is not defined
+name 'long' is not defined
