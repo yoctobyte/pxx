@@ -4382,7 +4382,7 @@ end;
 
 { Does the file give the built-in name nm another meaning? A method of that name
   does not: `def compile(self)`, and a bare `compile(..)` is Python's. }
-function PySubRebinds(lo: Integer; const nm: AnsiString): Boolean;
+function PySubFileRebinds(lo: Integer; const nm: AnsiString): Boolean;
 var i, n: Integer; at: array of Integer;
 begin
   Result := PyNcBinds(lo, TokCount - 1, -1, -1, nm);
@@ -4416,7 +4416,7 @@ begin
       if PyNcIs(i, nm[w]) and (Tokens[i + 1].Kind = tkLParen) and
          not (Tokens[i - 1].Kind in [tkDot, tkFunction]) then
       begin
-        if PySubRebinds(lo, nm[w]) then Break;
+        if PySubFileRebinds(lo, nm[w]) then Break;
         c := PySubClose(i + 1);
         comma := False;
         d := 0;
@@ -4510,7 +4510,7 @@ begin
     if PyNcIs(i, 'vars') and (Tokens[i + 1].Kind = tkLParen) and (Tokens[i + 2].Kind <> tkRParen) and
        not (Tokens[i - 1].Kind in [tkDot, tkFunction]) then
     begin
-      if PySubRebinds(lo, 'vars') then Exit;
+      if PySubFileRebinds(lo, 'vars') then Exit;
       c := PySubClose(i + 1);
       PyTbInit(b);
       PyTbAdd(b, tkDot, '', Tokens[i].Line);
