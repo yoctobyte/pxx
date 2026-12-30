@@ -609,7 +609,7 @@ function CxgLambda(n: Integer): AnsiString;
 var t: AnsiString;
 begin
   t := CxgObjTemp(CtTyClass(CtNDecl[n]));
-  Result := '(' + CxgLambdaInto(n, '&' + t) + ', ' + t + ')';
+  Result := '(' + CxgLambdaInto(n, '&' + t) + ', ' + CxgFTPush(t) + t + ')';
 end;
 
 { the conversion function d of a capture-less closure, if it is one: its

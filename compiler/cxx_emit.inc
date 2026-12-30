@@ -63,11 +63,13 @@ var
   CxgExitUsed: Boolean = False;     { CxgSym renamed exit to cx_pxx_exit }
   CxgSret: Boolean = False;          { the function returns through cxret }
   CxgNrvo: Integer = -1;             { the local that IS *cxret (NRVO) }
+  CxgNrvoEh: Boolean = False;        { it has an unwind record, ehc_cxnrvo }
   CxgSretDst: AnsiString = '';       { CxgCallInto: where the call's result goes }
   { full-expression temporaries with destructors: names and classes }
   CxgFT: array of AnsiString;
   CxgFTC: array of Integer;
   CxgFTG: array of AnsiString;   { '' or the flag that says the temporary was made }
+  CxgFTE: array of AnsiString;   { '' or its unwind record (CxgFTPush) }
   CxgFTN: Integer = 0;
   { the node CxgLhs is emitting as an lvalue: a wide bit-field read gets a
     cast to its declared type, its store must not }
@@ -172,6 +174,7 @@ function CxgArrElem(t: Integer; var count: Int64): Integer; forward;
 function CxgArrCtor(cls: Integer): AnsiString; forward;
 function CxgArrNewCtor(cls: Integer; const p, i, n: AnsiString): AnsiString; forward;
 function CxgArrPart(cls: Integer): AnsiString; forward;
+function CxgEhDtorThunk(cls: Integer; cnt: Int64): AnsiString; forward;
 function CxgEhDefaultNoThrow(cls, depth: Integer): Boolean; forward;
 function CxgEhNoThrow(n, depth: Integer): Boolean; forward;
 function CxgEhNothrowFn(g: Integer): Boolean; forward;
@@ -1073,12 +1076,36 @@ begin
       SetLength(CxgFT, CxgFTN * 2 + 16);
       SetLength(CxgFTC, CxgFTN * 2 + 16);
       SetLength(CxgFTG, CxgFTN * 2 + 16);
+      SetLength(CxgFTE, CxgFTN * 2 + 16);
     end;
     CxgFT[CxgFTN] := Result;
     CxgFTC[CxgFTN] := CtTDecl[CtUnqual(t)];
     CxgFTG[CxgFTN] := '';
+    CxgFTE[CxgFTN] := '';
     Inc(CxgFTN);
   end;
+end;
+
+{ ', <push>, ' for full-expression temporary nm once it is constructed: a
+  throw later in the full-expression destroys it while the stack unwinds
+  ([except.ctor]/2). Its normal destruction (CxgFTDtor) drops the record
+  again. Without it `f (R (1), R (-1))` never destroyed the R (1)
+  (bug-c-cxx17-a-throw-leaks-the-temporaries-of-its-full-expression).
+  Empty when nm is no such temporary or exceptions are off; the caller
+  puts it between the construction and the use: `(init, push, tmp)` }
+function CxgFTPush(const nm: AnsiString): AnsiString;
+var i: Integer; r: AnsiString;
+begin
+  Result := '';
+  if not CxgEhEnabled then Exit;
+  i := CxgFTN - 1;
+  while (i >= 0) and (CxgFT[i] <> nm) do Dec(i);
+  if (i < 0) or (CxgFTE[i] <> '') then Exit;
+  r := 'eht' + CtIntS(CxgTempN);
+  Inc(CxgTempN);
+  AppendString(CxgTemps, '  pxx_cxx_cleanup ' + r + ';' + #10);
+  CxgFTE[i] := r;
+  Result := 'pxx_cxx_cleanup_push(&' + r + ', ' + CxgEhDtorThunk(CxgFTC[i], -1) + ', (void *)&' + nm + '), ';
 end;
 
 { the destructor call of full-expression temporary i; one made in only
@@ -1090,6 +1117,7 @@ end;
 function CxgFTDtor(i: Integer): AnsiString;
 begin
   Result := CxgDtorCall(CxgFTC[i], '&' + CxgFT[i]);
+  if CxgFTE[i] <> '' then Result := '(pxx_cxx_cleanup_drop(&' + CxgFTE[i] + '), ' + Result + ')';
   if CxgFTG[i] <> '' then
     Result := '(' + CxgFTG[i] + ' ? (' + Result + ', (void)(' + CxgFTG[i] + ' = 0)) : (void)0)';
 end;
@@ -1379,7 +1407,7 @@ begin
   mark := CxgFTN;
   tmp := CxgObjTemp(CtUnqual(CtNType[e]));
   Result := CxgInitInto(e, '&' + tmp, init);
-  if Result then s := '(' + init + ', ' + tmp + ')'
+  if Result then s := '(' + init + ', ' + CxgFTPush(tmp) + tmp + ')'
   else CxgFTN := mark;
 end;
 
@@ -1497,11 +1525,14 @@ begin
       SetLength(CxgFT, CxgFTN * 2 + 16);
       SetLength(CxgFTC, CxgFTN * 2 + 16);
       SetLength(CxgFTG, CxgFTN * 2 + 16);
+      SetLength(CxgFTE, CxgFTN * 2 + 16);
     end;
     CxgFT[CxgFTN] := name + '[' + CtIntS(idx) + ']';
     CxgFTC[CxgFTN] := ec;
     CxgFTG[CxgFTN] := '';
+    CxgFTE[CxgFTN] := '';
     Inc(CxgFTN);
+    Result := Result + CxgFTPush(CxgFT[CxgFTN - 1]);
     Inc(idx);
     k := CtNNext[k];
   end;
@@ -2085,7 +2116,7 @@ begin
     if CxgInitInto(n, '&' + tmp, s) then
     begin
       { construct straight into the slot }
-      Result := '(' + s + ', &' + tmp + ')';
+      Result := '(' + s + ', ' + CxgFTPush(tmp) + '&' + tmp + ')';
       Exit;
     end;
     { an array prvalue (a braced list bound to `const int (&)[2]`): C
@@ -2096,7 +2127,7 @@ begin
       Result := '(__builtin_memcpy(&' + tmp + ', ' + CxgExpr(n) + ', sizeof (' + tmp + ')), &' + tmp + ')';
       Exit;
     end;
-    Result := '(' + tmp + ' = ' + CxgExpr(n) + ', &' + tmp + ')';
+    Result := '(' + tmp + ' = ' + CxgExpr(n) + ', ' + CxgFTPush(tmp) + '&' + tmp + ')';
     Exit;
   end;
   Result := '&(' + CxgExpr(n) + ')';
@@ -2132,8 +2163,8 @@ begin
     { a by-value class argument: the caller's temporary, passed by address,
       destroyed at the end of the full expression }
     tmp := CxgObjTemp(CtNType[k]);
-    if CxgInitInto(k, '&' + tmp, s) then Result := '(' + s + ', &' + tmp + ')'
-    else Result := '(' + tmp + ' = ' + CxgExpr(k) + ', &' + tmp + ')';
+    if CxgInitInto(k, '&' + tmp, s) then Result := '(' + s + ', ' + CxgFTPush(tmp) + '&' + tmp + ')'
+    else Result := '(' + tmp + ' = ' + CxgExpr(k) + ', ' + CxgFTPush(tmp) + '&' + tmp + ')';
   end
   else if not CtIsRef(CtNType[k]) and CxgByRef(CtNType[k]) then
     Result := CxgAddr(k)
@@ -3919,6 +3950,18 @@ begin
     end
     else if CxgInitInto(i, 'cxret', s) then CxgLine(s + ';')
     else CxgLine('*cxret = ' + CxgExpr(i) + ';');
+    { a throw before the return destroys it, as it would a local: json's
+      `basic_json result; parser (...).parse (true, result); return
+      result;` leaked the half-built value of every failed parse. Each
+      return takes the record off unrun (CxgNrvoPop). Dropped first, as a
+      declaration in a loop runs again with its record still on }
+    if CxgEhEnabled and (cls >= 0) and CxgNeedsDtor(cls, 0) then
+    begin
+      if not CxgNrvoEh then AppendString(CxgTemps, '  pxx_cxx_cleanup ehc_cxnrvo;' + #10);
+      CxgNrvoEh := True;
+      CxgLine('pxx_cxx_cleanup_drop(&ehc_cxnrvo); pxx_cxx_cleanup_push(&ehc_cxnrvo, ' +
+              CxgEhDtorThunk(cls, -1) + ', (void *)cxret);');
+    end;
     Exit;
   end;
   if CtIsRef(t) then
@@ -4198,7 +4241,7 @@ begin
 end;
 
 procedure CxgStmt(n: Integer);
-var ftm, saveAt: Integer;
+var ftm, saveAt, i: Integer;
 begin
   if n < 0 then Exit;
   ftm := CxgFTN;
@@ -4206,7 +4249,11 @@ begin
   if CtNKind[n] in [cnkFor, cnkWhile, cnkDo, cnkSwitch, cnkIf] then CxgStmtNow := n;
   CxgStmtInner(n);
   CxgStmtNow := saveAt;
-  { temporaries of a condition or a loop header: not destroyed (yet) }
+  { temporaries of a condition or a loop header: not destroyed (yet).
+    An unwind record pushed for one leaves the chain here, or it would
+    outlive the frame (CxgFTPush) }
+  for i := CxgFTN - 1 downto ftm do
+    if CxgFTE[i] <> '' then CxgLine('pxx_cxx_cleanup_drop(&' + CxgFTE[i] + ');');
   if CxgFTN > ftm then CxgFTN := ftm;
 end;
 
@@ -4581,6 +4628,7 @@ begin
           CxgFlushTemps(mark);
           if leave <> '' then CxgLine(leave);
           CxgEmitCleanups(0);
+          if CxgNrvoEh then CxgLine('pxx_cxx_cleanup_drop(&ehc_cxnrvo);');
           CxgLine('return;');
         end
         else if (CtNA[n] < 0) then
@@ -5489,7 +5537,6 @@ end;
 
 function CxgImplCtor2(cls: Integer): AnsiString; forward;
 function CxgSubUnwind(cls, mode: Integer): AnsiString; forward;
-function CxgEhDtorThunk(cls: Integer; cnt: Int64): AnsiString; forward;
 function CxgImplDtor2(cls: Integer): AnsiString; forward;
 
 { construct base subobject bc at addr: n its mem-initializer (a construct
@@ -6532,7 +6579,7 @@ begin
 end;
 
 procedure CxgFunction(f: Integer);
-var body, saveTempN, saveCleanN, cls, saveNrvo, saveFTN: Integer; saveBody, saveTemps, saveIndent, head, pro, epi, nm, tail: AnsiString;
+var body, saveTempN, saveCleanN, cls, saveNrvo, saveFTN: Integer; saveNrvoEh: Boolean; saveBody, saveTemps, saveIndent, head, pro, epi, nm, tail: AnsiString;
     pro1, epi1, sig, eh, body1: AnsiString; hv, saveOn, saveTry, saveTail, saveGoto, need: Boolean; m1, i: Integer;
     saveFn: Integer; saveSret, ok, inTry: Boolean; ehl: Integer;
 begin
@@ -6560,7 +6607,8 @@ begin
   CxgTempN := 0;
   CxgCleanN := 0;
   CxgIndent := '  ';
-  saveSret := CxgSret; saveNrvo := CxgNrvo; saveFTN := CxgFTN;
+  saveSret := CxgSret; saveNrvo := CxgNrvo; saveFTN := CxgFTN; saveNrvoEh := CxgNrvoEh;
+  CxgNrvoEh := False;
   CxgFTN := 0;
   CxgSret := not CxgIsCtor(f) and not CxgIsDtor(f) and not CtIsRef(CtTSub[CtDType[f]]) and CxgByRef(CtTSub[CtDType[f]]);
   CxgNrvo := -1;
@@ -6675,7 +6723,7 @@ begin
   end;
   CxgBody := saveBody; CxgTemps := saveTemps; CxgIndent := saveIndent;
   CxgTempN := saveTempN; CxgCleanN := saveCleanN;
-  CxgSret := saveSret; CxgNrvo := saveNrvo; CxgFTN := saveFTN;
+  CxgSret := saveSret; CxgNrvo := saveNrvo; CxgFTN := saveFTN; CxgNrvoEh := saveNrvoEh;
   CxgEhFuncLeave(f);
   CxsFn := saveFn;
 end;
@@ -6958,7 +7006,7 @@ begin
 end;
 
 procedure CxgGlobalDecl(d: Integer);
-var t, i, cls, ec: Integer; nm, st, saveBody, saveTemps, ini, ps: AnsiString; v, cnt: Int64;
+var t, i, cls, ec: Integer; nm, st, saveBody, saveTemps, ini, ps: AnsiString; v, cnt: Int64; gm: Integer;
 begin
   t := CtDType[d];
   i := CtDBody[d];
@@ -7113,6 +7161,7 @@ begin
     CxgBody := '';
     CxgTemps := '';
     CxgIndent := '  ';
+    gm := CxgFTN;
     if CtNKind[i] = cnkConstruct then CxgLine(CxgConstructInto(i, '&' + nm) + ';')
     else if CtTKind[CtUnqual(t)] = ctkArray then
     begin
@@ -7141,6 +7190,10 @@ begin
     end
     else if (cls >= 0) and CxgInitInto(i, '&' + nm, ini) then CxgLine(ini + ';')
     else CxgLine(nm + ' = ' + CxgExpr(i) + ';');
+    { the initializer's temporaries end with it, in this block: they were
+      never destroyed, and their unwind records (CxgFTPush) were left on
+      the chain pointing into this block's dead frame }
+    CxgFlushTemps(gm);
     ini := CxgStaticDtor(t, '&' + nm, ps);
     if ini <> '' then CxgLine(ini);
     if CtNTok[i] >= 0 then CxgAddInit(CtNTok[i], '  {' + #10 + CxgTemps + CxgBody + '  }' + #10)
@@ -7170,8 +7223,10 @@ begin
     CxgBody := '';
     CxgTemps := '';
     CxgIndent := '  ';
+    gm := CxgFTN;
     ini := CxgDefaultInit(cls, '&' + nm);
     CxgLine(ini + ';');
+    CxgFlushTemps(gm);
     CxgAddInit(CtDTok[d], '  {' + #10 + CxgTemps + CxgBody + '  }' + #10);
     CxgBody := saveBody;
     CxgTemps := saveTemps;

@@ -39,3 +39,14 @@ g++: `0 0`. pxx: `1 2`.
   function, so it wants a full C++17 row, the llvm canaries and the
   gcc 15 build before landing; it was left for after the 31 Dec release.
 - Locals (`R a = R(2), b = R(-2);`) are right: their cleanups exist.
+
+# Fixed (30 Dec, after the freeze; lands after the RC pin)
+
+- Full-expression temporaries get an unwind record once constructed
+  (CxgFTPush); their normal destruction drops it (pxx_cxx_cleanup_drop).
+- Namespace-scope dynamic initializers now destroy their temporaries in
+  their block (they never did; with the records, dead stack records stayed
+  on the chain and the next drop crashed).
+- A named return value built in the caller's slot (NRVO) is destroyed
+  when the function throws: json's parse () leaked its half-built result.
+- json unit-allocator 11/11, SAME as g++.

@@ -328,6 +328,13 @@ __attribute__((weak)) void pxx_cxx_cleanup_pop(pxx_cxx_cleanup *c, int run)
   if (run) c->fn(c->obj);
 }
 
+__attribute__((weak)) void pxx_cxx_cleanup_drop(pxx_cxx_cleanup *c)
+{
+  pxx_cxx_cleanup **pp = &pxx_cxx_st.cleanups;
+  while (*pp && *pp != c) pp = &(*pp)->prev;
+  if (*pp) *pp = c->prev;
+}
+
 __attribute__((weak)) void *pxx_cxx_current_exception(void)
 {
   return pxx_cxx_st.caught ? PXX_OBJ_OF(pxx_cxx_st.caught) : 0;

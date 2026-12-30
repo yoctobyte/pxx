@@ -111,6 +111,10 @@ void pxx_cxx_resume(void) __attribute__((noreturn));
 
 void pxx_cxx_cleanup_push(pxx_cxx_cleanup *c, void (*fn)(void *), void *obj);
 void pxx_cxx_cleanup_pop(pxx_cxx_cleanup *c, int run);
+/* unlink c wherever it is on the chain, without running it: a
+   full-expression's temporary destroyed normally, its record pushed in
+   construction order and dropped in destruction order */
+void pxx_cxx_cleanup_drop(pxx_cxx_cleanup *c);
 
 /* the exception a handler is handling (its object), or 0 */
 void *pxx_cxx_current_exception(void);
