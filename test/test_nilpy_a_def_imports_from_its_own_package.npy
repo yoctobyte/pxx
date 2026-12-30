@@ -1,0 +1,9 @@
+# `from . import NAME` in a def of a module that the package itself imports
+import py_ownpkg
+print(py_ownpkg.check("test"), py_ownpkg.check("z"))
+print(py_ownpkg.deep(), py_ownpkg.up())
+# what they are at the time of the call
+py_ownpkg.N = 9
+py_ownpkg.FLAG = "set"
+py_ownpkg.NAMES.append("more")
+print(py_ownpkg.check("more"), py_ownpkg.deep()[1], py_ownpkg.up())

@@ -15742,6 +15742,24 @@ begin
     LastExprTk := IntToTypeKind(ASTTk[CurASTNode]);
     Exit;
   end;
+  { `E, F = _pxxlate_3`: see PyLateStores }
+  if PyExprMode and (CurTok.Kind = tkIdent) and (Copy(CurTok.SVal, 1, 9) = '_pxxlate_') then
+  begin
+    CurASTNode := PyMakeIdent(FindSym(CurTok.SVal));
+    if FindProc('pylate_get') >= 0 then
+    begin
+      tpObjNode := AllocNode(AN_ARG);
+      ASTLeft[tpObjNode] := CurASTNode;
+      ASTRight[tpObjNode] := -1;
+      CurASTNode := AllocNode(AN_CALL);
+      ASTIVal[CurASTNode] := FindProc('pylate_get');
+      ASTLeft[CurASTNode] := tpObjNode;
+      ASTTk[CurASTNode] := Ord(tyVariant);
+    end;
+    Next;
+    LastExprTk := tyVariant;
+    Exit;
+  end;
   { A `lambda` expression. Consumed and reduced to a placeholder None value:
     full lambda support is function-value synthesis (like nested defs), and the
     body would only run through exec()/native dispatch, which is stubbed
@@ -71500,10 +71518,77 @@ begin
   end;
 end;
 
+{ The kind of literal that is the whole expression at token i: `i`, `f`, `s`, `b`;
+  a blank for anything else }
+function PyLitKindAt(i: Integer): Char;
+begin
+  Result := ' ';
+  if (Tokens[i].Kind = tkMinus) and (Tokens[i + 1].Kind in [tkInteger, tkFloat]) then Inc(i);
+  if not (Tokens[i + 1].Kind in [tkNewline, tkSemicolon, tkEOF, tkDedent]) then Exit;
+  case Tokens[i].Kind of
+    tkInteger: Result := 'i';
+    tkFloat: Result := 'f';
+    tkString: Result := 's';
+    tkTrue, tkFalse: Result := 'b';
+  end;
+end;
+
+{ `import config` and `config.TIMEOUT = 2.5` in some file, where TIMEOUT of this
+  module, bound at token i, starts as 5: its variable must take any value. Typed
+  by its own module alone it took the bits of the float. }
+function PyModVarOutgrown(const nm: AnsiString; i: Integer): Boolean;
+var k, j, x, idx, lo, hi: Integer; base, b: AnsiString; own, v: Char; here: Boolean;
+begin
+  Result := False;
+  if CurrentUnitIdx < 0 then Exit;
+  base := PyModuleNameOfUnit;
+  k := Length(base);
+  while (k > 0) and (base[k] <> '.') do Dec(k);
+  base := Copy(base, k + 1, Length(base));
+  own := '?';                                   { not looked at yet }
+  PyIndexAttrStores;
+  for k := 0 to PyAttrStoreCount - 1 do
+  begin
+    j := PyAttrStoreTok[k];
+    if (Tokens[j].SLen <> Length(nm)) or (j < 2) or (Tokens[j - 2].Kind <> tkIdent) then Continue;
+    if GetTokenStr(j) <> nm then Continue;
+    b := GetTokenStr(j - 2);
+    here := b = base;
+    if not here then
+    begin
+      { `import pkg.config as c` in that file }
+      idx := 0;
+      while PyPyRangeAt(idx, lo, hi) and not here do
+      begin
+        if (j >= lo) and (j < hi) then
+          for x := lo + 1 to hi - 2 do
+            if PyNcIs(x, 'as') and PyNcIs(x + 1, b) and PyNcIs(x - 1, base) then here := True;
+        Inc(idx);
+      end;
+    end;
+    if not here then Continue;
+    if own = '?' then
+    begin
+      own := ' ';
+      if Tokens[i + 1].Kind = tkAssign then own := PyLitKindAt(i + 2)
+      else if Tokens[i + 1].Kind = tkColon then
+      begin
+        x := PySubTop(i + 2, PySubLineEnd(i), tkAssign, '');
+        if x > 0 then own := PyLitKindAt(x + 1);
+      end;
+    end;
+    v := PyLitKindAt(j + 2);
+    if (own <> ' ') and (own = v) and
+       ((Tokens[j + 1].Kind = tkAssign) or (Tokens[j + 1].Kind in [tkPlusEq, tkMinusEq, tkStarEq]) and (own <> 'b')) then Continue;
+    Result := True;
+    Exit;
+  end;
+end;
+
 procedure PyAllocModuleGlobals;
 const PY_ALLOCMOD_MAXDEPTH = 255;
 var i, j, k, depth, idx, ci, pci: Integer; nm: AnsiString;
-    usedEarlier, pendingDef, pendingShadow, group: Boolean;
+    usedEarlier, pendingDef, pendingShadow, group, outgrown: Boolean;
     inDefStack: array[0..PY_ALLOCMOD_MAXDEPTH] of Boolean;
     shadowStack: array[0..PY_ALLOCMOD_MAXDEPTH] of Boolean;
     { opq[d]: the suite at depth d is a def or class body (or inside one), so an
@@ -71554,7 +71639,10 @@ begin
             (((Tokens[i + 1].Kind = tkAssign) and
               ((i = PyScanLo) or (Tokens[i - 1].Kind in [tkNewline, tkIndent,
                                                          tkDedent, tkSemicolon]))) or
-             PyTokBindsName(i, False)) then
+             PyTokBindsName(i, False) or
+             { `N: int = 5` }
+             (Tokens[i + 1].Kind = tkColon) and PyNcLineStart(i, PyScanLo) and
+             (PySubTop(i + 2, PySubLineEnd(i), tkAssign, '') > 0) and PyModVarOutgrown(GetTokenStr(i), i)) then
     begin
       nm := GetTokenStr(i);
       if PyProgSym(nm) < 0 then
@@ -71632,7 +71720,8 @@ begin
             Break;
           end;
         end;
-        if usedEarlier then
+        outgrown := PyModVarOutgrown(nm, i);
+        if usedEarlier or outgrown then
         begin
           { The pre-created symbol is what the assignment below then STORES
             into, so whatever type it gets here is the type the global keeps.
@@ -71656,7 +71745,7 @@ begin
           pci := PyFindConstraint(nm);
           { what a tuple, a `for` or an `as` puts there is known when it is }
           group := (Tokens[i + 1].Kind <> tkAssign) or PyTokBindsName(i, False) or PyIsModuleUnpackTarget(nm);
-          if not group and (pci >= 0) and (PyLocals[pci].TypeKind = tyClass) and
+          if not group and not outgrown and (pci >= 0) and (PyLocals[pci].TypeKind = tyClass) and
              (PyLocals[pci].RecCi >= 0) then
           begin
             ci := AllocVar(nm, tyClass);
@@ -71706,7 +71795,7 @@ end;
 
       E, F = _pxxlate_3
 
-  and errors, when it is read to its end, stores (E, F) in it. }
+  and errors, when it is read to its end, stores `lambda: (E, F)` in it. }
 var
   PyLateN: Integer = 0;
   PyLateOf: array of AnsiString;               { the module that has the names }
@@ -71841,7 +71930,9 @@ begin
            (Tokens[j - 1].Kind <> tkDot) and (GetTokenStr(j) = nm) then
         begin
           d := PySubDefOf(j, lo);
-          if (Tokens[j + 3].Kind = tkAssign) and PyNcLineStart(j, lo) then Continue;
+          { a store is refused when it runs; `+=` into the value given was lost }
+          if (Tokens[j + 3].Kind in [tkAssign, tkPlusEq, tkMinusEq, tkStarEq, tkSlashEq, tkModEq, tkTrueDivEq, tkAmpEq, tkPipeEq, tkXorEq,
+                                     tkShlEq, tkShrEq]) and PyNcLineStart(j, lo) then Continue;
           if d < 0 then
           begin
             { `mutagen.version_string` in a class body: this module waits }
@@ -71899,7 +71990,8 @@ begin
         if Tokens[k].Kind = tkDot then path := path + '.' else path := path + GetTokenStr(k);
         Inc(k);
       end;
-      if (path = '') or (Tokens[k].Kind <> tkUses) then Continue;
+      { `from . import NAMES` in a def: of the package itself }
+      if (path = '') and ((level = 0) or (PySubDefOf(i, lo) < 0)) or (Tokens[k].Kind <> tkUses) then Continue;
       if level > 0 then
       begin
         own := PyModuleNameOfUnit;
@@ -71912,8 +72004,10 @@ begin
           own := Copy(own, 1, p - 1);
           Dec(w);
         end;
-        if own <> '' then path := own + '.' + path;
+        if path = '' then path := own
+        else if own <> '' then path := own + '.' + path;
       end;
+      if path = '' then Continue;
       if not PyLateOpen(path) then Continue;
       if PySubDefOf(i, lo) < 0 then
         for p := 0 to PyOpenN - 2 do
@@ -71980,7 +72074,7 @@ end;
 
 { The module that ends here gives the names that defs elsewhere wait for. }
 function PyLateStores: Integer;
-var i, at, back, asg, id: Integer; me: AnsiString;
+var i, k, at, back, asg, id: Integer; me: AnsiString; b: TPyTokBuf;
 begin
   Result := -1;
   me := PyOpenName[PyOpenN - 1];
@@ -71989,7 +72083,15 @@ begin
     begin
       PyLateOf[i] := '';
       at := TokCount;
-      PyTbInsert(at, PyLateBuf[i]);
+      { `lambda: (E, F)`: a read later on sees what they are then }
+      PyTbInit(b);
+      if FindProc('pylate_get') >= 0 then
+      begin
+        PyTbAdd(b, tkIdent, 'lambda', Tokens[TokPos - 1].Line);
+        PyTbAdd(b, tkColon, '', Tokens[TokPos - 1].Line);
+      end;
+      for k := 0 to PyLateBuf[i].N - 1 do PyTbTok(b, PyLateBuf[i].T[k]);
+      PyTbInsert(at, b);
       back := TokPos;
       TokPos := at;
       Next;
@@ -71999,7 +72101,7 @@ begin
       ASTTk[id] := Ord(tyVariant);
       asg := AllocNode(AN_ASSIGN);
       ASTLeft[asg] := id;
-      ASTRight[asg] := PyForceVariant(CurASTNode);
+      ASTRight[asg] := PyForceVariant(PyBoxCallableValue(CurASTNode));
       Result := PySeqAppend(PyFlushHoist(Result), asg);
       TokPos := back - 1;
       Next;

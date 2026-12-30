@@ -8771,6 +8771,10 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n134_4 | diff -u test/test_nilpy_class_attributes_read_from_above.expected -
 	./$(COMPILER) test/test_nilpy_what_a_decorator_sees_of_a_method.npy $(TESTTMP)/test_nilpy_n134_5
 	$(TESTTMP)/test_nilpy_n134_5 | diff -u test/test_nilpy_what_a_decorator_sees_of_a_method.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_def_imports_from_its_own_package.npy $(TESTTMP)/test_nilpy_n135_0
+	$(TESTTMP)/test_nilpy_n135_0 | diff -u test/test_nilpy_a_def_imports_from_its_own_package.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_variables_of_a_module_set_from_outside.npy $(TESTTMP)/test_nilpy_n135_1
+	$(TESTTMP)/test_nilpy_n135_1 | diff -u test/test_nilpy_variables_of_a_module_set_from_outside.expected -
 	./$(COMPILER) test/test_nilpy_division_by_a_zero_known_at_run_time.npy $(TESTTMP)/test_nilpy_n127_z0
 	$(TESTTMP)/test_nilpy_n127_z0 | diff -u test/test_nilpy_division_by_a_zero_known_at_run_time.expected -
 	# a program's own logging.py

@@ -3230,6 +3230,7 @@ function pystr_repeat_v(const v: Variant; n: Int64): AnsiString;
   VT_EMPTY, the unassigned-slot tag — it was simply not reachable from the
   language, so a None stored in a container arrived as integer 0
   (feature-nilpy-none-variant). }
+function pylate_get(const v: Variant): Variant;   { the names a module gives at its end }
 function pynone: Variant;
 { THE one chain that turns an OBJECT into a materialised sequence: a list, a
   dict's keys, a bytes' values, a drained cursor, a range, or a user class
@@ -38050,6 +38051,11 @@ end;
 { NO IMPLICIT CLEANUP FRAME (see TPyList.at): nothing here can raise while a
   managed value is held, so the frame could never release anything. }
 {$IMPLICITEXCEPTIONS OFF}
+function pylate_get(const v: Variant): Variant;
+begin
+  if pyvartag(v) = 0 then Result := pynone else Result := pyvar_callv0(v);
+end;
+
 function pynone: Variant;
 var p: PPyVarRec;
 begin

@@ -1,0 +1,28 @@
+# a module's variables get values of another type from the program
+import py_settings
+import py_settings.conf as cf
+from py_settings import conf
+print(conf.show(), conf.twice(), py_settings.level())
+conf.TIMEOUT = 2.5
+conf.RETRIES = None
+cf.NAME = None
+conf.RATE = "fast"
+cf.VERBOSE = "very"
+conf.HOOK = lambda x: x + 1
+conf.ITEMS = {"a": 1}
+conf.COUNT += 1
+conf.TOTAL += 0.5
+py_settings.conf.SAME = 9
+conf.OPT = 4
+print(conf.TIMEOUT, conf.RETRIES, conf.NAME, conf.RATE, conf.VERBOSE, conf.HOOK(1), conf.ITEMS, conf.COUNT, conf.TOTAL, conf.SAME, conf.OPT)
+print([x for x in conf.show() if not callable(x)], conf.twice())
+print(conf.own(), conf.TIMEOUT, conf.COUNT)
+py_settings.DEBUG = None
+py_settings.LEVEL = "info"
+print(py_settings.level(), py_settings.DEBUG, py_settings.LEVEL)
+py_settings.DEBUG = 2
+def f():
+    py_settings.LEVEL = [1]
+    conf.TIMEOUT = None
+f()
+print(py_settings.level(), conf.TIMEOUT)
