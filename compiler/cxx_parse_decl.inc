@@ -737,6 +737,7 @@ begin
   begin
     CpNext;
     tryN := CtNode(cnkTry, CpP);
+    CtNIVal[tryN] := 1;   { a function try block }
   end;
   inits := -1;
   if CpIs(':') then

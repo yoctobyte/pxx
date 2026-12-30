@@ -415,10 +415,15 @@ begin
 end;
 
 procedure CxgEhTry(n: Integer);
-var k, h, mark: Integer; ks, adj, cond: AnsiString; first: Boolean;
+var k, h, mark: Integer; ks, adj, cond: AnsiString; first, fn: Boolean;
 begin
+  { a constructor's function try block: the bases and members are built
+    inside it, and its handlers end in a rethrow ([except.handle]/15) }
+  fn := CxgSubInTry and (CtNIVal[n] = 1);
+  if fn then CxgSubInTry := False;
   if not CxgEhEnabled then
   begin
+    if fn then CxgLine(#1 + 'P');
     CxgStmt(CtNB[n]);
     Exit;
   end;
@@ -431,7 +436,9 @@ begin
   CxgLine('if (__pxx_setjmp(ehf' + ks + '.jb) == 0) {');
   CxgLine('pxx_cxx_try_enter(&ehf' + ks + ');');
   CxgEhPush(1, k);
+  if fn then CxgLine(#1 + 'P');
   CxgStmt(CtNB[n]);
+  if fn and CxgSubOn then CxgLine('pxx_cxx_cleanup_pop(&ehkc, 0);');
   Dec(CxgEhStkN);
   CxgLine('pxx_cxx_try_leave(&ehf' + ks + ');');
   CxgLine('}');
@@ -452,6 +459,7 @@ begin
     CxgEmitCleanups(mark);
     CxgCleanN := mark;
     CxgLine('}');
+    if fn then CxgLine('pxx_cxx_rethrow();');
     Dec(CxgEhStkN);
     CxgLine('pxx_cxx_end_catch();');
     CxgLine('}');
@@ -499,9 +507,7 @@ end;
 { is function g one whose call cannot throw, by its declared type: a
   destructor, or noexcept (true). A conditional noexcept(expr) does not
   count here: this is the strict test that lets a guard go }
-function CxgEhNoThrow(n, depth: Integer): Boolean; forward;
 function CxgEhCtorNoThrow(f, depth: Integer): Boolean; forward;
-function CxgEhNothrowFn(g: Integer): Boolean; forward;
 
 { can class cls be default-constructed without a throw: its default
   constructor, or for a class without user constructors its bases and

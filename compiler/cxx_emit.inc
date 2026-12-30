@@ -159,6 +159,8 @@ function CxgTakesVtt(d: Integer; const v: AnsiString): Boolean; forward;
 function CxgDefaultInit(cls: Integer; const addr: AnsiString): AnsiString; forward;
 function CxgImplCopy(cls: Integer): AnsiString; forward;
 function CxgImplCopyM(cls: Integer; move: Boolean): AnsiString; forward;
+function CxgSubFinish(const s: AnsiString; cls, mode: Integer; on_: Boolean): AnsiString; forward;
+function CxgHasVBases(cls: Integer): Boolean; forward;
 function CxgImplAssign(cls: Integer; move: Boolean): AnsiString; forward;
 function CxgNontrivialAssign(c, depth: Integer): Boolean; forward;
 function CxgDefaultedSpecial(d: Integer; const variant: AnsiString): Boolean; forward;
@@ -167,6 +169,19 @@ function CxgArrCtor(cls: Integer): AnsiString; forward;
 function CxgArrNewCtor(cls: Integer; const p, i, n: AnsiString): AnsiString; forward;
 function CxgArrPart(cls: Integer): AnsiString; forward;
 function CxgEhDefaultNoThrow(cls, depth: Integer): Boolean; forward;
+function CxgEhNoThrow(n, depth: Integer): Boolean; forward;
+function CxgEhNothrowFn(g: Integer): Boolean; forward;
+function CxgOpDeleteCall(cls: Integer; const p: AnsiString): AnsiString; forward;
+var
+  { a constructor that may throw after a subobject with a destructor was
+    built (CxgSubFinish) }
+  CxgSubNeed: Boolean;            { set by CxgCtorPrologue: this one may }
+  CxgSubMode: Integer;            { its flavour: 0, 1 complete, 2 base object }
+  CxgSubOn: Boolean = False;      { the constructor being emitted has the cleanup }
+  CxgSubInTry: Boolean = False;   { its prologue goes into its function try block }
+  CxgSubCase: Boolean = False;    { CxgDtorEpilogue: with case labels }
+  CxgDtorTail: Boolean = False;   { the destructor being emitted has an epilogue }
+  CxgDtorGoto: Boolean = False;   { and a return jumps to it }
 function CxgArrDtor(cls: Integer): AnsiString; forward;
 function CxgStaticDtor(t: Integer; const addr: AnsiString; var ptrSet: AnsiString): AnsiString; forward;
 function CxgInitElem(e: Integer; const addr: AnsiString): AnsiString; forward;
@@ -2775,8 +2790,19 @@ begin
   else Result := CxgInitElem(e, addr);
 end;
 
+{ void cxeh_opdel_T(void *p): cls's own operator delete }
+function CxgOpDeleteThunk(cls: Integer): AnsiString;
+var call: AnsiString;
+begin
+  Result := 'cxeh_opdel_' + CxgTag(cls);
+  if CxgProtoSeen(Result) then Exit;
+  AppendString(CxgProtos, 'static void ' + Result + '(void *p);' + #10);
+  call := CxgOpDeleteCall(cls, 'p');
+  AppendString(CxgFuncs, 'static void ' + Result + '(void *p)' + #10 + '{' + #10 + '  ' + call + ';' + #10 + '}' + #10);
+end;
+
 function CxgNewExpr(n: Integer): AnsiString;
-var t, elem, cls, k, i: Integer; p, sz, q, c: AnsiString; cookie: Boolean; cv: Int64;
+var t, elem, cls, k, i: Integer; p, sz, q, c, mem: AnsiString; cookie: Boolean; cv: Int64;
 begin
   t := CtNType2[n];
   elem := CtTSub[CtNType[n]];
@@ -2887,6 +2913,7 @@ begin
     Exit;
   end;
   p := CxgNewTemp(CtNType[n]);
+  mem := '';
   { new (ptr) T, the standard placement form operator new(size_t, void*):
     the object goes where ptr points }
   if (CtNList[n] >= 0) and (CtNKid[CtNList[n]] >= 0) and (CtNNext[CtNKid[CtNList[n]]] < 0) and
@@ -2902,10 +2929,27 @@ begin
     CxgNeedProto(CxsClassOpNew(cls), '');
     Result := '(' + p + ' = (' + CxgDeclarator(CtNType[n], '') + ')' + CxgFnName(CxsClassOpNew(cls), '') +
               '(sizeof(' + CxgDeclarator(elem, '') + '))';
+    mem := 'c';
   end
   else
-  Result := '(' + p + ' = (' + CxgDeclarator(CtNType[n], '') + ')_Znwm(sizeof(' + CxgDeclarator(elem, '') + '))';
+  begin
+    Result := '(' + p + ' = (' + CxgDeclarator(CtNType[n], '') + ')_Znwm(sizeof(' + CxgDeclarator(elem, '') + '))';
+    mem := 'g';
+  end;
   k := CtNKid[n];
+  { an initialization that throws gives the memory back ([expr.new]/26) }
+  if (mem <> '') and CxgEhEnabled and
+     (((k >= 0) and not CxgEhNoThrow(k, 0)) or
+      ((k < 0) and (cls >= 0) and CxgNeedsCtor(cls, 0) and not CxgEhDefaultNoThrow(cls, 0))) then
+  begin
+    if mem = 'c' then mem := CxgOpDeleteThunk(cls) else mem := '_ZdlPv';
+    q := 'ehn' + CtIntS(CxgTempN);
+    Inc(CxgTempN);
+    AppendString(CxgTemps, '  pxx_cxx_cleanup ' + q + ';' + #10);
+    Result := Result + ', pxx_cxx_cleanup_push(&' + q + ', ' + mem + ', (void *)' + p + ')';
+    mem := ', pxx_cxx_cleanup_pop(&' + q + ', 0)';
+  end
+  else mem := '';
   if (k >= 0) and (CtNKind[k] = cnkConstruct) then
   begin
     { `new (p) T ()` through a constructor that is not user-provided (`vec ()
@@ -2934,7 +2978,7 @@ begin
     if cls < 0 then Result := Result + ', *' + p + ' = 0'
     else Result := Result + ', __builtin_memset(' + p + ', 0, sizeof(' + CxgDeclarator(elem, '') + '))';
   end;
-  Result := Result + ', ' + p + ')';
+  Result := Result + mem + ', ' + p + ')';
 end;
 
 { the slot of cls's deleting destructor in its primary vtable when that
@@ -3529,6 +3573,20 @@ begin
     else
       CxgLine(CxgDtorCall(CtTDecl[CtUnqual(CtDType[d])], '&' + CxgLocalName(d)) + ';');
   end;
+end;
+
+{ leave a function without a value: a constructor's subobject cleanup ends,
+  and a destructor still has its members and bases to destroy (`~R() { if
+  (m == 1) return; ... }` left them all) }
+procedure CxgReturnLine;
+begin
+  if CxgSubOn and CxgIsCtor(CxsFn) then CxgLine('pxx_cxx_cleanup_pop(&ehkc, 0);');
+  if CxgDtorTail and CxgIsDtor(CxsFn) then
+  begin
+    CxgDtorGoto := True;
+    CxgLine('goto cxd_tail;');
+  end
+  else CxgLine('return;');
 end;
 
 procedure CxgFlushTemps(mark: Integer);
@@ -4376,7 +4434,7 @@ begin
         begin
           if leave <> '' then CxgLine(leave);
           CxgEmitCleanups(0);
-          CxgLine('return;');
+          CxgReturnLine;
         end
         else
         begin
@@ -4386,7 +4444,7 @@ begin
             CxgLine(CxgExpr(CtNA[n]) + ';');
             if leave <> '' then CxgLine(leave);
             CxgEmitCleanups(0);
-            CxgLine('return;');
+            CxgReturnLine;
           end
           else if (CxgCleanN = 0) and (leave = '') and (CxgFTN = 0) and not CxgHasObjTemps(CtNA[n]) then
             CxgLine('return ' + CxgExpr(CtNA[n]) + ';')
@@ -5209,6 +5267,8 @@ begin
 end;
 
 function CxgImplCtor2(cls: Integer): AnsiString; forward;
+function CxgSubUnwind(cls, mode: Integer): AnsiString; forward;
+function CxgEhDtorThunk(cls: Integer; cnt: Int64): AnsiString; forward;
 function CxgImplDtor2(cls: Integer): AnsiString; forward;
 
 { construct base subobject bc at addr: n its mem-initializer (a construct
@@ -5261,8 +5321,58 @@ begin
 end;
 
 { the implicit base-object default constructor of a class with virtual bases }
+{ the lines of a constructor's prologue s, whose #1M<k> marks say that its
+  k-th subobject with a destructor is built and #1D that a delegated-to
+  constructor has built the whole object. on: a throw from there on must
+  destroy those ([except.ctor]/3), so the marks count them for
+  cxeh_sub<mode>_T, or register the destructor. The function's exits pop
+  the cleanup ehkc. bug-cxx17-a-throwing-constructor-... }
+function CxgSubFinish(const s: AnsiString; cls, mode: Integer; on_: Boolean): AnsiString;
+var i, j: Integer; fn, push: AnsiString; pushed: Boolean;
+begin
+  if Pos(#1, s) = 0 then
+  begin
+    Result := s;
+    if not on_ then Exit;
+  end;
+  Result := '';
+  pushed := False;
+  push := '';
+  if on_ then
+  begin
+    Result := '  struct cxehsub ehk; pxx_cxx_cleanup ehkc;' + #10;
+    if Pos(#1 + 'D', s) = 0 then
+    begin
+      fn := CxgSubUnwind(cls, mode);
+      if mode = 2 then push := '  ehk.v = vtt;' + #10;
+      push := '  ehk.p = this;' + #10 + push;
+      push := push + '  pxx_cxx_cleanup_push(&ehkc, ' + fn + ', &ehk);' + #10;
+    end
+    else
+      push := '  pxx_cxx_cleanup_push(&ehkc, ' + CxgEhDtorThunk(cls, -1) + ', this);' + #10;
+  end;
+  i := 1;
+  while i <= Length(s) do
+  begin
+    j := i;
+    while (j <= Length(s)) and (s[j] <> #1) do Inc(j);
+    if j > i then AppendString(Result, Copy(s, i, j - i));
+    if j > Length(s) then Break;
+    i := j + 2;
+    while (j <= Length(s)) and (s[j] <> #10) do Inc(j);
+    if on_ then
+    begin
+      if s[i - 1] = 'M' then AppendString(Result, '  ehk.i = ' + Copy(s, i, j - i) + ';' + #10);
+      if not pushed then AppendString(Result, push);
+      pushed := True;
+    end;
+    i := j + 1;
+  end;
+  if on_ and not pushed then AppendString(Result, '  ehk.i = 0;' + #10 + push);
+end;
+
 function CxgImplCtor2(cls: Integer): AnsiString;
-var pro, saveTemps, saveBody, dt: AnsiString; saveN, i, ftMark: Integer;
+var pro, saveTemps, saveBody, dt: AnsiString; saveN, i, ftMark: Integer; subNeed: Boolean;
 begin
   Result := 'cximpl_ctor2_' + CxgTag(cls);
   if CxgProtoSeen(Result) then Exit;
@@ -5273,6 +5383,9 @@ begin
   CxgCtorMode := 2;
   ftMark := CxgFTN;
   pro := CxgCtorPrologue(-cls - 2, -1);
+  subNeed := CxgSubNeed;
+  pro := CxgSubFinish(pro, cls, CxgSubMode, subNeed);
+  if subNeed then pro := pro + '  pxx_cxx_cleanup_pop(&ehkc, 0);' + #10;
   { the member initializers' temporaries are this function's locals, as in
     CxgImplCtor: destroyed here, not by the derived constructor that
     called it (cmake's vcall_diamond, an undeclared t0) }
@@ -5634,6 +5747,38 @@ begin
     Result := '  __builtin_memcpy(' + dst + ', ' + src + ', ' + CtIntS(size) + ');' + #10;
 end;
 
+{ can copying (move: moving) a cls object not throw }
+function CxgCopyNoThrow(c: Integer; move: Boolean; depth: Integer): Boolean;
+var cc, i, d, t: Integer;
+begin
+  Result := False;
+  if (c < 0) or (depth > 16) then Exit;
+  cc := -1;
+  if move then cc := CxsMoveCtor(c);
+  if cc < 0 then cc := CxsCopyCtor(c);
+  if cc >= 0 then begin Result := CxgEhNothrowFn(cc); Exit; end;
+  Result := True;
+  if not CxsNontrivialCopy(c, 0) then Exit;
+  Result := False;
+  for i := 0 to CtListLen(CtDBases[c]) - 1 do
+    if not CxgCopyNoThrow(CtTDecl[CtUnqual(CtBType[CtListAt(CtDBases[c], i)])], move, depth + 1) then Exit;
+  if CtDInner[c] >= 0 then
+  begin
+    d := CtSFirst[CtDInner[c]];
+    while d >= 0 do
+    begin
+      if CtDKind[d] = cdkField then
+      begin
+        t := CtUnqual(CtDType[d]);
+        while CtTKind[t] = ctkArray do t := CtUnqual(CtTSub[t]);
+        if CxsIsClassT(t) and not CxgCopyNoThrow(CtTDecl[t], move, depth + 1) then Exit;
+      end;
+      d := CtDNextInScope[d];
+    end;
+  end;
+  Result := True;
+end;
+
 { the implicit copy constructor of cls }
 function CxgImplCopy(cls: Integer): AnsiString;
 begin
@@ -5643,7 +5788,7 @@ end;
 { the implicit copy (move: move) constructor of cls: bases and members,
   each by its own constructor, then the vptrs }
 function CxgImplCopyM(cls: Integer; move: Boolean): AnsiString;
-var bl, i, d, t, k, n: Integer; body, ft, saveTemps: AnsiString; sz, al: Integer;
+var bl, i, d, t, k, n, kd: Integer; body, ft, saveTemps: AnsiString; sz, al: Integer; sub, need: Boolean;
 begin
   if move then Result := 'cximpl_move_' + CxgTag(cls) else Result := 'cximpl_copy_' + CxgTag(cls);
   if CxgProtoSeen(Result) then Exit;
@@ -5651,12 +5796,19 @@ begin
   ft := '(' + CxgClassPtrT(cls) + 'this, ' + CxgClassPtrT(cls) + 'src)';
   AppendString(CxgProtos, 'static void ' + Result + ft + ';' + #10);
   body := '';
+  kd := 0; need := False;
+  sub := CxgEhEnabled and (CtDKind[cls] <> cdkUnion) and not CxgHasVBases(cls);
   bl := CtDBases[cls];
   for i := 0 to CtListLen(bl) - 1 do
   begin
     t := CtTDecl[CtUnqual(CtBType[CtListAt(bl, i)])];
     if CxbNvDSize(t) > 0 then
       body := body + CxgCopyPartM(t, CxgPtrToBase('this', cls, t), CxgPtrToBase('src', cls, t), CxbNvDSize(t), move);
+    if sub then
+    begin
+      if (kd > 0) and not need then need := not CxgCopyNoThrow(t, move, 0);
+      if CxgNeedsDtor(t, 0) then begin Inc(kd); body := body + #1 + 'M' + CtIntS(kd) + #10; end;
+    end;
   end;
   if CtDInner[cls] >= 0 then
   begin
@@ -5684,6 +5836,7 @@ begin
           end
           else
             body := body + CxgCopyPartM(CtTDecl[t], '&this->' + CtDName[d], '&src->' + CtDName[d], sz, move);
+          if sub and (kd > 0) and not need then need := not CxgCopyNoThrow(CtTDecl[t], move, 0);
         end
         else if CtDTarget[d] >= 0 then
           body := body + '  this->' + CtDName[d] + ' = src->' + CtDName[d] + ';' + #10
@@ -5692,9 +5845,16 @@ begin
         else
           body := body + '  __builtin_memcpy(&this->' + CtDName[d] + ', &src->' + CtDName[d] +
                   ', sizeof(this->' + CtDName[d] + '));' + #10;
+        if sub and CxsIsClassT(t) and CxgNeedsDtor(CtTDecl[t], 0) then
+        begin Inc(kd); body := body + #1 + 'M' + CtIntS(kd) + #10; end;
       end;
       d := CtDNextInScope[d];
     end;
+  end;
+  if sub then
+  begin
+    body := CxgSubFinish(body, cls, 0, need);
+    if need then body := body + '  pxx_cxx_cleanup_pop(&ehkc, 0);' + #10;
   end;
   saveTemps := CxgTemps;
   if CxbHasVptr(cls) then body := body + CxgVptrStores(cls, 'this');
@@ -5704,7 +5864,7 @@ end;
 
 { default initialization of a cls object at addr }
 function CxgDefaultInit(cls: Integer; const addr: AnsiString): AnsiString;
-var c, i, ftMark: Integer; nm, pro, saveTemps, saveBody, dt: AnsiString; saveN: Integer;
+var c, i, ftMark: Integer; nm, pro, saveTemps, saveBody, dt: AnsiString; saveN: Integer; subNeed: Boolean;
 begin
   if CxsHasUserCtor(cls) then
   begin
@@ -5721,6 +5881,9 @@ begin
   CxgTemps := ''; CxgTempN := 0;
   ftMark := CxgFTN;
   pro := CxgCtorPrologue(-cls - 2, -1);
+  subNeed := CxgSubNeed;
+  pro := CxgSubFinish(pro, cls, CxgSubMode, subNeed);
+  if subNeed then pro := pro + '  pxx_cxx_cleanup_pop(&ehkc, 0);' + #10;
   { the member initializers' full-expression temporaries (the allocator of
     `std::string breakMode = "never"`) are this function's locals: their
     destructors end it. Left on the list, the caller's statement
@@ -5775,11 +5938,33 @@ end;
   destruction (UniqueFunctionTest.MovedFromStateIsDestroyedCorrectly) }
 function CxgCtorPrologue(f, body: Integer): AnsiString;
 var cls, l, i, mi, bl, b, bt, d, t, found, mode, c, vk, vd, off, sThis, sCv, mk: Integer; s, line: AnsiString; cnt: Int64;
+    kd: Integer; sub, need: Boolean;
+
+  { a base (from initializer node n, else default-constructed) is built }
+  procedure SubBase(bc, n: Integer);
+  begin
+    if not sub then Exit;
+    if (kd > 0) and not need then
+    begin
+      if n >= 0 then need := not CxgEhNoThrow(n, 0) else need := not CxgEhDefaultNoThrow(bc, 0);
+    end;
+    if CxgNeedsDtor(bc, 0) then
+    begin
+      Inc(kd);
+      s := s + #1 + 'M' + CtIntS(kd) + #10;
+    end;
+  end;
+
 begin
   mode := CxgCtorMode;
   CxgCtorMode := 0;   { consumed: a class constructed meanwhile has its own }
   s := '';
+  kd := 0; need := False;
+  CxgSubNeed := False; CxgSubMode := 0;
   if f >= 0 then cls := CxsMemberScopeClass(f) else cls := -f - 2;
+  { a union's constructor destroys no member, and one that cannot throw
+    (or may not: terminate) needs no cleanup }
+  sub := CxgEhEnabled and (CtDKind[cls] <> cdkUnion) and ((f < 0) or not CxgEhNothrowFn(f));
   l := -1;
   if (body >= 0) and (CtNKind[body] = cnkCompound) and (CtNList[body] >= 0) then l := CxsKids(CtNList[body]);
   { a delegating constructor (P(int a) : P(a, 1)): the target constructs
@@ -5794,6 +5979,11 @@ begin
       mk := CxgFTN;
       Result := '  ' + CxgConstructInto(CtNA[mi], 'this') + ';' + #10;
       Result := Result + CxgTakeTemps(mk);
+      if sub and CxgNeedsDtor(cls, 0) and not CxgEhNoThrow(body, 0) then
+      begin
+        Result := Result + #1 + 'D' + #10;
+        CxgSubNeed := True;
+      end;
       Exit;
     end;
   end;
@@ -5821,6 +6011,7 @@ begin
                                CxgVttArg(cls, vd, off, 1));
       if line <> '' then s := s + '  ' + line + ';' + #10;
       s := s + CxgTakeTemps(mk);
+      SubBase(vd, found);
     end;
   end;
   bl := CtDBases[cls];
@@ -5840,6 +6031,7 @@ begin
                              CxgVttArg(cls, CtTDecl[bt], CtBOffset[CtListAt(bl, b)], mode));
     if line <> '' then s := s + '  ' + line + ';' + #10;
     s := s + CxgTakeTemps(mk);
+    SubBase(CtTDecl[bt], found);
   end;
   if mode = 2 then s := s + CxgVttVptrStores(cls)
   else if CxbHasVptr(cls) then s := s + CxgVptrStores(cls, 'this');
@@ -5906,6 +6098,22 @@ begin
                   CtDName[d] + ', 0, ' + CtIntS(cnt) + ')';
         if line <> '' then s := s + '  ' + line + ';' + #10;
         s := s + CxgTakeTemps(mk);
+        if sub then
+        begin
+          if (kd > 0) and (line <> '') and not need then
+          begin
+            if (found >= 0) and (CtNA[found] >= 0) then need := not CxgEhNoThrow(CtNA[found], 0)
+            else if (found < 0) and (CtDBody[d] >= 0) then need := not CxgEhNoThrow(CtDBody[d], 0)
+            else if CxsIsClassT(t) then need := not CxgEhDefaultNoThrow(CtTDecl[t], 0)
+            else need := not CxgEhDefaultNoThrow(CxgArrElem(t, cnt), 0);
+          end;
+          if (CxsIsClassT(t) and CxgNeedsDtor(CtTDecl[t], 0)) or
+             ((CxgArrElem(t, cnt) >= 0) and CxgNeedsDtor(CxgArrElem(t, cnt), 0)) then
+          begin
+            Inc(kd);
+            s := s + #1 + 'M' + CtIntS(kd) + #10;
+          end;
+        end;
         { mem-initializers of fields inside this anonymous union or struct
           member (`usage_info () : flag_word (0)`): through its path }
         for i := 0 to CtListLen(l) - 1 do
@@ -5919,18 +6127,34 @@ begin
           else line := 'this->' + line + ' = ' + CxgExpr(CtNA[mi]);
           s := s + '  ' + line + ';' + #10;
           s := s + CxgTakeTemps(mk);
+          if sub and (kd > 0) and not need then need := not CxgEhNoThrow(CtNA[mi], 0);
         end;
       end;
       d := CtDNextInScope[d];
     end;
   end;
+  if sub and (kd > 0) and not need and (body >= 0) then need := not CxgEhNoThrow(body, 0);
+  CxgSubNeed := need;   { last: the constructions above emit others }
+  CxgSubMode := mode;
   Result := s;
 end;
 
 { a destructor's epilogue: members in reverse, then bases }
 function CxgDtorEpilogue(cls: Integer): AnsiString;
 var items: array of Integer; c, i, d, t, bl, mode, vk, vd, off: Integer; s: AnsiString; cnt: Int64;
+    parts: array of AnsiString; np: Integer; cs: Boolean;
+
+  procedure Part(const x: AnsiString);
+  begin
+    if np >= Length(parts) then SetLength(parts, np * 2 + 8);
+    parts[np] := x;
+    Inc(np);
+  end;
+
 begin
+  cs := CxgSubCase;
+  CxgSubCase := False;
+  np := 0;
   mode := CxgCtorMode;
   CxgCtorMode := 0;
   if CxgHasVBases(cls) then begin if mode = 0 then mode := 1; end else mode := 0;
@@ -5959,10 +6183,10 @@ begin
   begin
     t := CtUnqual(CtDType[items[i]]);
     if CxsIsClassT(t) and CxgNeedsDtor(CtTDecl[t], 0) then
-      s := s + '  ' + CxgDtorCall(CtTDecl[t], '&this->' + CtDName[items[i]]) + ';' + #10
+      Part(CxgDtorCall(CtTDecl[t], '&this->' + CtDName[items[i]]))
     else if (CxgArrElem(t, cnt) >= 0) and CxgNeedsDtor(CxgArrElem(t, cnt), 0) then
-      s := s + '  ' + CxgArrDtor(CxgArrElem(t, cnt)) + '((' + CxgClassPtrT(CxgArrElem(t, cnt)) + ')this->' +
-           CtDName[items[i]] + ', ' + CtIntS(cnt) + ');' + #10;
+      Part(CxgArrDtor(CxgArrElem(t, cnt)) + '((' + CxgClassPtrT(CxgArrElem(t, cnt)) + ')this->' +
+           CtDName[items[i]] + ', ' + CtIntS(cnt) + ')');
   end;
   bl := CtDBases[cls];
   for i := CtListLen(bl) - 1 downto 0 do
@@ -5970,8 +6194,8 @@ begin
     t := CtUnqual(CtBType[CtListAt(bl, i)]);
     if (mode <> 0) and CtBVirtual[CtListAt(bl, i)] then Continue;   { the complete object's, below }
     if CxsIsClassT(t) and CxgNeedsDtor(CtTDecl[t], 0) then
-      s := s + '  ' + CxgDestroyBase(CtTDecl[t], CxgPtrToBase('this', cls, CtTDecl[t]),
-                                     CxgVttArg(cls, CtTDecl[t], CtBOffset[CtListAt(bl, i)], mode)) + ';' + #10;
+      Part(CxgDestroyBase(CtTDecl[t], CxgPtrToBase('this', cls, CtTDecl[t]),
+                          CxgVttArg(cls, CtTDecl[t], CtBOffset[CtListAt(bl, i)], mode)));
   end;
   if mode = 1 then
   begin
@@ -5982,11 +6206,40 @@ begin
       vd := CxbClsOfCxa[CxaListAt(CxaCVBases[c], vk)];
       if (vd < 0) or not CxgNeedsDtor(vd, 0) then Continue;
       off := CxbVBaseOffset(cls, vd);
-      s := s + '  ' + CxgDestroyBase(vd, '((' + CxgClassPtrT(vd) + ')((char *)this + ' + CtIntS(off) + '))',
-                                     CxgVttArg(cls, vd, off, 1)) + ';' + #10;
+      Part(CxgDestroyBase(vd, '((' + CxgClassPtrT(vd) + ')((char *)this + ' + CtIntS(off) + '))',
+                          CxgVttArg(cls, vd, off, 1)));
     end;
   end;
+  { with labels, `case k:` starts at the k-th one built and falls through }
+  for i := 0 to np - 1 do
+  begin
+    if cs then s := s + '  case ' + CtIntS(np - i) + ':' + #10;
+    s := s + '  ' + parts[i] + ';' + #10;
+  end;
   Result := s;
+end;
+
+{ void cxeh_sub<mode>_T(void *v): destroy the first q->i subobjects with a
+  destructor of a cls object under construction, last first }
+function CxgSubUnwind(cls, mode: Integer): AnsiString;
+var epi, saveBody, vtt: AnsiString;
+begin
+  Result := 'cxeh_sub' + CtIntS(mode) + '_' + CxgTag(cls);
+  if not CxgProtoSeen('struct cxehsub') then
+    AppendString(CxgProtos, 'struct cxehsub { void *p; void **v; int i; };' + #10);
+  if CxgProtoSeen(Result) then Exit;
+  CxgNeedStruct(cls);
+  AppendString(CxgProtos, 'static void ' + Result + '(void *v);' + #10);
+  saveBody := CxgBody;
+  CxgCtorMode := mode;
+  CxgSubCase := True;
+  epi := CxgDtorEpilogue(cls);
+  CxgBody := saveBody;
+  if mode = 2 then vtt := '  void **vtt = q->v;' + #10 else vtt := '';
+  AppendString(CxgFuncs, 'static void ' + Result + '(void *v)' + #10 + '{' + #10 +
+              '  struct cxehsub *q = (struct cxehsub *)v;' + #10 +
+              '  ' + CxgClassPtrT(cls) + 'this = (' + CxgClassPtrT(cls) + ')q->p;' + #10 + vtt +
+              '  switch (q->i) {' + #10 + epi + '  }' + #10 + '}' + #10);
 end;
 
 { the implicit base-object destructor of a class with virtual bases }
@@ -6059,9 +6312,10 @@ end;
 
 procedure CxgFunction(f: Integer);
 var body, saveTempN, saveCleanN, cls, saveNrvo, saveFTN: Integer; saveBody, saveTemps, saveIndent, head, pro, epi, nm, tail: AnsiString;
-    pro1, epi1, sig, eh: AnsiString; hv: Boolean;
-    saveFn: Integer; saveSret, ok: Boolean; ehl: Integer;
+    pro1, epi1, sig, eh, body1: AnsiString; hv, saveOn, saveTry, saveTail, saveGoto, need: Boolean; m1, i: Integer;
+    saveFn: Integer; saveSret, ok, inTry: Boolean; ehl: Integer;
 begin
+  inTry := False;
   { the key function's unit emits its class's vtable (and type_info) even
     when nothing here uses them: read-md.cc defines
     noop_reader::handle_unknown_directive and constructs no noop_reader,
@@ -6109,11 +6363,22 @@ begin
   cls := CxsMemberScopeClass(f);
   hv := (CxgIsCtor(f) or CxgIsDtor(f)) and CxgHasVBases(cls);
   pro1 := ''; epi1 := '';
+  saveOn := CxgSubOn; saveTry := CxgSubInTry; saveTail := CxgDtorTail; saveGoto := CxgDtorGoto;
+  CxgSubOn := False; CxgSubInTry := False; CxgDtorTail := False; CxgDtorGoto := False;
   if CxgIsCtor(f) then
   begin
-    if hv then begin CxgCtorMode := 2; pro := CxgCtorPrologue(f, body); CxgCtorMode := 1; end;
+    need := False;
+    if hv then begin CxgCtorMode := 2; pro := CxgCtorPrologue(f, body); need := CxgSubNeed; CxgCtorMode := 1; end;
     pro1 := CxgCtorPrologue(f, body);
-    if not hv then pro := pro1;
+    need := need or CxgSubNeed;
+    m1 := CxgSubMode;
+    pro1 := CxgSubFinish(pro1, cls, m1, need);
+    { (both flavours have the cleanup or neither: they share the body) }
+    if hv then pro := CxgSubFinish(pro, cls, 2, need) else pro := pro1;
+    CxgSubOn := need;
+    CxgSubInTry := (CtNKind[body] = cnkCompound) and (CtNKid[body] >= 0) and
+                   (CtNKind[CtNKid[body]] = cnkTry) and (CtNIVal[CtNKid[body]] = 1);
+    inTry := CxgSubInTry;
   end;
   if CxgIsDtor(f) then
   begin
@@ -6126,17 +6391,30 @@ begin
       if hv then pro := CxgVttVptrStores(cls) else pro := pro1;
     end;
   end;
+  CxgDtorTail := (epi <> '') or (epi1 <> '');
   if CtNKind[body] = cnkCompound then
   begin
     CxgBlock(body, '');
   end
   else
     CxgStmt(body);
+  if CxgSubOn and not inTry then CxgLine('pxx_cxx_cleanup_pop(&ehkc, 0);');
   if CxgEhEnabled then
   begin
     tail := CxgEhFuncTail(f);
     if tail <> '' then CxgLine(tail);
   end;
+  if CxgDtorGoto then CxgLine('cxd_tail: ;');
+  body1 := CxgBody;
+  if inTry then
+  begin
+    { the prologue inside the function try block: a line of its own }
+    i := Pos(#1 + 'P', CxgBody);
+    body1 := Copy(CxgBody, 1, i - 1) + #10 + pro1 + Copy(CxgBody, i + 2, Length(CxgBody));
+    CxgBody := Copy(CxgBody, 1, i - 1) + #10 + pro + Copy(CxgBody, i + 2, Length(CxgBody));
+    pro := ''; pro1 := '';
+  end;
+  CxgSubOn := saveOn; CxgSubInTry := saveTry; CxgDtorTail := saveTail; CxgDtorGoto := saveGoto;
   if CxgIsCtor(f) then nm := CxgFnName(f, '2')
   else if CxgIsDtor(f) then nm := CxgFnName(f, '2')
   else nm := CxgFnName(f, '');
@@ -6158,7 +6436,7 @@ begin
     AppendString(CxgProtos, head + CxgVttSig(CxgSignature(f, nm, False)) + ';' + #10);
     CxgNeedProto(f, '1');
     AppendString(CxgFuncs, head + CxgSignature(f, CxgFnName(f, '1'), True) + #10 + '{' + #10 + CxgTemps +
-                eh + pro1 + CxgBody + epi1 + '}' + #10);
+                eh + pro1 + body1 + epi1 + '}' + #10);
   end
   else if CxgIsCtor(f) or CxgIsDtor(f) then
   begin

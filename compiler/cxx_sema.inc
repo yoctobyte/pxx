@@ -7730,6 +7730,8 @@ begin
   cls := CxsClassOf(CtUnqual(t));
   if (CtNA[n] < 0) and (CtNList[n] < 0) and (CtTKind[CtUnqual(t)] <> ctkArray) then
     CxsMarkUsed(CxsClassOpNew(cls));
+    { called when the constructor throws ([expr.new]/26) }
+    if CxsClassOpNew(cls) >= 0 then CxsMarkUsed(CxsClassOpDelete(cls));
   if ((CtNIVal[n] and 2) <> 0) and (CtNA[n] < 0) and (CtTKind[CtUnqual(t)] <> ctkArray) and
      (CtNKid[n] >= 0) and (CtNKind[CtNKid[n]] = cnkInitList) and (CtNNext[CtNKid[n]] < 0) and
      ((cls < 0) or not CxsHasUserCtor(cls)) then
