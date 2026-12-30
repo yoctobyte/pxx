@@ -557,6 +557,18 @@ end;
   They depend only on symtab.inc (RecField*, ResolveNodeRec) and the AST
   arrays, both of which are in scope here. ---------------------------------}
 
+function DerefArrElemDynDepth(node: Integer): Integer;
+{ `p^`, p a pointer to a FIXED array whose elements are dynamic arrays: how deep
+  those are, 0 when it is anything else. }
+var ai: Integer;
+begin
+  Result := 0;
+  if ASTKind[node] <> AN_DEREF then Exit;
+  ai := DerefPtrElemArrAi(node);
+  if ai < 0 then Exit;
+  if not ArrTypeIsDyn[ai] then Result := ArrTypeElemDynDepth[ai];
+end;
+
 function NodeDynDepth(node: Integer): Integer;
 { Dynamic-array nesting of an expression's value: 0 if not a dyn array, else the
   remaining `array of` levels. m (array of array of T) is 2; m[i] is 1; m[i][j]
@@ -656,7 +668,11 @@ begin
             array (`r.parts[i]`, `parts: array[1..3] of TDyn`).
             bug-p-a-record-field-of-a-named-fixed-array-of-dynamic-arrays-loses-its-element-depth }
           Result := RecFieldElemDynDepth(ResolveNodeRec(ASTLeft[ASTLeft[node]]),
-                                         GetASTIdentName(ASTLeft[node]));
+                                         GetASTIdentName(ASTLeft[node]))
+        else if (ASTKind[ASTLeft[node]] = AN_DEREF) and (ASTNDRowSubs[node] <= 0) then
+          { ...and through a pointer to one, `p^[i]`
+            bug-p-pointers-to-arrays-of-dynamic-arrays-are-refused-in-some-spellings }
+          Result := DerefArrElemDynDepth(ASTLeft[node]);
       end;
   end;
 end;
@@ -710,7 +726,7 @@ begin
        ProcRetIsDynArray[ASTIVal[node]] then
       Result := ProcRetElemTk[ASTIVal[node]];
   end
-  else if (ASTKind[node] = AN_DEREF) and (DerefPtrArrayDynDepth(node) > 0) then
+  else if (ASTKind[node] = AN_DEREF) and ((DerefPtrArrayDynDepth(node) > 0) or (DerefArrElemDynDepth(node) > 0)) then
   begin
     { `p^` over ^TDyn: the pointee's element type. Read through the accessor
       rather than off Syms[..].PtrElemTk so the field / call / element
@@ -758,7 +774,7 @@ begin
   if node < 0 then Exit;
   if ASTKind[node] = AN_IDENT then
     Result := SymStrCap[ASTIVal[node]]
-  else if (ASTKind[node] = AN_DEREF) and (DerefPtrArrayDynDepth(node) > 0) then
+  else if (ASTKind[node] = AN_DEREF) and ((DerefPtrArrayDynDepth(node) > 0) or (DerefArrElemDynDepth(node) > 0)) then
   begin
     if DerefPtrArrayElem(node, ndbcTk, ndbcRec, ndbcCap) then Result := ndbcCap;
   end
@@ -795,7 +811,7 @@ begin
        ProcRetIsDynArray[ASTIVal[node]] then
       Result := ProcRetElemRec[ASTIVal[node]];
   end
-  else if (ASTKind[node] = AN_DEREF) and (DerefPtrArrayDynDepth(node) > 0) then
+  else if (ASTKind[node] = AN_DEREF) and ((DerefPtrArrayDynDepth(node) > 0) or (DerefArrElemDynDepth(node) > 0)) then
   begin
     { ...and its element RECORD, through the same accessor and for the same
       reason as NodeDynBaseTk's arm above. }

@@ -25071,6 +25071,30 @@ test-core: $(COMPILER)
 	tools/run_target.sh riscv32 $(TESTTMP)/lasg_riscv32 | diff - test/test_local_arrays_of_single.expected
 	./$(COMPILER) --target=xtensa --platform=posix --xtensa-soft-mulhigh --xtensa-long-calls test/test_local_arrays_of_single.pas $(TESTTMP)/lasg_xtensa > /dev/null
 	tools/run_target.sh xtensa $(TESTTMP)/lasg_xtensa | diff - test/test_local_arrays_of_single.expected
+	./$(COMPILER) test/test_pointers_to_arrays_of_dynamic_arrays.pas $(TESTTMP)/pada_x64 > /dev/null
+	$(TESTTMP)/pada_x64 | diff - test/test_pointers_to_arrays_of_dynamic_arrays.expected
+	./$(COMPILER) --target=i386 test/test_pointers_to_arrays_of_dynamic_arrays.pas $(TESTTMP)/pada_i386 > /dev/null
+	tools/run_target.sh i386 $(TESTTMP)/pada_i386 | diff - test/test_pointers_to_arrays_of_dynamic_arrays.expected
+	./$(COMPILER) --target=aarch64 test/test_pointers_to_arrays_of_dynamic_arrays.pas $(TESTTMP)/pada_aarch64 > /dev/null
+	tools/run_target.sh aarch64 $(TESTTMP)/pada_aarch64 | diff - test/test_pointers_to_arrays_of_dynamic_arrays.expected
+	./$(COMPILER) --target=arm32 test/test_pointers_to_arrays_of_dynamic_arrays.pas $(TESTTMP)/pada_arm32 > /dev/null
+	tools/run_target.sh arm32 $(TESTTMP)/pada_arm32 | diff - test/test_pointers_to_arrays_of_dynamic_arrays.expected
+	./$(COMPILER) --target=riscv32 --platform=posix test/test_pointers_to_arrays_of_dynamic_arrays.pas $(TESTTMP)/pada_riscv32 > /dev/null
+	tools/run_target.sh riscv32 $(TESTTMP)/pada_riscv32 | diff - test/test_pointers_to_arrays_of_dynamic_arrays.expected
+	./$(COMPILER) --target=xtensa --platform=posix --xtensa-soft-mulhigh --xtensa-long-calls test/test_pointers_to_arrays_of_dynamic_arrays.pas $(TESTTMP)/pada_xtensa > /dev/null
+	tools/run_target.sh xtensa $(TESTTMP)/pada_xtensa | diff - test/test_pointers_to_arrays_of_dynamic_arrays.expected
+	./$(COMPILER) test/test_copies_through_pointers_to_arrays_of_dynamic_arrays.pas $(TESTTMP)/padc_x64 > /dev/null
+	$(TESTTMP)/padc_x64 | diff - test/test_copies_through_pointers_to_arrays_of_dynamic_arrays.expected
+	./$(COMPILER) --target=i386 test/test_copies_through_pointers_to_arrays_of_dynamic_arrays.pas $(TESTTMP)/padc_i386 > /dev/null
+	tools/run_target.sh i386 $(TESTTMP)/padc_i386 | diff - test/test_copies_through_pointers_to_arrays_of_dynamic_arrays.expected
+	./$(COMPILER) --target=aarch64 test/test_copies_through_pointers_to_arrays_of_dynamic_arrays.pas $(TESTTMP)/padc_aarch64 > /dev/null
+	tools/run_target.sh aarch64 $(TESTTMP)/padc_aarch64 | diff - test/test_copies_through_pointers_to_arrays_of_dynamic_arrays.expected
+	./$(COMPILER) --target=arm32 test/test_copies_through_pointers_to_arrays_of_dynamic_arrays.pas $(TESTTMP)/padc_arm32 > /dev/null
+	tools/run_target.sh arm32 $(TESTTMP)/padc_arm32 | diff - test/test_copies_through_pointers_to_arrays_of_dynamic_arrays.expected
+	./$(COMPILER) --target=riscv32 --platform=posix test/test_copies_through_pointers_to_arrays_of_dynamic_arrays.pas $(TESTTMP)/padc_riscv32 > /dev/null
+	tools/run_target.sh riscv32 $(TESTTMP)/padc_riscv32 | diff - test/test_copies_through_pointers_to_arrays_of_dynamic_arrays.expected
+	./$(COMPILER) --target=xtensa --platform=posix --xtensa-soft-mulhigh --xtensa-long-calls test/test_copies_through_pointers_to_arrays_of_dynamic_arrays.pas $(TESTTMP)/padc_xtensa > /dev/null
+	tools/run_target.sh xtensa $(TESTTMP)/padc_xtensa | diff - test/test_copies_through_pointers_to_arrays_of_dynamic_arrays.expected
 	cc -O1 -shared -fPIC -o $(TESTTMP)/libpxxrecbyval.so test/records_by_value_to_c_lib.c
 	./$(COMPILER) -O0 test/test_records_by_value_to_c.pas $(TESTTMP)/recbyval_c > /dev/null
 	LD_LIBRARY_PATH=$(TESTTMP) $(TESTTMP)/recbyval_c | diff - test/test_records_by_value_to_c.expected

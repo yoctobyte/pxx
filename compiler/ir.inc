@@ -4070,6 +4070,15 @@ begin
       Exit;
     end;
 
+    { ...and through a pointer to one, `p^[i]`: it stepped by the inner element.
+      bug-p-pointers-to-arrays-of-dynamic-arrays-are-refused-in-some-spellings }
+    if (ASTKind[baseNode] = AN_DEREF) and (ASTNDRowSubs[node] <= 0) and
+       (DerefArrElemDynDepth(baseNode) > 0) then
+    begin
+      Result := IRAppend(IR_INDEX, baseAddr, indexNode, lo, TARGET_PTR_SIZE, Ord(tyPointer));
+      Exit;
+    end;
+
     { The element kind comes from ASTTk[node], which the PARSER now sets to
       tyWideChar for a UTF-16 string index -- the one site that decides a string
       index's element kind (pasparser_lval.inc). It briefly lived here instead,
@@ -6834,6 +6843,13 @@ begin
     br := SymHandleElemRec(ASTIVal[node]);
     if br <> REC_NONE then begin rec := br; Result := True; end;
   end
+  else if ASTKind[node] = AN_DEREF then
+  begin
+    if DerefArrElemDynDepth(node) <= 0 then Exit;
+    rec := HandleElemRec(NodeDynBaseTk(node), NodeDynBaseRec(node), DerefArrElemDynDepth(node),
+                         NodeDynBaseStrCap(node));
+    Result := True;
+  end
   else if ASTKind[node] = AN_FIELD then
   begin
     br := ResolveNodeRec(ASTLeft[node]);
@@ -8177,16 +8193,11 @@ end;
   dimension only, because an open array is one. }
 function FixedArrayNodeInfo(n: Integer; var cnt: Integer; var elemTk: TTypeKind;
                             var elemRec, elemSz: Integer): Boolean;
-var d, ai, dTk, dRec, dCap: Integer;
+var d, dTk, dRec, dCap: Integer;
 begin
   Result := False;
   if n < 0 then Exit;
-  if ASTKind[n] = AN_DEREF then
-  begin
-    ai := DerefPtrElemArrAi(n);
-    if (ai >= 0) and (ArrTypeElemDynDepth[ai] > 0) then Exit;   { rows are handles }
-  end
-  else if StaticArraySourceInfo(n, cnt, elemTk, elemRec, elemSz) then
+  if (ASTKind[n] <> AN_DEREF) and StaticArraySourceInfo(n, cnt, elemTk, elemRec, elemSz) then
   begin
     Result := True;
     Exit;
