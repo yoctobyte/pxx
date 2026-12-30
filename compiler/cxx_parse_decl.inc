@@ -2318,7 +2318,15 @@ begin
     begin
       if (CtDKind[prim] = cdkTemplate) and (CtDPattern[prim] >= 0) and (CtDKind[CtDPattern[prim]] = cdkFunc) and
          (CtDInner[CtDPattern[prim]] >= 0) and (CtListLen(CtDTParams[prim]) = CtListLen(params)) and
-         CpSameRedeclParams(CtDType[CtDPattern[prim]], CtDType[ent]) then
+         CpSameRedeclParams(CtDType[CtDPattern[prim]], CtDType[ent]) and
+         { two definitions are two templates, never one declared again: they
+           differ in what the parameters do not show, an enable_if in the
+           template head. fmt's bool `write (OutputIt, T, const
+           format_specs & = {}, locale_ref = {})` gave its defaults to the
+           integral `write (OutputIt, T, const format_specs &, locale_ref)`,
+           which then tied with `write (OutputIt, T)` for write<Char> (out,
+           value): fmt's format.cc did not compile }
+         not (((CtDFlags[ent] and cdfDefined) <> 0) and ((CtDFlags[CtDPattern[prim]] and cdfDefined) <> 0)) then
       begin
         CpCarryDefaults(CtDInner[CtDPattern[prim]], CtDInner[ent]);
         CpCarryDefaults(CtDInner[ent], CtDInner[CtDPattern[prim]]);
