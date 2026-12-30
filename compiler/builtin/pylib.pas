@@ -19218,6 +19218,9 @@ type
     CallableBuiltin: Boolean;     { PyCallableName's last answer names a built-in }
     GenThrown: BaseException;     { see pygen_take_thrown }
     NoGa: Pointer;                { pyobj_getattribute's object: its __getattr__ is not asked }
+    GenStopOf: Pointer;           { the StopIteration that PyGenStopped answered last: only compared.
+                                    An attribute read here would keep the whole callable dispatch
+                                    in every program (PyEvalDispatchMark), +300 KB on the ESP32 }
     GenSend, GenSent, GenRet: Variant;   { to the next generator step, in this one, from its return }
   end;
 var
@@ -29417,6 +29420,7 @@ begin
   end;
   o := pyvarobj(b);
   more := True;
+  PyTh^.GenStopOf := nil;
   try
     v := throw(b);
   except
@@ -29429,8 +29433,7 @@ begin
     begin
       if Pointer(x) = o then Exit;
       { a StopIteration thrown in and let through }
-      if (x is RuntimeError) and pydynattr_has(Pointer(x), '__cause__') then
-        if pyvarobj(pydynattr_get(Pointer(x), '__cause__')) = o then Exit;
+      if (x is RuntimeError) and (PyTh^.GenStopOf = o) then Exit;
       raise;
     end;
   end;
@@ -29523,6 +29526,7 @@ function PyGenStepOnce(it: TPyIter): Boolean; forward;
 function PyGenStopped(x: BaseException): BaseException;
 var v: Variant;
 begin
+  PyTh^.GenStopOf := Pointer(x);
   Result := RuntimeError.Create('generator raised StopIteration');
   v := x;
   pydynattr_set(Pointer(Result), '__cause__', v);
