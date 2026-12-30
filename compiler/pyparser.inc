@@ -10997,11 +10997,13 @@ end;
 var
   PyFnHeldNames: AnsiString;    { `nm = <a name or a lambda>` of the main file, as ':a:b:', }
   PyFnHeldTok: Integer;         { for this many tokens of it }
+  PyFnHeldAt: array of Integer; { ...and where they stand }
+  PyFnHeldN: Integer;
 
 function PyAttrHoldsFn(const nm: AnsiString): Boolean;
 { Is a function assigned to an attribute nm of a class: `nm = go` in its body,
   or `C.nm = go`? Then a read through an instance has to bind it. }
-var i, k: Integer; atLine: Boolean;
+var i, k, h: Integer; atLine: Boolean;
 begin
   Result := Pos(':' + nm + ':', PyReNames) > 0;    { PySubReassigned's }
   if Result then Exit;
@@ -11010,15 +11012,23 @@ begin
   begin
     PyFnHeldTok := MainProgramTokCount;
     PyFnHeldNames := ':';
+    PyFnHeldN := 0;
     for i := 1 to MainProgramTokCount - 3 do
       if (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkAssign) and
          (Tokens[i + 2].Kind = tkIdent) and
          (PyTokIs(i + 2, 'lambda') or
           (Tokens[i + 3].Kind in [tkNewline, tkSemicolon, tkEOF, tkDedent, tkDot])) then
+      begin
         PyFnHeldNames := PyFnHeldNames + GetTokenStr(i) + ':';
+        if PyFnHeldN > High(PyFnHeldAt) then SetLength(PyFnHeldAt, 2 * PyFnHeldN + 256);
+        PyFnHeldAt[PyFnHeldN] := i;
+        Inc(PyFnHeldN);
+      end;
   end;
   if Pos(':' + nm + ':', PyFnHeldNames) = 0 then Exit;
-  for i := 1 to MainProgramTokCount - 3 do
+  for h := 0 to PyFnHeldN - 1 do
+  begin
+    i := PyFnHeldAt[h];
     if (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkAssign) and (GetTokenStr(i) = nm) and
        PyTokIsFnValue(i + 2) then
     begin
@@ -11033,6 +11043,7 @@ begin
       atLine := Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent];
       if atLine and PySubInClassBody(k, 0) then begin Result := True; Exit; end;
     end;
+  end;
 end;
 
 function PyClsAttrOvrGet(baseNode: Integer; const fname: AnsiString;
@@ -26142,6 +26153,11 @@ begin
   PyClassUsedAsValue := PyClassUsedAsValueEx(nm, False);
 end;
 
+var
+  { the last precise answer: it is asked for every attribute of a class in turn }
+  PyKinCi, PyKinToks, PyKinCls: Integer;
+  PyKinSaid: Boolean;
+
 function PyClassKinUsedAsValueEx(ci: Integer; precise: Boolean): Boolean;
 { …and the same question over the whole line of descent through ci — the class
   itself, its ancestors, and its DESCENDANTS.
@@ -26157,6 +26173,18 @@ function PyClassKinUsedAsValueEx(ci: Integer; precise: Boolean): Boolean;
 var d, c: Integer;
     kin: Boolean;
 begin
+  if precise and (PyKinCi = ci + 1) and (PyKinToks = TokCount) and (PyKinCls = UClsCount) then
+  begin
+    PyClassKinUsedAsValueEx := PyKinSaid;
+    Exit;
+  end;
+  if precise then
+  begin
+    PyKinCi := ci + 1;
+    PyKinToks := TokCount;
+    PyKinCls := UClsCount;
+    PyKinSaid := True;
+  end;
   PyClassKinUsedAsValueEx := True;
   for d := 0 to UClsCount - 1 do
   begin
@@ -26182,6 +26210,7 @@ begin
                                     precise) then Exit;
   end;
   PyClassKinUsedAsValueEx := False;
+  if precise then PyKinSaid := False;
 end;
 
 function PyClassKinUsedAsValue(ci: Integer): Boolean;
