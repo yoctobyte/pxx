@@ -2,7 +2,7 @@
 track: N
 prio: 50
 type: bug
-status: backlog
+status: done
 owner: ""
 created: 2026-12-28
 found-by: writing the reference pages of the Python modules
@@ -35,3 +35,6 @@ server_hostname=host)`. That checks the certificate, which MicroPython's default
 does not; the posix `ssl` refuses CERT_NONE on purpose. And a test that compiles
 `import urequests` on x86-64. `docs/targets/nil-python.md` lists the module as
 building for Linux.
+
+## Log
+- 2026-12-30 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

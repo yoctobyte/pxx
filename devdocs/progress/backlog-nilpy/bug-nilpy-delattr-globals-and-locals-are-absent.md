@@ -59,3 +59,10 @@ dict of the names bound at the module's top level, read at that moment. Tried:
 it matches CPython for defs, classes and rebound variables. A store
 (`globals()["x"] = 1`), `locals()` and a bare `globals()` would stay refused, so
 no write is lost silently.
+
+## 2026-12-30: reading through `globals()` done (owner's yes, reading only)
+
+`globals()`, and `vars()` and `locals()` at the top of a module, give a dict of
+the names the module has bound by then. Left: a store through it stays refused
+(mido wants one: `glob = globals(); glob[name] = ..`), and `locals()` in a def,
+for reading, is pxx nilpy's.
