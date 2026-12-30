@@ -24780,6 +24780,10 @@ test-core: $(COMPILER)
 	$(TESTTMP)/c_tgmath_picks_by_type26 | diff test/c_tgmath_picks_by_type.expected -
 	./$(COMPILER) test/c_stepping_a_constant_bool.c $(TESTTMP)/c_stepping_a_constant_bool26 > /dev/null
 	$(TESTTMP)/c_stepping_a_constant_bool26 | diff test/c_stepping_a_constant_bool.expected -
+	# `x &= 0` of a local still folds (bug-c-a-compound-assignment-stops-the-const-local-fold)
+	./$(COMPILER) --emit-obj -O2 test/c_a_compound_assignment_keeps_the_const_local_fold.c $(TESTTMP)/c_cacf.o > /dev/null
+	./$(COMPILER) -O0 test/c_a_compound_assignment_keeps_the_const_local_fold.c $(TESTTMP)/c_cacf > /dev/null
+	tools/expect_same.sh c_a_compound_assignment_keeps_the_const_local_fold "$$(nm $(TESTTMP)/c_cacf.o | grep -c never_built) $$($(TESTTMP)/c_cacf)" "0 3"
 	@for t in i386; do \
 	  p=; [ $$t = riscv32 ] && p=--platform=posix; \
 	  ./$(COMPILER) --target=$$t $$p test/c_stepping_a_constant_bool.c $(TESTTMP)/c_stepping_a_constant_bool_$$t > /dev/null && tools/run_target.sh $$t $(TESTTMP)/c_stepping_a_constant_bool_$$t | diff test/c_stepping_a_constant_bool.expected - || exit 1; \

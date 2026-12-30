@@ -11032,7 +11032,16 @@ begin
         else if cTok = Ord(tkShlEq) then baseOp := Ord(tkShl)
         else if cTok = Ord(tkShrEq) then baseOp := Ord(tkShr);
         if CIsComplexValue(left) or CIsVecNode(left) then cplxPre := CLvalueOnce(left);
-        rhs := CMakeBinop(baseOp, left, rhs);
+        { a plain variable reads through its own node: one node under both
+          the assignment and the binop is what the const-local fold takes for
+          `b++` of a _Bool (parentOf -2) and refuses, so `x &= 0` stopped
+          folding and Linux's fpu/signal.c kept a call to convert_from_fxsr,
+          which a tinyconfig does not build: an undefined symbol at the link.
+          bug-c-a-compound-assignment-stops-the-const-local-fold }
+        if ASTKind[left] = AN_IDENT then
+          rhs := CMakeBinop(baseOp, CloneAST(left), rhs)
+        else
+          rhs := CMakeBinop(baseOp, left, rhs);
       end;
       { into a complex object: a real value or another complex type,
         converted (C11 6.5.16.1, 6.3.1.6/7) }
