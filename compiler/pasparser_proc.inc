@@ -1372,7 +1372,10 @@ begin
   if (ASTKind[node] = AN_ASSIGN) and (ASTLeft[node] >= 0) and
      (ASTKind[ASTLeft[node]] = AN_IDENT) and (ASTIVal[ASTLeft[node]] = retSym) then
   begin
-    if not ResultExprIsFresh(ASTRight[node], bodyNode, retSym, True) then
+    { what the routine itself returns is fresh if its other paths are: pylib's
+      `if locked then Result := Self.copy` under --threadsafe }
+    if (procIdx >= 0) and (NodeCallProcIdx(ASTRight[node]) = procIdx) then allFoA := False
+    else if not ResultExprIsFresh(ASTRight[node], bodyNode, retSym, True) then
     begin
       allFresh := False;
       if ResultExprParamIdx(procIdx, ASTRight[node]) < 0 then allFoA := False;

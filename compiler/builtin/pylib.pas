@@ -29373,6 +29373,8 @@ begin
            (PInt64(Pointer(Int64(FGenInst) + 32))^ = 1);
 end;
 
+procedure PyIterStop(it: TPyIter); forward;
+
 function TPyIter.throw(const e: Variant): Variant;
 var o: TObject; takes: Boolean; made: Variant;
 begin
@@ -29396,8 +29398,7 @@ begin
   end;
   FHas := False;
   PyTh^.GenThrown := BaseException(o);
-  if not pyiter_has(Self) then
-    raise StopIteration.Create('');
+  if not pyiter_has(Self) then PyIterStop(Self);      { with what it returned }
   throw := pyiter_take(Self);
 end;
 

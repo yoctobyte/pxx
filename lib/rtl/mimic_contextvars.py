@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: 0BSD
-"""Context variables. There is one current context; every thread shares it."""
+"""Context variables. Every thread has a current context, empty at first."""
 from typing import Any
+
+import _pxxctx
 
 
 class _Missing:
@@ -28,7 +30,12 @@ class Token:
         return False
 
 
-_current: Any = None
+def _current() -> Any:
+    c: Any = _pxxctx.px_cvars_get()
+    if c is None:
+        c = Context()
+        _pxxctx.px_cvars_set(c)
+    return c
 
 
 class Context:
@@ -37,16 +44,28 @@ class Context:
         self._entered = False
 
     def run(self, callable: Any, *args, **kwargs) -> Any:
-        global _current
         if self._entered:
             raise RuntimeError("cannot enter context: %r is already entered" % (self,))
-        before = _current
+        before: Any = _current()
         self._entered = True
-        _current = self
+        _pxxctx.px_cvars_set(self)
         try:
             return callable(*args, **kwargs)
         finally:
-            _current = before
+            _pxxctx.px_cvars_set(before)
+            self._entered = False
+
+    def _run_with(self, f: Any, args: Any) -> None:
+        # run(f, *args), as asyncio's loop does it for every step
+        if self._entered:
+            raise RuntimeError("cannot enter context: %r is already entered" % (self,))
+        before: Any = _current()
+        self._entered = True
+        _pxxctx.px_cvars_set(self)
+        try:
+            f(*args)
+        finally:
+            _pxxctx.px_cvars_set(before)
             self._entered = False
 
     def copy(self) -> Any:
@@ -79,11 +98,8 @@ class Context:
         return self._values.items()
 
 
-_current = Context()
-
-
 def copy_context() -> Any:
-    return _current.copy()
+    return _current().copy()
 
 
 class ContextVar:
@@ -92,7 +108,7 @@ class ContextVar:
         self._default = default
 
     def get(self, default: Any = _NONE) -> Any:
-        values = _current._values
+        values = _current()._values
         if self in values:
             return values[self]
         if default is not _NONE:
@@ -102,8 +118,9 @@ class ContextVar:
         raise LookupError(self)
 
     def set(self, value: Any) -> Any:
-        values = _current._values
-        t = Token(_current, self, values[self] if self in values else _NONE)
+        now: Any = _current()
+        values = now._values
+        t = Token(now, self, values[self] if self in values else _NONE)
         values[self] = value
         return t
 
@@ -112,10 +129,11 @@ class ContextVar:
             raise RuntimeError("Token has already been used once")
         if token.var is not self:
             raise ValueError("Token was created by a different ContextVar")
-        if token._context is not _current:
+        now: Any = _current()
+        if token._context is not now:
             raise ValueError("Token was created in a different Context")
         token._used = True
         if token.old_value is _NONE:
-            del _current._values[self]
+            del now._values[self]
         else:
-            _current._values[self] = token.old_value
+            now._values[self] = token.old_value

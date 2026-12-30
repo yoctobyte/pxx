@@ -1,8 +1,8 @@
 { SPDX-License-Identifier: 0BSD }
 unit mimic__pxxctx;
 {$MODE PXX}
-{ One object per thread, for lib/rtl/mimic_decimal.py's current context. The
-  thread holds a reference to it. }
+{ Two objects per thread: the current context of lib/rtl/mimic_decimal.py and
+  that of mimic_contextvars.py. The thread holds a reference to each. }
 
 interface
 
@@ -10,6 +10,8 @@ uses pylib;
 
 function px_ctx_get: Variant;          { None before the first px_ctx_set }
 procedure px_ctx_set(const v: Variant);
+function px_cvars_get: Variant;
+procedure px_cvars_set(const v: Variant);
 
 implementation
 
@@ -19,7 +21,7 @@ threadvar
 {$else}
 var
 {$endif}
-  Current: Pointer;
+  Current, CVars: Pointer;
 
 function px_ctx_get: Variant;
 begin
@@ -34,6 +36,22 @@ begin
   PXXObjRetain(p);
   old := Current;
   Current := p;
+  if old <> nil then PXXObjRelease(old);
+end;
+
+function px_cvars_get: Variant;
+begin
+  if CVars = nil then Result := pynone
+  else Result := TObject(CVars);
+end;
+
+procedure px_cvars_set(const v: Variant);
+var old, p: Pointer;
+begin
+  p := pyvarobj(v);
+  PXXObjRetain(p);
+  old := CVars;
+  CVars := p;
   if old <> nil then PXXObjRelease(old);
 end;
 

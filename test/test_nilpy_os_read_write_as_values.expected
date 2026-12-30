@@ -1,0 +1,5 @@
+3 4 b'hey'
+b' you' 1 b'!'
+True [True, False]
+b''
+OSError 9

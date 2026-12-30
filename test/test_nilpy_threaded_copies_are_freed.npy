@@ -1,0 +1,28 @@
+# compiled with --threadsafe: results nobody keeps
+def rss():
+    return int(open("/proc/self/statm").read().split()[1])
+
+
+def work(i):
+    s = {1, 5}
+    d = {1: 2}
+    l = [i, 2]
+    s.copy()
+    s | {4}
+    s & {1}
+    s - {1}
+    l.copy()
+    d.copy()
+    d.items()
+    d.keys()
+    d.values()
+    return l.copy()
+
+
+for i in range(500):
+    work(i)
+before = rss()
+for i in range(20000):
+    work(i)
+grown = rss() - before
+print("freed" if grown < 60 else grown, work(3))

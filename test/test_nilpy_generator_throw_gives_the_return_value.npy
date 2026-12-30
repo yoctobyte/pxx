@@ -1,0 +1,51 @@
+def g(n):
+    try:
+        yield 1
+    except ValueError:
+        if n == 0: return "abc"
+        if n == 1: return [1, "x"]
+        if n == 2: return 5
+        if n == 3: return "a" + str(n)
+        if n == 4: return (1, 2)
+    return "end"
+for n in range(6):
+    x = g(n); next(x)
+    try: x.throw(ValueError())
+    except StopIteration as e: print(n, repr(e.value), e.args)
+x = g(9); next(x)
+try: x.send(None)
+except StopIteration as e: print(repr(e.value))
+def t(x):
+    try: x.throw(ValueError)
+    except StopIteration as e: return e.value
+x = g(0); next(x); print(t(x))
+def g1():
+    try:
+        yield 1
+    except ValueError:
+        print("sw"); return "kept"
+x = g1(); next(x)
+try: x.throw(ValueError())
+except StopIteration as e: print(repr(e.value))
+def h():
+    try:
+        yield 1
+    except ValueError:
+        s = "ke" + str(1)
+        return s
+x = h(); next(x)
+try: x.throw(ValueError())
+except StopIteration as e: v = e.value; print(repr(v), e.args)
+def k():
+    try:
+        yield 1
+        raise KeyError(1)
+    except KeyError:
+        return "k" + str(2)
+x = k(); next(x)
+try: next(x)
+except StopIteration as e: print(repr(e.value))
+def outer(): r = yield from h(); print("r", repr(r)); return r + "!"
+x = outer(); next(x)
+try: x.throw(ValueError())
+except StopIteration as e: print(repr(e.value))

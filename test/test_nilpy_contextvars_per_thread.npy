@@ -1,0 +1,49 @@
+import contextvars
+import threading
+
+v = contextvars.ContextVar("v", default="none")
+v.set("main")
+kept = contextvars.copy_context()
+inside, go = threading.Event(), threading.Event()
+
+
+def fresh():
+    print("fresh", v.get(), len(contextvars.copy_context()))
+    v.set("thread")
+    print(v.get())
+
+
+def held():
+    v.set("held")
+    inside.set()
+    go.wait(5)
+    print("held", v.get())
+
+
+t = threading.Thread(target=fresh)
+t.start()
+t.join()
+print(v.get(), kept[v])
+
+# a context entered in one thread is not the other's
+t = threading.Thread(target=kept.run, args=(held,))
+t.start()
+inside.wait(5)
+print(v.get())
+token = v.set("changed")
+try:
+    kept.run(print, "twice")
+except RuntimeError as e:
+    print("RuntimeError", str(e).split(":")[0])
+go.set()
+t.join()
+print(v.get(), kept[v])
+v.reset(token)
+print(v.get())
+
+other = contextvars.copy_context()
+print(other.run(v.set, "x").var is v, v.get(), other[v])
+try:
+    v.reset(other.run(v.set, "y"))
+except ValueError as e:
+    print("ValueError", str(e).split(" was")[1])

@@ -8623,6 +8623,14 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n126_0 | diff -u test/test_nilpy_captured_before_a_keyword_argument.expected -
 	./$(COMPILER) --threadsafe test/test_nilpy_threading_local_subclasses.npy $(TESTTMP)/test_nilpy_n126_1
 	$(TESTTMP)/test_nilpy_n126_1 | diff -u test/test_nilpy_threading_local_subclasses.expected -
+	./$(COMPILER) --threadsafe test/test_nilpy_contextvars_per_thread.npy $(TESTTMP)/test_nilpy_n126_2
+	$(TESTTMP)/test_nilpy_n126_2 | diff -u test/test_nilpy_contextvars_per_thread.expected -
+	./$(COMPILER) test/test_nilpy_os_read_write_as_values.npy $(TESTTMP)/test_nilpy_n126_3
+	$(TESTTMP)/test_nilpy_n126_3 | diff -u test/test_nilpy_os_read_write_as_values.expected -
+	./$(COMPILER) test/test_nilpy_generator_throw_gives_the_return_value.npy $(TESTTMP)/test_nilpy_n126_4
+	$(TESTTMP)/test_nilpy_n126_4 | diff -u test/test_nilpy_generator_throw_gives_the_return_value.expected -
+	./$(COMPILER) --threadsafe test/test_nilpy_threaded_copies_are_freed.npy $(TESTTMP)/test_nilpy_n126_5
+	$(TESTTMP)/test_nilpy_n126_5 | diff -u test/test_nilpy_threaded_copies_are_freed.expected -
 	# a program's own logging.py
 	./$(COMPILER) test/nilpy_ownlog/own_logging.npy $(TESTTMP)/test_nilpy_ownlog
 	$(TESTTMP)/test_nilpy_ownlog | diff -u test/nilpy_ownlog/own_logging.expected -

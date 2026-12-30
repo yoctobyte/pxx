@@ -2957,6 +2957,7 @@ begin
   else if dotted = 'os.listdir' then
     Result := 'x='
   else if (dotted = 'os.rename') or (dotted = 'os.replace') or
+     (dotted = 'os.read') or (dotted = 'os.write') or (dotted = 'os.access') or
      (dotted = 'random.randint') or (dotted = 'random.uniform') then
     Result := 'x|y'
   else if (dotted = 'os.environ.get') or (dotted = 'os.getenv') then
