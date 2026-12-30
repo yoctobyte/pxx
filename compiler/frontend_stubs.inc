@@ -371,6 +371,11 @@ begin
   PyFromImportsModule := False;
 end;
 
+function PyModuleOverSym(const nm: AnsiString; sym: Integer): Boolean;
+begin
+  PyModuleOverSym := False;
+end;
+
 function PyImportsHere(const nm: AnsiString): Boolean;
 begin
   PyImportsHere := False;

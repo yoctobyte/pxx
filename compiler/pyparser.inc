@@ -60341,6 +60341,19 @@ begin
       end;
 end;
 
+{ Is the variable nm of another module out of sight here, as nm is a module this
+  file imports: `import nm`, or `from pkg import nm` with the file pkg/nm.py? }
+function PyModuleOverSym(const nm: AnsiString; sym: Integer): Boolean;
+var r: Integer;
+begin
+  Result := False;
+  if (SymUnitIdx[sym] < 0) or (SymUnitIdx[sym] = CurrentUnitIdx) or (PyFindUnitDotted(nm) < 0) then Exit;
+  Result := PyImportsHere(nm) or PyFromImportsModule(nm);
+  if Result or PyUnitImportedName(nm, CurrentUnitIdx, SymUnitIdx[sym]) then Exit;
+  r := UnitAliasRow(LowerCase(nm));
+  Result := (r >= 0) and (UnitAliasFor[r] = CurrentUnitIdx + 2);
+end;
+
 { Does a variable nm keep `nm.x` from being the module nm? Not one of another
   module, when this file says `import nm` or `import .. as nm`: calendar ends
   with `c = TextCalendar()`, and `import calendar as c; c.Calendar(6)` is the
@@ -60350,8 +60363,7 @@ var u: Integer;
 begin
   u := FindSym(nm);
   Result := u >= 0;
-  if Result and (SymUnitIdx[u] >= 0) and (SymUnitIdx[u] <> CurrentUnitIdx) then
-    Result := not ((PyFindUnitDotted(nm) >= 0) and (PyImportsHere(nm) or PyFromImportsModule(nm)));
+  if Result then Result := not PyModuleOverSym(nm, u);
 end;
 
 { Is nm a built-in type here, whatever module of that name the program has? }

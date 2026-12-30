@@ -140,6 +140,7 @@ function PyModuleAgain(const nm: AnsiString): Boolean; forward;
 function PySubSeq(const s: AnsiString): AnsiString; forward;
 function PyFromImportsModule(const nm: AnsiString): Boolean; forward;
 function PySubOwnModule(const path: AnsiString; level: Integer): Boolean; forward;
+function PyModuleOverSym(const nm: AnsiString; sym: Integer): Boolean; forward; { is `nm.x` the module nm here, not another module's variable? }
 function PyImportsHere(const nm: AnsiString): Boolean; forward; { does the file at the cursor say `import nm`? }
 function PyQualifyNested(const name: AnsiString): AnsiString; forward; { Nil Python nested-def name lookup (pyparser.inc) }
 function PyNestedDefOutranksSym(const name: AnsiString): Boolean; forward; { Nil Python: a nested def shadows a module global (pyparser.inc) }
