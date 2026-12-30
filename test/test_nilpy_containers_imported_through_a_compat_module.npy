@@ -1,0 +1,11 @@
+# OrderedDict and Counter from a module that has them from collections
+from py_compatcoll import OrderedDict, Counter, mk
+print(OrderedDict(a=1)["a"], OrderedDict([("b", 2)], c=3), Counter(a=2), OrderedDict.fromkeys("xy"))
+o = OrderedDict()
+o["k"] = 1
+print(o, type(o).__name__, isinstance(o, OrderedDict), mk())
+class L(OrderedDict):
+    def m(self): return len(self)
+l = L()
+l["q"] = 1
+print(l.m())
