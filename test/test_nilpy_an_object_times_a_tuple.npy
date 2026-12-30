@@ -1,0 +1,37 @@
+# an object with __mul__ times a tuple or list, and a count that only the run knows
+class A(object):
+    def __init__(self, v):
+        self.v = v
+
+    def __mul__(self, o):
+        if isinstance(o, A):
+            return A(self.v * o.v)
+        x, y = o
+        return (x * self.v, y)
+
+    def __rmul__(self, o):
+        return NotImplemented
+
+
+def mk(v):
+    return A(v)
+
+
+a = A(1) * A(2)
+print((a * (1.5, 0)))
+b = mk(3)
+print(b * (2, 3), b * [4, 5])
+c = [A(2)][0]
+print(c * (2, 3))
+print(3 * (1, 2), [1] * 2, (1, 2) * True)
+n = [2][0]
+print(n * (1, 2), n * [3], n * "ab")
+try:
+    print((1, 2) * c)
+except TypeError as e:
+    print(e)
+q = [(1, 2), b"ab", 3]
+print(q[2] * q[0], q[2] * b"xy", b"xy" * q[2], [0] * q[2], q[0] * 2)
+l = [1]
+l *= q[2]
+print(l, len(q[2] * [7]))

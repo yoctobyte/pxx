@@ -352,6 +352,7 @@ procedure PyStarUnpackMethodArgs(mpi, mcallNode: Integer; var mlastArg, mai: Int
 procedure PyStarUnpackProcArgs(procIdx: Integer; var argsHead, lastArg, nArgs: Integer); forward; { Nil Python `f(1, *xs)` call-site unpack (pyparser.inc) }
 function PyImportedThrough(const nm: AnsiString; unitIdx, srcUnit, depth: Integer): Boolean; forward;
 function PyNcOpenOf(i: Integer): Integer; forward;
+function PySubForeignUnit(const nm: AnsiString): Boolean; forward;
 function PySubAtTop(i, lo: Integer): Boolean; forward;
 function PySuperBadKw(const name: AnsiString): AnsiString; forward;
 function PyIsSetCall: Boolean; forward;   { Nil Python `set(...)` builtin, user definition permitting (pyparser.inc) }

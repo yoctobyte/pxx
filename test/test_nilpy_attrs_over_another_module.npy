@@ -1,0 +1,130 @@
+# attrs: a class over one of another module, converters, setters, validators, filters (expected output: CPython with attrs 25)
+import attr as at
+from attr import validators as vv, converters, setters, filters, exceptions
+import attrs, re
+import py_at_far
+from py_at_far import Shape, Cold, Oldie
+
+
+def show(f):
+    try:
+        print(f())
+    except Exception as e:
+        print(type(e).__name__, str(e)[:75])
+
+
+@attrs.define
+class Box(Shape):
+    w: float = 2.0
+    h: float = attrs.field(default=1.0, kw_only=True)
+
+    def area(self):
+        return self.w * self.h * self.size
+
+
+b = Box("n", "3", 4.0, h=2.0)
+print(b, b.area(), b.grow().size, at.asdict(b), Box("n") == Box("n", 1))
+show(lambda: Box())
+show(lambda: Box("a", 1, 2, 3))
+show(lambda: Box("a", name=2))
+
+
+@at.frozen
+class Ice(py_at_far.Cold):
+    u: int = 3
+
+
+i = Ice(1)
+print(i, hash(i) == hash(Ice(1)))
+
+
+def st():
+    i.u = 4
+
+
+show(st)
+
+
+@at.s
+class Newer(Oldie):
+    s = at.ib(default=None)
+
+
+n = Newer(2)
+print(n, n.r)
+show(lambda: Newer("x"))
+
+
+@attrs.define
+class C:
+    a = attrs.field(converter=converters.optional(int), default=None)
+    b = attrs.field(converter=converters.default_if_none("dd"), default=None)
+    c = attrs.field(converter=converters.to_bool, default="yes")
+    d = attrs.field(default=1, on_setattr=setters.frozen)
+    e = attrs.field(default="ab", validator=attrs.validators.matches_re("[a-c]+"))
+    f = attrs.field(default=(1, 2), validator=vv.optional(vv.deep_iterable(vv.instance_of(int), vv.instance_of(tuple))))
+    g = attrs.field(default=5, validator=[vv.ge(1), vv.lt(10)])
+    h = attrs.field(factory=dict, validator=vv.deep_mapping(vv.instance_of(str), vv.instance_of(int)))
+    k = attrs.field(default=len, validator=vv.is_callable(), repr=False)
+    l = attrs.field(default=1, validator=vv.or_(vv.instance_of(str), vv.instance_of(int)))
+    m = attrs.field(default=1, validator=vv.not_(vv.in_([3, 4])), metadata={"x": 1})
+
+
+c = C()
+print(c, C("4", "x", "off"), attrs.fields(C).m.metadata)
+
+
+def setd():
+    c.d = 9
+
+
+show(setd)
+show(lambda: C(e="xyz"))
+show(lambda: C(f=[1]))
+show(lambda: C(f=(1, "a")))
+show(lambda: C(f=None).f)
+show(lambda: C(g=10))
+show(lambda: C(g=0))
+show(lambda: C(h={"a": 1}).h)
+show(lambda: C(h={"a": "b"}))
+show(lambda: C(k=3))
+show(lambda: C(l=2.5))
+show(lambda: C(m=3))
+print(at.asdict(b, filter=filters.exclude("w", at.fields(Box).h)), at.asdict(b, filter=filters.include(int)))
+print(vv.instance_of(int), vv.in_([1]), vv.max_len(3), vv.gt(2), vv.optional(vv.min_len(1)))
+with vv.disabled():
+    print(C(g=100).g)
+show(lambda: C(g=100))
+print(at.evolve(b, name="z"), at.fields(Box)[0].inherited, len(at.fields(Box)), [q.name for q in at.fields(Box)])
+
+
+class Plain(Box):
+    def area(self):
+        return -super().area()
+
+
+print(Plain("p").area(), Plain("p"), at.has(Plain))
+
+
+@at.s(repr=False, cmp=False, hash=True, init=False)
+class Four:
+    x = at.ib()
+
+    def __init__(self, x):
+        self.x = x
+
+
+print(Four(3).x, hash(Four(1)) == hash(Four(1)))
+print(isinstance(exceptions.FrozenInstanceError(), AttributeError), at.NOTHING, bool(at.NOTHING))
+
+
+class Outer:
+    @attrs.frozen
+    class In:
+        z: int = 7
+
+    def mk(self):
+        return Outer.In(3)
+
+
+print(Outer().mk(), Outer.In() == Outer.In(7))

@@ -6377,6 +6377,16 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_lazy_module_over_a_missing_one.npy $(TESTTMP)/test_nilpy_b89_3T_1_26
+	$(TESTTMP)/test_nilpy_b89_3T_1_26 | diff -u test/test_nilpy_a_lazy_module_over_a_missing_one.expected -
+	./$(COMPILER) test/test_nilpy_cached_property_past_setattr.npy $(TESTTMP)/test_nilpy_b89_3S_1_26
+	$(TESTTMP)/test_nilpy_b89_3S_1_26 | diff -u test/test_nilpy_cached_property_past_setattr.expected -
+	./$(COMPILER) test/test_nilpy_an_object_times_a_tuple.npy $(TESTTMP)/test_nilpy_b89_3R_1_26
+	$(TESTTMP)/test_nilpy_b89_3R_1_26 | diff -u test/test_nilpy_an_object_times_a_tuple.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_attrs_over_another_module.npy $(TESTTMP)/test_nilpy_b89_3Q_1_26
+	$(TESTTMP)/test_nilpy_b89_3Q_1_26 | diff -u test/test_nilpy_attrs_over_another_module.expected -
+	./$(COMPILER) test/test_nilpy_attrs_classes.npy $(TESTTMP)/test_nilpy_b89_3P_1_26
+	$(TESTTMP)/test_nilpy_b89_3P_1_26 | diff -u test/test_nilpy_attrs_classes.expected -
 	./$(COMPILER) test/test_nilpy_typing_union_beside_a_class_union.npy $(TESTTMP)/test_nilpy_b89_3O_1_26
 	$(TESTTMP)/test_nilpy_b89_3O_1_26 | diff -u test/test_nilpy_typing_union_beside_a_class_union.expected -
 	./$(COMPILER) test/test_nilpy_descriptors_as_values.npy $(TESTTMP)/test_nilpy_b89_3N_1_26

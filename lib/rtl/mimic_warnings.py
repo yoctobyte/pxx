@@ -27,7 +27,10 @@ import sys
 
 _ACTIONS = ("error", "ignore", "always", "all", "default", "module", "once")
 
-filters = []        # (action, message regex or None, category, module, lineno)
+# (action, message regex or None, category, module, lineno)
+filters = [("ignore", None, PendingDeprecationWarning, None, 0),
+           ("ignore", None, ImportWarning, None, 0),
+           ("ignore", None, ResourceWarning, None, 0)]
 defaultaction = "default"
 onceregistry = {}
 _seen = {}          # what "default", "module" and "once" have reported

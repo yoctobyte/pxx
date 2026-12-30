@@ -1,0 +1,7 @@
+# a module imported in a def, whose own first line imports what is not there
+from py_lazy_pkg.a import go
+print(go(0))
+try:
+    go(1)
+except ImportError as e:
+    print(type(e).__name__, e)

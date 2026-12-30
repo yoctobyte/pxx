@@ -1,0 +1,21 @@
+# cached_property in a class whose __setattr__ refuses
+from functools import cached_property
+
+
+class G:
+    def __init__(self):
+        object.__setattr__(self, "n", 0)
+
+    def __setattr__(self, k, v):
+        raise AttributeError("no " + k)
+
+    @cached_property
+    def big(self):
+        object.__setattr__(self, "n", self.n + 1)
+        return [1, 2]
+
+
+g = G()
+print(g.big, g.big, g.n)
+del g.big
+print(g.big, g.n)

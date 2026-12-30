@@ -1,0 +1,30 @@
+Box(name='n', size=4, w=4.0, h=2.0) 24.0 4 {'name': 'n', 'size': 4, 'w': 4.0, 'h': 2.0} True
+TypeError Box.__init__() missing 1 required positional argument: 'name'
+TypeError Box.__init__() takes from 2 to 4 positional arguments but 5 were given
+TypeError Box.__init__() got multiple values for argument 'name'
+Ice(t=1, u=3) True
+FrozenInstanceError 
+Newer(q=2, s=None) 3
+TypeError ("'q' must be <class 'int'> (got 'x' that is a <class 'str'>).", Attribute(
+C(a=None, b='dd', c=True, d=1, e='ab', f=(1, 2), g=5, h={}, l=1, m=1) C(a=4, b='x', c=False, d=1, e='ab', f=(1, 2), g=5, h={}, l=1, m=1) {'x': 1}
+FrozenAttributeError 
+ValueError ("'e' must match regex '[a-c]+' ('xyz' doesn't)", Attribute(name='e', defau
+TypeError ("'f' must be <class 'tuple'> (got [1] that is a <class 'list'>).", Attribu
+TypeError ("'f' must be <class 'int'> (got 'a' that is a <class 'str'>).", Attribute(
+None
+ValueError 'g' must be < 10: 10
+ValueError 'g' must be >= 1: 0
+{'a': 1}
+TypeError ("'h' must be <class 'int'> (got 'b' that is a <class 'str'>).", Attribute(
+NotCallableError 'k' must be callable (got 3 that is a <class 'int'>).
+ValueError None of (<instance_of validator for type <class 'str'>>, <instance_of valid
+ValueError ("not_ validator child '<in_ validator with options [3, 4]>' did not raise 
+{'name': 'n', 'size': 4} {'size': 4}
+<instance_of validator for type <class 'int'>> <in_ validator with options [1]> <max_len validator for 3> <Validator for x > 2> <optional validator for <min_len validator for 1> or None>
+100
+ValueError 'g' must be < 10: 100
+Box(name='z', size=4, w=4.0, h=2.0) True 4 ['name', 'size', 'w', 'h']
+-2.0 Plain(name='p', size=1, w=2.0, h=1.0) True
+3 True
+True _Nothing.NOTHING False
+Outer.In(z=3) True

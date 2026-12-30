@@ -9405,8 +9405,19 @@ end;
   runs it once and keeps the answer; `del o.x` forgets it. }
 procedure PySubAccessors(lo: Integer);
 const NL = #10;
-var i, d0, e, j, line: Integer; nm, w, t: AnsiString; b: TPyTokBuf; stored: Boolean;
+var i, d0, e, j, line: Integer; nm, w, t: AnsiString; b: TPyTokBuf; stored, hook: Boolean;
+
+  { the store does not go by a __setattr__ of the class }
+  function Put(const pre, v: AnsiString): AnsiString;
+  begin
+    if hook then Put := 'object.__setattr__(self, "' + pre + nm + '", ' + v + ')'
+    else Put := 'self.' + pre + nm + ' = ' + v;
+  end;
+
 begin
+  hook := False;
+  for i := lo to TokCount - 3 do
+    if (Tokens[i].Kind = tkFunction) and PyNcIs(i + 1, '__setattr__') then hook := True;
   for i := TokCount - 5 downto lo + 3 do
   begin
     if (Tokens[i].Kind <> tkFunction) or (Tokens[i + 1].Kind <> tkIdent) or (Tokens[i + 2].Kind <> tkLParen) then Continue;
@@ -9438,14 +9449,14 @@ begin
     t := 'class X:' + NL + '    _pxxcs_' + nm + ' = False' + NL +
          '    @property' + NL + '    def ' + nm + '(self):' + NL +
          '        if not self._pxxcs_' + nm + ':' + NL +
-         '            self._pxxcp_' + nm + ' = self._pxxcpf_' + nm + '()' + NL +
-         '            self._pxxcs_' + nm + ' = True' + NL +
+         '            ' + Put('_pxxcp_', 'self._pxxcpf_' + nm + '()') + NL +
+         '            ' + Put('_pxxcs_', 'True') + NL +
          '        return self._pxxcp_' + nm + NL;
     if stored then
       t := t + '    @' + nm + '.setter' + NL + '    def ' + nm + '(self, _pxxv):' + NL +
-           '        self._pxxcp_' + nm + ' = _pxxv' + NL + '        self._pxxcs_' + nm + ' = True' + NL;
+           '        ' + Put('_pxxcp_', '_pxxv') + NL + '        ' + Put('_pxxcs_', 'True') + NL;
     t := t + '    def _pxxdel_' + nm + '(self):' + NL + '        if not self._pxxcs_' + nm + ':' + NL +
-         '            raise AttributeError("''" + type(self).__name__ + "'' object has no attribute ''' + nm + '''")' + NL + '        self._pxxcs_' + nm + ' = False' + NL;
+         '            raise AttributeError("''" + type(self).__name__ + "'' object has no attribute ''' + nm + '''")' + NL + '        ' + Put('_pxxcs_', 'False') + NL;
     PySubSnippet(t, line, b);
     { without the class line and its suite's brackets }
     j := 0;
@@ -31860,6 +31871,7 @@ end;
 
 {$I pymeta.inc}
 {$I pyasync.inc}
+{$I pyattrs.inc}
 
 { `locals()` in a def: `_pxxl_of([("a", a), ("b", b)])`. A name that is not
   bound for certain when the call runs starts as _pxxl_un, which _pxxl_of leaves
@@ -32979,6 +32991,7 @@ begin
     PySubPropCalls(lo);
     PySubBusy := True;      { its snippets are lowered with the rest }
     PySubAsync(lo);
+    PySubAttrs(lo);
     PySubBusy := False;
     PySubMetaMade(lo);
     PySubMeta(lo);

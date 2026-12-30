@@ -35993,6 +35993,8 @@ begin
   if Result then sysclose(fd);
 end;
 
+var PyImpLeftOut: AnsiString;     { the module that was missing there }
+
 { Does the module at path, a part of a package, import at its own level a part of
   that package that is not there, or from a package that is nowhere? }
 function PyOwnImportMissing(const path: AnsiString; const src: AnsiString): Boolean;
@@ -36014,6 +36016,14 @@ var i, j, k, lev: Integer; dir, root, w, t: AnsiString; quoted: Boolean;
     for k := 0 to PasUnitDirCount - 1 do
       if not Result then
         if In_(PasUnitDirs[k], nm) or In_(PasUnitDirs[k] + '/', nm) then Result := True;
+  end;
+
+  function Folder(const nm: AnsiString): Boolean;
+  var k: Integer;
+  begin
+    Result := PySourceExists(SourceFileDir + nm) or PySourceExists(dir + nm);
+    for k := 0 to PasUnitDirCount - 1 do
+      if PySourceExists(PasUnitDirs[k] + '/' + nm) then Result := True;
   end;
 
   { d without its last directory }
@@ -36072,6 +36082,7 @@ begin
           if k > 0 then t := Copy(t, 1, k - 1);
           if (t <> '') and not Anywhere(t) then
           begin
+            PyImpLeftOut := t;
             WriteLn('note: ', path, ' is left out: no module named ', t);
             Result := True;
             Exit;
@@ -36091,6 +36102,30 @@ begin
           Exit;
         end;
       end;
+    end;
+    { `import X.y` there }
+    if (not quoted) and (Copy(src, i, 7) = 'import ') then
+    begin
+      k := i + 7;
+      while (k <= Length(src)) and (src[k] = ' ') do Inc(k);
+      t := '';
+      while (k <= Length(src)) and (src[k] in ['_', 'a'..'z', 'A'..'Z', '0'..'9']) do begin t := t + src[k]; Inc(k); end;
+      if (k <= Length(src)) and (src[k] = '.') then
+      begin
+        { a package: a unit or a header of its name is none }
+        w := '';
+        Inc(k);
+        while (k <= Length(src)) and (src[k] in ['_', 'a'..'z', 'A'..'Z', '0'..'9']) do begin w := w + src[k]; Inc(k); end;
+        if Folder(t) or PyNameOfALibModule(LowerCase(t + '_' + w)) or (Pos(':' + t + ':', ':os:collections:') > 0) then t := '';
+      end
+      else if (t <> '') and (Anywhere(t) or PySubForeignUnit(t)) then t := '';
+      if t <> '' then
+        begin
+          PyImpLeftOut := t;
+          WriteLn('note: ', path, ' is left out: no module named ', t);
+          Result := True;
+          Exit;
+        end;
     end;
     k := i;
     while k <= j - 3 do
@@ -36386,12 +36421,27 @@ begin
   PyIsRepeatCountTk := TypeIsOrdinal(tk) or TypeIsPromoInt(tk) or (tk = tyVariant);
 end;
 
-function PyListRepeatPair(a, b: Integer): Boolean;
+{ `x * (1, 2)` where only the run knows what x is, in a program with a class that
+  multiplies by its own __mul__: x may be one of these. }
+function PyCountMayMul(a, b: Integer): Boolean;
+begin
+  Result := (IntToTypeKind(ASTTk[a]) = tyVariant) and PyAnyClassDeclaresMeth('__mul__') or
+            (IntToTypeKind(ASTTk[b]) = tyVariant) and PyAnyClassDeclaresMeth('__rmul__');
+end;
+
+function PyListRepeats(a, b: Integer): Boolean;
 begin
   Result := (PyNodeIsListKin(a) and PyIsRepeatCountTk(IntToTypeKind(ASTTk[b])) and
              (FindUMeth(ResolveNodeRec(a) - REC_UCLASS_BASE, '__mul__') < 0)) or
             (PyNodeIsListKin(b) and PyIsRepeatCountTk(IntToTypeKind(ASTTk[a])) and
              (FindUMeth(ResolveNodeRec(b) - REC_UCLASS_BASE, '__rmul__') < 0));
+end;
+
+function PyListRepeatPair(a, b: Integer): Boolean;
+begin
+  Result := False;
+  if PyCountMayMul(a, b) then Exit;
+  Result := PyListRepeats(a, b);
 end;
 
 function PyNodeIsPyBytes(n: Integer): Boolean;
@@ -36426,6 +36476,8 @@ end;
   `bytes([ch]) * u`). Same shape as the list-repeat pair. }
 function PyBytesRepeatPair(a, b: Integer): Boolean;
 begin
+  Result := False;
+  if PyCountMayMul(a, b) then Exit;
   Result := (PyNodeIsPyBytes(a) and PyIsRepeatCountTk(IntToTypeKind(ASTTk[b]))) or
             (PyNodeIsPyBytes(b) and PyIsRepeatCountTk(IntToTypeKind(ASTTk[a])));
 end;
@@ -44213,7 +44265,7 @@ begin
   Result := -1;
   PyAugMulInPlace := False;
   if (left < 0) or (right < 0) then Exit;
-  if PyListRepeatPair(left, right) then
+  if PyListRepeats(left, right) then
   begin
     { IN PLACE — this is the augmented form, and Python mutates the list rather
       than binding a fresh one, so an alias taken beforehand sees the new
@@ -49320,6 +49372,7 @@ begin
       SoftUnitResolve := True;
       SoftNamesUnit := CurrentUnitIdx;
       SoftUnitMissed := False;
+      PyImpLeftOut := '';
       PyParseOneImport;
       SoftUnitResolve := impSoft;
       SoftNamesUnit := impSoftU;
@@ -49338,6 +49391,7 @@ begin
         end;
         { `from .late import x`: a dot in front would say it is an attribute }
         while Copy(impMod, 1, 1) = '.' do Delete(impMod, 1, 1);
+        if PyImpLeftOut <> '' then impMod := PyImpLeftOut;
         Result := PyMakeImportMissingCall(impMod);
         if impInBlock then PySkipRestOfBlock;
         Exit;

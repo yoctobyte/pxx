@@ -325,6 +325,14 @@ The shims in pin v451, each checked with a one-line `import` on 2026-09-29:
   documentation and the `is..` tests. There is no source text or frame at run time:
   `getsource` raises `OSError` and `currentframe` answers `None`. An annotation that is
   not a class or a built-in type, such as `list[int]`, is its text.
+- **`attr` and `attrs`** (after pin v457): `@define`, `@frozen`, `@attr.s` and
+  `@attr.dataclass` over a class statement, with `field`/`attr.ib`, `Factory`,
+  `Converter`, `validators`, `converters`, `setters`, `filters`, `fields`, `asdict`,
+  `astuple` and `evolve`. The package itself writes methods as text when a program
+  runs, so an installed copy is not compiled; a module `attr.py` of your own still is.
+  `make_class`, `cmp_using`, `these=` and `field_transformer=` raise
+  `NotImplementedError`, and `Attribute.type` is the text of an annotation that is
+  not a built-in type.
 
 Some of these have entries with an example and their limits in
 [More units](../library/more-units.md).

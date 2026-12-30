@@ -1,0 +1,24 @@
+P(x=1, y=2, tags=[]) 3 True False P(x=3, y=2, tags=[1])
+P(x=5, y=2, tags=[]) {'x': 5, 'y': 2, 'tags': []} (5, 2, []) P(x=5, y=9, tags=[])
+TypeError unhashable type: 'P'
+F(a=1, _b='z', c=2.5) True 1
+FrozenInstanceError 
+V(n=1, m='a', k=0) V(n=2, m='b', k=7)
+TypeError ("'n' must be <class 'int'> (got 's' that is a <class 'str'>).", Attri
+ValueError n must not be negative
+ValueError ("'m' must be in ['a', 'b'] (got 'c')", Attribute(name='m', default='a
+ValueError n must not be negative
+V(n=1, m='a', k=12)
+Old(a=1, b=3, d=8) 4 2 True True True
+ValueError b too big
+Kid(a=1, b=3, d=8, z=6) {'a': 1, 'b': 3, 'c': 4, 'd': 8, 'z': 4} ['a', 'b', 'c', 'd', 'z']
+K(a=1, b=5) -4 False True
+[O!1, O!3] True True
+Tree(v=1, kids=[Tree(v=2, kids=[], m={}), Tree(v=3, kids=[], m={})], m={'a': Tree(v=4, kids=[], m={})})
+{'v': 1, 'kids': [{'v': 2, 'kids': [], 'm': {}}, {'v': 3, 'kids': [], 'm': {}}], 'm': {'a': {'v': 4, 'kids': [], 'm': {}}}}
+{'v': 1, 'kids': [{'v': 2, 'kids': []}, {'v': 3, 'kids': []}]} (1, [(2, [], {}), (3, [], {})], {'a': (4, [], {})})
+Tree(v=2, kids=[], m={})
+t4 MyErr(code=4, text='t') (4, 't')
+In(a=1) True False x 2
+m 2
+Own(a=4, b=5)
