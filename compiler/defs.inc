@@ -745,8 +745,12 @@ const
     and every reader masks with RTTI_FLAT_COUNT_MASK. }
   RTTI_FLAT_HAS_DTOR   = $1000000;
   { bit 25: the class carries an EXTENDED CLASS DATA block below its VMT
-    (see UClsFreeInstMth). Bits 26..31 stay free. }
+    (see UClsFreeInstMth). }
   RTTI_FLAT_HAS_EXT    = $2000000;
+  { NilPy, bits 26..28 and 29..31: which of the written bases is the parent, from
+    1 (0: none, all are flattened), and how many there are (UClsBaseIx).
+    Both 0: one base, rows are of .register; 7 and 0: not known; the flattened ones are the others, in order. pylib's pycls_bases reads them. }
+  RTTI_FLAT_BASEIX_SHL = 26;
   { the ext block's slots, fixed once assigned; the block holds exactly
     EXT_SLOT_COUNT words (slot 0 is that count), sized on demand }
   EXT_SLOT_FREEINSTANCE = 1;
@@ -9540,6 +9544,7 @@ var
   UClsFlatN : Integer;
   UClsFlatOwner : array[0..MAX_UCLS_FLAT-1] of Integer;
   UClsFlatBase  : array[0..MAX_UCLS_FLAT-1] of Integer;
+  UClsBaseIx : array[0..MAX_UCLASS-1] of Byte;   { see RTTI_FLAT_BASEIX_SHL }
   UClsUnitIdx : array[0..MAX_UCLASS-1] of Integer; { Strs[] idx of the unit that DECLARES this class/record (CurrentUnitIdx at parse), -1 = main program. The access-control unit scope for private/protected under StrictVisibility. }
   UClsDeclImpl : array[0..MAX_UCLASS-1] of Boolean; { declared in a UNIT IMPLEMENTATION section -- see DeclInImplNow }
   UClsVirtCount : array[0..MAX_UCLASS-1] of Integer;

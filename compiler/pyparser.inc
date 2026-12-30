@@ -8218,6 +8218,13 @@ begin
   end;
 end;
 
+{ Is the arm [a, e) of a conditional a bare name, `m`? }
+function PyArmIsName(a, e: Integer): Boolean;
+begin
+  while (a < e) and (Tokens[e - 1].Kind in [tkNewline, tkSemicolon]) do Dec(e);
+  Result := (e = a + 1) and (Tokens[a].Kind = tkIdent);
+end;
+
 function PyEndOfGroup(openIdx, limit: Integer): Integer;
 { The index just PAST the bracket matching the one at openIdx, or `limit` when
   the group does not close inside the range. Written once because the two
@@ -8997,6 +9004,15 @@ begin
              (ternTk in [tyBoolean, tyString, tyAnsiString]))) or
            ((ternTk = tyUnknown) and (PyNumeric(Result) or TypeIsPromoInt(Result) or
              (Result in [tyBoolean, tyString, tyAnsiString]))) then
+        begin
+          Result := tyVariant;
+          PyInferLastCi := -1;
+          Exit;
+        end;
+        { `[m] if isinstance(m, str) else m` with an m nobody can tell: a list
+          or whatever came. Not for `else None`. }
+        if (Result = tyClass) and (ternTk = tyUnknown) and PyArmIsName(ternElse + 1, endIdx) or
+           (Result = tyUnknown) and (ternTk = tyClass) and PyArmIsName(startIdx, k2) then
         begin
           Result := tyVariant;
           PyInferLastCi := -1;
@@ -20806,6 +20822,8 @@ var base, nm, aliasMem: AnsiString;
 begin
   Result := False;
   if TokPos < 1 then Exit;
+  { "sep" is a text, whatever `from os import sep` says }
+  if Tokens[TokPos - 1].Kind = tkString then Exit;
   { The BARE spelling first — `from sys import argv` then `argv`. It occupies
     ONE token, so it is tested before the dotted form's TokPos+1 read. }
   base := PyStdAliasLookup(GetTokenStr(TokPos - 1), aliasMem);
@@ -29463,8 +29481,9 @@ begin
     { a name bound more than once has the class of one of its bindings }
     { ...or `C.go = go` somewhere }
     { ...or a class with two bases, laid out later than this line }
+    { ...or a class whose metaclass may have put it there }
     if isNilPy and (PyRebindsName(baseNode) or PyDynAttrEverAssigned(mname) or
-                    PyClsUnread(ci)) then
+                    PyClsUnread(ci) or (FindUMeth(ci, '_pxxm_hook') >= 0)) then
     begin
       Result := PyMakeDynMethCall(baseNode, mname);
       Exit;
@@ -37765,6 +37784,29 @@ begin
   end;
 end;
 
+{ Behind the imports that open the try block at blockAt, its INDENT: is there a
+  `raise`, or one more import, in an `if` say? Then the handler can run though
+  those are found. }
+function PyImpTryMore(blockAt: Integer): Boolean;
+var i, stop: Integer; first, imp: Boolean;
+begin
+  Result := False;
+  stop := blockAt;
+  if not PySkipToMatchingDedent(stop) then Exit;
+  first := True;          { still in the opening run }
+  i := blockAt + 1;
+  while i < stop do
+  begin
+    { a statement }
+    while (i < stop) and (Tokens[i].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) do Inc(i);
+    if i >= stop then Exit;
+    imp := (Tokens[i].Kind = tkUses) or (Tokens[i].Kind = tkIdent) and PyTokIs(i, 'from');
+    if (Tokens[i].Kind = tkRaise) or imp and not first then begin Result := True; Exit; end;
+    if not imp then first := False;
+    while (i < stop) and not (Tokens[i].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) do Inc(i);
+  end;
+end;
+
 function PyIsFallbackImportTry: Boolean;
 var i, blockAt: Integer; plain, any: Boolean;
     why: AnsiString;
@@ -37803,7 +37845,7 @@ begin
           else
           begin
             any := PyExceptTakesImport(i, plain);
-            PyImpTrySimple := plain;
+            PyImpTrySimple := plain and not PyImpTryMore(blockAt);
             { the clauses behind it }
             while (i < TokCount) and (Tokens[i].Kind = tkExcept) do
             begin
@@ -48822,6 +48864,40 @@ begin
   Result := True;
 end;
 
+{ A class statement inside a def that could not become a class of the module,
+  CurTok, in an imported module: a program that never comes there runs, one that
+  does gets a NotImplementedError. The tokens from here to the end of the block
+  are overwritten, not moved. False in the program's own file, which is told. }
+function PyClassOfRunRaises: Boolean;
+var i, e, d: Integer;
+begin
+  Result := False;
+  if CurrentUnitIdx < 0 then Exit;
+  if not UnitIsPyModule(CurrentUnitIdx) then Exit;
+  i := TokPos - 1;
+  e := i;
+  d := 0;
+  while (Tokens[e].Kind <> tkEOF) and ((d > 0) or (Tokens[e].Kind <> tkDedent)) do
+  begin
+    if Tokens[e].Kind = tkIndent then Inc(d) else if Tokens[e].Kind = tkDedent then Dec(d);
+    Inc(e);
+  end;
+  if e < i + 6 then Exit;
+  WarnAt(Tokens[i].Line, 'Nil Python: class ' + GetTokenStr(i + 1) +
+         ' is made when its def runs, over what only the run knows; that is not supported, the def raises NotImplementedError');
+  Tokens[i].Kind := tkRaise;
+  PyNcSetName(i + 1, 'NotImplementedError');
+  Tokens[i + 1].Kind := tkIdent;
+  Tokens[i + 2].Kind := tkLParen;
+  PyNcSetName(i + 3, 'a class that is made when its def runs');
+  Tokens[i + 3].Kind := tkString;
+  Tokens[i + 4].Kind := tkRParen;
+  for d := i + 5 to e - 1 do Tokens[d].Kind := tkNewline;
+  TokPos := i;
+  Next;
+  Result := True;
+end;
+
 function PyParseStatement: Integer;
 var chainN: Integer;   { targets in a chained assignment `a = b = v` }
     name: AnsiString; symIdx, lhsNode, node, ci, rhsNode, annIdx, delBase, delTwin: Integer; tk: TTypeKind;
@@ -48849,6 +48925,7 @@ begin
     "expected expression" on the keyword. Say what is missing instead.
     feature-n-a-class-statement-inside-a-def-is-refused }
   if (CurTok.Kind = tkClass) and (CurProc >= 0) then
+    if not PyClassOfRunRaises then
     Error('Nil Python: a class statement inside a def is not supported yet; '
       + 'move the class to module level');
   { `nonlocal x, y` / `global x, y` — a scope DECLARATION, parsed and skipped.
@@ -67970,6 +68047,7 @@ begin
       Error('Nil Python: class ' + TokSliceStr(UClsNOff[ci], UClsNLen[ci]) +
             PyParentLoopWhy(ci, baseCiList[parentIx]));
     if parentIx >= 0 then UClsParent[ci] := baseCiList[parentIx];
+    if (realBases > 1) and (realBases < 8) then UClsBaseIx[ci] := parentIx + 1 + realBases shl 3;
     for k := 0 to realBases - 1 do
       if k <> parentIx then
       begin
@@ -69881,6 +69959,13 @@ begin
                (not UnitDeclaresClassExactly(impReal, FindUnitOrAlias(impName))) and
                PyUnitHasRoutineOrVarExactly(impReal, FindUnitOrAlias(impName)) then
               aliasCi := -1;
+            { `class PVector` here and `from pvectorc import pvector`, which is
+              not there: not that class }
+            if aliasCi >= 0 then
+              if (UClsUnitIdx[aliasCi] = CurrentUnitIdx) and
+                 (PyRawName(UClsNOff[aliasCi], UClsNLen[aliasCi]) <> impReal)
+                 and (LowerCase(PyRawName(UClsNOff[aliasCi], UClsNLen[aliasCi])) = LowerCase(impReal)) then
+                aliasCi := -1;
             { An UN-aliased class needs neither arm IN THE MAIN PROGRAM: flat
               unit scope already finds it there. Inside a MODULE it does need
               the registry, even though the alias maps the name onto itself:

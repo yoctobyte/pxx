@@ -1,0 +1,47 @@
+# class M(ABCMeta) with a __new__, M as an annotation
+from __future__ import annotations
+from abc import ABCMeta
+import abc
+
+
+class M(ABCMeta):
+    def __new__(mcs, name, bases, attrs) -> M:
+        k = super().__new__(mcs, name, bases, attrs)
+        k.names = mcs.collect(k=k, extra=[1])
+        return k
+
+    @classmethod
+    def collect(mcs, k: M, extra: list = None):
+        return [k.__name__] + extra
+
+
+def show(c: M, n: int = 2) -> M:
+    print(c.__name__, c.names, n)
+    return c
+
+
+class A(metaclass=M):
+    pass
+
+
+class B(A):
+    @abc.abstractmethod
+    def f(self):
+        pass
+
+
+class C(metaclass=abc.ABCMeta):
+    @abc.abstractmethod
+    def g(self):
+        pass
+
+
+print(show(A) is A, show(B, 3).__name__)
+try:
+    B()
+except TypeError:
+    print("B is abstract")
+try:
+    C()
+except TypeError:
+    print("C is abstract")

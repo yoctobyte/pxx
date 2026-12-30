@@ -229,6 +229,13 @@ class MutableSequence(Sequence):
         return self
 
 
+def _all_in(these, other):
+    for v in these:
+        if v not in other:
+            return False
+    return True
+
+
 class Set:
     """Supply `__contains__`, `__iter__` and `__len__`; the operators make their
     result with `_from_iterable`, which calls the class."""
@@ -249,17 +256,11 @@ class Set:
     def _from_iterable(cls, it):
         return cls(it)
 
-    def _all_in(self, other):
-        for v in self:
-            if v not in other:
-                return False
-        return True
-
     def __le__(self, other):
-        return len(self) <= len(other) and self._all_in(other)
+        return len(self) <= len(other) and _all_in(self, other)
 
     def __lt__(self, other):
-        return len(self) < len(other) and self._all_in(other)
+        return len(self) < len(other) and _all_in(self, other)
 
     def __ge__(self, other):
         if len(self) < len(other):
@@ -275,7 +276,7 @@ class Set:
     def __eq__(self, other):
         if not (isinstance(other, Set)):
             return NotImplemented
-        return len(self) == len(other) and self._all_in(other)
+        return len(self) == len(other) and _all_in(self, other)
 
     def __and__(self, other):
         return self._from_iterable([v for v in other if v in self])

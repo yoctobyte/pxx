@@ -1,0 +1,11 @@
+P1 ['M', 'B']
+P2 ['B', 'M']
+P3 ['M', 'K']
+P4 ['M', 'K', 'B']
+P5 ['P4']
+D ['S', 'T']
+S ['A']
+E ['M', 'Exception']
+A ['object']
+True True 1111
+['D', 'S', 'A', 'object', 'T', 'P4', 'M', 'K', 'B']

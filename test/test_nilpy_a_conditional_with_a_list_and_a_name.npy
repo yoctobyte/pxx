@@ -1,0 +1,31 @@
+# [m] if isinstance(m, str) else m: a list, or whatever m is
+class V:
+    def __init__(self, message: str | list | dict):
+        self.messages = [message] if isinstance(message, (str, bytes)) else message
+        self.two = message if not isinstance(message, (str, bytes)) else [message]
+
+
+for m in ({"n": ["x"]}, "s", ["l"]):
+    e = V(m)
+    print(e.messages, e.two)
+    x = e.messages
+    print(x, V(m).messages)
+
+
+def f(m):
+    r = [m] if isinstance(m, str) else m
+    return r
+
+
+def g(m):
+    return [m] if isinstance(m, str) else m
+
+
+def h(m):
+    r = {m: 1} if isinstance(m, str) else m
+    return r
+
+
+print(f({1: 2}), g({1: 2}), h([1, 2]), f("a"), h("a"))
+y = [1] if len("ab") == 3 else {1: 2}
+print(y)

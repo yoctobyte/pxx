@@ -1850,6 +1850,9 @@ begin
             AddDataPtrFix(firstOff + k * 8, UClsRTTIOff[UClsFlatBase[i]]);
             Inc(k);
           end;
+        { a base without RTTI: not known }
+        if cnt >= (UClsBaseIx[ci] shr 3) - Ord(UClsBaseIx[ci] and 7 > 0) then flatFlags := flatFlags or (Int64(UClsBaseIx[ci]) shl RTTI_FLAT_BASEIX_SHL)
+        else flatFlags := flatFlags or (Int64(7) shl RTTI_FLAT_BASEIX_SHL);
         PatchDataU64(hdr + 112, cnt or flatFlags);
         AddDataPtrFix(hdr + 120, firstOff);
       end;

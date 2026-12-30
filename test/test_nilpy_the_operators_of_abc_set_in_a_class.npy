@@ -1,0 +1,36 @@
+# __or__ = Set.__or__ in a class that is no Set
+from collections.abc import Set
+class S(object):
+    def __init__(self, x):
+        self.x = set(x)
+
+    def __contains__(self, e):
+        return e in self.x
+
+    def __iter__(self):
+        return iter(self.x)
+
+    def __len__(self):
+        return len(self.x)
+
+    @classmethod
+    def _from_iterable(cls, it):
+        return S(it)
+
+    def __repr__(self):
+        return "S" + str(sorted(self.x))
+
+    __ne__ = Set.__le__
+    __or__ = Set.__or__
+    __and__ = Set.__and__
+    __sub__ = Set.__sub__
+    __xor__ = Set.__xor__
+    __ge__ = Set.__ge__
+    __eq__ = Set.__eq__
+    __hash__ = None
+    isdisjoint = Set.isdisjoint
+    union = __or__
+
+
+print(S([1, 2]) | S([3]), S([1, 2]) & S([2]), S([1, 2]) - S([2]), S([1, 2]) ^ S([2, 3]))
+print(S([1]) != S([1, 2]), S([1]) == S([1]), S([1]).isdisjoint(S([2])), S([1]).union(S([5])))

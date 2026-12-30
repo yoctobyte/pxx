@@ -6377,6 +6377,22 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_a_metaclass_over_abcmeta.npy $(TESTTMP)/test_nilpy_b89_3M_1_26
+	$(TESTTMP)/test_nilpy_b89_3M_1_26 | diff -u test/test_nilpy_a_metaclass_over_abcmeta.expected -
+	./$(COMPILER) test/test_nilpy_a_conditional_with_a_list_and_a_name.npy $(TESTTMP)/test_nilpy_b89_3L_1_26
+	$(TESTTMP)/test_nilpy_b89_3L_1_26 | diff -u test/test_nilpy_a_conditional_with_a_list_and_a_name.expected -
+	./$(COMPILER) test/test_nilpy_a_string_like_an_imported_name.npy $(TESTTMP)/test_nilpy_b89_3K_1_26
+	$(TESTTMP)/test_nilpy_b89_3K_1_26 | diff -u test/test_nilpy_a_string_like_an_imported_name.expected -
+	./$(COMPILER) test/test_nilpy_the_operators_of_abc_set_in_a_class.npy $(TESTTMP)/test_nilpy_b89_3J_1_26
+	$(TESTTMP)/test_nilpy_b89_3J_1_26 | diff -u test/test_nilpy_the_operators_of_abc_set_in_a_class.expected -
+	./$(COMPILER) test/test_nilpy_namedtuple_as_a_value.npy $(TESTTMP)/test_nilpy_b89_3I_1_26
+	$(TESTTMP)/test_nilpy_b89_3I_1_26 | diff -u test/test_nilpy_namedtuple_as_a_value.expected -
+	./$(COMPILER) test/test_nilpy_an_import_guard_that_can_still_fail.npy $(TESTTMP)/test_nilpy_b89_3H_1_26
+	$(TESTTMP)/test_nilpy_b89_3H_1_26 | diff -u test/test_nilpy_an_import_guard_that_can_still_fail.expected -
+	./$(COMPILER) test/test_nilpy_bases_of_a_class_with_several.npy $(TESTTMP)/test_nilpy_b89_3G_1_26
+	$(TESTTMP)/test_nilpy_b89_3G_1_26 | diff -u test/test_nilpy_bases_of_a_class_with_several.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_class_over_an_imported_one_with_a_class_in_it.npy $(TESTTMP)/test_nilpy_b89_3F_1_26
+	$(TESTTMP)/test_nilpy_b89_3F_1_26 | diff -u test/test_nilpy_class_over_an_imported_one_with_a_class_in_it.expected -
 	./$(COMPILER) test/test_nilpy_a_traceback_object_in_a_handler.npy $(TESTTMP)/test_nilpy_b89_3E_1_26
 	$(TESTTMP)/test_nilpy_b89_3E_1_26 | diff -u test/test_nilpy_a_traceback_object_in_a_handler.expected -
 	./$(COMPILER) test/test_nilpy_type_over_classes_that_only_the_run_knows.npy $(TESTTMP)/test_nilpy_b89_3D_1_26

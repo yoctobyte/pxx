@@ -1,0 +1,59 @@
+# __bases__ of a class with several bases, in the order written
+def names(c):
+    return [b.__name__ for b in c.__bases__]
+
+
+class A:
+    def a(self): return 1
+
+
+class B(A):
+    def b(self): return 2
+
+
+class M:
+    def m(self): return 3
+
+
+class K:
+    def k(self): return 4
+
+
+class P1(M, B): pass
+class P2(B, M): pass
+class P3(M, K): pass
+class P4(M, K, B): pass
+class P5(P4): pass
+
+
+class S(A):
+    def a(self): return super().a() + 10
+
+
+class T(A):
+    def a(self): return super().a() + 100
+
+
+class D(S, T):
+    def a(self): return super().a() + 1000
+
+
+class E(M, Exception): pass
+
+
+for c in (P1, P2, P3, P4, P5, D, S, E, A):
+    print(c.__name__, names(c))
+M2 = P2
+print(M2.__bases__ == (B, M), P1.__bases__[0] is M, D().a())
+
+
+def every(bases, seen):
+    for c in bases:
+        if c in seen:
+            continue
+        seen.append(c)
+        every(c.__bases__, seen)
+    return seen
+
+
+print([c.__name__ for c in every((D, P4), [])])

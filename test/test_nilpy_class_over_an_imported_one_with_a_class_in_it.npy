@@ -1,0 +1,16 @@
+# A class with a metaclass over ABCMeta and three bases, one of another module with a class in it; names that differ in case, one from an import that misses
+from py_checked_vec import CheckedVec
+from py_plain_vec import PVec, pvec, PlainVec
+
+c = CheckedVec(3)
+print(c.evolver().get(), c.tag(), c.n, type(c.evolver()).__name__)
+print(c.over)
+print(CheckedVec.over)
+p = pvec(4)
+print(type(p).__name__, p.n, p.evolver().get(), p.made().n)
+print(isinstance(p, PVec), isinstance(p, PlainVec), isinstance(c, PlainVec))
+print(PlainVec.__bases__, PlainVec.__mro__ == (PlainVec, object))
+try:
+    PVec()
+except TypeError:
+    print("abstract")

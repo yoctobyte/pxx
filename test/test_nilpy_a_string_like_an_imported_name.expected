@@ -1,0 +1,4 @@
+sep here linesep platform maxsize sephere 3
+1 2 ['here', 'sep'] True ['sep', ('here',)]
+False False 1 1 True
+sep b'sep' sep here

@@ -1,0 +1,47 @@
+# try: import .. except ImportError: the import is there, and the block raises the error itself or misses another import
+try:
+    import os
+    print("in", len(os.sep))
+    raise ImportError("late")
+except ImportError as e:
+    print("caught", e)
+
+try:
+    import os
+    if len(os.sep) == 1:
+        import nothing_of_that_name
+        print("not here")
+except ImportError as e:
+    print("caught", e)
+else:
+    print("no else")
+
+try:
+    from os import sep
+    if sep == "":
+        from nothing_of_that_name import x
+    found = "sep"
+except ImportError:
+    found = "none"
+else:
+    found += "!"
+print(found)
+
+
+def f():
+    try:
+        import json
+        if json.loads("1") == 1:
+            raise ImportError("in f")
+        return json
+    except ImportError as e:
+        return str(e)
+
+
+print(f())
+try:
+    import os
+    kind = os.sep
+except ImportError:
+    kind = "none"
+print(len(kind))

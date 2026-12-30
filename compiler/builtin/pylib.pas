@@ -7844,18 +7844,116 @@ begin
   end;
 end;
 
+{ the class whose record is p, as a value; a copy of a class (_pxxmi_, _pxxmx_)
+  is the class it was made of. False: over a builtin type. }
+function pycls_ofrec(p: PClassRTTI; out r: Variant): Boolean;
+var nm: AnsiString;
+begin
+  Result := True;
+  if p = nil then nm := '' else nm := p^.NamePtr^;
+  if (nm = '') or (nm = 'TObject') or (nm = 'ExceptionBase') then r := pybtype_make(PYBT_OBJECT)
+  else if nm = '_pxxstr' then r := pybtype_make(PYBT_STR)
+  else if nm = '_pxxint' then r := pybtype_make(PYBT_INT)
+  else if nm = '_pxxfloat' then r := pybtype_make(PYBT_FLOAT)
+  else if Copy(nm, 1, 4) = '_pxx' then
+  begin
+    Result := False;
+    if (Copy(nm, 1, 7) <> '_pxxmi_') and (Copy(nm, 1, 7) <> '_pxxmx_') then Exit;
+    if PInt64(NativeInt(p) + 112)^ and $FFFFFF = 0 then Exit;
+    Result := pycls_ofrec(PClassRTTI(Pointer(NativeInt(PInt64(NativeInt(PInt64(NativeInt(p) + 120)^))^))), r);
+  end
+  else
+  begin
+    r := pynone;
+    PPyVarRec(@r)^.VType := 11;
+    PPyVarRec(@r)^.Payload := Int64(NativeInt(p));
+  end;
+end;
+
+{ `C.__bases__` of a class with several: the parent and the flattened ones in the
+  order written; or, where the parent is a copy (PySubMro), the classes of the
+  order that no base before them is over. nil: not known. }
+function pycls_several(c: PClassRTTI): TPyList;
+var w, n, i, k: Int64; p: PClassRTTI; r, q: Variant; nm: AnsiString; ok, over: Boolean;
+begin
+  Result := TPyList.Create;
+  Result.FKind := PYSEQ_TUPLE;
+  ok := True;
+  p := PClassRTTI(c^.ParentRTTI);
+  w := PInt64(NativeInt(c) + 112)^;
+  if p <> nil then nm := p^.NamePtr^ else nm := '';
+  if (Copy(nm, 1, 7) = '_pxxmi_') and ((w shr 26) and 63 = 0) then
+  begin
+    repeat
+      nm := p^.NamePtr^;
+      ok := pycls_ofrec(p, r);
+      over := False;
+      if ok and (pyvartag(r) = 11) then
+        for i := 0 to Result.count - 1 do
+        begin
+          q := Result.at(i);
+          if __pxxInheritsFrom(pyvarobj(q), pyvarobj(r)) then over := True;
+        end;
+      if ok and not over then Result.append(r);
+      p := PClassRTTI(p^.ParentRTTI);
+    until not ok or (Copy(nm, 1, 7) <> '_pxxmi_') or (p = nil) or (p^.NamePtr^ = 'TObject');
+  end
+  else
+  begin
+    k := (w shr 26) and 7;
+    n := (w shr 29) and 7;
+    { none: one base, and the rows are of .register; 7: not known }
+    if (n = 0) and (k = 0) then begin k := 1; n := 1; end;
+    ok := n > 0;     { k = 0: all of them are flattened }
+    i := 1;
+    w := 0;
+    while ok and (i <= n) do
+    begin
+      if i = k then ok := pycls_ofrec(p, r)
+      else
+      begin
+        ok := pycls_ofrec(PClassRTTI(Pointer(NativeInt(PInt64(NativeInt(PInt64(NativeInt(c) + 120)^) + w * 8)^))), r);
+        Inc(w);
+      end;
+      if ok then Result.append(r);
+      Inc(i);
+    end;
+  end;
+  if not ok then
+  begin
+    PXXObjRelease(Pointer(Result));
+    Result := nil;
+  end;
+end;
+
 function pycls_bases(const c: Variant; const name: AnsiString): Variant;
-var l: TPyList; p: PClassRTTI; r: Variant; nm: AnsiString; done: Boolean; obj: Variant;
+var l, several: TPyList; p: PClassRTTI; r: Variant; nm: AnsiString; done: Boolean; obj: Variant;
 begin
   l := TPyList.Create;
   l.FKind := PYSEQ_TUPLE;
   p := PClassRTTI(Pointer(NativeInt(PPyVarRec(@c)^.Payload)));
+  if name = '__bases__' then
+  begin
+    nm := '';
+    if p^.ParentRTTI <> nil then nm := PClassRTTI(p^.ParentRTTI)^.NamePtr^;
+    if (PInt64(NativeInt(p) + 112)^ and $FFFFFF <> 0) or (Copy(nm, 1, 5) = '_pxxm') then
+    begin
+      several := pycls_several(p);
+      if several <> nil then
+      begin
+        PXXObjRelease(Pointer(l));
+        Result := several;
+        PXXObjRelease(Pointer(several));
+        Exit;
+      end;
+    end;
+  end;
   if name = '__mro__' then l.append(c);
   done := False;
   obj := pybtype_make(PYBT_OBJECT);
   while not done do
   begin
-    if PInt64(NativeInt(p) + 112)^ and $FFFFFF <> 0 then
+    if (PInt64(NativeInt(p) + 112)^ shr 26) and 63 <> 0 then
     if Copy(p^.NamePtr^, 1, 7) <> '_pxxmi_' then
     begin
       PXXObjRelease(Pointer(l));

@@ -1,0 +1,4 @@
+P(a=1, b=2) True namedtuple
+Q(x=3) 4
+R(u=1, v=2)
+1 ('u',)

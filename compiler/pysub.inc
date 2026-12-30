@@ -440,7 +440,13 @@ begin
   while i < TokCount - 3 do
   begin
     p := PySubCallAt(i, lo, 'namedtuple', 'collections');
-    if (p >= 0) and (Tokens[p].Kind = tkLParen) then
+    { ...and the name as a value, `ns["namedtuple"] = namedtuple` }
+    if p >= 0 then
+      if not (Tokens[p].Kind = tkLParen) then
+        if not (Tokens[p].Kind in [tkComma, tkRParen, tkRBrack, tkEnd, tkNewline, tkSemicolon]) or
+           PyNcIs(PyNcLineOf(i), 'from') or (Tokens[PyNcLineOf(i)].Kind = tkUses) or
+           (Tokens[i - 1].Kind in [tkFunction, tkClass]) or PyNcIs(i - 1, 'as') then p := -1;
+    if p >= 0 then
     begin
       if p = i + 3 then RemoveTokens(i, 2);
       PyNcSetName(i, '_pxxnamedtuple');
@@ -20893,6 +20899,31 @@ begin
     end;
 end;
 
+{ `try: from fast import f` / `except ImportError: f = slow` in the module m:
+  only that module can say what w is }
+function PyMixGuarded(const m: TPyTokBuf; const w: AnsiString): Boolean;
+var i, d, def_: Integer; st: Boolean;
+begin
+  Result := False;
+  d := 0;
+  def_ := -1;
+  st := True;
+  for i := 0 to m.N - 2 do
+  begin
+    if m.T[i].Kind = tkIndent then Inc(d)
+    else if m.T[i].Kind = tkDedent then
+    begin
+      Dec(d);
+      if d <= def_ then def_ := -1;
+    end;
+    if st and (def_ < 0) then
+      if m.T[i].Kind in [tkFunction, tkClass] then def_ := d
+      else if (d > 0) and (m.T[i].Kind = tkIdent) and (m.T[i + 1].Kind = tkAssign) then
+        if PyMixText(m, i) = w then begin Result := True; Exit; end;
+    st := m.T[i].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon];
+  end;
+end;
+
 { In front of `at`: the class cls of the module `path` as `_pxxmx_cls`, with
   the imports it needs. want: the classes that are copied as well. False, and
   nothing inserted, when it says what a copy cannot. }
@@ -20995,7 +21026,7 @@ var m, b, im: TPyTokBuf; i, k, d, a, z, line, cnt, how, p, q, h: Integer; md, w,
 
 begin
   Result := False;
-  if not PySubFindModule(path, level) or PyMvPas or not PyMvOwn then Exit;
+  if not PySubFindModule(path, level) or PyMvPas or not PyMvOwn and (path <> 'collections_abc') then Exit;
   line := Tokens[at].Line;
   w := Source;
   Source := PyMvText + #10;
@@ -21057,6 +21088,37 @@ begin
   { the names of its module }
   h := p + 1;
   if Tokens[p + 2].Kind = tkLParen then h := PySubClose(p + 2);
+  { a class in it stays the one of the original: `Ev = PV.Ev` }
+  k := h;
+  while k < at + cnt - 1 do
+  begin
+    Inc(k);
+    if (Tokens[k].Kind = tkIdent) and (Tokens[k - 1].Kind <> tkClass) then
+    begin
+      { a use of it is one token, `PV.Ev`, by now }
+      w := PyLexTokText(k);
+      if Copy(w, 1, Length(cls) + 1) <> cls + '.' then Continue;
+      PySubSnippet(cls + '.' + Copy(w, Length(cls) + 2, Length(w)) + #10, Tokens[k].Line, im);
+      while im.T[im.N - 1].Kind in [tkNewline, tkEOF] do Dec(im.N);
+      RemoveTokens(k, 1);
+      PyTbInsert(k, im);
+      cnt := cnt + im.N - 1;
+      k := k + im.N - 1;
+      Continue;
+    end;
+    if (Tokens[k].Kind <> tkClass) or (Tokens[k + 1].Kind <> tkIdent) or not PyNcLineStart(k, lo) then Continue;
+    w := PyLexTokText(k + 1);
+    if (Copy(w, 1, Length(cls) + 1) <> cls + '.') or (PySubDecorated(k, lo) <> k) then Continue;
+    Delete(w, 1, Length(cls) + 1);
+    z := PyNcEnd(k);
+    if (z < 0) or (Pos('.', w) > 0) then Continue;
+    PySubSnippet(w + ' = ' + cls + '.' + w + #10, Tokens[k].Line, im);
+    while im.T[im.N - 1].Kind = tkEOF do Dec(im.N);
+    RemoveTokens(k, z - k);
+    PyTbInsert(k, im);
+    cnt := cnt - (z - k) + im.N;
+    k := k + im.N - 1;
+  end;
   vars := '';
   i := at;
   while i < at + cnt do
@@ -21071,7 +21133,12 @@ begin
         if (Tokens[i - 1].Kind = tkLParen) and PyNcIs(i - 2, 'super') then begin PyNcSetName(i, '_pxxmx_' + w); Inc(i); Continue; end;
         spec := 'def';
       end
-      else spec := Bound(w);
+      else
+      begin
+        spec := Bound(w);
+        if (Copy(spec, 1, 5) = 'from ') or (Copy(spec, 1, 7) = 'import ') then
+          if PyMixGuarded(m, w) then spec := 'var';
+      end;
       if spec <> '' then
       begin
         { a name of the def's own }
@@ -30185,6 +30252,8 @@ begin
                 own := True;
               end;
         if not own then begin Inc(i); Continue; end;
+        { its file in lib/rtl }
+        if (path = 'collections/abc') and (level = 0) then path := 'collections_abc';
         for k := 1 to 6 do
           if PySubFindModule(path, level) and not PyMvPas and not PySubBasesIn(PyMvText, cls, all) then
           begin

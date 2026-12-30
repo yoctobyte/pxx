@@ -1,0 +1,10 @@
+# a string with the text of a name imported from os or sys is that string
+from os import sep, curdir as here, linesep
+from sys import platform, maxsize
+
+print("sep", "here", "linesep", "platform", "maxsize", 'sep' + "here", len("sep"))
+d = {"sep": 1, "here": 2}
+print(d["sep"], d["here"], sorted(d), "sep" in d, ["sep", ("here",)])
+print(sep == "sep", here == "here", len(sep), len(here), maxsize > 5)
+x = "sep"
+print(x, b"sep", f"{x} here")

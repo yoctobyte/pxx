@@ -1,0 +1,19 @@
+# namedtuple in a dict, as an argument, under another name
+import collections
+from collections import namedtuple
+
+
+def make(f, name, fields):
+    return f(name, fields)
+
+
+d = dict(namedtuple=namedtuple)
+P = namedtuple("P", "a b")
+print(P(1, 2), "namedtuple" in d, d["namedtuple"].__name__)
+f = d["namedtuple"]
+Q = f("Q", ["x"])
+print(Q(3), Q(4).x)
+R = make(namedtuple, "R", "u v")
+print(R(1, v=2))
+S = make(collections.namedtuple, "S", "u")
+print(S(1).u, S._fields)

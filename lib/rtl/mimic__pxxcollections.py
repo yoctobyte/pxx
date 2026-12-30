@@ -598,3 +598,6 @@ class _NtType:
 
 def _pxxnamedtuple(typename: Any, field_names: Any, *, rename: Any = False, defaults: Any = None, module: Any = None):
     return _NtType(typename, field_names, rename, defaults, module)
+
+
+_pxxnamedtuple.__name__ = "namedtuple"

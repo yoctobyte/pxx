@@ -33,8 +33,9 @@ begin
   for i := lo to TokCount - 4 do
     if (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkAssign) and PyNcIs(i, 'metaclass') then Exit
     else if (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkLParen) and PyNcIs(i, 'with_metaclass') then Exit
-    else if (Tokens[i].Kind = tkClass) and (Tokens[i + 2].Kind = tkLParen) and PyNcIs(i + 3, 'type') and
-            (Tokens[i + 4].Kind in [tkRParen, tkComma]) then Exit;
+    else if (Tokens[i].Kind = tkClass) and (Tokens[i + 2].Kind = tkLParen) then
+      if (PyNcIs(i + 3, 'type') or PyNcIs(i + 3, 'ABCMeta')) and (Tokens[i + 4].Kind in [tkRParen, tkComma]) or
+         PyNcIs(i + 3, 'abc') and PyNcIs(i + 5, 'ABCMeta') then Exit;
   Result := False;
 end;
 
@@ -432,6 +433,10 @@ begin
         if (q > k) and (Tokens[k].Kind = tkIdent) and (PySubTop(k, q, tkAssign, '') < 0) then
         begin
           p := k;
+          { typing's are no values here }
+          if (PyNcIs(k, 'Generic') or PyNcIs(k, 'Protocol')) and (Tokens[k + 1].Kind in [tkLBrack, tkComma, tkRParen]) then
+            PyTbAdd(bases, tkIdent, 'object', line)
+          else
           while (p < q) and (Tokens[p].Kind <> tkLBrack) do begin PyTbTok(bases, Tokens[p]); Inc(p); end;
           PyTbAdd(bases, tkComma, '', line);
         end;
@@ -442,7 +447,9 @@ begin
            (Tokens[k + 1].Kind in [tkRParen, tkComma]) then
         begin
           w := PyLexTokText(k);
-          if any and (PyNcIs(k, 'type') or PyMetaIn(PyMetaNames, w)) then isMeta := True;
+          if any and (PyNcIs(k, 'type') or PyMetaIn(PyMetaNames, w) or
+                      { a base, and no `metaclass=abc.ABCMeta` }
+                      PyNcIs(k, 'ABCMeta') and ((Tokens[k - 1].Kind <> tkDot) or (Tokens[k - 3].Kind in [tkLParen, tkComma]))) then isMeta := True;
           if PyMetaIn(PyMetaHooked, w) then hooked := True;
           if PyMetaIn(PyMetaCalled, w) then called := True;
           if PyMetaIn(PyMetaInst, w) and not PyMetaIn(PyMetaInst, nm) then PyMetaInst := PyMetaInst + nm + ':';
@@ -503,6 +510,20 @@ begin
     Inc(i);
   end;
   if not any then Exit;
+  { `def f(cls: M)`: what comes is a class }
+  if PyMetaNames <> ':' then
+    for i := lo to TokCount - 5 do
+      if (Tokens[i].Kind = tkFunction) and (Tokens[i + 1].Kind = tkIdent) and (Tokens[i + 2].Kind = tkLParen) then
+      begin
+        z := PySubClose(i + 2);
+        for k := i + 4 to z - 2 do
+          if (Tokens[k].Kind = tkColon) and (Tokens[k + 1].Kind = tkIdent) and (Tokens[k - 1].Kind = tkIdent) and
+             (Tokens[k + 2].Kind in [tkComma, tkRParen, tkAssign, tkNewline]) then
+            if PyMetaIn(PyMetaNames, PyLexTokText(k + 1)) then PyNcSetName(k + 1, 'Any');
+        if (Tokens[z + 1].Kind = tkMinus) and (Tokens[z + 2].Kind = tkGt) and (Tokens[z + 3].Kind = tkIdent) and
+           (Tokens[z + 4].Kind = tkColon) then
+          if PyMetaIn(PyMetaNames, PyLexTokText(z + 3)) then PyNcSetName(z + 3, 'Any');
+      end;
   { the parser answers isinstance(x, C) by the class: ask when it runs }
   if PyMetaInst <> ':' then
     for i := lo to TokCount - 5 do
