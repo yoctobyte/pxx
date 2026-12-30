@@ -1,0 +1,15 @@
+(1,) [('key', 2)]
+('s', 3) [('end', 3)]
+('s', 3)
+((1, 2), 3) [('sep', 1)]
+([1, (2, 3)],) [('sep', 2)]
+('x', 1, 'x', 1, 'x', 1, 'x', 1, 'x', 'x', 1, 'x') [('last', (('x', 1), 'x', 1, 'x', [('x', 1), 'x', 1]))]
+outer outer outer outer outer outer outer outer outer outer outer outer outer outer outer outer outer
+(1, 2) [('w', 'outer')]
+(3, 4) [('w', 'outer')]
+(1, 'outer') [('v', 2)]
+(3, 'outer') [('v', 4)]
+outer outer outer
+('p',) [('y', 'q')]
+('q',) [('x', 'p')]
+({'a': 'b', 'b': 'a'},) [('x', 'a')]

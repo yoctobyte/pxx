@@ -45521,11 +45521,13 @@ function PyInUnpackTarget(i, bodyStart, bodyEnd: Integer): Boolean;
 { Is the identifier at token i one element of an unpacking TARGET list:
   everything from the statement start to it, and from it to a depth-0 `=`
   (or back to a `for`), is identifiers, commas, stars and grouping only, with
-  at least one comma? A keyword argument `f(a, b=1)` fails on the `f(` side. }
+  at least one comma? In a keyword argument `f(a, b=1)` the bracket is still
+  open at the `=`. }
 var k, depth: Integer; comma: Boolean;
 begin
   Result := False;
   comma := False;
+  depth := 0;
   { backwards to the statement start (or a `for`) }
   k := i - 1;
   while k >= bodyStart do
@@ -45537,7 +45539,9 @@ begin
     end;
     case Tokens[k].Kind of
       tkComma: comma := True;
-      tkIdent, tkLParen, tkLBrack, tkStar: ;
+      tkIdent, tkStar: ;
+      tkLParen, tkLBrack: Inc(depth);
+      tkRParen, tkRBrack: Dec(depth);
       tkFor:
         begin
           Result := comma or ((i + 1 < bodyEnd) and (Tokens[i + 1].Kind = tkComma));
@@ -45550,7 +45554,6 @@ begin
     Dec(k);
   end;
   { forwards to the `=` }
-  depth := 0;
   k := i + 1;
   while k < bodyEnd do
   begin

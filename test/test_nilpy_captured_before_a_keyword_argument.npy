@@ -1,0 +1,74 @@
+def en(*a, **k):
+    print(a, sorted(k.items()))
+    return a
+
+
+def plain(x, key):
+    def go():
+        en(x, key=key)
+    go()
+
+
+def nested_call(x, lo):
+    def go():
+        print(en(x, lo, end=lo))
+    go()
+
+
+def in_a_tuple(x, y, z):
+    def go():
+        en((x, y), z, sep=1)
+        en([x, (y, z)], sep=2)
+    go()
+
+
+def own_names(x):
+    def go():
+        a, b = x, 1
+        (c, d) = a, b
+        [e, f] = c, d
+        (g, h), i = (e, f), a
+        j, (k, l) = g, (h, i)
+        m = n, o = j, k
+        p, *q = l, m, n, o
+        en(a, b, c, d, e, f, g, h, i, j, k, l, last=(m, n, o, p, q))
+    a = b = c = d = e = f = g = h = i = j = k = l = m = n = o = p = q = "outer"
+    go()
+    print(a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q)
+
+
+def loops(rows):
+    k = v = w = "outer"
+
+    def go():
+        for k, v in rows:
+            en(k, v, w=w)
+        for (k, v) in rows:
+            en(k, w, v=v)
+    go()
+    print(k, v, w)
+
+
+def deeper(x, y):
+    def one():
+        def two():
+            en(x, y=y)
+        two()
+        en(y, x=x)
+    one()
+
+
+def stored(d, x, y):
+    def go():
+        d[x], d[y] = y, x
+        en(d, x=x)
+    go()
+
+
+plain(1, 2)
+nested_call("s", 3)
+in_a_tuple(1, 2, 3)
+own_names("x")
+loops([(1, 2), (3, 4)])
+deeper("p", "q")
+stored({}, "a", "b")
