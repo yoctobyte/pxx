@@ -5096,6 +5096,16 @@ end;
 var
   CxtFriendSpec, CxtFriendCls: TCxtIntArr;
   CxtFriendN: Integer;
+  { CxtInstFriends' candidates per namespace scope: the functions and
+    templates of the scope that are no instance copies, in scope order
+    (a chain through CxtFrCandNext, by decl), and the last declaration of
+    the scope already looked at. Each class instance walked the whole
+    namespace, every friend copy before it included: json's mixed
+    json_pointer comparisons cost a second or more each (bug-c-cxx17-json-
+    pointer-unit-takes-53-minutes-to-compile) }
+  CxtFrCandHead, CxtFrCandTail, CxtFrScanned: TCxtIntArr;
+  CxtFrCandNext: TCxtIntArr;
+  CxtFrGen: Integer = -1;
   { the class each recorded friend belongs to, by decl (-1: none), so
     lookup can ask in constant time (CxtFriendClassOf scanned the list) }
   CxtFriendClsOf: TCxtIntArr;
@@ -5163,13 +5173,48 @@ begin
   CxtFriendNoteCls(nf, c);
 end;
 
+{ bring scope ns's candidate chain up to date: the declarations added
+  since the last look. Scopes only grow at their end (CtDecl). The full
+  test stays in CxtInstFriends, at use: a body, a pattern or a flag may
+  come later than the declaration }
+procedure CxtFrCandUpdate(ns: Integer);
+var i, n, f: Integer;
+begin
+  if CxtFrGen <> CtResetGen then
+  begin
+    SetLength(CxtFrScanned, 0); SetLength(CxtFrCandHead, 0); SetLength(CxtFrCandTail, 0);
+    CxtFrGen := CtResetGen;
+  end;
+  if ns >= Length(CxtFrScanned) then
+  begin
+    n := Length(CxtFrScanned);
+    SetLength(CxtFrScanned, ns + 256); SetLength(CxtFrCandHead, ns + 256); SetLength(CxtFrCandTail, ns + 256);
+    for i := n to ns + 255 do begin CxtFrScanned[i] := -2; CxtFrCandHead[i] := -1; CxtFrCandTail[i] := -1; end;
+  end;
+  if CxtFrScanned[ns] = -2 then f := CtSFirst[ns]
+  else f := CtDNextInScope[CxtFrScanned[ns]];
+  while f >= 0 do
+  begin
+    if ((CtDKind[f] = cdkFunc) or (CtDKind[f] = cdkTemplate)) and ((CtDFlags[f] and cdfInstantiated) = 0) then
+    begin
+      if f >= Length(CxtFrCandNext) then SetLength(CxtFrCandNext, f + 4096);
+      CxtFrCandNext[f] := -1;
+      if CxtFrCandTail[ns] < 0 then CxtFrCandHead[ns] := f else CxtFrCandNext[CxtFrCandTail[ns]] := f;
+      CxtFrCandTail[ns] := f;
+    end;
+    CxtFrScanned[ns] := f;
+    f := CtDNextInScope[f];
+  end;
+end;
+
 procedure CxtInstFriends(pat, c: Integer);
 var ns, f, nf, p, nt: Integer; failed: Boolean;
 begin
   ns := CtDInner[pat];
   while (ns >= 0) and (CtSKind[ns] <> cskNamespace) do ns := CtSParent[ns];
   if ns < 0 then Exit;
-  f := CtSFirst[ns];
+  CxtFrCandUpdate(ns);
+  f := CxtFrCandHead[ns];
   while f >= 0 do begin
     if (CtDKind[f] = cdkFunc) and ((CtDFlags[f] and cdfFriend) <> 0) and (CtDInner[f] >= 0) and
        (CtDBody[f] >= 0) and (CtSParent[CtDInner[f]] = CtDInner[pat]) and
@@ -5215,7 +5260,7 @@ begin
         CxtFriendRecord(nt, c);
       end;
     end;
-    f := CtDNextInScope[f];
+    f := CxtFrCandNext[f];
   end;
 end;
 
@@ -6060,20 +6105,65 @@ var
   CxiPackN: Integer;
   CxiCurScope: Integer;     { the pattern scope the walk is in, for name lookup }
 
-procedure CxiMapPut(var m: TCxtIntArr; i, v: Integer);
-var k, old: Integer;
+{ the clone maps (old node, scope or decl -> its copy) are hash tables in
+  an integer array: m[0] the entry count, then key, value pairs, key -1
+  free, a power of two of them. Indexed directly by the old number, every
+  clone began with an empty map and grew it to twice the unit's node count
+  and filled that with -1: each friend, member or body cloned cost the
+  whole unit again (json's json_pointer comparisons, a second or more
+  each). Nothing is ever removed; an absent key reads -1 }
+procedure CxiMapInit(var m: TCxtIntArr; cap: Integer);
+var k: Integer;
 begin
-  if i >= Length(m) then begin
-    old := Length(m);
-    SetLength(m, i * 2 + 256);
-    for k := old to High(m) do m[k] := -1;
+  SetLength(m, 1 + 2 * cap);
+  m[0] := 0;
+  for k := 0 to cap - 1 do m[1 + 2 * k] := -1;
+end;
+
+function CxiMapSlot(const m: TCxtIntArr; i: Integer): Integer;
+var cap: Integer;
+begin
+  cap := (Length(m) - 1) div 2;
+  Result := (i xor (i shr 9) xor (i shr 19)) and (cap - 1);
+  while (m[1 + 2 * Result] <> -1) and (m[1 + 2 * Result] <> i) do Result := (Result + 1) and (cap - 1);
+end;
+
+procedure CxiMapPut(var m: TCxtIntArr; i, v: Integer);
+var old: TCxtIntArr; k, h, cap: Integer;
+begin
+  if i < 0 then Exit;
+  if Length(m) = 0 then CxiMapInit(m, 64);
+  cap := (Length(m) - 1) div 2;
+  if (m[0] + 1) * 2 > cap then
+  begin
+    old := m;
+    m := nil;
+    CxiMapInit(m, cap * 2);
+    for k := 0 to cap - 1 do
+      if old[1 + 2 * k] <> -1 then
+      begin
+        h := CxiMapSlot(m, old[1 + 2 * k]);
+        m[1 + 2 * h] := old[1 + 2 * k];
+        m[2 + 2 * h] := old[2 + 2 * k];
+        m[0] := m[0] + 1;
+      end;
   end;
-  m[i] := v;
+  h := CxiMapSlot(m, i);
+  if m[1 + 2 * h] = -1 then
+  begin
+    m[1 + 2 * h] := i;
+    m[0] := m[0] + 1;
+  end;
+  m[2 + 2 * h] := v;
 end;
 
 function CxiMapAt(const m: TCxtIntArr; i: Integer): Integer;
+var h: Integer;
 begin
-  if (i >= 0) and (i < Length(m)) then Result := m[i] else Result := -1;
+  Result := -1;
+  if (i < 0) or (Length(m) = 0) then Exit;
+  h := CxiMapSlot(m, i);
+  if m[1 + 2 * h] = i then Result := m[2 + 2 * h];
 end;
 
 { does scope s lie inside the pattern's parameter scope (or is it)? }

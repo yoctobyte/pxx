@@ -1844,10 +1844,46 @@ end;
 { every function or function template named like d in d's scope (and,
   through using-declarations, elsewhere): the overload set }
 function CxsOverloadSet(d: Integer): Integer;
-var items: array of Integer; c, sc: Integer;
+var items, hs: array of Integer; c, sc: Integer; negSeen: Boolean;
+
+  { has x been added already: a hash set of the items, local to this
+    call. The list was scanned per candidate, CxsTarget resolved again
+    for every entry: an operator's set in a namespace full of friend
+    copies (json's operator== per json_pointer and basic_json instance)
+    cost that squared, minutes for json's unit-json_pointer.cpp }
+  function Seen(x: Integer): Boolean;
+  var h, cap, k: Integer; o: array of Integer;
+  begin
+    if x < 0 then
+    begin
+      Result := negSeen;
+      negSeen := True;
+      Exit;
+    end;
+    if (c + 1) * 2 > Length(hs) then
+    begin
+      o := hs;
+      cap := Length(hs) * 2;
+      if cap < 64 then cap := 64;
+      SetLength(hs, cap);
+      for k := 0 to cap - 1 do hs[k] := -1;
+      for k := 0 to Length(o) - 1 do
+        if o[k] >= 0 then
+        begin
+          h := (o[k] xor (o[k] shr 9)) and (cap - 1);
+          while hs[h] >= 0 do h := (h + 1) and (cap - 1);
+          hs[h] := o[k];
+        end;
+    end;
+    cap := Length(hs);
+    h := (x xor (x shr 9)) and (cap - 1);
+    while (hs[h] >= 0) and (hs[h] <> x) do h := (h + 1) and (cap - 1);
+    Result := hs[h] = x;
+    if not Result then hs[h] := x;
+  end;
 
   procedure AddChain0(e, depth: Integer);
-  var i, t: Integer; dup: Boolean;
+  var t, x: Integer;
   begin
     while e >= 0 do
     begin
@@ -1869,15 +1905,13 @@ var items: array of Integer; c, sc: Integer;
         t := CxsUsingInstTarget(e, t);
         if (depth < 32) and (t >= 0) and (t <> e) then AddChain0(t, depth + 1);
       end
-      else if CxsIsFuncLike(e) and ((CtDFlagsOf(CxsTarget(e)) and cdfGuide) = 0) and
-         not CxtIsPatternFriend(CxsTarget(e)) then
+      else if CxsIsFuncLike(e) then
       begin
-        dup := False;
-        for i := 0 to c - 1 do if items[i] = CxsTarget(e) then dup := True;
-        if not dup then
+        x := CxsTarget(e);
+        if ((CtDFlagsOf(x) and cdfGuide) = 0) and not CxtIsPatternFriend(x) and not Seen(x) then
         begin
           if c >= Length(items) then SetLength(items, c * 2);
-          items[c] := CxsTarget(e);
+          items[c] := x;
           Inc(c);
         end;
       end;
@@ -1915,6 +1949,7 @@ var items: array of Integer; c, sc: Integer;
 
 begin
   c := 0;
+  negSeen := False;
   SetLength(items, 8);
   AddChain(d);
   { [namespace.def]/7: an inline namespace's members are members of the

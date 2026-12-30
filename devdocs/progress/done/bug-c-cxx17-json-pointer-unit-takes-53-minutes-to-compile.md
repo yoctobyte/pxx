@@ -72,3 +72,18 @@ summary: "unit.cpp + unit-json_pointer.cpp compiles in 3202 s on plexus (master 
   gdb sampling (perf is not allowed on plexus) to confirm which step
   repeats. Probe files: scratchpad jpb/ (e0*.cpp, p32.cpp), recreate from
   this description if swept.
+
+# Fixed (30 Dec night; lands after the RC pin)
+
+Profiled with an FPC -g build of the compiler under gdb sampling:
+- CxsOverloadSet's duplicate check resolved CxsTarget again for every
+  item already in the set: an operator's set in a namespace full of
+  friend copies cost that squared (128 of 150 samples). Now one
+  CxsTarget per entry and a hash set.
+- The template clone maps (CxiNodeMap, CxiScopeMap, CxiDeclMap) were
+  indexed by the old number: every clone grew a fresh map to twice the
+  unit's node count. Now small hash tables.
+- CxtInstFriends walked the whole namespace per class instance; now a
+  candidate chain per namespace, updated incrementally.
+unit-json_pointer.cpp: 3202 s -> 268 s, 10/10 SAME as g++; allocator
+382 -> 282 s, udt 183 -> 129 s. Objects byte-identical on the probes.

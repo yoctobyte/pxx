@@ -1167,9 +1167,13 @@ end;
 
 { ---------------------------------------------------------------- reset }
 
+var
+  CtResetGen: Integer = 0;   { counts CtReset: caches keyed by decl or scope check it }
+
 procedure CtReset;
 var i: Integer;
 begin
+  Inc(CtResetGen);
   CtTN_ := 0; CtTLPoolN := 0; CtLN := 0; CtDN := 0; CtBN := 0; CtAN := 0; CtSN := 0; CtNN_ := 0;
   CtTHashCap := 0; SetLength(CtTHash, 0);
   CtNameHashCap := 0; CtNameHashUsed := 0; SetLength(CtNameHash, 0);
