@@ -3204,7 +3204,7 @@ begin
   ASTRight[node] := VariantToTk(ASTRight[node], tyInt64);
 end;
 
-function IRLowerAddress(node: Integer): Integer;
+function IRLowerAddressRaw(node: Integer): Integer;
 var baseNode, baseAddr, indexNode, lo, elemSize: Integer;
     elemCap: Integer;   { frozen-string element capacity of an indexed base }
     rcSym, rcPi, rcArg, rcArg2: Integer;
@@ -4356,6 +4356,52 @@ begin
     Result := IRAppend(IR_UNSUPPORTED, ASTKind[node], ASTLeft[node], ASTRight[node], ASTIVal[node], ASTTk[node]);
 end;
 
+function IRLowerAddress(node: Integer): Integer;
+{ IRLowerAddressRaw, plus: an element or a subfield INSIDE a packed record's
+  field is no better aligned than that field. IRFieldRaggedBit speaks for one
+  field access; `p->a[k]` on an int array at offset 1, or `p->n.r` with an
+  ordinary struct n there, ends in a node without the bit. The walk goes
+  through element and field arithmetic only: a load in between (a pointer, a
+  dynamic array's handle) starts a new object. Only for the two back ends that
+  read the bit (XtensaAddrIsRagged, Arm32AddrIsRagged).
+  bug-a-a-packed-record-at-an-odd-address-faults-on-xtensa }
+var a: Integer;
+begin
+  Result := IRLowerAddressRaw(node);
+  if (TargetArch <> TARGET_XTENSA) and (TargetArch <> TARGET_ARM32) then Exit;
+  if Result < 0 then Exit;
+  if (IRKind[Result] <> IR_INDEX) and (IRKind[Result] <> IR_FIELD) then Exit;
+  if (IRKind[Result] = IR_FIELD) and (IRC[Result] = 1) then Exit;
+  a := IRA[Result];
+  while (a >= 0) and ((IRKind[a] = IR_INDEX) or (IRKind[a] = IR_FIELD)) do
+  begin
+    if (IRKind[a] = IR_FIELD) and (IRC[a] = 1) then
+    begin
+      if IRKind[Result] = IR_FIELD then IRC[Result] := 1
+      else if TypeSlotSize(IntToTypeKind(IRTk[Result])) > 1 then
+        Result := IRAppend(IR_FIELD, Result, -1, 1, 0, Ord(tyPointer));
+      Exit;
+    end;
+    a := IRA[a];
+  end;
+end;
+
+function IRAddrRagged(addr: Integer): Boolean;
+begin
+  IRAddrRagged := (addr >= 0) and (IRKind[addr] = IR_FIELD) and (IRC[addr] = 1) and
+                  ((TargetArch = TARGET_XTENSA) or (TargetArch = TARGET_ARM32));
+end;
+
+function IRParkedAddr(tmp: Integer; ragged: Boolean): Integer;
+{ An address parked in the pointer temp tmp, read back. A plain load of the
+  temp forgets that the address was a packed record's (IRLowerAddress), so
+  that is said again, with the offset-0 field Unaligned() uses.
+  bug-a-a-packed-record-at-an-odd-address-faults-on-xtensa }
+begin
+  Result := IRAppend(IR_LOAD_SYM, tmp, -1, -1, 0, Ord(tyPointer));
+  if ragged then Result := IRAppend(IR_FIELD, Result, -1, 1, 0, Ord(tyPointer));
+end;
+
 function IRLowerDestAddress(node: Integer): Integer;
 { The destination address of an assignment, evaluated EXACTLY ONCE.
 
@@ -4375,7 +4421,7 @@ function IRLowerDestAddress(node: Integer): Integer;
 
   C-mode only -- Pascal has no assignment-as-expression, so its self-build stays
   byte-identical. }
-var addrTmp: Integer;
+var addrTmp: Integer; ragged: Boolean;
 begin
   { the lvalue of a compound assignment already has its address: this is the
     SECOND ask for the same AST node, and re-lowering it is the bug }
@@ -4398,9 +4444,10 @@ begin
     EmitStoreVar documents (it crashed sqlite3AtoF). This node is freshly
     lowered and, once parked, is read only by the store on the next line, so
     retag it for what it is in this position: a pointer. }
+  ragged := IRAddrRagged(Result);
   IRTk[Result] := Ord(tyPointer);
   IRAppend(IR_STORE_SYM, addrTmp, Result, -1, 0, Ord(tyPointer));
-  Result := IRAppend(IR_LOAD_SYM, addrTmp, -1, -1, 0, Ord(tyPointer));
+  Result := IRParkedAddr(addrTmp, ragged);
 end;
 
 function IRHiddenRetStrCap(procIdx: Integer): Integer;
@@ -15421,7 +15468,8 @@ begin
 end;
 
 function IRLowerAST(node: Integer): Integer;
-var borrowSym: Integer;
+var parkedRagged: Boolean;
+    borrowSym: Integer;
     isUnit: Boolean;   { the compound target is a bitpacked field }
     x80m: Int64; x80e: Integer;
     foaSym, foaSave: Integer;
@@ -24398,19 +24446,21 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
       end;
       IRIncDecForEffect := False;
       varIdx := AllocVar('', tyPointer);                 { paddr = &lvalue, once }
-      IRAppend(IR_STORE_SYM, varIdx, IRAddressAsPointer(IRLowerAddress(left)), -1, 0, Ord(tyPointer));
+      cpi := IRLowerAddress(left);
+      parkedRagged := IRAddrRagged(cpi);
+      IRAppend(IR_STORE_SYM, varIdx, IRAddressAsPointer(cpi), -1, 0, Ord(tyPointer));
       slot := AllocVar('', argTk);                       { old value }
       IRAppend(IR_STORE_SYM, slot,
-        IRAppend(IR_LOAD_MEM, IRAppend(IR_LOAD_SYM, varIdx, -1, -1, 0, Ord(tyPointer)),
+        IRAppend(IR_LOAD_MEM, IRParkedAddr(varIdx, parkedRagged),
                  -1, -1, 0, Ord(argTk)), -1, 0, Ord(argTk));
-      IRAppend(IR_STORE_MEM, IRAppend(IR_LOAD_SYM, varIdx, -1, -1, 0, Ord(tyPointer)),
+      IRAppend(IR_STORE_MEM, IRParkedAddr(varIdx, parkedRagged),
         IRAppend(IR_BINOP, IRAppend(IR_LOAD_SYM, slot, -1, -1, 0, Ord(argTk)),
                  IRAppend(IR_CONST_INT, -1, -1, -1, foldK, Ord(stepTk)),
                  Ord(tkPlus), 0, Ord(argTk)), -1, 0, Ord(argTk));
       if ASTSOffset[node] = 1 then
         Result := IRAppend(IR_LOAD_SYM, slot, -1, -1, 0, Ord(argTk))   { postfix: old }
       else
-        Result := IRAppend(IR_LOAD_MEM, IRAppend(IR_LOAD_SYM, varIdx, -1, -1, 0, Ord(tyPointer)),
+        Result := IRAppend(IR_LOAD_MEM, IRParkedAddr(varIdx, parkedRagged),
                            -1, -1, 0, Ord(argTk));                     { prefix: new }
     end;
 
@@ -24504,7 +24554,9 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
       if ASTKind[left] = AN_FIELD then
         isUnit := RecFieldBitPas(ResolveNodeRec(ASTLeft[left]), GetASTIdentName(left)) > 0;
       BitUnitWanted := isUnit;
-      IRAppend(IR_STORE_SYM, varIdx, IRAddressAsPointer(IRLowerAddress(left)), -1, 0, Ord(tyPointer));
+      cpi := IRLowerAddress(left);
+      parkedRagged := IRAddrRagged(cpi);
+      IRAppend(IR_STORE_SYM, varIdx, IRAddressAsPointer(cpi), -1, 0, Ord(tyPointer));
       BitUnitWanted := False;
       right := IRLowerAST(ASTRight[node]);
       { `s += 0.25` on a Single: the sum at the operand's depth, rounded by the
@@ -24518,20 +24570,20 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
         value := right
       else if isUnit then
         value := IRAppend(IR_BINOP,
-          IRLowerBitFieldRead(left, IRAppend(IR_LOAD_SYM, varIdx, -1, -1, 0, Ord(tyPointer)), argTk),
+          IRLowerBitFieldRead(left, IRParkedAddr(varIdx, parkedRagged), argTk),
           right, ASTIVal[node], 0, Ord(argTk))
       else
         value := IRAppend(IR_BINOP,
-          IRAppend(IR_LOAD_MEM, IRAppend(IR_LOAD_SYM, varIdx, -1, -1, 0, Ord(tyPointer)),
+          IRAppend(IR_LOAD_MEM, IRParkedAddr(varIdx, parkedRagged),
                    -1, -1, 0, Ord(argTk)),
           right, ASTIVal[node], 0, Ord(opTk));
       slot := AllocVar('', argTk);                       { stored value, yielded }
       IRAppend(IR_STORE_SYM, slot, value, -1, 0, Ord(argTk));
       if isUnit then
         IRLowerBitFieldStore(left, IRAppend(IR_LOAD_SYM, slot, -1, -1, 0, Ord(argTk)), argTk,
-                             IRAppend(IR_LOAD_SYM, varIdx, -1, -1, 0, Ord(tyPointer)))
+                             IRParkedAddr(varIdx, parkedRagged))
       else
-      IRAppend(IR_STORE_MEM, IRAppend(IR_LOAD_SYM, varIdx, -1, -1, 0, Ord(tyPointer)),
+      IRAppend(IR_STORE_MEM, IRParkedAddr(varIdx, parkedRagged),
                IRAppend(IR_LOAD_SYM, slot, -1, -1, 0, Ord(argTk)), -1, 0, Ord(argTk));
       Result := IRAppend(IR_LOAD_SYM, slot, -1, -1, 0, Ord(argTk));
     end;

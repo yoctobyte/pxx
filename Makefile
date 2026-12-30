@@ -24776,6 +24776,30 @@ test-core: $(COMPILER)
 	tools/run_target.sh aarch64 $(TESTTMP)/c_shlsign28_O2_aarch64 | diff test/c_a_constant_shifted_into_the_sign_bit.expected -
 	./$(COMPILER) --target=riscv32 --platform=posix -O2 test/c_a_constant_shifted_into_the_sign_bit.c $(TESTTMP)/c_shlsign28_O2_riscv32 > /dev/null
 	tools/run_target.sh riscv32 $(TESTTMP)/c_shlsign28_O2_riscv32 | diff test/c_a_constant_shifted_into_the_sign_bit.expected -
+	./$(COMPILER) -O0 test/c_a_signed_shift_by_an_unsigned_long_long_count.c $(TESTTMP)/c_shrcnt30_O0_x86 > /dev/null
+	$(TESTTMP)/c_shrcnt30_O0_x86 | diff test/c_a_signed_shift_by_an_unsigned_long_long_count.expected -
+	./$(COMPILER) -O2 test/c_a_signed_shift_by_an_unsigned_long_long_count.c $(TESTTMP)/c_shrcnt30_O2_x86 > /dev/null
+	$(TESTTMP)/c_shrcnt30_O2_x86 | diff test/c_a_signed_shift_by_an_unsigned_long_long_count.expected -
+	./$(COMPILER) --target=i386 -O2 test/c_a_signed_shift_by_an_unsigned_long_long_count.c $(TESTTMP)/c_shrcnt30_O2_i386 > /dev/null
+	tools/run_target.sh i386 $(TESTTMP)/c_shrcnt30_O2_i386 | diff test/c_a_signed_shift_by_an_unsigned_long_long_count.expected -
+	./$(COMPILER) --target=arm32 -O2 test/c_a_signed_shift_by_an_unsigned_long_long_count.c $(TESTTMP)/c_shrcnt30_O2_arm32 > /dev/null
+	tools/run_target.sh arm32 $(TESTTMP)/c_shrcnt30_O2_arm32 | diff test/c_a_signed_shift_by_an_unsigned_long_long_count.expected -
+	./$(COMPILER) --target=aarch64 -O2 test/c_a_signed_shift_by_an_unsigned_long_long_count.c $(TESTTMP)/c_shrcnt30_O2_aarch64 > /dev/null
+	tools/run_target.sh aarch64 $(TESTTMP)/c_shrcnt30_O2_aarch64 | diff test/c_a_signed_shift_by_an_unsigned_long_long_count.expected -
+	./$(COMPILER) --target=riscv32 --platform=posix -O2 test/c_a_signed_shift_by_an_unsigned_long_long_count.c $(TESTTMP)/c_shrcnt30_O2_riscv32 > /dev/null
+	tools/run_target.sh riscv32 $(TESTTMP)/c_shrcnt30_O2_riscv32 | diff test/c_a_signed_shift_by_an_unsigned_long_long_count.expected -
+	./$(COMPILER) -O2 test/c_packed_struct_fields_at_odd_addresses.c $(TESTTMP)/c_pkodd30_x86 > /dev/null
+	$(TESTTMP)/c_pkodd30_x86 | diff test/c_packed_struct_fields_at_odd_addresses.expected -
+	./$(COMPILER) --target=arm32 -O2 test/c_packed_struct_fields_at_odd_addresses.c $(TESTTMP)/c_pkodd30_arm32 > /dev/null
+	tools/run_target.sh arm32 $(TESTTMP)/c_pkodd30_arm32 | diff test/c_packed_struct_fields_at_odd_addresses.expected -
+	./$(COMPILER) --target=xtensa --platform=posix --xtensa-soft-mulhigh -O2 test/c_packed_struct_fields_at_odd_addresses.c $(TESTTMP)/c_pkodd30_xtensa > /dev/null
+	tools/run_target.sh xtensa $(TESTTMP)/c_pkodd30_xtensa | diff test/c_packed_struct_fields_at_odd_addresses.expected -
+	./$(COMPILER) -O2 test/test_packed_record_fields_at_odd_addresses.pas $(TESTTMP)/pas_pkodd30_x86 > /dev/null
+	$(TESTTMP)/pas_pkodd30_x86 | diff test/test_packed_record_fields_at_odd_addresses.expected -
+	./$(COMPILER) --target=arm32 -O2 test/test_packed_record_fields_at_odd_addresses.pas $(TESTTMP)/pas_pkodd30_arm32 > /dev/null
+	tools/run_target.sh arm32 $(TESTTMP)/pas_pkodd30_arm32 | diff test/test_packed_record_fields_at_odd_addresses.expected -
+	./$(COMPILER) --target=xtensa --platform=posix --xtensa-soft-mulhigh -O2 test/test_packed_record_fields_at_odd_addresses.pas $(TESTTMP)/pas_pkodd30_xtensa > /dev/null
+	tools/run_target.sh xtensa $(TESTTMP)/pas_pkodd30_xtensa | diff test/test_packed_record_fields_at_odd_addresses.expected -
 	./$(COMPILER) test/test_an_unused_generic_static_method.pas $(TESTTMP)/p_ungenst28 > /dev/null
 	$(TESTTMP)/p_ungenst28 | diff test/test_an_unused_generic_static_method.expected -
 	./$(COMPILER) test/test_pstring_beside_typinfo.pas $(TESTTMP)/p_pstrti28 > /dev/null

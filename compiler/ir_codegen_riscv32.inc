@@ -1585,7 +1585,7 @@ begin
           rv32_addi(reg_a1, reg_zero, 0);
       end;
     end
-    else if (op = Ord(tkShrLogical)) or not signedOp then
+    else if op = Ord(tkShrLogical) then
     begin
       if (op = Ord(tkShrLogical)) and (TypeSlotSize(IntToTypeKind(IRTk[left])) < 8) then
         rv32_addi(reg_a1, reg_zero, 0);
@@ -1866,8 +1866,11 @@ begin
         rv32_addi(reg_a1, reg_zero, 0);
     end;
   end
-  else if (op = Ord(tkShrLogical)) or ((op = Ord(tkShr)) and not signedOp) then
-  { Pascal 'shr' (tkIdent) or C unsigned '>>' (tkShr): logical on Int64/UInt64 }
+  else if op = Ord(tkShrLogical) then
+  { Pascal 'shr' or C's '>>' of an unsigned value: logical on Int64/UInt64.
+    tkShr is always the arithmetic one; signedOp is no guide here, it is also
+    false for a signed value shifted by an unsigned COUNT.
+    bug-c-a-signed-shift-by-an-unsigned-count-loses-the-sign }
   begin
     { <8-byte operand reaches here SIGN-EXTENDED by the 64-bit promotion, but
       Pascal shr is a 32-bit LOGICAL shift at the operand's width: zero the

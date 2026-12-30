@@ -874,7 +874,7 @@ begin
           EmitI32($E3A01000); { mov r1, #0 (zero-extend) }
       end;
     end
-    else if (op = Ord(tkShr)) and signedOp then
+    else if op = Ord(tkShr) then   { not signedOp: an unsigned COUNT is no reason to shift in zeros }
     begin
       { C signed '>>' — arithmetic. n>=32: lo = hi>>a(n-32); hi = sign(hi) }
       EmitI32($51A00C53);  { asrpl r0, r3, r12 }

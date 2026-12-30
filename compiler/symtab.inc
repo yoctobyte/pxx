@@ -4636,6 +4636,25 @@ begin
   end;
 end;
 
+function RecNaturalAlign(rec, depth: Integer): Integer;
+{ The alignment rec's fields ask for when nothing is packed, 4 at most: what a
+  word load needs on the targets that fault. }
+var ci, i, a, fr: Integer;
+begin
+  Result := 1;
+  if (rec < REC_UCLASS_BASE) or (depth > 64) then Exit;
+  ci := rec - REC_UCLASS_BASE;
+  for i := UClsFBase[ci] to UClsFBase[ci] + UClsFCount[ci] - 1 do
+  begin
+    fr := UFldRec_[i];
+    if (UFldTk[i] = Ord(tyRecord)) and (fr <> rec) then a := RecNaturalAlign(fr, depth + 1)
+    else if UFldBitWidth[i] > 0 then a := UFldBitBytes[i]
+    else a := TypeFieldAlign(IntToTypeKind(UFldTk[i]));
+    if a > 4 then a := 4;
+    if a > Result then Result := a;
+  end;
+end;
+
 function RecHasMisalignedFieldDepth(rec, depth: Integer): Boolean;
 { Does any field of this record sit at an offset its own type cannot be read
   from directly? True for a `packed record` whose packing actually bites, false
@@ -4661,7 +4680,7 @@ function RecHasMisalignedFieldDepth(rec, depth: Integer): Boolean;
 
   Builtin records are compiler-authored and never packed, so they answer False
   without a walk. bug-a-xtensa-unaligned-packed-record-field-access-faults }
-var ci, base, cnt, i, a, fr: Integer;
+var ci, base, cnt, i, a, b, fr: Integer;
 begin
   Result := False;
   if rec < REC_UCLASS_BASE then Exit;
@@ -4692,11 +4711,34 @@ begin
           record's, and a nested record that is itself ragged makes this one
           ragged too }
         a := UClsAlign[fr - REC_UCLASS_BASE];
+        if a < RecNaturalAlign(fr, 0) then a := RecNaturalAlign(fr, 0);
         if RecHasMisalignedFieldDepth(fr, depth + 1) then
           begin Result := True; Exit; end;
       end
       else
+      if UFldBitWidth[i] > 0 then
+        { a bit-field is read through its access window, which in a packed
+          struct is not its declared type's width }
+        a := UFldBitBytes[i]
+      else
         a := TypeFieldAlign(IntToTypeKind(UFldTk[i]));
+      { AND THE RECORD ITSELF: one aligned to less than its field needs may
+        start at any address, however well its own offsets look. C says so of
+        every packed struct, as gcc does. Pascal's `packed record` is also how
+        a program lays a block of device registers out, and those want whole
+        words, so there it takes a size that puts the next array element off:
+        `packed record i: LongInt; c: Byte end`, 5 bytes. Four bytes is the
+        most any load asks for on the targets that fault. A class instance is
+        a heap block, always aligned.
+        bug-a-a-packed-record-at-an-odd-address-faults-on-xtensa }
+      b := a;
+      if b > 4 then b := 4;
+      if UClsIsRecord[ci] and (b > 1) and (UClsAlign[ci] < b) and
+         (CProgramMode or ((UClsSize_[ci] mod b) <> 0)) then
+      begin
+        Result := True;
+        Exit;
+      end;
       if (a > 1) and ((UFldOff_[i] mod a) <> 0) then
       begin
         Result := True;

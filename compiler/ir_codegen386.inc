@@ -1765,7 +1765,7 @@ begin
         end;
       end;
     end
-    else if (op = Ord(tkShr)) and signedOp then
+    else if op = Ord(tkShr) then   { not signedOp: an unsigned COUNT is no reason to shift in zeros }
     begin
       { C signed '>>' — arithmetic (sign-propagating) shift right }
       EmitAsm386([
