@@ -17,8 +17,12 @@ pxx fills most initialised C globals at run time, at the top of `main`. An objec
 `__attribute__((constructor))` functions never ran. IDF's start-up walks `.init_array` before
 `app_main`.
 
-They have the entry now. It calls one initialiser procedure with a frame of its own. An
+They have the entry now (`.ctors` on ESP32 and ESP32-S3, which is what IDF's linker scripts for
+the Xtensa chips collect; `.init_array` elsewhere). It calls one initialiser procedure with a frame of its own. An
 ESP object that has its own `app_main` and no constructors is unchanged: it initialises at
 the top of `app_main` as before.
+
+Checked under ESP-IDF in Espressif's QEMU: two-object C apps on the C3 and the S3, also with
+gcc's object as the variadic callee.
 
 Test: `tools/c_objects_cross.sh` (`test/c_objects_initialised_globals_{a,b}.c`).

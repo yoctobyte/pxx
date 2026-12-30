@@ -24889,6 +24889,10 @@ test-core: $(COMPILER)
 	./$(COMPILER) --target=xtensa --platform=posix --xtensa-soft-mulhigh --xtensa-long-calls -O2 test/c_variadics_after_a_named_64_bit_argument.c $(TESTTMP)/c_vapad_xtensa > /dev/null
 	tools/run_target.sh xtensa $(TESTTMP)/c_vapad_xtensa | diff test/c_variadics_after_a_named_64_bit_argument.expected -
 	tools/c_objects_cross.sh ./$(COMPILER) $(TESTTMP)
+	./$(COMPILER) --target=esp32s3 --emit-obj test/c_objects_initialised_globals_b.c $(TESTTMP)/c_objinit_esp32s3.o > /dev/null
+	readelf -SW $(TESTTMP)/c_objinit_esp32s3.o | grep -qF " .rela.ctors "
+	./$(COMPILER) --target=esp32c3 --emit-obj test/c_objects_initialised_globals_b.c $(TESTTMP)/c_objinit_esp32c3.o > /dev/null
+	readelf -SW $(TESTTMP)/c_objinit_esp32c3.o | grep -qF " .rela.init_array "
 	./$(COMPILER) -O2 test/c_bit_fields_of_64_bits.c $(TESTTMP)/c_bf64_x86 > /dev/null
 	$(TESTTMP)/c_bf64_x86 | diff test/c_bit_fields_of_64_bits.expected -
 	./$(COMPILER) --target=i386 -O2 test/c_bit_fields_of_64_bits.c $(TESTTMP)/c_bf64_i386 > /dev/null

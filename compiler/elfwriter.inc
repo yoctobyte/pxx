@@ -4696,6 +4696,24 @@ begin
   Result := ((TargetArch = TARGET_XTENSA) or (TargetArch = TARGET_RISCV32)) and (InitThunkOff >= 0);
 end;
 
+{ ESP-IDF's linker scripts for the Xtensa chips gather constructors from
+  .ctors (as xtensa gcc emits them) and leave .init_array out; the RISC-V ones
+  and hosted programs use .init_array. }
+function ObjInitArrIsCtors: Boolean;
+begin
+  Result := (TargetArch = TARGET_XTENSA) and (TargetPlatform <> PLATFORM_POSIX);
+end;
+
+function ObjInitArrRelaName: AnsiString;
+begin
+  if ObjInitArrIsCtors then Result := '.rela.ctors' else Result := '.rela.init_array';
+end;
+
+function ObjInitArrSecType: Integer;   { SHT_PROGBITS or SHT_INIT_ARRAY }
+begin
+  if ObjInitArrIsCtors then Result := 1 else Result := 14;
+end;
+
 function ObjAppMainIsWeak: Boolean;
 begin
   { a C object of routines for an IDF project: the project's app_main, in
@@ -4819,7 +4837,7 @@ begin
   if ObjInitArrHas then
   begin
     shnum := shnum + 2;
-    shstrSize := shstrSize + 17;
+    shstrSize := shstrSize + Length(ObjInitArrRelaName) + 1;
   end;
 
   textOff := ELF32_HEADER_SIZE;
@@ -5082,7 +5100,7 @@ begin
   end;
   for i := 0 to ObjNsCount - 1 do writeStrZ(f, SymSectionName[ObjNsSym[i]]);
   if ObjXtLitCount > 0 then writeStrZ(f, '.rela.xt.lit');
-  if ObjInitArrHas then writeStrZ(f, '.rela.init_array');
+  if ObjInitArrHas then writeStrZ(f, ObjInitArrRelaName);
   impAdd := shstrOff + shstrSize;   { the file position, from here on }
   for i := 0 to ObjNsCount - 1 do
   begin
@@ -5132,7 +5150,7 @@ begin
   end;
   if ObjInitArrHas then
   begin
-    writeShdrA(f, iaName + 5, 14, 3, iaOff, 4);      { .init_array: SHT_INIT_ARRAY, WA }
+    writeShdrA(f, iaName + 5, ObjInitArrSecType, 3, iaOff, 4);      { .init_array or .ctors, WA }
     writeShdrB(f, 0, 0, 4, 4);
     writeShdrA(f, iaName, 4, $40, iaOff + 4, 12);    { .rela.init_array }
     writeShdrB(f, 8, iaShndx, 4, 12);
@@ -5256,7 +5274,7 @@ begin
   if ObjInitArrHas then
   begin
     shnum := shnum + 2;
-    shstrSize := shstrSize + 17;
+    shstrSize := shstrSize + Length(ObjInitArrRelaName) + 1;
   end;
 
   textOff := ELF32_HEADER_SIZE;                  { 52, already 4-aligned }
@@ -5417,7 +5435,7 @@ begin
     writeStrZ(f, '.rela.rodata'); { 74 }
   end;
   if ObjXtLitCount > 0 then writeStrZ(f, '.rela.xt.lit');
-  if ObjInitArrHas then writeStrZ(f, '.rela.init_array');
+  if ObjInitArrHas then writeStrZ(f, ObjInitArrRelaName);
   writePad(f, shOff - (shstrOff + shstrSize));
 
   { shdrs: 0 null, 1 .text, 2 .rela.text, 3 .data, 4 .rela.data, 5 .bss,
@@ -5456,7 +5474,7 @@ begin
   end;
   if ObjInitArrHas then
   begin
-    writeShdrA(f, iaName + 5, 14, 3, iaOff, 4);      { .init_array: SHT_INIT_ARRAY, WA }
+    writeShdrA(f, iaName + 5, ObjInitArrSecType, 3, iaOff, 4);      { .init_array or .ctors, WA }
     writeShdrB(f, 0, 0, 4, 4);
     writeShdrA(f, iaName, 4, $40, iaOff + 4, 12);    { .rela.init_array }
     writeShdrB(f, 6, iaShndx, 4, 12);

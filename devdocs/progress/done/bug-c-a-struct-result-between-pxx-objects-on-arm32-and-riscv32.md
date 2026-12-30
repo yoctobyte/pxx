@@ -17,6 +17,7 @@ riscv32. For a function in ANOTHER object:
   Such a call now goes through lr.
 - riscv32 did not pass the destination at all, taking every external function for a
   gcc-built one. It is always passed now; a gcc-built callee ignores t1.
+- xtensa passed it only in freestanding objects; now always.
 
 Still open: structs do not travel as the platform's own ABI says on these two targets (or
 xtensa), so a call with a struct by value between a pxx and a gcc object is wrong there:

@@ -1255,19 +1255,15 @@ begin
 end;
 
 { Does a DIRECT call to procIdx pass the hidden aggregate-result destination?
-  An external was excluded: it was taken to be a gcc-built ESP-IDF routine,
-  which returns a small struct in registers. In a FREESTANDING object
-  (EspFreestandingObj) an external C function is another pxx object -- the
-  Gibux kernel is all pxx -- whose body takes the destination like any local
-  one (EmitAggregateDestStash), so the call must pass it. Without it the
-  callee stored its result through whatever a10 held: Gibux's mount_ns_root
-  wrote through 0 (StoreProhibited). Calls across a gcc boundary that return
-  a struct are still not gcc's ABI there.
+  An external does too: it may be another pxx object (the Gibux kernel, two C
+  files of an IDF project), whose body takes the destination like any local
+  one (EmitAggregateDestStash). Without it the callee stored its result through
+  whatever a10 held: Gibux's mount_ns_root wrote through 0 (StoreProhibited).
+  Calls across a gcc boundary that return a struct are still not gcc's ABI.
   bug-esp-a-struct-returning-extern-call-passes-no-result-pointer }
 function XtensaCallHasHiddenDest(procIdx: Integer): Boolean;
 begin
-  Result := (procIdx >= 0) and ((not ProcExternal[procIdx]) or EspFreestandingObj) and
-            ABIRetViaHiddenDestProc(procIdx);
+  Result := (procIdx >= 0) and ABIRetViaHiddenDestProc(procIdx);
 end;
 
 procedure IREmitNodeXtensa(node: Integer); forward;
