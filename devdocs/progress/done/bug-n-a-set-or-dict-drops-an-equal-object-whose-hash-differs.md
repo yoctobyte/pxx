@@ -40,4 +40,4 @@ hash is used since batch 112).
 CPython's rule: a hash decides before `__eq__` is asked. commit 7b901ea097.
 
 ## Log
-- 2026-12-29 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-29 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 1fc62f7de9.

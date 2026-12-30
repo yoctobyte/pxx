@@ -28,4 +28,4 @@ other QR masks than CPython.
 `test_nilpy_comparison_chains_of_four_with_a_computed_middle`.
 
 ## Log
-- 2026-12-30 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-30 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 1fc62f7de9.
