@@ -1,0 +1,26 @@
+"""A zero divisor known only at run time raises, for // and % as for /."""
+import sys
+def h():
+    b = len(sys.argv) - 1
+    try: print(7 // b)
+    except ZeroDivisionError as e: print("caught", e)
+    try: print(7 % b)
+    except ZeroDivisionError as e: print("caught", e)
+    try: print(divmod(7, b))
+    except ZeroDivisionError as e: print("caught", e)
+    a = 9
+    try: a //= b
+    except ZeroDivisionError as e: print("caught", e)
+    try: a %= b
+    except ZeroDivisionError as e: print("caught", e, a)
+    try: print(10**40 % b)
+    except ZeroDivisionError as e: print("caught", e)
+    print(-7 // (b + 2), -7 % (b + 2), (-2**63) // (b - 1), (-2**63) % (b - 1))
+h()
+n = int("0")
+for f in (lambda: 5 // n, lambda: 5 % n, lambda: divmod(5, n), lambda: 5 / n, lambda: 10**30 // n, lambda: [6 // x for x in (2, n)]):
+    try: print(f())
+    except ZeroDivisionError as e: print("caught", e)
+def mean(l): return sum(l) // len(l)
+try: mean([])
+except ZeroDivisionError: print("empty")

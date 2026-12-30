@@ -8699,6 +8699,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n130_3 | diff -u test/test_nilpy_raising_a_class_from_a_variable.expected -
 	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_library_classes_through_a_module.npy $(TESTTMP)/test_nilpy_n130_4
 	$(TESTTMP)/test_nilpy_n130_4 | diff -u test/test_nilpy_library_classes_through_a_module.expected -
+	./$(COMPILER) test/test_nilpy_division_by_a_zero_known_at_run_time.npy $(TESTTMP)/test_nilpy_n127_z0
+	$(TESTTMP)/test_nilpy_n127_z0 | diff -u test/test_nilpy_division_by_a_zero_known_at_run_time.expected -
 	# a program's own logging.py
 	./$(COMPILER) test/nilpy_ownlog/own_logging.npy $(TESTTMP)/test_nilpy_ownlog
 	$(TESTTMP)/test_nilpy_ownlog | diff -u test/nilpy_ownlog/own_logging.expected -

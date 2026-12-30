@@ -4,7 +4,7 @@ title: Does `//` or `%` by a run-time zero raise ZeroDivisionError in desktop Ni
 track: N
 type: decide
 prio: 60
-status: open
+status: decided
 owner:
 created: 2026-12-24
 found-by: pxx-nilpy
@@ -116,3 +116,11 @@ update `docs/library/esp.md` and `docs/reference/known-issues.md`.
      some container happens to have been built. Every other install site is a
      pylib/pyeval CONSTRUCTOR (pylist_new, pydict_new, pybound_new, ...), so a
 ```
+
+## Decision
+
+Owner, 2026-12-30: yes, `//`, `%`, `//=` and `%=` raise ZeroDivisionError on a
+desktop. Pascal, C and the ESP32 stay as they are.
+
+## Log
+- 2026-12-30 — decided; this names the commit that carried the decision, which is not always the one that carried the change — commit PENDING-COMMIT.

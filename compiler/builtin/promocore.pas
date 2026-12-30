@@ -118,6 +118,8 @@ var
   PXXNoneArithHook: TPXXNoneArith;
   { NilPy's: a value outside -2^63 .. 2^64 - 1 is to go into a 64-bit slot. }
   PXXPromoTooWideHook: procedure;
+  { NilPy's: a zero divisor raises. Without it the division traps. }
+  PXXZeroDivHook: procedure;
 
 implementation
 
@@ -1882,6 +1884,8 @@ end;
 
 procedure PXXPromoDiv(dst, a, b: Pointer);
 begin
+  if (SlotTag(b) = PROMO_TAG_INLINE) and (SlotInt(b) = 0) and (PXXZeroDivHook <> nil) then
+    PXXZeroDivHook;
   { Low(Int64) div -1 is the one inline pair the HARDWARE refuses: the true
     quotient is 2^63, which does not fit the register, and x86 raises SIGFPE
     rather than wrapping. Sent to the bignum path, which represents it exactly.
@@ -1899,6 +1903,8 @@ end;
 procedure PXXPromoMod(dst, a, b: Pointer);
 var q, r: TBig;
 begin
+  if (SlotTag(b) = PROMO_TAG_INLINE) and (SlotInt(b) = 0) and (PXXZeroDivHook <> nil) then
+    PXXZeroDivHook;
   { same trap as PXXPromoDiv — `mod` is the same hardware instruction, so
     Low(Int64) mod -1 raises SIGFPE even though the answer (0) fits fine }
   if (SlotTag(a) = PROMO_TAG_INLINE) and (SlotTag(b) = PROMO_TAG_INLINE) and
@@ -3039,6 +3045,9 @@ begin
       PXXPromoVarArithTry := 1;
       Exit;
     end;
+  if ((op = 4) or (op = 5) or (op = 11) or (op = 12)) and (PXXZeroDivHook <> nil) and
+     VarIsInlineInt(b) then
+    if PVarWord(VarPayloadAddr(b))^ = 0 then PXXZeroDivHook;
   PXXPromoInit(@pa); PXXPromoInit(@pb); PXXPromoInit(@pr);
   PXXPromoFromVariant(@pa, a);
   PXXPromoFromVariant(@pb, b);
@@ -3257,6 +3266,8 @@ var q, r, zs: array[0..1] of NativeInt;
     ai, bi, qi: Int64;
     negA, negB: Boolean;
 begin
+  if (SlotTag(b) = PROMO_TAG_INLINE) and (SlotInt(b) = 0) and (PXXZeroDivHook <> nil) then
+    PXXZeroDivHook;
   { Low(Int64) div -1 traps in hardware — see PXXPromoDiv. The general path
     below routes through PXXPromoDiv/PXXPromoMod, which handle it. }
   if (SlotTag(a) = PROMO_TAG_INLINE) and (SlotTag(b) = PROMO_TAG_INLINE) and
@@ -3287,6 +3298,8 @@ var r, zs: array[0..1] of NativeInt;
     ai, bi, ri: Int64;
     negR, negB: Boolean;
 begin
+  if (SlotTag(b) = PROMO_TAG_INLINE) and (SlotInt(b) = 0) and (PXXZeroDivHook <> nil) then
+    PXXZeroDivHook;
   { same hardware trap as PXXPromoFloorDiv }
   if (SlotTag(a) = PROMO_TAG_INLINE) and (SlotTag(b) = PROMO_TAG_INLINE) and
      not ((SlotInt(a) = Low(Int64)) and (SlotInt(b) = -1)) then

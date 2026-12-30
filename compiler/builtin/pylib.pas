@@ -21793,7 +21793,7 @@ begin
     { arbitrary precision stays exact — see pyfloordiv_v. Op 12 is FLOOR mod
       (remainder takes the DIVISOR's sign), not the truncating 5. }
     {$ifndef PXX_PLATFORM_ESP}
-    if (pb^.VType in [1, 2, 4]) and (pb^.Payload = 0) then raise ZeroDivisionError.Create('integer modulo by zero');
+    if (pb^.VType in [1, 2, 4]) and (pb^.Payload = 0) then raise ZeroDivisionError.Create('division by zero');
     {$endif}
     if PXXPromoVarArithTry(@Result, @a, @b, 12) <> 0 then Exit;
     r^.VType := 2;
@@ -23592,6 +23592,11 @@ begin
   pytruediv_f := a / b;
 end;
 {$IMPLICITEXCEPTIONS ON}
+
+procedure PyZeroDiv;
+begin
+  raise ZeroDivisionError.Create('division by zero');
+end;
 
 function pyfloordiv_i(a: Int64; b: Int64): Int64;
 var q, r: Int64;
@@ -45092,6 +45097,9 @@ end;
 initialization
   PXXNoneArithHook := @PyNoneArith;
   PXXPromoTooWideHook := @PyIntTooWide;
+  {$ifndef PXX_PLATFORM_ESP}
+  PXXZeroDivHook := @PyZeroDiv;
+  {$endif}
   PXXNilRefHook := @PyNilRefRaise;
 {$ifdef PXX_PY_FAULTS}
   SetSignalHandler(11, @PyFault);
