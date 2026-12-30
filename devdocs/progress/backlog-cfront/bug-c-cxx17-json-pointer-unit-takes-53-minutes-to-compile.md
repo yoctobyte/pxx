@@ -49,3 +49,26 @@ summary: "unit.cpp + unit-json_pointer.cpp compiles in 3202 s on plexus (master 
   lines bisected inside the section (the ordered_json CHECKs, the
   is_same CHECKs, the nested SECTION).
 - Timing scripts: ~/.claude/projects/-home-neo-pxx/scripts/jptime*-seven.sh.
+
+# Narrowed further (30 Dec evening, plexus)
+
+- Inside 1046-1119 the time is all in the mixed comparisons
+  (`ptr == ptr_j`, `ptr_oj != ptr`, ... between json_pointer<std::string>,
+  json_pointer<json> and json_pointer<ordered_json>): map key 36 s,
+  is_same CHECKs 60 s, contains/at/[]/value 81 s, the comparisons 430 s.
+- Not doctest: a file with only the json header and N such comparisons,
+  as plain `bool r = (a == b) && ...;` statements, costs about 1.6 s per
+  comparison (32 comparisons: 68 s, against 17 s for the header). Under
+  CHECK about 2-3 s each (8, 16, 32 checks: 49, 67, 123 s). Linear, not
+  quadratic: every call site pays the whole cost again.
+- Likely cause: overload resolution for operator== on a json_pointer<J>
+  finds, through ADL (J = basic_json is an associated class), every
+  hidden-friend operator== template of basic_json, and checks the
+  conversion json_pointer -> basic_json through basic_json's constructor
+  template and its SFINAE traits, with nothing cached between call sites
+  (pxx has no deduction or substitution cache). A cache keyed by
+  (template, argument types) -> deduced result would fix the whole class.
+- Next: profile one such file with an FPC -g build of the compiler under
+  gdb sampling (perf is not allowed on plexus) to confirm which step
+  repeats. Probe files: scratchpad jpb/ (e0*.cpp, p32.cpp), recreate from
+  this description if swept.
