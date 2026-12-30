@@ -24728,6 +24728,24 @@ test-core: $(COMPILER)
 	$(TESTTMP)/c_plain_char_bitfields_are_signed26 | diff test/c_plain_char_bitfields_are_signed.expected -
 	./$(COMPILER) --target=i386 test/c_i386_a_loop_counter_in_a_register_reaches_its_test.c $(TESTTMP)/c_i386_loopctr26 > /dev/null
 	tools/run_target.sh i386 $(TESTTMP)/c_i386_loopctr26 | diff test/c_i386_a_loop_counter_in_a_register_reaches_its_test.expected -
+	./$(COMPILER) test/c_a_shifted_byte_keeps_the_sign_of_int.c $(TESTTMP)/c_shlbyte26 > /dev/null
+	$(TESTTMP)/c_shlbyte26 | diff test/c_a_shifted_byte_keeps_the_sign_of_int.expected -
+	./$(COMPILER) --target=aarch64 test/c_a_shifted_byte_keeps_the_sign_of_int.c $(TESTTMP)/c_shlbyte26_aarch64 > /dev/null
+	tools/run_target.sh aarch64 $(TESTTMP)/c_shlbyte26_aarch64 | diff test/c_a_shifted_byte_keeps_the_sign_of_int.expected -
+	./$(COMPILER) --target=riscv32 --platform=posix test/c_a_shifted_byte_keeps_the_sign_of_int.c $(TESTTMP)/c_shlbyte26_riscv32 > /dev/null
+	tools/run_target.sh riscv32 $(TESTTMP)/c_shlbyte26_riscv32 | diff test/c_a_shifted_byte_keeps_the_sign_of_int.expected -
+	./$(COMPILER) --target=xtensa --platform=posix --xtensa-soft-mulhigh test/c_a_shifted_byte_keeps_the_sign_of_int.c $(TESTTMP)/c_shlbyte26_xtensa > /dev/null
+	tools/run_target.sh xtensa $(TESTTMP)/c_shlbyte26_xtensa | diff test/c_a_shifted_byte_keeps_the_sign_of_int.expected -
+	./$(COMPILER) test/c_an_int_against_a_64_bit_unsigned_constant.c $(TESTTMP)/c_u64const26 > /dev/null
+	$(TESTTMP)/c_u64const26 | diff test/c_an_int_against_a_64_bit_unsigned_constant.expected -
+	./$(COMPILER) --target=aarch64 test/c_an_int_against_a_64_bit_unsigned_constant.c $(TESTTMP)/c_u64const26_aarch64 > /dev/null
+	tools/run_target.sh aarch64 $(TESTTMP)/c_u64const26_aarch64 | diff test/c_an_int_against_a_64_bit_unsigned_constant.expected -
+	./$(COMPILER) --target=riscv32 --platform=posix test/c_an_int_against_a_64_bit_unsigned_constant.c $(TESTTMP)/c_u64const26_riscv32 > /dev/null
+	tools/run_target.sh riscv32 $(TESTTMP)/c_u64const26_riscv32 | diff test/c_an_int_against_a_64_bit_unsigned_constant.expected -
+	./$(COMPILER) --target=xtensa --platform=posix --xtensa-soft-mulhigh test/c_an_int_against_a_64_bit_unsigned_constant.c $(TESTTMP)/c_u64const26_xtensa > /dev/null
+	tools/run_target.sh xtensa $(TESTTMP)/c_u64const26_xtensa | diff test/c_an_int_against_a_64_bit_unsigned_constant.expected -
+	./$(COMPILER) test/c_a_dead_branch_after_and_zero_calls_nothing.c $(TESTTMP)/c_deadand26 > /dev/null
+	$(TESTTMP)/c_deadand26 | diff test/c_a_dead_branch_after_and_zero_calls_nothing.expected -
 	./$(COMPILER) test/c_a_store_to_a_bool_bitfield_is_0_or_1.c $(TESTTMP)/c_a_store_to_a_bool_bitfield_is_0_or_126 > /dev/null
 	$(TESTTMP)/c_a_store_to_a_bool_bitfield_is_0_or_126 | diff test/c_a_store_to_a_bool_bitfield_is_0_or_1.expected -
 	./$(COMPILER) test/c_callback_parameter_keeps_the_outer_signature.c $(TESTTMP)/c_callback_parameter_keeps_the_outer_signature26 > /dev/null

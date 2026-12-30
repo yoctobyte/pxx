@@ -31978,7 +31978,8 @@ var i, n, k, sym, par, nn, nStmts: Integer;
       if (ASTKind[i] = AN_IDENT) and (ASTIVal[i] = sym) then
       begin
         par := parentOf[i - firstNode];
-        if par = -2 then Exit;
+        { the kill's own target: `x &= 0` read it too, before that folded }
+        if (par = -2) and (i <> t) then Exit;
         if par < 0 then Continue;
         if (ASTKind[par] = AN_ADDR) or (ASTKind[par] = AN_ASM) or (ASTKind[par] = AN_SET_INCL) then Exit;
       end;

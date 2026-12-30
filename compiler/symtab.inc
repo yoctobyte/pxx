@@ -6866,6 +6866,16 @@ begin
     Result := (lhs = tyUInt64) or (rhs = tyUInt64);
 end;
 
+function ShlWrapsSigned(operand, res: TTypeKind): Boolean;
+{ How a narrow `<<` is read back from its low 32 bits. C promotes an unsigned
+  char or short to int first, so there the result's sign counts, not the
+  operand's: `(p[0] << 24 | ...) < 0` was never true on the 64-bit targets.
+  bug-c-a-shifted-byte-compares-as-unsigned-on-64-bit-targets }
+begin
+  Result := TypeSigned(operand) or
+            ((TypeStorageSize(operand, REC_NONE) < 4) and TypeSigned(res));
+end;
+
 function TypeDivideResult(dividend, divisor: TTypeKind): TTypeKind;
 begin
   { `div`/`mod` on a promotable int stay promotable. This sits ahead of the

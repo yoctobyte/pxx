@@ -12822,7 +12822,7 @@ begin
               if (TypeSlotSize(IntToTypeKind(IRTk[left])) < 8) and
                  (TypeSlotSize(IntToTypeKind(IRTk[node])) < 8) then
               begin
-                if TypeSigned(IntToTypeKind(IRTk[left])) then
+                if ShlWrapsSigned(IntToTypeKind(IRTk[left]), IntToTypeKind(IRTk[node])) then
                   begin EmitAsmX64(['cdqe']); end
                 else
                   begin EmitAsmX64(['mov eax, eax']); end;

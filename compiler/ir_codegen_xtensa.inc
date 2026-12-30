@@ -1680,7 +1680,10 @@ begin
           (TypeIsMachineInt(rk) or (IRKind[IRB[node]] = IR_CONST_INT))) then Exit;
   if (op = Ord(tkDiv)) or (op = Ord(tkMod)) then
   begin
-    if XtExact32(IRA[node], False) and XtExact32(IRB[node], False) then Result := 2
+    { an unsigned division of two sign-extended values is not a 32-bit one
+      bug-c-riscv32-an-int-against-an-unsigned-64-bit-constant-is-signed }
+    if XtExact32(IRA[node], False) and XtExact32(IRB[node], False) and
+       not TypeDivideUnsigned(IntToTypeKind(IRTk[IRA[node]]), IntToTypeKind(IRTk[IRB[node]])) then Result := 2
     else if XtExact32(IRA[node], True) and XtExact32(IRB[node], True) then Result := 3;
   end;
 end;

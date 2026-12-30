@@ -920,7 +920,10 @@ begin
           (TypeIsMachineInt(rk) or (IRKind[IRB[node]] = IR_CONST_INT))) then Exit;
   if (op = Ord(tkDiv)) or (op = Ord(tkMod)) then
   begin
-    if Rv32Exact32(IRA[node], False) and Rv32Exact32(IRB[node], False) then Result := 2
+    { an unsigned division of two sign-extended values is not a 32-bit one
+      bug-c-riscv32-an-int-against-an-unsigned-64-bit-constant-is-signed }
+    if Rv32Exact32(IRA[node], False) and Rv32Exact32(IRB[node], False) and
+       not TypeDivideUnsigned(IntToTypeKind(IRTk[IRA[node]]), IntToTypeKind(IRTk[IRB[node]])) then Result := 2
     else if Rv32Exact32(IRA[node], True) and Rv32Exact32(IRB[node], True) then Result := 3;
   end;
 end;
@@ -4185,6 +4188,13 @@ begin
         begin
           if Rv32Exact32(left, False) and Rv32Exact32(right, False) then cmp32 := 1
           else if Rv32Exact32(left, True) and Rv32Exact32(right, True) then cmp32 := 2;
+          { `a > 5ull` of an int is an unsigned compare of two sign-extended
+            values, which their low words answer as well -- unsigned
+            bug-c-riscv32-an-int-against-an-unsigned-64-bit-constant-is-signed }
+          if (cmp32 = 1) and
+             (Is64BitRISCV32(IntToTypeKind(IRTk[left])) or Is64BitRISCV32(IntToTypeKind(IRTk[right]))) and
+             TypeBinop64Unsigned(op, IntToTypeKind(IRTk[left]), IntToTypeKind(IRTk[right])) then
+            cmp32 := 2;
         end;
 
         if (narrow = 0) and (cmp32 = 0) and (op <> Ord(tkIn)) and

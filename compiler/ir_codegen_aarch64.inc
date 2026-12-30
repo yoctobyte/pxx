@@ -3657,7 +3657,7 @@ begin
           if (TypeSlotSize(IntToTypeKind(IRTk[IRA[node]])) < 8) and
              (TypeSlotSize(IntToTypeKind(IRTk[node])) < 8) then
           begin
-            if TypeSigned(IntToTypeKind(IRTk[IRA[node]])) then
+            if ShlWrapsSigned(IntToTypeKind(IRTk[IRA[node]]), IntToTypeKind(IRTk[node])) then
               EmitI32($93407C00)                           { sxtw x0, w0 }
             else
               EmitI32($2A0003E0);                          { mov w0, w0 }
