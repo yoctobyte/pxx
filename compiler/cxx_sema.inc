@@ -9886,6 +9886,19 @@ begin
         use that lays it out reports its own error }
       if (f = 0) and (c >= 0) and ((CtDFlags[c] and cdfInstantiated) <> 0) and
          (Pos('incomplete', CxeWhy) > 0) then Continue;
+      { ...also a local of a member function of such an instance:
+        std::atomic<T>::load's `alignas (_Tp) unsigned char
+        __buf[sizeof (_Tp)]` with T not complete yet (doctest's
+        MultiLaneAtomic in every nlohmann json unit). Laid out when the
+        function is emitted, which reports its own error }
+      if (f = 0) and (c < 0) and (Pos('incomplete', CxeWhy) > 0) then
+      begin
+        sc := CtDScope[i];
+        k := 0;
+        while (sc >= 0) and (k < 256) and (CtSKind[sc] <> cskClass) do begin sc := CtSParent[sc]; Inc(k); end;
+        if (sc >= 0) and (k < 256) and (CtSOwner[sc] >= 0) and
+           ((CtDFlags[CtSOwner[sc]] and cdfInstantiated) <> 0) then Continue;
+      end;
       if f = 0 then CxsError(a, 'the alignment of `' + CtTypeStr(CtTyClass(i)) + '` is not a constant pxx can evaluate: ' + CxeWhy);
     end;
 end;
