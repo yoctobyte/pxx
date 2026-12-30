@@ -1,0 +1,3 @@
+1 ['do_f'] 3 V True
+0 [] W ['do_f'] True
+['do_f', 'do_u'] u 3

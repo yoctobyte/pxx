@@ -8735,6 +8735,12 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n131_1 | diff -u test/test_nilpy_descriptors_of_another_module.expected -
 	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_modules_of_a_package_in_a_circle.npy $(TESTTMP)/test_nilpy_n131_2
 	$(TESTTMP)/test_nilpy_n131_2 | diff -u test/test_nilpy_modules_of_a_package_in_a_circle.expected -
+	./$(COMPILER) test/test_nilpy_imports_into_a_global.npy $(TESTTMP)/test_nilpy_n132_0
+	$(TESTTMP)/test_nilpy_n132_0 | diff -u test/test_nilpy_imports_into_a_global.expected -
+	./$(COMPILER) test/test_nilpy_a_class_made_by_calling_its_metaclass.npy $(TESTTMP)/test_nilpy_n132_1
+	$(TESTTMP)/test_nilpy_n132_1 | diff -u test/test_nilpy_a_class_made_by_calling_its_metaclass.expected -
+	./$(COMPILER) test/test_nilpy_operator_by_method_names.npy $(TESTTMP)/test_nilpy_n132_2
+	$(TESTTMP)/test_nilpy_n132_2 | diff -u test/test_nilpy_operator_by_method_names.expected -
 	./$(COMPILER) test/test_nilpy_division_by_a_zero_known_at_run_time.npy $(TESTTMP)/test_nilpy_n127_z0
 	$(TESTTMP)/test_nilpy_n127_z0 | diff -u test/test_nilpy_division_by_a_zero_known_at_run_time.expected -
 	# a program's own logging.py

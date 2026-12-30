@@ -14246,9 +14246,11 @@ begin
   Next;
   { ...or, in a def, a class with two bases whose statement comes later: it has
     no size and no __init__ yet }
+  { ...or, outside every def, a class of a module that is still at its imports }
   if (not noParens) and
      (PyCtorGoesByNew(ci) or
-      NilPyUserCode and (CurProc >= 0) and PyClsUnread(ci)) then
+      NilPyUserCode and (CurProc >= 0) and PyClsUnread(ci) or
+      NilPyUserCode and (CurProc < 0) and (PyOpenN > 1) and PyClsIsBareShell(ci)) then
   begin
     { it has a __new__ (PySubNew) }
     node := AllocNode(AN_CLASSREF);

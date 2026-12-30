@@ -1,0 +1,17 @@
+# X = Meta("X", (A,), {}) is a class statement in another spelling
+class M(type):
+    def __init__(cls, *a):
+        super(M, cls).__init__(*a)
+        cls.y = len(a[1])
+        cls.names = sorted(n for n in dir(cls) if n.startswith("do_"))
+class B:
+    k = 3
+    def do_f(self): return self.k
+V = M('V', (B,), {})
+W = M("W", (), {})
+Z = M("Z", (V, ), {})
+print(V.y, V.names, V().do_f(), V.__name__, isinstance(V(), B))
+print(W.y, W.names, type(W()).__name__, Z.names, issubclass(Z, V))
+class U(V):
+    def do_u(self): return "u"
+print(U.names, U().do_u(), U.k)

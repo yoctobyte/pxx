@@ -1,0 +1,44 @@
+# `global q` and an import that binds q, in one def
+import os
+def g():
+    global Q
+    if "Q" not in globals():
+        from math import pi as Q
+    return Q
+print("Q" in globals(), g(), g(), "Q" in globals())
+D = None
+def d():
+    global D
+    if D is None:
+        import datetime as D
+        import os.path
+    return D.date(2020, 1, 2)
+print(d(), os.path.join("a", "b"))
+class A:
+    def m(self):
+        global tw
+        try: import textwrap as tw
+        except ImportError: tw = None
+A().m()
+print(tw.dedent(" x"))
+def j():
+    global json
+    import json
+def h(): return json.dumps([1])
+j()
+print(h())
+def n():
+    global pi, sqrt
+    from math import (pi, sqrt,
+                      floor)
+    return floor(2.5)
+def v(): return pi, sqrt(4)
+print(n(), v(), pi)
+e = None
+def l():
+    global e
+    if e is None: from math import e
+def r(): return e
+print(r())
+l()
+print(r())

@@ -8943,7 +8943,7 @@ begin
     if (Tokens[i].Kind = tkClass) and (Tokens[i + 1].Kind = tkIdent) and (Tokens[i + 2].Kind = tkLParen) and
        PyNcIs(i + 3, 'property') and (Tokens[i + 4].Kind = tkRParen) and PyNcLineStart(i, lo) then
     begin
-      if PySubFileBinds(lo, 'property') then Exit;
+      if PySubFileRebinds(lo, 'property') then Exit;
       e := PyNcEnd(i);
       PyNcSetName(i + 3, '_pxxProperty');
       for k := i + 5 to e - 3 do
@@ -9076,6 +9076,13 @@ begin
     c := PySubDecorated(PySubOuter(i, lo), lo);
     nm := PyLexTokText(i + 1);
     line := Tokens[i].Line;
+    if nm = '__doc__' then
+    begin
+      { the text of an object, where the class has one of its own }
+      PyNcSetName(d0 + 1, 'property');
+      if args.N > 0 then RemoveTokens(d0 + 2, args.N);
+      Continue;
+    end;
     e := PyNcEnd(i);
     if e < 0 then
     begin
@@ -14396,6 +14403,199 @@ begin
       Inc(q);
       if Tokens[q].Kind = tkComma then Inc(q);
     end;
+  end;
+end;
+
+{ `X = Meta('X', (A, B), {})` at the top of a module, Meta a class over type in
+  it: `class X(A, B, metaclass=Meta): pass`. }
+procedure PySubMetaMade(lo: Integer);
+var i, k, c, line: Integer; nm: AnsiString; b: TPyTokBuf; isMeta: Boolean;
+begin
+  for i := TokCount - 10 downto lo do
+  begin
+    if (Tokens[i].Kind <> tkIdent) or (Tokens[i + 1].Kind <> tkAssign) or (Tokens[i + 2].Kind <> tkIdent) or
+       (Tokens[i + 3].Kind <> tkLParen) or (Tokens[i + 4].Kind <> tkString) or (Tokens[i + 5].Kind <> tkComma) or
+       (Tokens[i + 6].Kind <> tkLParen) then Continue;
+    if not PyNcLineStart(i, lo) or (PySubOuter(i, lo) >= 0) then Continue;
+    nm := PyLexTokText(i + 2);
+    if (PyLexTokText(i + 4) <> PyLexTokText(i)) or (nm = PyLexTokText(i)) then Continue;
+    c := PySubClose(i + 6);
+    if (c + 5 >= TokCount) or (Tokens[c + 1].Kind <> tkComma) or (Tokens[c + 2].Kind <> tkBegin) or (Tokens[c + 3].Kind <> tkEnd) or
+       (Tokens[c + 4].Kind <> tkRParen) or (Tokens[c + 5].Kind <> tkNewline) then Continue;
+    isMeta := False;
+    for k := lo to i - 4 do
+      if (Tokens[k].Kind = tkClass) and PyNcIs(k + 1, nm) and (Tokens[k + 2].Kind = tkLParen) and PyNcIs(k + 3, 'type') and
+         (Tokens[k + 4].Kind in [tkRParen, tkComma]) then isMeta := True;
+    if not isMeta then Continue;
+    line := Tokens[i].Line;
+    PyTbInit(b);
+    PyTbAdd(b, tkClass, '', line);
+    PyTbTok(b, Tokens[i]);
+    PyTbAdd(b, tkLParen, '', line);
+    for k := i + 7 to c - 1 do PyTbTok(b, Tokens[k]);
+    if (c > i + 7) and (Tokens[c - 1].Kind <> tkComma) then PyTbAdd(b, tkComma, '', line);
+    PyTbAdd(b, tkIdent, 'metaclass', line);
+    PyTbAdd(b, tkAssign, '', line);
+    PyTbTok(b, Tokens[i + 2]);
+    PyTbAdd(b, tkRParen, '', line);
+    PyTbAdd(b, tkColon, '', line);
+    PyTbAdd(b, tkNewline, '', line);
+    PyTbAdd(b, tkIndent, '', line);
+    PyTbAdd(b, tkIdent, 'pass', line);
+    PyTbAdd(b, tkNewline, '', line);
+    PyTbAdd(b, tkDedent, '', line);
+    RemoveTokens(i, c + 6 - i);
+    PyTbInsert(i, b);
+  end;
+end;
+
+{ '__add__' -> 'add', '__and__' -> 'and_' for operator's functions; '' for others }
+function PySubOperName(const nm: AnsiString): AnsiString;
+begin
+  Result := '';
+  if (Length(nm) < 6) or (Copy(nm, 1, 2) <> '__') or (Copy(nm, Length(nm) - 1, 2) <> '__') then Exit;
+  if (nm = '__name__') or (nm = '__doc__') or (nm = '__file__') or (nm = '__dict__') then Exit;
+  Result := Copy(nm, 3, Length(nm) - 4);
+  if (Result = 'and') or (Result = 'or') or (Result = 'not') then Result := Result + '_';
+end;
+
+{ operator.__add__, `from operator import __mul__`, getattr(operator, name) }
+procedure PySubOperNames(lo: Integer);
+var i, k, line: Integer; used, hit: Boolean; nm: AnsiString; b: TPyTokBuf;
+begin
+  used := False;
+  for i := lo + 1 to TokCount - 2 do
+    if PyNcIs(i, 'operator') and ((Tokens[i - 1].Kind = tkUses) or PyNcIs(i - 1, 'from')) then used := True;
+  if not used then Exit;
+  hit := False;
+  for i := TokCount - 5 downto lo + 1 do
+  begin
+    if not PyNcIs(i, 'operator') or (Tokens[i - 1].Kind = tkDot) then Continue;
+    line := Tokens[i].Line;
+    if (Tokens[i + 1].Kind = tkDot) and (Tokens[i + 2].Kind = tkIdent) then
+    begin
+      nm := PySubOperName(PyLexTokText(i + 2));
+      if nm <> '' then PyNcSetName(i + 2, nm);
+    end
+    else if PyNcIs(i - 1, 'from') and (Tokens[i + 1].Kind = tkUses) then
+    begin
+      for k := PySubLineEnd(i) - 1 downto i + 2 do
+        if (Tokens[k].Kind = tkIdent) and not PyNcIs(k - 1, 'as') then
+        begin
+          nm := PySubOperName(PyLexTokText(k));
+          if nm = '' then Continue;
+          if not PyNcIs(k + 1, 'as') then
+          begin
+            PyTbInit(b);
+            PyTbAdd(b, tkIdent, 'as', line);
+            PyTbTok(b, Tokens[k]);
+            PyTbInsert(k + 1, b);
+          end;
+          PyNcSetName(k, nm);
+        end;
+    end
+    else if (Tokens[i + 1].Kind = tkComma) and (Tokens[i - 1].Kind = tkLParen) and PyNcIs(i - 2, 'getattr') and
+            (Tokens[i + 2].Kind = tkString) and (Tokens[i + 3].Kind in [tkComma, tkRParen]) then
+    begin
+      nm := PySubOperName(PyLexTokText(i + 2));
+      if nm = '' then nm := PyLexTokText(i + 2);
+      { getattr(operator, "add") -> operator.add, where there is no default }
+      if (Tokens[i + 3].Kind = tkRParen) and (nm <> '') then
+      begin
+        PyTbInit(b);
+        PyTbAdd(b, tkIdent, 'operator', line);
+        PyTbAdd(b, tkDot, '', line);
+        PyTbAdd(b, tkIdent, nm, line);
+        RemoveTokens(i - 2, 6);
+        PyTbInsert(i - 2, b);
+      end
+      else PyNcSetName(i + 2, nm);
+    end
+    else if (Tokens[i + 1].Kind = tkComma) and (Tokens[i - 1].Kind = tkLParen) and PyNcIs(i - 2, 'getattr') and
+            not NoDefaultRtl and (TargetPlatform <> PLATFORM_ESP) then
+    begin
+      PyTbInit(b);
+      PyTbAdd(b, tkRParen, '', line);
+      PyTbInsert(PySubExprEnd(i + 2), b);
+      PyTbInit(b);
+      PyTbAdd(b, tkIdent, '_pxxopname', line);
+      PyTbAdd(b, tkDot, '', line);
+      PyTbAdd(b, tkIdent, 'of', line);
+      PyTbAdd(b, tkLParen, '', line);
+      PyTbInsert(i + 2, b);
+      hit := True;
+    end;
+  end;
+  if not hit then Exit;
+  i := PySubImportSpot(lo);
+  PySubSnippet('import _pxxopname' + #10, Tokens[i].Line, b);
+  PySubInsertTop(i, lo, b);
+end;
+
+{ `global q` and `from m import x as q` or `import m as q` in one def: the import
+  binds a name of its own, and an assignment gives q the value. It bound a local
+  one, and everybody else read None. }
+procedure PySubGlobalImports(lo: Integer);
+var i, k, z, e, g, line: Integer; nm: AnsiString; b, c: TPyTokBuf; one, named: Boolean;
+begin
+  for i := TokCount - 3 downto lo + 1 do
+  begin
+    one := Tokens[i].Kind = tkUses;
+    if not one and not PyNcIs(i, 'from') then Continue;
+    if not PyNcLineStart(i, lo) and (Tokens[i - 1].Kind <> tkColon) then Continue;
+    if PyNcIs(i + 1, 'collections') then Continue;
+    g := PySubDefOf(i, lo);
+    if g < 0 then Continue;
+    e := PySubLineEnd(i);
+    line := Tokens[i].Line;
+    k := i + 1;
+    if not one then
+    begin
+      while (k < e) and (Tokens[k].Kind <> tkUses) do Inc(k);
+      Inc(k);
+    end;
+    PyTbInit(b);
+    z := e - 1;
+    { from the last name to the first: a new name moves what is behind it }
+    while z >= k do
+    begin
+      if Tokens[z].Kind <> tkIdent then begin Dec(z); Continue; end;
+      nm := PyLexTokText(z);
+      named := (z - 2 >= k) and PyNcIs(z - 1, 'as');
+      if (named or (Tokens[z - 1].Kind <> tkDot)) and PySubSaysGlobal(g, nm, lo) then
+      begin
+        PyTbAdd(b, tkSemicolon, '', line);
+        PyTbAdd(b, tkIdent, nm, line);
+        PyTbAdd(b, tkAssign, '', line);
+        PyTbAdd(b, tkIdent, '_pxxgi_' + nm, line);
+        if named then PyNcSetName(z, '_pxxgi_' + nm)
+        else
+        begin
+          PyTbInit(c);
+          PyTbAdd(c, tkIdent, 'as', line);
+          PyTbAdd(c, tkIdent, '_pxxgi_' + nm, line);
+          PyTbInsert(z + 1, c);
+        end;
+      end;
+      if named then z := z - 2;
+      while (z >= k) and (Tokens[z].Kind <> tkComma) do Dec(z);
+      Dec(z);
+    end;
+    if b.N = 0 then Continue;
+    if Tokens[i - 1].Kind = tkColon then
+    begin
+      { `if q is None: import q`: a suite of its own lines }
+      PyTbAdd(b, tkNewline, '', line);
+      PyTbAdd(b, tkDedent, '', line);
+      e := PySubLineEnd(i);
+      RemoveTokens(e, 1);
+      PyTbInsert(e, b);
+      PyTbInit(b);
+      PyTbAdd(b, tkNewline, '', line);
+      PyTbAdd(b, tkIndent, '', line);
+      PyTbInsert(i, b);
+    end
+    else PyTbInsert(PySubLineEnd(i), b);
   end;
 end;
 
@@ -32311,9 +32511,12 @@ begin
   if not PySubBusy then
   begin
     PySubDeadMain(lo);
+    PySubOperNames(lo);
+    PySubGlobalImports(lo);
     PySubBusy := True;      { its snippets are lowered with the rest }
     PySubAsync(lo);
     PySubBusy := False;
+    PySubMetaMade(lo);
     PySubMeta(lo);
     PySubStdDecos(lo);
     PySubAstModule(lo);
