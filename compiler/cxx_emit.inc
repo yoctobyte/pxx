@@ -3014,7 +3014,13 @@ begin
   if (f >= 0) and (CxsIsUsed(f) or (CtDBody[f] < 0)) then
   begin
     CxgNeedProto(f, '');
-    Result := CxgFnName(f, '') + '(' + p + ')';
+    { the sized form gets the object's size: cls is the object's own class
+      (a deleting destructor's, or the static type when the destructor is
+      not virtual) }
+    if CtListLen(CtTList[CtDType[f]]) = 2 then
+      Result := CxgFnName(f, '') + '(' + p + ', sizeof (*(' + CxgClassPtrT(cls) + ')0))'
+    else
+      Result := CxgFnName(f, '') + '(' + p + ')';
   end
   else
     Result := '_ZdlPv(' + p + ')';

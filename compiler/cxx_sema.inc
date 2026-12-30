@@ -235,6 +235,22 @@ begin
     Result := f;
     Exit;
   end;
+  { no `operator delete (void *)`: the sized one, `(void *, size_t)`, is
+    the usual deallocation function then ([basic.stc.dynamic.deallocation]/3).
+    Skipped, the object went to the global delete: gcc's _slp_tree, whose
+    operator new takes it from slp_tree_pool and whose operator delete
+    (void *, size_t) gives it back, was freed with free() -- `free():
+    invalid pointer` in the SLP vectorizer of a pxx-built cc1 }
+  for i := 0 to CtListLen(l) - 1 do
+  begin
+    f := CtListAt(l, i);
+    if (f < 0) or (CtDKind[f] <> cdkFunc) then Continue;
+    ft := CtDType[f];
+    if (ft < 0) or (CtTKind[ft] <> ctkFunc) or (CtListLen(CtTList[ft]) <> 2) or
+       not CtIsIntegral(CtUnqual(CtListAt(CtTList[ft], 1))) then Continue;
+    Result := f;
+    Exit;
+  end;
 end;
 
 { the class's own `operator new (size_t)` (or a base's), -1 when it has
