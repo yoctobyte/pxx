@@ -1,0 +1,8 @@
+(4, 4, 'upper') [('Current', 'upper'), ('current', 4)]
+'O' object has no attribute 'current'
+None
+False
+8 8
+AttributeError r
+2
+1

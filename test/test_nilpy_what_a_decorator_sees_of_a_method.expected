@@ -1,0 +1,6 @@
+n True False False
+g False True False
+ag False False True
+p False False False
+True False False; False True False; False False True; False False False; True False False; False True False; False False False; True False False; False True False; False True False; [3, 2] [5] [5] 1
+True False False; False True False; False False True; False False False; True False False; False False False; False False False; True False False; False True False; False False False; [3, 2] [6] [6] 1

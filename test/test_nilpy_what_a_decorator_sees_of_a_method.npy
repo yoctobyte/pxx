@@ -1,0 +1,24 @@
+# generator, coroutine and async generator methods, plain and decorated
+import inspect
+def d(f):
+    print(f.__name__, inspect.iscoroutinefunction(f), inspect.isgeneratorfunction(f), inspect.isasyncgenfunction(f))
+    return f
+class V:
+    k = 3
+    @d
+    async def n(self, a): return self.k + a
+    @d
+    def g(self, b=2): yield self.k; yield b
+    @d
+    async def ag(self): yield 1
+    @d
+    def p(self): return 1
+    async def q(self): return 1
+    def r(self): yield 5
+    def s(self): return [i for i in self.r()]
+class W(V):
+    def r(self): return iter((6,))
+for c in V, W:
+    for f in c.n, c.g, c.ag, c.p, c.q, c.r, c.s, c().n, c().g, c().r:
+        print(inspect.iscoroutinefunction(f), inspect.isgeneratorfunction(f), inspect.isasyncgenfunction(f), end="; ")
+    print(list(c().g()), list(c().r()), c().s(), c().p())

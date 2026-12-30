@@ -8761,6 +8761,16 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n133_8 | diff -u test/test_nilpy_asyncio_subprocesses.expected -
 	./$(COMPILER) test/test_nilpy_accessors_of_an_inherited_property.npy $(TESTTMP)/test_nilpy_n134_0
 	$(TESTTMP)/test_nilpy_n134_0 | diff -u test/test_nilpy_accessors_of_an_inherited_property.expected -
+	./$(COMPILER) test/test_nilpy_an_attribute_named_current.npy $(TESTTMP)/test_nilpy_n134_1
+	$(TESTTMP)/test_nilpy_n134_1 | diff -u test/test_nilpy_an_attribute_named_current.expected -
+	./$(COMPILER) test/test_nilpy_a_function_marked_as_a_coroutine_function.npy $(TESTTMP)/test_nilpy_n134_2
+	$(TESTTMP)/test_nilpy_n134_2 | diff -u test/test_nilpy_a_function_marked_as_a_coroutine_function.expected -
+	./$(COMPILER) test/test_nilpy_an_annotated_name_or_a_def.npy $(TESTTMP)/test_nilpy_n134_3
+	$(TESTTMP)/test_nilpy_n134_3 | diff -u test/test_nilpy_an_annotated_name_or_a_def.expected -
+	./$(COMPILER) test/test_nilpy_class_attributes_read_from_above.npy $(TESTTMP)/test_nilpy_n134_4
+	$(TESTTMP)/test_nilpy_n134_4 | diff -u test/test_nilpy_class_attributes_read_from_above.expected -
+	./$(COMPILER) test/test_nilpy_what_a_decorator_sees_of_a_method.npy $(TESTTMP)/test_nilpy_n134_5
+	$(TESTTMP)/test_nilpy_n134_5 | diff -u test/test_nilpy_what_a_decorator_sees_of_a_method.expected -
 	./$(COMPILER) test/test_nilpy_division_by_a_zero_known_at_run_time.npy $(TESTTMP)/test_nilpy_n127_z0
 	$(TESTTMP)/test_nilpy_n127_z0 | diff -u test/test_nilpy_division_by_a_zero_known_at_run_time.expected -
 	# a program's own logging.py

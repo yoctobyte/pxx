@@ -1,0 +1,41 @@
+# class attributes made by a call, read by code that stands above the class body
+import contextvars, fractions
+from typing import Any
+from fractions import Fraction
+def mk(): return [7, 8]
+class T:
+    def f(self): return S.ctx.name, S.fr.numerator, S.l[0], S.own.x, S.t[1], S.d["k"]
+    async def g(self): return S.ctx.get(5)
+def h(s): return s.fr.denominator, s.l[1], s.own.x
+class O:
+    def __init__(self, x): self.x = x
+class S:
+    def above(self): return self.fr.numerator, S.fr.numerator, self.ctx.name, self.own.x, self.t, self.d
+    ctx: "contextvars.ContextVar[int]" = (
+        contextvars.ContextVar("c")
+    )
+    fr = fractions.Fraction(3, 4)
+    fr2: Fraction = (Fraction(1, 2))
+    l: "list" = mk()
+    own: Any = (O(9))
+    t: Any = ((5, 6))
+    d = (
+        {"k": 8}
+    )
+    n: "int" = (3)
+    e = ()
+    one = (1,)
+    gen = (i * 2 for i in (1, 2))
+    def below(self): return self.fr.numerator, S.l, self.own.x, self.fr2, self.n, self.e, self.one, list(self.gen)
+class U(S):
+    l = [1, 2]
+    def sub(self): return self.fr.numerator, U.fr.numerator, self.l, S.l
+print(T().f())
+try: T().g().send(None)
+except StopIteration as e: print(e.value)
+print(h(S()), h(U()))
+print(S().above(), U().above())
+print(S().below(), U().sub())
+S.own = O(10)
+S.l.append(1)
+print(T().f(), S().above(), h(S()))

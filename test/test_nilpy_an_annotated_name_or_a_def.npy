@@ -1,0 +1,28 @@
+# one branch gives an annotated name a value, the other one is a def of that name
+from typing import Any, Callable
+import inspect
+def ab(f): return "value"
+for_real = len("ab") == 2
+if for_real: a: Callable[[Any], Any] = ab
+else:
+    def a(f): return "def"
+if not for_real: b: Any = ab
+else:
+    def b(f): return "def"
+try: import no_such_module_at_all
+except ImportError: c: "Any" = ab
+else:
+    def c(f): return "def"
+if hasattr(inspect, "markcoroutinefunction"):
+    mark: Any = inspect.markcoroutinefunction
+else:
+    def mark(f): return None
+print(a(1), b(1), c(1), mark(ab) is ab, inspect.iscoroutinefunction(ab))
+class K:
+    a: int = 5
+def g(x):
+    if x: h: Any = ab
+    else:
+        def h(f): return "def"
+    return h(0)
+print(K().a, g(1), g(0))

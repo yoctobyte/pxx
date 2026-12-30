@@ -14604,6 +14604,64 @@ begin
   PySubInsertTop(i, lo, b);
 end;
 
+{ `if new: mark: Callable = inspect.mark` `else: def mark(f): ..`: the annotation
+  hid the store from what makes such a def a value of its name, and the def won
+  whatever the condition was. }
+procedure PySubNotedDefs(lo: Integer);
+var i, k, e, d, dk: Integer; same: Boolean; w: AnsiString;
+begin
+  i := lo;
+  while i < TokCount - 3 do
+  begin
+    Inc(i);
+    if (Tokens[i].Kind <> tkIdent) or (Tokens[i + 1].Kind <> tkColon) then Continue;
+    if not PyNcLineStart(i, lo) then
+    begin
+      { `if new: mark: Callable = ..` }
+      if Tokens[i - 1].Kind <> tkColon then Continue;
+      k := PyNcLineOf(i);
+      if not PySubHeadWord(k) or (PySubTop(k, i, tkColon, '') <> i - 1) then Continue;
+    end;
+    e := PySubTop(i + 2, PySubLineEnd(i), tkAssign, '');
+    if e <= i + 2 then Continue;
+    w := PyLexTokText(i);
+    same := False;
+    for k := lo to TokCount - 2 do
+      if (Tokens[k].Kind = tkFunction) and PyNcIs(k + 1, w) then
+      begin
+        d := PySubDefOf(i, lo);
+        dk := PySubOuter(k, lo);
+        if dk >= 0 then dk := PySubDefOf(dk, lo);
+        if (d = dk) and (PySubInClassBody(i, lo) = PySubInClassBody(k, lo)) then begin same := True; Break; end;
+      end;
+    if same then RemoveTokens(i + 1, e - (i + 1));
+  end;
+end;
+
+{ `ctx: "ContextVar[int]" = (` `ContextVar("ctx")` `)` in a class body, black's way
+  with a long line: the parentheses hid from a class further up what the attribute
+  is, and its `S.ctx` was a number. }
+procedure PySubAttrParens(lo: Integer);
+var i, k, e, z: Integer;
+begin
+  i := lo;
+  while i < TokCount - 3 do
+  begin
+    Inc(i);
+    if (Tokens[i].Kind <> tkIdent) or not (Tokens[i + 1].Kind in [tkColon, tkAssign]) or not PyNcLineStart(i, lo) then Continue;
+    e := PySubLineEnd(i);
+    k := PySubTop(i + 1, e, tkAssign, '');
+    if (k < 0) or (Tokens[k + 1].Kind <> tkLParen) then Continue;
+    z := PySubClose(k + 1);
+    if (z < k + 3) or (z + 1 > e) or not (Tokens[z + 1].Kind in [tkNewline, tkSemicolon, tkEOF]) then Continue;
+    if (PySubTop(k + 2, z, tkComma, '') >= 0) or PySubHasFor(k + 2, z) or PyNcIs(k + 2, 'yield') or
+       (PySubTop(k + 2, z, tkColon, '') >= 0) then Continue;
+    if not PySubInClassBody(i, lo) then Continue;
+    RemoveTokens(z, 1);
+    RemoveTokens(k + 1, 1);
+  end;
+end;
+
 { An inherited property's accessors by hand, inside a class C:
 
       super(C, type(self)).p.fset(self, v)   ->   super().__prop_set_p(v)
@@ -32642,6 +32700,8 @@ begin
     PySubDeadMain(lo);
     PySubOperNames(lo);
     PySubGlobalImports(lo);
+    PySubNotedDefs(lo);
+    PySubAttrParens(lo);
     PySubPropCalls(lo);
     PySubBusy := True;      { its snippets are lowered with the rest }
     PySubAsync(lo);

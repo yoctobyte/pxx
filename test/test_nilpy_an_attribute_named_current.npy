@@ -1,0 +1,36 @@
+# an attribute `current` of an object whose class is not known
+class K:
+    def f(self, a):
+        self.ex.current = a
+        self.ex.current += 1
+        self.ex.Current = "upper"
+        return self.ex.current, getattr(self.ex, "current", None), self.ex.Current
+class O: pass
+k = K()
+k.ex = O()
+print(k.f(3), sorted(vars(k.ex).items()))
+def g(o):
+    try: print(o.current)
+    except AttributeError as e: print(e)
+    o.current = None
+    print(o.current)
+    del o.current
+    print(hasattr(o, "current"))
+g(O())
+class P:
+    n = 0
+    @property
+    def current(self): return self.n
+    @current.setter
+    def current(self, v): self.n = v * 2
+k.ex = P()
+k.ex.current = 4
+print(k.ex.current, k.ex.n)
+class R:
+    @property
+    def current(self): return "r"
+def s(o):
+    try: o.current = 1
+    except AttributeError as e: print("AttributeError", o.current)
+    else: print(o.current)
+for o in R(), P(), O(): s(o)

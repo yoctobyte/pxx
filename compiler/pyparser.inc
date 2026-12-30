@@ -12547,6 +12547,20 @@ begin
       if PyNcIs(c + 1, '__init__') then begin Result := True; Exit; end;
 end;
 
+{ Is `.nm` said above token i? That code is compiled, against the type the slot
+  had then. }
+function PyAttrSaidAbove(const nm: AnsiString; i: Integer): Boolean;
+begin
+  Result := True;
+  while i > 0 do
+  begin
+    if (Tokens[i].Kind = tkIdent) and (Tokens[i - 1].Kind = tkDot) and (Tokens[i].SLen = Length(nm)) then
+      if GetTokenStr(i) = nm then Exit;
+    Dec(i);
+  end;
+  Result := False;
+end;
+
 procedure PyEmitClassAttrExpr(ci: Integer; eqAt: Integer);
 var nm, gname: AnsiString; gsym, valNode, asgn, fi: Integer;
     savedBodyCi, savedBodyUpTo, textUnit: Integer; scalarKeep: Boolean;
@@ -12605,7 +12619,9 @@ begin
     into the instance, and took a retyped slot's object without a reference }
   if (gsym >= 0) and (Syms[gsym].TypeKind = tyVariant) and PyClsAttrExprAhead(eqAt) and
      (IntToTypeKind(ASTTk[valNode]) = tyClass) then
-    if PyInitAbove(eqAt) then scalarKeep := True;
+    { ...or below any other reader: `S.ctx.get()` and `self.ctx.get()` above
+      `ctx = contextvars.ContextVar("c")` took the object's address for the tag }
+    if PyInitAbove(eqAt) or PyAttrSaidAbove(nm, eqAt) then scalarKeep := True;
   if scalarKeep then valNode := PyForceVariant(valNode);
   { a slot laid out for a class handle cannot hold a variant: keep its type }
   fi := FindUField(ci, nm);
@@ -22508,7 +22524,7 @@ begin
   Result := False;
   for c := 0 to UClsCount - 1 do
   begin
-    if UClsIsRecord[c] then Continue;
+    if UClsIsRecord[c] or UClsIsInterface[c] then Continue;
     if FindUProp(c, pname) < 0 then Continue;
     if PyIsPascalExcProp(c, pname) then Continue;
     m := FindUMeth(c, '__prop_set_' + pname);
@@ -22572,7 +22588,9 @@ begin
   if forStore and PyPropStoresAtRunTime(pname) then Exit;
   for c := 0 to UClsCount - 1 do
   begin
-    if UClsIsRecord[c] then Continue;
+    { an object's class is no interface: IEnumerator's read-only Current, which
+      every program has, refused `self.ex.current = v` }
+    if UClsIsRecord[c] or UClsIsInterface[c] then Continue;
     p := FindUProp(c, pname);
     if p < 0 then Continue;
     { TEncoding.UTF8 belongs to no object }
@@ -53968,6 +53986,39 @@ begin
     end;
 end;
 
+{ The def that says whether the def at token d is a generator or a coroutine: for
+  the helpers the token passes write, the method they call. `__pxxgen_m` stands
+  before the generator m (PySubGenMethods); `__pxxdec9000.._m`, what the decorator
+  of a method gets, calls `_pxxraw_.._m`. }
+function PyHdrRealDef(d: Integer): Integer;
+var nm: AnsiString; i, k: Integer;
+begin
+  Result := d;
+  if Tokens[d + 1].Kind <> tkIdent then Exit;
+  nm := GetTokenStr(d + 1);
+  k := 0;
+  if Copy(nm, 1, 9) = '__pxxgen_' then
+  begin
+    nm := Copy(nm, 10, Length(nm));
+    k := d;
+  end
+  else if Copy(nm, 1, 8) = '__pxxdec' then
+  begin
+    i := PySubBody(d);
+    nm := '';
+    while (i > 0) and (i < TokCount) and (nm = '') and not (Tokens[i].Kind in [tkNewline, tkEOF]) do
+    begin
+      if (Tokens[i].Kind = tkIdent) and (Copy(GetTokenStr(i), 1, 8) = '_pxxraw_') then nm := GetTokenStr(i);
+      Inc(i);
+    end;
+    if nm = '' then Exit;
+  end
+  else Exit;
+  for k := k + 1 to TokCount - 2 do
+    if (Tokens[k].Kind = tkFunction) and (Tokens[k + 1].Kind = tkIdent) then
+      if GetTokenStr(k + 1) = nm then begin Result := k; Exit; end;
+end;
+
 { The def (or lambda) at token defTok is proc pi: note its parameters as
   written, one line each -- `p` before a `/`, `a` plain, `s` the *args, `k`
   after it, `w` the **kwargs; the name; a tab and the annotation -- and `r`
@@ -54053,6 +54104,7 @@ begin
     end;
     t := t + 'r' + #9 + ann + #10;
   end;
+  if not lam then defTok := PyHdrRealDef(defTok);
   if (not lam) and PyDefAtHasYield(defTok) then t := t + 'g' + #9 + #10
   { what PyAsyncWrap wrote for an `async def` }
   else if not lam then

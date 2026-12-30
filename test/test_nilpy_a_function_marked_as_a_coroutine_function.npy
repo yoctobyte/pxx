@@ -1,0 +1,20 @@
+import functools, inspect
+async def co(a): return a
+def pl(a): return a
+def ge(a): yield a
+async def ag(a): yield a
+class C:
+    async def m(self): return 1
+    def n(self): return 2
+    def __call__(self): return 3
+def p(*fs):
+    for f in fs: print(inspect.iscoroutinefunction(f), inspect.isgeneratorfunction(f), inspect.isasyncgenfunction(f))
+p(co, pl, ge, ag, C().m, C().n, functools.partial(co, 1), functools.partial(pl, 1), functools.partial(ge, 1), functools.partial(functools.partial(co), 1))
+def shim(a): return co(a)
+print(inspect.iscoroutinefunction(shim), inspect.markcoroutinefunction(shim) is shim, inspect.iscoroutinefunction(shim))
+print(shim(1).close())
+o = C()
+print(inspect.iscoroutinefunction(o), inspect.iscoroutinefunction(inspect.markcoroutinefunction(o)), inspect.iscoroutinefunction(C()))
+@inspect.markcoroutinefunction
+def deco(): pass
+print(inspect.iscoroutinefunction(deco), inspect.iscoroutinefunction(functools.partial(deco)), inspect.iscoroutinefunction(3), inspect.iscoroutinefunction(len))

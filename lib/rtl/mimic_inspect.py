@@ -99,14 +99,43 @@ def isawaitable(object: Any) -> bool:
     return hasattr(object, "__await__")
 
 
+def _unwrap(obj: Any) -> Any:
+    # the function a method or a functools.partial is of
+    while True:
+        if ismethod(obj):
+            obj = obj.__func__
+        elif _tname(obj) == "partial":
+            obj = obj.func
+        else:
+            return obj
+
+
+class _Mark:
+    pass
+
+
+_is_coroutine_mark = _Mark()
+
+
+def markcoroutinefunction(func: Any) -> Any:
+    if hasattr(func, "__func__"):
+        func.__func__._is_coroutine_marker = _is_coroutine_mark
+        return func.__func__
+    func._is_coroutine_marker = _is_coroutine_mark
+    return func
+
+
 def _codeflag(obj: Any, flag: int) -> bool:
+    obj = _unwrap(obj)
     if not (isfunction(obj) or ismethod(obj)):
         return False
     return bool(obj.__code__.co_flags & flag)
 
 
 def iscoroutinefunction(obj: Any) -> bool:
-    return _codeflag(obj, CO_COROUTINE)
+    if _codeflag(obj, CO_COROUTINE):
+        return True
+    return getattr(_unwrap(obj), "_is_coroutine_marker", None) is _is_coroutine_mark
 
 
 def isasyncgenfunction(obj: Any) -> bool:
@@ -130,9 +159,7 @@ def iscode(object: Any) -> bool:
 
 
 def isgeneratorfunction(obj: Any) -> bool:
-    if not (isfunction(obj) or ismethod(obj)):
-        return False
-    return bool(obj.__code__.co_flags & CO_GENERATOR)
+    return _codeflag(obj, CO_GENERATOR)
 
 
 def isabstract(object: Any) -> bool:
