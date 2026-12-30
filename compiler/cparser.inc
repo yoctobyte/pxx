@@ -32613,6 +32613,28 @@ begin
           begin
             pptrelemsig[nparams] := pprocsig[nparams];
             pprocsig[nparams] := -1;
+            { ...and the element is a pointer. What stood here was the last
+              parameter of the function pointed to: `void (*f[2])(int *)`
+              stepped by 4 and called half an address, and `f++` by 1.
+              bug-c-an-array-of-function-pointers-parameter-crashes }
+            pdepths[nparams] := 1;
+            pbasetk[nparams] := Ord(tyPointer);
+            pbaserec[nparams] := REC_NONE;
+            pelemtk[nparams] := Ord(tyPointer);
+            pelemrec[nparams] := REC_NONE;
+            { `(*f[][2])(..)`: a pointer to rows, as `VT f[][2]` gives below }
+            if (CTypeFnPtrName <> '') and (CTypeFnPtrNDims > 1) and (CTypeFnPtrNDims <= 8) then
+            begin
+              pptrarrlen[nparams] := 1;
+              pptrndims[nparams] := CTypeFnPtrNDims - 1;
+              for pmi := 1 to CTypeFnPtrNDims - 1 do
+              begin
+                if CTypeFnPtrDims[pmi] < 1 then
+                  Error('C: a function-pointer array parameter needs a constant bound after the first');
+                pptrdims[nparams * MAX_ARR_DIMS + pmi - 1] := CTypeFnPtrDims[pmi];
+                pptrarrlen[nparams] := pptrarrlen[nparams] * CTypeFnPtrDims[pmi];
+              end;
+            end;
           end;
           fnWrap := 0;
           if CTypeFnPtrName <> '' then

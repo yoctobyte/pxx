@@ -25,16 +25,16 @@ N int h9(int a) { return a >= 0x100000000ull; }
 N unsigned i1(int a) { return a / 5ull * 3 >> 2; }
 N int i2(int a) { return a > sizeof(int); }
 N unsigned short i3(int a) { return a / (U)3; }
-N int w_e1(int a, U b) { if (a >= b >> 33) return 1; }
-N int w_e2(int a, U b) { if (a >= b >> 1) return 1; }
-N int w_e3(int a, U b) { if (a >= b) return 1; }
+N int w_e1(int a, U b) { if (a >= b >> 33) return 1; return 0; }
+N int w_e2(int a, U b) { if (a >= b >> 1) return 1; return 0; }
+N int w_e3(int a, U b) { if (a >= b) return 1; return 0; }
 N int w_e4(int a, U b) { return a >= b ? 1 : 0; }
 N int w_e5(int a, U b) { return a >= b >> 33; }
-N int w_e6(int a, U b) { if (a < b) return 1; }
-N int w_e7(L a, U b) { if (a >= b) return 1; }
-N int w_e8(U a, U b) { if (a >= b) return 1; }
-N int w_e9(int a, U b) { if (b <= a) return 1; }
-N int w_f1(int a, U b) { while (a > b) return 1; }
+N int w_e6(int a, U b) { if (a < b) return 1; return 0; }
+N int w_e7(L a, U b) { if (a >= b) return 1; return 0; }
+N int w_e8(U a, U b) { if (a >= b) return 1; return 0; }
+N int w_e9(int a, U b) { if (b <= a) return 1; return 0; }
+N int w_f1(int a, U b) { while (a > b) return 1; return 0; }
 N int w_f2(short a) { U v = 38; return a >= v >> 1; }
 N int w_f3(void) { U v = 38; short a = -3; return a >= v >> 1; }
 N int w_f4(void) { U v = 38; short a = -3; return a >= v; }

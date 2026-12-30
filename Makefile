@@ -24744,6 +24744,14 @@ test-core: $(COMPILER)
 	tools/run_target.sh riscv32 $(TESTTMP)/c_u64const26_riscv32 | diff test/c_an_int_against_a_64_bit_unsigned_constant.expected -
 	./$(COMPILER) --target=xtensa --platform=posix --xtensa-soft-mulhigh test/c_an_int_against_a_64_bit_unsigned_constant.c $(TESTTMP)/c_u64const26_xtensa > /dev/null
 	tools/run_target.sh xtensa $(TESTTMP)/c_u64const26_xtensa | diff test/c_an_int_against_a_64_bit_unsigned_constant.expected -
+	./$(COMPILER) test/c_an_array_of_function_pointers_as_a_parameter.c $(TESTTMP)/c_fnarrpar28 > /dev/null
+	$(TESTTMP)/c_fnarrpar28 | diff test/c_an_array_of_function_pointers_as_a_parameter.expected -
+	./$(COMPILER) --target=i386 test/c_an_array_of_function_pointers_as_a_parameter.c $(TESTTMP)/c_fnarrpar28_i386 > /dev/null
+	tools/run_target.sh i386 $(TESTTMP)/c_fnarrpar28_i386 | diff test/c_an_array_of_function_pointers_as_a_parameter.expected -
+	./$(COMPILER) --target=aarch64 test/c_an_array_of_function_pointers_as_a_parameter.c $(TESTTMP)/c_fnarrpar28_aarch64 > /dev/null
+	tools/run_target.sh aarch64 $(TESTTMP)/c_fnarrpar28_aarch64 | diff test/c_an_array_of_function_pointers_as_a_parameter.expected -
+	./$(COMPILER) --target=riscv32 --platform=posix test/c_an_array_of_function_pointers_as_a_parameter.c $(TESTTMP)/c_fnarrpar28_riscv32 > /dev/null
+	tools/run_target.sh riscv32 $(TESTTMP)/c_fnarrpar28_riscv32 | diff test/c_an_array_of_function_pointers_as_a_parameter.expected -
 	./$(COMPILER) test/c_a_dead_branch_after_and_zero_calls_nothing.c $(TESTTMP)/c_deadand26 > /dev/null
 	$(TESTTMP)/c_deadand26 | diff test/c_a_dead_branch_after_and_zero_calls_nothing.expected -
 	./$(COMPILER) test/c_a_character_constant_has_the_sign_of_char.c $(TESTTMP)/c_charsign26 > /dev/null
