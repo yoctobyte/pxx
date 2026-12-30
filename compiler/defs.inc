@@ -3437,7 +3437,7 @@ const
   MAX_GEN_METH_IMPL = 8192;  { mode-Delphi `procedure TFoo<T>.M` headers per compilation. See GenMethImplSOff. }
   MAX_TEMPLATE_TOKENS = 65536;  { FPC fgl alone buffers ~14k tokens of generic method bodies }
   MAX_NESTED_TOKENS = 8192;
-  MAX_LIFTS = 512;
+  MAX_LIFTS = 1024;
   MAX_LIFT_CAPS = 2048;
   MAX_GENERIC_METHODS = 2048;   { buffered generic method BODIES per compilation.
                                FPC fgl has ~211. MEASURED insufficient at 512:
