@@ -825,6 +825,42 @@ begin
     Result := Result + 'int vsnprintf(char *, __typeof__(sizeof 0), const char *, va_list);' + #10;
 end;
 
+{ `#define PXX_USER_<sym> 1` for every replaceable ::operator new / delete
+  the emitted C src defines (a line `void *_Znwm(unsigned long l1_n)` not
+  ending in `;`): lib/cxxrt then leaves its weak default out. Both in one
+  unit, the program's was made weak too and the runtime's own defaults
+  called theirs ([replacement.functions]) }
+function CxgUserAllocDefines(const src: AnsiString): AnsiString;
+const NAMES: array[0..9] of AnsiString = ('void *_Znwm(', 'void *_Znam(', 'void *_ZnwmRKSt9nothrow_t(',
+  'void *_ZnamRKSt9nothrow_t(', 'void _ZdlPv(', 'void _ZdaPv(', 'void _ZdlPvm(', 'void _ZdaPvm(',
+  'void _ZdlPvRKSt9nothrow_t(', 'void _ZdaPvRKSt9nothrow_t(');
+var i, k, e, from: Integer; pat, nm: AnsiString;
+begin
+  Result := '';
+  for i := 0 to 9 do
+  begin
+    pat := #10 + NAMES[i];
+    from := 1;
+    while from <= Length(src) do
+    begin
+      k := Pos(pat, Copy(src, from, MaxInt));
+      if k = 0 then Break;
+      k := from + k - 1;
+      e := k + 1;
+      while (e <= Length(src)) and (src[e] <> #10) do Inc(e);
+      if src[e - 1] <> ';' then
+      begin
+        nm := NAMES[i];
+        nm := Copy(nm, Pos('_Z', nm), MaxInt);
+        nm := Copy(nm, 1, Length(nm) - 1);
+        Result := Result + '#define PXX_USER_' + nm + ' 1' + #10;
+        Break;
+      end;
+      from := e;
+    end;
+  end;
+end;
+
 { Put lib/cxxrt, preprocessed on its own in freestanding mode (no libc
   header, so nothing clashes with the declarations the emitter wrote), in
   front of the emitted C. Its std::__throw_*, __cxa_* and operator new /
@@ -866,7 +902,7 @@ begin
   dir := Copy(dir, 1, k);
   { by file name, found in dir: a relative path (the compiler run as
     ./compiler/pascal26) would otherwise be taken relative to dir again }
-  rt := va + '#define PXX_CXXRT_FREESTANDING 1' + #10 + '#include "pxx_cxxrt.c"' + #10;
+  rt := va + '#define PXX_CXXRT_FREESTANDING 1' + #10 + CxgUserAllocDefines(src) + '#include "pxx_cxxrt.c"' + #10;
   CPreprocess(rt, dir);
   CCmdIncludeCount := ninc;
   src := rt + #10 + '# 1 "' + CxFiles[0] + '"' + #10 + src;

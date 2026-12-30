@@ -1220,6 +1220,8 @@ begin
   if s = 'delete' then
   begin
     n := CtNode(cnkDelete, CpP);
+    { ::delete: the global deallocation functions, not the class's }
+    if glob then CtNStr[n] := '::';
     CpNext;
     if CpIs('[') then begin CpNext; CpExpect(']'); CtNIVal[n] := 1; end;
     CtNA[n] := CpParseUnary();

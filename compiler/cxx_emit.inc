@@ -2865,28 +2865,31 @@ begin
 end;
 
 function CxgNewExpr(n: Integer): AnsiString;
-var t, elem, cls, k, i: Integer; p, sz, q, c, mem: AnsiString; cookie: Boolean; cv: Int64;
+var t, elem, cls, acls, k, i: Integer; p, sz, q, c, mem: AnsiString; cookie: Boolean; cv: Int64;
 begin
   t := CtNType2[n];
   elem := CtTSub[CtNType[n]];
   CxgNeedType(elem, True);
   cls := CxsClassOf(CtUnqual(elem));
+  { ::new T[n]: the global operator new[], and the cookie a destructor
+    alone asks for (CxgArrDelCall of ::delete[] matches) }
+  if (CtNIVal[n] and 8) <> 0 then acls := -1 else acls := cls;
   { new T[n]{a, b}: CxsNew made the list's items the elements'
     initializations; the elements past them are value-initialized }
   if ((CtNA[n] >= 0) or (CtTKind[t] = ctkArray)) and (CtNKid[n] >= 0) and
      (CtNKind[CtNKid[n]] = cnkInitList) then
   begin
-    cookie := CxgArrCookie(cls);
+    cookie := CxgArrCookie(acls) or ((cls >= 0) and CxgNeedsDtor(cls, 0));
     q := CxgNewTemp(CtTyBuiltin(ctbULong));
     p := CxgNewTemp(CtNType[n]);
     if CtNA[n] >= 0 then c := CxgExpr(CtNA[n]) else c := CtIntS(CtTN[t]);
     Result := '(' + q + ' = (unsigned long)(' + c + '), ';
     sz := q + ' * sizeof(' + CxgDeclarator(elem, '') + ')';
     if cookie then
-      Result := Result + p + ' = (' + CxgDeclarator(CtNType[n], '') + ')((char *)' + CxgArrNewFn(cls) + '(' + sz + ' + 8) + 8), ' +
+      Result := Result + p + ' = (' + CxgDeclarator(CtNType[n], '') + ')((char *)' + CxgArrNewFn(acls) + '(' + sz + ' + 8) + 8), ' +
                 '((unsigned long *)' + p + ')[-1] = ' + q + ', '
     else
-      Result := Result + p + ' = (' + CxgDeclarator(CtNType[n], '') + ')' + CxgArrNewFn(cls) + '(' + sz + '), ';
+      Result := Result + p + ' = (' + CxgDeclarator(CtNType[n], '') + ')' + CxgArrNewFn(acls) + '(' + sz + '), ';
     i := 0;
     k := CtNKid[CtNKid[n]];
     while k >= 0 do
@@ -2921,22 +2924,22 @@ begin
     Exit;
   end;
   if (cls >= 0) and ((CtNA[n] >= 0) or (CtTKind[t] = ctkArray)) and
-     (CxgNeedsCtor(cls, 0) or CxgNeedsDtor(cls, 0) or (CxsClassOpNewArr(cls) >= 0) or
-      (CxsClassOpDeleteArr(cls) >= 0)) then
+     (CxgNeedsCtor(cls, 0) or CxgNeedsDtor(cls, 0) or (CxsClassOpNewArr(acls) >= 0) or
+      (CxsClassOpDeleteArr(acls) >= 0)) then
   begin
     { new T[n] of class objects: an Itanium array cookie (the count, 8 bytes
       before the array) when the elements have a destructor }
-    cookie := CxgArrCookie(cls);
+    cookie := CxgArrCookie(acls) or ((cls >= 0) and CxgNeedsDtor(cls, 0));
     q := CxgNewTemp(CtTyBuiltin(ctbULong));
     p := CxgNewTemp(CtNType[n]);
     if CtNA[n] >= 0 then c := CxgExpr(CtNA[n]) else c := CtIntS(CtTN[t]);
     Result := '(' + q + ' = (unsigned long)(' + c + '), ';
     sz := q + ' * sizeof(' + CxgDeclarator(elem, '') + ')';
     if cookie then
-      Result := Result + p + ' = (' + CxgDeclarator(CtNType[n], '') + ')((char *)' + CxgArrNewFn(cls) + '(' + sz + ' + 8) + 8), ' +
+      Result := Result + p + ' = (' + CxgDeclarator(CtNType[n], '') + ')((char *)' + CxgArrNewFn(acls) + '(' + sz + ' + 8) + 8), ' +
                 '((unsigned long *)' + p + ')[-1] = ' + q + ', '
     else
-      Result := Result + p + ' = (' + CxgDeclarator(CtNType[n], '') + ')' + CxgArrNewFn(cls) + '(' + sz + '), ';
+      Result := Result + p + ' = (' + CxgDeclarator(CtNType[n], '') + ')' + CxgArrNewFn(acls) + '(' + sz + '), ';
     { new T[n] () of a class whose default constructor is not
       user-provided: zeroed first, as T () is }
     if ((CtNIVal[n] and 3) <> 0) and CxgValueInitZeroes(cls) then
@@ -2987,7 +2990,7 @@ begin
   else if (CtNList[n] >= 0) and (CtNA[CtNList[n]] >= 0) then
     Result := '(' + p + ' = (' + CxgDeclarator(CtNType[n], '') + ')(void *)(' + CxgExpr(CtNList[n]) + ')'
   { the class's own operator new (CxsClassOpNew), which sema marked used }
-  else if (cls >= 0) and (CxsClassOpNew(cls) >= 0) and
+  else if (cls >= 0) and ((CtNIVal[n] and 8) = 0) and (CxsClassOpNew(cls) >= 0) and
           (CxsIsUsed(CxsClassOpNew(cls)) or (CtDBody[CxsClassOpNew(cls)] < 0)) then
   begin
     CxgNeedProto(CxsClassOpNew(cls), '');
@@ -3087,11 +3090,47 @@ begin
 end;
 
 function CxgDeleteExpr(n: Integer): AnsiString;
-var t, cls, d, k: Integer; p: AnsiString;
+var t, cls, d, k: Integer; p, q: AnsiString;
 begin
   t := CtUnqual(CtNType[CtNA[n]]);
   cls := CxsClassOf(CtUnqual(CtTSub[t]));
   p := CxgNewTemp(t);
+  { ::delete / ::delete[]: the global deallocation functions, never the
+    class's ([expr.delete]/9). A virtual destructor: the complete-object
+    one (D1, the slot before D0) through the vtable, then ::operator delete
+    of the most derived object (offset-to-top, vtable[-2]) }
+  if CtNStr[n] = '::' then
+  begin
+    if CtNIVal[n] = 1 then
+    begin
+      if (cls >= 0) and CxgNeedsDtor(cls, 0) then
+        Result := '(' + p + ' = ' + CxgExpr(CtNA[n]) + ', ' + p + ' ? (' + CxgArrDtor(cls) + '(' + p +
+                  ', ((unsigned long *)' + p + ')[-1]), _ZdaPv((char *)' + p + ' - 8)) : (void)0)'
+      else
+        Result := '(' + p + ' = ' + CxgExpr(CtNA[n]) + ', _ZdaPv(' + p + '))';
+      Exit;
+    end;
+    if (cls >= 0) and CxgNeedsDtor(cls, 0) then
+    begin
+      d := CxgDtorOf(cls);
+      k := -1;
+      if (d >= 0) and CxbIsVirtual(cls, d) then k := CxgVirtSlot(d, '0')
+      else if d < 0 then k := CxgImplDtorSlot(cls);
+      if k >= 1 then
+      begin
+        q := CxgNewTemp(CtTyPtr(CtTBuiltin[ctbVoid]));
+        Result := '(' + p + ' = ' + CxgExpr(CtNA[n]) + ', ' + p + ' ? (' + q + ' = (char *)' + p +
+                  ' + ((long *)*(void ***)' + p + ')[-2], ((void (*)(void *))((*(void ***)' + p + ')[' +
+                  CtIntS(k - 1) + ']))(' + p + '), _ZdlPv(' + q + ')) : (void)0)';
+        Exit;
+      end;
+      Result := '(' + p + ' = ' + CxgExpr(CtNA[n]) + ', ' + p + ' ? (' + CxgDtorCall(cls, p) + ', _ZdlPv(' + p +
+                ')) : (void)0)';
+      Exit;
+    end;
+    Result := '_ZdlPv(' + CxgExpr(CtNA[n]) + ')';
+    Exit;
+  end;
   if (CtNIVal[n] = 1) and (cls >= 0) and CxgNeedsDtor(cls, 0) then
   begin
     Result := '(' + p + ' = ' + CxgExpr(CtNA[n]) + ', ' + p + ' ? (' + CxgArrDtor(cls) + '(' + p +

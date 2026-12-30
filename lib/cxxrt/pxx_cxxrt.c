@@ -586,13 +586,60 @@ static void *pxx_cxx_new(size_t n)
     h();
   }
 }
+/* PXX_USER_<name>: the unit defines that function itself (a program's
+   replacement ::operator new / delete, [replacement.functions]); the C++
+   front end defines the macro, and the weak default is left out, so the
+   program's is the one strong definition and every call reaches it */
+#ifndef PXX_USER__Znwm
 __attribute__((weak)) void *_Znwm(size_t n) { return pxx_cxx_new(n); }
-__attribute__((weak)) void *_Znam(size_t n) { return pxx_cxx_new(n); }
+#else
+void *_Znwm(size_t n);
+#endif
+/* the defaults of the others call the replaceable single-object forms
+   ([new.delete.array], [new.delete.single]): a program's own operator
+   new / delete sees every array and sized one too, as with libstdc++ */
+#ifndef PXX_USER__Znam
+__attribute__((weak)) void *_Znam(size_t n) { return _Znwm(n); }
+#else
+void *_Znam(size_t n);
+#endif
+#ifndef PXX_USER__ZnwmRKSt9nothrow_t
 __attribute__((weak)) void *_ZnwmRKSt9nothrow_t(size_t n, const void *nt) { (void)nt; return malloc(n ? n : 1); }
+#else
+void *_ZnwmRKSt9nothrow_t(size_t n, const void *nt);
+#endif
+#ifndef PXX_USER__ZnamRKSt9nothrow_t
 __attribute__((weak)) void *_ZnamRKSt9nothrow_t(size_t n, const void *nt) { (void)nt; return malloc(n ? n : 1); }
+#else
+void *_ZnamRKSt9nothrow_t(size_t n, const void *nt);
+#endif
+#ifndef PXX_USER__ZdlPv
 __attribute__((weak)) void _ZdlPv(void *p) { free(p); }
-__attribute__((weak)) void _ZdaPv(void *p) { free(p); }
-__attribute__((weak)) void _ZdlPvm(void *p, size_t n) { (void)n; free(p); }
-__attribute__((weak)) void _ZdaPvm(void *p, size_t n) { (void)n; free(p); }
-__attribute__((weak)) void _ZdlPvRKSt9nothrow_t(void *p, const void *nt) { (void)nt; free(p); }
-__attribute__((weak)) void _ZdaPvRKSt9nothrow_t(void *p, const void *nt) { (void)nt; free(p); }
+#else
+void _ZdlPv(void *p);
+#endif
+#ifndef PXX_USER__ZdaPv
+__attribute__((weak)) void _ZdaPv(void *p) { _ZdlPv(p); }
+#else
+void _ZdaPv(void *p);
+#endif
+#ifndef PXX_USER__ZdlPvm
+__attribute__((weak)) void _ZdlPvm(void *p, size_t n) { (void)n; _ZdlPv(p); }
+#else
+void _ZdlPvm(void *p, size_t n);
+#endif
+#ifndef PXX_USER__ZdaPvm
+__attribute__((weak)) void _ZdaPvm(void *p, size_t n) { (void)n; _ZdaPv(p); }
+#else
+void _ZdaPvm(void *p, size_t n);
+#endif
+#ifndef PXX_USER__ZdlPvRKSt9nothrow_t
+__attribute__((weak)) void _ZdlPvRKSt9nothrow_t(void *p, const void *nt) { (void)nt; _ZdlPv(p); }
+#else
+void _ZdlPvRKSt9nothrow_t(void *p, const void *nt);
+#endif
+#ifndef PXX_USER__ZdaPvRKSt9nothrow_t
+__attribute__((weak)) void _ZdaPvRKSt9nothrow_t(void *p, const void *nt) { (void)nt; _ZdaPv(p); }
+#else
+void _ZdaPvRKSt9nothrow_t(void *p, const void *nt);
+#endif
