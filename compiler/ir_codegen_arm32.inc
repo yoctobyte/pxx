@@ -3418,7 +3418,7 @@ begin
           end;
           EmitI32($E28DD010);                       { add sp, sp, #16 }
           if ProcExternal[procIdx] then
-            EmitExternalCallArm32(RegisterExternal(procIdx))
+            EmitExternalCallArm32(RegisterExternal(procIdx), ABIRetViaHiddenDestProc(procIdx))
           else
             EmitCallProc(procIdx);   { bodied cdecl proc: no GOT slot }
           if blk > 16 then

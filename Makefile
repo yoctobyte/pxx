@@ -24872,6 +24872,23 @@ test-core: $(COMPILER)
 	$(TESTTMP)/c_abi30_O0_x86 | diff test/c_x86_64_stack_floats_and_packed_structs.expected -
 	./$(COMPILER) -O2 test/c_x86_64_stack_floats_and_packed_structs.c $(TESTTMP)/c_abi30_O2_x86 > /dev/null
 	$(TESTTMP)/c_abi30_O2_x86 | diff test/c_x86_64_stack_floats_and_packed_structs.expected -
+	./$(COMPILER) -O0 test/c_va_arg_of_int128.c $(TESTTMP)/c_vai128_O0_x86 > /dev/null
+	$(TESTTMP)/c_vai128_O0_x86 | diff test/c_va_arg_of_int128.expected -
+	./$(COMPILER) -O2 test/c_va_arg_of_int128.c $(TESTTMP)/c_vai128_O2_x86 > /dev/null
+	$(TESTTMP)/c_vai128_O2_x86 | diff test/c_va_arg_of_int128.expected -
+	./$(COMPILER) -O2 test/c_variadics_after_a_named_64_bit_argument.c $(TESTTMP)/c_vapad_x86 > /dev/null
+	$(TESTTMP)/c_vapad_x86 | diff test/c_variadics_after_a_named_64_bit_argument.expected -
+	./$(COMPILER) --target=i386 -O2 test/c_variadics_after_a_named_64_bit_argument.c $(TESTTMP)/c_vapad_i386 > /dev/null
+	tools/run_target.sh i386 $(TESTTMP)/c_vapad_i386 | diff test/c_variadics_after_a_named_64_bit_argument.expected -
+	./$(COMPILER) --target=arm32 -O2 test/c_variadics_after_a_named_64_bit_argument.c $(TESTTMP)/c_vapad_arm32 > /dev/null
+	tools/run_target.sh arm32 $(TESTTMP)/c_vapad_arm32 | diff test/c_variadics_after_a_named_64_bit_argument.expected -
+	./$(COMPILER) --target=aarch64 -O2 test/c_variadics_after_a_named_64_bit_argument.c $(TESTTMP)/c_vapad_aarch64 > /dev/null
+	tools/run_target.sh aarch64 $(TESTTMP)/c_vapad_aarch64 | diff test/c_variadics_after_a_named_64_bit_argument.expected -
+	./$(COMPILER) --target=riscv32 --platform=posix -O2 test/c_variadics_after_a_named_64_bit_argument.c $(TESTTMP)/c_vapad_riscv32 > /dev/null
+	tools/run_target.sh riscv32 $(TESTTMP)/c_vapad_riscv32 | diff test/c_variadics_after_a_named_64_bit_argument.expected -
+	./$(COMPILER) --target=xtensa --platform=posix --xtensa-soft-mulhigh --xtensa-long-calls -O2 test/c_variadics_after_a_named_64_bit_argument.c $(TESTTMP)/c_vapad_xtensa > /dev/null
+	tools/run_target.sh xtensa $(TESTTMP)/c_vapad_xtensa | diff test/c_variadics_after_a_named_64_bit_argument.expected -
+	tools/c_objects_cross.sh ./$(COMPILER) $(TESTTMP)
 	./$(COMPILER) -O0 test/c_a_signed_shift_by_an_unsigned_long_long_count.c $(TESTTMP)/c_shrcnt30_O0_x86 > /dev/null
 	$(TESTTMP)/c_shrcnt30_O0_x86 | diff test/c_a_signed_shift_by_an_unsigned_long_long_count.expected -
 	./$(COMPILER) -O2 test/c_a_signed_shift_by_an_unsigned_long_long_count.c $(TESTTMP)/c_shrcnt30_O2_x86 > /dev/null

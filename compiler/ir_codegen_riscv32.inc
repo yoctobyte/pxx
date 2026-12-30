@@ -1333,16 +1333,16 @@ begin
 end;
 
 { Does a DIRECT call to procIdx pass the hidden aggregate-result destination
-  (in t1)? An external was excluded, taken to be a gcc-built routine. In a
-  FREESTANDING object an external C function is another pxx object, whose
-  body reads t1 like any local one (EmitAggregateDestStash). Without it the
-  callee stored its result through whatever t1 held. The riscv32 port of
-  XtensaCallHasHiddenDest; the push, the call and the pop below all ask this,
-  so they agree. bug-c-struct-copy-and-zero-in-a-freestanding-riscv32-object }
+  (in t1)? An external does too: it may be another pxx object, whose body
+  reads t1 like any local one (EmitAggregateDestStash) and otherwise stores
+  its result through whatever t1 held; a gcc-built routine ignores t1. (Xtensa
+  asks for a freestanding object: there the destination takes an argument
+  register.) The push, the call and the pop below all ask this, so they agree.
+  bug-c-struct-copy-and-zero-in-a-freestanding-riscv32-object
+  bug-c-a-struct-result-between-pxx-objects-on-arm32-and-riscv32 }
 function Rv32CallHasHiddenDest(procIdx: Integer): Boolean;
 begin
-  Result := (procIdx >= 0) and ((not ProcExternal[procIdx]) or EspFreestandingObj) and
-            ABIRetViaHiddenDestProc(procIdx);
+  Result := (procIdx >= 0) and ABIRetViaHiddenDestProc(procIdx);
 end;
 
 procedure EmitOvfTrapRISCV32;
@@ -2335,6 +2335,60 @@ begin
   end;
 end;
 
+{ A C callee built by gcc or clang finds an 8-byte aligned variadic argument by
+  rounding its ADDRESS up to 8, so sp must be 16-aligned at the call, as the
+  psABI says. pxx pushes words and calls with sp at any multiple of 4 (its own
+  va_arg counts offsets and never minded): a `long long` or `double` in the tail
+  of a call to IDF's esp_log_write could read one word off. True when this call's
+  tail (the arguments from firstIdx on, counted from the parameter list) has one.
+  bug-c-riscv32-variadic-calls-leave-sp-unaligned-for-a-gcc-callee }
+function Rv32TailWantsAlignedSp(procIdx, firstIdx, argNode: Integer): Boolean;
+var i, r, bytes, align: Integer; byVal: Boolean;
+begin
+  Result := False;
+  if procIdx < 0 then Exit;
+  i := firstIdx;
+  while argNode <> -1 do
+  begin
+    if i >= Procs[procIdx].ParamCount then
+    begin
+      r := IRArgRecId[IRA[argNode]];
+      if (r > REC_NONE) or Is64BitRISCV32(IntToTypeKind(IRTk[IRA[argNode]])) then
+      begin
+        ABIRV32VaArgDesc(r, 8, bytes, align, byVal);
+        if align > 4 then begin Result := True; Exit; end;
+      end;
+    end;
+    Inc(i);
+    argNode := IRB[argNode];
+  end;
+end;
+
+{ Around such a call: a 16-aligned area below sp with a copy of the `tail` stack
+  words and the old sp in its last word. Returns the area's size, which the
+  matching Rv32AlignedSpLeave takes. Uses t2 and t3 only (t0 and t1 hold the
+  callee and the hidden destination). }
+function Rv32AlignedSpEnter(tail: Integer): Integer;
+var w: Integer;
+begin
+  if tail < 0 then tail := 0;
+  Result := ((tail * 4 + 4 + 15) div 16) * 16;
+  rv32_addi(reg_t2, reg_sp, 0);
+  rv32_addi(reg_sp, reg_sp, -Result);
+  rv32_andi(reg_sp, reg_sp, -16);
+  for w := 0 to tail - 1 do
+  begin
+    rv32_lw(reg_t3, reg_t2, w * 4);
+    rv32_sw(reg_t3, reg_sp, w * 4);
+  end;
+  rv32_sw(reg_t2, reg_sp, Result - 4);
+end;
+
+procedure Rv32AlignedSpLeave(area: Integer);
+begin
+  if area > 0 then rv32_lw(reg_sp, reg_sp, area - 4);
+end;
+
 procedure EmitCallArgWordsRISCV32(procIdx, paramIdx, argNode: Integer; var nWords: Integer);
 { Emit one call argument and push its words, advancing the running WORD count.
   Shared by the direct, indirect and virtual call paths — each of them used to
@@ -2933,6 +2987,7 @@ var
   memFrozenTk: TTypeKind;   { frozen kind of a store-through-a-pointer DESTINATION }
   sgn, savedLVW: Boolean;
   vaRecRV, vaBytes, vaAlign, vaWords, vaK: Integer;  { RV32 variadic tail slot, per ABIRV32VaArgDesc }
+  spAlign: Boolean; spArea: Integer;   { a call made with a 16-aligned sp (Rv32TailWantsAlignedSp) }
   lastArgWords, keptWords: Integer;  { direct call: words before the last argument, and the words left on the stack }
   leafArg, leafI, leafN: Integer;   { direct call: the trailing constant/local arguments loaded straight into a-registers }
   leafStop: Integer;                 { the pure last argument emitted before them, or -1 }
@@ -5017,6 +5072,7 @@ begin
           rv32_addi(reg_sp, reg_sp, -4); rv32_sw(reg_a0, reg_sp, 0);
         end;
         argNode := IRB[node];
+        spAlign := (procIdx >= 0) and ProcExternal[procIdx] and Rv32TailWantsAlignedSp(procIdx, 0, argNode);
         nArgs := 0;     { word count }
         i := 0;         { argument index }
         lastArgWords := 0;
@@ -5282,12 +5338,18 @@ begin
           if Rv32CallHasHiddenDest(procIdx) then
           begin
             rv32_lw(reg_t1, reg_sp, nArgs * 4);        { hidden dest (deepest) }
+            spArea := 0;
+            if spAlign then spArea := Rv32AlignedSpEnter(nArgs - 8);
             EmitCallProc(procIdx);
+            Rv32AlignedSpLeave(spArea);
             rv32_addi(reg_sp, reg_sp, (nArgs + 1) * 4);
           end
           else
           begin
+            spArea := 0;
+            if spAlign then spArea := Rv32AlignedSpEnter(nArgs - 8);
             EmitCallProc(procIdx);
+            Rv32AlignedSpLeave(spArea);
             rv32_addi(reg_sp, reg_sp, nArgs * 4);
           end;
           Exit;
@@ -5325,7 +5387,10 @@ begin
           argNode := IRB[argNode];
         end;
 
+        spArea := 0;
+        if spAlign then spArea := Rv32AlignedSpEnter(0);
         EmitCallProc(procIdx);
+        Rv32AlignedSpLeave(spArea);
       end;
 
     IR_RTTI_REG:
@@ -5902,6 +5967,7 @@ begin
           nArgs := 1;
         end;
         j := -Integer(IRC[node]);          { PARAM index; -1 = a method pointer's Self }
+        spAlign := (procIdx >= 0) and ProcVariadic[procIdx] and Rv32TailWantsAlignedSp(procIdx, j, argNode);
         while argNode <> -1 do
         begin
           EmitCallArgWordsRISCV32(procIdx, j, argNode, nArgs);
@@ -5928,12 +5994,18 @@ begin
           if IRCallDest[node] >= 0 then
           begin
             rv32_lw(reg_t1, reg_sp, (nArgs + 1) * 4);    { hidden dest (deepest) }
+            spArea := 0;
+            if spAlign then spArea := Rv32AlignedSpEnter(nArgs - 8);
             rv32_jalr(reg_ra, reg_t0, 0);
+            Rv32AlignedSpLeave(spArea);
             rv32_addi(reg_sp, reg_sp, (nArgs + 2) * 4);  { args + callee + dest }
           end
           else
           begin
+            spArea := 0;
+            if spAlign then spArea := Rv32AlignedSpEnter(nArgs - 8);
             rv32_jalr(reg_ra, reg_t0, 0);
+            Rv32AlignedSpLeave(spArea);
             rv32_addi(reg_sp, reg_sp, (nArgs + 1) * 4);  { drop args + callee }
           end;
           Exit;
@@ -5948,7 +6020,10 @@ begin
         end
         else
           rv32_addi(reg_sp, reg_sp, (nArgs + 1) * 4);    { drop args + callee }
+        spArea := 0;
+        if spAlign then spArea := Rv32AlignedSpEnter(0);
         rv32_jalr(reg_ra, reg_t0, 0);
+        Rv32AlignedSpLeave(spArea);
       end;
 
     IR_SET_LIT:

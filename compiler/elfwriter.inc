@@ -3652,9 +3652,11 @@ begin
     begin
       { movw ip,#lo16 ; movt ip,#hi16 — A2 encoding imm4:imm12 fields. }
       Patch32(DynCallCodePos[i],
-        $E300C000 or (((addr and $F000) shl 4) or (addr and $FFF)));
+        Integer($E3000000) or ((Code[DynCallCodePos[i] + 1] and $F0) shl 8) or   { ip or lr }
+        (((addr and $F000) shl 4) or (addr and $FFF)));
       Patch32(DynCallCodePos[i] + 4,
-        $E340C000 or ((((addr shr 16) and $F000) shl 4) or ((addr shr 16) and $FFF)));
+        Integer($E3400000) or ((Code[DynCallCodePos[i] + 5] and $F0) shl 8) or
+        ((((addr shr 16) and $F000) shl 4) or ((addr shr 16) and $FFF)));
     end
     else
       Patch32(DynCallCodePos[i], addr);   { i386 call dword [abs32] operand }
@@ -4691,7 +4693,7 @@ end;
   feature-xtensa-objects-run-their-initialisers }
 function ObjInitArrHas: Boolean;
 begin
-  Result := (TargetArch = TARGET_XTENSA) and (InitThunkOff >= 0);
+  Result := ((TargetArch = TARGET_XTENSA) or (TargetArch = TARGET_RISCV32)) and (InitThunkOff >= 0);
 end;
 
 function ObjAppMainIsWeak: Boolean;

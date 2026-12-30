@@ -4530,6 +4530,32 @@ begin
             Result := node; Exit;
           end;
         end;
+        { An __int128 is two INTEGER eightbytes: both in registers or both on
+          the stack, 16-aligned there. It was read as one 8-byte slot, and every
+          argument after it shifted.
+          bug-c-va-arg-of-an-int128-reads-one-eightbyte }
+        if (TargetArch = TARGET_X86_64) and (vaRecId = REC_NONE) and (vaPtrDepth = 0) and TypeIsInt128(vt) then
+        begin
+          vaTmp := AllocVar('', vt);
+          a2 := AllocNode(AN_IDENT); ASTIVal[a2] := vaTmp; ASTTk[a2] := Ord(vt);
+          a3 := AllocNode(AN_ADDR); ASTLeft[a3] := a2; ASTTk[a3] := Ord(tyPointer);
+          argNode := AllocNode(AN_ARG); ASTLeft[argNode] := addrNode;
+          a4 := AllocNode(AN_ARG); ASTLeft[a4] := a3; ASTRight[argNode] := a4;
+          a5 := AllocNode(AN_INT_LIT); ASTIVal[a5] := 2; ASTTk[a5] := Ord(tyInteger);
+          a5arg := AllocNode(AN_ARG); ASTLeft[a5arg] := a5; ASTRight[a4] := a5arg;
+          node := AllocNode(AN_INT_LIT); ASTIVal[node] := 8; ASTTk[node] := Ord(tyInteger);
+          ptrNode := AllocNode(AN_ARG); ASTLeft[ptrNode] := node; ASTRight[a5arg] := ptrNode;
+          node := AllocNode(AN_INT_LIT); ASTIVal[node] := 16; ASTTk[node] := Ord(tyInteger);
+          valNode := AllocNode(AN_ARG); ASTLeft[valNode] := node; ASTRight[valNode] := -1;
+          ASTRight[ptrNode] := valNode;
+          callNode := AllocNode(AN_CALL);
+          ASTIVal[callNode] := FindProc('__pxx_va_arg_agg');
+          ASTTk[callNode] := Ord(tyPointer); ASTLeft[callNode] := argNode;
+          a2 := AllocNode(AN_IDENT); ASTIVal[a2] := vaTmp; ASTTk[a2] := Ord(vt);
+          Result := AllocNode(AN_COMMA);
+          ASTLeft[Result] := callNode; ASTRight[Result] := a2; ASTTk[Result] := Ord(vt);
+          Exit;
+        end;
         { AARCH64: THE SAME CLASSIFIER THE CALLER NOW ASKS. A by-value
           aggregate in a variadic tail takes 1-2 X registers, 1-4 V registers as
           an HFA, or a pointer over 16 bytes -- and on THIS target the variadic
@@ -4709,8 +4735,10 @@ begin
                  (not Syms[vaPIdx].IsRef) and (not Syms[vaPIdx].IsArray) then
               begin
                 { AAPCS32 puts an 8-byte argument at an even word index, named
-                  or variadic, and the caller pads to it (see stdarg.c) }
-                if (TargetArch = TARGET_ARM32) and ((vaGpBytes and 7) <> 0) then
+                  or variadic, and the caller pads to it (see stdarg.c); so
+                  does xtensa (XtensaPadTo64Xtensa).
+                  bug-c-xtensa-va-start-misses-the-padding-of-a-named-64-bit-argument }
+                if (TargetArch in [TARGET_ARM32, TARGET_XTENSA]) and ((vaGpBytes and 7) <> 0) then
                   Inc(vaGpBytes, 4);
                 Inc(vaGpBytes, 8);
               end
@@ -26512,6 +26540,8 @@ begin
     end;
 end;
 
+function CEmitMainInitProc: Integer; forward;
+
 function CNeedsEnvironInit: Boolean;
 var i: Integer;
 begin
@@ -29893,7 +29923,8 @@ var firstIdx, callPatch, mainIdx, crtlStart, userTokEnd, lai: Integer;
     envPi: Integer;   { __pxx_set_environ, for the init thunk }
     mainArgsPi: Integer;   { __pxx_set_main_args, for the init thunk (x86-64, aarch64) }
     thunkStart, thunkBody: Integer; { init-thunk rewind: see the emitter }
-    xtInitThunk: Boolean;           { hosted xtensa object: .init_array thunk }
+    xtInitThunk: Boolean;           { xtensa, riscv32, arm32 object: .init_array thunk }
+    xtInitProc: Integer;            { ... and the initialiser procedure it calls }
     ci, finiDtors: Integer;         { C constructors/destructors in the thunks }
     knrDelta: Integer;              { token-count change of the K&R rewrite }
     finiRunner: Boolean;
@@ -31133,11 +31164,39 @@ begin
     carries only the initialisers -- environ is the process entry's, set by
     __pxx_run_initializers, which then runs every object's .init_array slot.
     feature-xtensa-objects-run-their-initialisers }
-  xtInitThunk := EmitObjMode and (not EmitSharedMode) and (TargetArch = TARGET_XTENSA) and
-     (TargetPlatform = PLATFORM_POSIX) and (XtensaABI = XTENSA_ABI_WINDOWED) and
+  { ...and an ESP-IDF object (whose start-up walks .init_array before app_main),
+    riscv32 and arm32 alike: `int gi = 5;` in an object without a main read 0
+    there, with no word from the compiler.
+    bug-c-an-esp-riscv32-or-arm32-object-never-runs-its-initialisers }
+  xtInitThunk := EmitObjMode and (not EmitSharedMode) and
+     (((TargetArch = TARGET_XTENSA) and (XtensaABI = XTENSA_ABI_WINDOWED)) or
+      (TargetArch = TARGET_RISCV32) or (TargetArch = TARGET_ARM32)) and
      (not EspFreestandingObj) and (not FreestandingMode);
+  { an ESP-IDF object with its own app_main initialises at the top of that, on
+    the main task's stack; only its constructors need the slot }
+  if (TargetPlatform <> PLATFORM_POSIX) and (TargetArch <> TARGET_ARM32) and
+     (FindProc('__pxx_c_main_init') >= 0) and (CCtorCount = 0) then
+    xtInitThunk := False;
+  xtInitProc := -1;
   if xtInitThunk then
+  begin
+    { The initialisers are a procedure with a frame of its own (their
+      temporaries can take kilobytes): main's (CEmitMainInitProc) when this
+      object has a main, else one made here, given back when it is empty. }
+    xtInitProc := FindProc('__pxx_c_main_init');
+    if xtInitProc < 0 then
+    begin
+      thunkStart := CodeLen;
+      xtInitProc := CEmitMainInitProc;
+      if CMainInitEmpty then
+      begin
+        CodeLen := thunkStart;
+        Procs[xtInitProc].BodyAddr := -1;
+        xtInitProc := -1;
+      end;
+    end;
     while (CodeLen and 3) <> 0 do EmitB(0);
+  end;
   if xtInitThunk or ((EmitSharedMode or EmitObjMode) and
      ((TargetArch = TARGET_X86_64) or
       (EmitObjMode and ((TargetArch = TARGET_I386) or (TargetArch = TARGET_AARCH64))))) then
@@ -31197,8 +31256,15 @@ begin
         EmitAsm386(['add esp, 16']);
       end;
     end;
-    CompilePendingGlobalInits;
-    CEmitDeferredCAggInits;
+    if xtInitThunk then
+    begin
+      if xtInitProc >= 0 then EmitCallProc(xtInitProc);
+    end
+    else
+    begin
+      CompilePendingGlobalInits;
+      CEmitDeferredCAggInits;
+    end;
     { AN OBJECT WITH NOTHING TO INITIALISE GETS NO THUNK AND NO .init_array.
 
       Measured by asking, not by predicting: the body is emitted and then its
@@ -31841,7 +31907,7 @@ end;
   program's. Emitted BEFORE main's body address is taken, so the two bodies do
   not interleave. Returns the proc index. }
 function CEmitMainInitProc: Integer;
-var initIdx, patchPos, savedSC, savedFS, savedCur, i: Integer;
+var bodyStart, initIdx, patchPos, savedSC, savedFS, savedCur, i: Integer;
     dummyNames: array[0..0] of AnsiString;
     dummyTypes: array[0..0] of TTypeKind;
 begin
@@ -31856,8 +31922,10 @@ begin
   Procs[initIdx].ScopeBase := SymCount;
   patchPos := EmitProcPrologue;
   Procs[initIdx].FramePatch := patchPos;
+  bodyStart := CodeLen;
   CompilePendingGlobalInits;
   CEmitDeferredCAggInits;
+  CMainInitEmpty := CodeLen = bodyStart;
   { ...then the `initialization` sections of the Pascal units this program
     pulled in (`#include "u.pas"`, and pxxcio's own), in dependency order, as
     ParseProgram runs them after its initialisers. They never ran under a C

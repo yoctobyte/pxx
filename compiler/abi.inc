@@ -735,9 +735,12 @@ end;
   QUESTION: SysV merges members into eightbyte classes, AAPCS64 asks whether
   they are all one FP type, and those do not reduce to each other.
   bug-a-an-aggregate-argument-is-a-pointer-by-construction-on-aarch64 }
+{ `cnt` counts the members, `endOff` is where the last one ends. In a union the
+  members overlap, so the registers are what they SPAN: `union { float a, b; }`
+  is one register. bug-c-a-union-of-floats-on-aarch64-is-not-an-hfa }
 procedure ABIA64WalkHfa(recId, base: Integer; var fpTk: TTypeKind;
-                        var cnt: Integer; var ok: Boolean; depth: Integer);
-var ci, k, i, f, n, arrCnt: Integer; ftk: TTypeKind; frec: Integer;
+                        var cnt, endOff: Integer; var ok: Boolean; depth: Integer);
+var ci, k, i, f, n, arrCnt, off: Integer; ftk: TTypeKind; frec: Integer;
 begin
   if not ok then Exit;
   if depth > 8 then begin ok := False; Exit; end;
@@ -759,8 +762,12 @@ begin
     end;
     for i := 0 to arrCnt - 1 do
     begin
+      off := base + UFldOff_[f];
       if ftk = tyRecord then
-        ABIA64WalkHfa(frec, base, fpTk, cnt, ok, depth + 1)
+      begin
+        if RecSize(frec) <= 0 then begin ok := False; Exit; end;
+        ABIA64WalkHfa(frec, off + i * RecSize(frec), fpTk, cnt, endOff, ok, depth + 1);
+      end
       else
       begin
         { A C long double (tyExtended) is binary128 on this ABI, a fundamental
@@ -772,7 +779,9 @@ begin
         if fpTk = tyUnknown then fpTk := ftk
         else if fpTk <> ftk then begin ok := False; Exit; end;
         Inc(cnt);
-        if cnt > 4 then begin ok := False; Exit; end;
+        off := off + (i + 1) * TypeSlotSize(ftk);
+        if off > endOff then endOff := off;
+        if endOff > 4 * TypeSlotSize(ftk) then begin ok := False; Exit; end;
       end;
       if not ok then Exit;
     end;
@@ -805,7 +814,7 @@ end;
   bug-a-an-aggregate-argument-is-a-pointer-by-construction-on-aarch64 }
 function ABIA64RecordClass(recId: Integer; var nRegs: Integer;
                            var isFp: Boolean; var fpTk: TTypeKind): Integer;
-var sz, cnt: Integer; ok: Boolean;
+var sz, cnt, endOff: Integer; ok: Boolean;
 begin
   nRegs := 0; isFp := False; fpTk := tyUnknown;
   ABIA64RecordClass := -1;
@@ -822,8 +831,11 @@ begin
   { HFA first: it is not a size question. `struct { double x, y; }` is 16 bytes
     and goes in d0,d1, while `struct { long a, b; }` is 16 bytes and goes in
     x0,x1 -- same size, different bank, and only the member types separate them. }
-  cnt := 0; ok := True;
-  ABIA64WalkHfa(recId, 0, fpTk, cnt, ok, 0);
+  cnt := 0; endOff := 0; ok := True;
+  ABIA64WalkHfa(recId, 0, fpTk, cnt, endOff, ok, 0);
+  { fewer members than the span holds is a hole, refused by the size below }
+  if ok and (fpTk <> tyUnknown) and (cnt * TypeSlotSize(fpTk) > endOff) then
+    cnt := endOff div TypeSlotSize(fpTk);
   if ok and (cnt >= 1) and (cnt <= 4) and (fpTk <> tyUnknown) and
      (sz = cnt * TypeSlotSize(fpTk)) then
   begin

@@ -8703,6 +8703,7 @@ var
   CCtorProcs, CDtorProcs : array of Integer;
   CCtorCount, CDtorCount : Integer;
   CCtorInMain : Integer;   { constructors main's init proc calls (an executable) }
+  CMainInitEmpty : Boolean;   { the last CEmitMainInitProc had nothing to initialise }
   { File-scope asm (`__asm(".weak a\na = b")`, NetBSD's __weak_alias /
     __strong_alias): the aliases and the .globl/.weak binds it named, for the
     object writer. feature-c-file-scope-asm-symbol-aliases }

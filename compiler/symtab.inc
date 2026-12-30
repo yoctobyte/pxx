@@ -18195,6 +18195,7 @@ end;
   is expected to gate on the same set.
   bug-a-an-i386-emit-obj-object-still-never-runs-its-initialisers }
 procedure EmitSharedThunkPrologue;
+var i: Integer;
 begin
   RefuseSharedOffX86_64;
   if TargetArch = TARGET_X86_64 then
@@ -18250,12 +18251,27 @@ begin
     xtensa_addi(reg_xtensa_a15, reg_xtensa_a15, 64);
     xtensa_addi(reg_xtensa_a7, reg_xtensa_a15, -64);
   end
+  else if TargetArch = TARGET_RISCV32 then
+  begin
+    { ra and s0..s11 saved; the body is calls only }
+    rv32_addi(reg_sp, reg_sp, -64);
+    rv32_sw(reg_ra, reg_sp, 60);
+    rv32_sw(reg_s0, reg_sp, 56);
+    rv32_sw(reg_s1, reg_sp, 52);
+    for i := 2 to 11 do rv32_sw(16 + i, reg_sp, 52 - 4 * (i - 1));   { s2..s11 = x18..x27 }
+  end
+  else if TargetArch = TARGET_ARM32 then
+  begin
+    EmitI32($E92D4FF0);   { push {r4-r11, lr} }
+    EmitI32($E24DD004);   { sub sp, sp, #4 (8-aligned) }
+  end
   else
     ErrorNoPos('internal: no init/fini thunk prologue for --target=' +
                TargetArchName(TargetArch));
 end;
 
 procedure EmitSharedThunkEpilogue;
+var i: Integer;
 begin
   if TargetArch = TARGET_X86_64 then
   begin
@@ -18291,6 +18307,20 @@ begin
   end
   else if TargetArch = TARGET_XTENSA then
     xtensa_retw
+  else if TargetArch = TARGET_RISCV32 then
+  begin
+    for i := 2 to 11 do rv32_lw(16 + i, reg_sp, 52 - 4 * (i - 1));
+    rv32_lw(reg_s1, reg_sp, 52);
+    rv32_lw(reg_ra, reg_sp, 60);
+    rv32_lw(reg_s0, reg_sp, 56);
+    rv32_addi(reg_sp, reg_sp, 64);
+    rv32_jalr(reg_zero, reg_ra, 0);
+  end
+  else if TargetArch = TARGET_ARM32 then
+  begin
+    EmitI32($E28DD004);   { add sp, sp, #4 }
+    EmitI32($E8BD8FF0);   { pop {r4-r11, pc} }
+  end
   else
     ErrorNoPos('internal: no init/fini thunk epilogue for --target=' +
                TargetArchName(TargetArch));
@@ -23139,12 +23169,23 @@ end;
 { arm32 external call through the GOT slot. The slot's absolute VA is built into
   ip (r12) with movw/movt (both patched by the writeELF32 DynCall pass), then the
   resolved pointer is loaded and called. Caller marshals args into r0..r3 first. }
-procedure EmitExternalCallArm32(extIdx: Integer);
+procedure EmitExternalCallArm32(extIdx: Integer; hiddenDest: Boolean);
 begin
   if DynCallCount >= MAX_CALLFIX then Error('external call fixup overflow');
   DynCallCodePos[DynCallCount] := CodeLen;
   DynCallExtIdx[DynCallCount] := extIdx;
   Inc(DynCallCount);
+  if hiddenDest then
+  begin
+    { ip carries the hidden destination of an aggregate result, which another
+      pxx object's prologue reads: this call goes through lr, dead until the
+      blx writes it. bug-c-a-struct-result-between-pxx-objects-on-arm32-and-riscv32 }
+    EmitI32($E300E000);   { movw lr, #0    (lo16 patched) }
+    EmitI32($E340E000);   { movt lr, #0    (hi16 patched) }
+    EmitI32($E59EE000);   { ldr  lr, [lr] }
+    EmitI32($E12FFF3E);   { blx  lr }
+    Exit;
+  end;
   EmitI32($E300C000);   { movw ip, #0    (lo16 patched) }
   EmitI32($E340C000);   { movt ip, #0    (hi16 patched) }
   EmitI32($E59CC000);   { ldr  ip, [ip]  (resolved fn ptr) }
@@ -23853,7 +23894,7 @@ begin
     end;
     if TargetArch = TARGET_ARM32 then
     begin
-      EmitExternalCallArm32(extIdx);
+      EmitExternalCallArm32(extIdx, ABIRetViaHiddenDestProc(procIdx));
       Exit;
     end;
     { Realign the stack to 16 bytes for the SysV call: our internal call
