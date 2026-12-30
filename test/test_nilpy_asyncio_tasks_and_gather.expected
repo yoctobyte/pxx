@@ -1,0 +1,33 @@
+a 1
+a 2
+a 3
+b 1
+b 2
+b 3
+[2, 4, 6]
+four False
+a 4
+b 4
+8 True 8
+None
+caught x
+[ValueError('x'), 1]
+[]
+True 1
+cancelled ('why',)
+fin
+main2 sees ('why',) True
+cancelled ()
+fin
+timeout TimeoutError() CancelledError
+tm True
+False v n
+[1] 2
+1 2
+3 0
+y
+x
+y
+x
+y
+late

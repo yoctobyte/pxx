@@ -1,0 +1,17 @@
+made 127.0.0.1 False
+srv b'hi there'
+b'HI THERE' True True 4
+True
+cli lost None
+srv eof
+srv lost None
+('s', b'one') ('c', b're:one')
+lost c None
+lost s None
+b'pair'
+True
+signal True False
+<class 'tuple'>
+host and port was not specified and no sock specified
+98 [Errno 98] error while attempting to bind on address ('127.0.0.1', P): [errno 98] address already in use
+True

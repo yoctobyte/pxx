@@ -1,0 +1,85 @@
+# asyncio: servers, transports, datagrams, the sock_ calls, signals
+import asyncio
+import sys
+class Echo0(asyncio.Protocol):
+    def connection_made(self, t):
+        self.t = t
+        print("made", t.get_extra_info("sockname")[0], t.is_closing())
+    def data_received(self, d):
+        print("srv", d)
+        self.t.write(d.upper())
+    def eof_received(self):
+        print("srv eof")
+    def connection_lost(self, e): print("srv lost", e)
+class Cli0(asyncio.Protocol):
+    def __init__(self, done): self.done = done; self.got = b""
+    def connection_made(self, t):
+        t.write(b"hi there")
+    def data_received(self, d):
+        self.got += d
+        if len(self.got) == 8: self.done.set_result(self.got)
+    def connection_lost(self, e): print("cli lost", e)
+async def main0():
+    loop = asyncio.get_running_loop()
+    srv = await loop.create_server(Echo0, "127.0.0.1", 0)
+    addr = srv.sockets[0].getsockname()
+    done = loop.create_future()
+    t, p = await loop.create_connection(lambda: Cli0(done), *addr)
+    print(await done, isinstance(p, Cli0), t.get_extra_info("peername") == addr, t.get_extra_info("nope", 4))
+    t.close()
+    print(t.is_closing())
+    await asyncio.sleep(0.05)
+    srv.close()
+    await srv.wait_closed()
+asyncio.run(main0())
+class U1(asyncio.DatagramProtocol):
+    def __init__(self, n, q): self.n = n; self.q = q
+    def connection_made(self, t): self.t = t
+    def datagram_received(self, d, a):
+        self.q.put_nowait((self.n, d))
+        if self.n == "s": self.t.sendto(b"re:" + d, a)
+    def connection_lost(self, e): print("lost", self.n, e)
+async def main1():
+    loop = asyncio.get_running_loop()
+    q = asyncio.Queue()
+    st, sp = await loop.create_datagram_endpoint(lambda: U1("s", q), local_addr=("127.0.0.1", 0))
+    ct, cp = await loop.create_datagram_endpoint(lambda: U1("c", q), remote_addr=st.get_extra_info("sockname"))
+    ct.sendto(b"one")
+    print(await q.get(), await q.get())
+    ct.close(); st.close()
+    await asyncio.sleep(0)
+    await asyncio.sleep(0)
+asyncio.run(main1())
+import socket, signal, os
+async def main5():
+    loop = asyncio.get_running_loop()
+    a, b = socket.socketpair()
+    a.setblocking(False); b.setblocking(False)
+    t = asyncio.create_task(loop.sock_recv(b, 10))
+    await asyncio.sleep(0)
+    await loop.sock_sendall(a, b"pair")
+    print(await t)
+    a.close(); b.close()
+    ls = socket.socket(); ls.bind(("127.0.0.1", 0)); ls.listen(); ls.setblocking(False)
+    c = socket.socket(); c.setblocking(False)
+    acc = asyncio.create_task(loop.sock_accept(ls))
+    await loop.sock_connect(c, ls.getsockname())
+    s, addr = await acc
+    print(addr == c.getsockname())
+    for x in (s, c, ls): x.close()
+    ev = asyncio.Event()
+    loop.add_signal_handler(signal.SIGUSR1, ev.set)
+    os.kill(os.getpid(), signal.SIGUSR1)
+    await ev.wait()
+    print("signal", loop.remove_signal_handler(signal.SIGUSR1), loop.remove_signal_handler(signal.SIGUSR1))
+    print(type((await loop.getaddrinfo("127.0.0.1", 80, type=socket.SOCK_STREAM))[0][4]))
+    try: await asyncio.open_connection()
+    except ValueError as e: print(e)
+    srv = await asyncio.start_server(lambda r, w: None, "127.0.0.1", 0)
+    port = srv.sockets[0].getsockname()[1]
+    try: await asyncio.start_server(lambda r, w: None, "127.0.0.1", port)
+    except OSError as e: print(e.errno, str(e).replace(str(port), "P"))
+    srv.close()
+    try: await srv.serve_forever()
+    except RuntimeError as e: print("closed" in str(e))
+asyncio.run(main5())

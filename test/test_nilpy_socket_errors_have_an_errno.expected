@@ -1,0 +1,6 @@
+True Address already in use (98, 'Address already in use') OSError [Errno 98] Address already in use
+111 Connection refused [Errno 111] Connection refused
+9 [Errno 9] Bad file descriptor
+True Resource temporarily unavailable
+32 [Errno 32] Broken pipe
+the same class 11

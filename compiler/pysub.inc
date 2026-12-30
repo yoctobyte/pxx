@@ -6833,6 +6833,12 @@ begin
   else if m = '_thread' then
     Result := Pos(w, ':allocate_lock:LockType:RLock:TIMEOUT_MAX:error:get_native_id:start_new_thread:exit:') > 0
   else if m = 'time' then Result := Pos(w, ':timezone:altzone:daylight:tzname:tzset:') > 0
+  else if m = 'asyncio' then
+    Result := (Pos(w, ':AbstractServer:BaseProtocol:BaseTransport:BufferedProtocol:DatagramProtocol:DatagramTransport:' +
+                      'IncompleteReadError:LimitOverrunError:Protocol:ReadTransport:SendfileNotAvailableError:Server:') > 0) or
+              (Pos(w, ':StreamReader:StreamReaderProtocol:StreamWriter:SubprocessProtocol:SubprocessTransport:Transport:' +
+                      'WriteTransport:create_subprocess_exec:create_subprocess_shell:open_connection:') > 0) or
+              (Pos(w, ':open_unix_connection:start_server:start_unix_server:') > 0)
   else if m = 'shutil' then
     Result := Pos(w, ':make_archive:unpack_archive:get_archive_formats:get_unpack_formats:register_archive_format:' +
                      'unregister_archive_format:register_unpack_format:unregister_unpack_format:ReadError:' +
@@ -7065,6 +7071,42 @@ begin
   if not used then Exit;
   at := PySubTopLine(lo);
   PySubSnippet('import ' + target + #10, Tokens[at].Line, b);
+  PySubInsertTop(at, lo, b);
+end;
+
+{ The loop's own calls for sockets, pipes and signals are in _pxxaionet as well:
+  a file that imports asyncio and has `x.create_server(` brings it.
+  `asyncio.subprocess.PIPE` works without an import of its own. }
+procedure PySubAioNet(lo: Integer);
+const M = ':create_server:create_connection:create_unix_server:create_unix_connection:create_datagram_endpoint:' +
+          'connect_read_pipe:connect_write_pipe:connect_accepted_socket:sock_recv:sock_recvfrom:sock_sendall:';
+      N = ':sock_sendto:sock_connect:sock_accept:add_signal_handler:remove_signal_handler:getaddrinfo:getnameinfo:';
+var i, at: Integer; w, t: AnsiString; imp, net, sub: Boolean; b: TPyTokBuf;
+begin
+  imp := False;
+  net := False;
+  sub := False;
+  for i := lo + 1 to TokCount - 3 do
+  begin
+    if Tokens[i].Kind <> tkIdent then Continue;
+    if PyNcIs(i, 'asyncio') then
+    begin
+      if (Tokens[i - 1].Kind in [tkUses, tkComma]) or PyNcIs(i - 1, 'from') then imp := True
+      else if (Tokens[i - 1].Kind <> tkDot) and (Tokens[i + 1].Kind = tkDot) and PyNcIs(i + 2, 'subprocess') then sub := True;
+    end
+    else if (Tokens[i - 1].Kind = tkDot) and (Tokens[i + 1].Kind = tkLParen) then
+    begin
+      w := ':' + PyLexTokText(i) + ':';
+      if (Pos(w, M) > 0) or (Pos(w, N) > 0) then net := True;
+    end
+    else if PyNcIs(i, '_pxxaionet') or PyNcIs(i, '_maker') then Exit;
+  end;
+  if not imp or not (net or sub) then Exit;
+  t := '';
+  if net then t := 'import _pxxaionet' + #10;
+  if sub then t := t + 'import asyncio.subprocess' + #10;
+  at := PySubTopLine(lo);
+  PySubSnippet(t, Tokens[at].Line, b);
   PySubInsertTop(at, lo, b);
 end;
 
@@ -8418,10 +8460,22 @@ begin
   Inc(PyYoCnt);
 end;
 
+{ Does [x, z) read an attribute or an element? What runs during the yield may
+  store another one there: `print(p.returncode, await p.wait())`. }
+function PyYoReads(x, z: Integer): Boolean;
+var k: Integer;
+begin
+  Result := False;
+  for k := x to z - 1 do
+    if PyNcIs(k, 'lambda') then begin Result := False; Exit; end
+    else if (k > x) and ((Tokens[k].Kind = tkDot) or
+            (Tokens[k].Kind = tkLBrack) and (Tokens[k - 1].Kind in [tkIdent, tkRParen, tkRBrack])) then Result := True;
+end;
+
 { [x, z) is evaluated now }
 procedure PyYoHoist(x, z: Integer);
 begin
-  if (z <= x) or not PySubHasCall(x, z) then Exit;
+  if (z <= x) or not (PySubHasCall(x, z) or PyYoReads(x, z)) then Exit;
   PyYoFresh;
   PyYoPut(PyYoW, x, z);
   PyYoSwap(x, z, PyYoW);
@@ -8569,6 +8623,23 @@ begin
         else if (m = 0) and (Tokens[k].Kind in [tkAssign, tkPlusEq, tkMinusEq, tkStarEq, tkSlashEq, tkModEq, tkTrueDivEq]) then b := k;
         Inc(k);
       end;
+      if (b > s) and (b < y) and (Tokens[b].Kind <> tkAssign) and PyYoReads(s, b) and not PySubHasCall(s, b) then
+      begin
+        { `a.n += (yield)` -> `w = a.n; w += (yield); a.n = w` }
+        PyYoFresh;
+        PyTbInit(t);
+        PyTbAdd(t, tkNewline, '', PyYoLine);
+        for k := s to b - 1 do PyTbTok(t, Tokens[k]);
+        PyTbAdd(t, tkAssign, '', PyYoLine);
+        PyTbAdd(t, tkIdent, PyYoW, PyYoLine);
+        PyTbInsert(e, t);
+        PyYoPut(PyYoW, s, b);
+        PyTbAdd(PyYoH, tkIdent, PyYoW, PyYoLine);
+        RemoveTokens(s, b - s);
+        PyTbInsert(s, PyYoH);
+        i := i + PyYoH.N - (b - s) + 1;
+        Continue;
+      end;
       if b > y then
       begin
         if (Tokens[b].Kind = tkAssign) and PySubHasCall(b + 1, e) then
@@ -8659,6 +8730,7 @@ begin
             else begin m := PySubClose(m) + 1; q := m; end;
           end
           else Break;
+        if (g < 0) and (m > q) and PyYoReads(k, m) then q := m;
         if q > k then PyYoHoist(k, q);
         if g >= 0 then
         begin
@@ -32655,6 +32727,8 @@ begin
   PySubModSplit(lo, 'sys', '_pxxsys');
   PySubModSplit(lo, '_thread', '_pxxlowthr');
   PySubModSplit(lo, 'shutil', '_pxxarchive');
+  PySubAioNet(lo);
+  PySubModSplit(lo, 'asyncio', '_pxxaionet');
   PySubModSplit(lo, 'time', '_pxxtz');
   PySubModSplit(lo, 'zipfile', '_pxxzippath');
   PySubModSplit(lo, 'os', '_pxxosx');

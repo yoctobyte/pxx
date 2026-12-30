@@ -1,0 +1,13 @@
+(b'through cat', None) 0
+None (b'out\n', b'err\n') 3
+-15 -15
+gone
+b'1\n'
+b'2\n'
+b'3\n'
+0
+b'a\nb\nc\n' 0
+[Errno 2] No such file or directory: 'no-such-program-x'
+timeout
+-9
+[0, 1, 2, 3]

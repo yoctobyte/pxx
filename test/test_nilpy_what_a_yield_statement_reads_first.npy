@@ -1,0 +1,49 @@
+# attributes and elements to the left of a yield are read before it
+class A:
+    n = 0
+    @property
+    def r(self): return self.n
+    def f(self): self.n += 1; return self.n
+def show(*a, **k): print(a, sorted(k.items()))
+def g(a, l, d):
+    print(a.r, (yield 1), a.r, a.f(), (yield 2), a.r)
+    x = a.r + (yield 3) + a.r
+    print(x)
+    print([a.r, (yield 4), a.r], {"k": a.r, "v": (yield 5)}, a.f() * 10 + (yield 6))
+    show(a.r, l[0], u=a.r, v=(yield 7), w=l[0])
+    y = l[0] * 2 - (yield 8) if a.r > 3 else (yield 9)
+    print(y, d["k"], (yield 10), d["k"], l[-1:], (yield 11))
+    l[0] = a.n + (yield 12)
+    a.n = a.n - (yield 13)
+    a.n += (yield 14)
+    print(a.n, l[0], a.r and (yield 15), a.r > (yield 16))
+    return a.n, (yield 17)
+a = A()
+l = [1, 2]
+d = {"k": 0}
+i = g(a, l, d)
+next(i)
+n = 0
+try:
+    while True:
+        n += 1
+        a.n += 100
+        l[0] += 7
+        l[-1] += 1
+        d["k"] += 1
+        i.send(n)
+except StopIteration as e: print("end", e.value)
+def h(a, l):
+    b = l
+    l[0] += (yield 1); l[-1] += (yield 2) + a.r
+    a.q = b
+    a.q += [(yield 3)]
+    print(b, a.q is b, l)
+    if a.n: a.n -= (yield 4)
+    print(a.n)
+a.n = 5
+i = h(a, [1, 2])
+try:
+    next(i)
+    while True: a.n += 1; i.send(a.n)
+except StopIteration: pass

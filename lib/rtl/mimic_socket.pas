@@ -118,7 +118,6 @@ const
 type
   socket = class;
   SocketIO = class;
-  BlockingIOError = class(OSError) end;
   error = OSError;
   gaierror = class(OSError) end;
   herror = class(OSError) end;
@@ -340,6 +339,18 @@ begin
   end;
 end;
 
+procedure FailName;
+{ gaierror(-2, ..), what getaddrinfo raises for a name that nobody knows }
+var g: gaierror;
+begin
+  g := gaierror.Create('[Errno -2] Name or service not known');
+{$if declared(pyos_raise_errno)}
+  g.errno := -2;
+  g.strerror := 'Name or service not known';
+{$endif}
+  raise g;
+end;
+
 { Raise what CPython raises for -errno `rc`: the PEP 3151 subclass the errno
   selects, str() `[Errno N] <strerror>`. `what` names the call only when the
   backend reported no errno at all (a bare -1 with nothing behind it). }
@@ -348,6 +359,10 @@ var e: Integer; msg: AnsiString;
 begin
   e := -rc;
   if e <= 0 then raise OSError.Create(what + ' failed (no errno)');
+{$if declared(pyos_raise_errno)}
+  { with .errno and .strerror }
+  pyos_raise_errno(e, SockStrError(e));
+{$endif}
   msg := '[Errno ' + IntToStr(e) + '] ' + SockStrError(e);
   case e of
     11, 114, 115: raise BlockingIOError.Create(msg);   { EAGAIN EALREADY EINPROGRESS }
@@ -412,7 +427,7 @@ begin
     else
       ok := False;
   if (not ok) or (dots <> 3) or (part < 0) then
-    raise gaierror.Create('[Errno -2] Name or service not known');
+    FailName;
   HostAddr := (acc shl 8) or LongWord(part);
 end;
 
@@ -432,7 +447,7 @@ begin
   count := 0;
   rc := DnsResolveHost(host, ips, count);
   if (rc < 0) or (count < 1) then
-    raise gaierror.Create('[Errno -2] Name or service not known');
+    FailName;
   ResolveAddr := ips[0];
 end;
 
@@ -646,7 +661,7 @@ begin
     if t = '' then t := '::';
     i := Pos('%', t);
     if i > 0 then t := Copy(t, 1, i - 1);
-    if not ParseV6(t, a) then raise gaierror.Create('[Errno -2] Name or service not known');
+    if not ParseV6(t, a) then FailName;
     Move(a[0], sa[8], 16);
     if l.count > 3 then
     begin

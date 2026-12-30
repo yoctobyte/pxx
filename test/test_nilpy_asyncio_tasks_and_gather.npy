@@ -1,0 +1,44 @@
+# asyncio: tasks, gather, wait
+import asyncio
+async def f0(n):
+    print("a", n); await asyncio.sleep(0); print("b", n); return n * 2
+async def main0():
+    print(await asyncio.gather(f0(1), f0(2), f0(3)))
+    t = asyncio.create_task(f0(4), name="four"); print(t.get_name(), t.done()); print(await t, t.done(), t.result())
+print(asyncio.run(main0()))
+async def bad1(): await asyncio.sleep(0.01); raise ValueError("x")
+async def ok1(): await asyncio.sleep(0.02); return 1
+async def main1():
+    try: await asyncio.gather(bad1(), ok1())
+    except ValueError as e: print("caught", e)
+    print(await asyncio.gather(bad1(), ok1(), return_exceptions=True))
+    print(await asyncio.gather())
+asyncio.run(main1())
+async def slow2():
+    try: await asyncio.sleep(5)
+    except asyncio.CancelledError as e: print("cancelled", e.args); raise
+    finally: print("fin")
+async def main2():
+    t = asyncio.create_task(slow2()); await asyncio.sleep(0); print(t.cancel("why"), t.cancelling())
+    try: await t
+    except asyncio.CancelledError as e: print("main2 sees", e.args, t.cancelled())
+    try: await asyncio.wait_for(slow2(), 0.02)
+    except asyncio.TimeoutError as e: print("timeout", repr(e), type(e.__cause__).__name__)
+    try:
+        async with asyncio.timeout(0.01) as cm: await asyncio.sleep(1)
+    except TimeoutError: print("tm", cm.expired())
+    async with asyncio.timeout(1) as cm: await asyncio.sleep(0)
+    print(cm.expired(), await asyncio.wait_for(asyncio.sleep(0, "v"), 1), await asyncio.wait_for(asyncio.sleep(0, "n"), None))
+asyncio.run(main2())
+async def w3(n, d): await asyncio.sleep(d); return n
+async def main3():
+    ts = [asyncio.create_task(w3(i, d)) for i, d in enumerate((0.05, 0.01, 0.03))]
+    done, pend = await asyncio.wait(ts, return_when=asyncio.FIRST_COMPLETED); print([t.result() for t in done], len(pend))
+    done, pend = await asyncio.wait(ts, timeout=0.001); print(len(done), len(pend))
+    done, pend = await asyncio.wait(ts); print(len(done), len(pend))
+    for c in asyncio.as_completed([w3("x", 0.02), w3("y", 0.01)]): print(await c)
+    async for t in asyncio.as_completed([w3("x", 0.02), w3("y", 0.01)]): print(t.result())
+    try:
+        for c in asyncio.as_completed([w3("x", 0.2), w3("y", 0.01)], timeout=0.05): print(await c)
+    except TimeoutError as e: print("late")
+asyncio.run(main3())

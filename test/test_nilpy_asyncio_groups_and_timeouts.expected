@@ -1,0 +1,34 @@
+<TaskGroup tasks=3 entered>
+sl5 cancelled
+ExceptionGroup unhandled errors in a TaskGroup (2 sub-exceptions) ['1', '2']
+sl5 cancelled
+(KeyError('body'),)
+0
+ is finished
+to False
+inner8 done
+5 3
+False False True
+before
+cb 1
+invalid state
+Result is not set.
+Exception is not set.
+<Future finished result=1>
+tcb True
+g False True
+sw
+kept False 1 0
+never ran True
+x
+CancelledError('')
+in
+out
+1 Task-14
+end 1
+end 2
+outer True
+end 3
+ExceptionGroup('unhandled errors in a TaskGroup', [OSError('f')]) 0
+in
+5

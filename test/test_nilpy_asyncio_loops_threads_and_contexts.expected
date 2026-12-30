@@ -1,0 +1,48 @@
+7 9
+invalid literal for int() with base 10: 'x'
+thr
+['s', 'l1', 'l2'] True
+7
+TypeError An asyncio.Future, a coroutine or an awaitable is required
+asyncio.run() cannot be called from a running event loop
+no running event loop
+There is no current event loop in thread 'MainThread'.
+1 False False
+True
+Event loop is closed
+1 1
+bg over
+main9 over
+K 'k'
+[0, 1, 2] 4
+0
+1
+[('Exception', "ZeroDivisionError('division by zero')")]
+False True
+Set of Tasks/Futures is empty.
+a coroutine was expected, got 5
+[11, 11] 10
+11 11
+11
+12 12 11
+b'hey' False
+aw ['aw'] aw
+Invalid delay: NaN (not a number)
+True
+True
+False
+no wait, no timeout False
+None
+resched
+Cannot change state of expired Timeout
+p 0
+q 1
+p 2
+q 3
+p 4
+q 5
+6
+abcaca
+['x!', 'y!']
+fe
+fe

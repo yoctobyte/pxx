@@ -1,0 +1,91 @@
+# asyncio: streams over TCP and Unix sockets
+import asyncio
+async def feed2(r, parts):
+    for p in parts:
+        await asyncio.sleep(0)
+        r.feed_data(p)
+    r.feed_eof()
+async def main2():
+    r = asyncio.StreamReader(limit=10)
+    t = asyncio.create_task(feed2(r, [b"ab", b"c\nde", b"f\nlast"]))
+    print(await r.readline(), await r.readexactly(2), await r.read(1), await r.readline(), await r.read(), r.at_eof())
+    r = asyncio.StreamReader()
+    r.feed_data(b"l1\nl2\nl3"); r.feed_eof()
+    print([x async for x in r])
+    r = asyncio.StreamReader()
+    r.feed_data(b"abc"); r.feed_eof()
+    try: await r.readexactly(5)
+    except asyncio.IncompleteReadError as e: print(e, e.partial, e.expected, isinstance(e, EOFError))
+    r = asyncio.StreamReader(limit=4)
+    r.feed_data(b"abcdefghij")
+    try: await r.readuntil(b"\n")
+    except asyncio.LimitOverrunError as e: print(e, e.consumed)
+    r.feed_data(b"\nzz\n")
+    try: await r.readline()
+    except ValueError as e: print("V", e)
+    print(await r.readline())
+    r = asyncio.StreamReader()
+    r.feed_data(b"a;b--c"); r.feed_eof()
+    print(await r.readuntil((b"--", b";")), await r.readuntil((b"--", b";")))
+    try: await r.readuntil(b";")
+    except asyncio.IncompleteReadError as e: print(e, e.partial)
+    for bad in (lambda: r.readexactly(-1), lambda: r.readuntil(b"")):
+        try: await bad()
+        except ValueError as e: print(e)
+    r = asyncio.StreamReader()
+    r.set_exception(OSError("broken"))
+    try: await r.read()
+    except OSError as e: print(e)
+    r = asyncio.StreamReader()
+    a = asyncio.create_task(r.read(3))
+    await asyncio.sleep(0)
+    try: await r.readline()
+    except RuntimeError as e: print(e)
+    r.feed_data(b"xyz12")
+    print(await a)
+asyncio.run(main2())
+import os, tempfile
+async def handle4(r, w):
+    n = int(await r.readline())
+    data = await r.readexactly(n)
+    w.write(b"%d" % sum(data))
+    await w.drain()
+    w.close()
+async def main4():
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "s")
+        async with await asyncio.start_unix_server(handle4, path) as srv:
+            r, w = await asyncio.open_unix_connection(path)
+            big = bytes(range(256)) * 4000
+            w.write(b"%d\n" % len(big))
+            w.write(big)
+            await w.drain()
+            print(await r.read(), sum(big))
+            w.close()
+            await w.wait_closed()
+        print(srv.is_serving())
+asyncio.run(main4())
+async def handle6(r, w):
+    req = await r.readuntil(b"\r\n\r\n")
+    path = req.split()[1].decode()
+    body = ("you asked " + path).encode()
+    w.write(b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % len(body) + body)
+    await w.drain()
+    w.close()
+async def get6(port, path):
+    r, w = await asyncio.open_connection("localhost", port)
+    w.write(f"GET {path} HTTP/1.1\r\nHost: x\r\n\r\n".encode())
+    head = await r.readuntil(b"\r\n\r\n")
+    n = [int(l.split(b":")[1]) for l in head.split(b"\r\n") if l.lower().startswith(b"content-length")][0]
+    body = await r.readexactly(n)
+    w.close()
+    return body.decode()
+async def main6():
+    srv = await asyncio.start_server(handle6, "localhost", 0, family=2)
+    port = srv.sockets[0].getsockname()[1]
+    task = asyncio.create_task(srv.serve_forever())
+    print(await asyncio.gather(*(get6(port, "/%d" % i) for i in range(20))))
+    task.cancel()
+    try: await task
+    except asyncio.CancelledError: print("stopped", srv.is_serving())
+asyncio.run(main6())

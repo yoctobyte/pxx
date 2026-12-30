@@ -1,0 +1,72 @@
+# asyncio: queues, locks and what else tasks wait for
+import asyncio
+async def prod4(q):
+    for i in range(5): await q.put(i); print("put", i)
+    await q.put(None)
+async def cons4(q):
+    while (x := await q.get()) is not None: print("got", x); q.task_done()
+    q.task_done()
+async def main4():
+    q = asyncio.Queue(2)
+    async with asyncio.TaskGroup() as tg: tg.create_task(prod4(q)); tg.create_task(cons4(q))
+    await q.join(); print(q.empty(), q.full(), q.qsize(), q.maxsize)
+    p = asyncio.PriorityQueue(); [p.put_nowait(x) for x in (3, 1, 2)]; print([p.get_nowait() for _ in range(3)])
+    l = asyncio.LifoQueue(1); l.put_nowait(1)
+    try: l.put_nowait(2)
+    except asyncio.QueueFull: print("full")
+    print(await l.get())
+    try: l.get_nowait()
+    except asyncio.QueueEmpty: print("empty")
+    try: l.task_done(); l.task_done()
+    except ValueError as e: print(e)
+    q = asyncio.Queue(); t = asyncio.create_task(q.get()); await asyncio.sleep(0); q.shutdown()
+    try: await t
+    except asyncio.QueueShutDown: print("shut")
+asyncio.run(main4())
+async def main6():
+    l = asyncio.Lock(); order = []
+    async def u(n):
+        async with l: order.append(n); await asyncio.sleep(0); order.append(-n)
+    await asyncio.gather(*(u(i) for i in range(1, 4))); print(order, l.locked())
+    try: l.release()
+    except RuntimeError as e: print(e)
+    e = asyncio.Event(); r = []
+    async def wt(n): r.append(await e.wait()); r.append(n)
+    ts = [asyncio.create_task(wt(i)) for i in range(2)]; await asyncio.sleep(0); print(r, e.is_set()); e.set(); await asyncio.gather(*ts); print(r)
+    s = asyncio.Semaphore(2); c = m = 0
+    async def sw():
+        nonlocal c, m
+        async with s: c += 1; m = max(m, c); await asyncio.sleep(0.001); c -= 1
+    await asyncio.gather(*(sw() for _ in range(6))); print(m, s.locked())
+    b = asyncio.BoundedSemaphore(1)
+    try: b.release()
+    except ValueError as e: print(e)
+    cv = asyncio.Condition(); box = []
+    async def cw():
+        async with cv: await cv.wait_for(lambda: len(box) > 1); print("cond", box)
+    t = asyncio.create_task(cw())
+    for i in range(2):
+        await asyncio.sleep(0)
+        async with cv: box.append(i); cv.notify_all()
+    await t
+    br = asyncio.Barrier(3); print(sorted(await asyncio.gather(*(br.wait() for _ in range(3)))), br.n_waiting, br.broken)
+    for n in (0,):
+        try: asyncio.Barrier(n)
+        except ValueError as e: print(e)
+asyncio.run(main6())
+async def main13():
+    l = asyncio.Lock(); await l.acquire()
+    async def w(n):
+        try:
+            async with l: print("got", n); await asyncio.sleep(0)
+        except asyncio.CancelledError: print("c", n); raise
+    ts = [asyncio.create_task(w(i)) for i in range(3)]; await asyncio.sleep(0); ts[0].cancel(); l.release()
+    print(await asyncio.gather(*ts, return_exceptions=True), l.locked())
+    s = asyncio.Semaphore(1); await s.acquire()
+    async def sw(n):
+        async with s: print("s", n)
+    ts = [asyncio.create_task(sw(i)) for i in range(3)]; await asyncio.sleep(0); s.release(); ts[0].cancel()
+    print([type(x).__name__ for x in await asyncio.gather(*ts, return_exceptions=True)], s._value)
+    q = asyncio.Queue(1); g = [asyncio.create_task(q.get()) for _ in range(3)]; await asyncio.sleep(0); q.put_nowait(1); g[0].cancel(); q2 = await asyncio.wait(g, timeout=0.005); print([t.cancelled() for t in g if t.done()], len(q2[1]), [t.result() for t in q2[0] if not t.cancelled()])
+    for t in g: t.cancel()
+asyncio.run(main13())

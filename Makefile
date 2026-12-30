@@ -8741,6 +8741,24 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n132_1 | diff -u test/test_nilpy_a_class_made_by_calling_its_metaclass.expected -
 	./$(COMPILER) test/test_nilpy_operator_by_method_names.npy $(TESTTMP)/test_nilpy_n132_2
 	$(TESTTMP)/test_nilpy_n132_2 | diff -u test/test_nilpy_operator_by_method_names.expected -
+	./$(COMPILER) test/test_nilpy_what_a_yield_statement_reads_first.npy $(TESTTMP)/test_nilpy_n133_0
+	$(TESTTMP)/test_nilpy_n133_0 | diff -u test/test_nilpy_what_a_yield_statement_reads_first.expected -
+	./$(COMPILER) test/test_nilpy_socket_errors_have_an_errno.npy $(TESTTMP)/test_nilpy_n133_1
+	$(TESTTMP)/test_nilpy_n133_1 | diff -u test/test_nilpy_socket_errors_have_an_errno.expected -
+	./$(COMPILER) --threadsafe test/test_nilpy_asyncio_tasks_and_gather.npy $(TESTTMP)/test_nilpy_n133_2
+	$(TESTTMP)/test_nilpy_n133_2 | diff -u test/test_nilpy_asyncio_tasks_and_gather.expected -
+	./$(COMPILER) --threadsafe test/test_nilpy_asyncio_queues_and_locks.npy $(TESTTMP)/test_nilpy_n133_3
+	$(TESTTMP)/test_nilpy_n133_3 | diff -u test/test_nilpy_asyncio_queues_and_locks.expected -
+	./$(COMPILER) --threadsafe test/test_nilpy_asyncio_groups_and_timeouts.npy $(TESTTMP)/test_nilpy_n133_4
+	$(TESTTMP)/test_nilpy_n133_4 | diff -u test/test_nilpy_asyncio_groups_and_timeouts.expected -
+	./$(COMPILER) --threadsafe test/test_nilpy_asyncio_loops_threads_and_contexts.npy $(TESTTMP)/test_nilpy_n133_5
+	$(TESTTMP)/test_nilpy_n133_5 | diff -u test/test_nilpy_asyncio_loops_threads_and_contexts.expected -
+	./$(COMPILER) --threadsafe test/test_nilpy_asyncio_transports_and_protocols.npy $(TESTTMP)/test_nilpy_n133_6
+	$(TESTTMP)/test_nilpy_n133_6 | diff -u test/test_nilpy_asyncio_transports_and_protocols.expected -
+	./$(COMPILER) --threadsafe test/test_nilpy_asyncio_streams.npy $(TESTTMP)/test_nilpy_n133_7
+	$(TESTTMP)/test_nilpy_n133_7 | diff -u test/test_nilpy_asyncio_streams.expected -
+	./$(COMPILER) --threadsafe test/test_nilpy_asyncio_subprocesses.npy $(TESTTMP)/test_nilpy_n133_8
+	$(TESTTMP)/test_nilpy_n133_8 | diff -u test/test_nilpy_asyncio_subprocesses.expected -
 	./$(COMPILER) test/test_nilpy_division_by_a_zero_known_at_run_time.npy $(TESTTMP)/test_nilpy_n127_z0
 	$(TESTTMP)/test_nilpy_n127_z0 | diff -u test/test_nilpy_division_by_a_zero_known_at_run_time.expected -
 	# a program's own logging.py

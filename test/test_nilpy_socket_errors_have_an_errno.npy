@@ -1,0 +1,33 @@
+# what a program asks a socket error for
+import errno
+import socket
+a = socket.socket()
+a.bind(("127.0.0.1", 0))
+a.listen()
+p = a.getsockname()[1]
+b = socket.socket()
+try: b.bind(("127.0.0.1", p))
+except OSError as e: print(e.errno == errno.EADDRINUSE, e.strerror, e.args, type(e).__name__, e)
+a.close()
+b.close()
+c = socket.socket()
+try: c.connect(("127.0.0.1", p))
+except ConnectionRefusedError as e: print(e.errno, e.strerror, e)
+c.close()
+try: c.send(b"x")
+except OSError as e: print(e.errno, e)
+x, y = socket.socketpair()
+x.setblocking(False)
+try: x.recv(3)
+except BlockingIOError as e: print(e.errno in (errno.EAGAIN, errno.EWOULDBLOCK), e.strerror)
+y.close()
+try:
+    x.send(b"a")
+    x.send(b"b")
+except BrokenPipeError as e: print(e.errno, e)
+x.close()
+import os
+r, w = os.pipe()
+os.set_blocking(r, False)
+try: os.read(r, 1)
+except BlockingIOError as e: print("the same class", e.errno)

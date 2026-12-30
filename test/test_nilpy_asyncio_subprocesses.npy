@@ -1,0 +1,35 @@
+# asyncio: programs as asyncio subprocesses
+import asyncio
+import sys, signal
+async def main3():
+    P = asyncio.subprocess.PIPE
+    p = await asyncio.create_subprocess_exec("cat", stdin=P, stdout=P)
+    print(await p.communicate(b"through cat"), p.returncode)
+    p = await asyncio.create_subprocess_shell("echo out; echo err >&2; exit 3", stdout=P, stderr=P)
+    print(p.returncode, await p.communicate(), p.returncode)
+    p = await asyncio.create_subprocess_exec("sleep", "10")
+    p.terminate()
+    print(await p.wait(), p.returncode)
+    try: p.kill()
+    except ProcessLookupError: print("gone")
+    p = await asyncio.create_subprocess_shell("for i in 1 2 3; do echo $i; done", stdout=P)
+    async for line in p.stdout: print(line)
+    print(await p.wait())
+    p = await asyncio.create_subprocess_exec("sort", stdin=P, stdout=P)
+    for w in (b"b\n", b"c\n", b"a\n"):
+        p.stdin.write(w)
+        await p.stdin.drain()
+    p.stdin.close()
+    print(await p.stdout.read(), await p.wait())
+    try: await asyncio.create_subprocess_exec("no-such-program-x")
+    except FileNotFoundError as e: print(e)
+    p = await asyncio.create_subprocess_exec("sleep", "10")
+    try: await asyncio.wait_for(p.wait(), 0.05)
+    except asyncio.TimeoutError: print("timeout"); p.kill(); print(await p.wait())
+    r = await asyncio.gather(*[one3(i) for i in range(4)])
+    print(r)
+async def one3(i):
+    p = await asyncio.create_subprocess_shell("sleep 0.0%d; echo %d" % (i, i), stdout=asyncio.subprocess.PIPE)
+    out, _ = await p.communicate()
+    return int(out)
+asyncio.run(main3())

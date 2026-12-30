@@ -1,0 +1,100 @@
+# asyncio: loops, threads, context variables
+import asyncio
+import time, threading
+async def main7():
+    loop = asyncio.get_running_loop()
+    print(await asyncio.to_thread(lambda a, b=1: a + b, 2, b=5), await loop.run_in_executor(None, max, 3, 9))
+    try: await asyncio.to_thread(int, "x")
+    except ValueError as e: print(e)
+    f = loop.create_future(); threading.Timer(0.02, lambda: loop.call_soon_threadsafe(f.set_result, "thr")).start(); print(await f)
+    out = []; loop.call_later(0.02, out.append, "l2"); loop.call_later(0.01, out.append, "l1"); loop.call_soon(out.append, "s"); h = loop.call_later(0.01, out.append, "no"); h.cancel(); await asyncio.sleep(0.04); print(out, h.cancelled())
+    r = asyncio.run_coroutine_threadsafe(asyncio.sleep(0, 7), loop); await asyncio.sleep(0.01); print(r.result())
+asyncio.run(main7())
+async def main9(): return 1
+try: asyncio.run(3)
+except (TypeError, ValueError) as e: print(type(e).__name__, e)
+async def nest9():
+    c = main9()
+    try: asyncio.run(c)
+    except RuntimeError as e: print(e)
+    c.close()
+asyncio.run(nest9())
+try: asyncio.get_running_loop()
+except RuntimeError as e: print(e)
+try: asyncio.get_event_loop()
+except RuntimeError as e: print(e)
+loop = asyncio.new_event_loop(); print(loop.run_until_complete(main9()), loop.is_running(), loop.is_closed()); loop.close(); print(loop.is_closed())
+try: loop.call_soon(print)
+except RuntimeError as e: print(e)
+with asyncio.Runner() as r: print(r.run(main9()), r.run(main9()))
+async def left9():
+    async def bg():
+        try: await asyncio.sleep(9)
+        finally: print("bg over")
+    asyncio.create_task(bg()); await asyncio.sleep(0); return "main9 over"
+print(asyncio.run(left9()))
+async def boom9(): raise KeyError("k")
+try: asyncio.run(boom9())
+except KeyError as e: print("K", e)
+async def gen11(n):
+    for i in range(n): await asyncio.sleep(0); yield i
+async def main11():
+    print([x async for x in gen11(3)], sum([x async for x in gen11(4) if x % 2]))
+    async for i in gen11(2): print(i)
+    loop = asyncio.get_running_loop(); seen = []
+    loop.set_exception_handler(lambda l, c: seen.append((c["message"].split(" ")[0], repr(c["exception"]))))
+    loop.call_soon(lambda: 1 // 0); await asyncio.sleep(0); await asyncio.sleep(0); print(seen)
+    print(asyncio.iscoroutinefunction(gen11), asyncio.iscoroutinefunction(main11))
+    try: await asyncio.wait([])
+    except ValueError as e: print(e)
+    try: asyncio.create_task(5)
+    except TypeError as e: print(e)
+asyncio.run(main11())
+import contextvars
+v = contextvars.ContextVar("v", default=0)
+async def child14(): v.set(v.get() + 1); await asyncio.sleep(0); return v.get()
+async def main14():
+    v.set(10); print(await asyncio.gather(child14(), child14()), v.get()); print(await child14(), v.get())
+    print(await asyncio.to_thread(v.get))
+    ctx = contextvars.copy_context(); t = asyncio.create_task(child14(), context=ctx); print(await t, ctx[v], v.get())
+asyncio.run(main14())
+import os
+async def main15():
+    loop = asyncio.get_running_loop(); r, w = os.pipe(); f = loop.create_future()
+    def rd(): f.set_result(os.read(r, 10)); loop.remove_reader(r)
+    loop.add_reader(r, rd); loop.call_later(0.01, os.write, w, b"hey"); print(await f, loop.remove_reader(r))
+    class Aw:
+        def __await__(self): yield from asyncio.sleep(0).__await__(); return "aw"
+    print(await Aw(), await asyncio.gather(Aw()), await asyncio.wait_for(Aw(), 1))
+    try: await asyncio.sleep(float("nan"))
+    except ValueError as e: print(e)
+    t0 = loop.time(); await asyncio.sleep(0.03); print(0.028 < loop.time() - t0 < 0.3)
+    n = []
+    async def tick():
+        while True: n.append(1); await asyncio.sleep(0.005)
+    t = asyncio.create_task(tick()); await asyncio.sleep(0.033); t.cancel(); print(5 <= len(n) <= 8)
+    tm = asyncio.timeout(10)
+    async with tm: tm.reschedule(loop.time() - 1); print(tm.expired()); 
+    print("no wait, no timeout", tm.expired())
+    try:
+        async with asyncio.timeout(None) as tm: print(tm.when()); tm.reschedule(loop.time() + 0.01); await asyncio.sleep(1)
+    except TimeoutError: print("resched")
+    try: tm.reschedule(1)
+    except RuntimeError as e: print(e)
+asyncio.run(main15())
+async def main17():
+    async def ping(n, q, o):
+        for _ in range(3): x = await q.get(); print(n, x); await o.put(x + 1)
+    a, b = asyncio.Queue(), asyncio.Queue(); a.put_nowait(0); await asyncio.gather(ping("p", a, b), ping("q", b, a)); print(a.get_nowait())
+    order = []
+    async def s(n, k):
+        for i in range(k): order.append(n); await asyncio.sleep(0)
+    await asyncio.gather(s("a", 3), s("b", 1), s("c", 2)); print("".join(order))
+    f = asyncio.get_running_loop().create_future()
+    async def wf(n): r = await f; order.append(n + r)
+    ts = [asyncio.create_task(wf(n)) for n in "xy"]; await asyncio.sleep(0); f.set_result("!"); await asyncio.sleep(0); await asyncio.gather(*ts); print(order[-2:])
+    f = asyncio.get_running_loop().create_future(); f.set_exception(ValueError("fe"))
+    for _ in range(2):
+        try: await f
+        except ValueError as e: print(e)
+asyncio.run(main17())

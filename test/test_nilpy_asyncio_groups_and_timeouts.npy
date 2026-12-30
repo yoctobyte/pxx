@@ -1,0 +1,72 @@
+# asyncio: TaskGroup, timeouts, shield, cancelling
+import asyncio
+async def bad5(n): await asyncio.sleep(0.01); raise ValueError(n)
+async def sl5():
+    try: await asyncio.sleep(3)
+    except asyncio.CancelledError: print("sl5 cancelled"); raise
+async def main5():
+    try:
+        async with asyncio.TaskGroup() as tg:
+            tg.create_task(bad5(1)); tg.create_task(bad5(2)); tg.create_task(sl5()); print(tg)
+    except* ValueError as eg: print(type(eg).__name__, eg, [str(e) for e in eg.exceptions])
+    try:
+        async with asyncio.TaskGroup() as tg: t = tg.create_task(sl5()); await asyncio.sleep(0); raise KeyError("body")
+    except* KeyError as eg: print(eg.exceptions)
+    print(asyncio.current_task().cancelling())
+    try: tg.create_task(sl5())
+    except RuntimeError as e: print(str(e).split(">")[1])
+asyncio.run(main5())
+async def inner8(): await asyncio.sleep(0.02); print("inner8 done"); return 5
+async def main8():
+    t = asyncio.create_task(inner8()); s = asyncio.shield(t)
+    try: await asyncio.wait_for(s, 0.005)
+    except TimeoutError: print("to", t.cancelled())
+    print(await t, await asyncio.shield(asyncio.sleep(0, 3)))
+    f = asyncio.get_running_loop().create_future(); print(f.done(), f.cancelled(), asyncio.isfuture(f))
+    f.add_done_callback(lambda x: print("cb", x.result())); f.set_result(1); print("before"); await asyncio.sleep(0)
+    for g in (lambda: f.set_result(2), lambda: asyncio.get_running_loop().create_future().result(), lambda: asyncio.get_running_loop().create_future().exception()):
+        try: g()
+        except asyncio.InvalidStateError as e: print(e)
+    print(f)
+    t = asyncio.create_task(inner8()); t.add_done_callback(lambda t: print("tcb", t.cancelled())); await asyncio.sleep(0); g = asyncio.gather(t); g.cancel()
+    try: await g
+    except asyncio.CancelledError: print("g", g.cancelled(), t.cancelled())
+asyncio.run(main8())
+async def swallow10():
+    try: await asyncio.sleep(1)
+    except asyncio.CancelledError: print("sw"); return "kept"
+async def main10():
+    t = asyncio.create_task(swallow10()); await asyncio.sleep(0); t.cancel(); print(await t, t.cancelled(), t.cancelling(), t.uncancel())
+    t = asyncio.create_task(swallow10()); t.cancel()
+    try: await t
+    except asyncio.CancelledError: print("never ran", t.cancelled())
+    async def selfc(): asyncio.current_task().cancel(); print("x"); await asyncio.sleep(0); print("not")
+    r = await asyncio.gather(selfc(), return_exceptions=True); print(repr(r[0]))
+    try:
+        async with asyncio.timeout(0.02):
+            try:
+                async with asyncio.timeout(0.01): await asyncio.sleep(1)
+            except TimeoutError: print("in")
+            await asyncio.sleep(1)
+    except TimeoutError: print("out")
+    print(len(asyncio.all_tasks()), asyncio.current_task().get_name())
+asyncio.run(main10())
+async def main12():
+    # outer cancel while a group waits
+    async def sl(n):
+        try: await asyncio.sleep(1)
+        finally: print("end", n)
+    async def grp():
+        async with asyncio.TaskGroup() as tg: tg.create_task(sl(1)); tg.create_task(sl(2))
+    t = asyncio.create_task(grp()); await asyncio.sleep(0.005); t.cancel()
+    try: await t
+    except asyncio.CancelledError: print("outer", t.cancelled())
+    async def late():
+        async with asyncio.TaskGroup() as tg:
+            tg.create_task(sl(3)); await asyncio.sleep(0.001); tg.create_task(fail())
+    async def fail(): await asyncio.sleep(0); raise OSError("f")
+    try: await late()
+    except BaseExceptionGroup as e: print(repr(e), asyncio.current_task().cancelling())
+    async with asyncio.TaskGroup() as tg: a = tg.create_task(asyncio.sleep(0, 5)); print("in")
+    print(a.result())
+asyncio.run(main12())

@@ -1,0 +1,17 @@
+b'abc\n' b'de' b'f' b'\n' b'last' True
+[b'l1\n', b'l2\n', b'l3']
+3 bytes read on a total of 5 expected bytes b'abc' 5 True
+Separator is not found, and chunk exceed the limit 10
+V Separator is found, but chunk is longer than limit
+b'zz\n'
+b'a;' b'b--'
+1 bytes read on a total of undefined expected bytes b'c'
+readexactly size can not be less than zero
+Separator should be at least one-byte string
+broken
+readuntil() called while another coroutine is already waiting for incoming data
+b'xyz'
+b'130560000' 130560000
+False
+['you asked /0', 'you asked /1', 'you asked /2', 'you asked /3', 'you asked /4', 'you asked /5', 'you asked /6', 'you asked /7', 'you asked /8', 'you asked /9', 'you asked /10', 'you asked /11', 'you asked /12', 'you asked /13', 'you asked /14', 'you asked /15', 'you asked /16', 'you asked /17', 'you asked /18', 'you asked /19']
+stopped False

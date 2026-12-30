@@ -28526,6 +28526,12 @@ end;
 function PyPylibMethodAlias(ci: Integer; const mname: AnsiString): AnsiString;
 begin
   Result := '';
+  { every class below is one of pylib's TPy..: asked for each method call on an
+    unknown object with each class in turn, the lookups by name were a sixth of
+    the compile time }
+  if (ci < 0) or (UClsNLen[ci] < 4) then Exit;
+  if (UpCase(TokChars[UClsNOff[ci]]) <> 'T') or (UpCase(TokChars[UClsNOff[ci] + 1]) <> 'P') or
+     (UpCase(TokChars[UClsNOff[ci] + 2]) <> 'Y') then Exit;
   if (FindUClass('TPyDict') >= 0) and (ci = FindUClass('TPyDict')) then
   begin
     if mname = 'items' then Result := 'itemview'
