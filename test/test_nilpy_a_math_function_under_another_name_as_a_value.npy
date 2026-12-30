@@ -1,0 +1,15 @@
+# from math import sumprod as _s: a value, and in a try
+def f():
+    from math import copysign, floor, sumprod
+    from os import environ, getcwd
+    return copysign(1, -2), floor(2.5), sumprod([2], [3]), len(environ) > 0, len(getcwd()) > 0
+print(f())
+def h():
+    from py_mathv import first
+    from py_mathv.first import _s, g
+    return first.line, first._s([1], [1]), g(_s, [3], [4])
+print(h())
+from math import atan2 as at, copysign as cs, floor as fl
+print(list(map(cs, [1, 2], [-1, 1])), at(0, 2), list(map(fl, [2.5])), cs(3, -1))
+from textwrap import dedent
+print(dedent("  x"), __doc__)

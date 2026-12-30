@@ -37919,6 +37919,8 @@ begin
   PySkipNewlines;
   Expect(tkIndent, 'indent');
   SoftUnitResolve := True;
+  SoftNamesUnit := CurrentUnitIdx;
+  SoftNamesMapped := False;
   SoftUnitMissed := False;
   PyImpMissed := '';
   PyParseImportRun;
@@ -48759,8 +48761,8 @@ var chainN: Integer;   { targets in a chained assignment `a = b = v` }
     ptCond, ptElse: Integer;   { `print(x) if c else None` as a statement }
     delSavedInDel: Boolean;
     setOp: AnsiString;                 { the in-place set op for |= &= ^= -= }
-    impStart, impK, impLine, impSavedAliases, impSavedHoist: Integer;   { an import in a function body }
-    impInBlock, impSoft, impMissed, impGone: Boolean;
+    impStart, impK, impLine, impSavedAliases, impSavedHoist, impSoftU: Integer;   { an import in a function body }
+    impInBlock, impSoft, impMissed, impGone, impSoftM: Boolean;
     impMod: AnsiString;
 begin
   Result := -1;
@@ -49156,10 +49158,16 @@ begin
       impSavedHoist := PyHoistHead;
       impSoft := SoftUnitResolve;
       impMissed := SoftUnitMissed;
+      impSoftU := SoftNamesUnit;
+      impSoftM := SoftNamesMapped;
+      SoftNamesMapped := True;
       SoftUnitResolve := True;
+      SoftNamesUnit := CurrentUnitIdx;
       SoftUnitMissed := False;
       PyParseOneImport;
       SoftUnitResolve := impSoft;
+      SoftNamesUnit := impSoftU;
+      SoftNamesMapped := impSoftM;
       impGone := SoftUnitMissed;
       SoftUnitMissed := impMissed;
       if impGone then
@@ -69248,8 +69256,9 @@ begin
   for i := 0 to SetConstCount - 1 do
     if (SetConstUnitIdx[i] = u) and CaseEqual(SetConstName[i], nm) then Exit;
   if PyPackageSubmoduleKey(pkgName, nm) <> '' then Exit;
-  { `from math import copysign`: pylib has it }
-  if (PyStdlibCallProc(pkgName + '.' + nm) <> '') or (pkgName = 'os') and (nm = 'environ') then Exit;
+  { `def f(): from math import copysign`: pylib has it; os.startfile is there to say no }
+  if SoftNamesMapped then
+    if (PyStdlibCallProc(pkgName + '.' + nm) <> '') and (nm <> 'startfile') or (pkgName = 'os') and (nm = 'environ') then Exit;
   PyUnitServesName := False;
 end;
 
@@ -69404,7 +69413,7 @@ begin
           end;
           { `try: from sys import getwindowsversion`, `from collections import Mapping`:
             another system's, or Python 2's }
-          if SoftUnitResolve and PyModuleLacks(impDotted, impReal) then
+          if SoftUnitResolve and (SoftNamesUnit = CurrentUnitIdx) and PyModuleLacks(impDotted, impReal) then
           begin
             if PyImpMissed = '' then PyImpMissed := impDotted + ':' + impReal;
             SoftUnitMissed := True;
@@ -69487,7 +69496,8 @@ begin
           commas and line breaks.
           Soft runs only: outside a guard the old use-site diagnostic stands.
           bug-n-a-partial-shim-defeats-the-try-except-importerror-fallback }
-        if SoftUnitResolve and (not SoftUnitMissed) and (CurTok.Kind <> tkStar) then
+        { ...asked in THIS module's `try`, not in one around the import of it }
+        if SoftUnitResolve and (SoftNamesUnit = CurrentUnitIdx) and (not SoftUnitMissed) and (CurTok.Kind <> tkStar) then
         begin
           pmK := TokPos - 1;
           pmU := FindUnitOrAlias(impName);
@@ -70595,7 +70605,7 @@ begin
 end;
 
 procedure PyLateRunImports(from: Integer);
-var k, stop: Integer; savedSoft, savedMissed: Boolean; savedTok, aliases: Integer;
+var k, stop: Integer; savedSoft, savedMissed: Boolean; savedTok, aliases, savedNames: Integer;
 begin
   savedTok := TokPos;
   stop := -1;
@@ -70609,13 +70619,16 @@ begin
       savedSoft := SoftUnitResolve;
       savedMissed := SoftUnitMissed;
       aliases := UnitAliasCount;
+      savedNames := SoftNamesUnit;
       SoftUnitResolve := True;
+      SoftNamesUnit := CurrentUnitIdx;
       SoftUnitMissed := False;
       Inc(PyInLateRun);
       PyParseImportRun;
       Dec(PyInLateRun);
       if SoftUnitMissed then UnitAliasRollback(aliases);
       SoftUnitResolve := savedSoft;
+      SoftNamesUnit := savedNames;
       SoftUnitMissed := savedMissed;
       stop := TokPos - 1;
     end;
@@ -70649,7 +70662,7 @@ procedure PyPreScanImports;
   and the parser would resolve the tail afterwards even if this walk skipped it. }
 var i, depth, savedTok, tryAt, j, tryHandlerAt, deadFrom: Integer;
     savedAliases, clause, clauseAt, k, kdepth: Integer;
-    savedSoft, savedMissed, tryMissed, guardSeen, guardMissed, clauseDead: Boolean;
+    savedSoft, savedMissed, tryMissed, guardSeen, guardMissed, clauseDead, savedMapped: Boolean; savedNames: Integer;
     { A STACK, because a guard nested in another try is NESTED CONDITIONAL
       COMPILATION and each level decides its own arms. `try: import X / except
       ImportError:` is the only #ifdef Python has, so a guard inside a guard is
@@ -70970,6 +70983,8 @@ begin
       { in a `try:` the module may legitimately be absent — resolve softly and
         leave the branch decision to the block parse }
       savedSoft := SoftUnitResolve;
+      savedNames := SoftNamesUnit;
+      savedMapped := SoftNamesMapped;
       savedMissed := SoftUnitMissed;
       savedAliases := UnitAliasCount;
       { in a block of its own inside the try: whether it runs is not known here }
@@ -70977,6 +70992,8 @@ begin
       if (tryAt >= 0) or (defTop > 0) or inner then
       begin
         SoftUnitResolve := True;
+        SoftNamesUnit := CurrentUnitIdx;
+        SoftNamesMapped := (tryAt < 0) or (defTop > 0);
         SoftUnitMissed := False;      { read OUR run, not an earlier one's }
       end;
       PyParseImportRun;
@@ -71040,6 +71057,8 @@ begin
         UnitAliasRollback(savedAliases);
       end;
       SoftUnitResolve := savedSoft;
+      SoftNamesUnit := savedNames;
+      SoftNamesMapped := savedMapped;
       SoftUnitMissed := savedMissed;
       i := TokPos - 2;
     end;

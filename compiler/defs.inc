@@ -4975,6 +4975,8 @@ var
   PyOpenUnit : array[0..63] of Integer;
   PyOpenReady : array[0..63] of Boolean;       { its classes have their members }
   PySoftOuter : Boolean;   { a Python module is being read for an import that may miss }
+  SoftNamesUnit : Integer;    { the unit whose own `try` or def set SoftUnitResolve }
+  SoftNamesMapped : Boolean;  { ...and a name that pylib answers for the module is one it has }
   SoftUnitResolve : Boolean;  { while resolving the imports in a `try:` that has an `except ImportError:` — a module that cannot be found sets SoftUnitMissed instead of erroring, so the fallback branch can be compiled instead (feature-nilpy-fallback-import). }
   SoftUnitMissed : Boolean;
   TokSpliceGen : Integer;   { counts the edits of the token stream: a cached token position is good while it stands }

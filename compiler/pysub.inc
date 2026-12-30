@@ -4603,8 +4603,17 @@ const
   point at. gcd, hypot and lcm take two arguments this way, log and perm the
   ones written here. }
 procedure PySubMathValues(lo: Integer);
-var i, j, at, line: Integer; nm, md: AnsiString; b, t: TPyTokBuf; two, dotted, ok: Boolean;
+var i, j, at, line, n: Integer; nm, md, al, fn: AnsiString; b, t: TPyTokBuf; two, dotted, ok: Boolean;
 begin
+  al := ':';             { `from math import sumprod as _s`: `_s=sumprod` }
+  for i := lo + 3 to TokCount - 2 do
+    if PyNcIs(i, 'as') and (Tokens[i - 1].Kind = tkIdent) and (Tokens[i - 2].Kind in [tkUses, tkComma, tkLParen]) then
+    begin
+      j := i - 2;
+      while (j > lo) and not PyNcLineStart(j, lo) do Dec(j);
+      if PyNcIs(j, 'from') and PyNcIs(j + 1, 'math') and (Tokens[j + 2].Kind = tkUses) then
+        al := al + PyLexTokText(i + 1) + '=' + PyLexTokText(i - 1) + ':';
+    end;
   md := ':';             { the names math has here }
   for i := lo + 1 to TokCount - 2 do
     if (Tokens[i - 1].Kind = tkUses) and PyNcIs(i, 'math') and PyNcLineStart(i - 1, lo) then
@@ -4614,11 +4623,18 @@ begin
     if (Tokens[i].Kind <> tkIdent) or (Tokens[i + 1].Kind in [tkAssign, tkDot]) then Continue;
     { `math.pow(*xs)` calls the value }
     nm := PyLexTokText(i);
+    fn := nm;
+    j := Pos(':' + nm + '=', al);
+    if (j > 0) and (Tokens[i - 1].Kind <> tkDot) then
+    begin
+      fn := Copy(al, j + Length(nm) + 2, Length(al));
+      fn := Copy(fn, 1, Pos(':', fn) - 1);
+    end;
     if Tokens[i + 1].Kind = tkLParen then
-      if nm = 'isclose' then begin if not PySubKwStarAt(i + 1) then Continue; end
+      if fn = 'isclose' then begin if not PySubKwStarAt(i + 1) then Continue; end
       else if (i + 3 >= TokCount) or (Tokens[i + 2].Kind <> tkStar) or (Tokens[i + 3].Kind = tkLBrack) then Continue;
-    two := Pos(',' + nm + ',', PYSUB_MATH2) > 0;
-    if (not two) and (Pos(',' + nm + ',', PYSUB_MATH1) = 0) then Continue;
+    two := Pos(',' + fn + ',', PYSUB_MATH2) > 0;
+    if (not two) and (Pos(',' + fn + ',', PYSUB_MATH1) = 0) then Continue;
     dotted := (Length(md) > 1) and (i > lo + 2) and (Tokens[i - 1].Kind = tkDot) and (Tokens[i - 2].Kind = tkIdent);
     if dotted then dotted := Pos(':' + PyLexTokText(i - 2) + ':', md) > 0;
     if dotted and (i > 2) then dotted := Tokens[i - 3].Kind <> tkDot;
@@ -4636,15 +4652,22 @@ begin
           while Tokens[line].Kind in [tkIdent, tkComma, tkLParen] do
           begin
             if line = i then begin ok := False; Break; end;
-            if PyNcIs(line, nm) and not PyNcIs(line + 1, 'as') then ok := True;
+            if PyNcIs(line, nm) and (PyNcIs(line - 1, 'as') = (fn <> nm)) and not PyNcIs(line + 1, 'as') then ok := True;
             Inc(line);
           end;
           if line = i then Break;
         end;
       if not ok then Continue;
+      n := 0;
+      if fn <> nm then n := -1;
       for j := lo + 1 to TokCount - 2 do
         if PyNcIs(j, nm) and ((Tokens[j + 1].Kind in [tkAssign, tkColon]) or (Tokens[j - 1].Kind = tkFunction) or
-                              PySubIsFor(j - 1) or PyNcIs(j - 1, 'as') or PyNcIs(j - 1, 'lambda')) then ok := False;
+                              PySubIsFor(j - 1) or PyNcIs(j - 1, 'as') or PyNcIs(j - 1, 'lambda')) then
+        begin
+          { the import itself, once }
+          if PyNcIs(j - 1, 'as') then Inc(n);
+          if (n > 0) or not PyNcIs(j - 1, 'as') then ok := False;
+        end;
       j := PySubOuter(i, lo);
       while ok and (j > lo) do
       begin
@@ -4656,7 +4679,7 @@ begin
       if (not ok) or (Tokens[j].Kind in [tkFunction, tkUses]) or PyNcIs(j, 'from') then Continue;
     end;
     line := Tokens[i].Line;
-    if nm = 'isclose' then
+    if fn = 'isclose' then
       PySubSnippet('(lambda _pxa, _pxb, rel_tol=1e-09, abs_tol=0.0: X(_pxa, _pxb, rel_tol, abs_tol))' + #10, line, t)
     else if two then PySubSnippet('(lambda _pxa, _pxb: X(_pxa, _pxb))' + #10, line, t)
     else PySubSnippet('(lambda _pxa: X(_pxa))' + #10, line, t);
@@ -11303,7 +11326,7 @@ end;
 { The next `class D(p)` from i down, over the parameter p of the def around it
   that has no default: its index with the def in d and the base in k, or -1. }
 function PySubHandedBase(i, lo: Integer; var d, k: Integer): Integer;
-var z: Integer;
+var z, x: Integer;
 begin
   Result := -1;
   while i > lo + 4 do
@@ -11314,11 +11337,12 @@ begin
     d := PySubDefOf(i, lo);
     if d < 0 then Continue;
     z := PySubClose(i + 2);
-    for k := i + 3 to z - 1 do
-      if (Tokens[k].Kind = tkIdent) and (Tokens[k - 1].Kind in [tkLParen, tkComma]) and
-         (Tokens[k + 1].Kind in [tkComma, tkRParen]) and not PyNcIs(k, 'self') then
-        if PySubHasParam(d, GetTokenStr(k)) and (PySubDefaultName(d, GetTokenStr(k)) < 0) then
+    for x := i + 3 to z - 1 do
+      if (Tokens[x].Kind = tkIdent) and (Tokens[x - 1].Kind in [tkLParen, tkComma]) and
+         (Tokens[x + 1].Kind in [tkComma, tkRParen]) and not PyNcIs(x, 'self') then
+        if PySubHasParam(d, GetTokenStr(x)) and (PySubDefaultName(d, GetTokenStr(x)) < 0) then
         begin
+          k := x;
           Result := i;
           Exit;
         end;
@@ -14879,7 +14903,9 @@ begin
     f := m - 1;
     while (f > lo) and (Tokens[f].Kind in [tkIdent, tkDot]) and not PyNcIs(f, 'from') do Dec(f);
     if not PyNcIs(f, 'from') or not PyNcLineStart(f, lo) then Continue;
-    if (Tokens[i - 1].Kind = tkNewline) and (Tokens[m + 1].Kind <> tkLParen) then Continue;
+    { in that statement, not in one behind it }
+    if Tokens[m + 1].Kind = tkLParen then z := PySubClose(m + 1) else z := PySubLineEnd(m);
+    if i > z then Continue;
     { `.pkg.m`: `from .pkg import m` }
     path := '';
     last := '';
