@@ -1,0 +1,7 @@
+# class X(m.A.B, m.A.C): nested classes as bases, the first base's class attributes win
+from py_nestb import puni as ppu
+import py_nestb
+class X(ppu.Latin1, ppu.Greek): pass
+class Y(py_nestb.puni.Greek): pass
+print(X.al(), Y.al(), ppu.Greek.al())
+print(X._r, X().who(), X()._r)

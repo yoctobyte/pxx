@@ -58598,6 +58598,8 @@ begin
     begin
       for mi := UClsMBase[g] to UClsMBase[g] + UClsMCount[g] - 1 do
         PyMixSkipAdd(PyRawName(UMthNOff[mi], UMthNLen[mi]));
+      { ...and its class attributes }
+      if (PyClsBodyS[g] >= 0) and (PyClsBodyE[g] >= 0) then PyMixCollectKeys(PyClsBodyS[g], PyClsBodyE[g]);
       g := UClsParent[g];
     end;
   end;
@@ -67007,6 +67009,7 @@ var baseCi, k, realBases, baseDepth, baseQUnit, parentIx, mixK, sharedCi, flatK:
     baseCiList: array[0..6] of Integer;
     baseAtTok: array[0..6] of Integer;
     baseQName: AnsiString;
+    baseOwner: Integer;   { `ppu.Latin1`: the class that has the nested one }
 begin
     realBases := 0;
     repeat
@@ -67031,8 +67034,13 @@ begin
       bug-nilpy-class-named-after-its-imported-base-hangs-the-compiler }
     baseQName := CurTok.SVal;
     baseQUnit := ConsumeUnitQualifier(baseQName);
+    baseOwner := -1;
     while (TokPos < TokCount) and (Tokens[TokPos].Kind = tkDot) do
     begin
+      if baseOwner >= 0 then
+        baseOwner := FindUClassNonRecord(PyRawName(UClsNOff[baseOwner], UClsNLen[baseOwner]) + '.' + CurTok.SVal)
+      else if baseQUnit >= 0 then baseOwner := PyClassOfUnit(CurTok.SVal, baseQUnit)
+      else baseOwner := FindUClassNonRecord(CurTok.SVal);
       Next;                { onto the '.' }
       Next;                { onto the segment after it }
       if CurTok.Kind <> tkIdent then
@@ -67104,8 +67112,14 @@ begin
     end
     else
     begin
-      baseCi := FindUClassNonRecord(CurTok.SVal);
-      if PyBaseNamesBuiltin(CurTok.SVal, baseCi) then baseCi := -1;
+      baseCi := -1;
+      if baseOwner >= 0 then
+        baseCi := FindUClassNonRecord(PyRawName(UClsNOff[baseOwner], UClsNLen[baseOwner]) + '.' + CurTok.SVal);
+      if baseCi < 0 then
+      begin
+        baseCi := FindUClassNonRecord(CurTok.SVal);
+        if PyBaseNamesBuiltin(CurTok.SVal, baseCi) then baseCi := -1;
+      end;
     end;
     { A BUILTIN type as the base — `class MethodDispatcher(dict)`. NilPy's
       containers are real classes (pylib's TPyList / TPyDict / TPyBytes), they
