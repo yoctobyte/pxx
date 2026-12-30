@@ -3209,6 +3209,19 @@ begin
   ASTRight[node] := VariantToTk(ASTRight[node], tyInt64);
 end;
 
+function IRRaggedAddr(addr: Integer): Integer;
+{ The same address, marked as possibly misaligned: a field at offset 0 with the
+  bit set. A short string's address says on its node how wide the length is, so
+  that stays: as a plain pointer it read as the 8-byte kind and a store put the
+  characters 7 bytes too far.
+  bug-a-a-short-string-array-in-a-record-is-written-out-of-place-on-arm32 }
+var tk: TTypeKind;
+begin
+  tk := IntToTypeKind(IRTk[addr]);
+  if not TypeIsFrozenString(tk) then tk := tyPointer;
+  Result := IRAppend(IR_FIELD, addr, -1, 1, 0, Ord(tk));
+end;
+
 function IRLowerAddressRaw(node: Integer): Integer;
 var baseNode, baseAddr, indexNode, lo, elemSize: Integer;
     elemCap: Integer;   { frozen-string element capacity of an indexed base }
@@ -4237,7 +4250,7 @@ begin
       bug-a-unaligned-dereference-bus-errors-on-xtensa }
     if ASTUnaligned[node] and
        ((TargetArch = TARGET_XTENSA) or (TargetArch = TARGET_ARM32)) then
-      Result := IRAppend(IR_FIELD, Result, -1, 1, 0, Ord(tyPointer));
+      Result := IRRaggedAddr(Result);
   end
   else if (ASTKind[node] = AN_PTR_CAST) and (not CProgramMode) and
           (IntToTypeKind(ASTTk[node]) in
@@ -4384,7 +4397,7 @@ begin
     begin
       if IRKind[Result] = IR_FIELD then IRC[Result] := 1
       else if TypeSlotSize(IntToTypeKind(IRTk[Result])) > 1 then
-        Result := IRAppend(IR_FIELD, Result, -1, 1, 0, Ord(tyPointer));
+        Result := IRRaggedAddr(Result);
       Exit;
     end;
     a := IRA[a];

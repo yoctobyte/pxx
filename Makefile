@@ -24889,6 +24889,30 @@ test-core: $(COMPILER)
 	./$(COMPILER) --target=xtensa --platform=posix --xtensa-soft-mulhigh --xtensa-long-calls -O2 test/c_variadics_after_a_named_64_bit_argument.c $(TESTTMP)/c_vapad_xtensa > /dev/null
 	tools/run_target.sh xtensa $(TESTTMP)/c_vapad_xtensa | diff test/c_variadics_after_a_named_64_bit_argument.expected -
 	tools/c_objects_cross.sh ./$(COMPILER) $(TESTTMP)
+	./$(COMPILER) test/test_short_string_elements_in_a_record.pas $(TESTTMP)/ssrec_x64 > /dev/null
+	$(TESTTMP)/ssrec_x64 | diff - test/test_short_string_elements_in_a_record.expected
+	./$(COMPILER) --target=i386 test/test_short_string_elements_in_a_record.pas $(TESTTMP)/ssrec_i386 > /dev/null
+	tools/run_target.sh i386 $(TESTTMP)/ssrec_i386 | diff - test/test_short_string_elements_in_a_record.expected
+	./$(COMPILER) --target=aarch64 test/test_short_string_elements_in_a_record.pas $(TESTTMP)/ssrec_aarch64 > /dev/null
+	tools/run_target.sh aarch64 $(TESTTMP)/ssrec_aarch64 | diff - test/test_short_string_elements_in_a_record.expected
+	./$(COMPILER) --target=arm32 test/test_short_string_elements_in_a_record.pas $(TESTTMP)/ssrec_arm32 > /dev/null
+	tools/run_target.sh arm32 $(TESTTMP)/ssrec_arm32 | diff - test/test_short_string_elements_in_a_record.expected
+	./$(COMPILER) --target=riscv32 --platform=posix test/test_short_string_elements_in_a_record.pas $(TESTTMP)/ssrec_riscv32 > /dev/null
+	tools/run_target.sh riscv32 $(TESTTMP)/ssrec_riscv32 | diff - test/test_short_string_elements_in_a_record.expected
+	./$(COMPILER) --target=xtensa --platform=posix --xtensa-soft-mulhigh --xtensa-long-calls test/test_short_string_elements_in_a_record.pas $(TESTTMP)/ssrec_xtensa > /dev/null
+	tools/run_target.sh xtensa $(TESTTMP)/ssrec_xtensa | diff - test/test_short_string_elements_in_a_record.expected
+	./$(COMPILER) test/test_var_short_string_parameters.pas $(TESTTMP)/ssvar_x64 > /dev/null
+	$(TESTTMP)/ssvar_x64 | diff - test/test_var_short_string_parameters.expected
+	./$(COMPILER) --target=i386 test/test_var_short_string_parameters.pas $(TESTTMP)/ssvar_i386 > /dev/null
+	tools/run_target.sh i386 $(TESTTMP)/ssvar_i386 | diff - test/test_var_short_string_parameters.expected
+	./$(COMPILER) --target=aarch64 test/test_var_short_string_parameters.pas $(TESTTMP)/ssvar_aarch64 > /dev/null
+	tools/run_target.sh aarch64 $(TESTTMP)/ssvar_aarch64 | diff - test/test_var_short_string_parameters.expected
+	./$(COMPILER) --target=arm32 test/test_var_short_string_parameters.pas $(TESTTMP)/ssvar_arm32 > /dev/null
+	tools/run_target.sh arm32 $(TESTTMP)/ssvar_arm32 | diff - test/test_var_short_string_parameters.expected
+	./$(COMPILER) --target=riscv32 --platform=posix test/test_var_short_string_parameters.pas $(TESTTMP)/ssvar_riscv32 > /dev/null
+	tools/run_target.sh riscv32 $(TESTTMP)/ssvar_riscv32 | diff - test/test_var_short_string_parameters.expected
+	./$(COMPILER) --target=xtensa --platform=posix --xtensa-soft-mulhigh --xtensa-long-calls test/test_var_short_string_parameters.pas $(TESTTMP)/ssvar_xtensa > /dev/null
+	tools/run_target.sh xtensa $(TESTTMP)/ssvar_xtensa | diff - test/test_var_short_string_parameters.expected
 	cc -O1 -shared -fPIC -o $(TESTTMP)/libpxxrecbyval.so test/records_by_value_to_c_lib.c
 	./$(COMPILER) -O0 test/test_records_by_value_to_c.pas $(TESTTMP)/recbyval_c > /dev/null
 	LD_LIBRARY_PATH=$(TESTTMP) $(TESTTMP)/recbyval_c | diff - test/test_records_by_value_to_c.expected
