@@ -2647,6 +2647,21 @@ begin
     EmitI32(off);
 end;
 
+{ A `float` argument past the eight SSE registers, about to be pushed: it is a
+  double in rax, and C passes a float in the low 4 bytes of the slot. It went
+  as a double, which pxx's own callee expected and nobody else's did.
+  bug-c-a-float-argument-on-the-stack-travels-as-a-double }
+procedure X64NarrowStackFloat(procIdx, k: Integer);
+begin
+  if (k < 0) or (k >= Procs[procIdx].ParamCount) then Exit;
+  if (Procs[procIdx].Params[k].TypeKind <> tySingle) or Procs[procIdx].Params[k].IsRef or
+     Procs[procIdx].Params[k].IsArray then Exit;
+  EmitAsmX64([
+    'movq xmm0, rax',
+    'cvtsd2ss xmm0, xmm0',
+    'movq rax, xmm0']);
+end;
+
 procedure EmitParamSpillsForTarget(procIdx, nparams: Integer);
 { abi-oracle-reviewed: this routine asks the SLOT WIDTH / register-class
   question ("is this param one 4-byte stack slot, an 8-byte one, an SSE
@@ -3727,16 +3742,13 @@ begin
             X64FinishRbpDisp(dstOff);
             Continue;
           end;
-          { 9th+ float: the caller pushed it as double bits, so narrow a Single
-            here exactly as the internal all-stack arm does. }
+          { 9th+ float: a Single is the low 4 bytes of its slot (psABI;
+            X64NarrowStackFloat is the caller's half) }
           X64LoadStackParam(stackOff);
           Inc(stackOff, 8);
-          if Syms[idx].TypeKind = tySingle then
+          if (Syms[idx].TypeKind = tySingle) and (nSlotsForParam = 1) and (not plAgg) then
           begin
-            EmitAsmX64([
-              'movq xmm0, rax',
-              'cvtsd2ss xmm0, xmm0']);
-            EmitAsmX64(['movss [rbp+%], xmm0', dstOff]);
+            EmitB($89); EmitB($85); X64FinishRbpDisp(dstOff);   { mov [rbp+off], eax }
             Continue;
           end;
           EmitAsmX64(['mov [rbp+%], rax', dstOff]);
@@ -10317,6 +10329,14 @@ begin
               if aggPj < 0 then aggTk := tyPointer
               else aggTk := IntToTypeKind(IRTk[argNodeArr[i]]);
               aggIsRef := False; aggIsArr := False; aggRec := REC_NONE;
+              { ...except that a struct in the tail is one: its record travels
+                on the value node, as in the direct arm.
+                bug-c-a-struct-in-the-variadic-tail-of-an-indirect-call-is-passed-as-a-pointer }
+              if (aggPj >= 0) and (IRArgRecId[argNodeArr[i]] > REC_NONE) then
+              begin
+                aggRec := IRArgRecId[argNodeArr[i]];
+                aggTk := tyRecord;
+              end;
             end;
             ABISysVArgPlace(aggTk, aggIsRef, aggIsArr, aggRec, intIdx, sseIdx,
                             sysvSlots, apMem, apS0, apS1, apR0, apR1, apAgg);
@@ -10455,6 +10475,8 @@ begin
                 Continue;
               end;
               IREmitNode(argNodeArr[i]);
+              if (i >= IRC[node]) and ((i - IRC[node]) < Procs[cpi].ParamCount) then
+                X64NarrowStackFloat(cpi, i - IRC[node]);
               EmitAsmX64(['push rax']); { push arg }
             end;
           { Register args: push right-to-left, pop left-to-right into the ABI
@@ -13733,6 +13755,7 @@ begin
                     'movq xmm0, rax',
                     'cvttsd2si rax, xmm0']);
                 end;
+                X64NarrowStackFloat(procIdx, i);
                 EmitAsmX64(['push rax']);
               end;
             { Register args: push right-to-left, then pop left-to-right into the

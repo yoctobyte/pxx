@@ -2347,8 +2347,45 @@ procedure EmitCallArgWordsRISCV32(procIdx, paramIdx, argNode: Integer; var nWord
   The CLASS decision is Arg32Class in symtab.inc, shared with i386 and arm32;
   what lives here is only riscv32's emission. Words go lo-then-hi, matching the
   callee's spill. }
-var cls, i: Integer;
+var cls, i, vaBytes, vaAlign: Integer; vaByVal: Boolean;
 begin
+  { The variadic tail's records and 64-bit scalars, as the direct path passes
+    them (ABIRV32VaArgDesc, which va_arg asks too): an even first word for an
+    8-byte aligned one, a small record by value, a larger one by pointer.
+    bug-c-a-struct-in-the-variadic-tail-of-an-indirect-call-is-passed-as-a-pointer }
+  if (procIdx >= 0) and ProcVariadic[procIdx] and (paramIdx >= Procs[procIdx].ParamCount) and
+     ((IRArgRecId[IRA[argNode]] > REC_NONE) or
+      Is64BitRISCV32(IntToTypeKind(IRTk[IRA[argNode]]))) then
+  begin
+    ABIRV32VaArgDesc(IRArgRecId[IRA[argNode]], 8, vaBytes, vaAlign, vaByVal);
+    if (vaAlign > 4) and ((nWords and 1) <> 0) then
+    begin
+      rv32_addi(reg_sp, reg_sp, -4); rv32_sw(reg_zero, reg_sp, 0);
+      Inc(nWords);
+    end;
+    if IRArgRecId[IRA[argNode]] <= REC_NONE then
+    begin
+      EmitNode64RISCV32(IRA[argNode]);                { a0=lo, a1=hi }
+      rv32_addi(reg_sp, reg_sp, -4); rv32_sw(reg_a0, reg_sp, 0);
+      rv32_addi(reg_sp, reg_sp, -4); rv32_sw(reg_a1, reg_sp, 0);
+      Inc(nWords, 2);
+      Exit;
+    end;
+    IREmitNodeRISCV32(IRA[argNode]);                  { a0 = record address }
+    if vaByVal then
+      for i := 0 to (vaBytes + 3) div 4 - 1 do
+      begin
+        rv32_lw(reg_t1, reg_a0, i * 4);
+        rv32_addi(reg_sp, reg_sp, -4); rv32_sw(reg_t1, reg_sp, 0);
+        Inc(nWords);
+      end
+    else
+    begin
+      rv32_addi(reg_sp, reg_sp, -4); rv32_sw(reg_a0, reg_sp, 0);
+      Inc(nWords);
+    end;
+    Exit;
+  end;
   cls := Arg32Class(procIdx, paramIdx, IntToTypeKind(IRTk[IRA[argNode]]));
   if cls = A32_RECORD then
   begin

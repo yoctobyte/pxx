@@ -24824,6 +24824,22 @@ test-core: $(COMPILER)
 	tools/run_target.sh arm32 $(TESTTMP)/c_sbfw30_O2_arm32 | diff test/c_signed_bit_fields_wider_than_an_int.expected -
 	./$(COMPILER) --target=riscv32 --platform=posix -O2 test/c_signed_bit_fields_wider_than_an_int.c $(TESTTMP)/c_sbfw30_O2_riscv32 > /dev/null
 	tools/run_target.sh riscv32 $(TESTTMP)/c_sbfw30_O2_riscv32 | diff test/c_signed_bit_fields_wider_than_an_int.expected -
+	./$(COMPILER) -O0 test/c_structs_in_the_tail_of_an_indirect_variadic_call.c $(TESTTMP)/c_vaind30_O0_x86 > /dev/null
+	$(TESTTMP)/c_vaind30_O0_x86 | diff test/c_structs_in_the_tail_of_an_indirect_variadic_call.expected -
+	./$(COMPILER) -O2 test/c_structs_in_the_tail_of_an_indirect_variadic_call.c $(TESTTMP)/c_vaind30_O2_x86 > /dev/null
+	$(TESTTMP)/c_vaind30_O2_x86 | diff test/c_structs_in_the_tail_of_an_indirect_variadic_call.expected -
+	./$(COMPILER) --target=i386 -O2 test/c_structs_in_the_tail_of_an_indirect_variadic_call.c $(TESTTMP)/c_vaind30_O2_i386 > /dev/null
+	tools/run_target.sh i386 $(TESTTMP)/c_vaind30_O2_i386 | diff test/c_structs_in_the_tail_of_an_indirect_variadic_call.expected -
+	./$(COMPILER) --target=arm32 -O2 test/c_structs_in_the_tail_of_an_indirect_variadic_call.c $(TESTTMP)/c_vaind30_O2_arm32 > /dev/null
+	tools/run_target.sh arm32 $(TESTTMP)/c_vaind30_O2_arm32 | diff test/c_structs_in_the_tail_of_an_indirect_variadic_call.expected -
+	./$(COMPILER) --target=aarch64 -O2 test/c_structs_in_the_tail_of_an_indirect_variadic_call.c $(TESTTMP)/c_vaind30_O2_aarch64 > /dev/null
+	tools/run_target.sh aarch64 $(TESTTMP)/c_vaind30_O2_aarch64 | diff test/c_structs_in_the_tail_of_an_indirect_variadic_call.expected -
+	./$(COMPILER) --target=riscv32 --platform=posix -O2 test/c_structs_in_the_tail_of_an_indirect_variadic_call.c $(TESTTMP)/c_vaind30_O2_riscv32 > /dev/null
+	tools/run_target.sh riscv32 $(TESTTMP)/c_vaind30_O2_riscv32 | diff test/c_structs_in_the_tail_of_an_indirect_variadic_call.expected -
+	./$(COMPILER) -O0 test/c_x86_64_stack_floats_and_packed_structs.c $(TESTTMP)/c_abi30_O0_x86 > /dev/null
+	$(TESTTMP)/c_abi30_O0_x86 | diff test/c_x86_64_stack_floats_and_packed_structs.expected -
+	./$(COMPILER) -O2 test/c_x86_64_stack_floats_and_packed_structs.c $(TESTTMP)/c_abi30_O2_x86 > /dev/null
+	$(TESTTMP)/c_abi30_O2_x86 | diff test/c_x86_64_stack_floats_and_packed_structs.expected -
 	./$(COMPILER) -O0 test/c_a_signed_shift_by_an_unsigned_long_long_count.c $(TESTTMP)/c_shrcnt30_O0_x86 > /dev/null
 	$(TESTTMP)/c_shrcnt30_O0_x86 | diff test/c_a_signed_shift_by_an_unsigned_long_long_count.expected -
 	./$(COMPILER) -O2 test/c_a_signed_shift_by_an_unsigned_long_long_count.c $(TESTTMP)/c_shrcnt30_O2_x86 > /dev/null

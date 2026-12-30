@@ -268,6 +268,17 @@ begin
     else
       ABISysVMergeScalar(ftk, fofs, TypeSlotSize(ftk), c0, c1, ok);
     if not ok then Exit;
+    { psABI 3.2.3: a record with an unaligned field is of class MEMORY
+      (`struct __attribute__((packed)) { char c; double d; }`); bit-fields do
+      not count, as in gcc.
+      bug-c-a-packed-struct-with-an-unaligned-field-travels-in-registers }
+    if (UFldBitWidth[f] = 0) and (ftk <> tyRecord) then
+    begin
+      elemSz := TypeSlotSize(ftk);
+      if ((elemSz = 2) or (elemSz = 4) or (elemSz = 8) or (elemSz = 16)) and
+         (fofs mod elemSz <> 0) then
+        c0 := SYSV_CLS_MEMORY;
+    end;
   end;
 end;
 

@@ -5872,6 +5872,17 @@ begin
                          (Procs[procIdx].Params[nArgs].TypeKind = tyRecord) and
                          (not Procs[procIdx].Params[nArgs].IsRef) and
                          (not Procs[procIdx].Params[nArgs].IsArray);
+          recDw386 := 0;
+          if argIsRec386 then
+            recDw386 := (RecSize(ProcParamRecId[procIdx * MAX_PROC_PARAMS + nArgs]) + 3) div 4
+          else if (procIdx >= 0) and ProcVariadic[procIdx] and (nArgs >= Procs[procIdx].ParamCount) and
+                  (IRArgRecId[IRA[argNode]] > REC_NONE) then
+          begin
+            { a struct in the variadic tail: its record is on the value node
+              bug-c-a-struct-in-the-variadic-tail-of-an-indirect-call-is-passed-as-a-pointer }
+            argIsRec386 := True;
+            recDw386 := (RecSize(IRArgRecId[IRA[argNode]]) + 3) div 4;
+          end;
           if argIsRec386 then
           begin
             { CDECL record, decided above and taking precedence over A32_RECORD:
@@ -5881,7 +5892,6 @@ begin
               eax = the record's address; push its dwords HIGH FIRST, exactly as
               the set case below does. disp32 rather than that arm's disp8: a
               struct is not bounded by 32 bytes and disp8 would wrap past 127. }
-            recDw386 := (RecSize(ProcParamRecId[procIdx * MAX_PROC_PARAMS + nArgs]) + 3) div 4;
             for i := recDw386 - 1 downto 0 do
             begin
               EmitB($8B); EmitB($90); EmitI32(i * 4);  { mov edx, [eax+i*4] }
