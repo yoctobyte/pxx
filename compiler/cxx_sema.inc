@@ -218,12 +218,12 @@ function CxsOverloadSet(d: Integer): Integer; forward;
   global one ([expr.delete]/9). gcc's pp_token, allocated in an obstack,
   has a no-op one: pxx freed the obstack's memory, "free(): invalid size"
   on cc1plus's first diagnostic }
-function CxsClassOpDelete(cls: Integer): Integer;
+function CxsClassOpDeleteNamed(cls: Integer; const nm: AnsiString): Integer;
 var d, l, i, f, ft: Integer;
 begin
   Result := -1;
   if (cls < 0) or (CtDInner[cls] < 0) then Exit;
-  d := CxtMemberDecl(cls, 'operator delete');
+  d := CxtMemberDecl(cls, nm);
   if d < 0 then Exit;
   l := CxsOverloadSet(d);
   for i := 0 to CtListLen(l) - 1 do
@@ -253,16 +253,28 @@ begin
   end;
 end;
 
+function CxsClassOpDelete(cls: Integer): Integer;
+begin
+  Result := CxsClassOpDeleteNamed(cls, 'operator delete');
+end;
+
+{ the class's own `operator delete[]` (or a base's): the usual
+  (void *) form, else the sized (void *, size_t) one; -1 when none }
+function CxsClassOpDeleteArr(cls: Integer): Integer;
+begin
+  Result := CxsClassOpDeleteNamed(cls, 'operator delete[]');
+end;
+
 { the class's own `operator new (size_t)` (or a base's), -1 when it has
   none: a new-expression of one object of the class allocates with it
   ([expr.new]/12). Without it llvm's TrieNode, whose delete is the class
   one, was allocated by the global one }
-function CxsClassOpNew(cls: Integer): Integer;
+function CxsClassOpNewNamed(cls: Integer; const nm: AnsiString): Integer;
 var d, l, i, f, ft: Integer;
 begin
   Result := -1;
   if (cls < 0) or (CtDInner[cls] < 0) then Exit;
-  d := CxtMemberDecl(cls, 'operator new');
+  d := CxtMemberDecl(cls, nm);
   if d < 0 then Exit;
   l := CxsOverloadSet(d);
   for i := 0 to CtListLen(l) - 1 do
@@ -274,6 +286,29 @@ begin
     Result := f;
     Exit;
   end;
+end;
+
+function CxsClassOpNew(cls: Integer): Integer;
+begin
+  Result := CxsClassOpNewNamed(cls, 'operator new');
+end;
+
+{ the class's own `operator new[] (size_t)` (or a base's), -1 when none:
+  `new T[n]` allocates with it ([expr.new]/12) }
+function CxsClassOpNewArr(cls: Integer): Integer;
+begin
+  Result := CxsClassOpNewNamed(cls, 'operator new[]');
+end;
+
+{ `new T[n]` / `delete[] p` of class T keeps the element count before the
+  array (the Itanium array cookie, 8 bytes) when T has a non-trivial
+  destructor, or when T's usual operator delete[] is the sized one, which
+  is given the whole allocation's size }
+function CxsArrSizedDelete(cls: Integer): Boolean;
+var f: Integer;
+begin
+  f := CxsClassOpDeleteArr(cls);
+  Result := (f >= 0) and (CtListLen(CtTList[CtDType[f]]) = 2);
 end;
 
 { ---------------------------------------------------------------- nodes }
@@ -7759,6 +7794,12 @@ begin
     CxsMarkUsed(CxsClassOpNew(cls));
     { called when the constructor throws ([expr.new]/26) }
     if CxsClassOpNew(cls) >= 0 then CxsMarkUsed(CxsClassOpDelete(cls));
+  if (CtNA[n] >= 0) or (CtTKind[CtUnqual(t)] = ctkArray) then
+  begin
+    CxsMarkUsed(CxsClassOpNewArr(CxsClassOf(CtUnqual(CtTSub[CtNType[n]]))));
+    { the sized operator delete[] is what makes the cookie: emitted too }
+    CxsMarkUsed(CxsClassOpDeleteArr(CxsClassOf(CtUnqual(CtTSub[CtNType[n]]))));
+  end;
   if ((CtNIVal[n] and 2) <> 0) and (CtNA[n] < 0) and (CtTKind[CtUnqual(t)] <> ctkArray) and
      (CtNKid[n] >= 0) and (CtNKind[CtNKid[n]] = cnkInitList) and (CtNNext[CtNKid[n]] < 0) and
      ((cls < 0) or not CxsHasUserCtor(cls)) then
@@ -8027,7 +8068,8 @@ begin
           end;
         end;
         if not CxsIsPtr(t) then begin CxsError(n, 'delete of a non-pointer'); Exit; end;
-        if CtNIVal[n] <> 1 then CxsMarkUsed(CxsClassOpDelete(CxsClassOf(CtUnqual(CtTSub[t]))));
+        if CtNIVal[n] <> 1 then CxsMarkUsed(CxsClassOpDelete(CxsClassOf(CtUnqual(CtTSub[t]))))
+        else CxsMarkUsed(CxsClassOpDeleteArr(CxsClassOf(CtUnqual(CtTSub[t]))));
         CtNType[n] := CtTBuiltin[ctbVoid];
         CtNCat[n] := ccPrvalue;
       end;

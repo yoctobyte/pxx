@@ -2805,6 +2805,49 @@ begin
   AppendString(CxgFuncs, 'static void ' + Result + '(void *p)' + #10 + '{' + #10 + '  ' + call + ';' + #10 + '}' + #10);
 end;
 
+{ `new T[n]` of class T: the class's own operator new[] when sema marked
+  it used, else the global one; returns the function to call }
+function CxgArrNewFn(cls: Integer): AnsiString;
+var f: Integer;
+begin
+  Result := '_Znam';
+  if cls < 0 then Exit;
+  f := CxsClassOpNewArr(cls);
+  if (f >= 0) and (CxsIsUsed(f) or (CtDBody[f] < 0)) then
+  begin
+    CxgNeedProto(f, '');
+    Result := CxgFnName(f, '');
+  end;
+end;
+
+{ an Itanium array cookie (the element count, 8 bytes before the array):
+  a non-trivial destructor, or a sized usual operator delete[] (CxsArrSizedDelete) }
+function CxgArrCookie(cls: Integer): Boolean;
+begin
+  Result := (cls >= 0) and (CxgNeedsDtor(cls, 0) or CxsArrSizedDelete(cls));
+end;
+
+{ the deallocation of `delete[] p` (p not null, its elements destroyed):
+  the class's operator delete[] (given the whole allocation's size when it
+  is the sized one), else the global one; the cookie's 8 bytes start it }
+function CxgArrDelCall(cls: Integer; const p: AnsiString): AnsiString;
+var f: Integer; base: AnsiString;
+begin
+  if CxgArrCookie(cls) then base := '(char *)' + p + ' - 8' else base := p;
+  if cls >= 0 then f := CxsClassOpDeleteArr(cls) else f := -1;
+  if (f >= 0) and (CxsIsUsed(f) or (CtDBody[f] < 0)) then
+  begin
+    CxgNeedProto(f, '');
+    if CtListLen(CtTList[CtDType[f]]) = 2 then
+      Result := CxgFnName(f, '') + '(' + base + ', ((unsigned long *)' + p + ')[-1] * sizeof (*(' +
+                CxgClassPtrT(cls) + ')0) + 8)'
+    else
+      Result := CxgFnName(f, '') + '(' + base + ')';
+  end
+  else
+    Result := '_ZdaPv(' + base + ')';
+end;
+
 function CxgNewExpr(n: Integer): AnsiString;
 var t, elem, cls, k, i: Integer; p, sz, q, c, mem: AnsiString; cookie: Boolean; cv: Int64;
 begin
@@ -2817,17 +2860,17 @@ begin
   if ((CtNA[n] >= 0) or (CtTKind[t] = ctkArray)) and (CtNKid[n] >= 0) and
      (CtNKind[CtNKid[n]] = cnkInitList) then
   begin
-    cookie := (cls >= 0) and CxgNeedsDtor(cls, 0);
+    cookie := CxgArrCookie(cls);
     q := CxgNewTemp(CtTyBuiltin(ctbULong));
     p := CxgNewTemp(CtNType[n]);
     if CtNA[n] >= 0 then c := CxgExpr(CtNA[n]) else c := CtIntS(CtTN[t]);
     Result := '(' + q + ' = (unsigned long)(' + c + '), ';
     sz := q + ' * sizeof(' + CxgDeclarator(elem, '') + ')';
     if cookie then
-      Result := Result + p + ' = (' + CxgDeclarator(CtNType[n], '') + ')((char *)_Znam(' + sz + ' + 8) + 8), ' +
+      Result := Result + p + ' = (' + CxgDeclarator(CtNType[n], '') + ')((char *)' + CxgArrNewFn(cls) + '(' + sz + ' + 8) + 8), ' +
                 '((unsigned long *)' + p + ')[-1] = ' + q + ', '
     else
-      Result := Result + p + ' = (' + CxgDeclarator(CtNType[n], '') + ')_Znam(' + sz + '), ';
+      Result := Result + p + ' = (' + CxgDeclarator(CtNType[n], '') + ')' + CxgArrNewFn(cls) + '(' + sz + '), ';
     i := 0;
     k := CtNKid[CtNKid[n]];
     while k >= 0 do
@@ -2862,21 +2905,22 @@ begin
     Exit;
   end;
   if (cls >= 0) and ((CtNA[n] >= 0) or (CtTKind[t] = ctkArray)) and
-     (CxgNeedsCtor(cls, 0) or CxgNeedsDtor(cls, 0)) then
+     (CxgNeedsCtor(cls, 0) or CxgNeedsDtor(cls, 0) or (CxsClassOpNewArr(cls) >= 0) or
+      (CxsClassOpDeleteArr(cls) >= 0)) then
   begin
     { new T[n] of class objects: an Itanium array cookie (the count, 8 bytes
       before the array) when the elements have a destructor }
-    cookie := CxgNeedsDtor(cls, 0);
+    cookie := CxgArrCookie(cls);
     q := CxgNewTemp(CtTyBuiltin(ctbULong));
     p := CxgNewTemp(CtNType[n]);
     if CtNA[n] >= 0 then c := CxgExpr(CtNA[n]) else c := CtIntS(CtTN[t]);
     Result := '(' + q + ' = (unsigned long)(' + c + '), ';
     sz := q + ' * sizeof(' + CxgDeclarator(elem, '') + ')';
     if cookie then
-      Result := Result + p + ' = (' + CxgDeclarator(CtNType[n], '') + ')((char *)_Znam(' + sz + ' + 8) + 8), ' +
+      Result := Result + p + ' = (' + CxgDeclarator(CtNType[n], '') + ')((char *)' + CxgArrNewFn(cls) + '(' + sz + ' + 8) + 8), ' +
                 '((unsigned long *)' + p + ')[-1] = ' + q + ', '
     else
-      Result := Result + p + ' = (' + CxgDeclarator(CtNType[n], '') + ')_Znam(' + sz + '), ';
+      Result := Result + p + ' = (' + CxgDeclarator(CtNType[n], '') + ')' + CxgArrNewFn(cls) + '(' + sz + '), ';
     { new T[n] () of a class whose default constructor is not
       user-provided: zeroed first, as T () is }
     if ((CtNIVal[n] and 3) <> 0) and CxgValueInitZeroes(cls) then
@@ -3035,7 +3079,12 @@ begin
   if (CtNIVal[n] = 1) and (cls >= 0) and CxgNeedsDtor(cls, 0) then
   begin
     Result := '(' + p + ' = ' + CxgExpr(CtNA[n]) + ', ' + p + ' ? (' + CxgArrDtor(cls) + '(' + p +
-              ', ((unsigned long *)' + p + ')[-1]), _ZdaPv((char *)' + p + ' - 8)) : (void)0)';
+              ', ((unsigned long *)' + p + ')[-1]), ' + CxgArrDelCall(cls, p) + ') : (void)0)';
+    Exit;
+  end;
+  if (CtNIVal[n] = 1) and (cls >= 0) and (CxsClassOpDeleteArr(cls) >= 0) then
+  begin
+    Result := '(' + p + ' = ' + CxgExpr(CtNA[n]) + ', ' + p + ' ? ' + CxgArrDelCall(cls, p) + ' : (void)0)';
     Exit;
   end;
   if CtNIVal[n] = 1 then

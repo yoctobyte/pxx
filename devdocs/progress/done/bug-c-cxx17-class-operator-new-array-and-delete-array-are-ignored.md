@@ -4,7 +4,7 @@ title: "C++17: a class's own operator new[] / operator delete[] are never called
 track: C
 prio: 30
 type: bug
-status: backlog
+status: done
 owner: ""
 created: 2026-12-30
 found-by: claude-cxx
