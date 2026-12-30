@@ -1,0 +1,3 @@
+# a def imports a module that imports a variable of this one at its top
+from py_circle.a import g, missing
+print(g(3), g(missing), missing)

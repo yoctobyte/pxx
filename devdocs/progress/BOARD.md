@@ -238,19 +238,21 @@ _none_
 | task-a-add-fu-to-the-compiler-usage-line | A | 40 | task | One line: `-FuDIR` is missing from the compiler's own `usage:` output, so the flag that makes a third-party Python package resolvable is undiscoverable from the compiler itself. The docs half is done (doc-n-fu-is-how-a-python-package-is-found); this is the code half that ticket split off. | — |
 | task-a-devdocs-developer-is-83-unowned-pages-and-73-are-two-months-stale | A | 40 | task | devdocs/developer/ is 83 .md files that CLAUDE.md and devdocs/dev/README.md both fail to name, so no lane owns it. 73 of 83 were last touched on 2026-06-26 by the commit that CREATED the tree, and that same commit broke citations inside it: 35 of 157 distinct cited paths do not resolve, including one that points at docs/historic/ for a file the split moved to devdocs/developer/historic/. Rationale is measured, not assumed: across the whole night's audit, doc accuracy tracked WHO IS ACCOUNTABLE for a page, not how many people read it -- docs/** (owned by D, fewer readers who could check it) was more accurate than devdocs/dev/** (heavily read, unowned). | — |
 
-## backlog-nilpy (35)
+## backlog-nilpy (37)
 
 | Ticket | Track | Prio | Type | Summary | Blocked-by |
 | --- | --- | --- | --- | --- | --- |
 | addendum-2026-09-16-value-parity-and-the-first-fully-restatable-toolchain | A | 50 | addendum | Addendum, 2026-09-16 — value parity on 7bf3860e0, and a toolchain that can be restated | — |
 | addendum-the-property-warning-fires-on-the-safe-pair-and-is-silent-on-the-lethal-one | A | 50 | addendum | Addendum: the property warning fires on the SAFE pair and is silent on the lethal one | — |
 | bug-n-a-class-attribute-bound-to-a-def-that-is-defined-twice-takes-the-first | N | 25 | bug | `def f` twice in a module, then `class K: z = f`: K().z() runs the first f, or raises a TypeError about a missing argument. | — |
+| bug-n-a-fallback-class-in-an-import-guard-is-what-other-modules-import | N | 50 | bug | from compat import OrderedDict gives the unread fallback class of compat's try/except ImportError instead of the imported one | — |
 | bug-n-a-global-rebound-by-one-thread-while-another-reads-it-is-a-use-after-free | N | 45 | bug | --threadsafe: a global, class attribute or field that one thread rebinds while another reads it: the reader may retain an object that is already freed | — |
 | bug-n-a-slice-or-sum-nobody-keeps-leaks-under-threads | N | 20 | bug | A slice or a sum that nobody keeps leaks under --threadsafe | — |
 | bug-n-a-variant-argument-picks-the-class-overload-without-a-tag-test | N | 30 | bug | A variant argument to a typed receiver's overload set picks the CLASS overload by declaration order; ttk Notebook.select(idx) with idx from JSON raises TypeError | — |
 | bug-n-an-argument-object-dies-later-than-in-cpython | N | 25 | bug | f(C()) keeps the C in a hidden temp until its slot is reused or the scope ends; generators alone are released when the statement ends (PyHoldGenValue). | — |
 | bug-n-async-def-and-await-are-not-implemented | N | 60 | bug | `async def` is refused -- `undefined variable (async)`, so the keyword is not in the grammar at all. Python 3.5. Distinct from yield-from in that a correct implementation needs an event loop and not just a parser arm, so the honest first step may be deciding how far to go rather than typing. Found by the same probe suite as the sys.version_info ruling. | — |
 | bug-n-pyparser-property-accessor-sites-do-not-know-an-interface-receiver | N | 30 | bug | `pyparser.inc` has ~9 hand-written copies of the property-accessor call decision, and each knows exactly two answers (AN_VIRTUAL_CALL / AN_CALL, Self at argument 0). The choice is three-way: an interface receiver needs AN_INTF_CALL, slot in ASTSOffset, Self from the fat pointer. The Pascal-side twins had the identical defect and were fixed by extracting one MakeAccessorCall (0f0fd6642); pyparser.inc was deliberately NOT touched because it is Track N's file and N is parked. NOT KNOWN TO BE REACHABLE from NilPy today -- this is the sibling half of a fixed double case, filed so it is not rediscovered, not a measured failure. | — |
+| bug-n-raising-a-class-held-in-a-variable-is-a-typeerror | N | 55 | bug | `c = KeyError; raise c` raises TypeError 'exceptions must derive from BaseException'; only a class named in the raise statement itself is made an instance of. | — |
 | bug-n-the-dunder-subscript-arm-is-duplicated-verbatim-in-two-lvalue-parsers | N | 40 | bug | The ~60-line __getitem__/__setitem__ subscript arm exists TWICE, character for character: compiler/pyparser.inc ~38087 and compiler/pasparser_lval.inc ~1290. Which one a NilPy statement reaches depends on which lvalue parser its statement path entered, so a fix applied to one and not the other silently leaves a shape behind. Both copies had to be edited to close the augmented-subscript ticket. | — |
 | bug-n-two-return-type-inference-passes-answer-different-kinds-for-one-def | N | 35 | bug | > | — |
 | bug-n-type-of-a-member-read-on-a-bare-receiver-jumps-through-a-null-pointer-in-the-lekkerzeilen-demo | N | 45 | bug | A BARE READ of a method as a value off an unannotated receiver -- `m = env.current`, no call -- segfaults with PC 0x0 in the lekkerzeilen demo, an indirect call whose callee address was never filled in. THE OPERATOR IS THE READ, NOT type(): the original probe bundled a read, a type() call and an __name__ fetch into one expression, and split into four markers it dies before type() is reached, so the old title and the `no isolated repro` finding were both measured against the wrong operator. Cause UNKNOWN; three candidates are eliminated by measurement -- blocker 03's name collision, ASLR, and the module-scan normalisation bug whose fix clears an identical-looking sibling and does nothing here. Demo-only, one variable. | — |
@@ -461,14 +463,15 @@ _none_
 | task-b-five-system-names-still-in-sysutils-are-waiting-on-a-pin-not-on-a-decision | B | 30 | task | ELEVEN names, not five, and the number changed because the SIX THAT MOVED CAME BACK as a deliberate duplicate on 2026-09-11. LowerCase, StrLen, StrPas, SysBackTraceStr and StringOfChar are still declared only in lib/rtl/sysutils.pas; AllocMem, DynArraySize, SetString, sLineBreak, UTF8Decode and UTF8Encode are now declared in BOTH sysutils.pas and compiler/builtin/builtin.pas. Nothing here is undecided: lib/rtl and every external corpus build with $(PXX_STABLE) against a FROZEN copy of compiler/builtin, so a name that lives only in builtin/ is invisible to them. Measured three times -- `undefined variable (LowerCase)` from inside sysutils.pas, `undefined variable (StringOfChar)` at lib_strpchar.pas:49, and on seven `undefined variable (SetString)` in external/synapse/synautil.pas plus `undefined variable (UTF8Encode)` in testjsondata.pp, which took out four tstate rows for two days. THE TRIGGER IS A PIN whose stable_linux_amd64/default/builtin/builtin.pas carries these names; grep it there, that is the whole test. Then move the five and DELETE the six duplicates from sysutils.pas. Do NOT start before that pin exists. `Error` is a twelfth name and is NOT part of this row: it is compiler-internal here and needs sysutils' exception hierarchy first. | — |
 | task-b-four-fpc-build-artefacts-are-committed-under-lib-asmcore | B | 20 | task | `lib/asmcore/asmcore_base.{o,ppu}` and `lib/asmcore/asmcore_x64.{o,ppu}` are TRACKED IN GIT -- four FPC build artefacts committed at 3d3ed9ab3, in a directory `compiler/compiler.pas` uses and `make bootstrap` compiles with fpc. They are INERT TODAY and that is measured, not assumed: fpc records the source timestamp inside a ppu and rebuilds on any mismatch in either direction, so any checkout makes the .pas disagree with the recorded time and the unit is recompiled. What they are is two committed .ppu in a source tree that nobody knows are there, in the one directory where an fpc-side compile happens. The live version of the hazard is an OPTION change, which the source-time check cannot see: a ppu built with -dFOO is silently reused by a compile without it. Remove them and add the extensions to .gitignore; verify with `make bootstrap` plus the FPC seed canary, which is the consumer that would notice. | — |
 
-## backlog-cfront (44)
+## backlog-cfront (45)
 
 | Ticket | Track | Prio | Type | Summary | Blocked-by |
 | --- | --- | --- | --- | --- | --- |
+| bug-c-a-packed-bit-field-that-needs-nine-bytes-is-moved | A | 30 | bug | C: a packed bit-field that spans nine bytes is moved to the next unit | — |
 | bug-c-a-shared-library-cannot-create-threads-with-crtl | C | 25 | bug | pthread_create in a --shared --threadsafe library returns EAGAIN | — |
+| bug-c-an-array-of-pointers-to-pointers-behind-a-pointer-loses-its-base-type | A | 30 | bug | C: `****(r + 1)` on `short **(*r)[2]` loads four bytes | — |
 | bug-c-constraint-violations-are-accepted | A | 40 | bug | C: constraint violations that gcc refuses compile without a message | — |
 | bug-c-crtl-weak-libc-definitions-preempt-glibc-in-a-mixed-link | C | 40 | bug | A C object pxx builds without --system-libs carries crtl's libc as WEAK definitions (malloc, free, realloc, fopen, fread, fclose, getc, fileno, ...). Linked into a program that also uses glibc (g++ objects, libstdc++), those weak definitions preempt libc.so's for every caller in the executable and for libstdc++ (the executable exports them), while glibc's own internals keep glibc's: a crtl FILE reaches glibc (`Fatal error: glibc detected an invalid stdio handle`) and memory one allocator made is freed by the other. cmake built by pxx with its C units in this mode aborted at configure. | — |
-| bug-c-cxx17-array-new-braced-elements-are-destroyed-twice | C | 30 | bug | Aggregate elements of a braced array new (class with a destructor) are built in a temporary, copied in, and the temporary is destroyed at the end of the full expression: ~D runs at the new and again at delete[]. g++ builds them in place. Silent; in v457. A class with a constructor taking the value (`new C[2]{6, 7}`) is right. | — |
 | bug-c-generic-on-a-call-through-a-pointer-to-a-function-returning-a-double-pointer | A | 15 | bug | C: `_Generic` on a call through a function pointer that returns `T **` finds no association | — |
 | bug-c-inline-asm-leaq-symbol-tpoff-operand | A | 50 | bug | C inline asm: `leaq SYM@tpoff, %0` is rejected | — |
 | bug-c-pointer-to-array-shapes-that-are-still-lost | A | 45 | bug | C: pointer-to-array shapes that are still lost | — |
@@ -537,10 +540,11 @@ _none_
 | --- | --- | --- | --- | --- | --- |
 | bug-d-claude-md-still-prescribes-a-touch-the-stamp-fix-made-unnecessary | D | 45 | bug | CLAUDE.md's per-fix-loop section tells readers to `touch` the sources after seeding a tree from outside, because a copied-in binary's mtime made `make compiler/pascal26` a no-op that exits 0. The $(COMPILER_STAMP) mechanism closed that hole; measured 2026-08-30, a cp'd seed newer than every source still builds and converges. The instruction is now cargo, and it sits in the one section that is the single source of truth for gating. | — |
 
-## backlog-esp (3)
+## backlog-esp (4)
 
 | Ticket | Track | Prio | Type | Summary | Blocked-by |
 | --- | --- | --- | --- | --- | --- |
+| bug-a-a-managed-field-of-a-packed-record-at-an-odd-address-faults-on-xtensa | A | 30 | bug | xtensa: a managed field at an odd address in a packed record faults | — |
 | feature-code-size-int64-arith-and-string-building | S | 50 | feature | Real-app routines are 5-15x the size of the same C: 64-bit integer arithmetic (BMP280 compensation, 6 lines -> 3.5 KB; 12 lines -> 6.5 KB) and string building/parsing (config parse 17.8 KB, config to text 15.2 KB, JSON 9.3 KB). The project's 1.25 MB OTA slots are 91% (C3) and 95% (S3 meter) full; pxx code is 56% of the image. | — |
 | feature-esp-hardware-flash-validation | S | 25 | feature | S3 ROWS MET ON SILICON 2026-09-24 (frankH, ESP32-S3 devkit on /dev/ttyACM0, compiler 58412e442c17 unless noted). C3 ROWS MET ON SILICON 2026-09-28 (frankB, ESP32-C3 USB-JTAG board, tree cdd6fd3c1f, compiler 139494b2b863): test_esp_hw_validation == x86-64 oracle 7/7 rst 1; nilpy-c3, nilpy-hw-c3, isrctx-c3, gpio-edge-c3, adc-c3 all match main.expected, one boot each (LOGBOOK 2026-09-28 sweep); isr_no_alloc (a scratchpad copy with the producer pinned to core 0, the C3 has one core) reads gpio 10000 ISRs heap-delta 0, adc 625 ISRs heap-delta 0, integrity 1, with the -dALLOC_IN_TASK readout at 28000. ONLY THE S2 ROWS STAY OPEN: no S2 board is on this box. Per row, S3: (1) UART boot == oracle: MET, test/test_esp_hw_validation.pas via `esp_flash.sh --chip esp32s3` matches the x86-64 oracle 7/7. (1b) Does the filter match silicon: MET for the four S3 NilPy demos (nilpy-s3 and nilpy-hw-s3 with the pinned compiler, gpio-edge-s3 and adc-s3 with HEAD). The raw reset-capture minus IDF log lines equals main.expected line for line, 0 lines stripped after app_main, one boot each. Silicon prints ONE routine W that qemu does not, BEFORE app_main: `spi_flash: Detected size(16384k) larger than the size in the binary image header(4096k)`. The E scan has fired on silicon for a real task-watchdog trigger (the first adc-s3 run, before time.sleep was fixed). (2) ISR fires: MET, isrctx (built for esp32s3 from isrctx-c3's main.pas with ISR dispatch on) prints `isr hits=5 ctx=1` against `task hits=5 ctx=0`, PAIR OK; also the GPIO-edge and ADC-frame ISRs of examples/esp32/gpio-edge-s3 and adc-s3. (2b) The contract, no allocation in the handler: MET for espgpio's and espadc's handlers. test/esp_board_isr_no_alloc.pas shows a free-heap delta of 0 over 9,997 GPIO and 625 ADC ISR entries, heap integrity OK, idle drift 0. Readout control (-dALLOC_IN_TASK, 1000 x 16 B) reads 28,000, so the zeros are real. The ISR-allocating control (-dALLOC_IN_ISR) aborts on the FIRST entry with `pxx: out of memory (ESP-IDF heap exhausted)`: loud, but the message misnames the cause. Timer step (esp_timer, task dispatch, NOT an ISR): runs on silicon inside nilpy-hw-s3. OPEN: every S2 row (hello-s2 builds with --target=esp32s2; atomics are refused on the S2 by design until feature-a-esp32s2-atomics-by-interrupt-masking). | — |
 | feature-xtensa-codegen-density-before-register-allocation | S | 10 | feature | pxx's xtensa code is about 6x gcc -O2 on a simple loop (about 160 bytes against 27), and the pxx-built Nilix kernel boots in 480 ms on the S3 where gcc's boots in 39 ms. The owner asked (relayed by pxx2) for register allocation for xtensa, then riscv32, then the density .n forms, then literal pool sharing. Most of the bytes come from expression emission, not from allocation, so this ticket stages the work: leaf operands loaded straight into a scratch register, fused compare-and-branch, increments without an address temporary, and only then scalar locals kept in registers. | — |
@@ -927,9 +931,9 @@ _none_
 | decide-x86-64-baseline-for-arch-level-dispatch | U | 40 | decide | What x86-64 baseline does pxx target? The ticket says outright that the baseline row is the user's call, not an engineering one — and the gate box constrains it hard: plexus is Ivy Bridge (AVX, no FMA) = x86-64-v2, so a v3 baseline would SIGILL on the machine that gates every push. Whoever claims the feature otherwise has to guess something the project cannot un-choose. | — |
 | decide-xml-etree-thin-tree-model-or-a-real-xml-library | U | 62 | decide | The last shim row on the corpus is xml.etree.ElementTree (4 files). MEASURED: html5lib uses it as a TREE MODEL, not as an XML library — 3 factories and 10 element members, no parse, no fromstring, no XPath, and html5lib writes its own tostring. So a ~60-line thin shim would serve every corpus caller. The fork is not effort, it is NAMING: may a module called xml.etree.ElementTree ship without the ability to parse XML? Recommendation: yes, thin, with the parser surface absent and loud. | — |
 
-## done (6390)
+## done (6400)
 
-6390 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
+6400 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
 
 ## rejected (90)
 
@@ -1085,6 +1089,7 @@ _none_
 - [p 55] [T] task-t-run-c-crtl-wait-on-borg-under-qemu-10-2-1 (unblocks 1)
 - [p 55] [A] bug-a-address-of-an-open-array-element-points-at-the-marshalling-temp
 - [p 55] [A] bug-a-compiler-emitted-runtime-stubs-are-invisible-to-every-gate-we-run
+- [p 55] [N] bug-n-raising-a-class-held-in-a-variable-is-a-typeerror
 - [p 55] [P] bug-p-nilpy-diagnostics-exist-on-both-arms-of-the-parsefactorcore-carve-out [parked — re-claim, do not duplicate]
 - [p 55] [T] bug-t-a-backgrounded-tier-reports-the-wrappers-exit-code-over-the-tiers-verdict
 - [p 55] [T] bug-t-a-claim-removes-a-ticket-from-every-queue-permanently-and-nothing-re-checks-the-holder
@@ -1133,6 +1138,7 @@ _none_
 - [p 50] [A] bug-cxx17-detection-on-incomplete-class-sees-later-definition
 - [p 50] [A] bug-cxx17-llvm-openmpdecompositiontest-runs-out-of-memory
 - [p 50] [A] bug-i386-two-test-i386-rows-fail-at-2088373c9f
+- [p 50] [N] bug-n-a-fallback-class-in-an-import-guard-is-what-other-modules-import
 - [p 50] [P] bug-p-a-global-routine-for-a-nested-procedural-type
 - [p 50] [P] bug-pascal-a-store-whose-index-is-a-call-lands-in-the-array-before-the-right-side-grows-it
 - [p 50] [T] bug-t-a-commit-made-in-the-watcher-clone-during-a-gate-is-unreachable-from-any-ref
@@ -1291,7 +1297,9 @@ _none_
 - [p 30] [N] bug-b-reportlab-mimic-multi-font-heap-corruption (unblocks 1) [parked — re-claim, do not duplicate]
 - [p 30] [U] decide-what-should-pxx-selfcheck-assert-when-the-compiler-cannot-spawn (unblocks 1)
 - [p 30] [B+S] feature-pal-esp-posix-fd-semantics (unblocks 1) [parked — re-claim, do not duplicate]
-- [p 30] [C] bug-c-cxx17-array-new-braced-elements-are-destroyed-twice
+- [p 30] [A] bug-a-a-managed-field-of-a-packed-record-at-an-odd-address-faults-on-xtensa
+- [p 30] [A] bug-c-a-packed-bit-field-that-needs-nine-bytes-is-moved
+- [p 30] [A] bug-c-an-array-of-pointers-to-pointers-behind-a-pointer-loses-its-base-type
 - [p 30] [A] bug-c-types-compatible-p-says-long-and-long-long-are-the-same
 - [p 30] [C] bug-cxx17-llvm-attributor-pair-member-type-stays-a-template-id
 - [p 30] [N] bug-n-a-variant-argument-picks-the-class-overload-without-a-tag-test

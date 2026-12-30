@@ -1,0 +1,29 @@
+# inspect.getattr_static does not ask __getattr__
+from inspect import getattr_static
+
+
+class A:
+    k = 5
+
+    def __init__(self):
+        self.x = 1
+
+    def m(self):
+        return 2
+
+    def __getattr__(self, n):
+        return "dynamic"
+
+
+class B(A):
+    pass
+
+
+b = B()
+print(b.zz, getattr_static(b, "x"), getattr_static(b, "k"), getattr_static(B, "k"), getattr_static(b, "zz", 9))
+for o, n in ((b, "zz"), (b, "m"), ("abc", "upper"), ("abc", "nope"), ([1], "append")):
+    try:
+        getattr_static(o, n)
+        print(n, "is there")
+    except AttributeError as e:
+        print("no", e)

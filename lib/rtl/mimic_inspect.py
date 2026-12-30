@@ -145,6 +145,26 @@ def getmembers(object: Any, predicate: Any = None) -> list:
     return out
 
 
+class _Unset:
+    pass
+
+
+_unset: Any = _Unset()
+
+
+def getattr_static(obj: Any, attr: str, default: Any = _unset) -> Any:
+    """The attribute without asking __getattr__. A property is read, where
+    CPython answers the property object."""
+    own: Any = getattr(obj, "__dict__", None)
+    if own is not None and not isclass(obj) and attr in own:
+        return own[attr]
+    if attr in dir(obj):
+        return _pxxattr.attr(obj, attr)
+    if default is not _unset:
+        return default
+    raise AttributeError(attr)
+
+
 def getmro(cls: Any):
     return cls.__mro__
 

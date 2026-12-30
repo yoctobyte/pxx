@@ -69262,6 +69262,43 @@ begin
   PyUnitServesName := False;
 end;
 
+{ The names at i, `import (a, b as c)` without the import, of the module u that
+  is still being read, as it imports this one in a def: is a variable among them
+  that is made further down in u? With make it is there from now on; without,
+  the start-up code of this module runs behind that of u. }
+procedure PyOpenModuleVars(u, i: Integer; make: Boolean);
+var k, sym, savedUnit: Integer; nm: AnsiString; paren: Boolean;
+begin
+  if (u < 0) or (CurProc >= 0) then Exit;
+  k := PyOpenN - 2;
+  while (k >= 0) and not ((PyOpenUnit[k] = u) and PyOpenReady[k]) do Dec(k);
+  if k < 0 then Exit;
+  paren := Tokens[i].Kind = tkLParen;
+  if paren then Inc(i);
+  while Tokens[i].Kind in [tkIdent, tkComma, tkNewline, tkIndent, tkDedent] do
+  begin
+    if (Tokens[i].Kind = tkNewline) and not paren then Exit;
+    if Tokens[i].Kind = tkIdent then
+    begin
+      nm := GetTokenStr(i);
+      if not PyUnitServesName(PyOpenName[k], nm, u) and PyLateHas(PyLateSource(PyOpenName[k]), nm) then
+        if not make then PyLateWaitFor(k)
+        else
+        begin
+          savedUnit := CurrentUnitIdx;
+          CurrentUnitIdx := u;
+          sym := AllocVar(nm, tyVariant);
+          Syms[sym].RecName := REC_NONE;
+          SymUnitIdx[sym] := u;
+          SymSyncTypeRef(sym);
+          CurrentUnitIdx := savedUnit;
+        end;
+      if PyTokIs(i + 1, 'as') then Inc(i, 2);
+    end;
+    Inc(i);
+  end;
+end;
+
 procedure PyParseImportRun;
 var impName, impAlias, impRoot, impReal: AnsiString; isCount: Boolean;
     rsvImp: AnsiString; rsvUnit, stdUnit: Integer;   { a member Pascal reserves -- see the arm }
@@ -69496,6 +69533,7 @@ begin
           commas and line breaks.
           Soft runs only: outside a guard the old use-site diagnostic stands.
           bug-n-a-partial-shim-defeats-the-try-except-importerror-fallback }
+        PyOpenModuleVars(FindUnitOrAlias(impName), TokPos - 1, True);
         { ...asked in THIS module's `try`, not in one around the import of it }
         if SoftUnitResolve and (SoftNamesUnit = CurrentUnitIdx) and (not SoftUnitMissed) and (CurTok.Kind <> tkStar) then
         begin
@@ -71733,7 +71771,7 @@ procedure PyLateImports(lo, hi: Integer);
 var i, k, e, level, n, p, w: Integer; path, own, nm: AnsiString; src, names: TPyTokBuf; ok: Boolean;
 begin
   if PyOpenN < 2 then Exit;
-  for i := lo + 1 to hi - 5 do
+  for i := lo to hi - 5 do
     if (Tokens[i].Kind = tkIdent) and PyNcLineStart(i, lo) and PyNcIs(i, 'from') and
        (Tokens[i + 1].Kind in [tkDot, tkIdent]) and ((PyInLateRun > 0) or (PySubDefOf(i, lo) >= 0)) then
     begin
@@ -71762,6 +71800,9 @@ begin
         if own <> '' then path := own + '.' + path;
       end;
       if not PyLateOpen(path) then Continue;
+      if PySubDefOf(i, lo) < 0 then
+        for p := 0 to PyOpenN - 2 do
+          if PyOpenName[p] = path then PyOpenModuleVars(PyOpenUnit[p], k + 1, False);
       { the names, up to the end of the line }
       PyTbInit(src);
       PyTbInit(names);
@@ -71931,10 +71972,11 @@ begin
   PyRegisterClassFieldsPrepass;
   PyRegisterDefShells;
   PyOpenReady[PyOpenN - 1] := True;
-  PyLateRunImports(savedLate);
-  PyPullSlgenIfGenerators;        { one of those may have brought a generator }
   PyCollectModuleLocalsAST;
   PyAllocModuleGlobals;           { a def may read a global assigned further down }
+  { ...and one of these modules a variable of this one, `from .utils import missing` }
+  PyLateRunImports(savedLate);
+  PyPullSlgenIfGenerators;        { one of those may have brought a generator }
   PyHoistHead := savedHoist;
 
   seqNode := AllocNode(AN_SEQ);

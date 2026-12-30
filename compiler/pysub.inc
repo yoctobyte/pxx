@@ -11349,6 +11349,59 @@ begin
   end;
 end;
 
+{ `try: from threading import RLock` / `except Exception: class RLock: ..`: over
+  nothing but imports that is `except ImportError:`, the handler that may have
+  a class in it. }
+procedure PySubImportGuards(lo: Integer);
+var i, k, h, c, z, d: Integer; ok, cls: Boolean; b: TPyTokBuf;
+begin
+  for i := TokCount - 8 downto lo do
+  begin
+    if (i < 0) or (Tokens[i].Kind <> tkTry) or (Tokens[i + 1].Kind <> tkColon) or (Tokens[i + 2].Kind <> tkNewline) or
+       (Tokens[i + 3].Kind <> tkIndent) then Continue;
+    { the lines of the try: imports }
+    k := i + 4;
+    while (Tokens[k].Kind = tkUses) or PyNcIs(k, 'from') do
+    begin
+      while not (Tokens[k].Kind in [tkNewline, tkEOF]) do
+        if Tokens[k].Kind = tkLParen then k := PySubClose(k) + 1 else Inc(k);
+      Inc(k);
+    end;
+    if (k = i + 4) or (Tokens[k].Kind <> tkDedent) or (Tokens[k + 1].Kind <> tkExcept) then Continue;
+    h := k + 1;
+    { what it takes: up to the colon }
+    ok := Tokens[h + 1].Kind = tkColon;
+    c := h + 1;
+    while not (Tokens[c].Kind in [tkColon, tkNewline, tkEOF]) do
+    begin
+      if PyNcIs(c, 'Exception') or PyNcIs(c, 'BaseException') or PyNcIs(c, 'ImportError') or
+         PyNcIs(c, 'ModuleNotFoundError') then ok := True;
+      Inc(c);
+    end;
+    if not ok or (Tokens[c].Kind <> tkColon) or (Tokens[c + 1].Kind <> tkNewline) or (Tokens[c + 2].Kind <> tkIndent) then Continue;
+    if (c = h + 2) and (PyNcIs(h + 1, 'ImportError') or PyNcIs(h + 1, 'ModuleNotFoundError')) then Continue;
+    { its lines, and whether a class is among them }
+    z := c + 3;
+    d := 1;
+    cls := False;
+    while (d > 0) and (Tokens[z].Kind <> tkEOF) do
+    begin
+      if Tokens[z].Kind = tkIndent then Inc(d)
+      else if Tokens[z].Kind = tkDedent then Dec(d)
+      else if (d = 1) and (Tokens[z].Kind = tkClass) then cls := True;
+      { the exception is used }
+      if PyNcIs(c - 2, 'as') and (Tokens[z].Kind = tkIdent) and (Tokens[z - 1].Kind <> tkDot) then
+        if PyOwnSame(z, c - 1) then ok := False;
+      Inc(z);
+    end;
+    if not cls or not ok or (Tokens[z].Kind in [tkExcept, tkElse, tkFinally]) then Continue;
+    RemoveTokens(h + 1, c - h - 1);
+    PyTbInit(b);
+    PyTbAdd(b, tkIdent, 'ImportError', Tokens[h].Line);
+    PyTbInsert(h + 1, b);
+  end;
+end;
+
 { `def f(): import os; class C: def g(self): return os.getcwd()`: a module is no
   value that the class could be given, so the method imports it itself. }
 procedure PySubClassImports(lo: Integer);
@@ -30955,6 +31008,7 @@ begin
   if not PySubBusy then PySubCollAliasBases(lo);
   if not PySubBusy then PySubOwnBuiltins(lo);
   if not PySubBusy then PySubRebinds(lo);
+  if not PySubBusy then PySubImportGuards(lo);
   if not PySubBusy then PySubBaseCopies(lo);
   if not PySubBusy then PySubClassImports(lo);
   if not PySubBusy then PySubLocalNames(lo);

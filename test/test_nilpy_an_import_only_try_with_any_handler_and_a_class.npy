@@ -1,0 +1,5 @@
+# a try with only imports: except Exception, a tuple or a bare except may hold a class
+from py_guarded.locks import RLock, Two, Three
+with RLock() as r:
+    print(r)
+print(Two.name, Three.__name__)

@@ -590,3 +590,5 @@ function PySubClassAt(const nm: AnsiString; lo: Integer): Integer; forward;
 function PySubOwnDef(c: Integer; const nm: AnsiString; lo: Integer): Integer; forward;
 function PySubDecorated(i, lo: Integer): Integer; forward;
 function PySubUnpacks(k: Integer; const nm: AnsiString): Boolean; forward;
+function PyLateSource(const dotted: AnsiString): AnsiString; forward;
+procedure PyLateWaitFor(k: Integer); forward;
