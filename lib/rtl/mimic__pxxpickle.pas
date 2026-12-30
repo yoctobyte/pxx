@@ -20,7 +20,7 @@ implementation
 
 type
   TPkEntry = record      { two slots of 8 bytes on every target }
-    Name: PString;
+    Name: PRttiStr;
     {$if sizeof(Pointer) = 4} NameHigh: LongInt; {$endif}
     Rtti: Pointer;
     {$if sizeof(Pointer) = 4} RttiHigh: LongInt; {$endif}
