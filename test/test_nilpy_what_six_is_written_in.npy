@@ -1,0 +1,23 @@
+# builtins as a value, __import__ of a computed name, six.moves, exec of a def
+import builtins
+from py_libforms import moved
+moved.print_("hi", 3)
+try: moved.raise_from(ValueError("a"), KeyError("b"))
+except ValueError as e: print(repr(e), repr(e.__cause__))
+try: moved.moves.other.x
+except ModuleNotFoundError as e: print(e)
+b = builtins
+n = "len"
+print(b.len("abc"), getattr(builtins, n)("ab"), getattr(b, "nope", None), builtins.max(1, 2))
+try: b.nope
+except AttributeError as e: print(e)
+from six.moves import range as r, urllib, zip, reduce, configparser
+from six.moves import (cPickle, StringIO,
+    builtins as bb)
+print(list(r(3)), reduce(lambda a, b: a + b, [1, 2]), configparser.ConfigParser().sections(), StringIO("a").read())
+from six.moves.urllib.parse import urlparse
+print(urlparse("http://a/b").path, urllib.parse.quote("a b"), cPickle.loads(cPickle.dumps(3)), bb.len("ab"))
+from py_libforms.dep import dep
+@dep("al")
+def g(x, y=2): return x + y
+print(g(1), g(1, y=5))

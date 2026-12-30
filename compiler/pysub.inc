@@ -7190,15 +7190,105 @@ begin
   end;
 end;
 
+{ six.moves is no file: six answers for it when it is imported. Its names here:
+  `from six.moves import reduce, urllib` is `from functools import reduce; import
+  urllib.parse, ..`, `from six.moves.urllib.parse import x` urllib.parse's. }
+procedure PySubSixMoves(lo: Integer);
+const
+  { name = module.name; name:module for a module; a builtin is its own name }
+  MOVES = ' reduce=functools.reduce zip_longest=itertools.zip_longest filterfalse=itertools.filterfalse' +
+          ' StringIO=io.StringIO cStringIO=io.StringIO BytesIO=io.BytesIO UserDict=collections.UserDict' +
+          ' UserList=collections.UserList UserString=collections.UserString reload_module=importlib.reload' +
+          ' shlex_quote=shlex.quote getcwd=os.getcwd getcwdb=os.getcwdb getoutput=subprocess.getoutput intern=sys.intern' +
+          ' configparser:configparser copyreg:copyreg queue:queue reprlib:reprlib socketserver:socketserver' +
+          ' _thread:_thread tkinter:tkinter html_entities:html.entities html_parser:html.parser' +
+          ' http_client:http.client http_cookies:http.cookies http_cookiejar:http.cookiejar cPickle:pickle' +
+          ' collections_abc:collections.abc urllib_parse:urllib.parse urllib_error:urllib.error builtins:builtins' +
+          ' BaseHTTPServer:http.server SimpleHTTPServer:http.server email_mime_text:email.mime.text' +
+          ' email_mime_multipart:email.mime.multipart email_mime_base:email.mime.base ';
+var i, k, e, q, d: Integer; nm, as_, w, t, full: AnsiString; b: TPyTokBuf; ok: Boolean;
+begin
+  for i := TokCount - 6 downto lo do
+    if PyNcIs(i, 'from') and PyNcIs(i + 1, 'six') and (Tokens[i + 2].Kind = tkDot) and PyNcIs(i + 3, 'moves') and
+       PyNcLineStart(i, lo) then
+    begin
+      if (Tokens[i + 4].Kind = tkDot) and PyNcIs(i + 5, 'urllib') and (Tokens[i + 6].Kind = tkDot) then
+      begin
+        RemoveTokens(i + 1, 4);
+        Continue;
+      end;
+      if Tokens[i + 4].Kind <> tkUses then Continue;
+      e := PySubLineEnd(i);
+      t := '';
+      ok := True;
+      k := i + 5;
+      while k < e do
+      begin
+        if Tokens[k].Kind <> tkIdent then
+        begin
+          if not (Tokens[k].Kind in [tkLParen, tkRParen, tkComma, tkNewline]) then ok := False;
+          Inc(k);
+          Continue;
+        end;
+        nm := PyLexTokText(k);
+        as_ := nm;
+        if PyNcIs(k + 1, 'as') then
+        begin
+          as_ := PyLexTokText(k + 2);
+          k := k + 2;
+        end;
+        Inc(k);
+        w := '';
+        if (nm = 'urllib') and (as_ = nm) then w := 'import urllib.parse, urllib.request, urllib.error'
+        else if Pos(':' + nm + ':', ':range:xrange:map:zip:filter:input:') > 0 then
+        begin
+          if nm = 'xrange' then nm := 'range';
+          if nm = as_ then Continue;
+          w := as_ + ' = ' + nm;
+        end
+        else
+        begin
+          q := Pos(' ' + nm + '=', MOVES);
+          if q = 0 then q := Pos(' ' + nm + ':', MOVES);
+          if q = 0 then begin ok := False; Break; end;
+          q := q + Length(nm) + 1;
+          full := '';
+          d := q + 1;
+          while MOVES[d] <> ' ' do begin AppendChar(full, MOVES[d]); Inc(d); end;
+          if MOVES[q] = ':' then
+          begin
+            w := 'import ' + full;
+            if full <> as_ then w := w + ' as ' + as_;
+          end
+          else
+          begin
+            d := Pos('.', full);
+            w := 'from ' + Copy(full, 1, d - 1) + ' import ' + Copy(full, d + 1, Length(full));
+            if Copy(full, d + 1, Length(full)) <> as_ then w := w + ' as ' + as_;
+          end;
+        end;
+        if t <> '' then t := t + #10;
+        t := t + w;
+      end;
+      if not ok then Continue;
+      if t = '' then t := 'pass';
+      PySubSnippet(t + #10, Tokens[i].Line, b);
+      while (b.N > 0) and (b.T[b.N - 1].Kind in [tkNewline, tkEOF]) do Dec(b.N);
+      RemoveTokens(i, e - i);
+      PyTbInsert(i, b);
+    end;
+end;
+
 { `import builtins [as b]`: `b.print` is print, the import goes. In a module that
   has a print of its own it is _pxxbuiltins.b_print, which calls the builtin.
   `builtins._ = f` at the top level is `_ = f`, for this module only. }
 procedure PySubBuiltinsMod(lo: Integer);
 const WRAPPED = ':print:open:input:len:repr:hash:abs:round:pow:divmod:sum:sorted:min:max:any:all:iter:reversed:' +
                 'enumerate:zip:map:filter:id:chr:ord:hex:oct:bin:ascii:format:callable:range:';
-var i, k, e, at: Integer; names, own, w: AnsiString; used, only: Boolean; b: TPyTokBuf;
+var i, k, e, at: Integer; names, own, w: AnsiString; used, only, whole: Boolean; b: TPyTokBuf;
 begin
   names := ':';
+  whole := False;
   i := lo;
   while i < TokCount - 1 do
   begin
@@ -7311,11 +7401,89 @@ begin
       w := GetTokenStr(i + 4);
       RemoveTokens(i + 1, 5);
       PyNcSetName(i, w);
+    end
+    { the module itself, as a value }
+    else if (Tokens[i].Kind = tkIdent) and (Pos(':' + PyLexTokText(i) + ':', names) > 0) and
+            (Tokens[i + 1].Kind in [tkComma, tkRParen, tkRBrack, tkNewline, tkSemicolon]) and (i > lo) and
+            ((Tokens[i - 1].Kind in [tkLParen, tkComma, tkLBrack, tkAssign, tkColon]) or (Tokens[i - 1].Kind = tkExit)) then
+    begin
+      e := PyNcLineOf(i);
+      if (Tokens[e].Kind = tkUses) or PyNcIs(e, 'from') or PyNcIs(e, 'global') or (Tokens[e].Kind = tkFunction) then Continue;
+      PyNcSetName(i, '_pxxbmod');
+      PyTbInit(b);
+      PyTbAdd(b, tkDot, '', Tokens[i].Line);
+      PyTbAdd(b, tkIdent, 'module', Tokens[i].Line);
+      PyTbInsert(i + 1, b);
+      whole := True;
     end;
+  end;
+  if whole then
+  begin
+    at := PySubTopLine(lo);
+    PySubSnippet('import _pxxbmod' + #10, Tokens[at].Line, b);
+    PySubInsertTop(at, lo, b);
   end;
   if not used then Exit;
   at := PySubTopLine(lo);
   PySubSnippet('import _pxxbuiltins' + #10, Tokens[at].Line, b);
+  PySubInsertTop(at, lo, b);
+end;
+
+{ `exec("def f(): ..")` that is a statement outside every def and class is those
+  lines. six writes it for what Python 2 could not parse, and calls it exec_:
+  `exec_ = getattr(moves.builtins, "exec")`. }
+procedure PySubExecDef(lo: Integer);
+var i, e: Integer; b: TPyTokBuf; alias, t: AnsiString;
+begin
+  alias := '';
+  for i := TokCount - 8 downto lo do
+    if PyNcIs(i, 'getattr') and (Tokens[i + 1].Kind = tkLParen) and (i > lo + 1) then
+    begin
+      e := PySubExprEnd(i + 2);
+      if (Tokens[e].Kind = tkComma) and PyNcIs(e - 1, 'builtins') and (Tokens[e + 1].Kind = tkString) then
+        if (GetTokenStr(e + 1) = 'exec') and (Tokens[i - 1].Kind = tkAssign) and (Tokens[i - 2].Kind = tkIdent) then
+          alias := PyLexTokText(i - 2);
+    end;
+  for i := TokCount - 5 downto lo do
+    if (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkLParen) and (Tokens[i + 2].Kind = tkString) and
+       (Tokens[i + 3].Kind = tkRParen) and (Tokens[i + 4].Kind = tkNewline) and PyNcLineStart(i, lo) then
+    begin
+      if not PyNcIs(i, 'exec') and ((alias = '') or not PyNcIs(i, alias)) then Continue;
+      t := GetTokenStr(i + 2);
+      if (Copy(t, 1, 4) <> 'def ') or (PySubDefOf(i, lo) >= 0) or PySubInClassBody(i, lo) then Continue;
+      if t[Length(t)] <> #10 then t := t + #10;
+      PySubSnippet(t, Tokens[i].Line, b);
+      while (b.N > 0) and (b.T[b.N - 1].Kind = tkEOF) do Dec(b.N);
+      RemoveTokens(i, 5);
+      PyTbInsert(i, b);
+    end;
+end;
+
+{ `__import__(name)` with a computed name, `builtins` one of the names the file
+  has: six reads print and exec off it. Any other name is not found. }
+procedure PySubImportBuiltins(lo: Integer);
+var i, at: Integer; b: TPyTokBuf; named, hit: Boolean;
+begin
+  named := False;
+  for i := lo + 1 to TokCount - 2 do
+    if Tokens[i].Kind = tkString then
+      if (Tokens[i].SLen = 8) and (GetTokenStr(i) = 'builtins') then begin named := True; Break; end;
+  if not named then Exit;
+  hit := False;
+  for i := TokCount - 3 downto lo + 1 do
+    if PyNcIs(i, '__import__') and (Tokens[i + 1].Kind = tkLParen) and not (Tokens[i + 2].Kind in [tkRParen, tkString]) and
+       not (Tokens[i - 1].Kind in [tkDot, tkFunction]) then
+    begin
+      PyNcSetName(i, '_pxxbmod');
+      PyTbInit(b);
+      PyTbAdd(b, tkDot, '', Tokens[i].Line);
+      PyTbAdd(b, tkIdent, 'import_', Tokens[i].Line);
+      PyTbInsert(i + 1, b);
+      hit := True;
+    end;
+  if not hit then Exit;
+  at := PySubImportSpot(lo);
+  PySubSnippet('import _pxxbmod' + #10, Tokens[at].Line, b);
   PySubInsertTop(at, lo, b);
 end;
 
@@ -10418,6 +10586,142 @@ begin
   end;
 end;
 
+{ the def of an arm a..z-1 called w, or its first one for ''; -1 }
+function PyArmDef(a, z: Integer; const w: AnsiString): Integer;
+begin
+  Result := -1;
+  while a < z - 1 do
+  begin
+    if Tokens[a].Kind = tkFunction then
+    begin
+      if (w = '') or PyNcIs(a + 1, w) then begin Result := a; Exit; end;
+      a := PyNcEnd(a);
+      if a < 0 then Exit;
+    end
+    else Inc(a);
+  end;
+end;
+
+{ the names of an arm's defs, '' when there is more in it }
+function PyArmNames(a, z: Integer): AnsiString;
+begin
+  Result := ':';
+  while (a < z) and (Tokens[a].Kind <> tkIndent) do
+  begin
+    if Tokens[a].Kind = tkNewline then if Tokens[a + 1].Kind <> tkIndent then Exit('');
+    Inc(a);
+  end;
+  Inc(a);
+  while a < z - 1 do
+    if Tokens[a].Kind in [tkNewline, tkString] then Inc(a)
+    else
+    begin
+      if (Tokens[a].Kind <> tkFunction) or (PyNcEnd(a) < 0) then Exit('');
+      Result := Result + PyLexTokText(a + 1) + ':';
+      a := PyNcEnd(a);
+    end;
+end;
+
+{ `if GMPY: def __init__(self, p): .. / else: def __init__(self, p): ..` in the
+  body of the class at c, both arms defs of the same names: each is a method of
+  its own and `__init__` calls the one that is wanted. The condition is computed
+  before the class. PySubClassRun would lift the defs out of the class, where
+  `self.__p` is another name and no __init__ is seen. Answers how many tokens
+  went in front of the class. }
+function PySubClassIfDunder(c, lo: Integer): Integer;
+var k, e, e2, i, j, at, n, p1, p2, q1, q2, f1, f2, nd: Integer; b, m: TPyTokBuf;
+    cv, w, own, names, a1, dunder: AnsiString; same, ok: Boolean;
+begin
+  Result := 0;
+  if PySubDefOf(c, lo) >= 0 then Exit;
+  own := ':';
+  for k := PySubBody(c) to PyNcEnd(c) - 2 do
+    if (Tokens[k].Kind = tkIdent) and PyNcLineStart(k, lo) then own := own + PyLexTokText(k) + ':'
+    else if Tokens[k].Kind = tkFunction then own := own + PyLexTokText(k + 1) + ':';
+  k := PySubBody(c);
+  while k < PyNcEnd(c) - 1 do
+  begin
+    if (Tokens[k].Kind <> tkIf) or (PySubOuter(k, lo) <> c) or not PyNcLineStart(k, lo) then begin Inc(k); Continue; end;
+    e := PyNcEnd(k);
+    if e < 0 then begin Inc(k); Continue; end;
+    if Tokens[e].Kind <> tkElse then begin k := e; Continue; end;
+    e2 := PyNcEnd(e);
+    names := PyArmNames(k, e);
+    if (e2 < 0) or (names = '') or (Pos(':__', names) = 0) or (names <> PyArmNames(e, e2)) then begin k := e; Continue; end;
+    n := PySubTop(k + 1, e, tkColon, '');
+    ok := n > k + 1;
+    for i := k + 1 to n - 1 do
+      if Tokens[i].Kind = tkIdent then
+        if Pos(':' + PyLexTokText(i) + ':', own) > 0 then ok := False;
+    if not ok then begin k := e; Continue; end;
+    cv := PySubSeq('_pxxcif%_') + PyIntLiteralText(k);
+    { the methods that choose }
+    PyTbInit(m);
+    w := '';
+    for i := 2 to Length(names) do
+      if names[i] <> ':' then AppendChar(w, names[i])
+      else
+      begin
+        f1 := PyArmDef(k, e, w);
+        f2 := PyArmDef(e, e2, w);
+        dunder := w;
+        w := '';
+        p1 := PySubClose(f1 + 2);
+        p2 := PySubClose(f2 + 2);
+        same := p1 - f1 = p2 - f2;
+        a1 := '';
+        nd := 0;
+        for j := 2 to p1 - f1 do
+        begin
+          if same then same := (Tokens[f1 + j].Kind = Tokens[f2 + j].Kind) and (PyLexTokText(f1 + j) = PyLexTokText(f2 + j));
+          if Tokens[f1 + j].Kind in [tkStar, tkSlash] then same := False;
+          if PyNcIs(f1 + j, '**') then same := False;
+          if Tokens[f1 + j].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(nd)
+          else if Tokens[f1 + j].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(nd);
+          if (nd = 1) and (Tokens[f1 + j].Kind = tkIdent) and (Tokens[f1 + j - 1].Kind in [tkLParen, tkComma]) and (j > 3) then
+          begin
+            if a1 <> '' then a1 := a1 + ', ';
+            a1 := a1 + PyLexTokText(f1 + j);
+          end;
+        end;
+        if not same then a1 := '*_pxxa, **_pxxk';
+        PyTbTok(m, Tokens[f1]);
+        PyTbTok(m, Tokens[f1 + 1]);
+        if same then for j := f1 + 2 to p1 + 1 do begin if (j = p1 + 1) and (Tokens[j].Kind <> tkColon) then Break; PyTbTok(m, Tokens[j]); end
+        else
+        begin
+          PySubSnippet('def f(' + PyLexTokText(f1 + 3) + ', ' + a1 + '):' + #10 + '    pass' + #10, Tokens[f1].Line, b);
+          j := 2;
+          while b.T[j].Kind <> tkNewline do begin PyTbTok(m, b.T[j]); Inc(j); end;
+        end;
+        if same and (Tokens[p1 + 1].Kind <> tkColon) then PyTbAdd(m, tkColon, '', Tokens[f1].Line);
+        dunder := cv + dunder;
+        own := PyLexTokText(f1 + 3);
+        names[1] := ':';
+        PySubSnippet('if 1:' + #10 + '    if ' + cv + ': return ' + own + '.' + dunder + '_a(' + a1 + ')' + #10 +
+                     '    return ' + own + '.' + dunder + '_b(' + a1 + ')' + #10, Tokens[f1].Line, b);
+        j := 0;
+        while b.T[j].Kind <> tkNewline do Inc(j);
+        while (j < b.N) and (b.T[j].Kind <> tkEOF) do begin PyTbTok(m, b.T[j]); Inc(j); end;
+        PyNcSetName(f1 + 1, dunder + '_a');
+        PyNcSetName(f2 + 1, dunder + '_b');
+      end;
+    { the condition }
+    PyTbInit(b);
+    PyTbAdd(b, tkIdent, cv, Tokens[k].Line);
+    PyTbAdd(b, tkAssign, '', Tokens[k].Line);
+    for i := k + 1 to n - 1 do PyTbTok(b, Tokens[i]);
+    PyTbAdd(b, tkNewline, '', Tokens[k].Line);
+    PySubUnwrap(e);
+    PySubUnwrap(k);
+    PyTbInsert(k, m);
+    at := PySubDecorated(c, lo);
+    PyTbInsert(at, b);
+    Result := Result + b.N;
+    Exit;
+  end;
+end;
+
 procedure PySubClassRun(c, lo: Integer);
 { The statements of a class body that are more than a binding, a def or a class
   -- a loop, an `if`, a call, `a, b = 1, 2` -- run just before the class, on
@@ -11114,6 +11418,44 @@ begin
     end;
     RemoveTokens(i - 2, z + 2 - (i - 2));
     PyTbInsert(i - 2, b);
+  end;
+end;
+
+{ `return super().__init__(p)` in an __init__: the call, then `return`. The
+  result of a constructor is the object, and a value would take its place. }
+procedure PySubInitReturns(lo: Integer);
+var k, d, e: Integer; b: TPyTokBuf;
+begin
+  for k := TokCount - 5 downto lo + 4 do
+    if (Tokens[k].Kind = tkExit) and (Tokens[k + 1].Kind in [tkIdent, tkLParen]) then
+    begin
+      d := PySubDefOf(k, lo);
+      if d < 0 then Continue;
+      if not PyNcIs(d + 1, '__init__') or (PySubOuter(d, lo) < 0) then Continue;
+      if not PySubInClassBody(d, lo) then Continue;
+      e := k + 1;
+      while not (Tokens[e].Kind in [tkNewline, tkSemicolon, tkEOF]) do Inc(e);
+      if Tokens[e - 1].Kind <> tkRParen then Continue;
+      PyTbInit(b);
+      PyTbAdd(b, tkSemicolon, '', Tokens[k].Line);
+      PyTbAdd(b, tkExit, 'return', Tokens[k].Line);
+      PyTbInsert(e, b);
+      RemoveTokens(k, 1);
+    end;
+end;
+
+procedure PySubIfDunders(lo: Integer);
+var i, k: Integer;
+begin
+  i := TokCount - 5;
+  while i >= lo do
+  begin
+    if (Tokens[i].Kind = tkClass) and PyNcLineStart(i, lo) and (PySubBody(i) >= 0) then
+      repeat
+        k := PySubClassIfDunder(i, lo);
+        i := i + k;
+      until k = 0;
+    Dec(i);
   end;
 end;
 
@@ -30164,6 +30506,8 @@ begin
   PySubSmallImports(lo);
   if not PySubBusy then PySubTkFont(lo);
   if not PySubBusy then PySubImportComputed(lo);
+  if not PySubBusy and (PySnippetDepth = 0) then PySubExecDef(lo);
+  if not PySubBusy and (PySnippetDepth = 0) then PySubImportBuiltins(lo);
   PySubFromOwnPkg(lo);
   PySubOwnPkgAttrs(lo);
   PySubTypingExt(lo);
@@ -30179,6 +30523,8 @@ begin
   if not PySubBusy then PySubLocalBases(lo);
   if not PySubBusy then PySubLocalMakers(lo);
   if not PySubBusy then PySubTypingValues(lo);
+  if not PySubBusy then PySubIfDunders(lo);
+  if not PySubBusy then PySubInitReturns(lo);
   if not PySubBusy then PySubMisfits(lo);
   if PxxDbgEnabled('n.misfit.only') then Halt(0);
   PySubOverloads(lo);
@@ -30263,6 +30609,7 @@ begin
   PySubTlsMod(lo, 'poplib', '_pxxpops', 'POP3_SSL', 'stls');
   PySubTlsMod(lo, 'ftplib', '_pxxftps', 'FTP_TLS', 'prot_p');
   PySubTlsMod(lo, 'imaplib', '_pxximaps', ':IMAP4_SSL:IMAP4_stream:', 'starttls');
+  PySubSixMoves(lo);
   PySubBuiltinsMod(lo);
   PySubImportlib(lo);
   PySubArgParens(lo);

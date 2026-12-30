@@ -137,6 +137,7 @@ function PyBuiltinFold(const nm: AnsiString): AnsiString; forward;
 function PyUnitBringsClass(const nm: AnsiString; u: Integer): Boolean; forward;
 function PySymHidesUnit(const nm: AnsiString): Boolean; forward;
 function PyModuleAgain(const nm: AnsiString): Boolean; forward;
+function PySubSeq(const s: AnsiString): AnsiString; forward;
 function PyFromImportsModule(const nm: AnsiString): Boolean; forward;
 function PySubOwnModule(const path: AnsiString; level: Integer): Boolean; forward;
 function PyImportsHere(const nm: AnsiString): Boolean; forward; { does the file at the cursor say `import nm`? }

@@ -2241,7 +2241,7 @@ function pyos_path_normpath(const p: AnsiString): AnsiString;
   CPython's does not either, which is why its answer can name a path that does
   not exist.
   `start` defaults to the current directory, as it does in CPython. }
-function pyos_path_relpath(const p: AnsiString; const startDir: AnsiString = '.'): AnsiString;
+function pyos_path_relpath(const p: AnsiString; const start: AnsiString = '.'): AnsiString;
 { os.path.getsize — st_size, raising the same FileNotFoundError pyos_stat does
   for a missing path rather than answering 0. }
 function pyos_path_getsize(const p: AnsiString): Int64;
@@ -28238,7 +28238,7 @@ begin
   else Result := drv + Result;
 end;
 
-function pyos_path_relpath(const p: AnsiString; const startDir: AnsiString = '.'): AnsiString;
+function pyos_path_relpath(const p: AnsiString; const start: AnsiString = '.'): AnsiString;
 var pa, sa, seg: AnsiString;
     pParts, sParts: array of AnsiString;
     pn, sn, i, st, common: Integer;
@@ -28246,7 +28246,7 @@ begin
   { both sides absolute and normalised first -- CPython does exactly this, and
     it is what makes the answer independent of how either side was spelled }
   pa := pyos_path_normpath(pyos_path_abspath(p));
-  sa := pyos_path_normpath(pyos_path_abspath(startDir));
+  sa := pyos_path_normpath(pyos_path_abspath(start));
   SetLength(pParts, 16);
   SetLength(sParts, 16);
   pn := 0; st := 1;

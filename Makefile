@@ -8653,6 +8653,12 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n127_2 | diff -u test/test_nilpy_range_and_typing_names_as_values.expected -
 	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_class_in_a_def_with_a_base_imported_there.npy $(TESTTMP)/test_nilpy_n127_3
 	$(TESTTMP)/test_nilpy_n127_3 | diff -u test/test_nilpy_a_class_in_a_def_with_a_base_imported_there.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_what_six_is_written_in.npy $(TESTTMP)/test_nilpy_n128_0
+	$(TESTTMP)/test_nilpy_n128_0 | diff -u test/test_nilpy_what_six_is_written_in.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_init_chosen_by_an_if_or_returning_a_call.npy $(TESTTMP)/test_nilpy_n128_1
+	$(TESTTMP)/test_nilpy_n128_1 | diff -u test/test_nilpy_init_chosen_by_an_if_or_returning_a_call.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_struct_methods_as_values.npy $(TESTTMP)/test_nilpy_n128_2
+	$(TESTTMP)/test_nilpy_n128_2 | diff -u test/test_nilpy_struct_methods_as_values.expected -
 	# a program's own logging.py
 	./$(COMPILER) test/nilpy_ownlog/own_logging.npy $(TESTTMP)/test_nilpy_ownlog
 	$(TESTTMP)/test_nilpy_ownlog | diff -u test/nilpy_ownlog/own_logging.expected -

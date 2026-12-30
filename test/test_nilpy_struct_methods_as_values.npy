@@ -1,0 +1,16 @@
+# methods of the library with *args as values
+import struct
+p = struct.Struct(">B").pack
+print(p(5))
+def f(n): return p(n)
+print(f(7))
+print(list(map(p, [1, 2])))
+q = struct.Struct(">BB")
+p = q.pack
+print(p(5, 6), q.pack(7, 8))
+u = struct.Struct(">BB").unpack
+print(u(b"ab"))
+w = q.pack_into
+b = bytearray(4)
+w(b, 1, 5, 6)
+print(b)

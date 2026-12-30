@@ -11889,123 +11889,124 @@ begin
     else AppendChar(rel, nm[i]);
 end;
 
+var PyMcText: AnsiString; PyMcP, PyMcEnd: Integer;    { the file, a place in it, its length }
+
+function PyMcWord: AnsiString;
+begin
+  Result := '';
+  while (PyMcP <= PyMcEnd) and (PyMcText[PyMcP] in ['a'..'z', 'A'..'Z', '0'..'9', '_', #128..#255]) do
+  begin
+    AppendChar(Result, PyMcText[PyMcP]);
+    Inc(PyMcP);
+  end;
+end;
+
+procedure PyMcBlanks;
+begin
+  while PyMcP <= PyMcEnd do
+    if PyMcText[PyMcP] in [' ', #9] then Inc(PyMcP)
+    else if (PyMcText[PyMcP] = '\') and (PyMcP < PyMcEnd) and (PyMcText[PyMcP + 1] = #10) then PyMcP := PyMcP + 2
+    else Exit;
+end;
+
+function PyMcDotted: AnsiString;
+begin
+  Result := '';
+  while (PyMcP <= PyMcEnd) and (PyMcText[PyMcP] in ['a'..'z', 'A'..'Z', '0'..'9', '_', '.', #128..#255]) do
+  begin
+    AppendChar(Result, PyMcText[PyMcP]);
+    Inc(PyMcP);
+  end;
+end;
+
+{ to the end of the logical line, over strings, brackets and comments }
+procedure PyMcRest;
+var br: Integer; q: Char;
+begin
+  br := 0;
+  while PyMcP <= PyMcEnd do
+  begin
+    case PyMcText[PyMcP] of
+      '(', '[', '{': Inc(br);
+      ')', ']', '}': Dec(br);
+      '\': Inc(PyMcP);
+      '#':
+        begin
+          while (PyMcP <= PyMcEnd) and (PyMcText[PyMcP] <> #10) do Inc(PyMcP);
+          Continue;
+        end;
+      #10: if br <= 0 then begin Inc(PyMcP); Exit; end;
+      '"', '''':
+        begin
+          q := PyMcText[PyMcP];
+          if (PyMcP + 2 <= PyMcEnd) and (PyMcText[PyMcP + 1] = q) and (PyMcText[PyMcP + 2] = q) then
+          begin
+            PyMcP := PyMcP + 3;
+            while (PyMcP <= PyMcEnd) and not ((PyMcText[PyMcP] = q) and (PyMcP + 2 <= PyMcEnd) and (PyMcText[PyMcP + 1] = q) and (PyMcText[PyMcP + 2] = q)) do
+            begin
+              if PyMcText[PyMcP] = '\' then Inc(PyMcP);
+              Inc(PyMcP);
+            end;
+            PyMcP := PyMcP + 2;
+          end
+          else
+          begin
+            Inc(PyMcP);
+            while (PyMcP <= PyMcEnd) and (PyMcText[PyMcP] <> q) and (PyMcText[PyMcP] <> #10) do
+            begin
+              if PyMcText[PyMcP] = '\' then Inc(PyMcP);
+              Inc(PyMcP);
+            end;
+            if (PyMcP <= PyMcEnd) and (PyMcText[PyMcP] = #10) then Continue;
+          end;
+        end;
+    end;
+    Inc(PyMcP);
+  end;
+end;
+
+procedure PyMcNote(c: Integer; const nm: AnsiString);
+begin
+  if Pos(':' + nm + ':', PyMcAttrs[c]) > 0 then Exit;
+  PyMcAttrs[c] := PyMcAttrs[c] + nm + ':';
+  if Pos(':' + nm + ':', PyMcOnce) = 0 then PyMcOnce := PyMcOnce + nm + ':'
+  else if Pos(':' + nm + ':', PyMcTwice) = 0 then PyMcTwice := PyMcTwice + nm + ':';
+end;
+
 { One file: its class statements to the table, its imports to the list. }
 procedure PyMcScan(const path: AnsiString);
 const DEPTH = 24;
-var text, dir, w, m: AnsiString; p, n, ind, k, d, br, level: Integer; q: Char;
+var dir, w, m: AnsiString; ind, k, d, level: Integer;
     cls: array[0..DEPTH] of Integer;       { the class a block belongs to, -1 for another block }
     at: array[0..DEPTH] of Integer;        { the indentation of its header }
     known: Boolean;
 
-  function Word_: AnsiString;
-  begin
-    Result := '';
-    while (p <= n) and (text[p] in ['a'..'z', 'A'..'Z', '0'..'9', '_', #128..#255]) do
-    begin
-      AppendChar(Result, text[p]);
-      Inc(p);
-    end;
-  end;
-
-  procedure Blanks_;
-  begin
-    while p <= n do
-      if text[p] in [' ', #9] then Inc(p)
-      else if (text[p] = '\') and (p < n) and (text[p + 1] = #10) then p := p + 2
-      else Exit;
-  end;
-
-  function Dotted_: AnsiString;
-  begin
-    Result := '';
-    while (p <= n) and (text[p] in ['a'..'z', 'A'..'Z', '0'..'9', '_', '.', #128..#255]) do
-    begin
-      AppendChar(Result, text[p]);
-      Inc(p);
-    end;
-  end;
-
-  { to the end of the logical line, over strings, brackets and comments }
-  procedure Rest_;
-  begin
-    br := 0;
-    while p <= n do
-    begin
-      case text[p] of
-        '(', '[', '{': Inc(br);
-        ')', ']', '}': Dec(br);
-        '\': Inc(p);
-        '#':
-          begin
-            while (p <= n) and (text[p] <> #10) do Inc(p);
-            Continue;
-          end;
-        #10: if br <= 0 then begin Inc(p); Exit; end;
-        '"', '''':
-          begin
-            q := text[p];
-            if (p + 2 <= n) and (text[p + 1] = q) and (text[p + 2] = q) then
-            begin
-              p := p + 3;
-              while (p <= n) and not ((text[p] = q) and (p + 2 <= n) and (text[p + 1] = q) and (text[p + 2] = q)) do
-              begin
-                if text[p] = '\' then Inc(p);
-                Inc(p);
-              end;
-              p := p + 2;
-            end
-            else
-            begin
-              Inc(p);
-              while (p <= n) and (text[p] <> q) and (text[p] <> #10) do
-              begin
-                if text[p] = '\' then Inc(p);
-                Inc(p);
-              end;
-              if (p <= n) and (text[p] = #10) then Continue;
-            end;
-          end;
-      end;
-      Inc(p);
-    end;
-  end;
-
-  procedure Note(const nm: AnsiString);
-  var c: Integer;
-  begin
-    c := cls[d];
-    if Pos(':' + nm + ':', PyMcAttrs[c]) > 0 then Exit;
-    PyMcAttrs[c] := PyMcAttrs[c] + nm + ':';
-    if Pos(':' + nm + ':', PyMcOnce) = 0 then PyMcOnce := PyMcOnce + nm + ':'
-    else if Pos(':' + nm + ':', PyMcTwice) = 0 then PyMcTwice := PyMcTwice + nm + ':';
-  end;
-
 begin
-  text := '';
-  LoadPySource(path, text);
+  PyMcText := '';
+  LoadPySource(path, PyMcText);
   dir := GetFilePath(path);
-  n := Length(text);
-  p := 1;
+  PyMcEnd := Length(PyMcText);
+  PyMcP := 1;
   d := 0;
   cls[0] := -1;
   at[0] := -1;
-  while p <= n do
+  while PyMcP <= PyMcEnd do
   begin
     ind := 0;
-    while (p <= n) and (text[p] in [' ', #9]) do
+    while (PyMcP <= PyMcEnd) and (PyMcText[PyMcP] in [' ', #9]) do
     begin
-      if text[p] = #9 then ind := (ind div 8 + 1) * 8 else Inc(ind);
-      Inc(p);
+      if PyMcText[PyMcP] = #9 then ind := (ind div 8 + 1) * 8 else Inc(ind);
+      Inc(PyMcP);
     end;
-    if (p <= n) and (text[p] in [#10, #13, '#']) then begin Rest_; Continue; end;
+    if (PyMcP <= PyMcEnd) and (PyMcText[PyMcP] in [#10, #13, '#']) then begin PyMcRest; Continue; end;
     while (d > 0) and (ind <= at[d]) do Dec(d);
-    k := p;
-    w := Word_;
-    if w = 'async' then begin Blanks_; w := Word_; end;
+    k := PyMcP;
+    w := PyMcWord;
+    if w = 'async' then begin PyMcBlanks; w := PyMcWord; end;
     if w = 'class' then
     begin
-      Blanks_;
-      w := Word_;
+      PyMcBlanks;
+      w := PyMcWord;
       if PyMcN >= Length(PyMcName) then
       begin
         SetLength(PyMcName, 2 * PyMcN + 64);
@@ -12015,21 +12016,21 @@ begin
       PyMcName[PyMcN] := w;
       PyMcAttrs[PyMcN] := ':';
       m := ':';
-      Blanks_;
-      if (p <= n) and (text[p] = '(') then
+      PyMcBlanks;
+      if (PyMcP <= PyMcEnd) and (PyMcText[PyMcP] = '(') then
       begin
         { the last name of each base }
-        k := p + 1;
-        while (k <= n) and (text[k] <> ')') do
+        k := PyMcP + 1;
+        while (k <= PyMcEnd) and (PyMcText[k] <> ')') do
         begin
-          p := k;
+          PyMcP := k;
           w := '';
-          if text[k] in ['a'..'z', 'A'..'Z', '_'] then w := Word_;
+          if PyMcText[k] in ['a'..'z', 'A'..'Z', '_'] then w := PyMcWord;
           if w = '' then Inc(k)
           else
           begin
-            k := p;
-            if (k <= n) and not (text[k] in ['.', '=']) then m := m + w + ':';
+            k := PyMcP;
+            if (k <= PyMcEnd) and not (PyMcText[k] in ['.', '=']) then m := m + w + ':';
           end;
         end;
       end;
@@ -12041,48 +12042,48 @@ begin
     end
     else if w = 'def' then
     begin
-      Blanks_;
-      w := Word_;
-      if cls[d] >= 0 then Note(w);
+      PyMcBlanks;
+      w := PyMcWord;
+      if cls[d] >= 0 then PyMcNote(cls[d], w);
       if d < DEPTH then Inc(d);
       cls[d] := -1;
       at[d] := ind;
     end
     else if (w = 'import') or (w = 'from') then
     begin
-      Blanks_;
+      PyMcBlanks;
       if w = 'import' then
         repeat
-          m := Dotted_;
+          m := PyMcDotted;
           if m <> '' then PyMcModule(dir, m, 0);
-          Blanks_;
-          k := p;
-          if Word_ = 'as' then begin Blanks_; Word_; Blanks_; end else p := k;
-          if (p > n) or (text[p] <> ',') then Break;
-          Inc(p);
-          Blanks_;
+          PyMcBlanks;
+          k := PyMcP;
+          if PyMcWord = 'as' then begin PyMcBlanks; PyMcWord; PyMcBlanks; end else PyMcP := k;
+          if (PyMcP > PyMcEnd) or (PyMcText[PyMcP] <> ',') then Break;
+          Inc(PyMcP);
+          PyMcBlanks;
         until False
       else
       begin
         level := 0;
-        while (p <= n) and (text[p] = '.') do begin Inc(level); Inc(p); end;
-        m := Dotted_;
+        while (PyMcP <= PyMcEnd) and (PyMcText[PyMcP] = '.') do begin Inc(level); Inc(PyMcP); end;
+        m := PyMcDotted;
         known := (m = '') and (level > 0);
         if m <> '' then known := PyMcModule(dir, m, level);
-        Blanks_;
-        if (Word_ = 'import') and (known or (level = 0) and (Pos('.', m) = 0)) then
+        PyMcBlanks;
+        if (PyMcWord = 'import') and (known or (level = 0) and (Pos('.', m) = 0)) then
         begin
           { a name may be a module of the package }
-          Blanks_;
+          PyMcBlanks;
           k := 0;
-          if (p <= n) and (text[p] = '(') then begin k := 1; Inc(p); end;
-          while p <= n do
+          if (PyMcP <= PyMcEnd) and (PyMcText[PyMcP] = '(') then begin k := 1; Inc(PyMcP); end;
+          while PyMcP <= PyMcEnd do
           begin
-            if text[p] = '#' then while (p <= n) and (text[p] <> #10) do Inc(p);
-            if p > n then Break;
-            if (text[p] = ')') or (text[p] = ';') or (text[p] = #10) and (k = 0) then Break;
-            w := Word_;
-            if w = '' then begin Inc(p); Continue; end;
+            if PyMcText[PyMcP] = '#' then while (PyMcP <= PyMcEnd) and (PyMcText[PyMcP] <> #10) do Inc(PyMcP);
+            if PyMcP > PyMcEnd then Break;
+            if (PyMcText[PyMcP] = ')') or (PyMcText[PyMcP] = ';') or (PyMcText[PyMcP] = #10) and (k = 0) then Break;
+            w := PyMcWord;
+            if w = '' then begin Inc(PyMcP); Continue; end;
             if w <> 'as' then
               if m = '' then PyMcModule(dir, w, level) else PyMcModule(dir, m + '.' + w, level);
           end;
@@ -12092,12 +12093,12 @@ begin
     else if (cls[d] >= 0) and (w <> '') then
     begin
       { `ct = ..`, `ct: T = ..` }
-      Blanks_;
-      if (p < n) and ((text[p] = '=') and (text[p + 1] <> '=') or (text[p] = ':')) and
-         (w <> 'else') and (w <> 'try') and (w <> 'finally') and (w <> 'except') then Note(w);
+      PyMcBlanks;
+      if (PyMcP < PyMcEnd) and ((PyMcText[PyMcP] = '=') and (PyMcText[PyMcP + 1] <> '=') or (PyMcText[PyMcP] = ':')) and
+         (w <> 'else') and (w <> 'try') and (w <> 'finally') and (w <> 'except') then PyMcNote(cls[d], w);
     end;
-    if (p <= k) and (w = '') then p := k;
-    Rest_;
+    if (PyMcP <= k) and (w = '') then PyMcP := k;
+    PyMcRest;
   end;
 end;
 
@@ -24019,8 +24020,13 @@ begin
   begin
     pnames[wpi] := 'a' + AIntToStr(wpi);
     ptypes[wpi] := tyVariant;
+    { the bridge hands a collector over as the list it is }
+    if ProcPyStarPascal[mpi] and (wpi = ProcPyStarIdx[mpi]) then ptypes[wpi] := tyClass;
   end;
   wrapPi := RegisterProc(wrapName, True, tyVariant, n, pnames, ptypes);
+  for wpi := 1 to n - 1 do
+    if ptypes[wpi] = tyClass then
+      ProcParamRecId[wrapPi * MAX_PROC_PARAMS + wpi] := ProcParamRecId[mpi * MAX_PROC_PARAMS + wpi];
   { the receiver's CLASS identity, or the call below cannot resolve the method }
   if (wrapPi * MAX_PROC_PARAMS < Length(ProcParamRecId)) and
      (mpi * MAX_PROC_PARAMS < Length(ProcParamRecId)) then
@@ -24080,6 +24086,29 @@ begin
       if FindUMeth(d, nm) <> mmi then begin Result := True; Exit; end;
 end;
 
+{ The overload of the Pascal method mpi that takes *args, mpi when it has none. }
+function PyStarOverload(mpi: Integer): Integer;
+var i, k, ci: Integer; nm: AnsiString;
+begin
+  Result := mpi;
+  if (mpi < 0) or (mpi >= ProcCount) then Exit;
+  if ProcPyStarPascal[mpi] or (ProcPyDefTok[mpi] > 0) then Exit;
+  for ci := 0 to UClsCount - 1 do
+    for i := UClsMBase[ci] to UClsMBase[ci] + UClsMCount[ci] - 1 do
+      if UMthProc_[i] = mpi then
+      begin
+        nm := GetTokenStrFromRaw(UMthNOff[i], UMthNLen[i]);
+        for k := UClsMBase[ci] to UClsMBase[ci] + UClsMCount[ci] - 1 do
+          if (UMthProc_[k] >= 0) and (UMthNLen[k] = UMthNLen[i]) then
+            if ProcPyStarPascal[UMthProc_[k]] and (GetTokenStrFromRaw(UMthNOff[k], UMthNLen[k]) = nm) then
+            begin
+              Result := UMthProc_[k];
+              Exit;
+            end;
+        Exit;
+      end;
+end;
+
 { `obj.method` used as a VALUE (no following call): capture it as a bound-method
   variant so the receiver is not dropped. pybound_new(@method, self) boxes
   {code, recv}; the receiver is passed by ADDRESS-as-value (an object reference is
@@ -24090,6 +24119,10 @@ function PyMakeBoundMethod(mpi, selfNode: Integer): Integer;
 var procAddr, recvArg, selfArg, callNode, boundPi, isFuncNode, isFuncArg: Integer;
     i, starIdx, starNode, starArg, sigNode, sigArg, addrPi, wrapPi: Integer; typed: Boolean;
 begin
+  { `struct.Struct(">B").pack`: of the overloads of a Pascal method the value is
+    the one that takes *args, whatever number it is called with }
+  mpi := PyStarOverload(mpi);
+  PyPascalStarIdx(mpi);     { fills ProcPyStarIdx }
   { `*args` on a METHOD is recorded in SIGNATURE space (Self at 0); the runtime
     bridge is handed the receiver separately, so it wants the callee's own
     index. See PyMakeFuncValueFor for the same conversion on a plain def. }
@@ -24117,9 +24150,9 @@ begin
   { ...and the same for a parameter that is no Variant, which the bridge hands
     the ADDRESS of one: a method of a Pascal class }
   typed := False;
-  if (ProcPyStarIdx[mpi] < 0) and (ProcPyKwIdx[mpi] < 0) then
+  if ((ProcPyStarIdx[mpi] < 0) or ProcPyStarPascal[mpi]) and (ProcPyKwIdx[mpi] < 0) then
     for i := 1 to Procs[mpi].ParamCount - 1 do
-      if (i < MAX_PROC_PARAMS) and (Procs[mpi].Params[i].TypeKind <> tyVariant) then typed := True;
+      if (i < MAX_PROC_PARAMS) and (i <> ProcPyStarIdx[mpi]) and (Procs[mpi].Params[i].TypeKind <> tyVariant) then typed := True;
   if typed or (Procs[mpi].IsFunc and (Procs[mpi].RetType <> tyVariant)) then
   begin
     wrapPi := PyGetOrMakeBoundRetWrapper(mpi);
@@ -44779,6 +44812,17 @@ begin
   PyRedefNote(plain, defTok, Result);
 end;
 
+{ Is there a class spelled exactly nm in the module being compiled? }
+function PyClassHere(const nm: AnsiString): Boolean;
+var c: Integer;
+begin
+  Result := False;
+  if PyFindUClassExact(nm) < 0 then Exit;
+  for c := 0 to UClsCount - 1 do
+    if (UClsUnitIdx[c] = CurrentUnitIdx) and (UClsNLen[c] = Length(nm)) then
+      if PyRawName(UClsNOff[c], UClsNLen[c]) = nm then begin Result := True; Exit; end;
+end;
+
 { The name a call inside a nested def should actually look up. A def nested in
   another def registers as `outer.inner`; inside the enclosing body it is called
   unqualified. Walks the qualifier outwards — `a.b.c` then `a.b` then `a` — so an
@@ -44800,8 +44844,9 @@ begin
       The class test is EXACT-case: FindUClass folds case (Pascal heritage), so
       `def design():` in a module with `class Design:` was taken for a class
       prefix, its nested `helio` was never qualified, and the call died as
-      "undefined variable (helio)" -- TSP departure.py:208. }
-    if (FindProc(pfx + '.' + name) >= 0) and (PyFindUClassExact(pfx) < 0) then
+      "undefined variable (helio)" -- TSP departure.py:208.
+      And of THIS module: treelib has a `def deprecated`, warnings a class. }
+    if (FindProc(pfx + '.' + name) >= 0) and not PyClassHere(pfx) then
     begin
       { Position matters only for a reference in the SAME scope as the defs:
         `w()` written between two `def w`s means the first. From an INNER def's

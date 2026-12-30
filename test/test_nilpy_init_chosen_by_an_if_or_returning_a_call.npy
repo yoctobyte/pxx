@@ -1,0 +1,55 @@
+# if/else around the special methods of a class, and an __init__ that returns a call
+import os
+G = os.environ.get("NOPE")
+class C:
+    """doc"""
+    z = 1
+    if G:
+        def __init__(self, p, q=2, *, k: int = 5):
+            self.__p = int(p)
+    else:
+        def __init__(self, p, q=2, *, k: int = 5):
+            """d"""
+            self.__p = p
+            self.q = q + k
+    def p(self): return self.__p, self.q
+print(C(3).p(), C(4, 5, k=6).p())
+class D(C):
+    if not G:
+        def __init__(self, a, b=[1]):
+            super().__init__(a)
+            self.b = b
+        def __len__(self): return 7
+    else:
+        def __init__(self, a, b=[1]): self.b = 0
+        def __len__(self): return 8
+d = D(1)
+print(d.p(), d.b, len(d), D(2, b=3).b)
+class E:
+    if G:
+        def __call__(self, x): return x
+    else:
+        def __call__(self, x, y=1): return x + y
+print(E()(1), E()(1, 2), E()(1, y=5))
+class A:
+    def __init__(self, p): self.x = p
+class B(A):
+    def __init__(self, p):
+        return super().__init__(p)
+class H(A):
+    def __init__(self, p):
+        if p: return A.__init__(self, p)
+        self.x = 9
+class I(A):
+    def __init__(self, p):
+        return super(I, self).__init__(p)
+class J:
+    def __init__(self, p):
+        return self.reset(p)
+    def reset(self, p): self.x = p
+class K:
+    def __init__(self, p):
+        return print("f", p)
+print(B(3).x, H(4).x, H(0).x, I(5).x)
+print(J(6).x)
+print(type(K(7)).__name__)
