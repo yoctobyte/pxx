@@ -485,10 +485,11 @@ const
     that hard-capped one function's node count (feature-dynamic-compiler-tables). }
   INLINE_AST_RESERVE = 8192;
   { Xtensa forward-jump relaxation: emit the body, widen the slots that did not
-    reach, emit again. Two passes always suffice (the long form reaches +-2 GB);
-    the cap is a guard against a widening that somehow pushes another jump out,
-    not a tuning knob. See IREmitMachineCodeXtensa. }
-  XT_MAX_RELAX_PASSES = 4;
+    reach, emit again. A widened slot can push another one out of reach, so a long
+    body with many branches near the limit takes several passes (a random
+    program needed more than four). Slots only ever widen, so it settles; the
+    cap is a guard. See IREmitMachineCodeXtensa. }
+  XT_MAX_RELAX_PASSES = 60;
   MAX_IR      = 262144;   { bumped from 131072: a large single function (generated
                             amalgamations, big checksums) could overflow the fixed IR
                             arrays and be rejected with 'IR overflow'. Byte-identical-safe
