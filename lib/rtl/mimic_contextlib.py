@@ -28,6 +28,43 @@ class ContextDecorator:
         return inner
 
 
+
+class _GeneratorContextManager(ContextDecorator):
+    """What a library derives from to make a context manager of a generator."""
+
+    def __init__(self, func: Any, args: Any, kwds: Any):
+        self.gen: Any = func(*args, **kwds)
+        self.func: Any = func
+        self.args: Any = args
+        self.kwds: Any = kwds
+
+    def _recreate_cm(self) -> Any:
+        return self.__class__(self.func, self.args, self.kwds)
+
+    def __enter__(self) -> Any:
+        try:
+            return next(self.gen)
+        except StopIteration:
+            raise RuntimeError("generator didn't yield")
+
+    def __exit__(self, typ: Any, value: Any, traceback: Any) -> Any:
+        if typ is None:
+            try:
+                next(self.gen)
+            except StopIteration:
+                return False
+            raise RuntimeError("generator didn't stop")
+        try:
+            self.gen.throw(value)
+        except StopIteration as exc:
+            return exc is not value
+        except BaseException as exc:
+            if exc is not value:
+                raise
+            return False
+        raise RuntimeError("generator didn't stop after throw()")
+
+
 class suppress:
     """`with suppress(KeyError, OSError):` -- those exceptions end the block."""
 

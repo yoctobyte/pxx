@@ -1,0 +1,64 @@
+# contextlib._GeneratorContextManager, which libraries derive from
+from contextlib import _GeneratorContextManager
+import contextlib
+
+
+class Mgr(_GeneratorContextManager):
+    def __init__(self, g, *a, **k):
+        _GeneratorContextManager.__init__(self, g, a, k)
+
+
+def block(name, swallow=False):
+    print("in", name)
+    try:
+        yield name.upper()
+    except ValueError as e:
+        print("got", e)
+        if not swallow:
+            raise
+    print("out", name)
+
+
+with Mgr(block, "a") as x:
+    print(x)
+with Mgr(block, "b", swallow=True) as x:
+    raise ValueError("v")
+try:
+    with Mgr(block, "c"):
+        raise ValueError("w")
+except ValueError as e:
+    print("outer", e)
+try:
+    with Mgr(block, "d"):
+        raise KeyError("k")
+except KeyError as e:
+    print("outer", e)
+
+
+@_GeneratorContextManager(block, ("e",), {})
+def f(n):
+    """doc"""
+    print("f", n)
+    return n * 2
+
+
+print(f(3), f(4), f.__name__)
+
+
+def none():
+    return
+    yield
+
+
+def two():
+    yield 1
+    yield 2
+
+
+for g in (none, two):
+    try:
+        with Mgr(g):
+            print("body")
+    except RuntimeError as e:
+        print("RuntimeError", e)
+print(issubclass(Mgr, contextlib.ContextDecorator))

@@ -1,0 +1,22 @@
+in a
+A
+out a
+in b
+got v
+out b
+in c
+got w
+outer w
+in d
+outer 'k'
+in e
+f 3
+out e
+in e
+f 4
+out e
+6 8 f
+RuntimeError generator didn't yield
+body
+RuntimeError generator didn't stop
+True

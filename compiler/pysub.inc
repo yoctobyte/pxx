@@ -25008,6 +25008,29 @@ begin
       end;
 end;
 
+{ `type("t", (t, va), {})`: more than one base in [a, b), and one of them a
+  variable of the def around i, so a class that only the run knows? }
+function PySubBasesOfRun(i, a, b, lo: Integer): Boolean;
+var d, e, k, j: Integer; nm: AnsiString; own: Boolean;
+begin
+  Result := False;
+  k := PySubTop(a, b, tkComma, '');
+  if (k < 0) or (k >= b - 1) then Exit;
+  d := PySubDefAround(i, lo);
+  if d < 0 then Exit;
+  e := PyNcEnd(d);
+  for k := a to b - 1 do
+    if (Tokens[k].Kind = tkIdent) and (Tokens[k - 1].Kind in [tkLParen, tkComma]) and
+       (Tokens[k + 1].Kind in [tkComma, tkRParen]) then
+    begin
+      nm := PyLexTokText(k);
+      own := False;
+      for j := d to e - 1 do
+        if (Tokens[j].Kind = tkClass) and PyNcIs(j + 1, nm) then own := True;
+      if not own and PyNcBinds(d + 1, e, -1, -1, nm) then begin Result := True; Exit; end;
+    end;
+end;
+
 { `X = type("X", (Base,), {"a": 1, "f": f})`: the class statement it stands
   for, in front of the statement; the call becomes the class's name. }
 procedure PySubTypeCalls(lo: Integer);
@@ -25037,6 +25060,7 @@ begin
     end;
     if (Tokens[st].Kind in [tkIf, tkWhile, tkElse, tkTry, tkExcept, tkFinally, tkFunction, tkClass]) or PyNcIs(st, 'for') or
        PyNcIs(st, 'with') or PyNcIs(st, 'elif') then ok := False;
+    if ok then ok := not PySubBasesOfRun(i, c1 + 2, c2 - 1, lo);
     if not ok then Continue;
     line := Tokens[i].Line;
     PyTbInit(body);

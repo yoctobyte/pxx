@@ -1,0 +1,18 @@
+# type('t', (t, va), {}) in a branch that is not taken compiles
+class A:
+    pass
+
+
+class B:
+    pass
+
+
+def mix(t, others):
+    if len(others) > 0:
+        o, = others
+        return type("t", (t, o), {}).__name__
+    return t.__name__
+
+
+C = type("C", (A, B), {"x": 2})
+print(mix(A, []), C().x, issubclass(C, B))
