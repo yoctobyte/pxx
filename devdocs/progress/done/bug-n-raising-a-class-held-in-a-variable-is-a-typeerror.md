@@ -34,4 +34,4 @@ has (`DceCondLite` in dce.inc, `pyvar_callv0Lite`): dropped when no routine that
 makes a class value is in the image.
 
 ## Log
-- 2026-12-30 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-30 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 109802cd61.

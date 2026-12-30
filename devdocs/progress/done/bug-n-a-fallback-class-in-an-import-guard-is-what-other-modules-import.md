@@ -31,4 +31,4 @@ was read from one that was not: it stays True for both. A fix needs a mark for
 "read" (set where PyParseClass takes the row) and an alias row for the import.
 
 ## Log
-- 2026-12-30 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-30 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 109802cd61.
