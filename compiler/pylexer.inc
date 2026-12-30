@@ -4280,6 +4280,9 @@ begin
   PyDecPendCount := 0;
   PyDecCloseCount := 0;
   blockIsClass[0] := False;
+  { the program starts with an empty line: a pass that looks at the token before
+    the one it is at must not leave the array }
+  if TokCount = 0 then PyEmitToken(tkNewline, 0, SrcLine, '');
   lineStartTok := TokCount;
   lastLineFirstKind := tkEOF;
   HasSpaceIndent := False;

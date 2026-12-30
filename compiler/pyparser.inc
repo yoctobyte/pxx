@@ -42710,7 +42710,8 @@ var l: Integer; nm: AnsiString;
 begin
   nm := PySigDisplayName(Procs[gpi].Name);
   if Copy(nm, 1, 9) = '__pxxgen_' then nm := Copy(nm, 10, Length(nm));
-  if Copy(nm, 1, 4) = '_pxx' then nm := '<genexpr>';
+  { an async def's own mark goes with it: pylib words its errors by that }
+  if (Copy(nm, 1, 4) = '_pxx') and (Copy(nm, 1, 7) <> '_pxxad_') and (Copy(nm, 1, 7) <> '_pxxag_') then nm := '<genexpr>';
   l := AllocNode(AN_STR_LIT);
   ASTSOffset[l] := StoredName(nm); ASTSLen[l] := Length(nm);
   ASTTk[l] := Ord(tyAnsiString);

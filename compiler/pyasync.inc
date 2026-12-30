@@ -247,7 +247,7 @@ end;
 
 { `async for` at i: a while that asks for the next one }
 procedure PyAsyncFor(i: Integer);
-var c, k, e, line: Integer; b: TPyTokBuf; n: AnsiString;
+var c, k, k0, e, line: Integer; b: TPyTokBuf; n: AnsiString;
 begin
   line := Tokens[i].Line;
   c := PySubHeadColon(i + 1);
@@ -258,6 +258,19 @@ begin
   Inc(PySubTmpNo);
   n := '_pxxaf_' + AIntToStr(PySubTmpNo);
   e := PyNcEnd(i + 1);
+  { the iterator goes with the loop: a generator left by a break is closed then }
+  k0 := e;
+  if Tokens[e].Kind = tkElse then
+  begin
+    if PySubOpenSuite(e) >= 0 then ;
+    k0 := PyNcEnd(e);
+  end;
+  if k0 > 0 then
+  begin
+    PySubSnippet(n + ' = None' + #10, line, b);
+    while (b.N > 0) and (b.T[b.N - 1].Kind = tkEOF) do Dec(b.N);
+    PyTbInsert(k0, b);
+  end;
   { left by a break, the loop is not over }
   if Tokens[e].Kind = tkElse then
   begin
@@ -383,6 +396,10 @@ begin
   end;
   if self_ <> '' then self_ := self_ + '.';
   if Copy(w, 1, 7) = '_pxxag_' then t := '_pxxcr_ag(' else t := '_pxxcr_new(';
+  { left in the middle it cleans up when it is let go, not when the program ends }
+  if Copy(w, 1, 7) = '_pxxag_' then
+    for k := i to PyNcEnd(i) - 1 do
+      if (Tokens[k].Kind = tkFinally) or PyNcIs(k, 'with') then PyHasDel := True;
   t := 'def ' + nm + '():' + #10 + '    return ' + t + self_ + w + '(' + args + '), "' + shown + '", "' + qual + '")' + #10;
   { it yields in any case, and the docstring is the other's }
   k := PySubBody(i);

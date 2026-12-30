@@ -29553,11 +29553,15 @@ end;
 
 function PyGenStepOnce(it: TPyIter): Boolean; forward;
 
-function PyGenStopped(x: BaseException): BaseException;
-var v: Variant;
+function PyGenStopped(x: BaseException; it: TPyIter): BaseException;
+var v: Variant; w: AnsiString;
 begin
   PyTh^.GenStopOf := Pointer(x);
-  Result := RuntimeError.Create('generator raised StopIteration');
+  { by the marks of compiler/pyasync.inc }
+  if Pos('_pxxad_', it.FGenName) > 0 then w := 'coroutine'
+  else if Pos('_pxxag_', it.FGenName) > 0 then w := 'async generator'
+  else w := 'generator';
+  Result := RuntimeError.Create(w + ' raised StopIteration');
   v := x;
   pydynattr_set(Pointer(Result), '__cause__', v);
   pydynattr_set(Pointer(Result), '__context__', v);
@@ -29598,7 +29602,7 @@ begin
       st^.GenRet := pynone;
       if not (x is StopIteration) then raise;
       { it would end the loop over the generator in silence (PEP 479) }
-      raise PyGenStopped(x);
+      raise PyGenStopped(x, it);
     end;
   end;
   if Result then it.FEnd := False;
