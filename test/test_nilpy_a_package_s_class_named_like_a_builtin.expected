@@ -1,0 +1,30 @@
+Any Any Any
+All All All
+Len Len Len
+Str Str Str
+Repr Repr Repr
+Int Int Int
+Float Float Float
+Bool Bool Bool
+Zip Zip Zip
+List List List
+Set Set Set
+Dict Dict Dict
+Sum Sum Sum
+Max Max Max
+Min Min Min
+Next Next Next
+Abs Abs Abs
+Enumerate Enumerate Enumerate
+Sorted Sorted Sorted
+Tuple Tuple Tuple
+Bytes Bytes Bytes
+Object Object Object
+Format Format Format
+Chr Chr Chr
+Ord Ord Ord
+Copy Copy Copy
+Length Length Length
+Pos Pos Pos
+('Any', (1, 2)) ('Len', (3,)) True 3
+('Str', (4, 5)) True

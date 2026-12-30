@@ -17177,7 +17177,7 @@ begin
         else
           { bound some other way, perhaps }
           for r := k to PySubLineEnd(k) - 1 do
-            if PyNcIs(r, nm) and (Tokens[r - 1].Kind <> tkDot) then known := False;
+            if PyNcIs(r, nm) and ((r = 0) or (Tokens[r - 1].Kind <> tkDot)) then known := False;
       Inc(k);
     end;
     if not (known or there) then Continue;
@@ -28065,6 +28065,13 @@ begin
       begin
         RemoveTokens(i + 1, 2);
         PyNcSetName(i, '__package__');
+      end
+      { `__spec__.submodule_search_locations = []`, under an `if` that asks for it }
+      else if not PySubBoundIn(i, lo, '__spec__') and (Tokens[i + 1].Kind = tkDot) and (Tokens[i + 3].Kind = tkAssign) and
+              (PyNcLineStart(i, lo) or (Tokens[i - 1].Kind = tkColon)) then
+      begin
+        RemoveTokens(i + 1, PySubLineEnd(i) - i - 1);
+        PyNcSetName(i, 'pass');
       end
       else if not PySubBoundIn(i, lo, '__spec__') and (Tokens[i + 1].Kind <> tkAssign) then Put(i, 1, 'None');
     end

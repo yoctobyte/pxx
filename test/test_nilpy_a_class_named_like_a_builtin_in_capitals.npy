@@ -1,0 +1,309 @@
+# Python tells Any from any: a class of the program's own, as a value and as an annotation
+class Any:
+    def __init__(self, *v): self.v = v
+class All:
+    def __init__(self, *v): self.v = v
+class Len:
+    def __init__(self, *v): self.v = v
+class Str:
+    def __init__(self, *v): self.v = v
+class Repr:
+    def __init__(self, *v): self.v = v
+class Int:
+    def __init__(self, *v): self.v = v
+class Float:
+    def __init__(self, *v): self.v = v
+class Bool:
+    def __init__(self, *v): self.v = v
+class Zip:
+    def __init__(self, *v): self.v = v
+class List:
+    def __init__(self, *v): self.v = v
+class Set:
+    def __init__(self, *v): self.v = v
+class Dict:
+    def __init__(self, *v): self.v = v
+class Sum:
+    def __init__(self, *v): self.v = v
+class Max:
+    def __init__(self, *v): self.v = v
+class Min:
+    def __init__(self, *v): self.v = v
+class Next:
+    def __init__(self, *v): self.v = v
+class Abs:
+    def __init__(self, *v): self.v = v
+class Enumerate:
+    def __init__(self, *v): self.v = v
+class Sorted:
+    def __init__(self, *v): self.v = v
+class Tuple:
+    def __init__(self, *v): self.v = v
+class Bytes:
+    def __init__(self, *v): self.v = v
+class Object:
+    def __init__(self, *v): self.v = v
+class Format:
+    def __init__(self, *v): self.v = v
+class Chr:
+    def __init__(self, *v): self.v = v
+class Ord:
+    def __init__(self, *v): self.v = v
+class Copy:
+    def __init__(self, *v): self.v = v
+class Length:
+    def __init__(self, *v): self.v = v
+class Pos:
+    def __init__(self, *v): self.v = v
+def rAny(x: Any) -> Any:
+    y = Any(x.v)
+    z: Any = Any()
+    return y if x else z
+class HAny:
+    q: Any = None
+    def __init__(self): self.a = Any(1); self.q = Any()
+hAny = HAny()
+print('Any', type(rAny(Any(4))).__name__, rAny(Any(4)).v, type(hAny.a).__name__, type(hAny.q).__name__)
+def rAll(x: All) -> All:
+    y = All(x.v)
+    z: All = All()
+    return y if x else z
+class HAll:
+    q: All = None
+    def __init__(self): self.a = All(1); self.q = All()
+hAll = HAll()
+print('All', type(rAll(All(4))).__name__, rAll(All(4)).v, type(hAll.a).__name__, type(hAll.q).__name__)
+def rLen(x: Len) -> Len:
+    y = Len(x.v)
+    z: Len = Len()
+    return y if x else z
+class HLen:
+    q: Len = None
+    def __init__(self): self.a = Len(1); self.q = Len()
+hLen = HLen()
+print('Len', type(rLen(Len(4))).__name__, rLen(Len(4)).v, type(hLen.a).__name__, type(hLen.q).__name__)
+def rStr(x: Str) -> Str:
+    y = Str(x.v)
+    z: Str = Str()
+    return y if x else z
+class HStr:
+    q: Str = None
+    def __init__(self): self.a = Str(1); self.q = Str()
+hStr = HStr()
+print('Str', type(rStr(Str(4))).__name__, rStr(Str(4)).v, type(hStr.a).__name__, type(hStr.q).__name__)
+def rRepr(x: Repr) -> Repr:
+    y = Repr(x.v)
+    z: Repr = Repr()
+    return y if x else z
+class HRepr:
+    q: Repr = None
+    def __init__(self): self.a = Repr(1); self.q = Repr()
+hRepr = HRepr()
+print('Repr', type(rRepr(Repr(4))).__name__, rRepr(Repr(4)).v, type(hRepr.a).__name__, type(hRepr.q).__name__)
+def rInt(x: Int) -> Int:
+    y = Int(x.v)
+    z: Int = Int()
+    return y if x else z
+class HInt:
+    q: Int = None
+    def __init__(self): self.a = Int(1); self.q = Int()
+hInt = HInt()
+print('Int', type(rInt(Int(4))).__name__, rInt(Int(4)).v, type(hInt.a).__name__, type(hInt.q).__name__)
+def rFloat(x: Float) -> Float:
+    y = Float(x.v)
+    z: Float = Float()
+    return y if x else z
+class HFloat:
+    q: Float = None
+    def __init__(self): self.a = Float(1); self.q = Float()
+hFloat = HFloat()
+print('Float', type(rFloat(Float(4))).__name__, rFloat(Float(4)).v, type(hFloat.a).__name__, type(hFloat.q).__name__)
+def rBool(x: Bool) -> Bool:
+    y = Bool(x.v)
+    z: Bool = Bool()
+    return y if x else z
+class HBool:
+    q: Bool = None
+    def __init__(self): self.a = Bool(1); self.q = Bool()
+hBool = HBool()
+print('Bool', type(rBool(Bool(4))).__name__, rBool(Bool(4)).v, type(hBool.a).__name__, type(hBool.q).__name__)
+def rZip(x: Zip) -> Zip:
+    y = Zip(x.v)
+    z: Zip = Zip()
+    return y if x else z
+class HZip:
+    q: Zip = None
+    def __init__(self): self.a = Zip(1); self.q = Zip()
+hZip = HZip()
+print('Zip', type(rZip(Zip(4))).__name__, rZip(Zip(4)).v, type(hZip.a).__name__, type(hZip.q).__name__)
+def rList(x: List) -> List:
+    y = List(x.v)
+    z: List = List()
+    return y if x else z
+class HList:
+    q: List = None
+    def __init__(self): self.a = List(1); self.q = List()
+hList = HList()
+print('List', type(rList(List(4))).__name__, rList(List(4)).v, type(hList.a).__name__, type(hList.q).__name__)
+def rSet(x: Set) -> Set:
+    y = Set(x.v)
+    z: Set = Set()
+    return y if x else z
+class HSet:
+    q: Set = None
+    def __init__(self): self.a = Set(1); self.q = Set()
+hSet = HSet()
+print('Set', type(rSet(Set(4))).__name__, rSet(Set(4)).v, type(hSet.a).__name__, type(hSet.q).__name__)
+def rDict(x: Dict) -> Dict:
+    y = Dict(x.v)
+    z: Dict = Dict()
+    return y if x else z
+class HDict:
+    q: Dict = None
+    def __init__(self): self.a = Dict(1); self.q = Dict()
+hDict = HDict()
+print('Dict', type(rDict(Dict(4))).__name__, rDict(Dict(4)).v, type(hDict.a).__name__, type(hDict.q).__name__)
+def rSum(x: Sum) -> Sum:
+    y = Sum(x.v)
+    z: Sum = Sum()
+    return y if x else z
+class HSum:
+    q: Sum = None
+    def __init__(self): self.a = Sum(1); self.q = Sum()
+hSum = HSum()
+print('Sum', type(rSum(Sum(4))).__name__, rSum(Sum(4)).v, type(hSum.a).__name__, type(hSum.q).__name__)
+def rMax(x: Max) -> Max:
+    y = Max(x.v)
+    z: Max = Max()
+    return y if x else z
+class HMax:
+    q: Max = None
+    def __init__(self): self.a = Max(1); self.q = Max()
+hMax = HMax()
+print('Max', type(rMax(Max(4))).__name__, rMax(Max(4)).v, type(hMax.a).__name__, type(hMax.q).__name__)
+def rMin(x: Min) -> Min:
+    y = Min(x.v)
+    z: Min = Min()
+    return y if x else z
+class HMin:
+    q: Min = None
+    def __init__(self): self.a = Min(1); self.q = Min()
+hMin = HMin()
+print('Min', type(rMin(Min(4))).__name__, rMin(Min(4)).v, type(hMin.a).__name__, type(hMin.q).__name__)
+def rNext(x: Next) -> Next:
+    y = Next(x.v)
+    z: Next = Next()
+    return y if x else z
+class HNext:
+    q: Next = None
+    def __init__(self): self.a = Next(1); self.q = Next()
+hNext = HNext()
+print('Next', type(rNext(Next(4))).__name__, rNext(Next(4)).v, type(hNext.a).__name__, type(hNext.q).__name__)
+def rAbs(x: Abs) -> Abs:
+    y = Abs(x.v)
+    z: Abs = Abs()
+    return y if x else z
+class HAbs:
+    q: Abs = None
+    def __init__(self): self.a = Abs(1); self.q = Abs()
+hAbs = HAbs()
+print('Abs', type(rAbs(Abs(4))).__name__, rAbs(Abs(4)).v, type(hAbs.a).__name__, type(hAbs.q).__name__)
+def rEnumerate(x: Enumerate) -> Enumerate:
+    y = Enumerate(x.v)
+    z: Enumerate = Enumerate()
+    return y if x else z
+class HEnumerate:
+    q: Enumerate = None
+    def __init__(self): self.a = Enumerate(1); self.q = Enumerate()
+hEnumerate = HEnumerate()
+print('Enumerate', type(rEnumerate(Enumerate(4))).__name__, rEnumerate(Enumerate(4)).v, type(hEnumerate.a).__name__, type(hEnumerate.q).__name__)
+def rSorted(x: Sorted) -> Sorted:
+    y = Sorted(x.v)
+    z: Sorted = Sorted()
+    return y if x else z
+class HSorted:
+    q: Sorted = None
+    def __init__(self): self.a = Sorted(1); self.q = Sorted()
+hSorted = HSorted()
+print('Sorted', type(rSorted(Sorted(4))).__name__, rSorted(Sorted(4)).v, type(hSorted.a).__name__, type(hSorted.q).__name__)
+def rTuple(x: Tuple) -> Tuple:
+    y = Tuple(x.v)
+    z: Tuple = Tuple()
+    return y if x else z
+class HTuple:
+    q: Tuple = None
+    def __init__(self): self.a = Tuple(1); self.q = Tuple()
+hTuple = HTuple()
+print('Tuple', type(rTuple(Tuple(4))).__name__, rTuple(Tuple(4)).v, type(hTuple.a).__name__, type(hTuple.q).__name__)
+def rBytes(x: Bytes) -> Bytes:
+    y = Bytes(x.v)
+    z: Bytes = Bytes()
+    return y if x else z
+class HBytes:
+    q: Bytes = None
+    def __init__(self): self.a = Bytes(1); self.q = Bytes()
+hBytes = HBytes()
+print('Bytes', type(rBytes(Bytes(4))).__name__, rBytes(Bytes(4)).v, type(hBytes.a).__name__, type(hBytes.q).__name__)
+def rObject(x: Object) -> Object:
+    y = Object(x.v)
+    z: Object = Object()
+    return y if x else z
+class HObject:
+    q: Object = None
+    def __init__(self): self.a = Object(1); self.q = Object()
+hObject = HObject()
+print('Object', type(rObject(Object(4))).__name__, rObject(Object(4)).v, type(hObject.a).__name__, type(hObject.q).__name__)
+def rFormat(x: Format) -> Format:
+    y = Format(x.v)
+    z: Format = Format()
+    return y if x else z
+class HFormat:
+    q: Format = None
+    def __init__(self): self.a = Format(1); self.q = Format()
+hFormat = HFormat()
+print('Format', type(rFormat(Format(4))).__name__, rFormat(Format(4)).v, type(hFormat.a).__name__, type(hFormat.q).__name__)
+def rChr(x: Chr) -> Chr:
+    y = Chr(x.v)
+    z: Chr = Chr()
+    return y if x else z
+class HChr:
+    q: Chr = None
+    def __init__(self): self.a = Chr(1); self.q = Chr()
+hChr = HChr()
+print('Chr', type(rChr(Chr(4))).__name__, rChr(Chr(4)).v, type(hChr.a).__name__, type(hChr.q).__name__)
+def rOrd(x: Ord) -> Ord:
+    y = Ord(x.v)
+    z: Ord = Ord()
+    return y if x else z
+class HOrd:
+    q: Ord = None
+    def __init__(self): self.a = Ord(1); self.q = Ord()
+hOrd = HOrd()
+print('Ord', type(rOrd(Ord(4))).__name__, rOrd(Ord(4)).v, type(hOrd.a).__name__, type(hOrd.q).__name__)
+def rCopy(x: Copy) -> Copy:
+    y = Copy(x.v)
+    z: Copy = Copy()
+    return y if x else z
+class HCopy:
+    q: Copy = None
+    def __init__(self): self.a = Copy(1); self.q = Copy()
+hCopy = HCopy()
+print('Copy', type(rCopy(Copy(4))).__name__, rCopy(Copy(4)).v, type(hCopy.a).__name__, type(hCopy.q).__name__)
+def rLength(x: Length) -> Length:
+    y = Length(x.v)
+    z: Length = Length()
+    return y if x else z
+class HLength:
+    q: Length = None
+    def __init__(self): self.a = Length(1); self.q = Length()
+hLength = HLength()
+print('Length', type(rLength(Length(4))).__name__, rLength(Length(4)).v, type(hLength.a).__name__, type(hLength.q).__name__)
+def rPos(x: Pos) -> Pos:
+    y = Pos(x.v)
+    z: Pos = Pos()
+    return y if x else z
+class HPos:
+    q: Pos = None
+    def __init__(self): self.a = Pos(1); self.q = Pos()
+hPos = HPos()
+print('Pos', type(rPos(Pos(4))).__name__, rPos(Pos(4)).v, type(hPos.a).__name__, type(hPos.q).__name__)

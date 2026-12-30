@@ -1,0 +1,11 @@
+# more than four arguments beside keywords, called through a value
+def f(a, b, c, d, e, g=0, **k): return a, b, c, d, e, g, sorted(k.items())
+fs = [f]
+class O:
+    def __init__(self, h): self.h = h
+o = O(f)
+def go(h, **opts):
+    print(h(1, 2, 3, 4, 5, g=6, z=7))
+    print(h(1, 2, 3, 4, 5, 6, **dict(opts, y=1)))
+    print(fs[0](1, "b", [3], 4.5, None, q=2), o.h(1, 2, 3, 4, 5, **opts))
+go(f, x=9)

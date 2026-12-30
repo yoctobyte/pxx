@@ -1,0 +1,8 @@
+# if False: yield in a method
+class A:
+    def h(self):
+        if False: yield
+        print("x")
+        return 4
+for v in A().h(): pass
+print(list(A().h()))

@@ -6377,6 +6377,14 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_many_arguments_and_keywords_through_a_value.npy $(TESTTMP)/test_nilpy_b89_2G_1_26
+	$(TESTTMP)/test_nilpy_b89_2G_1_26 | diff -u test/test_nilpy_many_arguments_and_keywords_through_a_value.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_package_s_class_named_like_a_builtin.npy $(TESTTMP)/test_nilpy_b89_2F_1_26
+	$(TESTTMP)/test_nilpy_b89_2F_1_26 | diff -u test/test_nilpy_a_package_s_class_named_like_a_builtin.expected -
+	./$(COMPILER) test/test_nilpy_a_class_named_like_a_builtin_in_capitals.npy $(TESTTMP)/test_nilpy_b89_2E_1_26
+	$(TESTTMP)/test_nilpy_b89_2E_1_26 | diff -u test/test_nilpy_a_class_named_like_a_builtin_in_capitals.expected -
+	./$(COMPILER) test/test_nilpy_a_method_whose_only_yield_is_never_reached.npy $(TESTTMP)/test_nilpy_b89_2D_1_26
+	$(TESTTMP)/test_nilpy_b89_2D_1_26 | diff -u test/test_nilpy_a_method_whose_only_yield_is_never_reached.expected -
 	./$(COMPILER) test/test_nilpy_stopiteration_out_of_a_generator_is_a_runtimeerror.npy $(TESTTMP)/test_nilpy_b89_1X_1_26
 	$(TESTTMP)/test_nilpy_b89_1X_1_26 | diff -u test/test_nilpy_stopiteration_out_of_a_generator_is_a_runtimeerror.expected -
 	./$(COMPILER) test/test_nilpy_yield_in_a_larger_statement_runs_in_its_turn.npy $(TESTTMP)/test_nilpy_b89_1W_1_26

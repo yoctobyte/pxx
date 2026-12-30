@@ -2296,7 +2296,7 @@ begin
     tkSingle_T, tkDouble_T, tkExtended_T: Result := tyDouble;
     tkIdent:
     begin
-      lo := LowerCase(GetTokenStr(i));
+      lo := PyBuiltinFold(GetTokenStr(i));
       { `u.int`, `q.str`: an attribute of that name }
       if (i > 0) and ((lo = 'int') or (lo = 'float') or (lo = 'bool') or (lo = 'str')) then
         if Tokens[i - 1].Kind = tkDot then begin Result := tyVariant; Exit; end;
@@ -2801,7 +2801,8 @@ begin
       end;
       Exit;
     end;
-  lo := LowerCase(GetTokenStr(i));
+  lo := PyBuiltinFold(GetTokenStr(i));
+  if GetTokenStr(i) = 'Any' then lo := 'any';           { typing's }
   if lo = 'int' then begin Result := tyInt64; Inc(i); Exit; end;   { 64-bit cell }
   if lo = 'float' then begin Result := tyDouble; Inc(i); Exit; end;
   if lo = 'bool' then begin Result := tyBoolean; Inc(i); Exit; end;
@@ -9640,7 +9641,7 @@ begin
           { Shared-parser builtins are not Procs; without this they would fall
             through to tyVariant and poison the local's type (a variant local
             scalar-loaded on `return` yields its TAG, not the value). }
-          lo := LowerCase(name);
+          lo := PyBuiltinFold(name);
           { a def of this file named after a builtin: ITS result type, not the
             builtin's -- `def len(x): return "USER"` made every def returning
             len(...) register an int over a str value }
@@ -9763,6 +9764,11 @@ begin
               begin
                 procIdx := FindProc(name);
                 if isNilPy and (procIdx >= 0) and PyMainFileDefines(i, name) then procIdx := -1;
+                { the class `Next` is not pylib's `next` }
+                if NilPyUserCode and (procIdx >= 0) and (Procs[procIdx].Name <> name) and
+                   (ProcUnitIdx[procIdx] >= 0) then
+                  if (Strs[ProcUnitIdx[procIdx]].Text = 'pylib') or (Strs[ProcUnitIdx[procIdx]].Text = 'pyeval') then
+                    procIdx := -1;
               end;
             end;
             { a class the token's own file declares, not registered yet: the
@@ -13002,7 +13008,7 @@ end;
 function PyIsSetCall: Boolean;
 begin
   Result := (CurTok.Kind = tkIdent) and
-            (CaseEqual(CurTok.SVal, 'set') or CaseEqual(CurTok.SVal, 'frozenset')) and
+            ((PyBuiltinFold(CurTok.SVal) = 'set') or (PyBuiltinFold(CurTok.SVal) = 'frozenset')) and
             (TokPos < TokCount) and (Tokens[TokPos].Kind = tkLParen) and
             (not PyUserNameShadowsHere(CurTok.SVal));
 end;
@@ -13013,7 +13019,7 @@ end;
   feature-nilpy-frozenset }
 function PyIsFrozenSetCall: Boolean;
 begin
-  Result := (CurTok.Kind = tkIdent) and CaseEqual(CurTok.SVal, 'frozenset');
+  Result := (CurTok.Kind = tkIdent) and (PyBuiltinFold(CurTok.SVal) = 'frozenset');
 end;
 
 { Record a hidden container temp as the current statement's, so the
@@ -23371,6 +23377,16 @@ begin
     if CurTok.Kind = tkComma then Next else Break;
   end;
   Expect(tkRParen, ')');
+  { more than the dispatcher for keywords has slots for: as if behind a star }
+  if (starSym < 0) and (kwNamesSym >= 0) and (n > 4) then
+  begin
+    starSym := PyNewContainerTemp('TPyList', 'dynstar');
+    while argsHead >= 0 do
+    begin
+      PyContainerCall1(starSym, 'TPyList', 'append', ASTLeft[argsHead], -1);
+      argsHead := ASTRight[argsHead];
+    end;
+  end;
   { a star list AND keywords: the count is the list's, read at run time }
   if (starSym >= 0) and (kwNamesSym >= 0) and
      (FindProc('pyvar_callv_kw_star') >= 0) then
@@ -35274,6 +35290,13 @@ begin
         Exit;
       end;
     end;
+end;
+
+{ A name to compare with the builtins: `Any`, `Str` and `Set` are a program's own
+  classes in Python, whatever `any`, `str` and `set` are. }
+function PyBuiltinFold(const nm: AnsiString): AnsiString;
+begin
+  if NilPyUserCode then Result := nm else Result := LowerCase(nm);
 end;
 
 function PyClassOfUnit(const name: AnsiString; u: Integer): Integer;
@@ -65355,9 +65378,8 @@ begin
   if cellInit >= 0 then bodyNode := PySeqAppend(cellInit, bodyNode);
   if isGenDef then
   begin
-    { the same state-machine transform the def path runs — see PyParseDef }
-    if not CurGenSeenYield then
-      Error('Nil Python: internal — a method marked generator has no yield');
+    { the same state-machine transform the def path runs, without a yield that
+      was folded away, too: see PyParseDef }
     SLCheckEligible(bodyNode);
     AssignStacklessSlots(procIdx);
     bodyNode := BuildStacklessStep(bodyNode, procIdx);
@@ -77309,6 +77331,23 @@ end;
   The unit ALIAS is what is consulted, not a unit on disk -- `import
   urllib.request` registers the mangled `urllib_request`, which is the name the
   segments join to. }
+{ `pk.Any(1, 2)`: a class pk has from a module of its own, by this very
+  spelling. PyIsExactCtorName asks what THIS module imported, and took the name
+  for the builtin `any`. }
+function PyUnitBringsClass(const nm: AnsiString; u: Integer): Boolean;
+var i: Integer;
+begin
+  Result := False;
+  if (u < 0) or (FindProcInUnit(nm, u) >= 0) then Exit;
+  for i := UClsAliasCount - 1 downto 0 do
+    if (UClsAliasUnitIdx[i] = u) and (UClsAliasOwnerCi[i] < 0) and (UClsAliasCi[i] >= 0) and
+       (PyRawName(UClsAliasNOff[i], UClsAliasNLen[i]) = nm) then
+    begin
+      Result := not UClsIsRecord[UClsAliasCi[i]];
+      Exit;
+    end;
+end;
+
 function PyQualCtorSegs(var unitIdx: Integer): Integer;
 var k, ti, u: Integer; nm: AnsiString;
 begin
@@ -77368,6 +77407,7 @@ begin
       test/test_nilpy_a_qualified_function_is_not_a_case_folded_class.npy }
     if (Tokens[ti + 2].Kind = tkLParen) and (FindUnitOrAlias(nm) >= 0) and
        (PyIsExactCtorNameInUnit(GetTokenStr(ti + 1), FindUnitOrAlias(nm)) or
+        PyUnitBringsClass(GetTokenStr(ti + 1), FindUnitOrAlias(nm)) or
         { the module's own function comes before a class of another module:
           `time.time()` beside `import datetime`, which has a class `time` }
         ((FindProcInUnit(GetTokenStr(ti + 1), FindUnitOrAlias(nm)) < 0) and

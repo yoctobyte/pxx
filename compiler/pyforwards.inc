@@ -133,6 +133,7 @@ function PyMakeSubscriptRead(selfNode, idxArgs, ci, pri: Integer): Integer; forw
 function PyCloneArgChain(head: Integer): Integer; forward;
 function PyMakeStrIndex(baseNode, idxNode: Integer): Integer; forward; { Nil Python s[i] (pyparser.inc) }
 function PyClassOfUnit(const name: AnsiString; u: Integer): Integer; forward;
+function PyBuiltinFold(const nm: AnsiString): AnsiString; forward;
 function PySymHidesUnit(const nm: AnsiString): Boolean; forward;
 function PyModuleAgain(const nm: AnsiString): Boolean; forward;
 function PyImportsHere(const nm: AnsiString): Boolean; forward; { does the file at the cursor say `import nm`? }
