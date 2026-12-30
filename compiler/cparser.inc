@@ -141,9 +141,11 @@ end;
 var
   CSplitNames: array of AnsiString;
   CSplitNameCount: Integer;
-  { AST nodes a unary `*` returned unchanged: a function pointer's
-    dereference is the designator, which decays back (ParseCUnary) }
-  CDerefNoop: array of Boolean;
+  { the AST node the last unary `*` returned unchanged, -1 for none: a
+    function pointer's dereference is the designator, which decays back
+    (ParseCUnary). Not a table over all nodes: their numbers are used again
+    in the next function. bug-c-an-address-of-can-lose-its-ampersand }
+  CDerefNoopNode: Integer;
 
 function CIsSplitName(const name: AnsiString): Boolean;
 var k: Integer;
@@ -9908,8 +9910,7 @@ begin
       begin
         { remembered, so a `&` over it is the pointer again (`&*fp` is fp,
           C11 6.5.3.2p3), not the address of the variable fp }
-        if operand >= Length(CDerefNoop) then SetLength(CDerefNoop, operand * 2 + 1024);
-        CDerefNoop[operand] := True;
+        CDerefNoopNode := operand;
         Result := operand;
         Exit;
       end;
@@ -9944,6 +9945,7 @@ begin
     begin
       Next;
       if CAmpOfCastAhead then Error('C: lvalue required as unary ''&'' operand (the operand is a cast)');
+      CDerefNoopNode := -1;
       operand := ParseCUnary();
       { C11 6.5.3.2p1: the operand of & is not a bit-field. pxx took the
         address of the field's storage unit, silently: the C++ frontend bound
@@ -9969,7 +9971,7 @@ begin
         address of the variable fp: libstdc++'s std::forward<void(&)(int)>
         lowers to `*(void (*)(int))&((*__t))`, so std::thread and
         std::__invoke (w, 9) called a stack address }
-      if (operand < Length(CDerefNoop)) and CDerefNoop[operand] then
+      if operand = CDerefNoopNode then
       begin
         Result := operand;
         Exit;
