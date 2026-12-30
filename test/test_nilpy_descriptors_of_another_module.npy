@@ -1,0 +1,45 @@
+# decorators that are classes with a __get__, from another module or made by a def; functions bound by __get__
+from py_libforms.descr import classproperty, either, ro, Own
+class A:
+    k = 3
+    @classproperty
+    def par(cls):
+        "doc"
+        return cls.k + 1
+    @either
+    def add(self, x): return self.k + x
+    @ro
+    def rules(cls): return cls.k * 2
+    @classmethod
+    def q(cls): return cls.par
+class B(A): k = 9
+a = A(); a.k = 7
+print(A.par, B.par, a.par, A.q(), B().q())
+print(a.add(1), A.add(1), A.rules, a.rules)
+try: a.rules = 3
+except RuntimeError as e: print(e)
+def own(cv=None):
+    def d(f): return Own(f, cv)
+    return d
+def zz(f): return Own(f, "zz")
+class C:
+    k = 4
+    @zz
+    def name(self): return "n", self.k
+    @own(cv="u")
+    def nm(self): return "m", self.k
+    @Own
+    def last(self): return "l"
+print(C.name, C().name, C.nm, C().nm, C.last, C().last)
+def bind(function, o): return function.__get__(o)
+def f(self, x): return self, x
+class D:
+    def __get__(self, o, c=None): return o, c
+    def m(self, z): return z
+print(bind(f, 3)(4), bind(D(), 5), bind(D().m, 1)(2))
+def kind(x):
+    if isinstance(x, (staticmethod, classmethod)): return "m"
+    if isinstance(x, property): return "p"
+    if not isinstance(x, (str, int, classmethod)): return "o"
+    return "v"
+print(kind(3), kind(len), kind("s"), kind(None), isinstance(4, (property, int)))

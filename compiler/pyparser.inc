@@ -4608,6 +4608,10 @@ begin
       runtime test with `object` as the type value, unless the program declares
       its own class of that name.
       bug-n-object-is-the-one-builtin-type-name-that-is-not-a-value }
+    else if ((CurTok.SVal = 'classmethod') or (CurTok.SVal = 'staticmethod') or (CurTok.SVal = 'property')) and
+            (FindUClass(CurTok.SVal) < 0) and (FindSym(CurTok.SVal) < 0) then
+      { no value is one of these here: a method so decorated is its function }
+      term := FalseLit
     else if (CurTok.SVal = 'object') and not PyIsClassTypeExact('object') and
             (FindSym('object') < 0) then
     begin
@@ -71701,6 +71705,13 @@ begin
   Inc(PyLateN);
 end;
 
+function StrNoBlanks(const s: AnsiString): AnsiString;
+var i: Integer;
+begin
+  Result := '';
+  for i := 1 to Length(s) do if s[i] <> ' ' then Result := Result + s[i];
+end;
+
 { Does the source t have `def nm`, `class nm`, `nm = ` or `nm: ` at its top? }
 function PyLateHas(const t, nm: AnsiString): Boolean;
 var p, q: Integer;
@@ -71720,6 +71731,11 @@ begin
         while (q <= Length(t)) and (t[q] = ' ') do Inc(q);
         if (q <= Length(t)) and (t[q] in ['(', ':', '=']) then begin Result := True; Exit; end;
       end;
+      { `a, nm = ..` }
+      q := p;
+      while (q <= Length(t)) and (t[q] in ['a'..'z', 'A'..'Z', '0'..'9', '_', ' ', ',']) do Inc(q);
+      if (q <= Length(t)) and (t[q] = '=') then
+        if (Pos(',' + nm + ',', StrNoBlanks(',' + Copy(t, p, q - p) + ',')) > 0) then begin Result := True; Exit; end;
     end;
     while (p <= Length(t)) and (t[p] <> #10) do Inc(p);
     Inc(p);
@@ -81355,6 +81371,20 @@ begin
           supported and is the spelling that works, because there the receiver
           is declared; a module-level def has nowhere to put one.
           bug-n-staticmethod-is-not-a-value }
+        if (name = 'classmethod') and (CurProc >= 0) then
+        begin
+          { in a def it is an error when it is reached }
+          Next; Expect(tkLParen, '(');
+          ParseExpr;
+          Expect(tkRParen, ')');
+          atRecv := AllocNode(AN_STR_LIT);
+          ASTSOffset[atRecv] := StoredName('classmethod(f) as a value is not supported');
+          ASTSLen[atRecv] := 42;
+          ASTTk[atRecv] := Ord(tyAnsiString);
+          CurASTNode := PyCallProc1('pycall_misfit', atRecv);
+          LastExprTk := tyVariant;
+          Exit;
+        end;
         if name = 'classmethod' then
           Error('Nil Python: classmethod(f) as a value is not supported — it '
                 + 'would have to bind the class as f''s first argument, and a '

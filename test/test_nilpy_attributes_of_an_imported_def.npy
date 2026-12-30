@@ -1,0 +1,10 @@
+# the attributes of a def that another module has; a module whose import of this one is circular
+from py_libforms.docs import chk, two as both, plain
+from textwrap import dedent
+import py_libforms.docs as d
+print(chk.__doc__, both.__doc__, plain.__doc__, chk.__module__, both.__qualname__)
+print(chk.__defaults__, chk.__annotations__, both.__code__.co_argcount, dedent.__module__)
+print(chk.__doc__, d.chk.__doc__, chk(1), both(2))
+import py_libforms.ringa as a
+from py_libforms.ringb import Q, late
+print(a.go(3), Q().m(), late.__doc__, late(1))

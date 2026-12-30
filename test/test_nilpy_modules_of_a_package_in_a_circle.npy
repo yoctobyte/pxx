@@ -1,0 +1,4 @@
+# a class, a def and variables of a module that is still being read
+from py_libforms import cira
+from py_libforms.cirv import V
+print(V().rb.n, V().q(), cira.use(1), V.d.__name__)
