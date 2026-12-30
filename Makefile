@@ -22374,6 +22374,8 @@ test-core: $(COMPILER)
 	  tools/expect_same.sh c_a_pointer_passed_for_a_transparent_union_is_the_pointer "$$($(TESTTMP)/c_tu 2>&1)" "321 300 4000 320"
 	@./$(COMPILER) -O2 test/c_a_null_stub_result_keeps_its_pointee_type.c $(TESTTMP)/c_snp > /dev/null && \
 	  tools/expect_same.sh c_a_null_stub_result_keeps_its_pointee_type "$$($(TESTTMP)/c_snp 2>&1)" "21 13 16 8 5"
+	@./$(COMPILER) -O2 test/c_crtl_mbsrtowcs_old_mode_names_and_mounted.c $(TESTTMP)/c_mbsr > /dev/null && \
+	  tools/expect_same.sh c_crtl_mbsrtowcs_old_mode_names_and_mounted "$$($(TESTTMP)/c_mbsr | tr '\n' ' ')" "modes 400 200 100 same 1 mounted /etc/mtab whole 4[disk] end0 1 srcnull 1 short 2[di] rest sk count 4 same 1 bad -1 eilseq 1 at 2 "
 	@./$(COMPILER) --emit-obj -O2 -ffreestanding -mcmodel=kernel -mno-red-zone test/c_kernel_bss_takes_the_plain_bss_section.c $(TESTTMP)/c_kdsec.o > /dev/null && \
 	  tools/expect_same.sh c_kernel_bss_takes_the_plain_bss_section "$$(readelf -SW $(TESTTMP)/c_kdsec.o | grep -oE ' \.(bss[^ ]*|data\.spin_count|data\.\.read_mostly)' | sort -u | tr -d ' ' | tr '\n' ' ')" ".bss .data..read_mostly .data.spin_count "
 	@./$(COMPILER) -O2 test/c_typeof_of_a_long_long_is_long_long.c $(TESTTMP)/c_tyll > /dev/null && \
@@ -22577,6 +22579,9 @@ test-core: $(COMPILER)
 	  ./$(COMPILER) --target=i386 --emit-obj -O2 -ffreestanding -fno-pic --dce -m16 test/c_i386_m16_object_is_code16gcc.c $(TESTTMP)/c_i386_m16_16.o > /dev/null && \
 	  tools/expect_same.sh c_i386_m16_object_is_code16gcc "$$(python3 tools/m16cmp.py $(TESTTMP)/c_i386_m16_32.o $(TESTTMP)/c_i386_m16_16.o | tail -1)" "m16cmp: 0 differ"
 	@tools/expect_same.sh c_i386_m16_frames_are_enter_and_bp "$$(objdump -d -m i8086 $(TESTTMP)/c_i386_m16_16.o | grep -c 'enter') $$(objdump -d -m i8086 $(TESTTMP)/c_i386_m16_16.o | grep -c '(%ebp)')" "9 0"
+	# the -m16 code's size, a ceiling (2023 bytes at the 2026-12-30 merge): Linux's setup has
+	# 352 bytes of room under its 32 KB, so growth here is a regression to look at
+	@tools/expect_same.sh c_i386_m16_object_size_stays_under_its_ceiling "$$(size -A $(TESTTMP)/c_i386_m16_16.o | awk '$$1 == ".text" { print ($$2 <= 2023) ? "fits" : "grew to " $$2 }')" "fits"
 	@./$(COMPILER) --target=i386 --emit-obj -O2 test/c_i386_va_list_is_a_char_pointer.c $(TESTTMP)/c_i386_vl.o > /dev/null
 	@if gcc -m32 -no-pie -o $(TESTTMP)/c_i386_vl $(TESTTMP)/c_i386_vl.o test/c_i386_va_list_is_a_char_pointer_gcc.c 2> /dev/null; then \
 	  tools/expect_same.sh c_i386_va_list_is_a_char_pointer "$$($(TESTTMP)/c_i386_vl)" "$$(printf '4 909\nmix 9876543210 0.125 31 -4 6 word -17\n12|gcc|00be|-5 14')"; \

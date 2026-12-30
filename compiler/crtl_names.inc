@@ -170,7 +170,7 @@ begin
       ' madvise:sys/mman.h mallinfo:malloc.h mallinfo2:malloc.h malloc:stdlib.h ' +
       ' malloc_info:malloc.h malloc_trim:malloc.h malloc_usable_size:malloc.h mallopt:malloc.h ' +
       ' mblen:stdlib.h mbrlen:wchar.h mbrtoc16:uchar.h mbrtoc32:uchar.h mbrtowc:wchar.h ' +
-      ' mbsinit:wchar.h mbsnrtowcs:wchar_io.h mbsrtowcs:wchar_io.h mbstowcs:stdlib.h ' +
+      ' mbsinit:wchar.h mbsnrtowcs:wchar_io.h mbsrtowcs:wchar.h mbstowcs:stdlib.h ' +
       ' mbtowc:stdlib.h memalign:malloc.h memccpy:string.h memchr:string.h memcmp:string.h ' +
       ' memcpy:string.h memfd_create:sys/mman.h memmem:string.h memmove:string.h ' +
       ' mempcpy:string.h memrchr:string.h memset:string.h memset_explicit:string.h ' +
