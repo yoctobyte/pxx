@@ -69234,6 +69234,8 @@ begin
   for i := 0 to SetConstCount - 1 do
     if (SetConstUnitIdx[i] = u) and CaseEqual(SetConstName[i], nm) then Exit;
   if PyPackageSubmoduleKey(pkgName, nm) <> '' then Exit;
+  { `from math import copysign`: pylib has it }
+  if (PyStdlibCallProc(pkgName + '.' + nm) <> '') or (pkgName = 'os') and (nm = 'environ') then Exit;
   PyUnitServesName := False;
 end;
 

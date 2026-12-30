@@ -1,0 +1,7 @@
+# from math import copysign in a module that a def imports
+def f():
+    from py_late import names
+    return names.floor(2.5), names.basename("a/b"), names.choice([3])
+print(f())
+from py_late import sub
+print(sub.res())
