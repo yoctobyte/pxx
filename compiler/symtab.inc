@@ -2639,7 +2639,11 @@ begin
 {$ENDIF}
   if NilPyUserCode then FindUClass := UClassOfTheCase(name, Result);
   if PasSourceNow and (Result >= 0) then
-    if OtherTypeNearer(name, Result) then FindUClass := -1;
+    if OtherTypeNearer(name, Result) then FindUClass := -1
+    { `class Single` of a Python module: not what pylib means by ^Single }
+    else if (UClsUnitIdx[Result] >= 0) and (UClsUnitIdx[Result] <> CurrentUnitIdx) then
+      if UnitIsPyModule(UClsUnitIdx[Result]) and (UsesRankOf(CurrentUnitIdx, UClsUnitIdx[Result]) < 0) then
+        FindUClass := -1;
 end;
 
 { The user class `name` binds in the unit being compiled: its own class, or one

@@ -6280,6 +6280,7 @@ var
   PyLibStores: AnsiString;   { `:time.sleep:`, library functions that are stored over (PySubLibStores) }
   PyStoredNames: AnsiString; { `:x:y:`, stored over in a class body or an object where no def of the file has the name (PySubReassigned) }
   PyValueNames: AnsiString;   { `:T:U:`, the classes over str, int or float (PySubValues) }
+  PyMadeNames: AnsiString = ':';   { `:A:B:`, the classes whose metaclass has a __call__ }
   PyReNames, PyNewNames, PyPlainNames: AnsiString; { `:A:B:`, the classes with a __new__, own or inherited, and those whose bases are ordinary ones (PySubNew) }
   PyInitSubNames: AnsiString; { `:A:B:`, the classes with an __init_subclass__, own or inherited (PySubInitSub) }
   PyMainFile: AnsiString;    { NilPy: the program's own file }

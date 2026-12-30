@@ -1,0 +1,28 @@
+# a metaclass with __call__: no __init__ in the class, or a base of another module
+class Single(type):
+    def __init__(cls, *args, **kwargs):
+        cls.__instance = None
+        super().__init__(*args, **kwargs)
+    def __call__(cls):
+        if cls.__instance is None: cls.__instance = super().__call__()
+        return cls.__instance
+class U(metaclass=Single): pass
+V = U()
+print(U() is V)
+import datetime
+from py_single import Single
+class U(datetime.tzinfo, metaclass=Single):
+    def utcoffset(self, dt): return datetime.timedelta(0)
+    def dst(self, dt): return datetime.timedelta(0)
+    def tzname(self, dt): return 'UTC'
+    def __repr__(self): return 'U()'
+V = U()
+d = datetime.datetime(2020, 1, 1, tzinfo=V)
+print(V, U() is V, d.tzname(), d.isoformat(), d.tzinfo is V)
+class W(U):
+    def __init__(self): self.k = 3
+print(W().k, W() is W(), W() is V, repr(W()))
+class Z(datetime.tzinfo, metaclass=Single):
+    def __new__(cls): return super().__new__(cls)
+    def __init__(self): self.q = 5
+print(Z().q, Z() is Z())

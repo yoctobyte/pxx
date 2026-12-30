@@ -270,7 +270,7 @@ begin
   begin
     w := w + '    @staticmethod' + #10 + '    def _pxx_make(cls, *a, **k) -> Any:' + #10 +
          '        return cls._pxxm_call(*a, **k)' + #10;
-    PyNewNames := PyNewNames + nm + ':';
+    PyMadeNames := PyMadeNames + nm + ':';
   end;
   PySubSnippet(w, line, b);
   PySubSuiteOnly(b);
@@ -343,6 +343,44 @@ begin
     end;
     Inc(i);
   end;
+end;
+
+{ `from .fac import Single` in this file: has the class Single there a __call__?
+  The main file is read before its modules, so PyMetaDefs may not say. }
+function PyMetaFarCall(const w: AnsiString; lo: Integer): Boolean;
+var i, k, lev, p, e: Integer; path, t, ln: AnsiString; inside: Boolean;
+begin
+  Result := False;
+  for i := lo to TokCount - 5 do
+    if PyNcIs(i, 'from') and PyNcLineStart(i, lo) then
+    begin
+      k := i + 1;
+      lev := 0;
+      while Tokens[k].Kind = tkDot do begin Inc(lev); Inc(k); end;
+      path := '';
+      while Tokens[k].Kind in [tkIdent, tkDot] do
+      begin
+        if Tokens[k].Kind = tkDot then path := path + '/' else path := path + PyLexTokText(k);
+        Inc(k);
+      end;
+      if (path = '') or (Tokens[k].Kind <> tkUses) or not PySubNamedOnImport(k, w) then Continue;
+      if not PySubFindModule(path, lev) or PyMvPas then Exit;
+      t := PyMvText;
+      inside := False;
+      p := 1;
+      while p <= Length(t) do
+      begin
+        e := p;
+        while (e <= Length(t)) and (t[e] <> #10) do Inc(e);
+        ln := Copy(t, p, e - p);
+        if Copy(ln, 1, 6 + Length(w)) = 'class ' + w then
+          inside := (Length(ln) > 6 + Length(w)) and (ln[7 + Length(w)] in ['(', ':', ' '])
+        else if (ln <> '') and not (ln[1] in [' ', #9, #13, '#', ')']) then inside := False
+        else if inside and (Pos('def __call__(', ln) > 0) then begin Result := True; Exit; end;
+        p := e + 1;
+      end;
+      Exit;
+    end;
 end;
 
 procedure PySubMeta(lo: Integer);
@@ -423,7 +461,7 @@ begin
           w := PyLexTokText(q - 1);
           isMeta := False;
           hooked := True;
-          if PyMetaIn(PyMetaDefs, w + '.__call__') then called := True;
+          if PyMetaIn(PyMetaDefs, w + '.__call__') or PyMetaFarCall(w, lo) then called := True;
           if PyMetaIn(PyMetaDefs, w + '.__instancecheck__') then PyMetaInst := PyMetaInst + nm + ':';
           PyTbInit(b);
           for p := k + 2 to q - 1 do PyTbTok(b, Tokens[p]);
@@ -442,7 +480,12 @@ begin
       else if hooked then
       begin
         PyMetaHooked := PyMetaHooked + nm + ':';
-        if called then PyMetaCalled := PyMetaCalled + nm + ':';
+        if called then
+        begin
+          PyMetaCalled := PyMetaCalled + nm + ':';
+          { a construction answers what that __call__ does, whatever the bases are }
+          PyMadeNames := PyMadeNames + nm + ':';
+        end;
         PyTbInit(b);
         PyTbAdd(b, tkIdent, nm, line);
         PyTbAdd(b, tkDot, '', line);

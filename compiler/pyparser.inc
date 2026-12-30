@@ -2115,13 +2115,23 @@ end;
 { Does a construction of class ci run its __new__ (PySubNew)? It answers a
   Variant then: whatever __new__ returned. }
 function PyCtorGoesByNew(ci: Integer): Boolean;
+var k: Integer;
 begin
   Result := False;
-  if (ci < 0) or (PyNewNames = '') or (PyNewNames = ':') then Exit;
+  if (ci < 0) or ((PyNewNames = '') or (PyNewNames = ':')) and (PyMadeNames = ':') then Exit;
   Result := FindUMeth(ci, '_pxx_make') >= 0;
   { with two bases it gets that one with its layout }
   if not Result and UClsCaseSensFields[ci] then
-    Result := Pos(':' + PyRawName(UClsNOff[ci], UClsNLen[ci]) + ':', PyNewNames) > 0;
+    Result := (Pos(':' + PyRawName(UClsNOff[ci], UClsNLen[ci]) + ':', PyNewNames) > 0) or
+              (Pos(':' + PyRawName(UClsNOff[ci], UClsNLen[ci]) + ':', PyMadeNames) > 0);
+  { `class U(datetime.tzinfo, metaclass=Single)`, Single of another module }
+  k := 0;
+  while not Result and (PyMadeNames <> ':') and (k < UClsFlatN) do
+  begin
+    if UClsFlatOwner[k] = ci then Result := FindUMeth(UClsFlatBase[k], '_pxx_make') >= 0;
+    Inc(k);
+  end;
+  if not Result and (PyMadeNames <> ':') and (UClsParent[ci] >= 0) then Result := PyCtorGoesByNew(UClsParent[ci]);
 end;
 
 function PyIsClassTypeExact(const nm: AnsiString): Boolean;
