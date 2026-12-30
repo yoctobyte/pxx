@@ -1,0 +1,684 @@
+arr: *(*(arr + 2) + 3) 23
+arr: *(*(2 + arr) + 1) 21
+arr: (*(arr + one))[2] 12
+arr: arr[2][1] 21
+arr: (arr + 1)[1][3] 23
+arr: **(arr + 1) 10
+arr: **arr 0
+arr: *arr[1] 10
+arr: (*arr)[3] 3
+arr: *(arr[one] + 2) 12
+arr: (int)sizeof *(arr + 1) 16
+arr: (int)sizeof *arr 16
+arr: (int)sizeof arr[1] 16
+arr: (int)sizeof **(arr + 1) 4
+arr: (int)sizeof arr[1][1] 4
+arr: (int)((char *)(arr + 2) - (char *)arr) 32
+arr: (int)((arr + 2) - arr) 2
+arr: *(one + *(arr + 1)) 11
+arr: g(*(arr + 2)) 83
+arr: g(arr[2]) 83
+arr: (arr + 2)[-1][2] 12
+arr: *(*(arr + 2 - one) + 1) 11
+arr: (int)sizeof(*arr + 1) 1
+arr: *&(*(arr + 1))[2] 12
+arr: (int)sizeof *(1 + arr) 16
+var: *(*(p + 2) + 3) 23
+var: *(*(2 + p) + 1) 21
+var: (*(p + one))[2] 12
+var: p[2][1] 21
+var: (p + 1)[1][3] 23
+var: **(p + 1) 10
+var: **p 0
+var: *p[1] 10
+var: (*p)[3] 3
+var: *(p[one] + 2) 12
+var: (int)sizeof *(p + 1) 16
+var: (int)sizeof *p 16
+var: (int)sizeof p[1] 16
+var: (int)sizeof **(p + 1) 4
+var: (int)sizeof p[1][1] 4
+var: (int)((char *)(p + 2) - (char *)p) 32
+var: (int)((p + 2) - p) 2
+var: *(one + *(p + 1)) 11
+var: g(*(p + 2)) 83
+var: g(p[2]) 83
+var: (p + 2)[-1][2] 12
+var: *(*(p + 2 - one) + 1) 11
+var: (int)sizeof(*p + 1) 1
+var: *&(*(p + 1))[2] 12
+var: (int)sizeof *(1 + p) 16
+cast: *(*(((int (*)[4])v) + 2) + 3) 23
+cast: *(*(2 + ((int (*)[4])v)) + 1) 21
+cast: (*(((int (*)[4])v) + one))[2] 12
+cast: ((int (*)[4])v)[2][1] 21
+cast: (((int (*)[4])v) + 1)[1][3] 23
+cast: **(((int (*)[4])v) + 1) 10
+cast: **((int (*)[4])v) 0
+cast: *((int (*)[4])v)[1] 10
+cast: (*((int (*)[4])v))[3] 3
+cast: *(((int (*)[4])v)[one] + 2) 12
+cast: (int)sizeof *(((int (*)[4])v) + 1) 16
+cast: (int)sizeof *((int (*)[4])v) 16
+cast: (int)sizeof ((int (*)[4])v)[1] 16
+cast: (int)sizeof **(((int (*)[4])v) + 1) 4
+cast: (int)sizeof ((int (*)[4])v)[1][1] 4
+cast: (int)((char *)(((int (*)[4])v) + 2) - (char *)((int (*)[4])v)) 32
+cast: (int)((((int (*)[4])v) + 2) - ((int (*)[4])v)) 2
+cast: *(one + *(((int (*)[4])v) + 1)) 11
+cast: g(*(((int (*)[4])v) + 2)) 83
+cast: g(((int (*)[4])v)[2]) 83
+cast: (((int (*)[4])v) + 2)[-1][2] 12
+cast: *(*(((int (*)[4])v) + 2 - one) + 1) 11
+cast: (int)sizeof(*((int (*)[4])v) + 1) 1
+cast: *&(*(((int (*)[4])v) + 1))[2] 12
+cast: (int)sizeof *(1 + ((int (*)[4])v)) 16
+tdcast: *(*(((prow)v) + 2) + 3) 23
+tdcast: *(*(2 + ((prow)v)) + 1) 21
+tdcast: (*(((prow)v) + one))[2] 12
+tdcast: ((prow)v)[2][1] 21
+tdcast: (((prow)v) + 1)[1][3] 23
+tdcast: **(((prow)v) + 1) 10
+tdcast: **((prow)v) 0
+tdcast: *((prow)v)[1] 10
+tdcast: (*((prow)v))[3] 3
+tdcast: *(((prow)v)[one] + 2) 12
+tdcast: (int)sizeof *(((prow)v) + 1) 16
+tdcast: (int)sizeof *((prow)v) 16
+tdcast: (int)sizeof ((prow)v)[1] 16
+tdcast: (int)sizeof **(((prow)v) + 1) 4
+tdcast: (int)sizeof ((prow)v)[1][1] 4
+tdcast: (int)((char *)(((prow)v) + 2) - (char *)((prow)v)) 32
+tdcast: (int)((((prow)v) + 2) - ((prow)v)) 2
+tdcast: *(one + *(((prow)v) + 1)) 11
+tdcast: g(*(((prow)v) + 2)) 83
+tdcast: g(((prow)v)[2]) 83
+tdcast: (((prow)v) + 2)[-1][2] 12
+tdcast: *(*(((prow)v) + 2 - one) + 1) 11
+tdcast: (int)sizeof(*((prow)v) + 1) 1
+tdcast: *&(*(((prow)v) + 1))[2] 12
+tdcast: (int)sizeof *(1 + ((prow)v)) 16
+tdptr: *(*(((row *)v) + 2) + 3) 23
+tdptr: *(*(2 + ((row *)v)) + 1) 21
+tdptr: (*(((row *)v) + one))[2] 12
+tdptr: ((row *)v)[2][1] 21
+tdptr: (((row *)v) + 1)[1][3] 23
+tdptr: **(((row *)v) + 1) 10
+tdptr: **((row *)v) 0
+tdptr: *((row *)v)[1] 10
+tdptr: (*((row *)v))[3] 3
+tdptr: *(((row *)v)[one] + 2) 12
+tdptr: (int)sizeof *(((row *)v) + 1) 16
+tdptr: (int)sizeof *((row *)v) 16
+tdptr: (int)sizeof ((row *)v)[1] 16
+tdptr: (int)sizeof **(((row *)v) + 1) 4
+tdptr: (int)sizeof ((row *)v)[1][1] 4
+tdptr: (int)((char *)(((row *)v) + 2) - (char *)((row *)v)) 32
+tdptr: (int)((((row *)v) + 2) - ((row *)v)) 2
+tdptr: *(one + *(((row *)v) + 1)) 11
+tdptr: g(*(((row *)v) + 2)) 83
+tdptr: g(((row *)v)[2]) 83
+tdptr: (((row *)v) + 2)[-1][2] 12
+tdptr: *(*(((row *)v) + 2 - one) + 1) 11
+tdptr: (int)sizeof(*((row *)v) + 1) 1
+tdptr: *&(*(((row *)v) + 1))[2] 12
+tdptr: (int)sizeof *(1 + ((row *)v)) 16
+field: *(*(s.p + 2) + 3) 23
+field: *(*(2 + s.p) + 1) 21
+field: (*(s.p + one))[2] 12
+field: s.p[2][1] 21
+field: (s.p + 1)[1][3] 23
+field: **(s.p + 1) 10
+field: **s.p 0
+field: *s.p[1] 10
+field: (*s.p)[3] 3
+field: *(s.p[one] + 2) 12
+field: (int)sizeof *(s.p + 1) 16
+field: (int)sizeof *s.p 16
+field: (int)sizeof s.p[1] 16
+field: (int)sizeof **(s.p + 1) 4
+field: (int)sizeof s.p[1][1] 4
+field: (int)((char *)(s.p + 2) - (char *)s.p) 32
+field: (int)((s.p + 2) - s.p) 2
+field: *(one + *(s.p + 1)) 11
+field: g(*(s.p + 2)) 83
+field: g(s.p[2]) 83
+field: (s.p + 2)[-1][2] 12
+field: *(*(s.p + 2 - one) + 1) 11
+field: (int)sizeof(*s.p + 1) 1
+field: *&(*(s.p + 1))[2] 12
+field: (int)sizeof *(1 + s.p) 16
+pfield: *(*(sp->p + 2) + 3) 23
+pfield: *(*(2 + sp->p) + 1) 21
+pfield: (*(sp->p + one))[2] 12
+pfield: sp->p[2][1] 21
+pfield: (sp->p + 1)[1][3] 23
+pfield: **(sp->p + 1) 10
+pfield: **sp->p 0
+pfield: *sp->p[1] 10
+pfield: (*sp->p)[3] 3
+pfield: *(sp->p[one] + 2) 12
+pfield: (int)sizeof *(sp->p + 1) 16
+pfield: (int)sizeof *sp->p 16
+pfield: (int)sizeof sp->p[1] 16
+pfield: (int)sizeof **(sp->p + 1) 4
+pfield: (int)sizeof sp->p[1][1] 4
+pfield: (int)((char *)(sp->p + 2) - (char *)sp->p) 32
+pfield: (int)((sp->p + 2) - sp->p) 2
+pfield: *(one + *(sp->p + 1)) 11
+pfield: g(*(sp->p + 2)) 83
+pfield: g(sp->p[2]) 83
+pfield: (sp->p + 2)[-1][2] 12
+pfield: *(*(sp->p + 2 - one) + 1) 11
+pfield: (int)sizeof(*sp->p + 1) 1
+pfield: *&(*(sp->p + 1))[2] 12
+pfield: (int)sizeof *(1 + sp->p) 16
+elem: *(*(ap[1] + 2) + 3) 23
+elem: *(*(2 + ap[1]) + 1) 21
+elem: (*(ap[1] + one))[2] 12
+elem: ap[1][2][1] 21
+elem: (ap[1] + 1)[1][3] 23
+elem: **(ap[1] + 1) 10
+elem: **ap[1] 0
+elem: *ap[1][1] 10
+elem: (*ap[1])[3] 3
+elem: *(ap[1][one] + 2) 12
+elem: (int)sizeof *(ap[1] + 1) 16
+elem: (int)sizeof *ap[1] 16
+elem: (int)sizeof ap[1][1] 16
+elem: (int)sizeof **(ap[1] + 1) 4
+elem: (int)sizeof ap[1][1][1] 4
+elem: (int)((char *)(ap[1] + 2) - (char *)ap[1]) 32
+elem: (int)((ap[1] + 2) - ap[1]) 2
+elem: *(one + *(ap[1] + 1)) 11
+elem: g(*(ap[1] + 2)) 83
+elem: g(ap[1][2]) 83
+elem: (ap[1] + 2)[-1][2] 12
+elem: *(*(ap[1] + 2 - one) + 1) 11
+elem: (int)sizeof(*ap[1] + 1) 1
+elem: *&(*(ap[1] + 1))[2] 12
+elem: (int)sizeof *(1 + ap[1]) 16
+call: *(*(f() + 2) + 3) 23
+call: *(*(2 + f()) + 1) 21
+call: (*(f() + one))[2] 12
+call: f()[2][1] 21
+call: (f() + 1)[1][3] 23
+call: **(f() + 1) 10
+call: **f() 0
+call: *f()[1] 10
+call: (*f())[3] 3
+call: *(f()[one] + 2) 12
+call: (int)sizeof *(f() + 1) 16
+call: (int)sizeof *f() 16
+call: (int)sizeof f()[1] 16
+call: (int)sizeof **(f() + 1) 4
+call: (int)sizeof f()[1][1] 4
+call: (int)((char *)(f() + 2) - (char *)f()) 32
+call: (int)((f() + 2) - f()) 2
+call: *(one + *(f() + 1)) 11
+call: g(*(f() + 2)) 83
+call: g(f()[2]) 83
+call: (f() + 2)[-1][2] 12
+call: *(*(f() + 2 - one) + 1) 11
+call: (int)sizeof(*f() + 1) 1
+call: *&(*(f() + 1))[2] 12
+call: (int)sizeof *(1 + f()) 16
+icall: *(*((*fp)() + 2) + 3) 23
+icall: *(*(2 + (*fp)()) + 1) 21
+icall: (*((*fp)() + one))[2] 12
+icall: (*fp)()[2][1] 21
+icall: ((*fp)() + 1)[1][3] 23
+icall: **((*fp)() + 1) 10
+icall: **(*fp)() 0
+icall: *(*fp)()[1] 10
+icall: (*(*fp)())[3] 3
+icall: *((*fp)()[one] + 2) 12
+icall: (int)sizeof *((*fp)() + 1) 16
+icall: (int)sizeof *(*fp)() 16
+icall: (int)sizeof **((*fp)() + 1) 4
+icall: (int)((char *)((*fp)() + 2) - (char *)(*fp)()) 32
+icall: (int)(((*fp)() + 2) - (*fp)()) 2
+icall: *(one + *((*fp)() + 1)) 11
+icall: g(*((*fp)() + 2)) 83
+icall: g((*fp)()[2]) 83
+icall: ((*fp)() + 2)[-1][2] 12
+icall: *(*((*fp)() + 2 - one) + 1) 11
+icall: (int)sizeof(*(*fp)() + 1) 1
+icall: *&(*((*fp)() + 1))[2] 12
+icall: (int)sizeof *(1 + (*fp)()) 16
+addr: *(*((&arr[0]) + 2) + 3) 23
+addr: *(*(2 + (&arr[0])) + 1) 21
+addr: (*((&arr[0]) + one))[2] 12
+addr: (&arr[0])[2][1] 21
+addr: ((&arr[0]) + 1)[1][3] 23
+addr: **((&arr[0]) + 1) 10
+addr: **(&arr[0]) 0
+addr: *(&arr[0])[1] 10
+addr: (*(&arr[0]))[3] 3
+addr: *((&arr[0])[one] + 2) 12
+addr: (int)sizeof *((&arr[0]) + 1) 16
+addr: (int)sizeof *(&arr[0]) 16
+addr: (int)sizeof (&arr[0])[1] 16
+addr: (int)sizeof **((&arr[0]) + 1) 4
+addr: (int)sizeof (&arr[0])[1][1] 4
+addr: (int)((char *)((&arr[0]) + 2) - (char *)(&arr[0])) 32
+addr: (int)(((&arr[0]) + 2) - (&arr[0])) 2
+addr: *(one + *((&arr[0]) + 1)) 11
+addr: g(*((&arr[0]) + 2)) 83
+addr: g((&arr[0])[2]) 83
+addr: ((&arr[0]) + 2)[-1][2] 12
+addr: *(*((&arr[0]) + 2 - one) + 1) 11
+addr: (int)sizeof(*(&arr[0]) + 1) 1
+addr: *&(*((&arr[0]) + 1))[2] 12
+addr: (int)sizeof *(1 + (&arr[0])) 16
+tern: *(*((one ? p : (int (*)[4])v) + 2) + 3) 23
+tern: *(*(2 + (one ? p : (int (*)[4])v)) + 1) 21
+tern: (*((one ? p : (int (*)[4])v) + one))[2] 12
+tern: (one ? p : (int (*)[4])v)[2][1] 21
+tern: ((one ? p : (int (*)[4])v) + 1)[1][3] 23
+tern: **((one ? p : (int (*)[4])v) + 1) 10
+tern: **(one ? p : (int (*)[4])v) 0
+tern: *(one ? p : (int (*)[4])v)[1] 10
+tern: (*(one ? p : (int (*)[4])v))[3] 3
+tern: *((one ? p : (int (*)[4])v)[one] + 2) 12
+tern: (int)sizeof *((one ? p : (int (*)[4])v) + 1) 16
+tern: (int)sizeof *(one ? p : (int (*)[4])v) 16
+tern: (int)sizeof (one ? p : (int (*)[4])v)[1] 16
+tern: (int)sizeof **((one ? p : (int (*)[4])v) + 1) 4
+tern: (int)sizeof (one ? p : (int (*)[4])v)[1][1] 4
+tern: (int)((char *)((one ? p : (int (*)[4])v) + 2) - (char *)(one ? p : (int (*)[4])v)) 32
+tern: (int)(((one ? p : (int (*)[4])v) + 2) - (one ? p : (int (*)[4])v)) 2
+tern: *(one + *((one ? p : (int (*)[4])v) + 1)) 11
+tern: g(*((one ? p : (int (*)[4])v) + 2)) 83
+tern: g((one ? p : (int (*)[4])v)[2]) 83
+tern: ((one ? p : (int (*)[4])v) + 2)[-1][2] 12
+tern: *(*((one ? p : (int (*)[4])v) + 2 - one) + 1) 11
+tern: (int)sizeof(*(one ? p : (int (*)[4])v) + 1) 1
+tern: *&(*((one ? p : (int (*)[4])v) + 1))[2] 12
+tern: (int)sizeof *(1 + (one ? p : (int (*)[4])v)) 16
+tern2: *(*((one ? p : q) + 2) + 3) 23
+tern2: *(*(2 + (one ? p : q)) + 1) 21
+tern2: (*((one ? p : q) + one))[2] 12
+tern2: (one ? p : q)[2][1] 21
+tern2: ((one ? p : q) + 1)[1][3] 23
+tern2: **((one ? p : q) + 1) 10
+tern2: **(one ? p : q) 0
+tern2: *(one ? p : q)[1] 10
+tern2: (*(one ? p : q))[3] 3
+tern2: *((one ? p : q)[one] + 2) 12
+tern2: (int)sizeof *((one ? p : q) + 1) 16
+tern2: (int)sizeof *(one ? p : q) 16
+tern2: (int)sizeof (one ? p : q)[1] 16
+tern2: (int)sizeof **((one ? p : q) + 1) 4
+tern2: (int)sizeof (one ? p : q)[1][1] 4
+tern2: (int)((char *)((one ? p : q) + 2) - (char *)(one ? p : q)) 32
+tern2: (int)(((one ? p : q) + 2) - (one ? p : q)) 2
+tern2: *(one + *((one ? p : q) + 1)) 11
+tern2: g(*((one ? p : q) + 2)) 83
+tern2: g((one ? p : q)[2]) 83
+tern2: ((one ? p : q) + 2)[-1][2] 12
+tern2: *(*((one ? p : q) + 2 - one) + 1) 11
+tern2: (int)sizeof(*(one ? p : q) + 1) 1
+tern2: *&(*((one ? p : q) + 1))[2] 12
+tern2: (int)sizeof *(1 + (one ? p : q)) 16
+comma: *(*((one++, one--, p) + 2) + 3) 23
+comma: *(*(2 + (one++, one--, p)) + 1) 21
+comma: (*((one++, one--, p) + one))[2] 12
+comma: (one++, one--, p)[2][1] 21
+comma: ((one++, one--, p) + 1)[1][3] 23
+comma: **((one++, one--, p) + 1) 10
+comma: **(one++, one--, p) 0
+comma: *(one++, one--, p)[1] 10
+comma: (*(one++, one--, p))[3] 3
+comma: *((one++, one--, p)[one] + 2) 12
+comma: (int)sizeof *((one++, one--, p) + 1) 16
+comma: (int)sizeof *(one++, one--, p) 16
+comma: (int)sizeof (one++, one--, p)[1] 16
+comma: (int)sizeof **((one++, one--, p) + 1) 4
+comma: (int)sizeof (one++, one--, p)[1][1] 4
+comma: (int)((char *)((one++, one--, p) + 2) - (char *)(one++, one--, p)) 32
+comma: (int)(((one++, one--, p) + 2) - (one++, one--, p)) 2
+comma: *(one + *((one++, one--, p) + 1)) 11
+comma: g(*((one++, one--, p) + 2)) 83
+comma: g((one++, one--, p)[2]) 83
+comma: ((one++, one--, p) + 2)[-1][2] 12
+comma: *(*((one++, one--, p) + 2 - one) + 1) 11
+comma: (int)sizeof(*(one++, one--, p) + 1) 1
+comma: *&(*((one++, one--, p) + 1))[2] 12
+comma: (int)sizeof *(1 + (one++, one--, p)) 16
+par: *(*((((int (*)[4])v)) + 2) + 3) 23
+par: *(*(2 + (((int (*)[4])v))) + 1) 21
+par: (*((((int (*)[4])v)) + one))[2] 12
+par: (((int (*)[4])v))[2][1] 21
+par: ((((int (*)[4])v)) + 1)[1][3] 23
+par: **((((int (*)[4])v)) + 1) 10
+par: **(((int (*)[4])v)) 0
+par: *(((int (*)[4])v))[1] 10
+par: (*(((int (*)[4])v)))[3] 3
+par: *((((int (*)[4])v))[one] + 2) 12
+par: (int)sizeof *((((int (*)[4])v)) + 1) 16
+par: (int)sizeof *(((int (*)[4])v)) 16
+par: (int)sizeof **((((int (*)[4])v)) + 1) 4
+par: (int)((char *)((((int (*)[4])v)) + 2) - (char *)(((int (*)[4])v))) 32
+par: (int)(((((int (*)[4])v)) + 2) - (((int (*)[4])v))) 2
+par: *(one + *((((int (*)[4])v)) + 1)) 11
+par: g(*((((int (*)[4])v)) + 2)) 83
+par: g((((int (*)[4])v))[2]) 83
+par: ((((int (*)[4])v)) + 2)[-1][2] 12
+par: *(*((((int (*)[4])v)) + 2 - one) + 1) 11
+par: (int)sizeof(*(((int (*)[4])v)) + 1) 1
+par: *&(*((((int (*)[4])v)) + 1))[2] 12
+par: (int)sizeof *(1 + (((int (*)[4])v))) 16
+deref: *(*((*pp) + 2) + 3) 23
+deref: *(*(2 + (*pp)) + 1) 21
+deref: (*((*pp) + one))[2] 12
+deref: (*pp)[2][1] 21
+deref: ((*pp) + 1)[1][3] 23
+deref: **((*pp) + 1) 10
+deref: **(*pp) 0
+deref: *(*pp)[1] 10
+deref: (*(*pp))[3] 3
+deref: *((*pp)[one] + 2) 12
+deref: (int)sizeof *((*pp) + 1) 16
+deref: (int)sizeof *(*pp) 16
+deref: (int)sizeof (*pp)[1] 16
+deref: (int)sizeof **((*pp) + 1) 4
+deref: (int)sizeof (*pp)[1][1] 4
+deref: (int)((char *)((*pp) + 2) - (char *)(*pp)) 32
+deref: (int)(((*pp) + 2) - (*pp)) 2
+deref: *(one + *((*pp) + 1)) 11
+deref: g(*((*pp) + 2)) 83
+deref: g((*pp)[2]) 83
+deref: ((*pp) + 2)[-1][2] 12
+deref: *(*((*pp) + 2 - one) + 1) 11
+deref: (int)sizeof(*(*pp) + 1) 1
+deref: *&(*((*pp) + 1))[2] 12
+deref: (int)sizeof *(1 + (*pp)) 16
+fieldarr: *(*(s.m + 2) + 3) 23
+fieldarr: *(*(2 + s.m) + 1) 21
+fieldarr: (*(s.m + one))[2] 12
+fieldarr: s.m[2][1] 21
+fieldarr: (s.m + 1)[1][3] 23
+fieldarr: **(s.m + 1) 10
+fieldarr: **s.m 0
+fieldarr: *s.m[1] 10
+fieldarr: (*s.m)[3] 3
+fieldarr: *(s.m[one] + 2) 12
+fieldarr: (int)sizeof *(s.m + 1) 16
+fieldarr: (int)sizeof *s.m 16
+fieldarr: (int)sizeof s.m[1] 16
+fieldarr: (int)sizeof **(s.m + 1) 4
+fieldarr: (int)sizeof s.m[1][1] 4
+fieldarr: (int)((char *)(s.m + 2) - (char *)s.m) 32
+fieldarr: (int)((s.m + 2) - s.m) 2
+fieldarr: *(one + *(s.m + 1)) 11
+fieldarr: g(*(s.m + 2)) 83
+fieldarr: g(s.m[2]) 83
+fieldarr: (s.m + 2)[-1][2] 12
+fieldarr: *(*(s.m + 2 - one) + 1) 11
+fieldarr: (int)sizeof(*s.m + 1) 1
+fieldarr: *&(*(s.m + 1))[2] 12
+fieldarr: (int)sizeof *(1 + s.m) 16
+cc: *(*(((int (*)[4])(void *)arr) + 2) + 3) 23
+cc: *(*(2 + ((int (*)[4])(void *)arr)) + 1) 21
+cc: (*(((int (*)[4])(void *)arr) + one))[2] 12
+cc: ((int (*)[4])(void *)arr)[2][1] 21
+cc: (((int (*)[4])(void *)arr) + 1)[1][3] 23
+cc: **(((int (*)[4])(void *)arr) + 1) 10
+cc: **((int (*)[4])(void *)arr) 0
+cc: *((int (*)[4])(void *)arr)[1] 10
+cc: (*((int (*)[4])(void *)arr))[3] 3
+cc: *(((int (*)[4])(void *)arr)[one] + 2) 12
+cc: (int)sizeof *(((int (*)[4])(void *)arr) + 1) 16
+cc: (int)sizeof *((int (*)[4])(void *)arr) 16
+cc: (int)sizeof ((int (*)[4])(void *)arr)[1] 16
+cc: (int)sizeof **(((int (*)[4])(void *)arr) + 1) 4
+cc: (int)sizeof ((int (*)[4])(void *)arr)[1][1] 4
+cc: (int)((char *)(((int (*)[4])(void *)arr) + 2) - (char *)((int (*)[4])(void *)arr)) 32
+cc: (int)((((int (*)[4])(void *)arr) + 2) - ((int (*)[4])(void *)arr)) 2
+cc: *(one + *(((int (*)[4])(void *)arr) + 1)) 11
+cc: g(*(((int (*)[4])(void *)arr) + 2)) 83
+cc: g(((int (*)[4])(void *)arr)[2]) 83
+cc: (((int (*)[4])(void *)arr) + 2)[-1][2] 12
+cc: *(*(((int (*)[4])(void *)arr) + 2 - one) + 1) 11
+cc: (int)sizeof(*((int (*)[4])(void *)arr) + 1) 1
+cc: *&(*(((int (*)[4])(void *)arr) + 1))[2] 12
+cc: (int)sizeof *(1 + ((int (*)[4])(void *)arr)) 16
+arr: (*(sa + 2))[1].b 251
+arr: (*(sa + 1))->a 100
+arr: sa[2][1].b 251
+arr: (sa[1] + 2)->b 152
+arr: (*sa)[1].a 1
+arr: (*(*(sa + 1) + 1)).b 151
+arr: (int)sizeof *(sa + 1) 48
+arr: (int)sizeof sa[1][0] 12
+arr: (*(1 + sa) + 1)->b 151
+arr: (sa + 1)[1][3].a 203
+arr: sa[one]->b 150
+arr: (int)((char *)(sa + 1) - (char *)sa) 48
+arr: (int)((char *)(*sa + 1) - (char *)sa) 12
+var: (*(ps + 2))[1].b 251
+var: (*(ps + 1))->a 100
+var: ps[2][1].b 251
+var: (ps[1] + 2)->b 152
+var: (*ps)[1].a 1
+var: (*(*(ps + 1) + 1)).b 151
+var: (int)sizeof *(ps + 1) 48
+var: (int)sizeof ps[1][0] 12
+var: (*(1 + ps) + 1)->b 151
+var: (ps + 1)[1][3].a 203
+var: ps[one]->b 150
+var: (int)((char *)(ps + 1) - (char *)ps) 48
+var: (int)((char *)(*ps + 1) - (char *)ps) 12
+cast: (*(((struct S (*)[4])sv) + 2))[1].b 251
+cast: (*(((struct S (*)[4])sv) + 1))->a 100
+cast: ((struct S (*)[4])sv)[2][1].b 251
+cast: (((struct S (*)[4])sv)[1] + 2)->b 152
+cast: (*((struct S (*)[4])sv))[1].a 1
+cast: (*(*(((struct S (*)[4])sv) + 1) + 1)).b 151
+cast: (int)sizeof *(((struct S (*)[4])sv) + 1) 48
+cast: (int)sizeof ((struct S (*)[4])sv)[1][0] 12
+cast: (*(1 + ((struct S (*)[4])sv)) + 1)->b 151
+cast: (((struct S (*)[4])sv) + 1)[1][3].a 203
+cast: ((struct S (*)[4])sv)[one]->b 150
+cast: (int)((char *)(((struct S (*)[4])sv) + 1) - (char *)((struct S (*)[4])sv)) 48
+cast: (int)((char *)(*((struct S (*)[4])sv) + 1) - (char *)((struct S (*)[4])sv)) 12
+field: (*(s.ps + 2))[1].b 251
+field: (*(s.ps + 1))->a 100
+field: s.ps[2][1].b 251
+field: (s.ps[1] + 2)->b 152
+field: (*s.ps)[1].a 1
+field: (*(*(s.ps + 1) + 1)).b 151
+field: (int)sizeof *(s.ps + 1) 48
+field: (int)sizeof s.ps[1][0] 12
+field: (*(1 + s.ps) + 1)->b 151
+field: (s.ps + 1)[1][3].a 203
+field: s.ps[one]->b 150
+field: (int)((char *)(s.ps + 1) - (char *)s.ps) 48
+field: (int)((char *)(*s.ps + 1) - (char *)s.ps) 12
+call: (*(fs() + 2))[1].b 251
+call: (*(fs() + 1))->a 100
+call: fs()[2][1].b 251
+call: (fs()[1] + 2)->b 152
+call: (*fs())[1].a 1
+call: (*(*(fs() + 1) + 1)).b 151
+call: (int)sizeof *(fs() + 1) 48
+call: (int)sizeof fs()[1][0] 12
+call: (*(1 + fs()) + 1)->b 151
+call: (fs() + 1)[1][3].a 203
+call: fs()[one]->b 150
+call: (int)((char *)(fs() + 1) - (char *)fs()) 48
+call: (int)((char *)(*fs() + 1) - (char *)fs()) 12
+tern: (*((one ? ps : (struct S (*)[4])sv) + 2))[1].b 251
+tern: (*((one ? ps : (struct S (*)[4])sv) + 1))->a 100
+tern: (one ? ps : (struct S (*)[4])sv)[2][1].b 251
+tern: ((one ? ps : (struct S (*)[4])sv)[1] + 2)->b 152
+tern: (*(one ? ps : (struct S (*)[4])sv))[1].a 1
+tern: (*(*((one ? ps : (struct S (*)[4])sv) + 1) + 1)).b 151
+tern: (int)sizeof *((one ? ps : (struct S (*)[4])sv) + 1) 48
+tern: (int)sizeof (one ? ps : (struct S (*)[4])sv)[1][0] 12
+tern: (*(1 + (one ? ps : (struct S (*)[4])sv)) + 1)->b 151
+tern: ((one ? ps : (struct S (*)[4])sv) + 1)[1][3].a 203
+tern: (one ? ps : (struct S (*)[4])sv)[one]->b 150
+tern: (int)((char *)((one ? ps : (struct S (*)[4])sv) + 1) - (char *)(one ? ps : (struct S (*)[4])sv)) 48
+tern: (int)((char *)(*(one ? ps : (struct S (*)[4])sv) + 1) - (char *)(one ? ps : (struct S (*)[4])sv)) 12
+addr: (*((&sa[0]) + 2))[1].b 251
+addr: (*((&sa[0]) + 1))->a 100
+addr: (&sa[0])[2][1].b 251
+addr: ((&sa[0])[1] + 2)->b 152
+addr: (*(&sa[0]))[1].a 1
+addr: (*(*((&sa[0]) + 1) + 1)).b 151
+addr: (int)sizeof *((&sa[0]) + 1) 48
+addr: (int)sizeof (&sa[0])[1][0] 12
+addr: (*(1 + (&sa[0])) + 1)->b 151
+addr: ((&sa[0]) + 1)[1][3].a 203
+addr: (&sa[0])[one]->b 150
+addr: (int)((char *)((&sa[0]) + 1) - (char *)(&sa[0])) 48
+addr: (int)((char *)(*(&sa[0]) + 1) - (char *)(&sa[0])) 12
+arr: (*(cube + 1))[2][3] 1203
+arr: *(*(*(cube + 1) + 1) + 2) 1102
+arr: cube[1][2][1] 1201
+arr: ***(cube + 1) 1000
+arr: **cube[1] 1000
+arr: (*cube)[1][2] 102
+arr: (**(cube + 1))[3] 1003
+arr: (int)sizeof *(cube + 1) 48
+arr: (int)sizeof **(cube + 1) 16
+arr: (int)sizeof ***(cube + 1) 4
+arr: (int)sizeof cube[1][1] 16
+arr: (int)sizeof *cube[1] 16
+arr: *(*(cube[1] + 2) + 1) 1201
+arr: g(*(*(cube + 1) + 2)) 4803
+arr: g(cube[1][1]) 4403
+arr: (int)((char *)(cube + 1) - (char *)cube) 48
+arr: (int)((char *)(*cube + 1) - (char *)cube) 16
+arr: (int)((char *)(**cube + 1) - (char *)cube) 4
+arr: (cube + 1)[0][1][2] 1102
+arr: (*(cube + 1) + 1)[1][0] 1200
+arr: *(one + *(1 + *(1 + cube))) 1101
+var: (*(pc + 1))[2][3] 1203
+var: *(*(*(pc + 1) + 1) + 2) 1102
+var: pc[1][2][1] 1201
+var: ***(pc + 1) 1000
+var: **pc[1] 1000
+var: (*pc)[1][2] 102
+var: (**(pc + 1))[3] 1003
+var: (int)sizeof *(pc + 1) 48
+var: (int)sizeof **(pc + 1) 16
+var: (int)sizeof ***(pc + 1) 4
+var: (int)sizeof pc[1][1] 16
+var: (int)sizeof *pc[1] 16
+var: *(*(pc[1] + 2) + 1) 1201
+var: g(*(*(pc + 1) + 2)) 4803
+var: g(pc[1][1]) 4403
+var: (int)((char *)(pc + 1) - (char *)pc) 48
+var: (int)((char *)(*pc + 1) - (char *)pc) 16
+var: (int)((char *)(**pc + 1) - (char *)pc) 4
+var: (pc + 1)[0][1][2] 1102
+var: (*(pc + 1) + 1)[1][0] 1200
+var: *(one + *(1 + *(1 + pc))) 1101
+cast: (*(((int (*)[3][4])cv) + 1))[2][3] 1203
+cast: *(*(*(((int (*)[3][4])cv) + 1) + 1) + 2) 1102
+cast: ((int (*)[3][4])cv)[1][2][1] 1201
+cast: ***(((int (*)[3][4])cv) + 1) 1000
+cast: **((int (*)[3][4])cv)[1] 1000
+cast: (*((int (*)[3][4])cv))[1][2] 102
+cast: (**(((int (*)[3][4])cv) + 1))[3] 1003
+cast: (int)sizeof *(((int (*)[3][4])cv) + 1) 48
+cast: (int)sizeof **(((int (*)[3][4])cv) + 1) 16
+cast: (int)sizeof ***(((int (*)[3][4])cv) + 1) 4
+cast: (int)sizeof ((int (*)[3][4])cv)[1][1] 16
+cast: (int)sizeof *((int (*)[3][4])cv)[1] 16
+cast: *(*(((int (*)[3][4])cv)[1] + 2) + 1) 1201
+cast: g(*(*(((int (*)[3][4])cv) + 1) + 2)) 4803
+cast: g(((int (*)[3][4])cv)[1][1]) 4403
+cast: (int)((char *)(((int (*)[3][4])cv) + 1) - (char *)((int (*)[3][4])cv)) 48
+cast: (int)((char *)(*((int (*)[3][4])cv) + 1) - (char *)((int (*)[3][4])cv)) 16
+cast: (int)((char *)(**((int (*)[3][4])cv) + 1) - (char *)((int (*)[3][4])cv)) 4
+cast: (((int (*)[3][4])cv) + 1)[0][1][2] 1102
+cast: (*(((int (*)[3][4])cv) + 1) + 1)[1][0] 1200
+cast: *(one + *(1 + *(1 + ((int (*)[3][4])cv)))) 1101
+field: (*(s.pc + 1))[2][3] 1203
+field: *(*(*(s.pc + 1) + 1) + 2) 1102
+field: s.pc[1][2][1] 1201
+field: ***(s.pc + 1) 1000
+field: **s.pc[1] 1000
+field: (*s.pc)[1][2] 102
+field: (**(s.pc + 1))[3] 1003
+field: (int)sizeof *(s.pc + 1) 48
+field: (int)sizeof **(s.pc + 1) 16
+field: (int)sizeof ***(s.pc + 1) 4
+field: (int)sizeof s.pc[1][1] 16
+field: (int)sizeof *s.pc[1] 16
+field: *(*(s.pc[1] + 2) + 1) 1201
+field: g(*(*(s.pc + 1) + 2)) 4803
+field: g(s.pc[1][1]) 4403
+field: (int)((char *)(s.pc + 1) - (char *)s.pc) 48
+field: (int)((char *)(*s.pc + 1) - (char *)s.pc) 16
+field: (int)((char *)(**s.pc + 1) - (char *)s.pc) 4
+field: (s.pc + 1)[0][1][2] 1102
+field: (*(s.pc + 1) + 1)[1][0] 1200
+field: *(one + *(1 + *(1 + s.pc))) 1101
+call: (*(fc() + 1))[2][3] 1203
+call: *(*(*(fc() + 1) + 1) + 2) 1102
+call: fc()[1][2][1] 1201
+call: ***(fc() + 1) 1000
+call: **fc()[1] 1000
+call: (*fc())[1][2] 102
+call: (**(fc() + 1))[3] 1003
+call: (int)sizeof *(fc() + 1) 48
+call: (int)sizeof **(fc() + 1) 16
+call: (int)sizeof ***(fc() + 1) 4
+call: (int)sizeof fc()[1][1] 16
+call: (int)sizeof *fc()[1] 16
+call: *(*(fc()[1] + 2) + 1) 1201
+call: g(*(*(fc() + 1) + 2)) 4803
+call: g(fc()[1][1]) 4403
+call: (int)((char *)(fc() + 1) - (char *)fc()) 48
+call: (int)((char *)(*fc() + 1) - (char *)fc()) 16
+call: (int)((char *)(**fc() + 1) - (char *)fc()) 4
+call: (fc() + 1)[0][1][2] 1102
+call: (*(fc() + 1) + 1)[1][0] 1200
+call: *(one + *(1 + *(1 + fc()))) 1101
+tern: (*((one ? pc : (int (*)[3][4])cv) + 1))[2][3] 1203
+tern: *(*(*((one ? pc : (int (*)[3][4])cv) + 1) + 1) + 2) 1102
+tern: (one ? pc : (int (*)[3][4])cv)[1][2][1] 1201
+tern: ***((one ? pc : (int (*)[3][4])cv) + 1) 1000
+tern: **(one ? pc : (int (*)[3][4])cv)[1] 1000
+tern: (*(one ? pc : (int (*)[3][4])cv))[1][2] 102
+tern: (**((one ? pc : (int (*)[3][4])cv) + 1))[3] 1003
+tern: (int)sizeof *((one ? pc : (int (*)[3][4])cv) + 1) 48
+tern: (int)sizeof **((one ? pc : (int (*)[3][4])cv) + 1) 16
+tern: (int)sizeof ***((one ? pc : (int (*)[3][4])cv) + 1) 4
+tern: (int)sizeof (one ? pc : (int (*)[3][4])cv)[1][1] 16
+tern: (int)sizeof *(one ? pc : (int (*)[3][4])cv)[1] 16
+tern: *(*((one ? pc : (int (*)[3][4])cv)[1] + 2) + 1) 1201
+tern: g(*(*((one ? pc : (int (*)[3][4])cv) + 1) + 2)) 4803
+tern: g((one ? pc : (int (*)[3][4])cv)[1][1]) 4403
+tern: (int)((char *)((one ? pc : (int (*)[3][4])cv) + 1) - (char *)(one ? pc : (int (*)[3][4])cv)) 48
+tern: (int)((char *)(*(one ? pc : (int (*)[3][4])cv) + 1) - (char *)(one ? pc : (int (*)[3][4])cv)) 16
+tern: (int)((char *)(**(one ? pc : (int (*)[3][4])cv) + 1) - (char *)(one ? pc : (int (*)[3][4])cv)) 4
+tern: ((one ? pc : (int (*)[3][4])cv) + 1)[0][1][2] 1102
+tern: (*((one ? pc : (int (*)[3][4])cv) + 1) + 1)[1][0] 1200
+tern: *(one + *(1 + *(1 + (one ? pc : (int (*)[3][4])cv)))) 1101
+addr: (*((&cube[0]) + 1))[2][3] 1203
+addr: *(*(*((&cube[0]) + 1) + 1) + 2) 1102
+addr: (&cube[0])[1][2][1] 1201
+addr: ***((&cube[0]) + 1) 1000
+addr: **(&cube[0])[1] 1000
+addr: (*(&cube[0]))[1][2] 102
+addr: (**((&cube[0]) + 1))[3] 1003
+addr: (int)sizeof *((&cube[0]) + 1) 48
+addr: (int)sizeof **((&cube[0]) + 1) 16
+addr: (int)sizeof ***((&cube[0]) + 1) 4
+addr: (int)sizeof (&cube[0])[1][1] 16
+addr: (int)sizeof *(&cube[0])[1] 16
+addr: *(*((&cube[0])[1] + 2) + 1) 1201
+addr: g(*(*((&cube[0]) + 1) + 2)) 4803
+addr: g((&cube[0])[1][1]) 4403
+addr: (int)((char *)((&cube[0]) + 1) - (char *)(&cube[0])) 48
+addr: (int)((char *)(*(&cube[0]) + 1) - (char *)(&cube[0])) 16
+addr: (int)((char *)(**(&cube[0]) + 1) - (char *)(&cube[0])) 4
+addr: ((&cube[0]) + 1)[0][1][2] 1102
+addr: (*((&cube[0]) + 1) + 1)[1][0] 1200
+addr: *(one + *(1 + *(1 + (&cube[0])))) 1101

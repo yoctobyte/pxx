@@ -1460,6 +1460,9 @@ function IRAssignIsSharedCompound(node: Integer): Boolean; forward;
 function IRLowerCompoundAssign(node: Integer): Integer; forward;
 function CNodeIsDecayedRow(node: Integer): Boolean; forward;
 function CCommaValue(node: Integer): Integer; forward;
+function CArithPtrSide(node: Integer): Integer; forward;
+function CArrayRowShape(node: Integer): Boolean; forward;
+function CRowPtrElem(node: Integer; var pteTk: TTypeKind; var pteRec: Integer): Boolean; forward;
 procedure IRLowerCSwitchDispatchScan(node, selTmp, selTk: Integer;
                                      var defaultLabel: Integer); forward;
 procedure IRLowerCSwitchEmitDispatch(base, selTmp, selTk, missLabel: Integer); forward;
@@ -5019,7 +5022,20 @@ begin
     Result := True;
   end
   else if (ASTKind[x] = AN_BINOP) and CNodeIsDecayedRow(x) then
+  begin
+    { a row of pointers: what they point at, `***(&names[0] + 1)` }
+    k := 0; rec := REC_NONE;
+    if (CPtrToArrShape(CArithPtrSide(x)) or CArrayRowShape(CArithPtrSide(x))) and
+       (CPAElemTk = tyPointer) then
+    begin
+      k := CPAElemPteTk; rec := CPAElemRec;
+    end;
     Result := CRowShape(x);
+    if Result and (k > 0) then
+    begin
+      CPAElemPteTk := k; CPAElemRec := rec;
+    end;
+  end;
 end;
 
 { THE ONE READER for "what does this C pointer-to-array VALUE point at",
@@ -5036,7 +5052,26 @@ var si, f, rec: Integer; fname: AnsiString; wantArr: Boolean;
 begin
   Result := False;
   CPAElemPteTk := 0;
+  { a cast `(int (*)[4])e` is `(t = e, t)`, t a hidden pointer of that type }
+  if CProgramMode then node := CCommaValue(node);
   if node < 0 then Exit;
+  { `(c ? pa : pb)`: both arms have the type (C 6.5.15) }
+  if CProgramMode and (ASTKind[node] = AN_TERNARY) and (ASTRight[node] >= 0) then
+  begin
+    Result := CPtrToArrShape(ASTRight[ASTRight[node]]) and CPtrToArrShape(ASTLeft[ASTRight[node]]);
+    Exit;
+  end;
+  { `p + 1`, `2 + p`, `m + 1` before any row was stepped into (no stamp): the
+    same type as p, and as &m[0].
+    bug-c-arithmetic-on-a-cast-to-pointer-to-array }
+  if CProgramMode and (ASTKind[node] = AN_BINOP) and (ASTSLen[node] <= 0) and
+     (IntToTypeKind(ASTTk[node]) = tyPointer) and
+     ((ASTIVal[node] = Ord(tkPlus)) or (ASTIVal[node] = Ord(tkMinus))) then
+  begin
+    f := CArithPtrSide(node);
+    Result := CPtrToArrShape(f) or CArrayRowShape(f);
+    Exit;
+  end;
   si := CPtrToArrShapeSym(node);
   if si >= 0 then
   begin
@@ -5153,6 +5188,7 @@ begin
   if CProgramMode and (node >= 0) and
      ((ASTKind[node] = AN_INDEX) or (ASTKind[node] = AN_DEREF) or
       (ASTKind[node] = AN_FIELD) or (ASTKind[node] = AN_ADDR) or
+      (ASTKind[node] = AN_TERNARY) or
       (ASTKind[node] = AN_CALL) or (ASTKind[node] = AN_CALL_IND)) and
      CPtrToArrShape(node) then
   begin
@@ -5161,6 +5197,12 @@ begin
     else if elemTk = tyUnknown then Result := 1
     else Result := TypeSlotSize(elemTk);
     Result := Result * CPAArrLen;
+    Exit;
+  end;
+  if CProgramMode and CRowPtrElem(node, elemTk, recId) then
+  begin
+    if elemTk = tyRecord then Result := RecSize(recId)
+    else Result := TypeSlotSize(elemTk);
     Exit;
   end;
   { an element of an array of pointers: `a[i]`, `*a`, `*(a + i)`

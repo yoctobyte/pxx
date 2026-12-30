@@ -5721,11 +5721,17 @@ begin
 end;
 
 function CNodePtrDepth(node: Integer): Integer;
-var fi: Integer;
+var fi: Integer; rowTk: TTypeKind;
 begin
   node := CCommaValue(node);
   Result := 0;
   if node < 0 then Exit;
+  { a `T **` element of a row }
+  if CRowPtrElem(node, rowTk, fi) and (rowTk = tyPointer) then
+  begin
+    Result := 2;
+    Exit;
+  end;
   if ASTKind[node] = AN_IDENT then
   begin
     if Syms[ASTIVal[node]].IsArray then
@@ -5906,6 +5912,11 @@ begin
   node := CCommaValue(node);
   Result := Ord(tyInteger);
   if node < 0 then Exit;
+  if CRowPtrElem(node, elemTk, elemRec) then
+  begin
+    Result := Ord(elemTk);
+    Exit;
+  end;
   { A pointer-valued `c ? &a.p : &b.p`: both arms point at the same type, so
     the pointee is the THEN arm's. It defaulted to int, so `*(c ? &a.p : &b.p)`
     was no pointer and `->depth` read at the arm's own address (gcc's
@@ -5954,7 +5965,12 @@ begin
   if CProgramMode and (ASTKind[node] = AN_BINOP) then
   begin
     inner := node;
-    while (inner >= 0) and (ASTKind[inner] = AN_BINOP) do inner := ASTLeft[inner];
+    depth := 0;   { a row was stepped into }
+    while (inner >= 0) and (ASTKind[inner] = AN_BINOP) do
+    begin
+      if ASTSLen[inner] > 0 then depth := 1;
+      inner := CArithPtrSide(inner);
+    end;
     { every spelling of the array, not just a bare ident: `a.s` decays the
       same way `s` does, and the AN_IDENT-only test here is why `*a.s[1]` on
       a `char s[3][8]` field came back 25699 — a four-byte load of a row whose
@@ -5965,6 +5981,12 @@ begin
     if CNodeArrayShape(inner, elemSz, elemRec, elemTk) and (NDInfoNDims > 1) then
     begin
       Result := Ord(elemTk);
+      Exit;
+    end;
+    { ...and of a row reached through a pointer: a variable, `&m[0]`, a cast, a call }
+    if (depth = 1) and (inner >= 0) and CPtrToArrShape(inner) then
+    begin
+      Result := Ord(CPAElemTk);
       Exit;
     end;
   end;
@@ -6189,14 +6211,102 @@ begin
   end;
 end;
 
+{ The pointer operand of a pointer +/- integer: the right one of `2 + p`. A cast
+  is a comma, `(t = e, t)`. }
+function CArithPtrSide(node: Integer): Integer;
+begin
+  if (ASTIVal[node] = Ord(tkPlus)) and (ASTRight[node] >= 0) and
+     CNodeDecaysToPointer(ASTRight[node]) and not CNodeDecaysToPointer(ASTLeft[node]) then
+    Result := CCommaValue(ASTRight[node])
+  else
+    Result := CCommaValue(ASTLeft[node]);
+end;
+
+{ An array of two or more dimensions as the pointer to its first row: fills
+  CPA* as CPtrToArrShape does for a variable of that type. }
+function CArrayRowShape(node: Integer): Boolean;
+var elemSz, elemRec, k: Integer; elemTk: TTypeKind;
+begin
+  Result := False;
+  if not CNodeArrayShape(node, elemSz, elemRec, elemTk) then Exit;
+  if NDInfoNDims < 2 then Exit;
+  CPAElemTk := elemTk;
+  CPAElemRec := elemRec;
+  CPAElemPteTk := 0;
+  if elemTk = tyPointer then
+  begin
+    { what an element points at, as SymPtrArrElemPteTk says for a pointer }
+    if ASTKind[node] = AN_IDENT then
+    begin
+      if SymPtrDepth[ASTIVal[node]] > 1 then CPAElemPteTk := Ord(tyPointer)
+      else CPAElemPteTk := Ord(Syms[ASTIVal[node]].PtrElemTk);
+      CPAElemRec := Syms[ASTIVal[node]].PtrElemRec;
+    end
+    else if ASTKind[node] = AN_FIELD then
+    begin
+      k := CNodeFieldIdx(node);
+      if k >= 0 then
+      begin
+        if UFldPtrDepth[k] > 1 then CPAElemPteTk := Ord(tyPointer)
+        else CPAElemPteTk := UFldPtrElemTk[k];
+        CPAElemRec := UFldPtrElemRec[k];
+      end;
+    end;
+  end;
+  CPANDims := NDInfoNDims - 1;
+  CPAArrLen := 1;
+  for k := 0 to MAX_ARR_DIMS - 1 do CPASpan[k] := 0;
+  for k := 1 to NDInfoNDims - 1 do
+  begin
+    CPASpan[k - 1] := NDInfoSpan[k];
+    CPAArrLen := CPAArrLen * NDInfoSpan[k];
+  end;
+  Result := True;
+end;
+
+{ `*r` or `r[i]` with r a row (a decayed one, stamped) of an array whose elements
+  are pointers: what such an element points at. The element node says only that
+  it is a pointer, so `***(names + 1)` on `char *names[2][3]` read four bytes and
+  `*names[1] + 1` stepped by the wrong size.
+  bug-c-arithmetic-on-a-cast-to-pointer-to-array }
+function CRowPtrElem(node: Integer; var pteTk: TTypeKind; var pteRec: Integer): Boolean;
+var b: Integer; row: Boolean;
+begin
+  Result := False;
+  node := CCommaValue(node);
+  if (not CProgramMode) or (node < 0) then Exit;
+  if (ASTKind[node] <> AN_DEREF) and (ASTKind[node] <> AN_INDEX) then Exit;
+  if IntToTypeKind(ASTTk[node]) <> tyPointer then Exit;
+  b := CCommaValue(ASTLeft[node]);
+  row := False;
+  while (b >= 0) and (ASTKind[b] = AN_BINOP) do
+  begin
+    if ASTSLen[b] > 0 then row := True;
+    b := CArithPtrSide(b);
+  end;
+  if (not row) or (b < 0) then Exit;
+  if not (CPtrToArrShape(b) or CArrayRowShape(b)) then Exit;
+  if (CPAElemTk <> tyPointer) or (CPAElemPteTk <= 0) then Exit;
+  pteTk := IntToTypeKind(CPAElemPteTk);
+  pteRec := CPAElemRec;
+  if (pteTk = tyUnknown) or ((pteTk = tyRecord) and (pteRec = REC_NONE)) then Exit;
+  Result := True;
+end;
+
 { Pointed-at record id of a pointer-valued node, for `(p+i)->field` resolution.
   Pointer-arithmetic binops / `p++` carry it on ASTSOffset. }
 function CNodePtrElemRec(node: Integer): Integer;
-var baseNode, recId: Integer; fieldName: AnsiString;
+var baseNode, recId: Integer; fieldName: AnsiString; rowTk: TTypeKind;
 begin
   node := CCommaValue(node);
   Result := REC_NONE;
   if node < 0 then Exit;
+  { `(**(p + 1))->f` on `struct S *(*p)[2]`; without it `->f` read offset 0 }
+  if CRowPtrElem(node, rowTk, recId) and (recId <> REC_NONE) then
+  begin
+    Result := recId;
+    Exit;
+  end;
   if (ASTKind[node] = AN_COMPOUND_LITERAL) and Syms[ASTIVal[node]].IsArray then
   begin
     Result := Syms[ASTIVal[node]].ElemRecName;   { array CL of structs: element record }
@@ -8763,6 +8873,10 @@ end;
   scan bails. That is what keeps `*(m[1]+1)` reading an int.
   bug-c-deref-of-a-pointer-to-array-loads-instead-of-decaying }
 function CDerefDecayStride(node: Integer): Integer; forward;
+var
+  { the element record of the row CDerefDecayStride just answered for, or
+    REC_NONE: the decayed node carries it, for `( *(p + 2))[1].f` }
+  CDerefDecayRec: Integer;
 function CNodeProcSig(node: Integer; var callee: Integer): Integer; forward;
 
 { The node the `*` arm builds for `*x` when x points at an array: the no-op
@@ -9126,6 +9240,7 @@ begin
     ASTLeft[Result] := operand; ASTRight[Result] := lit;
     ASTTk[Result] := Ord(tyPointer);
     ASTSLen[Result] := st;
+    if CDerefDecayRec <> REC_NONE then ASTSOffset[Result] := CDerefDecayRec;
     Exit;
   end;
   Result := AllocNode(AN_DEREF);
@@ -9140,6 +9255,7 @@ var base, si, k, lvl, stamp, elemSz, elemRec, suffK, suffNext, d, nd: Integer;
 begin
   node := CCommaValue(node);
   Result := 0;
+  CDerefDecayRec := REC_NONE;
   { a conditional of two pointers to arrays of one shape: `*(c ? pa : pb)` is
     the selected array, which decays like `*pa`. With cast arms
     (`(char (*)[2]) "x"`) it was loaded as an element, a segfault in
@@ -9177,7 +9293,11 @@ begin
     { the OUTERMOST stamp is the level: arithmetic above it does not move,
       and an inner one belongs to a dimension already stepped through }
     if (ASTSLen[base] > 0) and (stamp = 0) then stamp := ASTSLen[base];
-    base := ASTLeft[base];
+    { the pointer is the right operand of `2 + p`, and may be a cast, which is
+      a comma `(t = e, t)`: stopping at either made `*((int (*)[4])v + 1)` a
+      load of the row's first element as a pointer.
+      bug-c-arithmetic-on-a-cast-to-pointer-to-array }
+    base := CArithPtrSide(base);
   end;
   if base < 0 then Exit;
   { The array arm reads its shape through CNodeArrayShape, so `a.m` is the
@@ -9212,6 +9332,7 @@ begin
     for k := lvl + 2 to nd - 1 do
       if NDInfoSpan[k] > 0 then suffNext := suffNext * NDInfoSpan[k];
     Result := suffNext;
+    if elemTk = tyRecord then CDerefDecayRec := elemRec;
     Exit;
   end;
   { an element `m[i]` of `vec4 *m[2]`, and a `mat4 *p;` field, are the same
@@ -9222,14 +9343,28 @@ begin
     over the pointer stays at that level, exactly as it does for an array, so
     `*(r+2)` is the same answer; a STAMP means a dimension was already stepped
     through and the deref is then a real load. }
-  if stamp = 0 then
+  if CPAElemTk = tyRecord then elemSz := RecSize(CPAElemRec) else elemSz := TypeSlotSize(CPAElemTk);
+  lvl := 0;                       { pointee dimensions already stepped through }
+  if stamp > 0 then
   begin
-    Result := TypeSlotSize(CPAElemTk);
-    if CPAElemTk = tyRecord then Result := RecSize(CPAElemRec);
-    for k := 1 to CPANDims - 1 do
-      if CPASpan[k] > 0 then
-        Result := Result * CPASpan[k];
+    { `**(p + 1)` on `int (*p)[3][4]`: the inner deref left a pointer to a row
+      of the pointee, and this one is the row, not a load. As for an array, the
+      stamp says which; one that matches no row is a pointer to an element.
+      bug-c-arithmetic-on-a-cast-to-pointer-to-array }
+    suffK := elemSz;
+    if suffK = stamp then Exit;
+    for k := CPANDims - 1 downto 1 do
+    begin
+      if CPASpan[k] > 0 then suffK := suffK * CPASpan[k];
+      if suffK = stamp then begin lvl := k; Break; end;
+    end;
+    if lvl = 0 then Exit;
   end;
+  Result := elemSz;
+  for k := lvl + 1 to CPANDims - 1 do
+    if CPASpan[k] > 0 then
+      Result := Result * CPASpan[k];
+  if CPAElemTk = tyRecord then CDerefDecayRec := CPAElemRec;
 end;
 
 { GNU cast to a union, `(union u)expr` (gcc's extension, NetBSD and rump use
@@ -9292,7 +9427,7 @@ var node, operand, castElemTk, castElemRec, castDepth, castBaseTk, castBaseRec, 
     argSeq, castProcSig, castPtrElemProcSig, castFpArrLen, clRecId, arrCastLen,
     frTmp, frIdn, frAsn, frSeq, clNDims, clD, clP, labOff, labLen, fnDerefCallee: Integer;
     clDesig, castBaseConst, clConst: Boolean;
-    castPaLen, castPaNDims, ai, recPart: Integer;
+    castPaPteTk, castPaLen, castPaNDims, ai, recPart: Integer;
     castPaDims: array[0..MAX_ARR_DIMS - 1] of Integer;
     castTdLen, castTdNDims: Integer;
     castTdDims: array[0..MAX_ARR_DIMS - 1] of Integer;
@@ -9409,6 +9544,7 @@ begin
     { `(T (*)[N]..)e`: a pointer to ARRAY. The operand's recursive parse clobbers
       the CType* globals, so capture the pointee's dims now. }
     castPaLen := CTypePtrElemArrLen;
+    castPaPteTk := CTypePtrArrElemPteTk;
     castPaNDims := CTypePtrElemNDims;
     for clD := 0 to MAX_ARR_DIMS - 1 do castPaDims[clD] := CTypePtrElemDim[clD];
     { ...and at two stars over an ARRAY typedef (`(Q **)e`), the typedef's
@@ -9610,6 +9746,7 @@ begin
         for clD := 0 to castPaNDims - 1 do
           SymArrDimSpan[clP * MAX_ARR_DIMS + clD] := castPaDims[clD];
       SetSymPointerType(clP, IntToTypeKind(castElemTk), castElemRec, 1, castBaseTk, castBaseRec);
+      SymPtrArrElemPteTk[clP] := castPaPteTk;   { `(char *(*)[3])v`: the elements' pointee }
       frIdn := AllocNode(AN_IDENT); ASTIVal[frIdn] := clP; ASTTk[frIdn] := Ord(tyPointer);
       frAsn := AllocNode(AN_ASSIGN); ASTLeft[frAsn] := frIdn; ASTRight[frAsn] := operand;
       ASTTk[frAsn] := Ord(tyPointer);
@@ -9827,6 +9964,7 @@ begin
         for clD := 0 to castPaNDims - 1 do
           SymArrDimSpan[clP * MAX_ARR_DIMS + clD] := castPaDims[clD];
       SetSymPointerType(clP, IntToTypeKind(castElemTk), castElemRec, 1, castBaseTk, castBaseRec);
+      SymPtrArrElemPteTk[clP] := castPaPteTk;   { `(char *(*)[3])v`: the elements' pointee }
       frIdn := AllocNode(AN_IDENT); ASTIVal[frIdn] := clP; ASTTk[frIdn] := Ord(tyPointer);
       frAsn := AllocNode(AN_ASSIGN); ASTLeft[frAsn] := frIdn; ASTRight[frAsn] := node;
       ASTTk[frAsn] := Ord(tyPointer);
@@ -9893,6 +10031,7 @@ begin
           ASTLeft[Result] := operand; ASTRight[Result] := node;
           ASTTk[Result] := Ord(tyPointer);
           ASTSLen[Result] := arrCastLen;
+          if CDerefDecayRec <> REC_NONE then ASTSOffset[Result] := CDerefDecayRec;
           Exit;
         end;
       end;
@@ -10596,7 +10735,9 @@ begin
           Inc(ndi);
         end;
         if (ndi >= ndimsF) and
-           (((ASTKind[node] = AN_BINOP) and CNodeIsDecayedRow(node)) or
+           ((ASTKind[node] = AN_BINOP) or   { a row's address, or `(p + 1)[i][j]` }
+            (ASTKind[node] = AN_COMMA) or   { a cast, `((int (*)[4])v)[2][1]` }
+            (ASTKind[node] = AN_TERNARY) or
             (ASTKind[node] = AN_CALL) or (ASTKind[node] = AN_CALL_IND)) then
         begin
           { the pointer is a ROW's address (`(*(&m[1]))[2][3]`), a computed
@@ -10646,6 +10787,7 @@ begin
           inode := AllocNode(AN_BINOP); ASTIVal[inode] := Ord(tkPlus);
           ASTLeft[inode] := node; ASTRight[inode] := mulNode; ASTTk[inode] := Ord(tyPointer);
           ASTSLen[inode] := spanD;
+          if shTk = tyRecord then ASTSOffset[inode] := shRec;   { `p[1]->f` }
           ASTNDRowSubs[inode] := ndi;    { pointee dims spent, see above }
           node := inode;
         end;

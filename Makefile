@@ -24776,6 +24776,30 @@ test-core: $(COMPILER)
 	tools/run_target.sh aarch64 $(TESTTMP)/c_shlsign28_O2_aarch64 | diff test/c_a_constant_shifted_into_the_sign_bit.expected -
 	./$(COMPILER) --target=riscv32 --platform=posix -O2 test/c_a_constant_shifted_into_the_sign_bit.c $(TESTTMP)/c_shlsign28_O2_riscv32 > /dev/null
 	tools/run_target.sh riscv32 $(TESTTMP)/c_shlsign28_O2_riscv32 | diff test/c_a_constant_shifted_into_the_sign_bit.expected -
+	./$(COMPILER) -O0 test/c_pointers_to_rows_in_every_spelling.c $(TESTTMP)/c_rowp30a_O0_x86 > /dev/null
+	$(TESTTMP)/c_rowp30a_O0_x86 | diff test/c_pointers_to_rows_in_every_spelling.expected -
+	./$(COMPILER) -O2 test/c_pointers_to_rows_in_every_spelling.c $(TESTTMP)/c_rowp30a_O2_x86 > /dev/null
+	$(TESTTMP)/c_rowp30a_O2_x86 | diff test/c_pointers_to_rows_in_every_spelling.expected -
+	./$(COMPILER) --target=i386 -O2 test/c_pointers_to_rows_in_every_spelling.c $(TESTTMP)/c_rowp30a_O2_i386 > /dev/null
+	tools/run_target.sh i386 $(TESTTMP)/c_rowp30a_O2_i386 | diff test/c_pointers_to_rows_in_every_spelling.expected -
+	./$(COMPILER) --target=arm32 -O2 test/c_pointers_to_rows_in_every_spelling.c $(TESTTMP)/c_rowp30a_O2_arm32 > /dev/null
+	tools/run_target.sh arm32 $(TESTTMP)/c_rowp30a_O2_arm32 | diff test/c_pointers_to_rows_in_every_spelling.expected -
+	./$(COMPILER) --target=riscv32 --platform=posix -O2 test/c_pointers_to_rows_in_every_spelling.c $(TESTTMP)/c_rowp30a_O2_riscv32 > /dev/null
+	tools/run_target.sh riscv32 $(TESTTMP)/c_rowp30a_O2_riscv32 | diff test/c_pointers_to_rows_in_every_spelling.expected -
+	./$(COMPILER) -O0 test/c_pointers_to_rows_of_every_element_type.c $(TESTTMP)/c_rowp30b_O0_x86 > /dev/null
+	$(TESTTMP)/c_rowp30b_O0_x86 | diff test/c_pointers_to_rows_of_every_element_type.expected -
+	./$(COMPILER) -O2 test/c_pointers_to_rows_of_every_element_type.c $(TESTTMP)/c_rowp30b_O2_x86 > /dev/null
+	$(TESTTMP)/c_rowp30b_O2_x86 | diff test/c_pointers_to_rows_of_every_element_type.expected -
+	./$(COMPILER) -O0 test/c_pointers_to_rows_of_pointers.c $(TESTTMP)/c_rowp30c_O0_x86 > /dev/null
+	$(TESTTMP)/c_rowp30c_O0_x86 | diff test/c_pointers_to_rows_of_pointers.expected -
+	./$(COMPILER) -O2 test/c_pointers_to_rows_of_pointers.c $(TESTTMP)/c_rowp30c_O2_x86 > /dev/null
+	$(TESTTMP)/c_rowp30c_O2_x86 | diff test/c_pointers_to_rows_of_pointers.expected -
+	./$(COMPILER) --target=i386 -O2 test/c_pointers_to_rows_of_pointers.c $(TESTTMP)/c_rowp30c_O2_i386 > /dev/null
+	tools/run_target.sh i386 $(TESTTMP)/c_rowp30c_O2_i386 | diff test/c_pointers_to_rows_of_pointers.expected -
+	./$(COMPILER) --target=arm32 -O2 test/c_pointers_to_rows_of_pointers.c $(TESTTMP)/c_rowp30c_O2_arm32 > /dev/null
+	tools/run_target.sh arm32 $(TESTTMP)/c_rowp30c_O2_arm32 | diff test/c_pointers_to_rows_of_pointers.expected -
+	./$(COMPILER) --target=riscv32 --platform=posix -O2 test/c_pointers_to_rows_of_pointers.c $(TESTTMP)/c_rowp30c_O2_riscv32 > /dev/null
+	tools/run_target.sh riscv32 $(TESTTMP)/c_rowp30c_O2_riscv32 | diff test/c_pointers_to_rows_of_pointers.expected -
 	./$(COMPILER) -O0 test/c_a_signed_shift_by_an_unsigned_long_long_count.c $(TESTTMP)/c_shrcnt30_O0_x86 > /dev/null
 	$(TESTTMP)/c_shrcnt30_O0_x86 | diff test/c_a_signed_shift_by_an_unsigned_long_long_count.expected -
 	./$(COMPILER) -O2 test/c_a_signed_shift_by_an_unsigned_long_long_count.c $(TESTTMP)/c_shrcnt30_O2_x86 > /dev/null
