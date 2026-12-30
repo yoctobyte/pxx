@@ -16841,6 +16841,87 @@ begin
   end;
 end;
 
+{ A distribution's name as they are compared: `Foo_bar.x` is `foo-bar-x` }
+function PySubDistName(const nm: AnsiString): AnsiString;
+var i: Integer;
+begin
+  Result := LowerCase(nm);
+  for i := 1 to Length(Result) do
+    if Result[i] in ['_', '.'] then Result[i] := '-';
+end;
+
+{ The version of the distribution nm that is installed in one of the folders
+  modules are looked for, by its folder `nm-1.2.dist-info`; '' without one. }
+function PySubDistVersion(const nm: AnsiString): AnsiString;
+var d, i, k: Integer; dir, e: AnsiString;
+begin
+  Result := '';
+  for d := -1 to PasUnitDirCount - 1 do
+  begin
+    if d < 0 then dir := SourceFileDir else dir := PasUnitDirs[d];
+    PxxListDir(dir);
+    for i := 0 to DirEntCount - 1 do
+    begin
+      e := DirEntNames[i];
+      if (Length(e) < 12) or (Copy(e, Length(e) - 9, 10) <> '.dist-info') then Continue;
+      e := Copy(e, 1, Length(e) - 10);
+      k := Pos('-', e);
+      if k = 0 then Continue;
+      if PySubDistName(Copy(e, 1, k - 1)) = PySubDistName(nm) then
+      begin
+        Result := Copy(e, k + 1, Length(e));
+        Exit;
+      end;
+    end;
+  end;
+end;
+
+{ `importlib.metadata.version("portion")`: a compiled program has no installed
+  distributions beside it, so the version is the one it was compiled with. }
+procedure PySubDistVersions(lo: Integer);
+var i, k, at: Integer; names, v: AnsiString; b: TPyTokBuf; seen: Boolean;
+begin
+  names := ':';
+  seen := False;
+  i := lo;
+  if i < 0 then i := 0;
+  for k := i to TokCount - 5 do
+    if (Tokens[k].Kind = tkUses) or PyNcIs(k, 'from') then
+    begin
+      if PyNcIs(k + 1, 'importlib_metadata') or (PyNcIs(k + 1, 'importlib') and PyNcIs(k + 3, 'metadata')) then seen := True;
+    end
+    else if seen and PyNcIs(k, 'version') and (Tokens[k - 1].Kind in [tkUses, tkComma, tkLParen]) then
+    begin
+      at := PyNcLineOf(k);
+      if PyNcIs(at, 'from') and (PyNcIs(at + 1, 'importlib_metadata') or (PyNcIs(at + 1, 'importlib') and PyNcIs(at + 3, 'metadata'))) then
+        if PyNcIs(k + 1, 'as') then names := names + PyLexTokText(k + 2) + ':' else names := names + 'version:';
+    end;
+  if not seen then Exit;
+  k := TokCount - 4;
+  while k > i + 1 do
+  begin
+    Dec(k);
+    if (Tokens[k].Kind <> tkIdent) or (Tokens[k + 1].Kind <> tkLParen) or (Tokens[k + 2].Kind <> tkString) or
+       (Tokens[k + 3].Kind <> tkRParen) then Continue;
+    at := -1;
+    if Tokens[k - 1].Kind = tkDot then
+    begin
+      if PyNcIs(k, 'version') and (PyNcIs(k - 2, 'metadata') or PyNcIs(k - 2, 'importlib_metadata')) then at := k - 2;
+      if at > i + 1 then
+        if PyNcIs(at, 'metadata') and (Tokens[at - 1].Kind = tkDot) and PyNcIs(at - 2, 'importlib') then at := at - 2;
+    end
+    else if Pos(':' + PyLexTokText(k) + ':', names) > 0 then at := k;
+    if at < 0 then Continue;
+    if (at > i) and (Tokens[at - 1].Kind in [tkDot, tkFunction]) then Continue;
+    v := PySubDistVersion(GetTokenStr(k + 2));
+    if v = '' then Continue;
+    PySubSnippet('"' + v + '"' + #10, Tokens[k].Line, b);
+    Tokens[at] := b.T[0];
+    RemoveTokens(at + 1, k + 3 - at);
+    if k > at then k := at;
+  end;
+end;
+
 { `struct.pack(b">I", n)`: a format is a str or bytes; the module takes a str }
 procedure PySubStructFormat(lo: Integer);
 var i: Integer; m: Boolean;
@@ -28222,6 +28303,7 @@ begin
   PySubImpRebound(lo);
   PySubWinCtypes(lo);
   PySubModNamed(lo);
+  PySubDistVersions(lo);
   PySubStructFormat(lo);
   PySubDottedValues(lo);
   PySubModValues(lo);

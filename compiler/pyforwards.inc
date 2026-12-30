@@ -525,6 +525,7 @@ function PySubModuleThere(const nm: AnsiString): Boolean; forward;
 function PySubOwnImports(lo: Integer): Boolean; forward;
 function PySubSourceOf(const path: AnsiString): AnsiString; forward;
 function PyLateHas(const t, nm: AnsiString): Boolean; forward;
+function PyClsUnread(ci: Integer): Boolean; forward;
 function PySubReexport(const t, nm: AnsiString; var org: AnsiString): AnsiString; forward;
 function PySubNonlocalOf(f: Integer; const w: AnsiString): Boolean; forward;
 function PyNcLineOf(k: Integer): Integer; forward;

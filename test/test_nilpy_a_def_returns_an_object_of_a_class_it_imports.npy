@@ -1,0 +1,12 @@
+# def f(n): from m import V; return V() -- the caller calls methods on it
+def fac(n):
+    from py_nestb import puni
+    return puni()
+class W: pass
+def mk(n):
+    from py_cycle6.errors import Q
+    return Q()
+v = mk(1)
+print(v.z(3), type(fac(1)).__name__)
+w = mk(2)
+print(w.z(4) + mk(3).z(5))

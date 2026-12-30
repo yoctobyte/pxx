@@ -1,0 +1,5 @@
+# modules that import one another: a class used before its statement was read
+from py_cycle6 import errors, utils
+v = utils.fac(1)
+print(v.add([5, 3]))
+print(v.loc())

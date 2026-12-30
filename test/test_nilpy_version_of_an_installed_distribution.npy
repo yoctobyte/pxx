@@ -1,0 +1,9 @@
+# importlib.metadata.version of a name: the version the program was compiled with
+# the folder test/nilpy_units/py_distv-1.4.2.dist-info
+import importlib.metadata
+from importlib.metadata import version as _v, PackageNotFoundError
+print(importlib.metadata.version("py_distv"), _v("Py.Distv"))
+try:
+    print(_v("no-such-thing"))
+except PackageNotFoundError as e:
+    print("missing", e.name)

@@ -13765,7 +13765,7 @@ begin
     no size and no __init__ yet }
   if (not noParens) and
      (PyCtorGoesByNew(ci) or
-      NilPyUserCode and (CurProc >= 0) and PyLayoutDeferred[ci] and (PyClsBodyS[ci] < 0)) then
+      NilPyUserCode and (CurProc >= 0) and PyClsUnread(ci)) then
   begin
     { it has a __new__ (PySubNew) }
     node := AllocNode(AN_CLASSREF);
@@ -22270,7 +22270,7 @@ begin
   begin
     if UClsIsRecord[ci] then Continue;
     { two bases, and its statement not read yet: the offsets are not final }
-    if PyLayoutDeferred[ci] and (PyClsBodyS[ci] < 0) then Continue;
+    if PyClsUnread(ci) then Continue;
     fi := FindUField(ci, fname);
     if fi < 0 then Continue;
     { an exception's msg is asked at run time: SyntaxError has its own }
@@ -28872,7 +28872,7 @@ begin
     { ...or `C.go = go` somewhere }
     { ...or a class with two bases, laid out later than this line }
     if isNilPy and (PyRebindsName(baseNode) or PyDynAttrEverAssigned(mname) or
-                    PyLayoutDeferred[ci] and (PyClsBodyS[ci] < 0)) then
+                    PyClsUnread(ci)) then
     begin
       Result := PyMakeDynMethCall(baseNode, mname);
       Exit;
@@ -57346,6 +57346,9 @@ function PyInferDefRetType(methodStart: Integer; var retRec: Integer): TTypeKind
 var sawNone: Boolean;
 begin
   Result := PyInferDefRetTypeScan(methodStart, retRec, sawNone);
+  { an object of a class not known here, `from m import V` / `return V()` in the
+    def: the caller has to find its class when it runs }
+  if (Result = tyClass) and (retRec = REC_NONE) then Result := tyVariant;
   { FALLING OFF THE END returns None exactly as a bare `return` does, so it is
     the same fact as sawNone and takes the same rule below. It was the one None
     the scan could not see (the note above PyDefReturnsAConditionallyRebound
@@ -58309,6 +58312,16 @@ end;
   Python means by a mixin. Conflicts go C3 left-to-right: the derived class
   wins, then the first base, then each further base in order. }
 
+{ Is only the name of class ci known: it has two bases and its statement comes
+  later, or its module is still open (modules that import one another)? }
+function PyClsUnread(ci: Integer): Boolean;
+begin
+  Result := (PyClsBodyS[ci] < 0) and
+            (PyLayoutDeferred[ci] or
+             (UClsUnitIdx[ci] >= 0) and (UClsUnitIdx[ci] <> CurrentUnitIdx) and UnitIsPyModule(UClsUnitIdx[ci]) and
+             (UClsMCount[ci] = 0) and (UClsFCount[ci] = 0));
+end;
+
 { is `x` `a` or one of its ancestors? }
 function PyClsHasAncestor(a, x: Integer): Boolean;
 var g: Integer;
@@ -58679,6 +58692,13 @@ procedure PyFJNote(ci: Integer; const nm: AnsiString; tk: TTypeKind; rec: Intege
   is what devdocs/dev/normalise-dont-special-case.md is about. }
 var k: Integer;
 begin
+  { a class whose module is still open: what it can do is asked at run time }
+  if (tk = tyClass) and (rec >= REC_UCLASS_BASE) then
+    if PyClsUnread(rec - REC_UCLASS_BASE) then
+    begin
+      tk := tyVariant;
+      rec := REC_NONE;
+    end;
   if ci < 0 then Exit;
   k := PyFJFind(ci, nm);
   if k >= 0 then
@@ -74299,7 +74319,7 @@ begin
             { a class of this file whose methods are not known yet (two bases):
               found when it runs }
             if PyDynAttrEverAssigned(fieldName) or
-               NilPyUserCode and PyLayoutDeferred[ci] and (PyClsBodyS[ci] < 0) and (CurTok.Kind = tkLParen) then
+               NilPyUserCode and PyClsUnread(ci) and (CurTok.Kind = tkLParen) then
             begin
               node := AllocNode(AN_CLASSREF);
               ASTIVal[node] := ci;
@@ -75689,9 +75709,13 @@ begin
         { ...and not before the class statement was read, when the module's
           globals are collected: `with Y(6) as v:` asks for Y.__enter__ then,
           and a Y(A, B) has only its fields yet. }
+        if (CurTok.Kind = tkLParen) and PyClsUnread(recName - REC_UCLASS_BASE) then
+        begin
+          node := PyMakeDynMethCall(node, fieldName);
+          tk := tyVariant; recName := REC_NONE;
+          Continue;
+        end;
         if (CurTok.Kind = tkLParen) and (not PyDynAttrEverAssigned(fieldName)) and not PyRebindsName(node) and
-           not (PyLayoutDeferred[recName - REC_UCLASS_BASE] and
-                (PyClsBodyS[recName - REC_UCLASS_BASE] < 0)) and
            (FindUMeth(recName - REC_UCLASS_BASE, '__getattr__') < 0) then
         begin
           { ...unless a SUBCLASS declares it: late binding, see
