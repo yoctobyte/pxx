@@ -24800,6 +24800,30 @@ test-core: $(COMPILER)
 	tools/run_target.sh arm32 $(TESTTMP)/c_rowp30c_O2_arm32 | diff test/c_pointers_to_rows_of_pointers.expected -
 	./$(COMPILER) --target=riscv32 --platform=posix -O2 test/c_pointers_to_rows_of_pointers.c $(TESTTMP)/c_rowp30c_O2_riscv32 > /dev/null
 	tools/run_target.sh riscv32 $(TESTTMP)/c_rowp30c_O2_riscv32 | diff test/c_pointers_to_rows_of_pointers.expected -
+	./$(COMPILER) -O0 test/c_pointers_to_rows_stepped.c $(TESTTMP)/c_rowp30d_O0_x86 > /dev/null
+	$(TESTTMP)/c_rowp30d_O0_x86 | diff test/c_pointers_to_rows_stepped.expected -
+	./$(COMPILER) -O2 test/c_pointers_to_rows_stepped.c $(TESTTMP)/c_rowp30d_O2_x86 > /dev/null
+	$(TESTTMP)/c_rowp30d_O2_x86 | diff test/c_pointers_to_rows_stepped.expected -
+	./$(COMPILER) --target=i386 -O2 test/c_pointers_to_rows_stepped.c $(TESTTMP)/c_rowp30d_O2_i386 > /dev/null
+	tools/run_target.sh i386 $(TESTTMP)/c_rowp30d_O2_i386 | diff test/c_pointers_to_rows_stepped.expected -
+	./$(COMPILER) --target=arm32 -O2 test/c_pointers_to_rows_stepped.c $(TESTTMP)/c_rowp30d_O2_arm32 > /dev/null
+	tools/run_target.sh arm32 $(TESTTMP)/c_rowp30d_O2_arm32 | diff test/c_pointers_to_rows_stepped.expected -
+	./$(COMPILER) --target=riscv32 --platform=posix -O2 test/c_pointers_to_rows_stepped.c $(TESTTMP)/c_rowp30d_O2_riscv32 > /dev/null
+	tools/run_target.sh riscv32 $(TESTTMP)/c_rowp30d_O2_riscv32 | diff test/c_pointers_to_rows_stepped.expected -
+	./$(COMPILER) -O0 test/c_assignments_of_every_type_and_target.c $(TESTTMP)/c_asgm30_O0_x86 > /dev/null
+	$(TESTTMP)/c_asgm30_O0_x86 | diff test/c_assignments_of_every_type_and_target.expected -
+	./$(COMPILER) -O2 test/c_assignments_of_every_type_and_target.c $(TESTTMP)/c_asgm30_O2_x86 > /dev/null
+	$(TESTTMP)/c_asgm30_O2_x86 | diff test/c_assignments_of_every_type_and_target.expected -
+	./$(COMPILER) -O0 test/c_signed_bit_fields_wider_than_an_int.c $(TESTTMP)/c_sbfw30_O0_x86 > /dev/null
+	$(TESTTMP)/c_sbfw30_O0_x86 | diff test/c_signed_bit_fields_wider_than_an_int.expected -
+	./$(COMPILER) -O2 test/c_signed_bit_fields_wider_than_an_int.c $(TESTTMP)/c_sbfw30_O2_x86 > /dev/null
+	$(TESTTMP)/c_sbfw30_O2_x86 | diff test/c_signed_bit_fields_wider_than_an_int.expected -
+	./$(COMPILER) --target=i386 -O2 test/c_signed_bit_fields_wider_than_an_int.c $(TESTTMP)/c_sbfw30_O2_i386 > /dev/null
+	tools/run_target.sh i386 $(TESTTMP)/c_sbfw30_O2_i386 | diff test/c_signed_bit_fields_wider_than_an_int.expected -
+	./$(COMPILER) --target=arm32 -O2 test/c_signed_bit_fields_wider_than_an_int.c $(TESTTMP)/c_sbfw30_O2_arm32 > /dev/null
+	tools/run_target.sh arm32 $(TESTTMP)/c_sbfw30_O2_arm32 | diff test/c_signed_bit_fields_wider_than_an_int.expected -
+	./$(COMPILER) --target=riscv32 --platform=posix -O2 test/c_signed_bit_fields_wider_than_an_int.c $(TESTTMP)/c_sbfw30_O2_riscv32 > /dev/null
+	tools/run_target.sh riscv32 $(TESTTMP)/c_sbfw30_O2_riscv32 | diff test/c_signed_bit_fields_wider_than_an_int.expected -
 	./$(COMPILER) -O0 test/c_a_signed_shift_by_an_unsigned_long_long_count.c $(TESTTMP)/c_shrcnt30_O0_x86 > /dev/null
 	$(TESTTMP)/c_shrcnt30_O0_x86 | diff test/c_a_signed_shift_by_an_unsigned_long_long_count.expected -
 	./$(COMPILER) -O2 test/c_a_signed_shift_by_an_unsigned_long_long_count.c $(TESTTMP)/c_shrcnt30_O2_x86 > /dev/null

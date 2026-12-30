@@ -2494,6 +2494,12 @@ begin
   if up < 0 then lv := repl else ASTLeft[up] := repl;
 end;
 
+function CLvalueIsBitField(lv: Integer): Boolean;
+begin
+  Result := (ASTKind[lv] = AN_FIELD) and (ASTLeft[lv] >= 0) and
+            (RecFieldBitWidth(ResolveNodeRec(ASTLeft[lv]), GetASTIdentName(lv)) > 0);
+end;
+
 { an assignment to a file-scope const object or an element of one: it sits in
   read-only memory, and the store crashed at run time }
 procedure CCheckNotConst(lv: Integer);
@@ -9561,6 +9567,13 @@ begin
         castTdDims[clD] := CTypeTypedefDims[clD];
         castTdLen := castTdLen * CTypeTypedefDims[clD];
       end;
+    end
+    { ...or `(int (**)[4])e`, which the type parser reads at two stars too }
+    else if (CTypePtrDepth = 2) and (castPaLen > 0) and (castPaNDims > 0) then
+    begin
+      castTdLen := castPaLen;
+      castTdNDims := castPaNDims;
+      for clD := 0 to castPaNDims - 1 do castTdDims[clD] := castPaDims[clD];
     end;
     { Abstract array declarator in a cast: `(elem[N])` / `(elem[])` — ParseCDeclType
       stops at the '[', so consume the dimension here. Marks a possible ARRAY
@@ -10737,7 +10750,7 @@ begin
         if (ndi >= ndimsF) and
            ((ASTKind[node] = AN_BINOP) or   { a row's address, or `(p + 1)[i][j]` }
             (ASTKind[node] = AN_COMMA) or   { a cast, `((int (*)[4])v)[2][1]` }
-            (ASTKind[node] = AN_TERNARY) or
+            (ASTKind[node] = AN_TERNARY) or (ASTKind[node] = AN_ASSIGN) or (ASTKind[node] = AN_INCDEC) or
             (ASTKind[node] = AN_CALL) or (ASTKind[node] = AN_CALL_IND)) then
         begin
           { the pointer is a ROW's address (`(*(&m[1]))[2][3]`), a computed
@@ -11216,7 +11229,16 @@ begin
         else if cTok = Ord(tkXorEq) then baseOp := Ord(tkXor)
         else if cTok = Ord(tkShlEq) then baseOp := Ord(tkShl)
         else if cTok = Ord(tkShrEq) then baseOp := Ord(tkShr);
-        if CIsComplexValue(left) or CIsVecNode(left) then cplxPre := CLvalueOnce(left);
+        { ...unless naming it has side effects and it is named twice: a
+          conversion between it and the operator (`*p++ += 1.5` on an integer,
+          `d[i++] -= n` on a double, a _Bool, a bitfield) keeps the lowering
+          from sharing its address.
+          bug-c-a-compound-assignment-with-a-conversion-evaluates-its-target-twice }
+        if CIsComplexValue(left) or CIsVecNode(left) or
+           ((not CNodeDecaysToPointer(left)) and
+            (TypeIsFloat(IntToTypeKind(ASTTk[left])) or TypeIsFloat(IntToTypeKind(ASTTk[rhs])) or
+             (IntToTypeKind(ASTTk[left]) = tyBool8) or CLvalueIsBitField(left))) then
+          cplxPre := CLvalueOnce(left);
         { a plain variable reads through its own node: one node under both
           the assignment and the binop is what the const-local fold takes for
           `b++` of a _Bool (parentOf -2) and refuses, so `x &= 0` stopped
@@ -13488,8 +13510,11 @@ begin
     array typedef records it (CPtrToArrShapeSym). It was "expected C
     expression". bug-c-a-pointer-to-a-pointer-to-an-array-typedef-of-pointers-loses-its-record }
   paTwo := (CurTok.Kind = tkLParen) and (Tokens[TokPos].Kind = tkStar) and
-           (Tokens[TokPos+1].Kind = tkStar) and (Tokens[TokPos+2].Kind = tkIdent) and
-           (Tokens[TokPos+3].Kind = tkRParen) and (Tokens[TokPos+4].Kind = tkLBrack);
+           (Tokens[TokPos+1].Kind = tkStar) and
+           (((Tokens[TokPos+2].Kind = tkIdent) and (Tokens[TokPos+3].Kind = tkRParen) and
+             (Tokens[TokPos+4].Kind = tkLBrack)) or
+            { a cast's `(int (**)[4])e` }
+            ((Tokens[TokPos+2].Kind = tkRParen) and (Tokens[TokPos+3].Kind = tkLBrack)));
   if paTwo or
      ((CurTok.Kind = tkLParen) and (Tokens[TokPos].Kind = tkStar) and
      (((Tokens[TokPos+1].Kind = tkIdent) and (Tokens[TokPos+2].Kind = tkRParen) and

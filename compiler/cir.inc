@@ -136,6 +136,11 @@ begin
     sbNode := IRAppend(IR_CONST_INT, -1, -1, -1, signBit, Ord(storageTk));
     Result := IRAppend(IR_BINOP, Result, sbNode, Ord(tkXor), 0, Ord(storageTk));
     sbNode := IRAppend(IR_CONST_INT, -1, -1, -1, signBit, Ord(storageTk));
+    { the value is signed from here on: tagged with the unsigned storage type,
+      `x.f / 7`, `x.f % 7` and `x.f < 0` on `long long f : 40` were unsigned.
+      bug-c-a-signed-bit-field-wider-than-an-int-divides-and-compares-as-unsigned }
+    if storageTk = tyUInt64 then storageTk := tyInt64
+    else if width = 32 then storageTk := tyInteger;
     Result := IRAppend(IR_BINOP, Result, sbNode, Ord(tkMinus), 0, Ord(storageTk));
   end;
 end;

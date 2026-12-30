@@ -5061,6 +5061,34 @@ begin
     Result := CPtrToArrShape(ASTRight[ASTRight[node]]) and CPtrToArrShape(ASTLeft[ASTRight[node]]);
     Exit;
   end;
+  { `(q = p)`, `p++`: the pointer's own type }
+  if CProgramMode and ((ASTKind[node] = AN_ASSIGN) or (ASTKind[node] = AN_INCDEC)) and
+     (ASTLeft[node] >= 0) then
+  begin
+    Result := CPtrToArrShape(ASTLeft[node]);
+    Exit;
+  end;
+  { `*&p`, and `*(c ? &p : &q)` as the C++ emitter writes a conditional lvalue
+    (the subscript arm spells the deref `x[0]`) }
+  if CProgramMode and (ASTLeft[node] >= 0) and
+     ((ASTKind[node] = AN_DEREF) or
+      ((ASTKind[node] = AN_INDEX) and (ASTRight[node] >= 0) and
+       (ASTKind[ASTRight[node]] = AN_INT_LIT) and (ASTIVal[ASTRight[node]] = 0))) then
+  begin
+    f := CCommaValue(ASTLeft[node]);
+    if (f >= 0) and (ASTKind[f] = AN_TERNARY) and (ASTRight[f] >= 0) then
+    begin
+      f := CCommaValue(ASTLeft[ASTRight[f]]);
+      if (f >= 0) and (ASTKind[f] <> AN_ADDR) then f := -1;
+    end;
+    if (f >= 0) and (ASTKind[f] = AN_ADDR) and (ASTLeft[f] >= 0) and
+       (ASTKind[ASTLeft[f]] <> AN_DEREF) and CPtrToArrShape(ASTLeft[f]) then
+    begin
+      Result := True;
+      Exit;
+    end;
+    CPAElemPteTk := 0;
+  end;
   { `p + 1`, `2 + p`, `m + 1` before any row was stepped into (no stamp): the
     same type as p, and as &m[0].
     bug-c-arithmetic-on-a-cast-to-pointer-to-array }
@@ -5188,7 +5216,7 @@ begin
   if CProgramMode and (node >= 0) and
      ((ASTKind[node] = AN_INDEX) or (ASTKind[node] = AN_DEREF) or
       (ASTKind[node] = AN_FIELD) or (ASTKind[node] = AN_ADDR) or
-      (ASTKind[node] = AN_TERNARY) or
+      (ASTKind[node] = AN_TERNARY) or (ASTKind[node] = AN_ASSIGN) or
       (ASTKind[node] = AN_CALL) or (ASTKind[node] = AN_CALL_IND)) and
      CPtrToArrShape(node) then
   begin
