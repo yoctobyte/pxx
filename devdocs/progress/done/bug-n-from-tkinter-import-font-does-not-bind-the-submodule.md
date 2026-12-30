@@ -28,4 +28,4 @@ compiles and works. The `from` form is the usual one in tkinter programs. The
 import itself is accepted, so the message points at the wrong line.
 
 ## Log
-- 2026-12-30 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-30 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 7daffe5e41.
