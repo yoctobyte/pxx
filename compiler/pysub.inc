@@ -14629,10 +14629,15 @@ begin
     for k := lo to TokCount - 2 do
       if (Tokens[k].Kind = tkFunction) and PyNcIs(k + 1, w) then
       begin
-        d := PySubDefOf(i, lo);
-        dk := PySubOuter(k, lo);
-        if dk >= 0 then dk := PySubDefOf(dk, lo);
-        if (d = dk) and (PySubInClassBody(i, lo) = PySubInClassBody(k, lo)) then begin same := True; Break; end;
+        { in one and the same class, def or module: a field `bag` has nothing to
+          do with another class's method }
+        d := i;
+        repeat d := PySubOuter(d, lo);
+        until (d < 0) or (Tokens[d].Kind in [tkClass, tkFunction]) or PyNcIs(d, 'async');
+        dk := k;
+        repeat dk := PySubOuter(dk, lo);
+        until (dk < 0) or (Tokens[dk].Kind in [tkClass, tkFunction]) or PyNcIs(dk, 'async');
+        if d = dk then begin same := True; Break; end;
       end;
     if same then RemoveTokens(i + 1, e - (i + 1));
   end;
