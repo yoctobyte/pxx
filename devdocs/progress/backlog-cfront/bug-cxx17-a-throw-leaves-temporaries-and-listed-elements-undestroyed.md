@@ -19,3 +19,17 @@ these up and pxx does not:
 4. **A union's constructor** that names a member (`U() : a() { throw 1; }`):
    g++ destroys `a`.
 5. A destructor's function try block does not cover the members' destruction.
+
+# 30 Dec night: only item 4 is left (branch claude/tempeh2, after the RC pin)
+
+- 1 (temporaries, by-value arguments): e085a22215, an unwind record per
+  full-expression temporary.
+- 2 (braced aggregate): members and bases built get a record until the
+  aggregate is complete (CxgAggPush), local and under new.
+- 3 (`new T[n]{a, b}`): 49750033a4 (landed 30 Dec).
+- 5 (destructor function try block): the members and bases are destroyed
+  before the handler, which now rethrows at its end (pxx swallowed the
+  exception there).
+- Left: 4, a union constructor naming a member (`U() : a(5) { throw 1; }`
+  leaves `a`; g++ destroys it). The constructor's subobject unwinding
+  (CxgSubFinish / CxgSubUnwind, the #1M marks) skips variant members.

@@ -415,8 +415,12 @@ begin
 end;
 
 procedure CxgEhTry(n: Integer);
-var k, h, mark: Integer; ks, adj, cond: AnsiString; first, fn: Boolean;
+var k, h, mark: Integer; ks, adj, cond: AnsiString; first, fn, fnd: Boolean;
 begin
+  { a destructor's function try block: its handlers end in a rethrow too
+    ([except.handle]/15); pxx let the exception end there, and the
+    destructor's caller went on as if nothing was thrown }
+  fnd := (CtNIVal[n] = 1) and (CxsFn >= 0) and CxgIsDtor(CxsFn);
   { a constructor's function try block: the bases and members are built
     inside it, and its handlers end in a rethrow ([except.handle]/15) }
   fn := CxgSubInTry and (CtNIVal[n] = 1);
@@ -453,13 +457,18 @@ begin
     CxgLine('pxx_cxx_begin_catch();');
     mark := CxgCleanN;
     CxgEhPush(2, k);
+    { a destructor's members and bases are destroyed before its handler
+      runs ([except.ctor]/3, [except.handle]/13): the handler rethrows,
+      so the tail after the body never runs. CxgFunction puts the
+      epilogue of each flavour in place of the mark }
+    if fnd then CxgLine(#1 + 'E');
     CxgLine('{');
     CxgEhBindParam(h, adj);
     CxgStmt(CtNB[h]);
     CxgEmitCleanups(mark);
     CxgCleanN := mark;
     CxgLine('}');
-    if fn then CxgLine('pxx_cxx_rethrow();');
+    if fn or fnd then CxgLine('pxx_cxx_rethrow();');
     Dec(CxgEhStkN);
     CxgLine('pxx_cxx_end_catch();');
     CxgLine('}');

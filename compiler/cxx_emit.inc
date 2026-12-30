@@ -1326,12 +1326,43 @@ begin
   Result := Result + ')';
 end;
 
+{ ', <push>' for a just-built subobject of type t at address a of an
+  aggregate still being built, and its drop put in front of drops: a
+  later element that throws destroys it ([dcl.init.aggr]/9 with
+  [except.ctor]/3). `A a = { T (1), T (-2) };` left the T (1) }
+function CxgAggPush(t: Integer; const a: AnsiString; var drops: AnsiString): AnsiString;
+var ec, cls: Integer; cnt: Int64; r, th: AnsiString;
+begin
+  Result := '';
+  if not CxgEhEnabled or (t < 0) then Exit;
+  t := CtUnqual(t);
+  ec := CxgArrElem(t, cnt);
+  if ec >= 0 then
+  begin
+    if not CxgNeedsDtor(ec, 0) then Exit;
+    th := CxgEhDtorThunk(ec, cnt);
+  end
+  else
+  begin
+    if not CxsIsClassT(t) then Exit;
+    cls := CtTDecl[t];
+    if not CxgNeedsDtor(cls, 0) then Exit;
+    th := CxgEhDtorThunk(cls, -1);
+  end;
+  r := 'ehg' + CtIntS(CxgTempN);
+  Inc(CxgTempN);
+  AppendString(CxgTemps, '  pxx_cxx_cleanup ' + r + ';' + #10);
+  Result := ', pxx_cxx_cleanup_push(&' + r + ', ' + th + ', (void *)(' + a + '))';
+  drops := ', pxx_cxx_cleanup_drop(&' + r + ')' + drops;
+end;
+
 { build aggregate-with-bases list n at addr (a C pointer expression): a C
   comma expression. Zeroed first (value-initialization of what the list
   leaves out), then each base at its offset and each member in order. }
 function CxgListInto(n: Integer; const addr: AnsiString): AnsiString;
-var cls, bl, i, b, bc, k, f, ft: Integer; p, ba, ma, sThis: AnsiString;
+var cls, bl, i, b, bc, k, f, ft: Integer; p, ba, ma, sThis, drops: AnsiString; un: Boolean;
 begin
+  drops := '';
   cls := CxgListInPlace(n);
   CxgNeedType(CtUnqual(CtNType[n]), True);
   p := '(' + CxgClassPtrT(cls) + ')(' + addr + ')';
@@ -1349,8 +1380,10 @@ begin
     ba := '((' + CxgClassPtrT(bc) + ')((char *)' + p + ' + ' + CtIntS(CtBOffset[b]) + '))';
     if CxgListInPlace(k) >= 0 then Result := Result + ', ' + CxgListInto(k, ba)
     else Result := Result + ', ' + CxgInitElem(k, ba);
+    if CtNNext[k] >= 0 then Result := Result + CxgAggPush(CtBType[b], ba, drops);
     k := CtNNext[k];
   end;
+  un := CtDKind[cls] = cdkUnion;
   f := CxsUnionPick(n, cls);
   if f < 0 then f := CxgNextAggMember(CtSFirst[CtDInner[cls]]);
   while (k >= 0) and (f >= 0) do
@@ -1376,10 +1409,15 @@ begin
       Result := Result + ', __builtin_memcpy(' + ma + ', ' + CxgExpr(k) + ', sizeof (' + ma + '))'
     else Result := Result + ', (' + ma + ' = ' + CxgExpr(k) + ')';
     CxgThisText := sThis;
+    if not un and (CtNNext[k] >= 0) then
+    begin
+      if CtTKind[ft] = ctkArray then Result := Result + CxgAggPush(ft, ma, drops)
+      else Result := Result + CxgAggPush(ft, '&' + ma, drops);
+    end;
     k := CtNNext[k];
     f := CxgNextAggMember(CtDNextInScope[f]);
   end;
-  Result := Result + ')';
+  Result := Result + drops + ')';
 end;
 
 function CxgInitInto(e: Integer; const addr: AnsiString; var s: AnsiString): Boolean;
@@ -6578,6 +6616,22 @@ begin
   end;
 end;
 
+{ s with every mark m replaced by r }
+function CxgSubstMark(const s, m, r: AnsiString): AnsiString;
+var rest: AnsiString; i: Integer;
+begin
+  Result := '';
+  rest := s;
+  i := Pos(m, rest);
+  while i > 0 do
+  begin
+    Result := Result + Copy(rest, 1, i - 1) + r;
+    rest := Copy(rest, i + Length(m), Length(rest));
+    i := Pos(m, rest);
+  end;
+  Result := Result + rest;
+end;
+
 procedure CxgFunction(f: Integer);
 var body, saveTempN, saveCleanN, cls, saveNrvo, saveFTN: Integer; saveNrvoEh: Boolean; saveBody, saveTemps, saveIndent, head, pro, epi, nm, tail: AnsiString;
     pro1, epi1, sig, eh, body1: AnsiString; hv, saveOn, saveTry, saveTail, saveGoto, need: Boolean; m1, i: Integer;
@@ -6675,6 +6729,11 @@ begin
   end;
   if CxgDtorGoto then CxgLine('cxd_tail: ;');
   body1 := CxgBody;
+  if CxgIsDtor(f) and (Pos(#1 + 'E', CxgBody) > 0) then
+  begin
+    CxgBody := CxgSubstMark(CxgBody, #1 + 'E', epi);
+    body1 := CxgSubstMark(body1, #1 + 'E', epi1);
+  end;
   if inTry then
   begin
     { the prologue inside the function try block: a line of its own }
