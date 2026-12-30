@@ -190,7 +190,10 @@ static long __crtl_rfill(FILE *s) {
   s->rlen = 0;
   if (s->wlen && __crtl_wflush(s) < 0) return -1;   /* a read follows the writes */
   r = __pxx_read(s->fd, s->rbuf, PXX_RBUF_SIZE);
-  if (r < 0) { s->err = 1; return -1; }
+  /* a failed read sets errno, as read() does: busybox wget on an O_NONBLOCK
+     socket tests errno != EAGAIN after fread and died with "read error".
+     bug-c-crtl-fread-leaves-errno-unset-when-read-fails */
+  if (r < 0) { errno = (int)-r; s->err = 1; return -1; }
   if (r == 0) { s->eof = 1; return 0; }
   s->rlen = (int)r;
   return r;
@@ -1487,7 +1490,7 @@ size_t fread(void *ptr, size_t size, size_t nmemb, FILE *stream) {
   if (stream->wlen && __crtl_wflush(stream) < 0) return got / (size ? size : 1);
   while (got < total) {
     r = __pxx_read(stream->fd, (unsigned char *)ptr + got, total - got);
-    if (r < 0) { stream->err = 1; break; }
+    if (r < 0) { errno = (int)-r; stream->err = 1; break; }
     if (r == 0) { stream->eof = 1; break; }
     got += (unsigned long)r;
   }
@@ -1513,7 +1516,8 @@ int fgetc(FILE *stream) {
   }
   if (stream->wlen && __crtl_wflush(stream) < 0) return -1;
   r = __pxx_read(stream->fd, &ch, 1);
-  if (r <= 0) { stream->eof = 1; return -1; }
+  if (r < 0) { errno = (int)-r; stream->err = 1; return -1; }
+  if (r == 0) { stream->eof = 1; return -1; }
   return (int)ch;
 }
 

@@ -22632,6 +22632,8 @@ test-core: $(COMPILER)
 	  tools/expect_same.sh c_a_null_stub_result_keeps_its_pointee_type "$$($(TESTTMP)/c_snp 2>&1)" "21 13 16 8 5"
 	@./$(COMPILER) -O2 test/c_crtl_mbsrtowcs_old_mode_names_and_mounted.c $(TESTTMP)/c_mbsr > /dev/null && \
 	  tools/expect_same.sh c_crtl_mbsrtowcs_old_mode_names_and_mounted "$$($(TESTTMP)/c_mbsr | tr '\n' ' ')" "modes 400 200 100 same 1 mounted /etc/mtab whole 4[disk] end0 1 srcnull 1 short 2[di] rest sk count 4 same 1 bad -1 eilseq 1 at 2 "
+	@./$(COMPILER) -O2 test/c_crtl_a_failed_stream_read_sets_errno.c $(TESTTMP)/c_rderr > /dev/null && \
+	  tools/expect_same.sh c_crtl_a_failed_stream_read_sets_errno "$$($(TESTTMP)/c_rderr | tr '\n' '|')" "buffered 0 1 0 1|unbuffered 0 1 0 1|fgetc -1 1 0 1|then Z|"
 	@./$(COMPILER) --emit-obj -O2 -ffreestanding -mcmodel=kernel -mno-red-zone test/c_kernel_bss_takes_the_plain_bss_section.c $(TESTTMP)/c_kdsec.o > /dev/null && \
 	  tools/expect_same.sh c_kernel_bss_takes_the_plain_bss_section "$$(readelf -SW $(TESTTMP)/c_kdsec.o | grep -oE ' \.(bss[^ ]*|data\.spin_count|data\.\.read_mostly)' | sort -u | tr -d ' ' | tr '\n' ' ')" ".bss .data..read_mostly .data.spin_count "
 	@./$(COMPILER) -O2 test/c_typeof_of_a_long_long_is_long_long.c $(TESTTMP)/c_tyll > /dev/null && \
