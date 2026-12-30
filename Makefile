@@ -25009,6 +25009,54 @@ test-core: $(COMPILER)
 	tools/run_target.sh riscv32 $(TESTTMP)/ssnr_riscv32 | diff - test/test_short_strings_read_from_nested_dynamic_arrays.expected
 	./$(COMPILER) --target=xtensa --platform=posix --xtensa-soft-mulhigh --xtensa-long-calls test/test_short_strings_read_from_nested_dynamic_arrays.pas $(TESTTMP)/ssnr_xtensa > /dev/null
 	tools/run_target.sh xtensa $(TESTTMP)/ssnr_xtensa | diff - test/test_short_strings_read_from_nested_dynamic_arrays.expected
+	./$(COMPILER) test/test_arrays_of_shortstring_by_value.pas $(TESTTMP)/assv_x64 > /dev/null
+	$(TESTTMP)/assv_x64 | diff - test/test_arrays_of_shortstring_by_value.expected
+	./$(COMPILER) --target=i386 test/test_arrays_of_shortstring_by_value.pas $(TESTTMP)/assv_i386 > /dev/null
+	tools/run_target.sh i386 $(TESTTMP)/assv_i386 | diff - test/test_arrays_of_shortstring_by_value.expected
+	./$(COMPILER) --target=aarch64 test/test_arrays_of_shortstring_by_value.pas $(TESTTMP)/assv_aarch64 > /dev/null
+	tools/run_target.sh aarch64 $(TESTTMP)/assv_aarch64 | diff - test/test_arrays_of_shortstring_by_value.expected
+	./$(COMPILER) --target=arm32 test/test_arrays_of_shortstring_by_value.pas $(TESTTMP)/assv_arm32 > /dev/null
+	tools/run_target.sh arm32 $(TESTTMP)/assv_arm32 | diff - test/test_arrays_of_shortstring_by_value.expected
+	./$(COMPILER) --target=riscv32 --platform=posix test/test_arrays_of_shortstring_by_value.pas $(TESTTMP)/assv_riscv32 > /dev/null
+	tools/run_target.sh riscv32 $(TESTTMP)/assv_riscv32 | diff - test/test_arrays_of_shortstring_by_value.expected
+	./$(COMPILER) --target=xtensa --platform=posix --xtensa-soft-mulhigh --xtensa-long-calls test/test_arrays_of_shortstring_by_value.pas $(TESTTMP)/assv_xtensa > /dev/null
+	tools/run_target.sh xtensa $(TESTTMP)/assv_xtensa | diff - test/test_arrays_of_shortstring_by_value.expected
+	./$(COMPILER) test/test_copy_a_row_of_short_strings.pas $(TESTTMP)/rosc_x64 > /dev/null
+	$(TESTTMP)/rosc_x64 | diff - test/test_copy_a_row_of_short_strings.expected
+	./$(COMPILER) --target=i386 test/test_copy_a_row_of_short_strings.pas $(TESTTMP)/rosc_i386 > /dev/null
+	tools/run_target.sh i386 $(TESTTMP)/rosc_i386 | diff - test/test_copy_a_row_of_short_strings.expected
+	./$(COMPILER) --target=aarch64 test/test_copy_a_row_of_short_strings.pas $(TESTTMP)/rosc_aarch64 > /dev/null
+	tools/run_target.sh aarch64 $(TESTTMP)/rosc_aarch64 | diff - test/test_copy_a_row_of_short_strings.expected
+	./$(COMPILER) --target=arm32 test/test_copy_a_row_of_short_strings.pas $(TESTTMP)/rosc_arm32 > /dev/null
+	tools/run_target.sh arm32 $(TESTTMP)/rosc_arm32 | diff - test/test_copy_a_row_of_short_strings.expected
+	./$(COMPILER) --target=riscv32 --platform=posix test/test_copy_a_row_of_short_strings.pas $(TESTTMP)/rosc_riscv32 > /dev/null
+	tools/run_target.sh riscv32 $(TESTTMP)/rosc_riscv32 | diff - test/test_copy_a_row_of_short_strings.expected
+	./$(COMPILER) --target=xtensa --platform=posix --xtensa-soft-mulhigh --xtensa-long-calls test/test_copy_a_row_of_short_strings.pas $(TESTTMP)/rosc_xtensa > /dev/null
+	tools/run_target.sh xtensa $(TESTTMP)/rosc_xtensa | diff - test/test_copy_a_row_of_short_strings.expected
+	./$(COMPILER) test/test_short_string_array_result_as_open_array.pas $(TESTTMP)/ssoa_x64 > /dev/null
+	$(TESTTMP)/ssoa_x64 | diff - test/test_short_string_array_result_as_open_array.expected
+	./$(COMPILER) --target=i386 test/test_short_string_array_result_as_open_array.pas $(TESTTMP)/ssoa_i386 > /dev/null
+	tools/run_target.sh i386 $(TESTTMP)/ssoa_i386 | diff - test/test_short_string_array_result_as_open_array.expected
+	./$(COMPILER) --target=aarch64 test/test_short_string_array_result_as_open_array.pas $(TESTTMP)/ssoa_aarch64 > /dev/null
+	tools/run_target.sh aarch64 $(TESTTMP)/ssoa_aarch64 | diff - test/test_short_string_array_result_as_open_array.expected
+	./$(COMPILER) --target=arm32 test/test_short_string_array_result_as_open_array.pas $(TESTTMP)/ssoa_arm32 > /dev/null
+	tools/run_target.sh arm32 $(TESTTMP)/ssoa_arm32 | diff - test/test_short_string_array_result_as_open_array.expected
+	./$(COMPILER) --target=riscv32 --platform=posix test/test_short_string_array_result_as_open_array.pas $(TESTTMP)/ssoa_riscv32 > /dev/null
+	tools/run_target.sh riscv32 $(TESTTMP)/ssoa_riscv32 | diff - test/test_short_string_array_result_as_open_array.expected
+	./$(COMPILER) --target=xtensa --platform=posix --xtensa-soft-mulhigh --xtensa-long-calls test/test_short_string_array_result_as_open_array.pas $(TESTTMP)/ssoa_xtensa > /dev/null
+	tools/run_target.sh xtensa $(TESTTMP)/ssoa_xtensa | diff - test/test_short_string_array_result_as_open_array.expected
+	./$(COMPILER) test/test_local_arrays_of_single.pas $(TESTTMP)/lasg_x64 > /dev/null
+	$(TESTTMP)/lasg_x64 | diff - test/test_local_arrays_of_single.expected
+	./$(COMPILER) --target=i386 test/test_local_arrays_of_single.pas $(TESTTMP)/lasg_i386 > /dev/null
+	tools/run_target.sh i386 $(TESTTMP)/lasg_i386 | diff - test/test_local_arrays_of_single.expected
+	./$(COMPILER) --target=aarch64 test/test_local_arrays_of_single.pas $(TESTTMP)/lasg_aarch64 > /dev/null
+	tools/run_target.sh aarch64 $(TESTTMP)/lasg_aarch64 | diff - test/test_local_arrays_of_single.expected
+	./$(COMPILER) --target=arm32 test/test_local_arrays_of_single.pas $(TESTTMP)/lasg_arm32 > /dev/null
+	tools/run_target.sh arm32 $(TESTTMP)/lasg_arm32 | diff - test/test_local_arrays_of_single.expected
+	./$(COMPILER) --target=riscv32 --platform=posix test/test_local_arrays_of_single.pas $(TESTTMP)/lasg_riscv32 > /dev/null
+	tools/run_target.sh riscv32 $(TESTTMP)/lasg_riscv32 | diff - test/test_local_arrays_of_single.expected
+	./$(COMPILER) --target=xtensa --platform=posix --xtensa-soft-mulhigh --xtensa-long-calls test/test_local_arrays_of_single.pas $(TESTTMP)/lasg_xtensa > /dev/null
+	tools/run_target.sh xtensa $(TESTTMP)/lasg_xtensa | diff - test/test_local_arrays_of_single.expected
 	cc -O1 -shared -fPIC -o $(TESTTMP)/libpxxrecbyval.so test/records_by_value_to_c_lib.c
 	./$(COMPILER) -O0 test/test_records_by_value_to_c.pas $(TESTTMP)/recbyval_c > /dev/null
 	LD_LIBRARY_PATH=$(TESTTMP) $(TESTTMP)/recbyval_c | diff - test/test_records_by_value_to_c.expected

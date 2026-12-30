@@ -7854,6 +7854,17 @@ begin
     else
     begin
     if not NDRowSourceInfo(argAST, cnt, elemTk, elemRec) then Exit;
+    { a row of string[N]: without N each counted as a pointer, so a copy of the
+      row took 8 bytes per string
+      bug-p-a-copy-of-a-row-of-short-strings-copies-eight-bytes-each }
+    if TypeIsFrozenString(elemTk) then
+    begin
+      sasSym := argAST;
+      while (sasSym >= 0) and (ASTKind[sasSym] = AN_INDEX) do sasSym := ASTLeft[sasSym];
+      sasCap := NodeDynBaseStrCap(argAST);
+      if (sasCap = 0) and (sasSym >= 0) and (ASTKind[sasSym] = AN_DEREF) and
+         not DerefPtrArrayElem(sasSym, sasDTk, sasDRec, sasCap) then sasCap := 0;
+    end;
     Result := True;
     end;
   end
@@ -9036,7 +9047,13 @@ begin
       begin
         savedRec := LastTypeRecId;
         LastTypeRecId := ArrTypeElemRec[caNone];
+        { the N of string[N] elements: without it the hidden array was laid out
+          in 8-byte steps
+          bug-p-a-copy-of-a-row-of-short-strings-copies-eight-bytes-each }
+        caIdent := LastTypeStrCap;
+        LastTypeStrCap := ArrTypeElemStrCap[caNone];
         caSym := AllocArray('', IntToTypeKind(ArrTypeElemTk[caNone]), ArrTypeLo[caNone], ArrTypeHi[caNone]);
+        LastTypeStrCap := caIdent;
         Syms[caSym].ElemRecName := ArrTypeElemRec[caNone];
         SymSyncTypeRef(caSym);
         LastTypeRecId := savedRec;

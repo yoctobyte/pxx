@@ -1343,6 +1343,10 @@ begin
   begin
     sz := TARGET_PTR_SIZE;
     sgn := False;
+    { nor is it converted as a Single: every routine with a local `array of
+      Single` crashed on return
+      bug-a-aarch64-a-local-array-of-single-crashes-on-return }
+    tk := tyPointer;
   end;
 
   { ONE scratch register for the whole helper: x9.
@@ -1694,7 +1698,7 @@ begin
     TypeSlotSize(elementType) (e.g. 4 for `array of Integer`) would truncate the
     64-bit handle to 32 bits — `b := a` then stores a bad pointer and segfaults.
     Force a full pointer-width store. }
-  if Syms[idx].IsArray and (Syms[idx].ArrLen = -1) then sz := TARGET_PTR_SIZE;
+  if Syms[idx].IsArray and (Syms[idx].ArrLen = -1) then begin sz := TARGET_PTR_SIZE; tk := tyPointer; end;
 
   if tk = tySingle then
   begin
