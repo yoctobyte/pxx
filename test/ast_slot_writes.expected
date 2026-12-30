@@ -507,6 +507,7 @@ AN_ASSIGN Left VecPtr(a[0])
 AN_ASSIGN Left a
 AN_ASSIGN Left a3
 AN_ASSIGN Left actual
+AN_ASSIGN Left apNode
 AN_ASSIGN Left argIdx
 AN_ASSIGN Left argSeq
 AN_ASSIGN Left asgn
