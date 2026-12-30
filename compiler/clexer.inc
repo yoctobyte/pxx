@@ -1743,6 +1743,8 @@ begin
   Result := CDecodeCharBodyW(s, pos, last, False);
 end;
 
+function CPlainCharSigned: Boolean; forward;   { real body in cparser.inc }
+
 procedure CLexOne;
 var
 {$ifdef FPC}
@@ -1752,7 +1754,7 @@ var
 {$endif}
   s: AnsiString;
   n: Int64;
-  done, wide, wide16: Boolean;
+  done, wide, wide16, isU8: Boolean;
   numStart, valEnd, i: Integer;
 begin
   { the `double` of a _Float64x read as `long double` }
@@ -1778,7 +1780,7 @@ begin
   { Wide string/char prefix `L"..."` / `L'...'` — consume the `L`, then lex the
     literal normally (raw UTF-8 bytes into SVal); CurTok.IVal := 1 marks it wide
     so the array-init path decodes UTF-8 -> wchar_t codepoints (00220). }
-  wide := False; wide16 := False;
+  wide := False; wide16 := False; isU8 := False;
   { `U"..."` (char32_t) is L"..." where wchar_t is 32 bits (every Linux
     target); `u"..."` (char16_t) is wide too, marked 2: its elements are
     16-bit units, a code point above U+FFFF a surrogate pair. The C++
@@ -1805,6 +1807,7 @@ begin
   if (c = 'u') and (SrcPos + 2 <= Length(Source)) and (Source[SrcPos+1] = '8') and
      ((Source[SrcPos+2] = '"') or (Source[SrcPos+2] = '''')) then
   begin
+    isU8 := True;
     Inc(SrcPos); Inc(SrcPos);   { consume 'u8' -> SrcPos at the quote }
     c := Source[SrcPos];
   end;
@@ -2037,6 +2040,12 @@ begin
   begin
     Inc(SrcPos);
     CurTok.IVal := CDecodeCharBodyW(Source, SrcPos, Length(Source), wide);
+    { it is a char converted to int: '\xff' is -1 where char is signed, so
+      `*p == '\xff'` was never true. u8'x' is an unsigned char.
+      bug-c-a-character-constant-above-7f-is-positive }
+    if (not wide) and (not isU8) and (CurTok.IVal > 127) and (CurTok.IVal < 256) and
+       CPlainCharSigned then
+      CurTok.IVal := CurTok.IVal - 256;
     if (SrcPos <= Length(Source)) and (Source[SrcPos] = '''') then Inc(SrcPos);
     CurTok.Kind := tkInteger; Exit;
   end;

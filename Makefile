@@ -24746,6 +24746,14 @@ test-core: $(COMPILER)
 	tools/run_target.sh xtensa $(TESTTMP)/c_u64const26_xtensa | diff test/c_an_int_against_a_64_bit_unsigned_constant.expected -
 	./$(COMPILER) test/c_a_dead_branch_after_and_zero_calls_nothing.c $(TESTTMP)/c_deadand26 > /dev/null
 	$(TESTTMP)/c_deadand26 | diff test/c_a_dead_branch_after_and_zero_calls_nothing.expected -
+	./$(COMPILER) test/c_a_character_constant_has_the_sign_of_char.c $(TESTTMP)/c_charsign26 > /dev/null
+	$(TESTTMP)/c_charsign26 | diff test/c_a_character_constant_has_the_sign_of_char.expected -
+	./$(COMPILER) --target=i386 test/c_a_character_constant_has_the_sign_of_char.c $(TESTTMP)/c_charsign26_i386 > /dev/null
+	tools/run_target.sh i386 $(TESTTMP)/c_charsign26_i386 | diff test/c_a_character_constant_has_the_sign_of_char.expected -
+	./$(COMPILER) --target=aarch64 test/c_a_character_constant_has_the_sign_of_char.c $(TESTTMP)/c_charsign26_aarch64 > /dev/null
+	tools/run_target.sh aarch64 $(TESTTMP)/c_charsign26_aarch64 | diff test/c_a_character_constant_has_the_sign_of_char.unsigned.expected -
+	./$(COMPILER) --target=riscv32 --platform=posix test/c_a_character_constant_has_the_sign_of_char.c $(TESTTMP)/c_charsign26_riscv32 > /dev/null
+	tools/run_target.sh riscv32 $(TESTTMP)/c_charsign26_riscv32 | diff test/c_a_character_constant_has_the_sign_of_char.unsigned.expected -
 	./$(COMPILER) test/c_a_store_to_a_bool_bitfield_is_0_or_1.c $(TESTTMP)/c_a_store_to_a_bool_bitfield_is_0_or_126 > /dev/null
 	$(TESTTMP)/c_a_store_to_a_bool_bitfield_is_0_or_126 | diff test/c_a_store_to_a_bool_bitfield_is_0_or_1.expected -
 	./$(COMPILER) test/c_callback_parameter_keeps_the_outer_signature.c $(TESTTMP)/c_callback_parameter_keeps_the_outer_signature26 > /dev/null

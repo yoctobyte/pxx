@@ -1992,13 +1992,16 @@ begin
   { A character constant: 'x', '\n', '\x41', and the prefixed forms L'x',
     u'x', U'x'. It is an int in #if (C 6.10.1p4), valued exactly as the lexer
     values it, by the same routine. }
+  b := 0;
   if (CPExprText[CPExprPos] in ['L', 'u', 'U']) and (CPExprPos < CPExprEnd) and
      (CPExprText[CPExprPos + 1] = '''') then
-    Inc(CPExprPos);
+  begin Inc(CPExprPos); b := 1; end;
   if CPExprText[CPExprPos] = '''' then
   begin
     Inc(CPExprPos);
     Result := CDecodeCharBody(CPExprText, CPExprPos, CPExprEnd);
+    if (b = 0) and (Result > 127) and (Result < 256) and CPlainCharSigned then
+      Result := Result - 256;
     if (CPExprPos <= CPExprEnd) and (CPExprText[CPExprPos] = '''') then Inc(CPExprPos);
     Exit;
   end;
