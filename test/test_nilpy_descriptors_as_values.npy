@@ -1,0 +1,60 @@
+# staticmethod, classmethod and property where a program has them as values; a descriptor that setattr puts on a class
+def f(x):
+    return x
+
+
+def kinds(v):
+    return isinstance(v, (staticmethod, classmethod)), isinstance(v, staticmethod), isinstance(v, (property, int))
+
+
+def named(v, property=str):
+    return isinstance(v, (float, property))
+
+
+print(kinds(3), kinds(f), kinds(None), named("s"), named(3))
+
+
+def make(p):
+    if p:
+        @classmethod
+        def g(cls, n):
+            return cls, n
+    else:
+        g = None
+
+    @staticmethod
+    def h(n):
+        return n
+
+    return g, h
+
+
+a, b = make(True)
+print(kinds(a), kinds(b), a.__func__(1, 2), b(4), type(a) in (classmethod, staticmethod))
+
+
+class Lazy(object):
+    def __init__(self, name, val):
+        self.name = name
+        self.val = val
+
+    def __get__(self, obj, tp):
+        print("resolve", self.name, tp.__name__)
+        setattr(obj, self.name, self.val)
+        try:
+            delattr(obj.__class__, self.name)
+        except AttributeError:
+            pass
+        return self.val
+
+
+class Items(object):
+    pass
+
+
+for z in [Lazy("rng", range), Lazy("n", 5)]:
+    setattr(Items, z.name, z)
+m = Items()
+print(m.rng(3), m.rng(4))
+print(m.n, m.n)
+print(getattr(m, "n"))

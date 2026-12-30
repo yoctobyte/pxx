@@ -75334,6 +75334,20 @@ begin
                 Exit;
               end;
             end;
+            { in a def of an imported module: asked for when the call runs }
+            if (CurProc >= 0) and NilPyUserCode and (CurTok.Kind = tkLParen) and (CurrentUnitIdx >= 0) then
+              if UnitIsPyModule(CurrentUnitIdx) then
+              begin
+                WarnAt(CurTok.Line, 'Nil Python: class ' + ClassRttiName(ci) + ' has no ' + fieldName +
+                       ': this call raises AttributeError (' + PasSrcOfTok(prevTok) + ')');
+                node := AllocNode(AN_CLASSREF);
+                ASTIVal[node] := ci;
+                ASTTk[node] := Ord(tyPointer);
+                Result := PyMakeDynMethCall(PyCallProc1('PyBoxClassRef', node), fieldName);
+                tk := tyVariant;
+                recName := REC_NONE;
+                Exit;
+              end;
             Error('class method not found: ' + fieldName);
           end;
           { `C.make(*xs)` against declared parameters: how many xs has is known at

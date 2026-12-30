@@ -1,0 +1,37 @@
+# typing.Union[..] in a file with a class Union and a class Object; tabs in a bracket; a def that patches json
+import json
+import re
+import typing
+
+
+class Union(object):
+    pass
+
+
+class Object(dict):
+    pass
+
+
+class Match(object):
+    def __init__(self, pattern: typing.Union[re.Pattern, str], names: typing.Union[list, None] = None) -> None:
+        if isinstance(pattern, str):
+            pattern = re.compile(pattern)
+        self.pattern = pattern
+        self.names = names
+
+    def __call__(self, v):
+        return self.pattern.match(v) is None
+
+
+__all__ = [
+       	"Match", "Union",
+    ]
+print(Match("a")("b"), Match(re.compile("b"))("b"), Match("x", ["n"]).names, __all__)
+
+
+def patch(e):
+    json.encoder.JSONEncoder = e
+    json._default_encoder = e
+
+
+print(json.dumps([1]))

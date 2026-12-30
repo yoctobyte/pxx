@@ -32884,9 +32884,21 @@ function PyBindSlotFn(obj: Pointer; const v: Variant): Variant;
   self as a Variant. The block's finalizer drops two pointers, which on a
   64-bit target are that Variant's tag (no address, ignored) and self; on a
   32-bit one self stays retained. }
-var b: PPyBoundRec; r: PPyVarRec; code, sig: Pointer; star: Integer; isf: Boolean;
+var b: PPyBoundRec; r: PPyVarRec; code, sig: Pointer; star: Integer; isf: Boolean; mi: PMethInfo; me, c: Variant;
 begin
   Result := v;
+  { a descriptor that setattr put on the class: what it answers for obj }
+  if (PPyVarRec(@v)^.VType = 7) and (PPyVarRec(@v)^.Payload <> 0) and PXXObjIsInstance(pyvarobj(v)) then
+  begin
+    mi := PyFindMethByName(GetInstanceRTTI(pyvarobj(v)), '__get__');
+    if mi <> nil then
+    begin
+      me := TObject(obj);
+      c := pytype_look(me);
+      Result := pybound_callv2(PyBindMethInfo(pyvarobj(v), mi), me, c);
+      Exit;
+    end;
+  end;
   star := -1;
   case PPyVarRec(@v)^.VType of
     8:

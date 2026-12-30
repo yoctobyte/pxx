@@ -1,0 +1,7 @@
+(False, False, True) (False, False, False) (False, False, False) True False
+(True, False, False) (True, True, False) (1, 2) 4 True
+resolve rng Items
+range(0, 3) range(0, 4)
+resolve n Items
+5 5
+5

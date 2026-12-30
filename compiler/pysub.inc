@@ -12360,6 +12360,87 @@ begin
   end;
 end;
 
+{ staticmethod and classmethod as values: in a tuple for isinstance, or over a def
+  in a def. _pxxdesc has a class for each. }
+procedure PySubDescValues(lo: Integer);
+var i, k, h: Integer; w: AnsiString; b: TPyTokBuf; got: array[0..2] of Boolean;
+
+  { is i a type isinstance asks for, alone or in a tuple? }
+  function Asked(i: Integer): Boolean;
+  var d: Integer;
+  begin
+    Result := False;
+    if not (Tokens[i - 1].Kind in [tkComma, tkLParen]) or not (Tokens[i + 1].Kind in [tkComma, tkRParen]) then Exit;
+    d := 0;
+    while (i > lo + 1) and (d < 2) do
+    begin
+      Dec(i);
+      if Tokens[i].Kind in [tkNewline, tkIndent, tkDedent] then Exit;
+      if Tokens[i].Kind in [tkRParen, tkRBrack] then i := PyNcOpenOf(i)
+      else if Tokens[i].Kind = tkLParen then
+      begin
+        Inc(d);
+        if PyNcIs(i - 1, 'isinstance') then begin Result := True; Exit; end;
+      end;
+      if i < 0 then Exit;
+    end;
+  end;
+
+begin
+  if lo < 0 then lo := 0;
+  got[0] := False;
+  got[1] := False;
+  got[2] := False;
+  i := TokCount - 3;
+  while i > lo do
+  begin
+    if (Tokens[i].Kind = tkIdent) and (PyNcIs(i, 'staticmethod') or PyNcIs(i, 'classmethod')) then
+    begin
+      h := Ord(PyNcIs(i, 'classmethod'));
+      w := PyLexTokText(i);
+      if Tokens[i - 1].Kind = tkAt then
+      begin
+        { alone over a def in a def: `g = classmethod(g)` behind it }
+        if (Tokens[i + 1].Kind = tkNewline) and (Tokens[i + 2].Kind = tkFunction) and (PySubDefOf(i + 2, lo) >= 0) then
+          if not PySubInClassBody(i + 2, lo) then
+          begin
+            got[h] := True;
+            k := PyNcEnd(i + 2);
+            PySubSnippet(PyLexTokText(i + 3) + ' = _pxxdc_' + w + '(' + PyLexTokText(i + 3) + ')' + #10, Tokens[i].Line, b);
+            while b.T[b.N - 1].Kind = tkEOF do Dec(b.N);
+            PyTbInsert(k, b);
+            RemoveTokens(i - 1, 3);
+          end;
+      end
+      else if (Tokens[i - 1].Kind in [tkLParen, tkComma, tkLBrack, tkAssign, tkExit]) and
+              (Tokens[i + 1].Kind in [tkComma, tkRParen, tkRBrack, tkNewline]) then
+      begin
+        got[h] := True;
+        PyNcSetName(i, '_pxxdc_' + w);
+      end;
+    end
+    else if PyNcIs(i, 'property') then
+      if Asked(i) then
+      begin
+        k := PySubDefOf(i, lo);
+        if k >= 0 then
+          if PySubHasParam(k, 'property') then begin Dec(i); Continue; end;
+        got[2] := True;
+        PyNcSetName(i, '_pxxdc_property');
+      end;
+    Dec(i);
+  end;
+  for h := 0 to 2 do
+    if got[h] then
+    begin
+      if h = 0 then w := 'staticmethod' else if h = 1 then w := 'classmethod' else w := 'property';
+      k := PySubImportSpot(lo);
+      PySubSnippet('from _pxxdesc import _pxxdc_' + w + #10, Tokens[k].Line, b);
+      while b.T[b.N - 1].Kind = tkEOF do Dec(b.N);
+      PySubInsertTop(k, lo, b);
+    end;
+end;
+
 { `on = classmethod(lambda cls, n: cls.put(n, 1))` in a class is
   `@classmethod` on `def on(cls, n): return cls.put(n, 1)`; with a def of the
   module in the brackets, the method hands its arguments on. }
@@ -27396,6 +27477,44 @@ begin
   end;
 end;
 
+{ `json._default_encoder = e` in a def, where json is one of ours in Pascal and
+  has no such name, or a class of it: a program that never comes there runs. }
+procedure PySubPasStores(lo: Integer);
+var i, s, e: Integer; md, nm: AnsiString; b: TPyTokBuf;
+begin
+  if lo < 0 then lo := 0;
+  i := TokCount - 3;
+  while i >= lo + 2 do
+  begin
+    if (Tokens[i].Kind = tkIdent) and (Tokens[i - 1].Kind = tkDot) and (Tokens[i + 1].Kind = tkAssign) and
+       (Tokens[i - 2].Kind = tkIdent) then
+    begin
+      s := i;
+      while (s - 2 >= lo) and (Tokens[s - 1].Kind = tkDot) and (Tokens[s - 2].Kind = tkIdent) do s := s - 2;
+      if PyNcLineStart(s, lo) and (PySubDefOf(s, lo) >= 0) then
+      begin
+        md := PySubRealName(s, s, lo);
+        nm := PyLexTokText(s + 2);
+        if (md <> '') and (Pos('.', md) = 0) and (md <> 'sys') and (md <> 'os') then
+          if PySubFindModule(md, 0) and PyMvPas and
+             (not PySubTextHas(LowerCase(PyMvText), LowerCase(nm), False) or
+              { a class of it }
+              (Pos(' ' + LowerCase(nm) + ' = class', LowerCase(PyMvText)) > 0)) then
+          begin
+            e := PySubLineEnd(i);
+            WarnAt(Tokens[s].Line, md + '.' + nm + ' cannot be set, ' + md + ' is built in: this raises NotImplementedError');
+            PySubSnippet('raise NotImplementedError("' + md + '.' + nm + ' cannot be set")' + #10, Tokens[s].Line, b);
+            while b.T[b.N - 1].Kind in [tkNewline, tkEOF] do Dec(b.N);
+            RemoveTokens(s, e - s);
+            PyTbInsert(s, b);
+            i := s;
+          end;
+      end;
+    end;
+    Dec(i);
+  end;
+end;
+
 { `mod.K = v` where K is a class of mod, or a name mod imports: calls of K there, and of mod.K, go
   through a variable, `_pxxcv_K = K` behind the class, and the store is to it. }
 procedure PySubClassStores(lo: Integer);
@@ -31100,7 +31219,7 @@ begin
       RemoveTokens(p, i + 1 - p)                       { `Table[int, str](x)` }
     else if PyNcIs(i, 'Union') and (Tokens[i - 1].Kind = tkDot) and PyNcIs(i - 2, 'typing') and (Tokens[i + 1].Kind = tkLBrack) and
             OwnUnion then
-      Put(i - 2, PySubClose(i + 1) + 3 - i, 'object')     { an annotation; the file has a class Union of its own }
+      Put(i - 2, PySubClose(i + 1) + 3 - i, 'typing.Any')     { an annotation; the file has a class Union of its own }
     else if (Tokens[i].Kind = tkPlusEq) and (Tokens[i - 1].Kind = tkIdent) and (PySubTop(i + 1, PySubLineEnd(i), tkComma, '') > 0) then
     begin
       { `b += x, y` adds a tuple }
@@ -32891,6 +33010,7 @@ begin
   if not PySubBusy then PySubExecImports(lo);
   if not PySubBusy then PySubRegisterDeco(lo);
   if not PySubBusy then PySubTraceback(lo);
+  if not PySubBusy then PySubDescValues(lo);
   if not PySubBusy then PySubBaseCopies(lo);
   if not PySubBusy then PySubClassImports(lo);
   if not PySubBusy then PySubLocalNames(lo);
@@ -32991,6 +33111,7 @@ begin
   PySubExecModule(lo);
   PySubStarShapes(lo);
   PySubMockNames(lo);
+  PySubPasStores(lo);
   PySubClassStores(lo);
   PySubModStores(lo);
   PySubSysArgv(lo);

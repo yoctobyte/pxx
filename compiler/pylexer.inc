@@ -4301,9 +4301,10 @@ begin
     IndentWidth := 0;
     while (P <= Length(Source)) and ((Source[P] = ' ') or (Source[P] = #9)) do
     begin
-      if Source[P] = ' ' then HasSpaceIndent := True;
-      if Source[P] = #9 then HasTabIndent := True;
-      if HasSpaceIndent and HasTabIndent then
+      if (parenDepth = 0) and not wasCont then
+        if Source[P] = ' ' then HasSpaceIndent := True else HasTabIndent := True;
+      { inside brackets, or on a continued line, it indents nothing }
+      if HasSpaceIndent and HasTabIndent and (parenDepth = 0) and not wasCont then
       begin
         CurTok.Line := SrcLine;
         Error('mixing tabs and spaces for indentation');
