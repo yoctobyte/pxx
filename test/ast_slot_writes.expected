@@ -585,6 +585,7 @@ AN_ASSIGN Right PyCallMeth1(listCi, 'count', PyMakeIdent(caSym), -1)
 AN_ASSIGN Right PyCallMeth1(listCi, 'count', PyMakeIdent(cbSym), -1)
 AN_ASSIGN Right PyClsAttrNode(i)
 AN_ASSIGN Right PyForceVariant(CurASTNode)
+AN_ASSIGN Right PyForceVariant(PyBoxCallableValue(CurASTNode))
 AN_ASSIGN Right PyKwTakeCall('pykw_take', head, tyVariant)
 AN_ASSIGN Right PyMakeBoolLit(v)
 AN_ASSIGN Right PyMakeIdent(Procs[procIdx].Params[i].SymIdx)
@@ -1011,6 +1012,7 @@ AN_CALL Left tagArg
 AN_CALL Left tailArg
 AN_CALL Left tpBlobNode
 AN_CALL Left tpCallNode
+AN_CALL Left tpObjNode
 AN_CALL Left unboxArg
 AN_CALL Left unpElem
 AN_CALL Left vListNode
