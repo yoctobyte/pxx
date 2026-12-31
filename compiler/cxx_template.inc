@@ -1796,7 +1796,16 @@ begin
         e := CxtInstantiateClass(CtTDecl[a], CtTList[a]);
         if e >= 0 then a := CtTyCv(CtTyClass(e), CtTCv[a]);
       end;
-      Result := CtTyCv(CtTyMemPtr(a, CxtSubstType(CtTSub2[t])), CtTCv[t]);
+      { ...and so is the class: a partial specialization's own name
+        (`void (M::*)(int)` in M<T *>) is M<T *>, under the arguments
+        M<char *>, the instance &M::del has }
+      e := CxtSubstType(CtTSub2[t]);
+      if (e >= 0) and (CtTKind[e] = ctkSpecial) and (CtTList[e] >= 0) and
+         not CxtArgsDependent(CtTList[e]) and (CxtAliasOf(CtTDecl[e]) < 0) then begin
+        r := CxtInstantiateClass(CtTDecl[e], CtTList[e]);
+        if r >= 0 then e := CtTyCv(CtTyClass(r), CtTCv[e]);
+      end;
+      Result := CtTyCv(CtTyMemPtr(a, e), CtTCv[t]);
     end;
     ctkFunc:  begin
       { noexcept (N): folded, it is noexcept or not; still dependent, kept }

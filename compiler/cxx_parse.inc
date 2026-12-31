@@ -3708,6 +3708,28 @@ begin
   CpBoundScope[e] := CpScope;
 end;
 
+{ the class of a pointer-to-member declarator `C::*` whose qualifier is
+  class scope sc. A class template's own name there is its injected class
+  name, C<its parameters>, which instantiation maps to the instance (a
+  partial specialization's, its own arguments). The pattern class stayed in
+  the instance's parameter type: llvm IntervalMap's `visitNodes (void
+  (IntervalMap::*f) (NodeRef, unsigned))` took no `&IntervalMap::deleteNode`
+  of the instance, 10 CodeGen units "no viable function for visitNodes" }
+function CpMemPtrClass(sc: Integer): Integer;
+var c, k: Integer;
+begin
+  c := CtSOwner[sc];
+  Result := CpTypeOfDecl(c);
+  if (CtSKind[sc] <> cskClass) or (CtDKind[c] = cdkTypedef) then Exit;
+  k := CpTemplateOf(c);
+  if (k < 0) or (CtDKind[k] <> cdkTemplate) then Exit;
+  { an explicit specialization (arguments that depend on nothing) is a
+    class like any other: no instantiation maps it }
+  if (CtDPattern[c] = k) and (CtDTArgs[c] >= 0) then begin
+    if CtIsDependent(CtTySpecial(k, CtDTArgs[c])) then Result := CtTySpecial(k, CtDTArgs[c]);
+  end else if CtDPattern[k] = c then Result := CtTySpecial(k, -1);
+end;
+
 procedure CpDeclarator(base: Integer; var nm: TCpName; var ty: Integer; abstractOk: Boolean);
 var ops: array of Integer;     { prefix ops: 1 ptr, 2 lref, 3 rref, 4 memptr; cv/class in opsArg }
     opsArg, opsCls: array of Integer;
@@ -3754,7 +3776,7 @@ begin
       begin
         CpNext;
         cls := -1;
-        if (sc >= 0) and (CtSOwner[sc] >= 0) then cls := CpTypeOfDecl(CtSOwner[sc])
+        if (sc >= 0) and (CtSOwner[sc] >= 0) then cls := CpMemPtrClass(sc)
         else if sc = -2 then cls := dep;
         ops[nOps] := 4; opsCls[nOps] := cls; opsArg[nOps] := CpParseCv; Inc(nOps);
       end
