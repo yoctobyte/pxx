@@ -1,0 +1,4 @@
+# from itu import first and class First, with another First elsewhere (glom)
+import py_caseclash.a
+from py_caseclash.b import Iter
+print(Iter().first(3)[1].k, Iter().first()[1].f, py_caseclash.a.First())

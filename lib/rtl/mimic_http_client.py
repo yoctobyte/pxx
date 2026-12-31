@@ -125,7 +125,7 @@ class UnimplementedFileMode(HTTPException):
 
 class IncompleteRead(HTTPException):
     def __init__(self, partial, expected=None):
-        HTTPException.__init__(self, partial, expected)
+        HTTPException.__init__(self, partial)
         self.partial = partial
         self.expected = expected
 

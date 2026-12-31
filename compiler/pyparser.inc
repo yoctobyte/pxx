@@ -246,6 +246,7 @@ var
     rebinding shadows the real import with None. That is exactly what a first
     attempt at this did, and test_nilpy_fallback_import_try_wins caught it. }
   PyAliasNameId: array[0..4095] of Integer;
+  PyAliasNameText: array[0..4095] of Integer;   { ..as it is spelled }
   PyAliasNameUnit: array[0..4095] of Integer;
   { ...and, when the alias names a stackless GENERATOR, that proc (else -1):
     see PyImportAliasGenProc. }
@@ -1967,6 +1968,17 @@ begin
       Result := True;
       Exit;
     end;
+end;
+
+{ ...spelled so: `from m import first` says nothing about a `class First` }
+function PyNameIsImportAliasExact(const nm: AnsiString): Boolean;
+var i, ni: Integer;
+begin
+  Result := False;
+  if (nm = '') or (PyAliasNameCount = 0) then Exit;
+  ni := InternStr(nm);
+  for i := 0 to PyAliasNameCount - 1 do
+    if (PyAliasNameText[i] = ni) and (PyAliasNameUnit[i] = CurrentUnitIdx) then Result := True;
 end;
 
 { The GENERATOR an import alias names in the unit being parsed, or -1.
@@ -5889,6 +5901,8 @@ begin
         if not dyn and (c <> ci) and (UClsParent[c] >= 0) and not UClsIsRecord[c] then
           if IsSubclassOf(c, ci) then
             dyn := (FindUMeth(c, '__bool__') >= 0) or (FindUMeth(ci, '__len__') < 0) and (FindUMeth(c, '__len__') >= 0);
+    if not dyn and (FindUMeth(ci, '__len__') < 0) and ((UClsUnitIdx[ci] < 0) or UnitIsPyModule(UClsUnitIdx[ci])) then
+      dyn := PyDynClassStores;
   end;
   if dyn then
   begin
@@ -44176,6 +44190,49 @@ begin
   Result := (ASTKind[n] = AN_INT_LIT) and TypeIsOrdinal(IntToTypeKind(ASTTk[n]));
 end;
 
+{ Does the program store methods under names that are known when it runs, or
+  special ones: `setattr(cls, "__%s__" % op, f)`? Then an operator on a class
+  without the method asks at run time. }
+var PyDynClassStoresKnown: Integer = -1;
+
+function PyDynClassStores: Boolean;
+var idx, lo, hi, i, k: Integer;
+begin
+  if PyDynClassStoresKnown < 0 then
+  begin
+    PyDynClassStoresKnown := 0;
+    idx := 0;
+    while (PyDynClassStoresKnown = 0) and PyPyRangeAt(idx, lo, hi) do
+    begin
+      if Pos('lib/rtl', PyPyRangeFile(idx)) = 0 then
+        for i := lo + 1 to hi - 6 do
+          if (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkLParen) and (Tokens[i - 1].Kind <> tkDot) then
+            if PyNcIs(i, 'setattr') and not (PyNcIs(i + 2, 'self') and (Tokens[i + 3].Kind = tkComma)) then
+            begin
+              k := i + 2;
+              while (k < hi) and (Tokens[k].Kind in [tkIdent, tkDot]) do Inc(k);
+              if Tokens[k].Kind <> tkComma then Continue;
+              if (Tokens[k + 1].Kind <> tkString) or (Tokens[k + 2].Kind <> tkComma) or
+                 (Copy(PyLexTokText(k + 1), 1, 2) = '__') then PyDynClassStoresKnown := 1;
+            end;
+      Inc(idx);
+    end;
+  end;
+  Result := PyDynClassStoresKnown = 1;
+end;
+
+{ Is n an instance of a class of the program without a method m? }
+function PyMayGain(n: Integer; const m: AnsiString): Boolean;
+var r: Integer;
+begin
+  Result := False;
+  if (n < 0) or (m = '') then Exit;
+  if IntToTypeKind(ASTTk[n]) <> tyClass then Exit;
+  r := ResolveNodeRec(n);
+  if (r < REC_UCLASS_BASE) or PyRecIsPylibOwnClass(r) then Exit;
+  Result := FindUMeth(r - REC_UCLASS_BASE, m) < 0;
+end;
+
 { Can the operator method mine of left's class, or theirs of right's, answer
   NotImplemented? Then the operator runs on variants, whose routines ask the
   other operand and raise the TypeError. }
@@ -44230,7 +44287,7 @@ var box: Boolean;
   end;
 
 begin
-  if DcScalar or RightKnows then
+  if DcScalar or RightKnows or PyDynClassStores and (PyMayGain(left, mine) or PyMayGain(right, theirs)) then
   begin
     left := PyForceVariant(left);
     right := PyForceVariant(right);
@@ -70620,6 +70677,7 @@ begin
                 if PyAliasNameCount <= High(PyAliasNameId) then
                 begin
                   PyAliasNameId[PyAliasNameCount] := InternStr(LowerCase(impAlias));
+                  PyAliasNameText[PyAliasNameCount] := InternStr(impAlias);
                   PyAliasNameUnit[PyAliasNameCount] := CurrentUnitIdx;
                   PyAliasNameGen[PyAliasNameCount] := -1;
                   PyAliasNameSrc[PyAliasNameCount] := aliasRealProc;
@@ -73552,6 +73610,7 @@ begin
   PyEnumLower;          { ..and their enumerations made ordinary classes }
   PyOwnLower;           { ..and subclasses given the attributes stored through them }
   PyHasLower;           { ..and hasattr() a flag to ask }
+  PyClassStoresLower;   { ..and classes of a module that another one replaces }
   PyMetaInstLower;      { ..and isinstance() of a class that answers it itself }
   PyAnnLower;           { ..and an annotation that a call contradicts struck out }
   PyParseImportRun;
@@ -75735,7 +75794,32 @@ begin
             mmi := mixMmi;
             pyInitCall := UMthIsCtor[mmi];
           end;
-          if (mmi >= 0) and (fieldName = '__init__') then pyInitCall := True;
+          if (mmi >= 0) and (fieldName = '__init__') then
+          begin
+            pyInitCall := True;
+            { an exception without an __init__ of its own, `Err.__init__(self, a, b)`:
+              the built-in one, which keeps them all }
+            if (CurTok.Kind = tkLParen) and (Tokens[TokPos].Kind = tkIdent) and (Tokens[TokPos + 1].Kind = tkComma) and
+               (PyLibBaseExceptionCi >= 0) then
+              if IsSubclassOf(ci, PyLibBaseExceptionCi) and (UClsUnitIdx[ci] >= 0) and
+                 (PyRawName(UMthNOff[mmi], UMthNLen[mmi]) <> '__init__') then
+                if UnitIsPyModule(UClsUnitIdx[ci]) and ((CountCallArgsAhead > 2) or (Tokens[TokPos + 2].Kind = tkStar)) then
+                begin
+                  i := PyProgSym(PyLexTokText(TokPos));
+                  if i >= 0 then
+                  begin
+                    Next; Next; Next;
+                    mixMmi := PyParseStarredList;
+                    Expect(tkRParen, ')');
+                    mselfArg := -1;
+                    Result := PyKwTakeArg(mselfArg, PyMakeIdent(i), tyUnknown);
+                    PyKwTakeArg(mselfArg, PyMakeIdent(mixMmi), tyUnknown);
+                    Result := PyKwTakeCall('pyexc_init', Result, tyInteger);
+                    tk := tyInteger; recName := REC_NONE;
+                    Exit;
+                  end;
+                end;
+          end;
           { a class without one: object's, which does nothing }
           if (mmi < 0) and (fieldName = '__init__') and (CurTok.Kind = tkLParen) and (Tokens[TokPos].Kind = tkIdent) and
              (Tokens[TokPos + 1].Kind = tkRParen) and ((UClsUnitIdx[ci] < 0) or UnitIsPyModule(UClsUnitIdx[ci])) and
@@ -79321,7 +79405,7 @@ begin
     bug-n-an-import-alias-binds-to-a-same-named-member-of-the-source-module }
   if (CurTok.Kind = tkIdent) and
      PyIsExactCtorName(CurTok.SVal) and
-     (not PyNameIsImportAlias(CurTok.SVal)) and
+     (not PyNameIsImportAliasExact(CurTok.SVal)) and
      (TokPos < TokCount) and (Tokens[TokPos].Kind = tkLParen) then
   begin
     CurASTNode := PyClassCreateExpr;
@@ -81382,6 +81466,13 @@ begin
               was parked — only its VALUE is unused }
             PyHoistMerge(lenSavedHoist, lenTrialHoist);
             Expect(tkRParen, ')');
+            if PyDynClassStores then
+              if PyMayGain(CurASTNode, '__len__') then
+              begin
+                CurASTNode := PyCallProc1('pylen_v', PyForceVariant(CurASTNode));
+                LastExprTk := tyInt64;
+                Exit;
+              end;
             atDflt := PyClassErrCallNode('PyNoLenError', atRecv - REC_UCLASS_BASE);
             if atDflt < 0 then Error('Nil Python: pylib (PyNoLenError) not loaded');
             ASTTk[atDflt] := Ord(tyInt64);
@@ -85559,7 +85650,7 @@ begin
           Exit;
         end;
         if CaseEqual(name, 'Abs') and not PasSourceNow and
-           (IntToTypeKind(ASTTk[node]) in [tyAnsiString, tyString]) then node := PyForceVariant(node);
+           (IntToTypeKind(ASTTk[node]) in [tyAnsiString, tyString, tyClass]) then node := PyForceVariant(node);
         if CaseEqual(name, 'Abs') and
            (IntToTypeKind(ASTTk[node]) = tyVariant) and
            (FindProc('pyabs_v') >= 0) then

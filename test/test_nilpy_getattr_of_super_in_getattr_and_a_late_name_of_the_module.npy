@@ -1,0 +1,20 @@
+# getattr(super(), name) (werkzeug), getattr(this_module, name) (uncertainties)
+import math, sys
+import typing as t
+this = sys.modules[__name__]
+K = 3
+class A:
+    def base(self): return 5
+class B(A):
+    def __getattr__(self, name: str) -> t.Any:
+        if name.startswith("do_"): return self.run
+        return getattr(super(), name)
+    def run(self): return 1
+print(B().do_x(), B().base(), hasattr(B(), "q"), getattr(B(), "z", 4))
+try: B().zz
+except AttributeError as e: print(e)
+factorial = math.factorial
+def modf(x): return math.modf(x)
+for n in ["modf", "K", "factorial", "nope"]:
+    try: print(n, getattr(this, n) is not None)
+    except AttributeError as e: print("no", n)

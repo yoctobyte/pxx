@@ -1,0 +1,5 @@
+# from .. import m / m.A = B in a def (urllib3.http2)
+from py_clsstore.h2 import inj, ext
+from py_clsstore.m import make
+from py_clsstore.sub import n
+print(make(), n.make()); inj(); print(make(), n.make()); ext(); print(make(), n.make())

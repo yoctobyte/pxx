@@ -9740,6 +9740,27 @@ begin
   else if Result = 'TPyRePattern' then Result := 'Pattern';
 end;
 
+{ `setattr(V, "__add__", f)`: what an operator asks when the class declares no
+  such method. Set by the first store of a name of that kind, so that a program
+  without one does not carry the call of a value. }
+type
+  TPyDynDunder = function(o: TObject; const name: AnsiString; arg: PVariant; var res: Variant): Boolean;
+var PyDynDunderHook: TPyDynDunder = nil;
+
+
+function PyDynDunderCall(o: TObject; const name: AnsiString; arg: PVariant; var res: Variant): Boolean;
+var a: Pointer; k: Int64; f: Variant;
+begin
+  Result := False;
+  a := PyClsAttrSlotOf(Pointer(GetInstanceRTTI(Pointer(o))), name, k);
+  if (a = nil) or (k <> 22) then Exit;
+  f := PVariant(a)^;
+  if not (pyvartag(f) in [7, 8, 9, 10, 12]) then Exit;
+  f := PyBindSlotFn(Pointer(o), f);
+  if arg <> nil then res := PyCallKeyVar(f, arg^) else res := PyCall0Hook(f);
+  Result := not pyvar_notimpl(res);
+end;
+
 function PyClsAttrRefSet(const v: Variant; const name: AnsiString;
                          const val: Variant): Boolean;
 { `cls.attr = x` through a class reference — writes the ONE shared slot, so the
@@ -9750,6 +9771,7 @@ function PyClsAttrRefSet(const v: Variant; const name: AnsiString;
 var a: Pointer; k: Int64;
 begin
   Result := False;
+  if (Length(name) > 4) and (name[1] = '_') and (name[2] = '_') then PyDynDunderHook := @PyDynDunderCall;
   a := PyClsAttrSlotOf(Pointer(NativeInt(PPyVarRec(@v)^.Payload)), name, k);
   if (a = nil) or
      (PyClsAttrAddrStore.indexof(PyDynAttrKey(Pointer(NativeInt(PPyVarRec(@v)^.Payload)), name)) < 0) then
@@ -21223,6 +21245,10 @@ begin
       if (mb <> nil) and PyUserObjNoArgMeth(o, mb, dv) then
         Result := pydck_bool(dv)
       else if (ml <> nil) and PyUserObjNoArgMeth(o, ml, dv) then
+        Result := pydck_len(dv) <> 0
+      else if Assigned(PyDynDunderHook) and PyDynDunderHook(o, '__bool__', nil, dv) then
+        Result := pydck_bool(dv)
+      else if Assigned(PyDynDunderHook) and PyDynDunderHook(o, '__len__', nil, dv) then
         Result := pydck_len(dv) <> 0
       else Result := p^.Payload <> 0;
     end;
@@ -43422,7 +43448,16 @@ begin
   cls := GetInstanceRTTI(Pointer(selfObj));
   if cls = nil then Exit;
   mi := PyFindDunder(cls, dunder);
-  if mi = nil then Exit;
+  if mi = nil then
+  begin
+    if Assigned(PyDynDunderHook) then
+      if PyDynDunderHook(selfObj, dunder, @otherV, rv) then
+      begin
+        res := pyvar_to_bool(rv);
+        PyUserObjBoolDunder := True;
+      end;
+    Exit;
+  end;
   if mi^.Arity <> 2 then Exit;
   { Boolean, or a Variant read for its truth. Declining the Variant shape left
     the comparison at IDENTITY: `P(1) in {P(1): 0}` was False, a dict lookup
@@ -43598,6 +43633,7 @@ begin
   cls := GetInstanceRTTI(Pointer(o));
   if cls = nil then Exit;
   PyUserObjNoArgDunder := PyUserObjNoArgMeth(o, PyFindDunder(cls, dunder), res);
+  if not Result and Assigned(PyDynDunderHook) then Result := PyDynDunderHook(o, dunder, nil, res);
 end;
 
 { The CALL half of PyUserObjNoArgDunder, for a caller that already holds the
@@ -43837,6 +43873,7 @@ begin
   cls := GetInstanceRTTI(Pointer(selfObj));
   if cls = nil then Exit;
   PyUserArithCall1 := PyUserArithCallMeth(selfObj, PyFindDunder(cls, dunder), otherV, res);
+  if not Result and Assigned(PyDynDunderHook) then Result := PyDynDunderHook(selfObj, dunder, @otherV, res);
 end;
 
 { obj.mi(a) or obj.mi(a, b^), the parameters left out at their defaults }

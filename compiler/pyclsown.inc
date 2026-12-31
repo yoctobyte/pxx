@@ -653,7 +653,7 @@ begin
   until done or (rounds > 2000);
   Inc(MainProgramTokCount, PyLexedRangeEnd(0) - mainEnd);
   if PxxDbgEnabled('n.clsown') then
-    for i := 0 to MainProgramTokCount - 1 do
+    for i := 0 to TokCount - 1 do
       if Tokens[i].Kind = tkNewline then WriteLn('PXXDBG n.clsown ', i, ' ', Tokens[i].Line, ' NEWLINE')
       else WriteLn('PXXDBG n.clsown ', i, ' ', Tokens[i].Line, ' ', Ord(Tokens[i].Kind), ' ', PyLexTokText(i));
 end;

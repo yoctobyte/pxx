@@ -994,7 +994,9 @@ procedure IRVerifyError(i: Integer; const msg: AnsiString);
   that admits it has no line is honest; one that invents a plausible line is
   the defect this routine exists to remove. }
 begin
-  if IRLine[i] > 0 then
+  if (IRLine[i] > 0) and (CurProc >= 0) then
+    ErrorAt(IRLine[i], msg + ' (in ' + Procs[CurProc].Name + ')')
+  else if IRLine[i] > 0 then
     ErrorAt(IRLine[i], msg)
   else
     ErrorNoPos(msg);

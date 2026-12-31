@@ -13,7 +13,7 @@ names = {k: v.n for k, v in locals().items() if isinstance(v, Sub)}
 print(names, "a" in globals())
 
 import traceback
-_t: traceback.StackSummary = None
+_t: traceback.linecache = None
 _n: "Foo" = 3
 _u: Foo2.Bar[int] = "abc" if _n else None
 q = [_t, _n]

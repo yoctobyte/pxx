@@ -1,0 +1,12 @@
+# a module whose top raises ImportError off Windows (rich)
+import sys
+def h():
+    if sys.platform == "win32":
+        from py_winonly.win import Term
+        return Term()
+    return 0
+try:
+    from py_winonly.win import Term
+except ImportError as e:
+    print("no")
+print(h())

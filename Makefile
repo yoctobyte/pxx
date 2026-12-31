@@ -6377,6 +6377,26 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_operators_stored_on_a_class_by_a_computed_name.npy $(TESTTMP)/test_nilpy_b89_109_1_26
+	$(TESTTMP)/test_nilpy_b89_109_1_26 | diff -u test/test_nilpy_operators_stored_on_a_class_by_a_computed_name.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_class_beside_an_imported_function_of_its_name_in_lower_case.npy $(TESTTMP)/test_nilpy_b89_108_1_26
+	$(TESTTMP)/test_nilpy_b89_108_1_26 | diff -u test/test_nilpy_a_class_beside_an_imported_function_of_its_name_in_lower_case.expected -
+	./$(COMPILER) test/test_nilpy_range_in_a_local_annotation_and_delattr_as_a_value.npy $(TESTTMP)/test_nilpy_b89_107_1_26
+	$(TESTTMP)/test_nilpy_b89_107_1_26 | diff -u test/test_nilpy_range_in_a_local_annotation_and_delattr_as_a_value.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_the_init_of_an_exception_that_has_none.npy $(TESTTMP)/test_nilpy_b89_106_1_26
+	$(TESTTMP)/test_nilpy_b89_106_1_26 | diff -u test/test_nilpy_the_init_of_an_exception_that_has_none.expected -
+	./$(COMPILER) test/test_nilpy_getattr_of_super_in_getattr_and_a_late_name_of_the_module.npy $(TESTTMP)/test_nilpy_b89_105_1_26
+	$(TESTTMP)/test_nilpy_b89_105_1_26 | diff -u test/test_nilpy_getattr_of_super_in_getattr_and_a_late_name_of_the_module.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_try_that_ends_in_a_raise_and_a_metaclass_called_as_a_base.npy $(TESTTMP)/test_nilpy_b89_104_1_26
+	$(TESTTMP)/test_nilpy_b89_104_1_26 | diff -u test/test_nilpy_a_try_that_ends_in_a_raise_and_a_metaclass_called_as_a_base.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_class_replaced_in_a_module_imported_earlier.npy $(TESTTMP)/test_nilpy_b89_103_1_26
+	$(TESTTMP)/test_nilpy_b89_103_1_26 | diff -u test/test_nilpy_a_class_replaced_in_a_module_imported_earlier.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_class_replaced_in_another_module_by_a_relative_import.npy $(TESTTMP)/test_nilpy_b89_102_1_26
+	$(TESTTMP)/test_nilpy_b89_102_1_26 | diff -u test/test_nilpy_a_class_replaced_in_another_module_by_a_relative_import.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_module_that_raises_on_this_platform.npy $(TESTTMP)/test_nilpy_b89_101_1_26
+	$(TESTTMP)/test_nilpy_b89_101_1_26 | diff -u test/test_nilpy_a_module_that_raises_on_this_platform.expected -
+	./$(COMPILER) test/test_nilpy_typing_abcs_by_their_module_and_names_of_a_failed_import.npy $(TESTTMP)/test_nilpy_b89_100_1_26
+	$(TESTTMP)/test_nilpy_b89_100_1_26 | diff -u test/test_nilpy_typing_abcs_by_their_module_and_names_of_a_failed_import.expected -
 	./$(COMPILER) test/test_nilpy_close_fds_of_the_subprocess_functions.npy $(TESTTMP)/test_nilpy_b89_99_1_26
 	$(TESTTMP)/test_nilpy_b89_99_1_26 | diff -u test/test_nilpy_close_fds_of_the_subprocess_functions.expected -
 	./$(COMPILER) test/test_nilpy_subclasshook_is_asked.npy $(TESTTMP)/test_nilpy_b89_98_1_26

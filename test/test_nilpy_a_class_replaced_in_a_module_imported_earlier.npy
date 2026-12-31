@@ -1,0 +1,5 @@
+# the module is read before the one that stores
+from py_clsstore.m import make
+from py_clsstore.sub import n
+from py_clsstore.h2 import inj, ext
+print(make(), n.make()); inj(); print(make(), n.make()); ext(); print(make(), n.make())

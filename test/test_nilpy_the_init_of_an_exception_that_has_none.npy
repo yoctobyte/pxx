@@ -1,0 +1,27 @@
+# Err.__init__(self, a, b) where Err has no __init__: BaseException's
+import py_excplain
+from py_excplain import H2
+class A(H2):
+    def __init__(self, p, e=None):
+        H2.__init__(self, p, e)
+class B(py_excplain.H):
+    def __init__(self, p, e=None):
+        py_excplain.H.__init__(self, p, e)
+for c in (A, B):
+    e = c("a", 2); print(e.args, e)
+class C(H2):
+    def __init__(self, *a):
+        H2.__init__(self, *a)
+        self.n = len(a)
+class D(py_excplain.H):
+    def __init__(self, p): py_excplain.H.__init__(self, p)
+e = C(1, "b", None); print(e.args, e.n, C("z"), C().args, D("only").args)
+try: raise A("q", 5)
+except py_excplain.H as x: print(repr(x))
+class H(Exception): pass
+class I(H):
+    def __init__(self, p, e=None):
+        H.__init__(self, p, e)
+        self.p = p; self.e = e
+e = I(b'abc', 4)
+print(e.p, e.e, e.args, repr(I("x")))

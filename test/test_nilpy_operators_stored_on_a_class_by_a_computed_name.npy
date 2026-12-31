@@ -1,0 +1,30 @@
+# setattr(V, "__%s__" % op, f): operators, comparisons, abs, len, truth (uncertainties)
+class V:
+    def __init__(self, x): self.x = x
+def add(a, b): return V(a.x + (b.x if isinstance(b, V) else b))
+for op in ('add', 'radd'):
+    setattr(V, '__%s__' % op, add)
+setattr(V, '__neg__', lambda a: V(-a.x))
+print(hasattr(V, '__add__'))
+a = V(1)
+print(a.__add__(V(2)).x)
+print((a + V(2)).x, (a + 2).x, (5 + a).x)
+print((-a).x)
+import operator
+for n, f in (("eq", lambda a, b: a.x == b.x), ("lt", lambda a, b: a.x < b.x), ("gt", lambda a, b: a.x > b.x)):
+    setattr(V, "__%s__" % n, f)
+setattr(V, "__abs__", lambda a: V(abs(a.x)))
+setattr(V, "__bool__", lambda a: a.x != 0)
+setattr(V, "__len__", lambda a: 7)
+setattr(V, "__mul__", lambda a, b: NotImplemented)
+setattr(V, "__rmul__", lambda a, b: "r")
+print(V(1) == V(1), V(1) == V(2), V(1) != V(2), V(1) < V(2), V(1) > V(2))
+print(abs(V(-4)).x, bool(V(0)), bool(V(2)), len(V(1)), 3 * V(1))
+xs = [V(3), V(1), V(2)]
+print([v.x for v in sorted(xs)], V(2) in xs, max(xs).x)
+try: V(1) - V(2)
+except TypeError as e: print(e)
+try: V(1) * 3
+except TypeError as e: print(e)
+class W(V): pass
+print((W(1) + 5).x, sum(xs, V(0)).x, operator.add(V(1), 1).x)

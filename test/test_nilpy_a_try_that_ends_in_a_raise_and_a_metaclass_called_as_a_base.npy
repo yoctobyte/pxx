@@ -1,0 +1,26 @@
+# raise at the top of a try (rich), class K(Meta('x', (object,), {})) (glom)
+import sys
+try:
+    import ctypes
+    if sys.platform == "win32":
+        w = 1
+    else:
+        w = None
+        raise ImportError("Not windows")
+    from py_winonly.win import (GetStd, LegacyError)
+except (AttributeError, ImportError, ValueError) as e:
+    print(e)
+    def feat(): return 0
+else:
+    def feat():
+        try: return GetStd()
+        except LegacyError: return 1
+print(feat(), w)
+class Meta(type):
+    def __instancecheck__(cls, C): return hasattr(C, "keys")
+class K(Meta('_AbstractKeys', (object,), {})):
+    __metaclass__ = Meta
+    @staticmethod
+    def get(obj): return sorted(obj.keys())
+class Q: pass
+print(isinstance({}, K), isinstance(3, K), isinstance(Q(), K), K.get({"b": 1, "a": 2}))

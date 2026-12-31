@@ -1,0 +1,38 @@
+# typing.MutableMapping as a base, from sslx import A in a try (urllib3), can_fork (werkzeug)
+import os, socketserver, typing
+can_fork = hasattr(os, 'fork')
+if can_fork:
+    F = socketserver.ForkingMixIn
+else:
+
+    class F:
+        pass
+class S(F): x = 1
+print(S().x)
+try:
+    import sslx
+    from sslx import (
+        OP_A,
+        TLSVersion,
+    )
+    P = OP_A
+except ImportError:
+    OP_A = 1
+def f(v):
+    d = {1: 2}
+    return d.get(v, TLSVersion.MIN)
+try: print(f(1))
+except NameError as e: print(e)
+class M(typing.MutableMapping[str, str]):
+    def __init__(self): self.d = {}
+    def __getitem__(self, k): return self.d[k]
+    def __setitem__(self, k, v): self.d[k] = v
+    def __delitem__(self, k): del self.d[k]
+    def __iter__(self): return iter(self.d)
+    def __len__(self): return len(self.d)
+def g(x):
+    if isinstance(x, list): return 1
+    elif isinstance(x, (int, typing.Mapping)): return 2
+    elif isinstance(x, typing.Iterable): return 3
+m = M(); m.update(a="b")
+print(g({}), g([]), g(M()), g((1,)), dict(m), m.get("q", "z"))

@@ -1,0 +1,27 @@
+# x: Optional[range] = None (rich), return delattr (glom)
+from typing import Optional, Dict
+class Err(Exception): pass
+def f(n):
+    x: Optional[range] = None
+    ks: Dict[str, type] = {"a": int}
+    if n: x = range(n // 2, 9)
+    for i in range(6):
+        if x and i in x:
+            yield i
+            assert x is not None
+            yield 'n %d' % len(x)
+    yield len(ks)
+print(list(f(9)), list(f(0)))
+def op(kind):
+    if kind == "[":
+        def _d(o, k): del o[k]
+        return _d
+    return delattr
+class P: pass
+p = P(); p.q = 1; p.r = 2
+op(".")(p, "q")
+print(hasattr(p, "q"), p.r)
+d = {"z": 1}; op("[")(d, "z"); print(d)
+for h in [delattr]:
+    try: h(p, "nope")
+    except AttributeError as e: print("no")

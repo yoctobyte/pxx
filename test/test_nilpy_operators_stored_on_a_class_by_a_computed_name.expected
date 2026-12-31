@@ -1,0 +1,10 @@
+True
+3
+3 3 6
+-1
+True False True True False
+4 False True 7 r
+[1, 2, 3] True 3
+unsupported operand type(s) for -: 'V' and 'V'
+unsupported operand type(s) for *: 'V' and 'int'
+6 6 2
