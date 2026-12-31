@@ -57,3 +57,24 @@ call to ErrorOr", so --dump-pp output is not a faithful stand-in for the
 unit. That is a second, separate thing worth a look (the reducers want it).
 Next: hdrred.py on Initialization.h's includes one by one (copies on an -I
 path ahead of the real ones).
+
+## Trigger found (31 Dec)
+
+Of the two headers, clang/Sema/Overload.h alone (after Sema.h) is enough.
+Its text inlined and reduced: 104 lines, kept as
+~/.claude/projects/-home-neo-pxx/scripts/semadecl-mallocforgrow-red.cpp
+(SRC= for u1.py, unit clang/lib/Sema/SemaDecl.cpp). Of OverloadCandidateSet
+two members are both needed; dropping either one makes it compile:
+
+    unsigned DeferredCandidatesCount : 8 * sizeof(unsigned) - 2;   // 30 instead: compiles
+    using iterator = SmallVectorImpl<OverloadCandidate>::iterator;  // drop it: compiles
+
+So evaluating a sizeof bit-field width, with the class's member alias
+instantiating SmallVectorImpl<OverloadCandidate>, leaves the
+SmallVectorBase<SmallVectorSizeType<pair<IdentifierInfo *, SetVector<...>>>>
+of Sema.h's WeakUndeclaredIdentifiers with Size_T unfolded. A standalone
+copy of that shape (own Vec/Impl/Base with the same conditional_t, a
+holder of Vec<pair<int *, SetV<W>>>, a class with the sizeof width and
+the alias) compiles and runs right, so the real headers add something
+still unknown. Next: trace (DUMPC) where SmallVectorSizeType<pair<...>>
+is first folded in the 104-line file, with and without the width line.
