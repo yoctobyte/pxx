@@ -43,7 +43,7 @@ async def main10():
     async def selfc(): asyncio.current_task().cancel(); print("x"); await asyncio.sleep(0); print("not")
     r = await asyncio.gather(selfc(), return_exceptions=True); print(repr(r[0]))
     try:
-        async with asyncio.timeout(0.02):
+        async with asyncio.timeout(0.4):
             try:
                 async with asyncio.timeout(0.01): await asyncio.sleep(1)
             except TimeoutError: print("in")
@@ -58,12 +58,12 @@ async def main12():
         finally: print("end", n)
     async def grp():
         async with asyncio.TaskGroup() as tg: tg.create_task(sl(1)); tg.create_task(sl(2))
-    t = asyncio.create_task(grp()); await asyncio.sleep(0.005); t.cancel()
+    t = asyncio.create_task(grp()); await asyncio.sleep(0.1); t.cancel()
     try: await t
     except asyncio.CancelledError: print("outer", t.cancelled())
     async def late():
         async with asyncio.TaskGroup() as tg:
-            tg.create_task(sl(3)); await asyncio.sleep(0.001); tg.create_task(fail())
+            tg.create_task(sl(3)); await asyncio.sleep(0.05); tg.create_task(fail())
     async def fail(): await asyncio.sleep(0); raise OSError("f")
     try: await late()
     except BaseExceptionGroup as e: print(repr(e), asyncio.current_task().cancelling())

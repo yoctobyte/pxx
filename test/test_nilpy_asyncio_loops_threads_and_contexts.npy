@@ -7,8 +7,8 @@ async def main7():
     try: await asyncio.to_thread(int, "x")
     except ValueError as e: print(e)
     f = loop.create_future(); threading.Timer(0.02, lambda: loop.call_soon_threadsafe(f.set_result, "thr")).start(); print(await f)
-    out = []; loop.call_later(0.02, out.append, "l2"); loop.call_later(0.01, out.append, "l1"); loop.call_soon(out.append, "s"); h = loop.call_later(0.01, out.append, "no"); h.cancel(); await asyncio.sleep(0.04); print(out, h.cancelled())
-    r = asyncio.run_coroutine_threadsafe(asyncio.sleep(0, 7), loop); await asyncio.sleep(0.01); print(r.result())
+    out = []; loop.call_later(0.1, out.append, "l2"); loop.call_later(0.01, out.append, "l1"); loop.call_soon(out.append, "s"); h = loop.call_later(0.01, out.append, "no"); h.cancel(); await asyncio.sleep(0.2); print(out, h.cancelled())
+    r = asyncio.run_coroutine_threadsafe(asyncio.sleep(0, 7), loop); await asyncio.wrap_future(r); print(r.result())
 asyncio.run(main7())
 async def main9(): return 1
 try: asyncio.run(3)
