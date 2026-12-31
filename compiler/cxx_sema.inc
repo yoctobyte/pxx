@@ -3992,7 +3992,7 @@ begin
     Exit;
   end;
   { arrays and functions decay first }
-  if (CtTKind[src] = ctkArray) and (CtTKind[CtUnqual(t)] = ctkPtr) then
+  if (src >= 0) and (CtTKind[src] = ctkArray) and (CtTKind[CtUnqual(t)] = ctkPtr) then
   begin
     CxsWrap(n, cnkCast);
     CtNIVal[n] := cxcImplicit;
@@ -5321,10 +5321,22 @@ end;
 
 function CxsTryOperator(n: Integer; const op: AnsiString; a, b: Integer): Boolean;
 var cands, args, f, k: Integer;
+
+  { an operand of class or enumeration type; an untyped one (-1) is
+    neither: CtTKind[-1] read the word before the array }
+  function ClassOrEnum(e: Integer): Boolean;
+  var t: Integer;
+  begin
+    Result := False;
+    if e < 0 then Exit;
+    t := CtUnqual(CtNType[e]);
+    if t < 0 then Exit;
+    Result := CxsIsClassT(t) or (CtTKind[t] = ctkEnum);
+  end;
+
 begin
   Result := False;
-  if not (CxsIsClassT(CtUnqual(CtNType[a])) or (CtTKind[CtUnqual(CtNType[a])] = ctkEnum) or
-          ((b >= 0) and (CxsIsClassT(CtUnqual(CtNType[b])) or (CtTKind[CtUnqual(CtNType[b])] = ctkEnum)))) then Exit;
+  if not (ClassOrEnum(a) or ClassOrEnum(b)) then Exit;
   cands := CxsOperatorCands(op, a, b);
   if not CxsIsClassT(CtUnqual(CtNType[a])) and ((b < 0) or not CxsIsClassT(CtUnqual(CtNType[b]))) then
     cands := CxsEnumOnlyCands(cands, a, b);
@@ -7829,7 +7841,9 @@ begin
     CxsMarkUsed(CxsClassOpNew(cls));
     { called when the constructor throws ([expr.new]/26) }
     if CxsClassOpNew(cls) >= 0 then CxsMarkUsed(CxsClassOpDelete(cls));
-  if (CtNA[n] >= 0) or (CtTKind[CtUnqual(t)] = ctkArray) then
+  { an untyped new (CtNType -1) has no element: CtTSub[-1] read the word
+    before the array }
+  if ((CtNA[n] >= 0) or (CtTKind[CtUnqual(t)] = ctkArray)) and (CtNType[n] >= 0) then
   begin
     CxsMarkUsed(CxsClassOpNewArr(CxsClassOf(CtUnqual(CtTSub[CtNType[n]]))));
     { the sized operator delete[] is what makes the cookie: emitted too }

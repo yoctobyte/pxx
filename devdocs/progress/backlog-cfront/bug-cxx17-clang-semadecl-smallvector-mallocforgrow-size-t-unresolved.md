@@ -102,3 +102,18 @@ hash-consed types (CtTIntern) check the full key. Next candidates: a read
 past the end of a dynamic array or a stale handle (an index into an array
 that was regrown or reset), which FPC and pxx lay out differently. Suggested
 tool: an FPC build with range checks (-Cr -Ci -Co) on the full SemaDecl.cpp.
+
+## Range checks: five reads at index -1 fixed, the bug itself remains (31 Dec)
+
+An FPC build with {$R+} in the cxx_*.inc units only
+(~/.claude/projects/-home-neo-pxx/scripts/rcheck.sh TREE UNIT; whole-compiler
+-Cr is refused on ARM constants) stopped five times on this unit, each a
+read at index -1 of something not typed or not deduced yet: CxtArgsKey and
+CxtArgsKeyS (an argument not deduced yet), CxsTryOperator (an untyped
+operand), CxsConvert's array decay (an untyped source), CxbSizeAlign (an
+array of unknown bound multiplied a size never set) and CxsNew (an untyped
+new). All guarded. With them the unit runs clean under range checks and
+still fails exactly as before, in every build: the bug is in the logic.
+The 104-line reduction's dependence on layout was one of these reads.
+Next: a reduction with the guarded build (it is deterministic now), from
+the full unit again.

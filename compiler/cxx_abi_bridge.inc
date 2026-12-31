@@ -1672,7 +1672,7 @@ begin
       if (lo < -1) and not (CxeEval(Integer(-2 - lo), hi) and (hi >= 0)) then hi := -1
       else if lo < -1 then lo := hi;
       Result := (lo >= 0) and CxbSizeAlign(CtTSub[u], size, align);
-      size := size * lo;
+      if Result then size := size * lo;
     end;
     ctkClass: begin
       d := CtTDecl[u];

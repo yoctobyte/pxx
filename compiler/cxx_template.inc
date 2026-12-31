@@ -3812,6 +3812,11 @@ begin
   Result := '';
   for i := 0 to CtListLen(l) - 1 do begin
     a := CtListAt(l, i);
+    { an argument not deduced yet (-1, as CxtArgsDependentSoFar skips):
+      CtAKind[-1] read the word before the array, so the key, and with it
+      which instance was reused, hung on memory layout (clang SemaDecl.cpp:
+      SmallVectorBase's Size_T left a conditional_t) }
+    if a < 0 then begin Result := Result + '?,'; Continue; end;
     Result := Result + CtIntS(CtAKind[a]) + ':';
     case CtAKind[a] of
       1: Result := Result + CtIntS(CtAType[a]);
@@ -3948,6 +3953,8 @@ begin
   Result := '';
   for i := 0 to CtListLen(l) - 1 do begin
     a := CtListAt(l, i);
+    { not deduced yet: as CxtArgsKey }
+    if a < 0 then begin Result := Result + '?,'; Continue; end;
     Result := Result + CtIntS(CtAKind[a]) + ':';
     case CtAKind[a] of
       1: Result := Result + CxtTypeKeyS(CtAType[a]);
