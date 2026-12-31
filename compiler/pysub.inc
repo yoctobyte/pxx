@@ -16993,6 +16993,22 @@ begin
   end;
 end;
 
+{ `@lazy(default=__doc__)` in the body of a class: the docstring of that class. }
+procedure PySubDocInClass(lo: Integer);
+var i, c: Integer; v: TPyTokBuf;
+begin
+  if PySnippetDepth > 0 then Exit;
+  for i := TokCount - 2 downto lo + 4 do
+    if PyNcIs(i, '__doc__') and not (Tokens[i - 1].Kind in [tkDot, tkFunction]) and (Tokens[i + 1].Kind <> tkAssign) then
+      if PySubInClassBody(i, lo) then
+      begin
+        c := PySubOuter(i, lo);
+        if c < 0 then Continue;
+        PySubDocTok(c, lo, Tokens[i].Line, v);
+        if v.T[0].Kind = tkString then Tokens[i] := v.T[0];
+      end;
+end;
+
 { `__doc__` in an imported module: its docstring. The parser has the main file's. }
 procedure PySubModuleDoc(lo: Integer);
 var i, k: Integer; b: TPyTokBuf;
@@ -17010,7 +17026,7 @@ begin
     if PyNcIs(i, '__doc__') and (Tokens[i - 1].Kind <> tkDot) and (Tokens[i + 1].Kind = tkAssign) and
        not PySubInClassBody(i, lo) then Exit;
   for i := k + 1 to TokCount - 2 do
-    if PyNcIs(i, '__doc__') and (Tokens[i - 1].Kind <> tkDot) and (Tokens[i + 1].Kind <> tkAssign) then
+    if PyNcIs(i, '__doc__') and not (Tokens[i - 1].Kind in [tkDot, tkFunction]) and (Tokens[i + 1].Kind <> tkAssign) then
     begin
       b.T[0].Line := Tokens[i].Line;
       Tokens[i] := b.T[0];
@@ -17043,6 +17059,10 @@ begin
         if PyNcIs(c, 'Enum') or PyNcIs(c, 'IntEnum') or PyNcIs(c, 'Flag') or PyNcIs(c, 'IntFlag') or
            PyNcIs(c, 'StrEnum') or PyNcIs(c, 'NamedTuple') or PyNcIs(c, 'TypedDict') or PyNcIs(c, 'Protocol') or
            PyNcIs(c, '__doc__') then want := False;
+      { a `def __doc__`, a property, is what every read asks }
+      for c := k to PyNcEnd(i) - 2 do
+        if (Tokens[c].Kind = tkFunction) and PyNcIs(c + 1, '__doc__') then
+          if PySubOuter(c, lo) = i then want := False;
       if not want then Continue;
       line := Tokens[k].Line;
       PySubDocTok(i, lo, line, v);
@@ -33527,6 +33547,7 @@ begin
   PySubWraps(lo);
   PySubFnAttrs(lo);
   PySubImportDoc(lo);
+  PySubDocInClass(lo);
   PySubModuleDoc(lo);
   PySubClassDocs(lo);
   PySubStarAnns(lo);

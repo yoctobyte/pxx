@@ -10957,6 +10957,9 @@ begin
   if Result < 0 then
   begin
     Result := AllocVar(PyClsAttrGlobalName(ci, nm), tk);
+    { room for a variant: the initialiser may retype the slot to one, and the
+      second half of it was the next variable's }
+    if (tk = tyClass) and (Syms[Result].Kind = skGlobal) then Inc(BSSSize, 16 - TARGET_PTR_SIZE);
     Syms[Result].RecName := rec;
     SymSyncTypeRef(Result);
   end;
@@ -64339,6 +64342,9 @@ begin
           does not fit in the class's slot: the next field lay in its half }
         if (j >= 0) and (PyRawName(UClsNOff[j], UClsNLen[j]) <> GetTokenStr(caVal)) and
            (FindSym(GetTokenStr(caVal)) >= 0) then j := -1;
+        { `x = thing(3)`, a def beside a class Thing, is no Thing(3) }
+        if (j >= 0) and (PyRawName(UClsNOff[j], UClsNLen[j]) <> GetTokenStr(caVal)) and
+           not PyIsExactCtorName(GetTokenStr(caVal)) then j := -1;
         { ...as is what a class with a __new__ makes, and `Cls(1).n` is no Cls }
         if (j >= 0) and (PyCtorGoesByNew(j) or not PyBlkRhsEndsAfterCall(caVal + 1)) then j := -1;
         if j >= 0 then begin tk := tyClass; k := REC_UCLASS_BASE + j; end;

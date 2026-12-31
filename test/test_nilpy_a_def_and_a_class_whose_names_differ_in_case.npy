@@ -1,0 +1,35 @@
+# a class attribute made by a def named like a class but for the case; __doc__ as a property
+from functools import partial
+import py_instprop
+def thing(f=None, classval=None):
+    if f is None:
+        return partial(thing, classval=classval)
+    return Thing(f=f, classval=classval)
+class Thing:
+    def __init__(self, f=None, classval=None):
+        self.f = f
+        self.classval = classval
+    def show(self):
+        return self.f, self.classval
+class C:
+    x = thing(3)
+c = C()
+print(type(C.x).__name__, type(c.x).__name__)
+print(C.x.show(), c.x.show(), thing(4).show(), thing(classval=2)(5).show())
+
+
+class D:
+    """class doc"""
+
+    @property
+    def __doc__(self):
+        return "object doc"
+
+
+def f(o):
+    return o.__doc__
+
+
+print(f(D()), D().__doc__)
+o = py_instprop.C()
+print(f(o), o.__name__)
