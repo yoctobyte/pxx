@@ -1,0 +1,6 @@
+# requests.status_codes
+import py_owndoc
+from py_owndoc import hand
+print(py_owndoc.__doc__)
+print(py_owndoc.told() == py_owndoc.__doc__)
+print(hand.__doc__, hand.X)

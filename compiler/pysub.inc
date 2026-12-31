@@ -16499,7 +16499,7 @@ begin
               end
               else if not PySubHasParam(g, nm) and not Binds(g, nm) then asked := True;
             end;
-          if asked and not own then
+          if asked and not own and (nm <> '__doc__') then
           begin
             PySubSnippet(nm + ' = None' + #10 + 'del ' + nm + #10, Tokens[first].Line, b);
             while (b.N > 0) and (b.T[b.N - 1].Kind = tkEOF) do Dec(b.N);
@@ -17590,6 +17590,31 @@ begin
       a := 0;
       if Copy(src, p, 7) = 'import ' then a := p + 7
       else if Copy(src, p, 5) = 'from ' then a := p + 5;
+      { `try: import socks` / `except ImportError: warn(..); raise` }
+      if Copy(src, p, 16) = 'try:' + #10 + '    import ' then
+      begin
+        a := p + 16;
+        q := a;
+        while (q <= n) and (src[q] in ['a'..'z', 'A'..'Z', '0'..'9', '_']) do Inc(q);
+        r := Copy(src, a, q - a);
+        a := 0;
+        if Copy(src, q, 20) = #10 + 'except ImportError:' then
+        begin
+          { its suite: up to a line at the left margin }
+          q := q + 20;
+          while (q < n) and not ((src[q] = #10) and not (src[q + 1] in [' ', #10, '#'])) do
+          begin
+            if Copy(src, q, 11) = #10 + '    raise' + #10 then a := q;
+            Inc(q);
+          end;
+          if (a > 0) and not PySubModuleThere(r) and not PyNameOfALibModule(LowerCase(r)) and not PySubFindModule(r, 0) then
+          begin
+            Result := r;
+            Exit;
+          end;
+          a := 0;
+        end;
+      end;
       if a > 0 then
       begin
         while (a <= n) and (src[a] = ' ') do Inc(a);
@@ -17634,8 +17659,63 @@ end;
 { `try: from .diagram import f` with an `except ImportError`, and diagram.py
   imports a module that is not installed: the import is one of that module. }
 procedure PySubDeadImports(lo: Integer);
-var i, k, e, level: Integer; path, miss: AnsiString; plain: Boolean;
+var i, k, e, o, d, level: Integer; path, miss: AnsiString; plain: Boolean; b: TPyTokBuf;
 begin
+  { `if not getattr(ssl, "HAS_SNI", False): from .contrib import pyopenssl` in
+    such a try: the import is the raise, and nothing behind it in its suite runs }
+  for i := TokCount - 6 downto lo + 4 do
+    if PyNcIs(i, 'from') and PyNcLineStart(i, lo) then
+    begin
+      o := PySubOuter(i, lo);
+      if o < 0 then Continue;
+      { an `if` whose outcome is known is gone by now; the first of the try is
+        the case below }
+      if not (Tokens[o].Kind in [tkIf, tkElse, tkTry]) or (Tokens[i - 1].Kind = tkIndent) and (Tokens[o].Kind = tkTry) then Continue;
+      while o >= 0 do
+      begin
+        if (Tokens[o].Kind <> tkIf) and (Tokens[o].Kind <> tkElse) then Break;
+        o := PySubOuter(o, lo);
+      end;
+      if o < 0 then Continue;
+      if Tokens[o].Kind <> tkTry then Continue;
+      e := PyNcEnd(o);
+      if (e < 0) or (Tokens[e].Kind <> tkExcept) then Continue;
+      if not PyExceptTakesImport(e, plain) then Continue;
+      level := 0;
+      k := i + 1;
+      while Tokens[k].Kind = tkDot do begin Inc(level); Inc(k); end;
+      path := '';
+      while Tokens[k].Kind in [tkIdent, tkDot] do
+      begin
+        if Tokens[k].Kind = tkDot then path := path + '/' else path := path + PyLexTokText(k);
+        Inc(k);
+      end;
+      if (path = '') or (Tokens[k].Kind <> tkUses) then Continue;
+      miss := '';
+      { the module, or the one that is asked of a package }
+      if PySubFindModule(path, level) and not PyMvPas and PyMvOwn then miss := PySubTextMisses;
+      if (miss = '') and (Tokens[k + 1].Kind = tkIdent) and (Tokens[k + 2].Kind = tkNewline) then
+        if PySubFindModule(path + '/' + PyLexTokText(k + 1), level) and not PyMvPas and PyMvOwn then miss := PySubTextMisses;
+      if miss = '' then Continue;
+      { to the end of its suite }
+      k := i;
+      d := 0;
+      while Tokens[k].Kind <> tkEOF do
+      begin
+        if Tokens[k].Kind = tkIndent then Inc(d)
+        else if Tokens[k].Kind = tkDedent then
+        begin
+          if d = 0 then Break;
+          Dec(d);
+        end;
+        Inc(k);
+      end;
+      if Tokens[k].Kind <> tkDedent then Continue;
+      PySubSnippet('raise ModuleNotFoundError("No module named ' + #39 + miss + #39 + '")' + #10, Tokens[i].Line, b);
+      while (b.N > 0) and (b.T[b.N - 1].Kind = tkEOF) do Dec(b.N);
+      RemoveTokens(i, k - i);
+      PyTbInsert(i, b);
+    end;
   for i := TokCount - 6 downto lo + 4 do
     if PyNcIs(i, 'from') and (Tokens[i - 1].Kind = tkIndent) and (Tokens[i - 2].Kind = tkNewline) and
        (Tokens[i - 4].Kind = tkTry) then
@@ -18277,7 +18357,7 @@ end;
 
 { `__doc__` in an imported module: its docstring. The parser has the main file's. }
 procedure PySubModuleDoc(lo: Integer);
-var i, k: Integer; b: TPyTokBuf;
+var i, k, h, at: Integer; b, v: TPyTokBuf;
 begin
   { a text of the compiler goes into the file, whose docstring it is }
   if (lo <= 0) or (PySnippetDepth > 0) then Exit;
@@ -18288,9 +18368,26 @@ begin
     PyTbAdd(b, tkString, PyCleanDoc(PyLexTokText(k)), 0)
   else
     PyTbAdd(b, tkNil, 'None', 0);
-  for i := k + 1 to TokCount - 2 do
+  for i := k to TokCount - 2 do
     if PyNcIs(i, '__doc__') and (Tokens[i - 1].Kind <> tkDot) and (Tokens[i + 1].Kind = tkAssign) and
-       not PySubInClassBody(i, lo) then Exit;
+       not PySubInClassBody(i, lo) then
+    begin
+      { a module that writes its own: a variable of a name the parser has no
+        meaning for, which starts as the docstring }
+      for h := TokCount - 2 downto k do
+        if PyNcIs(h, '__doc__') and not (Tokens[h - 1].Kind in [tkDot, tkFunction]) and not PySubInClassBody(h, lo) then
+          PyNcSetName(h, '__moddoc__');
+      if PyNcIs(k, '__moddoc__') then Exit;
+      at := PySubImportSpot(lo);
+      PyTbInit(v);
+      PyTbAdd(v, tkIdent, '__moddoc__', Tokens[at].Line);
+      PyTbAdd(v, tkAssign, '', Tokens[at].Line);
+      b.T[0].Line := Tokens[at].Line;
+      PyTbTok(v, b.T[0]);
+      PyTbAdd(v, tkNewline, '', Tokens[at].Line);
+      PySubInsertTop(at, lo, v);
+      Exit;
+    end;
   for i := k + 1 to TokCount - 2 do
     if PyNcIs(i, '__doc__') and not (Tokens[i - 1].Kind in [tkDot, tkFunction]) and (Tokens[i + 1].Kind <> tkAssign) then
     begin
@@ -23623,31 +23720,30 @@ begin
     end;
 end;
 
+function PySubCallsNothing(a, h, lo: Integer): Boolean;
+{ Is the line at a, first in the try at h, `x = f()`, under `except NameError:`, with an f that this
+  file only ever calls }
+var j: Integer; w: AnsiString;
+begin
+  Result := False;
+  if (Tokens[a].Kind <> tkIdent) or (Tokens[a + 1].Kind <> tkAssign) or (Tokens[a + 2].Kind <> tkIdent) or
+     (Tokens[a + 3].Kind <> tkLParen) or (Tokens[a + 4].Kind <> tkRParen) or (Tokens[a + 5].Kind <> tkNewline) then Exit;
+  if not PyNcIs(PyNcEnd(h) + 1, 'NameError') then Exit;
+  w := PyLexTokText(a + 2);
+  if Pos(':' + w + ':', PY_KNOWN_NAMES) > 0 then Exit;
+  for j := lo + 1 to TokCount - 2 do
+  begin
+    if (Tokens[j].Kind = tkStar) and (Tokens[j - 1].Kind = tkUses) then Exit;
+    if PyNcIs(j, w) then
+      if (Tokens[j + 1].Kind <> tkLParen) or (Tokens[j - 1].Kind in [tkFunction, tkClass]) then Exit;
+  end;
+  Result := True;
+end;
+
 { A try whose suite is `raise ..` and nothing else, as PySubUnbound leaves
   `ip = get_ipython()`: its `else` never runs, and may want what is not there }
 procedure PySubRaiseElse(lo: Integer);
 var h, k, q, e: Integer; b: TPyTokBuf;
-
-  function CallsNothing(a: Integer): Boolean;
-  { is the line at a `x = f()`, under `except NameError:`, with an f that this
-    file only ever calls }
-  var j: Integer; w: AnsiString;
-  begin
-    Result := False;
-    if (Tokens[a].Kind <> tkIdent) or (Tokens[a + 1].Kind <> tkAssign) or (Tokens[a + 2].Kind <> tkIdent) or
-       (Tokens[a + 3].Kind <> tkLParen) or (Tokens[a + 4].Kind <> tkRParen) or (Tokens[a + 5].Kind <> tkNewline) then Exit;
-    if not PyNcIs(PyNcEnd(h) + 1, 'NameError') then Exit;
-    w := PyLexTokText(a + 2);
-    if Pos(':' + w + ':', PY_KNOWN_NAMES) > 0 then Exit;
-    for j := lo + 1 to TokCount - 2 do
-    begin
-      if (Tokens[j].Kind = tkStar) and (Tokens[j - 1].Kind = tkUses) then Exit;
-      if PyNcIs(j, w) then
-        if (Tokens[j + 1].Kind <> tkLParen) or (Tokens[j - 1].Kind in [tkFunction, tkClass]) then Exit;
-    end;
-    Result := True;
-  end;
-
 begin
   if lo < 0 then lo := 0;
   for h := TokCount - 8 downto lo do
@@ -23656,7 +23752,7 @@ begin
       if (Tokens[h + 1].Kind <> tkColon) or (Tokens[h + 3].Kind <> tkIndent) then Continue;
       k := PyNcEnd(h);
       if (k < 0) or (Tokens[k].Kind <> tkExcept) then Continue;
-      if (Tokens[h + 4].Kind <> tkRaise) and not CallsNothing(h + 4) then Continue;
+      if (Tokens[h + 4].Kind <> tkRaise) and not PySubCallsNothing(h + 4, h, lo) then Continue;
       { one statement, on one line }
       q := PySubLineEnd(h + 4);
       if (Tokens[q].Kind <> tkNewline) or (Tokens[q + 1].Kind <> tkDedent) then Continue;
@@ -35441,6 +35537,7 @@ begin
   PySubTopValues(lo);
   PySubTopHas(lo);
   PySubSelfModule(lo);
+  PySubModuleDoc(lo);         { ahead of PySubGlobals, which starts a name at None }
   PySubGlobals(lo);
   PySubDelNames(lo);
   PySubTypingAbc(lo);
@@ -35452,7 +35549,6 @@ begin
   PySubFnAttrs(lo);
   PySubImportDoc(lo);
   PySubDocInClass(lo);
-  PySubModuleDoc(lo);
   PySubClassDocs(lo);
   PySubStarAnns(lo);
   PySubGenerics(lo);

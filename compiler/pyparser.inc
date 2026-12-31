@@ -76357,6 +76357,15 @@ begin
           { a module of ours, with a docstring or without one }
           if (fieldName = '__doc__') and (qualRecv <> '') and (PyFindUnitDotted(qualRecv) >= 0) then
           begin
+            { ..which it writes itself (PySubModuleDoc) }
+            node := FindSymInUnit('__moddoc__', PyFindUnitDotted(qualRecv));
+            if node >= 0 then
+            begin
+              CurASTNode := PyMakeIdent(node);
+              LastExprTk := IntToTypeKind(ASTTk[CurASTNode]);
+              Result := CurASTNode;
+              Exit;
+            end;
             node := PyModuleDocTok(PyFindUnitDotted(qualRecv));
             if node >= 0 then
             begin

@@ -1,0 +1,19 @@
+# requests: urllib3.contrib.pyopenssl
+import sys
+try:
+    try:
+        import json
+    except ImportError:
+        json = None
+    if not getattr(json, "HAS_SUCH", False):
+        print("in")
+        from py_dotted import gone
+
+        gone.start()
+        from nowhere import x
+        x(3)
+    print("not here")
+except ImportError as e:
+    print(type(e).__name__, e)
+if len(sys.argv) > 7:
+    print("no")
