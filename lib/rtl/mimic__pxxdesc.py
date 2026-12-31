@@ -43,4 +43,34 @@ class _pxxdc_classmethod:
 
 
 class _pxxdc_property:
-    """isinstance(v, property): no value is one"""
+    """What `return property(fget, fset, fdel, doc)` gives. The properties a
+    class body makes are not made of it."""
+
+    def __init__(self, fget: Any = None, fset: Any = None, fdel: Any = None, doc: Any = None):
+        self.fget = fget
+        self.fset = fset
+        self.fdel = fdel
+        self.__doc__ = doc
+
+    def __get__(self, obj: Any, cls: Any = None) -> Any:
+        if obj is None:
+            return self
+        f: Any = self.fget
+        if f is None:
+            raise AttributeError("property of " + repr(type(obj).__name__) + " object has no getter")
+        return f(obj)
+
+    def __set__(self, obj: Any, value: Any):
+        f: Any = self.fset
+        if f is None:
+            raise AttributeError("property of " + repr(type(obj).__name__) + " object has no setter")
+        f(obj, value)
+
+    def getter(self, f: Any):
+        return _pxxdc_property(f, self.fset, self.fdel, self.__doc__)
+
+    def setter(self, f: Any):
+        return _pxxdc_property(self.fget, f, self.fdel, self.__doc__)
+
+    def deleter(self, f: Any):
+        return _pxxdc_property(self.fget, self.fset, f, self.__doc__)

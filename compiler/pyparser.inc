@@ -36157,6 +36157,22 @@ begin
   end;
 end;
 
+{ Is there no module nm anywhere an import looks, nor in CPython's own library?
+  dotted: a package is asked for, which a unit or a header is not. }
+function PyModuleNowhere(const nm: AnsiString; dotted: Boolean): Boolean;
+var k: Integer; d: AnsiString;
+begin
+  Result := False;
+  if (nm = '') or (Pos(':' + nm + ':', PY_STDLIB_NAMES) > 0) or PyNameOfALibModule(LowerCase(nm)) then Exit;
+  for k := -2 to PasUnitDirCount - 1 do
+  begin
+    if k = -2 then d := SourceFileDir else if k = -1 then d := CurUnitDir else d := PasUnitDirs[k];
+    if d <> '' then if d[Length(d)] <> '/' then d := d + '/';
+    if PySourceExists(d + nm) or PySourceExists(d + nm + '.py') or PySourceExists(d + nm + '.npy') or PySourceExists(d + nm + '.so') then Exit;
+  end;
+  Result := dotted or not PySubForeignUnit(nm);
+end;
+
 { `from .json import f` and `from . import json` in the package pkg: a module of
   the library has the name, and one unit may have it. The package's goes by
   `..pkg.json`, unit pkg_json. So does one whose name another file has already:

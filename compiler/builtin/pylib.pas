@@ -1680,6 +1680,7 @@ function PyVarIsCallableRec(p: PPyVarRec): Boolean;
 function PyClsModule(rtti: Pointer): AnsiString;   { a class's __module__ }
 function PyCallableName(const v: Variant): AnsiString;   { a function value's __name__, '' if unknown }
 function pyimport_miss(const what: AnsiString): ImportError;       { the error of an import that is not there }
+function pyimport_named(e: ImportError; const n, p: Variant): ImportError;   { ImportError(.., name=n, path=p) }
 function pyname_missing(const nm: AnsiString): Variant;           { read of a name nothing binds: NameError }
 function pyname_unbound: Variant;                                 { the mark a name without a value holds }
 function pyname_ck(const v: Variant; const nm: AnsiString): Variant;   { v, unless it is that mark }
@@ -33394,6 +33395,13 @@ begin
   m := m + ' but ' + pystr_of(given);
   if given = 1 then m := m + ' was given' else m := m + ' were given';
   raise TypeError.Create(m);
+end;
+
+function pyimport_named(e: ImportError; const n, p: Variant): ImportError;
+begin
+  e.name := n;
+  e.path := p;
+  Result := e;
 end;
 
 function pyimport_miss(const what: AnsiString): ImportError;

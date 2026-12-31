@@ -6377,6 +6377,22 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_import_module_by_name_and_by_value.npy $(TESTTMP)/test_nilpy_b89_42_1_26
+	$(TESTTMP)/test_nilpy_b89_42_1_26 | diff -u test/test_nilpy_import_module_by_name_and_by_value.expected -
+	./$(COMPILER) test/test_nilpy_importerror_name_and_path.npy $(TESTTMP)/test_nilpy_b89_41_1_26
+	$(TESTTMP)/test_nilpy_b89_41_1_26 | diff -u test/test_nilpy_importerror_name_and_path.expected -
+	./$(COMPILER) test/test_nilpy_adjacent_literals_are_one.npy $(TESTTMP)/test_nilpy_b89_40_1_26
+	$(TESTTMP)/test_nilpy_b89_40_1_26 | diff -u test/test_nilpy_adjacent_literals_are_one.expected -
+	./$(COMPILER) test/test_nilpy_pydoc_and_unicodedata_names.npy $(TESTTMP)/test_nilpy_b89_3Z_1_26
+	$(TESTTMP)/test_nilpy_b89_3Z_1_26 | diff -u test/test_nilpy_pydoc_and_unicodedata_names.expected -
+	./$(COMPILER) test/test_nilpy_class_over_a_base_that_is_not_installed.npy $(TESTTMP)/test_nilpy_b89_3Y_1_26
+	$(TESTTMP)/test_nilpy_b89_3Y_1_26 | diff -u test/test_nilpy_class_over_a_base_that_is_not_installed.expected -
+	./$(COMPILER) test/test_nilpy_setattr_sees_a_store_to_a_property.npy $(TESTTMP)/test_nilpy_b89_3X_1_26
+	$(TESTTMP)/test_nilpy_b89_3X_1_26 | diff -u test/test_nilpy_setattr_sees_a_store_to_a_property.expected -
+	./$(COMPILER) test/test_nilpy_descriptor_over_a_field_of_a_base.npy $(TESTTMP)/test_nilpy_b89_3W_1_26
+	$(TESTTMP)/test_nilpy_b89_3W_1_26 | diff -u test/test_nilpy_descriptor_over_a_field_of_a_base.expected -
+	./$(COMPILER) test/test_nilpy_property_returned_by_a_def.npy $(TESTTMP)/test_nilpy_b89_3V_1_26
+	$(TESTTMP)/test_nilpy_b89_3V_1_26 | diff -u test/test_nilpy_property_returned_by_a_def.expected -
 	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_modules_named_in_a_table.npy $(TESTTMP)/test_nilpy_b89_3U_1_26
 	$(TESTTMP)/test_nilpy_b89_3U_1_26 | diff -u test/test_nilpy_modules_named_in_a_table.expected -
 	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_lazy_module_over_a_missing_one.npy $(TESTTMP)/test_nilpy_b89_3T_1_26

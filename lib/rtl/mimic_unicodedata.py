@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: 0BSD
 # `import unicodedata`: the properties of characters and the four normal
-# forms. name() and lookup() have no table here: they know the names that
-# follow a rule (Hangul syllables, CJK ideographs) and raise for the others.
+# forms. name() and lookup() read the packed names of _pxxuninames, which goes
+# into a program that calls them.
 # The tables below are written by tools/gen_unicodedata.py.
 
+import _pxxuninames as _uninames
 from typing import Any
 
 
@@ -1089,11 +1090,136 @@ def name(chr: Any, default: Any = _none, /) -> Any:
         if default is _none:
             raise ValueError("no such name")
         return default
-    raise NotImplementedError("unicodedata.name() has no table of names here")
+    got = _name_of(c)
+    if got == "":
+        if default is _none:
+            raise ValueError("no such name")
+        return default
+    return got
 
 
-def lookup(name: str, /) -> str:
-    up = name.upper()
+_nm_words: Any = None       # the words of the names, by their number
+_nm_runs: Any = None        # the runs of names: where each starts in the text
+_nm_first: Any = None       # and the character it starts with
+
+
+def _name_open():
+    global _nm_words, _nm_runs, _nm_first
+    if _nm_words is None:
+        text = _uninames.names()
+        runs = [0]
+        first = [int(text[:text.index(":")], 16)]
+        i = text.find("\n")
+        while i >= 0 and i + 1 < len(text):
+            runs.append(i + 1)
+            first.append(int(text[i + 1:text.index(":", i)], 16))
+            i = text.find("\n", i + 1)
+        _nm_runs = runs
+        _nm_first = first
+        _nm_words = _uninames.words().split(" ")
+
+
+def _name_of(c: int) -> str:
+    _name_open()
+    lo = 0
+    hi = len(_nm_first)
+    while hi - lo > 1:
+        mid = (lo + hi) // 2
+        if _nm_first[mid] <= c:
+            lo = mid
+        else:
+            hi = mid
+    text = _uninames.names()
+    at: int = text.index(":", _nm_runs[lo]) + 1
+    end: int = text.index("\n", at)
+    for _ in range(c - _nm_first[lo]):
+        at = text.find(" ", at, end) + 1
+        if at == 0:
+            return ""
+    out = []
+    sym = _uninames.SYM
+    one = _uninames.ONE
+    two = _uninames.TWO
+    n = len(sym)
+    while at < end and text[at] != " ":
+        k = sym.index(text[at])
+        if k < one:
+            at += 1
+        elif k < one + two:
+            k = one + (k - one) * n + sym.index(text[at + 1])
+            at += 2
+        else:
+            k = one + two * n + (k - one - two) * n * n + sym.index(text[at + 1]) * n + sym.index(text[at + 2])
+            at += 3
+        out.append(_nm_words[k])
+    got = " ".join(out)
+    if got.endswith("-~"):
+        got = got[:-1] + "%04X" % c
+    return got
+
+
+def _name_find(up: str) -> int:
+    # the character of a name: its words as their codes, sought in the text
+    _name_open()
+    sym = _uninames.SYM
+    one = _uninames.ONE
+    two = _uninames.TWO
+    n = len(sym)
+    code = ""
+    for w in up.split(" "):
+        if w not in _nm_words:
+            return -1
+        k: int = _nm_words.index(w)
+        if k < one:
+            code += sym[k]
+            continue
+        k -= one
+        if k < two * n:
+            code += sym[one + k // n] + sym[k % n]
+            continue
+        k -= two * n
+        code += sym[one + two + k // (n * n)] + sym[k // n % n] + sym[k % n]
+    text = _uninames.names()
+    at = text.find(code)
+    while at >= 0:
+        if text[at - 1] in " :" and text[at + len(code)] in " \n":
+            lo = 0
+            hi = len(_nm_runs)
+            while hi - lo > 1:
+                mid = (lo + hi) // 2
+                if _nm_runs[mid] <= at:
+                    lo = mid
+                else:
+                    hi = mid
+            return _nm_first[lo] + text.count(" ", _nm_runs[lo], at)
+        at = text.find(code, at + 1)
+    return -1
+
+
+# the other names of the control and format characters
+_ALIASES = {
+    "NUL": 0, "NULL": 0, "SOH": 1, "START OF HEADING": 1, "START OF TEXT": 2, "STX": 2, "END OF TEXT": 3,
+    "ETX": 3, "END OF TRANSMISSION": 4, "EOT": 4, "ENQ": 5, "ENQUIRY": 5, "ACK": 6, "ACKNOWLEDGE": 6,
+    "ALERT": 7, "BEL": 7, "BACKSPACE": 8, "BS": 8, "CHARACTER TABULATION": 9, "HORIZONTAL TABULATION": 9,
+    "HT": 9, "TAB": 9, "END OF LINE": 10, "EOL": 10, "LF": 10, "LINE FEED": 10, "NEW LINE": 10, "NL": 10,
+    "LINE TABULATION": 11, "VERTICAL TABULATION": 11, "VT": 11, "FF": 12, "FORM FEED": 12,
+    "CARRIAGE RETURN": 13, "CR": 13, "SHIFT OUT": 14, "SO": 14, "SHIFT IN": 15, "SI": 15,
+    "DATA LINK ESCAPE": 16, "DLE": 16, "DC1": 17, "DEVICE CONTROL ONE": 17, "DC2": 18, "DEVICE CONTROL TWO": 18,
+    "DC3": 19, "DEVICE CONTROL THREE": 19, "DC4": 20, "DEVICE CONTROL FOUR": 20, "NAK": 21,
+    "NEGATIVE ACKNOWLEDGE": 21, "SYN": 22, "SYNCHRONOUS IDLE": 22, "END OF TRANSMISSION BLOCK": 23, "ETB": 23,
+    "CAN": 24, "CANCEL": 24, "EM": 25, "END OF MEDIUM": 25, "EOM": 25, "SUB": 26, "SUBSTITUTE": 26, "ESC": 27,
+    "ESCAPE": 27, "FILE SEPARATOR": 28, "FS": 28, "INFORMATION SEPARATOR FOUR": 28, "GROUP SEPARATOR": 29,
+    "GS": 29, "INFORMATION SEPARATOR THREE": 29, "INFORMATION SEPARATOR TWO": 30, "RECORD SEPARATOR": 30,
+    "RS": 30, "INFORMATION SEPARATOR ONE": 31, "UNIT SEPARATOR": 31, "US": 31, "DEL": 127, "DELETE": 127,
+    "NEL": 133, "NEXT LINE": 133, "NBSP": 160, "SHY": 173, "CGJ": 847, "ALM": 1564, "ZWSP": 8203, "ZWNJ": 8204,
+    "ZWJ": 8205, "LRM": 8206, "RLM": 8207, "LRE": 8234, "RLE": 8235, "PDF": 8236, "LRO": 8237, "RLO": 8238,
+    "NNBSP": 8239, "MMSP": 8287, "WJ": 8288, "LRI": 8294, "RLI": 8295, "FSI": 8296, "PDI": 8297, "BOM": 65279,
+    "BYTE ORDER MARK": 65279, "ZWNBSP": 65279,
+}
+
+
+def lookup(what: str, /) -> str:
+    up = what.upper()
     if up.startswith("CJK UNIFIED IDEOGRAPH-"):
         try:
             c = int(up[22:], 16)
@@ -1101,13 +1227,25 @@ def lookup(name: str, /) -> str:
             c = 0
         if _is_han(c):
             return chr(c)
-        raise KeyError("undefined character name '" + name + "'")
+        raise KeyError("undefined character name '" + what + "'")
     if up.startswith("HANGUL SYLLABLE "):
         for i in range(11172):
             if up[16:] == _L[i // 588] + _V[i % 588 // 28] + _T[i % 28]:
                 return chr(0xAC00 + i)
-        raise KeyError("undefined character name '" + name + "'")
-    raise NotImplementedError("unicodedata.lookup() has no table of names here")
+        raise KeyError("undefined character name '" + what + "'")
+    if up in _ALIASES:
+        return chr(_ALIASES[up])
+    c = _name_find(up)
+    if c < 0 and "-" in up:
+        # `EGYPTIAN HIEROGLYPH-13460`: the number is the character's own
+        tail = up[up.rindex("-") + 1:]
+        if 4 <= len(tail) <= 5 and all([x in "0123456789ABCDEF" for x in tail]):
+            c = int(tail, 16)
+            if _name_of(c) != up:
+                c = -1
+    if c < 0:
+        raise KeyError("undefined character name '" + what + "'")
+    return chr(c)
 
 
 def _split(c: int, compat: bool, out: Any):

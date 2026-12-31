@@ -476,7 +476,7 @@ const
     unit", both silently.
     bug-a-dynamic-tables-left-their-fixed-size-shadows-behind }
   TOK_UNBOUNDED = 2147483647;   { High(Integer): no token index can reach it }
-  MAX_UNIT_ALIASES = 256;   { unit aliases: `import x as y`, and every shim substitution }
+  MAX_UNIT_ALIASES = 1024;  { unit aliases: `import x as y`, and every shim substitution }
   MAX_AST     = 524288;   { legacy sizing constant; the AST arrays are now dynamic }
   { LOW slice of the (now dynamic) AST pool reserved for retained inline-routine
     bodies (feature-inline-routines). AllocInlineNode fills [0..INLINE_AST_RESERVE)

@@ -1,0 +1,21 @@
+# import_module with a literal and with a computed name
+from importlib import import_module
+
+
+def load(kind, text):
+    if text.isascii():
+        return text
+    if kind == "auto":
+        try:
+            module = import_module("py_gone_x")
+        except ModuleNotFoundError as error:
+            if error.name != "py_gone_x":
+                raise
+            module = import_module("py_there_x")
+    else:
+        module = import_module("py_there_x" if kind == "t" else "py_gone_x")
+    r: str = getattr(module, "g" if kind == "z" else "f")(text)
+    return r
+
+
+print(load("auto", "\u00e9"), load("t", "\u00e8"))

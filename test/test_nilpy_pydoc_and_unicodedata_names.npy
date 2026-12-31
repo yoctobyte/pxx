@@ -1,0 +1,32 @@
+# pydoc's text helpers; unicodedata.name and lookup
+import pydoc
+
+
+def f():
+    """One line.
+
+    More
+      text.
+    """
+
+
+def g():
+    pass
+
+
+print(pydoc.splitdoc(pydoc.getdoc(f)), repr(pydoc.getdoc(g)))
+print(pydoc.splitdoc("a"), pydoc.splitdoc("a\nb"), pydoc.stripid("<x at 0x7f0011223344>"), pydoc.plain("a\bab"))
+import unicodedata as u
+for c in "a\u00e9\u20ac\u4e00\uac01\u3042\U0001f600\u0378\ufb01":
+    print(ascii(c), u.name(c, None))
+for n in ("EM DASH", "en dash", "ARABIC FIVE POINTED STAR", "VAI FULL STOP", "CJK COMPATIBILITY IDEOGRAPH-F900",
+          "HANGUL SYLLABLE GAG", "GRINNING FACE", "SPACE", "NO SUCH", "EM", "LATIN SMALL LETTER E WITH ACUTE", "EGYPTIAN HIEROGLYPH-13460", "EGYPTIAN HIEROGLYPH-0041"):
+    try:
+        print(n, ascii(u.lookup(n)))
+    except KeyError as e:
+        print("KeyError", e)
+try:
+    u.name("\n")
+except ValueError as e:
+    print(e)
+print("\N{EM DASH}" == u.lookup("EM DASH"))

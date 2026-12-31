@@ -1,0 +1,67 @@
+# a descriptor in a class whose base stores a field of that name
+class D:
+    def __get__(self, o, c=None):
+        print("get")
+        return o._e
+
+    def __set__(self, o, v):
+        print("set", v)
+        o._e = v
+
+
+class B:
+    def __init__(self, v=None):
+        self.env = v
+
+
+class L(B):
+    env = D()
+
+
+a = L("x")
+print(a.env)
+class R:
+    def __init__(self, env=None):
+        self.env = {} if env is None else env
+        self.env["me"] = 1
+
+    def __getattr__(self, name):
+        try:
+            return self.env["x." + name]
+        except KeyError:
+            raise AttributeError(name)
+
+    def __setattr__(self, name, value):
+        if name == "env":
+            return object.__setattr__(self, name, value)
+        if hasattr(self, name):
+            raise AttributeError("already " + name)
+        self.env["x." + name] = value
+
+
+def _local():
+    ls = []
+
+    def fget(_):
+        if not ls:
+            raise RuntimeError("no")
+        return ls[-1]
+
+    def fset(_, v):
+        ls.append(v)
+
+    return property(fget, fset)
+
+
+class L(R):
+    env = _local()
+
+
+a = R()
+a.k = 2
+print(a.env, a.k)
+b = L()
+b.z = 3
+print(b.env, b.z)
+c = L({})
+print(b.env)

@@ -1,0 +1,45 @@
+# a def that returns property(..), used in a class body; a property over the field of a base
+class _Store:
+    pass
+
+
+
+def _local():
+    ls = _Store()
+
+    def fget(_):
+        try:
+            return ls.var
+        except AttributeError:
+            raise RuntimeError("not initialized")
+
+    def fset(_, value):
+        ls.var = value
+
+    return property(fget, fset, None, "doc")
+
+
+def ro(n):
+    return property(lambda self: self.k * n)
+
+
+class B:
+    def __init__(self, v=None):
+        self.env = v
+
+
+class L(B):
+    env = _local()
+    two = ro(2)
+    k = 21
+
+
+a = L("x")
+print(a.env, a.two)
+a.env = [1]
+print(a.env, L.env.__doc__)
+try:
+    a.two = 3
+except AttributeError as e:
+    print("AttributeError")
+print(isinstance(L.env, property))

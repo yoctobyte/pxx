@@ -1,0 +1,10 @@
+# adjacent literals and literals with + between them
+x = 3
+print("a" "b" * 2, "a" + "b" * 2, ("a" "\u20ac" "\n" '\x41'), "a" "b".upper(), "%d" "-%d" % (x, x))
+print("a" + "b" + str(x) + "c" + "d", [("p" "q"), "r" + "s"], b"a" b"\xff", r"\n" "\n" f"{x}" "y" "z")
+y = "a" + \
+    "b"
+d = {"k" "l": "m" "n", "k" + "o": 1}
+print(y, d, "" "" == "", ("x"
+    "y"  # c
+    "z"))

@@ -1,0 +1,22 @@
+# ImportError(.., name=, path=)
+for k in range(4):
+    try:
+        if k == 0:
+            raise ImportError("a", name="b", path="c")
+        if k == 1:
+            raise ModuleNotFoundError("m", name="n")
+        if k == 2:
+            raise ImportError(name="q")
+        raise ImportError("x", "y")
+    except ImportError as e:
+        print(type(e).__name__, str(e), e.args, e.name, e.path)
+
+
+class E(ImportError):
+    pass
+
+
+try:
+    raise E("no", name="z")
+except ImportError as e:
+    print(e, e.name)

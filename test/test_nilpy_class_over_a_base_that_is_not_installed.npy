@@ -1,0 +1,17 @@
+# a class in a def over a base from a missing package
+class G:
+    def run(self, h):
+        """doc"""
+        from gone.app.base import Base
+
+        class A(Base):
+            def load(self):
+                return h
+
+        A().run()
+
+
+try:
+    G().run(1)
+except ImportError as e:
+    print(e)

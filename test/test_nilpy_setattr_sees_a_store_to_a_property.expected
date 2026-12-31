@@ -1,0 +1,16 @@
+sa env
+set 3
+get
+after 5
+sa env
+set None
+get
+after 5
+sa env
+after 4
+sa env
+set 3
+sa b
+sa env
+set 4
+sa b

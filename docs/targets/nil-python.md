@@ -320,7 +320,9 @@ The shims in pin v451, each checked with a one-line `import` on 2026-09-29:
   `managers`, `shared_memory` and the other submodules) and `unicodedata`; `mmap` maps
   files for writing. Every `multiprocessing` process is a `fork()` of the running
   program, whichever start method is asked for, and `ThreadPool` uses processes too.
-  `unicodedata.name()` and `lookup()` know only the names that follow a rule.
+  `unicodedata.name()` and `lookup()` know all characters; the table of names adds
+  450 KB to a program that imports `unicodedata`. `pydoc` has its text helpers
+  (`getdoc`, `splitdoc`, `plain`, `stripid`) only.
 - **`inspect`:** signatures (with defaults, annotations and `bind`), members,
   documentation and the `is..` tests. There is no source text or frame at run time:
   `getsource` raises `OSError` and `currentframe` answers `None`. An annotation that is

@@ -1,0 +1,46 @@
+# __setattr__ is asked before the setter of a property
+class R:
+    def __init__(self, env=None):
+        self.env = env
+        print("after", self.env)
+
+    def __setattr__(self, name, value):
+        print("sa", name)
+        object.__setattr__(self, name, value)
+
+
+class L(R):
+    @property
+    def env(self):
+        print("get")
+        return 5
+
+    @env.setter
+    def env(self, v):
+        print("set", v)
+
+
+L(3)
+L()
+R(4)
+class R:
+    def __init__(self, env=None):
+        self.env = env
+        self.b = 1
+
+    def __setattr__(self, name, value):
+        print("sa", name)
+        object.__setattr__(self, name, value)
+
+    @property
+    def env(self):
+        return 5
+
+    @env.setter
+    def env(self, v):
+        print("set", v)
+
+
+r = R(3)
+r.env = 4
+r.b = 5
