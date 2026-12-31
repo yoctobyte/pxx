@@ -1,0 +1,19 @@
+# getattr(o, literal) before the store
+class One:
+    def __init__(self, k): self.x = k
+    def __getattr__(self, n): return n.upper()
+    def z(self): self.big = 1
+
+
+class Later:
+    def __init__(self): self.a = 0
+    def go(self): self.big = 0
+
+
+p = Later()
+for t in range(2):
+    try: print(getattr(p, "big"))
+    except AttributeError as e: print("AE", e)
+    try: print(p.big)
+    except AttributeError as e: print("AE", e)
+    p.go()

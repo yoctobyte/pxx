@@ -6377,6 +6377,10 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_str_of_a_lambda.npy $(TESTTMP)/test_nilpy_b89_44_1_26
+	$(TESTTMP)/test_nilpy_b89_44_1_26 | diff -u test/test_nilpy_str_of_a_lambda.expected -
+	./$(COMPILER) test/test_nilpy_getattr_of_an_attribute_not_stored_yet.npy $(TESTTMP)/test_nilpy_b89_43_1_26
+	$(TESTTMP)/test_nilpy_b89_43_1_26 | diff -u test/test_nilpy_getattr_of_an_attribute_not_stored_yet.expected -
 	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_import_module_by_name_and_by_value.npy $(TESTTMP)/test_nilpy_b89_42_1_26
 	$(TESTTMP)/test_nilpy_b89_42_1_26 | diff -u test/test_nilpy_import_module_by_name_and_by_value.expected -
 	./$(COMPILER) test/test_nilpy_importerror_name_and_path.npy $(TESTTMP)/test_nilpy_b89_41_1_26

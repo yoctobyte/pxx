@@ -459,6 +459,30 @@ begin
   end;
 end;
 
+{ `getattr(o, "n")` at x }
+function PyHaIsGet(x: Integer): Boolean;
+begin
+  Result := False;
+  if not PyNcIs(x, 'getattr') or (Tokens[x + 1].Kind <> tkLParen) or (Tokens[x + 2].Kind <> tkIdent) or
+     (Tokens[x + 3].Kind <> tkComma) or (Tokens[x + 4].Kind <> tkString) or (Tokens[x + 5].Kind <> tkRParen) then Exit;
+  if Tokens[x - 1].Kind in [tkDot, tkFunction] then Exit;
+  if Tokens[x + 4].SLen = 0 then Exit;
+  Result := True;
+end;
+
+{ check `getattr(o, "n")`, "n" at j }
+procedure PyHaCheckGet(j: Integer; hooks, lazy: Boolean);
+var ask: AnsiString;
+begin
+  if PyHaImported(j - 2) or (PyOwnClassAt(j - 2, PyOwnModOf(j - 2)) >= 0) then Exit;
+  ask := PyLexTokText(j - 2) + ', "' + PyLexTokText(j) + '", ';
+  if hooks then ask := ask + 'pyhas_flag(' + PyLexTokText(j - 2) + ', "' + PYHA_FLAG + PyLexTokText(j) + '")'
+  else ask := ask + 'getattr(' + PyLexTokText(j - 2) + ', "' + PYHA_FLAG + PyLexTokText(j) + '", True)';
+  if lazy then PyHaEdit(j - 4, 6, 'pyattr_lazy(' + PyLexTokText(j - 2) + ', "' + PyLexTokText(j) + '", x)', 0, -1)
+  else PyHaEdit(j - 4, 6, 'pyattr_checked(' + ask + ', x)', 0, -1);
+  PyHaEdit(j + 2, 3, '(x)', 0, -1);
+end;
+
 procedure PyHasLower;
 var
   names, reads: array of Integer;       { a store of each name; the reads in a try }
@@ -683,6 +707,12 @@ var
         if nReads > High(reads) then SetLength(reads, nReads * 2 + 16);
         reads[nReads] := x;
         Inc(nReads);
+      end
+      else if PyHaIsGet(x) and (StoreOf(x + 4) >= 0) then
+      begin
+        if nReads > High(reads) then SetLength(reads, nReads * 2 + 16);
+        reads[nReads] := x + 4;
+        Inc(nReads);
       end;
   end;
 
@@ -861,7 +891,9 @@ begin
   end;
   { the edits; at one place the check of a read comes first, a mark last }
   for i := 0 to nReads - 1 do
-    if Listed(reads[i]) and not Deleted(reads[i]) then CheckRead(reads[i]);
+    if Listed(reads[i]) and not Deleted(reads[i]) then
+      if Tokens[reads[i]].Kind <> tkString then CheckRead(reads[i])
+      else PyHaCheckGet(reads[i], nHooks > 0, IsLazy(reads[i]));
   idx := 0;
   while PyPyRangeAt(idx, lo, hi) do
   begin
@@ -888,7 +920,9 @@ begin
           q := i;
           while Tokens[q - 1].Kind = tkDot do q := q - 2;
           if not (PyHaDel(q - 1, at) and (at = i)) then CheckRead(i);
-        end;
+        end
+        else
+      else if PyHaIsGet(i) and Deleted(i + 4) then PyHaCheckGet(i + 4, nHooks > 0, IsLazy(i + 4));
     Inc(idx);
   end;
   idx := 0;

@@ -37299,7 +37299,10 @@ begin
         CurASTNode := noneLit;
       end
       else
+      begin
         PyParseBoolExpr;
+        CurASTNode := PyBoxCallableValue(CurASTNode);     { a lambda: not its address }
+      end;
       { Evaluate this argument into a hidden temp NOW, rather than letting
         AN_WRITELN's own lowering evaluate-and-emit each argument in turn.
         Python evaluates every argument before print writes anything; pxx
@@ -82370,6 +82373,7 @@ begin
       else if (name = 'str') and (not PyShadowedHere(name)) then
       begin
         Next; Expect(tkLParen, '('); ParseArgExpr;
+        CurASTNode := PyBoxCallableValue(CurASTNode);
         { str(b, encoding, errors): the text those bytes stand for }
         if (CurTok.Kind = tkComma) and
            not ((TokPos < TokCount) and (Tokens[TokPos].Kind = tkRParen)) then

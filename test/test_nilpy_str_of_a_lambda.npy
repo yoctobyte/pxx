@@ -1,0 +1,5 @@
+# str of a lambda is not its address
+import math
+
+print(str(lambda: 1).startswith("<function"), str(math.sqrt)[:1])
+print(*[str(lambda x: x)[:18]])

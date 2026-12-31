@@ -13108,8 +13108,8 @@ begin
     end;
 end;
 
-{ `"a" + "b" + "c"` is one literal. The lexer writes literals that stand side by
-  side that way too: a table over a thousand lines was a tree as deep. }
+{ Literals that stand side by side: the lexer writes `("a" + "b" + "c")`, and a
+  table over a thousand lines was a tree as deep. They are one token here. }
 procedure PySubJoinLiterals(lo: Integer);
 var i, k, n, m: Integer; t: AnsiString; b: TPyTokBuf;
 begin
@@ -13118,12 +13118,12 @@ begin
   while i < TokCount - 3 do
   begin
     if (Tokens[i].Kind = tkString) and (Tokens[i + 1].Kind = tkPlus) and (Tokens[i + 2].Kind = tkString) and
-       (Tokens[i - 1].Kind in [tkLParen, tkComma, tkAssign, tkLBrack, tkExit, tkColon]) then
+       (Tokens[i - 1].Kind = tkLParen) and ((i < 2) or not (Tokens[i - 2].Kind in [tkIdent, tkRParen, tkRBrack])) then
     begin
       k := i;
       n := Tokens[i].SLen;
       while (Tokens[k + 1].Kind = tkPlus) and (Tokens[k + 2].Kind = tkString) and (Tokens[k + 2].IVal = Tokens[i].IVal) and
-            (Tokens[k + 3].Kind in [tkPlus, tkRParen, tkRBrack, tkComma, tkNewline, tkEnd]) do
+            (Tokens[k + 3].Kind in [tkPlus, tkRParen]) do
       begin
         k := k + 2;
         n := n + Tokens[k].SLen;
@@ -32987,7 +32987,7 @@ begin
 end;
 
 { Is w, `a.b.c`, a module beside the program? }
-function PySubOwnModule(const w: AnsiString): Boolean;
+function PySubBesideModule(const w: AnsiString): Boolean;
 var t: AnsiString; e: Integer;
 begin
   t := '';
@@ -33007,7 +33007,7 @@ begin
   if (Tokens[i - 1].Kind = tkDot) and not PyNcIs(i - 2, 'importlib') then Exit;
   w := GetTokenStr(i + 2);
   if (w = '') or (w[1] = '.') then Exit;
-  if PySubOwnModule(w) then begin Result := True; Exit; end;
+  if PySubBesideModule(w) then begin Result := True; Exit; end;
   e := Pos('.', w);
   if e > 0 then Result := PyModuleNowhere(Copy(w, 1, e - 1), True)
   else Result := PyModuleNowhere(w, False);
@@ -33073,12 +33073,12 @@ begin
         else if not (w[e] in ['a'..'z', 'A'..'Z', '0'..'9', '_']) then begin q := 0; Break; end;
       if q = 0 then Continue;
       if w[1] in ['0'..'9'] then Continue;
-      if not PySubOwnModule(w) then
+      if not PySubBesideModule(w) then
       begin
         w := Copy(w, 1, q - 1);
         if Pos(':' + w + ':', seen) > 0 then Continue;
         if Pos('.', w) = 0 then Continue;
-        if not PySubOwnModule(w) then Continue;
+        if not PySubBesideModule(w) then Continue;
       end;
       if Pos(':' + w + ':', seen) > 0 then Continue;
       seen := seen + w + ':';
@@ -33089,7 +33089,7 @@ begin
     if PyNcIs(i, 'import_module') and (Tokens[i + 1].Kind = tkLParen) then
       if PySubImportsLiteral(i) then
       begin
-        if PySubOwnModule(GetTokenStr(i + 2)) then PySubImportRow(GetTokenStr(i + 2), seen, body, nMods);
+        if PySubBesideModule(GetTokenStr(i + 2)) then PySubImportRow(GetTokenStr(i + 2), seen, body, nMods);
       end
       else if Asks(i) then
         { `"a" if x else "b"` }
@@ -33099,7 +33099,7 @@ begin
             w := GetTokenStr(e);
             q := 0;
             for at := 1 to Length(w) do if not (w[at] in ['a'..'z', 'A'..'Z', '0'..'9', '_', '.']) then q := at;
-            if (q = 0) and (w <> '') then if w[1] <> '.' then if PySubOwnModule(w) then PySubImportRow(w, seen, body, nMods);
+            if (q = 0) and (w <> '') then if w[1] <> '.' then if PySubBesideModule(w) then PySubImportRow(w, seen, body, nMods);
           end;
   { the numbered ones }
   for i := TokCount - 2 downto lo + 1 do
@@ -33110,13 +33110,13 @@ begin
         if PySubNumberedName(f, 0, pre) = '' then Continue;
         q := Length(pre);
         while (q > 0) and (pre[q] <> '.') do Dec(q);
-        if not PySubOwnModule(Copy(pre, 1, q - 1)) then Continue;
+        if not PySubBesideModule(Copy(pre, 1, q - 1)) then Continue;
         for fn := 0 to 4095 do
         begin
           w := PySubNumberedName(f, fn, pre);
           if (w = '') or (nMods >= 300) then Break;
           if Pos(':' + w + ':', seen) > 0 then Continue;
-          if not PySubOwnModule(w) then Continue;
+          if not PySubBesideModule(w) then Continue;
           seen := seen + w + ':';
           Inc(nMods);
           body := body + '    if name == "' + w + '":' + #10 + '        import ' + w + ' as _m' + #10 + '        return _m' + #10;
@@ -33127,7 +33127,7 @@ begin
     if (Tokens[i].Kind = tkString) and (Tokens[i + 1].Kind = tkPlus) then
     begin
       pre := GetTokenStr(i);
-      if (Length(pre) < 3) or (pre[Length(pre)] <> '.') or not PySubOwnModule(Copy(pre, 1, Length(pre) - 1)) then Continue;
+      if (Length(pre) < 3) or (pre[Length(pre)] <> '.') or not PySubBesideModule(Copy(pre, 1, Length(pre) - 1)) then Continue;
       for at := lo to TokCount - 5 do
         if PyNcIs(at, 'from') and (Tokens[at + 1].Kind = tkIdent) and PyNcLineStart(at, lo) then
         begin
@@ -33146,7 +33146,7 @@ begin
                 while (q <= Length(f)) and (f[q] in ['a'..'z', 'A'..'Z', '0'..'9', '_', '.']) do Inc(q);
                 w := Copy(f, e + 1, q - e - 1);
                 if (q <= Length(f)) and (f[q] = f[e]) and (Pos(':' + w + ':', seen) = 0) and (nMods < 300) then
-                  if PySubOwnModule(w) then
+                  if PySubBesideModule(w) then
                   begin
                     seen := seen + w + ':';
                     Inc(nMods);
