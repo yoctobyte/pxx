@@ -70564,7 +70564,8 @@ begin
             aliasCi := -1;
             if FindUnitOrAlias(impName) >= 0 then
               aliasCi := PyClassOfUnit(impReal, FindUnitOrAlias(impName));
-            if aliasCi < 0 then aliasCi := FindUClass(impReal);
+            if SoftUnitMissed then aliasCi := -1
+            else if aliasCi < 0 then aliasCi := FindUClass(impReal);
             { ...but NOT a class that merely matches with the case folded away,
               when this unit spells that name as a routine or a variable.
               FindUClass folds case because Pascal does; Python does not, and
@@ -70670,7 +70671,12 @@ begin
                 stand.
                 bug-n-a-from-import-alias-resolves-its-source-through-flat-scope }
               aliasUnit := FindUnitOrAlias(impName);
-              if aliasUnit >= 0 then
+              { an import that failed binds nothing: `from chardet import
+                __version__ as v` under `except ImportError: v = None` took the
+                type of the __version__ of some other module, and None was
+                stored as the text 'None' }
+              if SoftUnitMissed then aliasRealSym := -1
+              else if aliasUnit >= 0 then
               begin
                 if FindSymInUnit(impReal, aliasUnit) >= 0 then
                   aliasRealSym := FindSymInUnit(impReal, aliasUnit)
@@ -70697,7 +70703,7 @@ begin
                   aliasRealProc := FindProcInUnit(impReal, aliasUnit);
                 end;
               end;
-              if (aliasRealSym < 0) and (aliasRealProc < 0) then
+              if (aliasRealSym < 0) and (aliasRealProc < 0) and not SoftUnitMissed then
                 aliasRealProc := FindProc(impReal);
               { the rule of `math.pi` as a value: found by folding the case,
                 and without parameters }

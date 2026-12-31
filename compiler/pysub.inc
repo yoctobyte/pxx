@@ -18355,12 +18355,10 @@ begin
       end;
 end;
 
-{ `__doc__` in an imported module: its docstring. The parser has the main file's. }
-procedure PySubModuleDoc(lo: Integer);
-var i, k, h, at: Integer; b, v: TPyTokBuf;
+{ The docstring of the file that begins at lo as a token, with the place of it
+  in k }
+procedure PySubFileDoc(lo: Integer; var k: Integer; var b: TPyTokBuf);
 begin
-  { a text of the compiler goes into the file, whose docstring it is }
-  if (lo <= 0) or (PySnippetDepth > 0) then Exit;
   k := lo;
   while Tokens[k].Kind = tkNewline do Inc(k);
   PyTbInit(b);
@@ -18368,12 +18366,21 @@ begin
     PyTbAdd(b, tkString, PyCleanDoc(PyLexTokText(k)), 0)
   else
     PyTbAdd(b, tkNil, 'None', 0);
+end;
+
+{ An imported module that writes its own `__doc__`: a variable `__moddoc__`,
+  which starts as the docstring. The parser has no other meaning for the name.
+  Ahead of PySubGlobals, which starts a name at None. }
+procedure PySubOwnModuleDoc(lo: Integer);
+var i, k, h, at: Integer; b, v: TPyTokBuf;
+begin
+  { a text of the compiler goes into the file, whose docstring it is }
+  if (lo <= 0) or (PySnippetDepth > 0) then Exit;
+  PySubFileDoc(lo, k, b);
   for i := k to TokCount - 2 do
     if PyNcIs(i, '__doc__') and (Tokens[i - 1].Kind <> tkDot) and (Tokens[i + 1].Kind = tkAssign) and
        not PySubInClassBody(i, lo) then
     begin
-      { a module that writes its own: a variable of a name the parser has no
-        meaning for, which starts as the docstring }
       for h := TokCount - 2 downto k do
         if PyNcIs(h, '__doc__') and not (Tokens[h - 1].Kind in [tkDot, tkFunction]) and not PySubInClassBody(h, lo) then
           PyNcSetName(h, '__moddoc__');
@@ -18388,12 +18395,27 @@ begin
       PySubInsertTop(at, lo, v);
       Exit;
     end;
+end;
+
+{ `__doc__` in an imported module: its docstring. The parser has the main file's. }
+procedure PySubModuleDoc(lo: Integer);
+var i, k: Integer; b: TPyTokBuf; own: Boolean;
+begin
+  if (lo <= 0) or (PySnippetDepth > 0) then Exit;
+  PySubFileDoc(lo, k, b);
+  own := False;
+  for i := k to TokCount - 2 do
+    if PyNcIs(i, '__moddoc__') then own := True
+    else if PyNcIs(i, '__doc__') and (Tokens[i - 1].Kind <> tkDot) and (Tokens[i + 1].Kind = tkAssign) and
+            not PySubInClassBody(i, lo) then Exit;
   for i := k + 1 to TokCount - 2 do
     if PyNcIs(i, '__doc__') and not (Tokens[i - 1].Kind in [tkDot, tkFunction]) and (Tokens[i + 1].Kind <> tkAssign) then
-    begin
-      b.T[0].Line := Tokens[i].Line;
-      Tokens[i] := b.T[0];
-    end;
+      if own then PyNcSetName(i, '__moddoc__')
+      else
+      begin
+        b.T[0].Line := Tokens[i].Line;
+        Tokens[i] := b.T[0];
+      end;
 end;
 
 { `__doc__` of the classes of a file that reads it: an attribute of each. }
@@ -19773,6 +19795,7 @@ begin
       while not (Tokens[d].Kind in [tkNewline, tkEOF]) do Inc(d);
       Inc(d);
     end;
+    if PyNcIs(d, 'async') and (Tokens[d + 1].Kind = tkFunction) then Inc(d);
     if Tokens[d].Kind <> tkFunction then begin Inc(i); Continue; end;
     nm := PyLexTokText(d + 1);
     e := PyNcEnd(d);
@@ -19790,6 +19813,7 @@ begin
       while not (Tokens[k].Kind in [tkNewline, tkEOF]) do Inc(k);
       Inc(k);
     end;
+    if PyNcIs(k, 'async') then Inc(k);
     if (Tokens[k].Kind = tkFunction) and PyNcIs(k + 1, nm) then RemoveTokens(i, e - i)
     else Inc(i);
   end;
@@ -35315,6 +35339,7 @@ begin
     PySubBareStars(lo);
     PySubLateOps(lo);
     PySubChainedLambda(lo);
+    PySubOverloads(lo);          { ahead of what becomes of an `async def` }
     PySubAsync(lo);
     PySubAttrs(lo);
     PySubBusy := False;
@@ -35537,7 +35562,7 @@ begin
   PySubTopValues(lo);
   PySubTopHas(lo);
   PySubSelfModule(lo);
-  PySubModuleDoc(lo);         { ahead of PySubGlobals, which starts a name at None }
+  PySubOwnModuleDoc(lo);
   PySubGlobals(lo);
   PySubDelNames(lo);
   PySubTypingAbc(lo);
@@ -35549,6 +35574,7 @@ begin
   PySubFnAttrs(lo);
   PySubImportDoc(lo);
   PySubDocInClass(lo);
+  PySubModuleDoc(lo);
   PySubClassDocs(lo);
   PySubStarAnns(lo);
   PySubGenerics(lo);

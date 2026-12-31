@@ -1,0 +1,14 @@
+# requests: chardet's __version__ was charset_normalizer's
+import py_optnames
+from py_optnames import user
+
+try:
+    from nowhere_at_all import __version__ as v
+except ImportError:
+    v = None
+try:
+    from nowhere_at_all import Encoder as E, dumps as d, LIMIT as n
+except ImportError:
+    E = d = n = None
+print(user.all())
+print(user.told(v), E, d, n, py_optnames.LIMIT, py_optnames.dumps(1), py_optnames.Encoder.__name__)
