@@ -775,8 +775,10 @@ type
       exception -- `except Exception as e` -- reaches it. }
     function __prop_get_errno: Variant;
     function __prop_get_strerror: Variant;
-    property errno: Variant read __prop_get_errno;
-    property strerror: Variant read __prop_get_strerror;
+    procedure __prop_set_errno(const v: Variant);
+    procedure __prop_set_strerror(const v: Variant);
+    property errno: Variant read __prop_get_errno write __prop_set_errno;
+    property strerror: Variant read __prop_get_strerror write __prop_set_strerror;
   end;
   AttributeError    = class(Exception) end;
   FrozenInstanceError = class(AttributeError) end;   { dataclasses }
@@ -2233,13 +2235,13 @@ function pyos_path_split(const p: AnsiString): TPyList;
 { os.path.normpath — collapse '.', '..' and repeated slashes, textually and
   without touching the filesystem, exactly as CPython's does. }
 function pyos_path_normpath(const p: AnsiString): AnsiString;
-{ os.path.relpath — the path to `p` as seen FROM `startDir`, computed
+{ os.path.relpath — the path to `p` as seen FROM `start`, computed
   textually after both are made absolute and normalised, exactly as CPython's
   POSIX implementation does. No filesystem access and no symlink resolution:
   CPython's does not either, which is why its answer can name a path that does
   not exist.
   `start` defaults to the current directory, as it does in CPython. }
-function pyos_path_relpath(const p: AnsiString; const startDir: AnsiString = '.'): AnsiString;
+function pyos_path_relpath(const p: AnsiString; const start: AnsiString = '.'): AnsiString;
 { os.path.getsize — st_size, raising the same FileNotFoundError pyos_stat does
   for a missing path rather than answering 0. }
 function pyos_path_getsize(const p: AnsiString): Int64;
@@ -2662,6 +2664,8 @@ function pysuper_repr(const o: Variant): AnsiString;
 function pysuper_str(const o: Variant): AnsiString;
 function pysuper_hash(const o: Variant): Int64;
 function pysuper_eq(const o, x: Variant): Variant;
+function pysuper_badkw(const text: AnsiString): Variant;
+function pysuper_getattribute(const o, name: Variant): Variant;
 function pysuper_ne(const o, x: Variant): Variant;
 { object's __format__ }
 function pysuper_format(const o, spec: Variant): Variant;
@@ -4039,6 +4043,7 @@ function pydynattr_get_n(const v: Variant; const name: AnsiString): Variant;   {
   sites sit above its body. bug-nilpy-getattr-dunder-not-supported }
 function pyobj_vars(o: TObject): Variant;
 procedure pysubclass_new(const c: Variant);
+function pytype_made(const nm, bases, ns: Variant): Variant;
 function pysubclasses(const c: Variant): TPyList;
 function pycls_bases(const c: Variant; const name: AnsiString): Variant;
 procedure pyexc_ctx_on;
@@ -4196,6 +4201,7 @@ function pystr_maketrans(const frm: AnsiString; const t: AnsiString; const gone:
   substituted whole (CPython allows a multi-character replacement), and None
   DELETES the character. }
 function pystr_translate(const s: AnsiString; t: TPyDict): AnsiString;
+function pystr_translate_any(const s: AnsiString; const t: Variant): AnsiString;
 function pystr_isspace(const s: AnsiString): Boolean;
 { CPython: "".isdigit()/.isalpha()/.isupper()/.islower() are all FALSE — the
   all-quantifier does not hold vacuously for any of them. }
@@ -4368,6 +4374,12 @@ procedure PyIterStop(it: TPyIter);
 function PyEnumMembersOf(const v: Variant): TPyList;
 function PyEnumCountOf(const v: Variant): Integer;   { how many, or -1 }
 function PyEnumNamesOf(const v: Variant): Variant;   { its __members__, or None }
+
+{ What a metaclass says of len(C), iter(C), C[k], k in C, repr(C) and
+  isinstance(x, C): f is lib/rtl/mimic__pxxmeta.py's, None without metaclasses. }
+var PyMetaV: Variant;
+procedure pymeta_set(const f: Variant);
+function PyMetaAsk(const c: Variant; const op: AnsiString; const arg: Variant; var res: Variant): Boolean;
 
 var PyDelOn: Boolean;   { a class of the program has a __del__ }
 procedure pydel_on;
@@ -6220,6 +6232,41 @@ begin
   Result := PyBufStr(sb);
 end;
 
+function pystr_translate_any(const s: AnsiString; const t: Variant): AnsiString;
+{ The table is anything with a subscript: a dict, or a string or a list indexed
+  by the character's number, a class with a __getitem__. Without a value, a
+  LookupError, the character stays. }
+var i, cp, n: Integer; k, v: Variant; tag: Int64; sb: TPyStrBuf; ob: TObject; found: Boolean;
+begin
+  if pyvartag(t) = 7 then
+  begin
+    ob := TObject(pyvarobj(t));
+    if ob is TPyDict then
+      if not PyIsSubObj(ob) and not TPyDict(ob).FHasFactory then begin Result := pystr_translate(s, TPyDict(ob)); Exit; end;
+  end;
+  PyBufInit(sb);
+  i := 1;
+  while i <= Length(s) do
+  begin
+    cp := PyUtf8At(s, i, n);
+    k := cp;
+    found := True;
+    try
+      v := pyvar_getitem(t, k);
+    except
+      on E: LookupError do found := False;
+    end;
+    if not found then PyBufSub(sb, s, i, n)
+    else
+    begin
+      tag := pyvartag(v);
+      if (tag = 5) or (tag = 6) then PyBufAdd(sb, VariantToStr(v))
+      else if tag <> 0 then PyBufAdd(sb, pychr_s(pyvar_to_int(v)));
+    end;
+    i := i + n;
+  end;
+  Result := PyBufStr(sb);
+end;
 
 function pyvartag(const v: Variant): Int64;
 begin
@@ -7767,6 +7814,12 @@ begin
   PySubclassSeen.append(c);
 end;
 
+{ `type(name, bases, ns)` that the compiler could not turn into a class statement }
+function pytype_made(const nm, bases, ns: Variant): Variant;
+begin
+  raise NotImplementedError.Create('type(): the class ' + pystr_of(nm) + ' would be made at run time');
+end;
+
 function pysubclasses(const c: Variant): TPyList;
 var i: Integer; v: Variant;
 begin
@@ -8231,13 +8284,14 @@ begin
   Result := PPyVarRec(@v)^.Payload;
 end;
 
-{ Has a builtin type the method, for `getattr(str, "upper")`? Not the names in
-  double underscores: there is nothing behind those. }
+{ Has a builtin type the method, for `getattr(str, "upper")`? Its dunders are
+  asked of the first argument too; those of the type itself are no such ones. }
 function PyTypeHasMeth(const t, nm: AnsiString): Boolean;
 var key, l: AnsiString;
 begin
   Result := False;
-  if (nm = '') or (nm[1] = '_') then Exit;
+  if (nm = '') or (nm = '__doc__') or (nm = '__hash__') and
+     ((t = 'list') or (t = 'dict') or (t = 'set') or (t = 'bytearray')) then Exit;
   key := ' ' + nm + ' ';
   if t = 'str' then l := SF_TEXT + SF_STR
   else if t = 'int' then l := SF_NUM + SF_INT
@@ -8252,7 +8306,9 @@ begin
   else if t = 'bytearray' then l := SF_TEXT + SF_BARR
   else Exit;
   if (nm = 'real') or (nm = 'imag') or (nm = 'numerator') or (nm = 'denominator') then Exit;
-  Result := Pos(key, l) > 0;
+  Result := (Pos(key, l) > 0) or (Pos(key, ' __eq__ __ne__ __lt__ __le__ __gt__ __ge__ __repr__ __str__ __format__ __hash__ '
+    + '__init__ __new__ __sizeof__ __reduce__ __reduce_ex__ __getstate__ __dir__ __getattribute__ __setattr__ '
+    + '__delattr__ __init_subclass__ __subclasshook__ ') > 0);
 end;
 
 { The same for an object: -1 for anything but an instance of exactly such a
@@ -8754,7 +8810,8 @@ function PyGenTwin(cls: PClassRTTI; mi: PMethInfo): PMethInfo;
 var meths: PMethInfo; j: Integer; gen: AnsiString;
 begin
   PyGenTwin := mi;
-  if Copy(mi^.NamePtr^, 1, 2) = '__' then Exit;
+  if (mi^.NamePtr^ = '__iter__') or (mi^.NamePtr^ = '__reversed__') then Exit;
+  if Copy(mi^.NamePtr^, 1, 9) = '__pxxgen_' then Exit;
   gen := '__pxxgen_' + mi^.NamePtr^;
   meths := cls^.MethsPtr;
   for j := 0 to Integer(cls^.MethCount) - 1 do
@@ -8876,6 +8933,12 @@ begin
     SyntaxError(obj).__prop_set_msg(val);
     Exit(True);
   end;
+  if (name = 'strerror') or (name = 'errno') then
+    if TObject(obj) is OSError then
+    begin
+      if name = 'errno' then OSError(obj).__prop_set_errno(val) else OSError(obj).__prop_set_strerror(val);
+      Exit(True);
+    end;
   cls := GetInstanceRTTI(obj);
   if cls = nil then Exit;
   fi := PyFindFieldCI(cls, name);
@@ -9098,13 +9161,39 @@ begin
   end;
 end;
 
+procedure pymeta_set(const f: Variant);
+begin
+  PyMetaV := f;
+end;
+
+function PyMetaAsk(const c: Variant; const op: AnsiString; const arg: Variant; var res: Variant): Boolean;
+var l: TPyList; r: Variant;
+begin
+  Result := False;
+  if (pyvartag(PyMetaV) = 0) or (pyvartag(c) <> 11) then Exit;
+  l := TPyList.Create;
+  l.append(c);
+  l.append(op);
+  l.append(arg);
+  r := PyCallListHook(PyMetaV, l, nil, nil);
+  PXXObjRelease(Pointer(l));
+  { a tuple with the answer, or None }
+  if pyvartag(r) <> 7 then Exit;
+  res := TPyList(pyvarobj(r)).at(0);
+  Result := True;
+end;
+
 function PyEnumMembersOf(const v: Variant): TPyList;
 var slot: Pointer; kind: Int64; l: Variant; found: Boolean;
 begin
   Result := nil;
   if pyvartag(v) <> 11 then Exit;
   slot := PyClsAttrSlotOf(Pointer(PPyVarRec(@v)^.Payload), '_enum_list_', kind);
-  if slot = nil then Exit;
+  if slot = nil then
+  begin
+    if PyMetaAsk(v, 'iter', pynone, l) then Result := list(l);
+    Exit;
+  end;
   l := PyBoxByKind(slot, kind, found);
   if found and (pyvartag(l) = 7) then Result := list(TPyList(pyvarobj(l)));
 end;
@@ -9119,9 +9208,14 @@ begin
 end;
 
 function PyEnumCountOf(const v: Variant): Integer;
-var l: TPyList;
+var l: TPyList; r: Variant;
 begin
   Result := -1;
+  if PyMetaAsk(v, 'len', pynone, r) then
+  begin
+    Result := pydck_len(r);
+    Exit;
+  end;
   l := PyEnumMembersOf(v);
   if l = nil then Exit;
   Result := l.count;
@@ -9358,7 +9452,10 @@ var cls: PClassRTTI;
 begin
   cls := PClassRTTI(Pointer(NativeInt(PPyVarRec(@v)^.Payload)));
   if cls = nil then Result := 'type' else Result := PyClsNameOf(cls);
-  if Result = 'TPyDeque' then Result := 'deque';
+  if Result = 'TPyDeque' then Result := 'deque'
+  else if Result = 'TPyRange' then Result := 'range'
+  else if Result = 'TPyReMatch' then Result := 'Match'
+  else if Result = 'TPyRePattern' then Result := 'Pattern';
 end;
 
 function PyClsAttrRefSet(const v: Variant; const name: AnsiString;
@@ -10275,6 +10372,26 @@ begin
   Result := PyClassField(v, nm);
 end;
 
+{ object.__dict__: what every class has of it }
+function PyObjectDict(const o: Variant): Variant;
+var d: TPyDict; p, e: Integer; nm: AnsiString; m: Variant;
+begin
+  d := TPyDict.Create;
+  p := 1;
+  while p <= Length(SF_OBJ) do
+  begin
+    if SF_OBJ[p] = ' ' then begin Inc(p); Continue; end;
+    e := p;
+    while (e <= Length(SF_OBJ)) and (SF_OBJ[e] <> ' ') do Inc(e);
+    nm := System.Copy(SF_OBJ, p, e - p);
+    PyBuiltinMethodNew(o, nm, m);
+    d.store(nm, m);
+    p := e;
+  end;
+  Result := d;
+  PXXObjRelease(Pointer(d));
+end;
+
 function pydynattr_look(const v: Variant; const name: AnsiString): Variant;
 var mi: PMethInfo; obj: Pointer; tg: Int64; cn: AnsiString; declFound: Boolean;
     gaRes: Variant; slotAddr: Pointer; slotKind: Int64; sf: Integer;
@@ -10323,7 +10440,10 @@ begin
     if (name = '__qualname__') and (pyvarobj(v) <> nil) then
     begin
       Result := PClassRTTI(pyvarobj(v))^.NamePtr^;
-      if Result = 'TPyDeque' then Result := 'deque';
+      if Result = 'TPyDeque' then Result := 'deque'
+      else if Result = 'TPyRange' then Result := 'range'
+  else if Result = 'TPyReMatch' then Result := 'Match'
+  else if Result = 'TPyRePattern' then Result := 'Pattern';
       Exit;
     end;
     if name = '__class__' then begin Result := pytype_look(v); Exit; end;
@@ -10374,6 +10494,18 @@ begin
     if (name = '__mro__') or (name = '__bases__') or (name = '__base__') then
     begin
       Result := pybtype_bases(v, name);
+      Exit;
+    end;
+    if (name = '__dict__') and (PPyVarRec(@v)^.Payload = PYBT_OBJECT) then
+    begin
+      { `for c in cls.__mro__: c.__dict__.get("tokens")` }
+      Result := PyObjectDict(v);
+      Exit;
+    end;
+    if (name = '__doc__') or (name = '__hash__') and
+       (Pos(':' + pybtype_name(PPyVarRec(@v)^.Payload) + ':', ':list:dict:set:bytearray:') > 0) then
+    begin
+      Result := pynone;                 { no text of the builtins is kept; no hash }
       Exit;
     end;
     if PyTypeHasMeth(pybtype_name(PPyVarRec(@v)^.Payload), name) then
@@ -10925,6 +11057,8 @@ begin
       into a DYNAMIC ATTRIBUTE fetch instead of the RTTI call, and a user class
       then died with "'Dog' object has no attribute 'ClassName'". }
     Result := PyClsNameOf(PClassRTTI(GetInstanceRTTI(obj)));
+  if Result = 'TPyReMatch' then Result := 'Match'
+  else if Result = 'TPyRePattern' then Result := 'Pattern';
 end;
 
 { hasattr's last word: `prior` is what the class-identity predicates answered,
@@ -11330,6 +11464,7 @@ begin
       res := TPyDict(pyvarobj(uv)).fetch(key);
       Exit;
     end;
+    if PyMetaAsk(v, 'getitem', key, res) then Exit;
     PyVarItemError(v, 0);
   end;
   o := TObject(pyvarobj(v));
@@ -12829,6 +12964,8 @@ begin
   Result := setupdate(c);
 end;
 
+var PyAllMark: TPyList;   { see pyset_all }
+
 function TPyList.setintersect(const a, b: Variant): Variant;
 begin
   setintersect(a);
@@ -12902,6 +13039,8 @@ end;
 function TPyList.setintersect(const v: Variant): Variant;
 var l: TPyList;
 begin
+  if (PyAllMark <> nil) and (pyvartag(v) = 7) then
+    if pyvarobj(v) = Pointer(PyAllMark) then begin Result := pynone; Exit; end;
   l := pylist_v(v);
   Result := setintersect(l);
   PXXObjRelease(Pointer(l));
@@ -12935,6 +13074,7 @@ begin
   {$endif}
   Result := pynone;
   if (Self = nil) or (other = nil) then Exit;
+  if other = PyAllMark then Exit;               { `s.intersection_update(*[])` }
   snap := PySetSnap(other);
   keep := TPyList.Create;
   for i := 0 to FLen - 1 do
@@ -13678,6 +13818,8 @@ end;
 function TPyList.intersection(const a: Variant): TPyList;
 var o: TPyList;
 begin
+  if (PyAllMark <> nil) and (pyvartag(a) = 7) then
+    if pyvarobj(a) = Pointer(PyAllMark) then begin Result := pyset_or(Self, nil); Exit; end;
   o := PyAsSet(a);
   Result := pyset_and(Self, o);
   PXXObjRelease(Pointer(o));
@@ -13750,6 +13892,7 @@ end;
 function TPyList.intersection(other: TPyList): TPyList;
 var o: TPyList;
 begin
+  if (PyAllMark <> nil) and (other = PyAllMark) then begin Result := pyset_or(Self, nil); Exit; end;
   o := PyListAsSet(other);
   Result := pyset_and(Self, o);
   PXXObjRelease(Pointer(o));
@@ -15036,6 +15179,11 @@ begin
   Result := False;
   if pyvartag(c) = 11 then
   begin
+    if PyMetaAsk(c, 'contains', v, r) then
+    begin
+      Result := pyvar_to_bool(r);
+      Exit;
+    end;
     l := PyEnumMembersOf(c);
     if l <> nil then
     begin
@@ -19087,6 +19235,9 @@ type
     CallableBuiltin: Boolean;     { PyCallableName's last answer names a built-in }
     GenThrown: BaseException;     { see pygen_take_thrown }
     NoGa: Pointer;                { pyobj_getattribute's object: its __getattr__ is not asked }
+    GenStopOf: Pointer;           { the StopIteration that PyGenStopped answered last: only compared.
+                                    An attribute read here would keep the whole callable dispatch
+                                    in every program (PyEvalDispatchMark), +300 KB on the ESP32 }
     GenSend, GenSent, GenRet: Variant;   { to the next generator step, in this one, from its return }
   end;
 var
@@ -21642,7 +21793,7 @@ begin
     { arbitrary precision stays exact — see pyfloordiv_v. Op 12 is FLOOR mod
       (remainder takes the DIVISOR's sign), not the truncating 5. }
     {$ifndef PXX_PLATFORM_ESP}
-    if (pb^.VType in [1, 2, 4]) and (pb^.Payload = 0) then raise ZeroDivisionError.Create('integer modulo by zero');
+    if (pb^.VType in [1, 2, 4]) and (pb^.Payload = 0) then raise ZeroDivisionError.Create('division by zero');
     {$endif}
     if PXXPromoVarArithTry(@Result, @a, @b, 12) <> 0 then Exit;
     r^.VType := 2;
@@ -23441,6 +23592,11 @@ begin
   pytruediv_f := a / b;
 end;
 {$IMPLICITEXCEPTIONS ON}
+
+procedure PyZeroDiv;
+begin
+  raise ZeroDivisionError.Create('division by zero');
+end;
 
 function pyfloordiv_i(a: Int64; b: Int64): Int64;
 var q, r: Int64;
@@ -27619,6 +27775,42 @@ begin
     Result := TPyList(argsv).at(1);
 end;
 
+procedure PyOsErrKeep(e: OSError);
+var one, two: Variant;
+begin
+  if e.PyKept then Exit;
+  one := e.errno;
+  two := e.strerror;
+  e.PyKeptErrno := one;
+  e.PyKeptStrerror := two;
+  e.PyKept := True;
+end;
+
+{ its str() after a store to one of them }
+procedure PyOsErrText(e: OSError);
+begin
+  if (pyvartag(e.filename) = 0) and ((pyvartag(e.PyKeptErrno) = 0) or (pyvartag(e.PyKeptStrerror) = 0)) then Exit;
+  ExceptionBase(e).msg := '[Errno ' + pyexc_msgstr(e.PyKeptErrno) + '] ' + pyexc_msgstr(e.PyKeptStrerror);
+  if pyvartag(e.filename) = 0 then Exit;
+  ExceptionBase(e).msg := ExceptionBase(e).msg + ': ' + pyvar_repr(e.filename);
+  if pyvartag(e.filename2) <> 0 then
+    ExceptionBase(e).msg := ExceptionBase(e).msg + ' -> ' + pyvar_repr(e.filename2);
+end;
+
+procedure OSError.__prop_set_errno(const v: Variant);
+begin
+  PyOsErrKeep(Self);
+  PyKeptErrno := v;
+  PyOsErrText(Self);
+end;
+
+procedure OSError.__prop_set_strerror(const v: Variant);
+begin
+  PyOsErrKeep(Self);
+  PyKeptStrerror := v;
+  PyOsErrText(Self);
+end;
+
 procedure BaseException.SetArgsV(const v: Variant);
 var l: TPyList;
 begin
@@ -28057,7 +28249,7 @@ begin
   else Result := drv + Result;
 end;
 
-function pyos_path_relpath(const p: AnsiString; const startDir: AnsiString = '.'): AnsiString;
+function pyos_path_relpath(const p: AnsiString; const start: AnsiString = '.'): AnsiString;
 var pa, sa, seg: AnsiString;
     pParts, sParts: array of AnsiString;
     pn, sn, i, st, common: Integer;
@@ -28065,7 +28257,7 @@ begin
   { both sides absolute and normalised first -- CPython does exactly this, and
     it is what makes the answer independent of how either side was spelled }
   pa := pyos_path_normpath(pyos_path_abspath(p));
-  sa := pyos_path_normpath(pyos_path_abspath(startDir));
+  sa := pyos_path_normpath(pyos_path_abspath(start));
   SetLength(pParts, 16);
   SetLength(sParts, 16);
   pn := 0; st := 1;
@@ -28280,10 +28472,13 @@ begin
 end;
 
 function pyimport_missing(const name: AnsiString): Variant;
+var e: ModuleNotFoundError;
 begin
   pyimport_missing := pynone;
   if Copy(name, 1, 1) = '.' then raise AttributeError.Create(Copy(name, 2, Length(name)));
-  raise ModuleNotFoundError.Create('No module named ''' + name + '''');
+  e := ModuleNotFoundError.Create('No module named ''' + name + '''');
+  e.name := name;
+  raise e;
 end;
 
 function pyoptional_missing(const what: AnsiString): Variant;
@@ -29203,6 +29398,8 @@ begin
            (PInt64(Pointer(Int64(FGenInst) + 32))^ = 1);
 end;
 
+procedure PyIterStop(it: TPyIter); forward;
+
 function TPyIter.throw(const e: Variant): Variant;
 var o: TObject; takes: Boolean; made: Variant;
 begin
@@ -29226,8 +29423,7 @@ begin
   end;
   FHas := False;
   PyTh^.GenThrown := BaseException(o);
-  if not pyiter_has(Self) then
-    raise StopIteration.Create('');
+  if not pyiter_has(Self) then PyIterStop(Self);      { with what it returned }
   throw := pyiter_take(Self);
 end;
 
@@ -29250,6 +29446,7 @@ begin
   end;
   o := pyvarobj(b);
   more := True;
+  PyTh^.GenStopOf := nil;
   try
     v := throw(b);
   except
@@ -29261,6 +29458,8 @@ begin
     on x: BaseException do
     begin
       if Pointer(x) = o then Exit;
+      { a StopIteration thrown in and let through }
+      if (x is RuntimeError) and (PyTh^.GenStopOf = o) then Exit;
       raise;
     end;
   end;
@@ -29348,19 +29547,60 @@ begin
   Result.FGenWide := True;
 end;
 
+function PyGenStepOnce(it: TPyIter): Boolean; forward;
+
+function PyGenStopped(x: BaseException): BaseException;
+var v: Variant;
+begin
+  PyTh^.GenStopOf := Pointer(x);
+  Result := RuntimeError.Create('generator raised StopIteration');
+  v := x;
+  pydynattr_set(Pointer(Result), '__cause__', v);
+  pydynattr_set(Pointer(Result), '__context__', v);
+end;
+
+{ A step while another generator is on its way out with `return v`: its finally
+  suite, or the release of its locals, runs this one. The value is kept. }
+function PyGenStepKeep(it: TPyIter; st: PPyThState): Boolean;
+var saved: Variant;
+begin
+  saved := st^.GenRet;
+  st^.GenRet := pynone;
+  try
+    Result := PyGenStepOnce(it);
+  finally
+    st^.GenRet := saved;
+  end;
+end;
+
 { One step of a generator cursor, in the shape its step function takes. }
 function PyGenStepOnce(it: TPyIter): Boolean;
 var st: PPyThState;
 begin
   st := PyTh;
+  if pyvartag(st^.GenRet) <> 0 then begin Result := PyGenStepKeep(it, st); Exit; end;
+  it.FEnd := True;      { and so it stays when the step raises }
   st^.GenSent := st^.GenSend;
   st^.GenSend := pynone;
   st^.GenRet := pynone;
-  if it.FGenWide then
-    Result := TPyGenStepWide(it.FGenStep)(it.FGenInst, nil, nil, nil, nil, nil, nil)
-  else
-    Result := TPyGenStep(it.FGenStep)(it.FGenInst);
-  if (not Result) and (pyvartag(st^.GenRet) <> 0) then
+  try
+    if it.FGenWide then
+      Result := TPyGenStepWide(it.FGenStep)(it.FGenInst, nil, nil, nil, nil, nil, nil)
+    else
+      Result := TPyGenStep(it.FGenStep)(it.FGenInst);
+  except
+    on x: BaseException do
+    begin
+      st^.GenRet := pynone;
+      if not (x is StopIteration) then raise;
+      { it would end the loop over the generator in silence (PEP 479) }
+      raise PyGenStopped(x);
+    end;
+  end;
+  if Result then it.FEnd := False;
+  { also when a finally suite yields on the way out: the value waits behind the
+    slot of the cursor }
+  if pyvartag(st^.GenRet) <> 0 then
   begin
     if it.FBox = nil then it.FBox := TPyList.Create;
     it.FBox.append(st^.GenRet);
@@ -29829,6 +30069,22 @@ begin
   if pystr_of(spec) <> '' then
     raise TypeError.Create('unsupported format string passed to ' + pytype_name_v(o) + '.__format__');
   Result := pystr_of(o);
+end;
+
+function pysuper_badkw(const text: AnsiString): Variant;
+var i, k: Integer; t: AnsiString;
+begin
+  { `B__pxxc1.cur()`: an earlier class of the same name }
+  t := text;
+  i := Pos('__pxxc', t);
+  k := Pos('.', t);
+  if (i > 1) and (k > i) then t := Copy(t, 1, i - 1) + Copy(t, k, Length(t));
+  raise TypeError.Create(t);
+end;
+
+function pysuper_getattribute(const o, name: Variant): Variant;
+begin
+  Result := pyobj_getattribute(o, pystr_of(name));
 end;
 
 function pysuper_ne(const o, x: Variant): Variant;
@@ -37696,6 +37952,15 @@ var it: TPyIter; k: Integer;
 begin
   Result := nil;
   if o = nil then Exit;
+  { a class over list or dict with an __iter__ of its own }
+  if PyIsSubObj(o) and (PyBoxKind(o) in [1, 2, 5]) then
+    if PyUserObjHasDunder(o, '__iter__') then
+    begin
+      it := pyiter_of_userobj(o);
+      Result := pyiter_drain(it);
+      PXXObjRelease(Pointer(it));
+      Exit;
+    end;
   if o is TPyList then begin Result := list(TPyList(o)); Exit; end;
   { A DICT yields its KEYS — `list(d)` and `for x in d` are both the key
     sequence in Python. }
@@ -42153,6 +42418,7 @@ function pyisinstance_v(const x: Variant; const t: Variant): Boolean;
   types are values too, which is the other half of the ticket.
   bug-n-a-type-name-is-not-a-first-class-value }
 var
+  mr: Variant;
   xo: TObject;
   want, curr: PClassRTTI;
   tl: TObject;
@@ -42218,6 +42484,12 @@ begin
   if pyvartag(t) <> 11 then Exit;                 { VT_CLASSREF }
   want := PClassRTTI(Pointer(NativeInt(PPyVarRec(@t)^.Payload)));
   if want = nil then Exit;
+  if pyvartag(PyMetaV) <> 0 then
+    if PyMetaAsk(t, 'instancecheck', x, mr) then
+    begin
+      Result := pyvar_to_bool(mr);
+      Exit;
+    end;
   if (pyvartag(x) = 7) and (PPyVarRec(@x)^.Payload <> 0) then    { only an object can be an instance }
   begin
     xo := TObject(Pointer(NativeInt(PPyVarRec(@x)^.Payload)));
@@ -42514,6 +42786,8 @@ begin
     par := '';
     if cls^.ParentRTTI <> nil then par := PClassRTTI(cls^.ParentRTTI)^.NamePtr^;
     if nm = 'TPyRange' then nm := 'range'
+    else if nm = 'TPyReMatch' then nm := 're.Match'
+    else if nm = 'TPyRePattern' then nm := 're.Pattern'
     else if nm = 'TPyFile' then nm := '_io.TextIOWrapper'    { the class does not tell which }
     else if nm = 'TPyComplex' then nm := 'complex'
     else if nm = 'TPyDeque' then nm := 'collections.deque'
@@ -42538,6 +42812,7 @@ begin
     Exit;
   end;
   Result := '<class ' + Chr(39) + nm + Chr(39) + '>';
+  if (cls <> nil) and PyMetaAsk(v, 'repr', pynone, own) then Result := pystr_of(own);
 end;
 
 { `__repr__` / `__str__` on a USER class instance that arrives only as a bare
@@ -43051,6 +43326,15 @@ begin
   mi := PyFindDunder(cls, dunder);
   if mi = nil then Exit;
   if mi^.Arity < 3 then Exit;
+  { a mark of pyhasattr.inc is not for the program's method: the store that this
+    makes in the end, if any, sets it (PyDeclaredAttrSet) }
+  if (dunder = '__setattr__') and (pyvartag(k) in [5, 6]) then
+    if Copy(pystr_of(k), 1, 9) = '_pxx_has_' then
+    begin
+      if PPyVarRec(@val)^.Payload <> 0 then Exit(True);
+      if PyDeclaredAttrSet(Pointer(selfObj), pystr_of(k), val) then Exit(True);
+      { ...and no slot for it, as in a threading.local: where its attributes are }
+    end;
   if mi^.ParamKinds = nil then Exit;
   pk := PInt64(mi^.ParamKinds);
   { or with more parameters, that have defaults }
@@ -44391,6 +44675,15 @@ function pyset_all(l: TPyList; op: Integer): TPyList;
 { The union (1), intersection (2) or difference (3) of the sets in l }
 var i: Integer; t: TPyList;
 begin
+  if (l.count = 0) and (op = 12) then
+  begin
+    { `s.intersection(*[])` is s: what intersection() takes for everything }
+    if PyAllMark = nil then PyAllMark := TPyList.Create;
+    PXXObjRetain(Pointer(PyAllMark));
+    Result := PyAllMark;
+    Exit;
+  end;
+  if op = 12 then op := 2;
   if l.count = 0 then
     raise TypeError.Create('unbound method set method needs an argument');
   Result := PyAsSet(l.at(0));
@@ -44804,6 +45097,9 @@ end;
 initialization
   PXXNoneArithHook := @PyNoneArith;
   PXXPromoTooWideHook := @PyIntTooWide;
+  {$ifndef PXX_PLATFORM_ESP}
+  PXXZeroDivHook := @PyZeroDiv;
+  {$endif}
   PXXNilRefHook := @PyNilRefRaise;
 {$ifdef PXX_PY_FAULTS}
   SetSignalHandler(11, @PyFault);

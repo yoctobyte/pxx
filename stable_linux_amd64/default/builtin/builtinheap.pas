@@ -5293,6 +5293,10 @@ procedure PXXRecordFinalize(recAddr: Pointer; desc: Pointer);
   exist goes to 2 and the copies stay valid. And it nils, so a second Finalize
   on the same storage decrements nothing. }
 begin
+  { the interfaces have a walk of their own; without it they were blanked and
+    their objects never freed
+    bug-p-finalize-of-interfaces-and-of-arrays-of-two-dimensions }
+  PXXRecordReleaseIntf(recAddr, desc);
   PXXRecordRelease(recAddr, desc);
   PXXRecordZeroManaged(recAddr, desc);
 end;

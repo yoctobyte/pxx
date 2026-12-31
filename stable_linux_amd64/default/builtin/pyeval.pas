@@ -323,6 +323,7 @@ procedure pycall_value(const cb: Variant; const arg: Variant; withArg: Boolean);
 
   Lives here, not in pylib, because two of the four shapes are objects only this
   unit can recognise — and pyeval is always loaded for a .npy program. }
+function pyraise_class(const v: Variant): Variant;
 function pyvar_callv0(const cb: Variant): Variant;
 function pyvar_callv1(const cb: Variant; const a0: Variant): Variant;
 function pyvar_callv_kw(const cb: Variant; nPos: Integer;
@@ -710,6 +711,15 @@ type
   TPWI_15 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14: NativeInt): Int64;
   TPWI_16 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15: NativeInt): Int64;
   TPWI_17 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16: NativeInt): Int64;
+  TPWI_18 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16, w17: NativeInt): Int64;
+  TPWI_19 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16, w17, w18: NativeInt): Int64;
+  TPWI_20 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16, w17, w18, w19: NativeInt): Int64;
+  TPWI_21 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16, w17, w18, w19, w20: NativeInt): Int64;
+  TPWI_22 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16, w17, w18, w19, w20, w21: NativeInt): Int64;
+  TPWI_23 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16, w17, w18, w19, w20, w21, w22: NativeInt): Int64;
+  TPWI_24 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16, w17, w18, w19, w20, w21, w22, w23: NativeInt): Int64;
+  TPWI_25 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16, w17, w18, w19, w20, w21, w22, w23, w24: NativeInt): Int64;
+  TPWI_26 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16, w17, w18, w19, w20, w21, w22, w23, w24, w25: NativeInt): Int64;
   TPWV_0 = function(self: Pointer): Variant;
   TPWV_1 = function(self: Pointer; w0: NativeInt): Variant;
   TPWV_2 = function(self: Pointer; w0, w1: NativeInt): Variant;
@@ -728,6 +738,15 @@ type
   TPWV_15 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14: NativeInt): Variant;
   TPWV_16 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15: NativeInt): Variant;
   TPWV_17 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16: NativeInt): Variant;
+  TPWV_18 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16, w17: NativeInt): Variant;
+  TPWV_19 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16, w17, w18: NativeInt): Variant;
+  TPWV_20 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16, w17, w18, w19: NativeInt): Variant;
+  TPWV_21 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16, w17, w18, w19, w20: NativeInt): Variant;
+  TPWV_22 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16, w17, w18, w19, w20, w21: NativeInt): Variant;
+  TPWV_23 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16, w17, w18, w19, w20, w21, w22: NativeInt): Variant;
+  TPWV_24 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16, w17, w18, w19, w20, w21, w22, w23: NativeInt): Variant;
+  TPWV_25 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16, w17, w18, w19, w20, w21, w22, w23, w24: NativeInt): Variant;
+  TPWV_26 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16, w17, w18, w19, w20, w21, w22, w23, w24, w25: NativeInt): Variant;
   TPWS_0 = function(self: Pointer): AnsiString;
   TPWS_1 = function(self: Pointer; w0: NativeInt): AnsiString;
   TPWS_2 = function(self: Pointer; w0, w1: NativeInt): AnsiString;
@@ -1376,7 +1395,7 @@ begin
   { a runtime method that collects (its last parameter is `pykw: TPyDict`): the
     keywords it does not name go there, and the list ends with that dict }
   rest := nil;
-  if (pk[n] = TK_CLASS) and (PString(NativeInt(pk[arity + n]))^ = 'pykw') then
+  if (pk[n] = TK_CLASS) and (PRttiStr(NativeInt(pk[arity + n]))^ = 'pykw') then
   begin
     rest := TPyDict.Create;
     restv := rest;
@@ -1408,7 +1427,7 @@ begin
     tgt := -1;
     { param p of the user-visible signature is Params[p+1]; Self is 0 }
     for p := 0 to n - 1 do
-      if PyEqCI(PString(NativeInt(pk[arity + p + 1]))^, nm) then
+      if PyEqCI(PRttiStr(NativeInt(pk[arity + p + 1]))^, nm) then
       begin tgt := p; Break; end;
     { CPython's TypeErrors, word for word, and CATCHABLE: a call like this is
       only wrong when it runs, and a driver that spells one in a branch it never
@@ -1568,7 +1587,7 @@ begin
         if left > 1 then names := names + ', '
         else if k = 2 then names := names + ' and '
         else names := names + ', and ';
-      names := names + Chr(39) + PString(NativeInt(pk[Integer(mi^.Arity) + i + 1]))^ + Chr(39);
+      names := names + Chr(39) + PRttiStr(NativeInt(pk[Integer(mi^.Arity) + i + 1]))^ + Chr(39);
       Dec(left);
     end;
   m := qual + '() missing ' + pystr_of(Int64(k)) + ' required positional argument';
@@ -1577,7 +1596,8 @@ begin
 end;
 
 {$ifdef PY_HOST_WORDS}
-type TPyHostWords = array[0..16] of NativeInt;
+const PY_HOST_MAXW = 26;    { words behind self; 17 with a str or float result }
+type TPyHostWords = array[0..PY_HOST_MAXW - 1] of NativeInt;
 
 { One 8-byte value as this target passes it. }
 procedure PyHostPut64(v: Int64; var w: TPyHostWords; var nw: Integer; hidden: Boolean);
@@ -1592,7 +1612,7 @@ begin
 {$ifdef PXX_XTENSA_WINDOWED}
   if hidden then Inc(slot);
 {$endif}
-  if Odd(slot) and (nw < 17) then
+  if Odd(slot) and (nw < PY_HOST_MAXW) then
   begin
     w[nw] := 0;
     Inc(nw);
@@ -1601,13 +1621,13 @@ begin
 {$ifdef CPURISCV32}
   { on the stack (self and seven words are in registers) it starts at an even
     slot: Rv32PadStackPair }
-  if (nw >= 8) and (nw < 17) and not Odd(nw) then
+  if (nw >= 8) and (nw < PY_HOST_MAXW) and not Odd(nw) then
   begin
     w[nw] := 0;
     Inc(nw);
   end;
 {$endif}
-  if nw + 8 div SizeOf(Pointer) <= 17 then
+  if nw + 8 div SizeOf(Pointer) <= PY_HOST_MAXW then
   begin
 {$ifdef PY_HOST_WORDS_HIFIRST}
     w[nw] := NativeInt(v shr 32);
@@ -1645,6 +1665,15 @@ begin
     15: Result := TPWI_15(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14]);
     16: Result := TPWI_16(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15]);
     17: Result := TPWI_17(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], w[16]);
+    18: Result := TPWI_18(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], w[16], w[17]);
+    19: Result := TPWI_19(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], w[16], w[17], w[18]);
+    20: Result := TPWI_20(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], w[16], w[17], w[18], w[19]);
+    21: Result := TPWI_21(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], w[16], w[17], w[18], w[19], w[20]);
+    22: Result := TPWI_22(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], w[16], w[17], w[18], w[19], w[20], w[21]);
+    23: Result := TPWI_23(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], w[16], w[17], w[18], w[19], w[20], w[21], w[22]);
+    24: Result := TPWI_24(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], w[16], w[17], w[18], w[19], w[20], w[21], w[22], w[23]);
+    25: Result := TPWI_25(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], w[16], w[17], w[18], w[19], w[20], w[21], w[22], w[23], w[24]);
+    26: Result := TPWI_26(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], w[16], w[17], w[18], w[19], w[20], w[21], w[22], w[23], w[24], w[25]);
   end;
 end;
 
@@ -1669,6 +1698,15 @@ begin
     15: Result := TPWV_15(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14]);
     16: Result := TPWV_16(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15]);
     17: Result := TPWV_17(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], w[16]);
+    18: Result := TPWV_18(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], w[16], w[17]);
+    19: Result := TPWV_19(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], w[16], w[17], w[18]);
+    20: Result := TPWV_20(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], w[16], w[17], w[18], w[19]);
+    21: Result := TPWV_21(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], w[16], w[17], w[18], w[19], w[20]);
+    22: Result := TPWV_22(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], w[16], w[17], w[18], w[19], w[20], w[21]);
+    23: Result := TPWV_23(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], w[16], w[17], w[18], w[19], w[20], w[21], w[22]);
+    24: Result := TPWV_24(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], w[16], w[17], w[18], w[19], w[20], w[21], w[22], w[23]);
+    25: Result := TPWV_25(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], w[16], w[17], w[18], w[19], w[20], w[21], w[22], w[23], w[24]);
+    26: Result := TPWV_26(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], w[16], w[17], w[18], w[19], w[20], w[21], w[22], w[23], w[24], w[25]);
   end;
 end;
 
@@ -1728,7 +1766,7 @@ var pk: PInt64; i, nw: Integer; kind, q: Int64; d: Double; a: Variant;
     { VARIANT args, whose ADDRESS is what travels. A raw record, deliberately not
       a Variant: a marshalling buffer, not an owner. `args` owns the value for
       the whole call }
-    hold: array[0..16] of TPyRec;
+    hold: array[0..PY_HOST_MAXW - 1] of TPyRec;
     texts: array of AnsiString;     { AnsiString-by-value args, kept alive across the call }
     why: AnsiString;
 begin
@@ -1738,7 +1776,7 @@ begin
   begin
     kind := TK_VARIANT;
     if pk <> nil then kind := pk[i];
-    if (nw >= 17) or not (kind in [1, 2, 3, 6, 13, 17, 23, TK_VARIANT, TK_DOUBLE]) then
+    if (nw >= PY_HOST_MAXW) or not (kind in [1, 2, 3, 6, 13, 17, 23, TK_VARIANT, TK_DOUBLE]) then
     begin
       why := ' is refused: its parameter shape is not one this bridge can pass (arity ' + pystr_of(Int64(n)) + '), kinds:';
       if pk <> nil then
@@ -1799,7 +1837,7 @@ begin
       Inc(nw);
     end;
   end;
-  if nw > 17 then
+  if (nw > PY_HOST_MAXW) or (nw > 17) and ((rk = 23) or (rk = TK_DOUBLE)) then
     raise TypeError.Create('reflected call to ' + PyHostClsName(cls) + '.' + name + ' is refused: arity '
             + pystr_of(Int64(n)) + ' is more than this bridge has thunks for');
   if rk = TK_VARIANT then res := PyHostWordsV(mi^.Code, vmobj, w, nw)
@@ -3900,8 +3938,7 @@ type
     NDef:       Int64;
     NDefBase:   Int64;
     DefVarMask: Int64;
-    Bound:  array[0..19] of Int64;
-    { What each Bound[] slot OWNS, so the finalizer can undo exactly what the
+    { What each Bound[] slot (at the end of the record) OWNS, so the finalizer can undo exactly what the
       binder did — the binders are the only writers and each knows its own
       answer, so this is recorded, never guessed from the value:
         BK_PLAIN   0  a copied scalar, or a SHARED frame cell's address; owns nothing
@@ -3915,7 +3952,8 @@ type
       that added this field is to make that allocation cheap enough to reclaim
       — a per-slot array grew the object enough to push it into the next
       allocator size class, which MEASURABLY made the still-leaking shapes
-      leak more. 20 slots x 3 bits = 60 bits, so one Int64 still holds it. }
+      leak more. 20 slots x 3 bits = 60 bits, so one Int64 still holds it; the slots past
+      20 have BKindMask2. }
     BKindMask: Int64;
     { A lambda that COLLECTS: `lambda *a: len(a)`. The own-parameter slot at
       this index is the callee's TPyList, and the caller's surplus arguments
@@ -3935,6 +3973,11 @@ type
       slot is filled by its declared position (PyBoundFnCallLayout). 0 for
       everything else. pyboundfn_setstar's argument, see there. }
     Layout: Int64;
+    { PY_MAX_CAPS of compiler/defs.inc. A closure with at most 20 bound values --
+      nearly every one -- is allocated without the last 8 slots and without
+      BKindMask2: test NBound before touching them. }
+    Bound:  array[0..27] of Int64;
+    BKindMask2: Int64;
   end;
   PBoundFnObj = ^TBoundFnObj;
   TPyBfnWords = array[0..31] of Int64;
@@ -4030,6 +4073,9 @@ const
   finalizer and the call bridge; nothing else may touch the mask. }
 procedure PyBFSetKind(o: PBoundFnObj; idx: Int64; k: Int64);
 begin
+  if (idx > 19) and (idx <= 27) and (o^.NBound > 20) then
+    o^.BKindMask2 := (o^.BKindMask2 and (not (Int64(7) shl ((idx - 20) * 3))))
+                     or ((k and 7) shl ((idx - 20) * 3));
   if (idx < 0) or (idx > 19) then Exit;
   o^.BKindMask := (o^.BKindMask and (not (Int64(7) shl (idx * 3))))
                   or ((k and 7) shl (idx * 3));
@@ -4038,6 +4084,8 @@ end;
 function PyBFGetKind(o: PBoundFnObj; idx: Int64): Int64;
 begin
   PyBFGetKind := BK_PLAIN;
+  if (idx > 19) and (idx <= 27) and (o^.NBound > 20) then
+    PyBFGetKind := (o^.BKindMask2 shr ((idx - 20) * 3)) and 7;
   if (idx < 0) or (idx > 19) then Exit;
   PyBFGetKind := (o^.BKindMask shr (idx * 3)) and 7;
 end;
@@ -4066,7 +4114,9 @@ begin
   PyCallListHook := @pyvar_callv_kw_star;
   PyBoundFnSigHook := @PyBoundFnSigOf;   { f.__name__ on a lifted bound-fn }
   PyEvalDispatchWitness := @PyEvalDispatchMark;   { a callable value exists (see PyEvalDispatchMark) }
-  o := PBoundFnObj(PXXObjAllocRaw2(SizeOf(TBoundFnObj)));
+  i := SizeOf(TBoundFnObj);
+  if n <= 20 then i := i - 9 * 8;         { without Bound[20..27], BKindMask2 }
+  o := PBoundFnObj(PXXObjAllocRaw2(i));
   o^.Magic := @PyBoundFnMagicMarker;
   o^.Code := code;
   o^.NBound := n;
@@ -4083,6 +4133,11 @@ begin
   o^.Sig := nil;                                         { pyboundfn_setsig overrides }
   o^.Layout := 0;
   for i := 0 to 19 do o^.Bound[i] := 0;
+  if n > 20 then
+  begin
+    for i := 20 to 27 do o^.Bound[i] := 0;
+    o^.BKindMask2 := 0;
+  end;
   pyboundfn_new := Pointer(o);
 end;
 
@@ -4197,14 +4252,16 @@ procedure PyBoundFnFreeIfMine(objp: Pointer; var handled: Boolean);
   shapes (a SHARED pycell_new frame cell, bound with the plain binder) must
   NOT be freed here: the frame and every sibling closure still hold it.
   The object block itself is freed by PXXObjRelease, which called us. }
-var bo: PBoundFnObj; pv: PVariant; i: Integer;
+var bo: PBoundFnObj; pv: PVariant; i, top: Integer;
 begin
   handled := False;
   if objp = nil then Exit;
   if PBoundFnObj(objp)^.Magic <> @PyBoundFnMagicMarker then Exit;
   handled := True;
   bo := PBoundFnObj(objp);
-  for i := 0 to 19 do
+  top := 19;
+  if bo^.NBound > 20 then top := 27;
+  for i := 0 to top do
   begin
     if bo^.Bound[i] = 0 then Continue;
     if PyBFGetKind(bo, i) = BK_OBJ then
@@ -4569,6 +4626,9 @@ begin
       else if i = ks then p[i] := Int64(NativeInt(kwd))
       else if (got shr i) and 1 = 0 then lack := lack or (Int64(1) shl i);
     if lack <> 0 then PySigMissing(o^.Sig, lack);
+    if np + o^.NBound - d > 32 then
+      raise TypeError.Create('closure call needs ' + pystr_of(np + o^.NBound - d)
+        + ' argument slots, past the 32 the runtime bridge can pass');
     for i := d to o^.NBound - 1 do p[np + i - d] := Word(i);
     PyBoundFnGo(o^.Code, np + o^.NBound - d, p, rv);
   finally
@@ -5246,6 +5306,16 @@ begin
   res := pynone;
   cls := PClassRTTI(Pointer(NativeInt(PPyRec(@cb)^.Payload)));
   if cls = nil then Exit;
+  { range through a value }
+  if (nargs >= 1) and (nargs <= 3) and (kwd = nil) and (cls^.NamePtr^ = 'TPyRange') then
+  begin
+    if nargs = 1 then inst := Pointer(pyrange1(pyvar_as_int(av[0])))
+    else if nargs = 2 then inst := Pointer(pyrange2(pyvar_as_int(av[0]), pyvar_as_int(av[1])))
+    else inst := Pointer(pyrange3(pyvar_as_int(av[0]), pyvar_as_int(av[1]), pyvar_as_int(av[2])));
+    PyObjAsVar(TObject(inst), res);
+    PXXObjRelease(inst);
+    Exit;
+  end;
   { collections.deque through a value }
   if (nargs <= 2) and (cls^.NamePtr^ = 'TPyDeque') then
   begin
@@ -6925,9 +6995,8 @@ begin
   end
   else if mname = 'translate' then
   begin
-    if (n < 1) or (pyvartag(args.at(0)) <> 7) or not (TObject(pyvarobj(args.at(0))) is TPyDict) then
-      raise TypeError.Create('str.translate() takes a dict here');
-    res := MakeStr(pystr_translate(s, TPyDict(pyvarobj(args.at(0)))));
+    if n <> 1 then raise TypeError.Create('str.translate() takes exactly one argument (' + pystr_of(Int64(n)) + ' given)');
+    res := MakeStr(pystr_translate_any(s, args.at(0)));
   end
   else if mname = 'maketrans' then
   begin
@@ -8336,6 +8405,12 @@ begin
   m := pydynattr_get_v(cb, '__call__');
   res := pyvar_callv_kw_star(m, args, kwNames, kwVals);
   Result := True;
+end;
+
+{ what `raise v` raises: an instance of v where that is a class }
+function pyraise_class(const v: Variant): Variant;
+begin
+  if pyclassref_is(v) or pybtype_is(v) then Result := pyvar_callv0(v) else Result := v;
 end;
 
 function pyvar_callv0(const cb: Variant): Variant;
