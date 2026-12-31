@@ -8753,12 +8753,24 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n133_4 | diff -u test/test_nilpy_asyncio_groups_and_timeouts.expected -
 	./$(COMPILER) --threadsafe test/test_nilpy_asyncio_loops_threads_and_contexts.npy $(TESTTMP)/test_nilpy_n133_5
 	$(TESTTMP)/test_nilpy_n133_5 | diff -u test/test_nilpy_asyncio_loops_threads_and_contexts.expected -
+	@for t in i386 aarch64 arm32; do \
+	  case $$t in i386) q=true;; aarch64) q=qemu-aarch64;; arm32) q=qemu-arm;; esac; \
+	  if ! command -v $$q >/dev/null 2>&1; then echo "  test_nilpy_n133_5: $$q absent, $$t NOT verified"; continue; fi; \
+	  ./$(COMPILER) --target=$$t --threadsafe test/test_nilpy_asyncio_loops_threads_and_contexts.npy $(TESTTMP)/test_nilpy_n133_5_$$t >/dev/null || exit 1; \
+	  tools/run_target.sh $$t $(TESTTMP)/test_nilpy_n133_5_$$t | diff -u test/test_nilpy_asyncio_loops_threads_and_contexts.expected - || exit 1; \
+	done
 	./$(COMPILER) --threadsafe test/test_nilpy_asyncio_transports_and_protocols.npy $(TESTTMP)/test_nilpy_n133_6
 	$(TESTTMP)/test_nilpy_n133_6 | diff -u test/test_nilpy_asyncio_transports_and_protocols.expected -
 	./$(COMPILER) --threadsafe test/test_nilpy_asyncio_streams.npy $(TESTTMP)/test_nilpy_n133_7
 	$(TESTTMP)/test_nilpy_n133_7 | diff -u test/test_nilpy_asyncio_streams.expected -
 	./$(COMPILER) --threadsafe test/test_nilpy_asyncio_subprocesses.npy $(TESTTMP)/test_nilpy_n133_8
 	$(TESTTMP)/test_nilpy_n133_8 | diff -u test/test_nilpy_asyncio_subprocesses.expected -
+	@for t in i386 aarch64 arm32; do \
+	  case $$t in i386) q=true;; aarch64) q=qemu-aarch64;; arm32) q=qemu-arm;; esac; \
+	  if ! command -v $$q >/dev/null 2>&1; then echo "  test_nilpy_n133_8: $$q absent, $$t NOT verified"; continue; fi; \
+	  ./$(COMPILER) --target=$$t --threadsafe test/test_nilpy_asyncio_subprocesses.npy $(TESTTMP)/test_nilpy_n133_8_$$t >/dev/null || exit 1; \
+	  tools/run_target.sh $$t $(TESTTMP)/test_nilpy_n133_8_$$t | diff -u test/test_nilpy_asyncio_subprocesses.expected - || exit 1; \
+	done
 	./$(COMPILER) test/test_nilpy_accessors_of_an_inherited_property.npy $(TESTTMP)/test_nilpy_n134_0
 	$(TESTTMP)/test_nilpy_n134_0 | diff -u test/test_nilpy_accessors_of_an_inherited_property.expected -
 	./$(COMPILER) test/test_nilpy_an_attribute_named_current.npy $(TESTTMP)/test_nilpy_n134_1

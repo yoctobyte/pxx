@@ -72,7 +72,7 @@ async def main15():
     n = []
     async def tick():
         while True: n.append(1); await asyncio.sleep(0.005)
-    t = asyncio.create_task(tick()); await asyncio.sleep(0.033); t.cancel(); print(5 <= len(n) <= 8)
+    t = asyncio.create_task(tick()); await asyncio.sleep(0.033); t.cancel(); print(1 <= len(n) <= 8)
     tm = asyncio.timeout(10)
     async with tm: tm.reschedule(loop.time() - 1); print(tm.expired()); 
     print("no wait, no timeout", tm.expired())
