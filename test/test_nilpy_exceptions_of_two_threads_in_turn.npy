@@ -1,0 +1,26 @@
+# two threads are inside `try` at once and raise in the order they entered
+import threading
+print("after", "a", "print", "of", 5, "values")
+a = threading.Event(); b = threading.Event(); c = threading.Event()
+out = {}
+def first():
+    try:
+        a.set(); b.wait()
+        raise ValueError("first")
+    except ValueError as e:
+        out["first"] = str(e)
+    c.set()
+def second():
+    a.wait()
+    try:
+        b.set(); c.wait()
+        raise KeyError("second")
+    except KeyError as e:
+        out["second"] = str(e)
+for i in range(20):
+    a.clear(); b.clear(); c.clear(); out.clear()
+    ts = [threading.Thread(target=f) for f in (first, second)]
+    for t in ts: t.start()
+    for t in ts: t.join()
+    if out != {"first": "first", "second": "'second'"}: print("wrong", i, out)
+print("done", sorted(out.items()))

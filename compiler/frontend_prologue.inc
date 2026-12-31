@@ -72,6 +72,16 @@ begin
     hand, one line above the entry stub that is its only writer. }
   BSS_INITIAL_RSP := BSSSize; Inc(BSSSize, 8);
 
+  { aarch64 and arm32 write a character or a number through this buffer. The
+    Pascal driver reserves it itself; in every other program it stayed 0, the
+    first byte of BSS, which is the main thread's block (BSS_TLS_MAIN). The
+    space of a NilPy `print(a, b)` then broke slot 0 (the block's own address),
+    the clone leg took the block for a foreign one, and all threads shared it. }
+  if (BSS_INTBUF = 0) and ((TargetArch = TARGET_AARCH64) or (TargetArch = TARGET_ARM32)) then
+  begin
+    BSS_INTBUF := BSSSize; Inc(BSSSize, INTBUF_SIZE);
+  end;
+
   { The arena model's four published slots, and they must be allocated BEFORE
     the entry stub because that is what writes BSS_HEAP_PTR/BSS_HEAP_END from
     the mmap it performs. Gated on withHeapArena rather than unconditional

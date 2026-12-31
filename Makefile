@@ -8783,6 +8783,14 @@ test-nilpy: $(COMPILER)
 	  ./$(COMPILER) --target=$$t -Futest/nilpy_units test/test_nilpy_constants_that_a_module_passes_on.npy $(TESTTMP)/test_nilpy_n136_0_$$t >/dev/null || exit 1; \
 	  tools/run_target.sh $$t $(TESTTMP)/test_nilpy_n136_0_$$t | diff -u test/test_nilpy_constants_that_a_module_passes_on.expected - || exit 1; \
 	done
+	./$(COMPILER) --threadsafe test/test_nilpy_exceptions_of_two_threads_in_turn.npy $(TESTTMP)/test_nilpy_n136_1
+	$(TESTTMP)/test_nilpy_n136_1 | diff -u test/test_nilpy_exceptions_of_two_threads_in_turn.expected -
+	@for t in i386 aarch64 arm32; do \
+	  case $$t in i386) q=true;; aarch64) q=qemu-aarch64;; arm32) q=qemu-arm;; esac; \
+	  if ! command -v $$q >/dev/null 2>&1; then echo "  n136_1: $$q absent, $$t NOT verified"; continue; fi; \
+	  ./$(COMPILER) --target=$$t --threadsafe test/test_nilpy_exceptions_of_two_threads_in_turn.npy $(TESTTMP)/test_nilpy_n136_1_$$t >/dev/null || exit 1; \
+	  tools/run_target.sh $$t $(TESTTMP)/test_nilpy_n136_1_$$t | diff -u test/test_nilpy_exceptions_of_two_threads_in_turn.expected - || exit 1; \
+	done
 	./$(COMPILER) test/test_nilpy_division_by_a_zero_known_at_run_time.npy $(TESTTMP)/test_nilpy_n127_z0
 	$(TESTTMP)/test_nilpy_n127_z0 | diff -u test/test_nilpy_division_by_a_zero_known_at_run_time.expected -
 	# a program's own logging.py

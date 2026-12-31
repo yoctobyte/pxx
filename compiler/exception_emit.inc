@@ -54,6 +54,9 @@ begin
   EmitThreadSlotAddr := False;
   t := StatusSlotTlsIndex(bssSlot);
   if t < 0 then Exit;
+  if ((TargetArch = TARGET_AARCH64) and ((reg = 16) or (8 * t > 4095))) or
+     ((TargetArch = TARGET_ARM32) and ((reg = 12) or (8 * t > 255))) then
+    Error('compiler error: a thread''s status slot needs another register or a wider offset');
   if TargetArch = TARGET_AARCH64 then
   begin
     EmitI32($D53BD040 or reg);                              { mrs  xR, tpidr_el0 }
