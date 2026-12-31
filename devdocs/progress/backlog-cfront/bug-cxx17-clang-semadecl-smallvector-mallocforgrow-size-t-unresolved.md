@@ -163,3 +163,24 @@ with the original headers (FPC 11:00, RC, branch), and the five -1 reads
 (bb721244ab) were real. To restart: put the generated headers somewhere
 the sweep does not reach, check the full unit again, and reduce with a
 test that also checks the unit still compiles up to the same error.
+
+Restart, 31 Dec afternoon (headers in /data/tmp/pxx-cxxgen, out of the
+sweep; test = the FIRST error of both the pxx-built and the FPC-built
+compiler is SmallVector.h:444 mallocForGrow). The full unit fails that way
+under both builds, so this is a front-end logic bug, not a self-host one.
+Reduced (by hand after the reducer) to:
+
+    #include "clang/Sema/Sema.h"
+    #include "clang/Sema/Overload.h"
+    using namespace clang;
+    void g(Sema &S, IdentifierInfo *k) { (void)S.WeakUndeclaredIdentifiers[k]; }
+
+Sema.h alone passes; Overload.h (or Initialization.h, which includes it)
+after Sema.h fails. The failing call is the qualified base call in the
+out-of-line SmallVectorTemplateBase<T,false>::mallocForGrow, T =
+std::pair<IdentifierInfo*, SetVector<WeakInfo,...>>: the qualifier class
+is SmallVectorBase<std::conditional_t<...>> with the conditional left
+unfolded, so it is not a base of the object type. A copy of the same
+MapVector type outside Sema (with or without Weak.h) passes. Repro files:
+/data/tmp/pxx-sdred/t; reduction of the inlined Overload.h in
+/data/tmp/pxx-sdred/r10.
