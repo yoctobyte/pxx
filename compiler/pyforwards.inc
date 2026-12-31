@@ -353,6 +353,7 @@ procedure PyStarUnpackProcArgs(procIdx: Integer; var argsHead, lastArg, nArgs: I
 function PyImportedThrough(const nm: AnsiString; unitIdx, srcUnit, depth: Integer): Boolean; forward;
 function PyNcOpenOf(i: Integer): Integer; forward;
 procedure PySubPropsOverFields(lo: Integer); forward;
+function PyEnumRow(const nm: AnsiString; lo, hi, depth: Integer): Integer; forward;
 function PySubForeignUnit(const nm: AnsiString): Boolean; forward;
 function PyModuleNowhere(const nm: AnsiString; dotted: Boolean): Boolean; forward;
 function PySubAtTop(i, lo: Integer): Boolean; forward;

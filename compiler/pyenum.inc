@@ -24,6 +24,7 @@ var
   PyEnumInit: array[0..MAX_PYENUM - 1] of Boolean;      { ..and its own __init__ }
   PyEnumFlag: array[0..MAX_PYENUM - 1] of Boolean;
   PyEnumParent: array[0..MAX_PYENUM - 1] of Integer;    { the memberless one it extends, or -1 }
+  PyEnumPath: array[0..MAX_PYENUM - 1] of AnsiString;   { the file it is in }
 
 function PyEnumFind(const nm: AnsiString): Integer;
 var i: Integer;
@@ -31,6 +32,103 @@ begin
   Result := -1;
   for i := 0 to PyEnumCount - 1 do
     if PyEnumName[i] = nm then begin Result := i; Exit; end;
+end;
+
+{ ..and of the file path }
+function PyEnumIn(const nm, path: AnsiString): Integer;
+var i: Integer;
+begin
+  Result := -1;
+  for i := 0 to PyEnumCount - 1 do
+    if (PyEnumName[i] = nm) and (PyEnumPath[i] = path) then begin Result := i; Exit; end;
+end;
+
+{ `pkg/shapes.py` and `shapes/__init__.py` are the module shapes. }
+function PyEnumModule(const path: AnsiString): AnsiString;
+var i, e: Integer;
+begin
+  e := Length(path);
+  if Copy(path, e - 11, 12) = '/__init__.py' then e := e - 12
+  else
+    for i := 1 to Length(path) do if path[i] = '.' then e := i - 1;
+  i := e;
+  while (i > 0) and (path[i] <> '/') do Dec(i);
+  Result := Copy(path, i + 1, e - i);
+end;
+
+{ The enumeration that nm, a class of module m, is; -1 none of that name comes
+  of it, -2 its class is no enumeration (or not one yet). }
+function PyEnumOfModule(const nm, m: AnsiString; depth: Integer): Integer;
+var idx, lo, hi: Integer;
+begin
+  Result := -1;
+  if (m = '') or (depth > 5) then Exit;
+  idx := 0;
+  while (Result = -1) and PyPyRangeAt(idx, lo, hi) do
+  begin
+    if PyEnumModule(PasSrcOfTok(lo + 1)) = m then Result := PyEnumRow(nm, lo, hi, depth + 1);
+    Inc(idx);
+  end;
+end;
+
+{ The enumeration that the name nm is in the module [lo, hi): two modules may
+  have one of the same name each. -1: the name is not known there; -2: known to
+  be something else. }
+function PyEnumRow(const nm: AnsiString; lo, hi, depth: Integer): Integer;
+var i, k, r: Integer; m: AnsiString; imported: Boolean;
+begin
+  Result := -1;
+  for i := lo to hi - 3 do
+    if (Tokens[i].Kind = tkClass) and PyNcIs(i + 1, nm) then
+    begin
+      Result := PyEnumIn(nm, PasSrcOfTok(i));
+      if Result < 0 then Result := -2;
+      Exit;
+    end;
+  imported := False;
+  i := lo;
+  while i < hi - 3 do
+  begin
+    if PyNcIs(i, 'from') and PyNcLineStart(i, lo) then
+    begin
+      m := '';
+      k := i + 1;
+      while (k < hi) and (Tokens[k].Kind in [tkIdent, tkDot]) do
+      begin
+        if Tokens[k].Kind = tkIdent then m := PyLexTokText(k);
+        Inc(k);
+      end;
+      if Tokens[k].Kind = tkUses then
+      begin
+        Inc(k);
+        while (k < hi) and (Tokens[k].Kind <> tkNewline) do
+        begin
+          if (Tokens[k].Kind = tkStar) or PyNcIs(k, nm) then
+          begin
+            r := PyEnumOfModule(nm, m, depth);
+            if (r >= 0) or ((r = -2) and (Tokens[k].Kind <> tkStar)) then begin Result := r; Exit; end;
+            if Tokens[k].Kind <> tkStar then imported := True;
+            if (r = -1) and (Tokens[k].Kind = tkStar) and (depth = 0) then imported := True;
+          end;
+          Inc(k);
+        end;
+      end;
+      i := k;
+    end
+    else Inc(i);
+  end;
+  if imported then Result := PyEnumFind(nm);
+end;
+
+{ ..and the one that `M.nm` is, M at k }
+function PyEnumDotted(const nm: AnsiString; k, lo, hi: Integer): Integer;
+var i: Integer; m: AnsiString;
+begin
+  m := PyLexTokText(k);
+  for i := lo + 1 to hi - 2 do
+    if PyNcIs(i, 'as') and PyNcIs(i + 1, m) and (Tokens[i - 1].Kind = tkIdent) then begin m := PyLexTokText(i - 1); Break; end;
+  Result := PyEnumOfModule(nm, m, 0);
+  if Result = -1 then Result := PyEnumFind(nm);
 end;
 
 function PyEnumIsBase(const nm: AnsiString): Boolean;
@@ -485,7 +583,8 @@ begin
   begin
     c := 0;
     while (c < TokCount - 1) and not ((Tokens[c].Kind = tkClass) and
-          PyNcIs(c + 1, PyEnumName[row]) and (Tokens[c + 2].Kind = tkLParen)) do Inc(c);
+          PyNcIs(c + 1, PyEnumName[row]) and (Tokens[c + 2].Kind = tkLParen) and
+          (PasSrcOfTok(c) = PyEnumPath[row])) do Inc(c);
     if c >= TokCount - 1 then Exit;
     e := PyNcEnd(c);
     k := c;
@@ -525,6 +624,7 @@ begin
   if PyEnumCount >= MAX_PYENUM then PyEnumError(c, 'too many enumerations');
   row := PyEnumCount;
   PyEnumName[row] := cls;
+  PyEnumPath[row] := PasSrcOfTok(c);
   PyEnumMembers[row] := False;
   PyEnumInit[row] := False;
   PyEnumFlag[row] := False;
@@ -863,7 +963,7 @@ begin
   while i < PyLexedRangeEnd(lo) - 3 do
   begin
     if (Tokens[i].Kind = tkClass) and PyNcLineStart(i, lo) and (Tokens[i + 1].Kind = tkIdent) and
-       (Tokens[i + 2].Kind = tkLParen) and (PyEnumFind(PyLexTokText(i + 1)) < 0) then
+       (Tokens[i + 2].Kind = tkLParen) and (PyEnumIn(PyLexTokText(i + 1), PasSrcOfTok(i)) < 0) then
     begin
       hi := PyLexedRangeEnd(lo);
       base := -1; parent := -1;
@@ -879,8 +979,9 @@ begin
           if PyEnumCanon(k, lo, hi) <> '' then base := k
           else if PyEnumFind(nm) >= 0 then
           begin
-            base := k;
-            parent := PyEnumFind(nm);
+            if Tokens[k - 1].Kind = tkDot then parent := PyEnumDotted(nm, k - 2, lo, hi)
+            else parent := PyEnumRow(nm, lo, hi, 0);
+            if parent >= 0 then base := k else parent := -1;
           end;
         end;
         Inc(k);
@@ -999,7 +1100,8 @@ procedure PyEnumUsesOf(lo: Integer);
 var i, k, r, br, u, hi, cEnd: Integer; inCls: AnsiString; known: array of Integer;
 begin
   hi := PyLexedRangeEnd(lo);
-  { 0 not asked yet, 1 the name is the enumeration here, 2 it is not }
+  { by the first enumeration of the name: 0 not asked yet, -1 no enumeration
+    here, else the row of the one it is here, + 1 }
   SetLength(known, PyEnumCount);
   for i := 0 to PyEnumCount - 1 do known[i] := 0;
   inCls := '';
@@ -1010,7 +1112,8 @@ begin
     if (Tokens[i].Kind = tkClass) and (Tokens[i + 1].Kind = tkIdent) then
     begin
       r := PyEnumFind(PyLexTokText(i + 1));
-      if (r >= 0) and PyEnumMembers[r] then
+      if r >= 0 then r := PyEnumIn(PyLexTokText(i + 1), PasSrcOfTok(i));
+      if r >= 0 then if PyEnumMembers[r] then
       begin
         inCls := PyEnumName[r];
         cEnd := PyNcEnd(i);
@@ -1033,19 +1136,22 @@ begin
         PyEnumError(i, 'the functional form ' + PyLexTokText(i) + '("Name", ..) is not supported; '
                        + 'write a class');
       r := PyEnumFind(PyLexTokText(i));
-      if (r >= 0) and PyEnumMembers[r] then
-      begin
-        if known[r] = 0 then
+      if r >= 0 then
+        if Tokens[i - 1].Kind <> tkDot then
         begin
-          known[r] := 2;
-          if PyEnumImported(lo, PyLexedRangeEnd(lo), PyEnumName[r]) then known[r] := 1
-          else
-            for k := lo to PyLexedRangeEnd(lo) - 2 do
-              if (Tokens[k].Kind = tkClass) and PyNcIs(k + 1, PyEnumName[r]) then known[r] := 1;
-        end;
-        if ((Tokens[i - 1].Kind <> tkDot) and (known[r] = 1)) or
-           ((Tokens[i - 1].Kind = tkDot) and (Tokens[i - 2].Kind = tkIdent) and
-            PyNameIsImportedModule(PyLexTokText(i - 2), lo, PyLexedRangeEnd(lo))) then
+          if known[r] = 0 then
+          begin
+            known[r] := PyEnumRow(PyEnumName[r], lo, PyLexedRangeEnd(lo), 0) + 1;
+            if known[r] <= 0 then known[r] := -1;
+          end;
+          r := known[r] - 1;
+        end
+        else if (Tokens[i - 2].Kind = tkIdent) and PyNameIsImportedModule(PyLexTokText(i - 2), lo, PyLexedRangeEnd(lo)) then
+          r := PyEnumDotted(PyEnumName[r], i - 2, lo, PyLexedRangeEnd(lo))
+        else r := -1;
+      if r >= 0 then
+      begin
+        if PyEnumMembers[r] then
         begin
           u := PyEnumUse(i, lo);
           case u of

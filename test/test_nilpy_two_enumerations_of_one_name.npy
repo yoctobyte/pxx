@@ -1,0 +1,8 @@
+# an enumeration of the same name in two modules, and a class of that name
+import py_enum_same_a as ena
+import py_enum_same_b as enb
+from py_enum_same_a import State
+
+print(ena.names(), State.ON, list(State))
+print(enb.names(), enb.State.IDLE, [int(s) for s in enb.State])
+print(enb.Biased(4).turn(), ena.Angle("x"))
