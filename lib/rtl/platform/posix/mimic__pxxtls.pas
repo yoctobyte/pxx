@@ -46,9 +46,9 @@ type
     FConn: TTlsConn;
     FChoice: TTrustChoice;
     FWhy: AnsiString;
+    FGot: AnsiString;        { what `read` got }
     function Said(r: TTlsResult): Integer;
   public
-    data: TPyBytes;          { what `read` got }
     constructor Create(const host, cafiles: AnsiString; system: Boolean);
     destructor Destroy; override;
     procedure feed(b: TPyBytes);
@@ -57,6 +57,7 @@ type
       that it is done, 3 = the peer's bytes ended without that }
     function handshake: Integer;
     function read(len: Integer): Integer;
+    function got: TPyBytes;
     function write(b: TPyBytes): Integer;
     function shutdown: Integer;
     function take: TPyBytes;
@@ -274,17 +275,22 @@ begin
 end;
 
 function TlsState.read(len: Integer): Integer;
-var r: TTlsResult; got: Integer; b: TPyBytes;
+var r: TTlsResult; n: Integer; buf: array[0..16639] of Byte;
 begin
   if len > 16640 then len := 16640;         { no record holds more }
-  b := TPyBytes.Create(len);
-  got := 0;
+  n := 0;
   Tls13ErrorTo := @FWhy;
-  if len > 0 then r := Tls13MemRead(FConn, b.FData, len, got) else r := tlsOk;
+  if len > 0 then r := Tls13MemRead(FConn, @buf[0], len, n) else r := tlsOk;
   Tls13ErrorTo := nil;
-  b.FLen := got;
-  data := b;
+  SetLength(FGot, n);
+  if n > 0 then Move(buf[0], FGot[1], n);
   read := Said(r);
+end;
+
+function TlsState.got: TPyBytes;
+begin
+  got := BytesOf(FGot);
+  FGot := '';
 end;
 
 function TlsState.write(b: TPyBytes): Integer;

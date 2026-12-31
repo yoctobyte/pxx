@@ -169,12 +169,15 @@ class _TLS(Protocol):
 
     def connection_lost(self, exc: Any) -> None:
         self._stop_timer()
+        app: Any = self._app
+        self._app = None
+        self._transport = None      # which has this object
         if self._gone:
             return
         self._gone = True
         self._closing = True
         if self._ready:
-            self._app.connection_lost(exc)
+            app.connection_lost(exc)
         else:
             self._tell(ConnectionResetError() if exc is None else exc)
 
@@ -190,7 +193,7 @@ class _TLS(Protocol):
         self._waiter = None
         if w is not None and not w.done():
             if exc is None:
-                w.set_result(None)
+                w.set_result(self._transport)
             else:
                 w.set_exception(exc)
 

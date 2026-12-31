@@ -1,0 +1,123 @@
+# what a connection, a process, a thread's call or a loop used is given back
+import asyncio
+import concurrent.futures
+import os
+from collections import deque
+
+
+class Noted:
+    def __init__(self, name):
+        self.name = name
+
+    def called(self, x):
+        return self.name + x
+
+    def __del__(self):
+        print("gone:", self.name)
+
+
+class Loop(asyncio.SelectorEventLoop):
+    def __del__(self):
+        print("gone: the loop")
+
+
+def queues():
+    q = deque([Noted("a"), Noted("b")])
+    x = q.popleft()
+    x = None
+    print("after popleft", len(q))
+    q.append(Noted("c"))
+    x = q.popleft()
+    x = None
+    print("after the second", len(q))
+
+
+def loops():
+    loop = Loop()
+    loop.call_soon_threadsafe(len, "abc")
+    loop.run_until_complete(asyncio.sleep(0))
+    loop.close()
+    loop = None
+    print("after the loop")
+
+
+def files():
+    return len(os.listdir("/proc/self/fd"))
+
+
+async def process():
+    pipe = asyncio.subprocess.PIPE
+    p = await asyncio.create_subprocess_exec("/bin/echo", "hi", stdin=pipe, stdout=pipe, stderr=pipe)
+    out, err = await p.communicate(b"")
+    return out
+
+
+async def serve(r, w):
+    w.write(await r.readline())
+    await w.drain()
+    w.close()
+    await w.wait_closed()
+
+
+class Client(asyncio.Protocol):
+    def __init__(self, over):
+        self.over = over
+
+    def connection_made(self, transport):
+        self.transport = transport
+        transport.write(b"hello\n")
+
+    def data_received(self, data):
+        print(data)
+
+    def connection_lost(self, exc):
+        self.over.set_result(None)
+
+    def __del__(self):
+        print("gone: the client")
+
+
+async def connection(port):
+    loop = asyncio.get_running_loop()
+    over = loop.create_future()
+    t, p = await loop.create_connection(lambda: Client(over), "127.0.0.1", port)
+    await over
+
+
+async def in_thread(ex):
+    note = Noted("the argument")
+    print(await asyncio.get_running_loop().run_in_executor(ex, note.called, "!"))
+
+
+async def main():
+    print(await process())
+    await asyncio.sleep(0.01)
+    before = files()
+    for i in range(5):
+        await process()
+    await asyncio.sleep(0.01)
+    print("open files grew by", files() - before)
+
+    server = await asyncio.start_server(serve, "127.0.0.1", 0)
+    async with server:
+        await connection(server.sockets[0].getsockname()[1])
+        await asyncio.sleep(0.01)
+        print("after the connection")
+    with concurrent.futures.ThreadPoolExecutor(1) as ex:
+        await in_thread(ex)
+    print("after the thread")
+
+    loop = asyncio.get_running_loop()
+    handles = [loop.call_later(3600 + i, print, "never") for i in range(300)]
+    keep = loop.call_later(0.02, print, "in time")
+    for h in handles:
+        h.cancel()
+        h.cancel()
+    await asyncio.sleep(0.05)
+    print("timers left:", len([h for h in getattr(loop, "_timers", getattr(loop, "_scheduled", []))]) < 60)
+
+
+queues()
+loops()
+asyncio.run(main())
+print("end")

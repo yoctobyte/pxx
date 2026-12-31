@@ -815,7 +815,9 @@ begin
   l.append(v);
   if stderr <> nil then v := Captured(errS, Self) else v := pynone;
   l.append(v);
-  Result := pylist_mark_tuple(l);
+  l.FKind := PYSEQ_TUPLE;       { not through pylist_mark_tuple: a caller that
+                                  does not take the answer has to free it }
+  Result := l;
 end;
 
 procedure RaiseCalled(code: Integer; const cmd, outV, errV: Variant);

@@ -232,7 +232,8 @@ class _ByteTransport(Transport):
             return
         self._loop.remove_reader(self._fd)
         self._reads = False
-        if not p.eof_received():
+        # a pipe has no other half to keep open
+        if not p.eof_received() or isinstance(self, _PipeTransport):
             self.close()
 
     def _on_write(self) -> None:
@@ -368,6 +369,8 @@ class _ByteTransport(Transport):
         try:
             self._protocol.connection_lost(exc)
         finally:
+            # the protocol has this transport, and nothing else ends that circle
+            self._protocol = None
             self._shut_fd()
             if self._server is not None:
                 self._server._detach(self)
@@ -516,7 +519,9 @@ class _DatagramTransport(DatagramTransport):
         self._loop.call_soon(self._gone)
 
     def _gone(self) -> None:
-        self._protocol.connection_lost(None)
+        p: Any = self._protocol
+        self._protocol = None
+        p.connection_lost(None)
         self._sock.close()
 
 
@@ -798,12 +803,12 @@ class _UnixSelectorEventLoop(BaseEventLoop):
             low: Any = _SocketTransport(self, sock, q)
             low._begin(None)
             try:
-                await f
+                t: Any = await f
             except BaseException:
                 low.abort()
                 raise
-            return q._transport, p
-        t: Any = _SocketTransport(self, sock, p)
+            return t, p
+        t = _SocketTransport(self, sock, p)
         t._begin(f)
         try:
             await f
@@ -825,11 +830,11 @@ class _UnixSelectorEventLoop(BaseEventLoop):
         self.call_soon(q.connection_made, transport)
         self.call_soon(transport.resume_reading)
         try:
-            await f
+            t: Any = await f
         except BaseException:
             transport.close()
             raise
-        return q._transport
+        return t
 
     async def create_server(self, protocol_factory: Any, host: Any = None, port: Any = None, *, family: int = 0,
                             flags: int = 1, sock: Any = None, backlog: int = 100, ssl: Any = None,
@@ -1098,6 +1103,8 @@ class StreamReaderProtocol(Protocol):
     def connection_lost(self, exc: Any) -> None:
         self._gone = True
         r: Any = self._reader
+        self._reader = None
+        self._transport = None
         if r is not None:
             if exc is None:
                 r.feed_eof()

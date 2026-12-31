@@ -1,0 +1,18 @@
+gone: a
+after popleft 1
+gone: b
+after the second 1
+gone: c
+gone: the loop
+after the loop
+b'hi\n'
+open files grew by 0
+b'hello\n'
+gone: the client
+after the connection
+the argument!
+gone: the argument
+after the thread
+in time
+timers left: True
+end

@@ -7,7 +7,8 @@ protocols, streams and subprocesses are in _pxxaionet: the compiler takes their
 names from there. A coroutine is driven with send(None); what it yields is None
 (one round of the loop) or the Future it waits for.
 
-Not here: TLS (ssl=), the policies, eager tasks.
+Clients can use TLS (_pxxaiotls). Not here: TLS servers, the policies, eager
+tasks.
 """
 import contextvars
 import heapq
@@ -147,6 +148,11 @@ class TimerHandle(Handle):
 
     def when(self) -> float:
         return self._when
+
+    def cancel(self) -> None:
+        if not self._cancelled:
+            self._loop._dead_timers += 1
+        Handle.cancel(self)
 
     def __lt__(self, other: Any) -> bool:
         if self._when != other._when:
@@ -385,8 +391,9 @@ class Task(Future):
         except CancelledError as e:
             self._ends()
             m: Any = None
-            if e.args:
-                m = e.args[0]
+            given: Any = e.args
+            if len(given) > 0:
+                m = given[0]
             Future.cancel(self, m)
             return
         except (KeyboardInterrupt, SystemExit) as e:
@@ -464,6 +471,7 @@ class BaseEventLoop(AbstractEventLoop):
     def __init__(self) -> None:
         self._ready: Any = deque()
         self._timers: Any = []
+        self._dead_timers = 0       # cancelled, and still in _timers
         self._seq = 0
         self._tasks: Any = {}           # id: a task that is not done
         self._task: Any = None          # the one that runs
@@ -668,8 +676,15 @@ class BaseEventLoop(AbstractEventLoop):
 
     def _once(self) -> None:
         timers: Any = self._timers
+        if self._dead_timers > 50 and self._dead_timers * 2 > len(timers):
+            # most of them were called off: they go now, not at their time
+            timers = [t for t in timers if not t._cancelled]
+            heapq.heapify(timers)
+            self._timers = timers
+            self._dead_timers = 0
         while timers and timers[0]._cancelled:
             heapq.heappop(timers)
+            self._dead_timers -= 1
         wait: Any = None
         if self._ready or self._stopping:
             wait = 0
@@ -1308,6 +1323,47 @@ class TaskGroup:
 
 # ---- threads ---------------------------------------------------------------
 
+class _Bridge:
+    """Carries the end of a concurrent.futures.Future over to a future of the
+    loop. The first one keeps its callbacks, so this lets go of both when it is
+    done: they would keep each other otherwise."""
+
+    def __init__(self, loop: Any, mine: Any, theirs: Any) -> None:
+        self._loop: Any = loop
+        self._mine: Any = mine
+        self._theirs: Any = theirs
+
+    def copy(self) -> None:
+        mine: Any = self._mine
+        theirs: Any = self._theirs
+        self._mine = None
+        self._theirs = None
+        if mine is None or mine.done():
+            return
+        if theirs.cancelled():
+            mine.cancel()
+            return
+        e: Any = theirs.exception()
+        if e is not None:
+            mine.set_exception(e)
+        else:
+            mine.set_result(theirs.result())
+
+    def theirs_done(self, f: Any) -> None:
+        loop: Any = self._loop
+        self._loop = None
+        if loop.is_closed():
+            self._mine = None
+            self._theirs = None
+        else:
+            loop.call_soon_threadsafe(self.copy)
+
+    def mine_done(self, f: Any) -> None:
+        theirs: Any = self._theirs
+        if theirs is not None and f.cancelled():
+            theirs.cancel()
+
+
 def wrap_future(future: Any, *, loop: Any = None) -> Any:
     if isinstance(future, Future):
         return future
@@ -1315,26 +1371,9 @@ def wrap_future(future: Any, *, loop: Any = None) -> Any:
         loop = get_event_loop()
     mine: Any = loop.create_future()
 
-    def copy() -> None:
-        if mine.done():
-            return
-        if future.cancelled():
-            mine.cancel()
-        elif future.exception() is not None:
-            mine.set_exception(future.exception())
-        else:
-            mine.set_result(future.result())
-
-    def theirs_done(f: Any) -> None:
-        if not loop.is_closed():
-            loop.call_soon_threadsafe(copy)
-
-    def mine_done(f: Any) -> None:
-        if mine.cancelled():
-            future.cancel()
-
-    mine.add_done_callback(mine_done)
-    future.add_done_callback(theirs_done)
+    b = _Bridge(loop, mine, future)
+    mine.add_done_callback(b.mine_done)
+    future.add_done_callback(b.theirs_done)
     return mine
 
 

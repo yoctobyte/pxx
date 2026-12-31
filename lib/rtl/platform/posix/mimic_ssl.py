@@ -292,7 +292,7 @@ class SSLObject:
                 self._want()
             if code == 3:
                 self._cut()
-            data = self._tls.data
+            data = self._tls.got()
         self._have = data[len:]
         data = data[:len]
         if buffer is None:

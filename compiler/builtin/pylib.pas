@@ -18923,6 +18923,9 @@ begin
   if FHead >= FBuf.FLen then
     raise IndexError.Create('pop from an empty deque');
   Result := FBuf.at(FHead);
+  { the slot lets go now: the object would live until the next rebuild, and one
+    that has this deque for ever }
+  PyVarSlotClear(PPyVarRec(NativeInt(FBuf.FItems) + FHead * 16));
   Inc(FHead);
   { Reclaim only when the dead prefix is at least half the buffer, which is what
     makes the amortised cost constant. Compacting eagerly would put an O(n) copy
