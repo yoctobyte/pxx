@@ -45,3 +45,38 @@ remade once they were complete.
 Next step: reduce from the preprocessed unit (u1.py DUMPC=1 / --dump-cpp),
 or print where the `_Variant_storage` instance is first made (CxtInstantiateClass
 with name `_Variant_storage` and an unfolded first argument).
+
+## 2026-12-31: reproduced standalone, cause found, not fixed
+
+A 36-line model (g++ accepts it; reduced with a test that also requires
+g++ to accept the file): /data/tmp/pxx-sdred/vr/r.cpp. The 12-alternative
+`Decl` variant, `struct ModuleDecl { ...; std::vector<Decl> Decls; }`,
+`TopLevelDecl = std::variant<ModuleDecl, ExternModuleDecl>`, `struct
+ModuleMapFile { std::vector<TopLevelDecl> Decls; }`, a function defined
+to return std::optional<ModuleMapFile>, and std::visit over a const Decl.
+Without that function definition it compiles.
+
+Instantiation stack at the first "unresolved name: _S_trivial_dtor"
+(PXXDBG=cxe.fail plus an enter/leave probe in CxtInstantiateClass):
+
+    optional<ModuleMapFile> > _Optional_base > vector<TopLevelDecl>
+    > variant<ModuleDecl, ExternModuleDecl> > _Variant_base
+    > is_trivially_destructible<ModuleDecl> > __is_destructible_impl
+    > vector<Decl> > variant<12 Decl alternatives> > _Variant_base
+    > _Move_assign_base ... > _Variant_storage<n5886, ...>
+
+So _Traits<12 types>::_S_trivial_dtor is asked while
+is_trivially_destructible<ModuleDecl> is still being worked out (a
+cycle g++ never enters: instantiating vector<Decl> does not need the
+variant). The value argument stays a node (key `n5886`), no partial
+specialization <true,...>/<false,...> matches, and the instance of the
+undefined primary is kept for good.
+
+Where the variant comes from inside vector<Decl>: CxtTypeKeyS's ctkSpecial
+arm calls CxtInstantiateClass just to key a type argument ("the class
+instance it names"), so keying vector's argument instantiated the whole
+variant early. Fix directions: key a ctkSpecial argument without
+instantiating it (find an existing instance; CxtNoteEarly already keys
+`S<decl><args>` before an instance exists), or do not keep an instance
+whose value argument did not fold for a cycle (redo it when asked again,
+as 2fc9eabcf4 does for layouts). Both are broad; parked here.
