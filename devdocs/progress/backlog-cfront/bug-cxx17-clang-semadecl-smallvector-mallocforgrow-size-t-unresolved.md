@@ -78,3 +78,27 @@ holder of Vec<pair<int *, SetV<W>>>, a class with the sizeof width and
 the alias) compiles and runs right, so the real headers add something
 still unknown. Next: trace (DUMPC) where SmallVectorSizeType<pair<...>>
 is first folded in the 104-line file, with and without the width line.
+
+## The 104-line reduction is fragile: the outcome depends on the build (31 Dec)
+
+- Full SemaDecl.cpp fails with every build tried: the RC (dd60c04858), the
+  branch (d91fd95c2f), and an FPC -O2 build of the branch. So the bug is in
+  the front end's logic, not a miscompile.
+- The 104-line file fails only with the pxx-built compiler at d91fd95c2f.
+  It compiles with the RC build, with pxx builds at 0600a071f5, 281418ec48
+  and eeaf8c4465, with the FPC build of d91fd95c2f, and with FPC -gt, -gtt
+  and -gttt builds (locals trashed). Adding any unrelated declaration
+  anywhere (a member, a static before the namespace or after it) also makes
+  it compile, and so does any respelling of the width expression with the
+  same value.
+- d91fd95c2f (a hash set in CxaSlotList) does not touch sema. A standalone
+  Pascal program with its nested-function pattern gives the same output
+  under FPC and pxx. So the commit is not itself wrong: it only shifts what
+  memory holds.
+
+So the real bug depends on something like memory contents or layout. Not
+found: no address compares or address hashes in the cxx units; the
+hash-consed types (CtTIntern) check the full key. Next candidates: a read
+past the end of a dynamic array or a stale handle (an index into an array
+that was regrown or reset), which FPC and pxx lay out differently. Suggested
+tool: an FPC build with range checks (-Cr -Ci -Co) on the full SemaDecl.cpp.
