@@ -184,3 +184,15 @@ unfolded, so it is not a base of the object type. A copy of the same
 MapVector type outside Sema (with or without Weak.h) passes. Repro files:
 /data/tmp/pxx-sdred/t; reduction of the inlined Overload.h in
 /data/tmp/pxx-sdred/r10.
+
+Fixed. PXXDBG traces (cxe.fail plus probes in a scratch copy) showed the
+chain: AlignedCharArrayUnion<DenseSetPair<WeakInfo>[2], LargeRep>, laid
+out inside a SFINAE probe, has `buffer[std::max (...)]`; in a probe the
+constexpr evaluator leaves std::max's body unanalysed, `__l.begin ()`
+does not resolve, the bound does not fold, and CxbClass memoized the
+failure. SmallDenseMap, SmallDenseSet, SetVector and the pair holding it
+then failed for good, sizeof (pair) never folded, and
+SmallVectorSizeType<pair> stayed an unfolded conditional_t. CxbClass0 now
+treats a member whose array bound has not folded (CtTN < -1) as a
+transient failure (CxbSawCloning), as it already did under cloning. The
+full SemaDecl.cpp compiles with no error.

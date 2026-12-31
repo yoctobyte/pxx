@@ -1900,6 +1900,16 @@ begin
           failure for good, and the node's `_M_storage[sizeof(_Tp)]` never
           folded (cmake cmCPackIFWPackage.cxx) }
         if CtTKind[CtUnqual(CtDType[m])] = ctkSpecial then CxbSawCloning := True;
+        { ...nor a bound not folded yet (CtTN < -1): llvm AlignedCharArrayUnion's
+          std::max over sizeof (T), sizeof (Ts)... laid out inside a SFINAE
+          probe, where the constexpr evaluator leaves std::max's body
+          unanalysed and `__l.begin ()` unresolved. Memoized, the failure
+          went up through SmallDenseMap, SetVector and the pair holding
+          it, sizeof of that pair never folded, SmallVectorSizeType stayed
+          an unfolded conditional_t, and mallocForGrow's qualified base
+          call found no viable function (clang SemaDecl.cpp,
+          Sema::WeakUndeclaredIdentifiers after Overload.h) }
+        if (ft >= 0) and (CtTKind[ft] = ctkArray) and (CtTN[ft] < -1) then CxbSawCloning := True;
         if CxbErr = '' then CxbErr := 'its member `' + CtDName[m] + '` of type ' + CtTypeStr(CtDType[m]) + ' has no size'
         else CxbErr := CxbErr + ' (`' + CtDName[m] + '` of ' + CtDName[d] + ')';
         Result := -2; Exit; end;
