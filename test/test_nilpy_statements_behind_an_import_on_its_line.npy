@@ -1,0 +1,15 @@
+# from m import x; print(x): the print was lost; vars(m) of a name another def uses
+from py_anmod import A; print(A)
+import py_anmod; x = 2; print(x)
+def f():
+    from py_anmod import B as q; print(q)
+    import json; return json.dumps(q)
+print(f())
+def k(compiled): return compiled["A"]
+def g():
+    import py_anmod as compiled
+    return k(vars(compiled))
+def z():
+    compiled = {"A": 7}
+    return k(compiled)
+print(g(), z())

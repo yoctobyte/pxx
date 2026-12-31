@@ -169,7 +169,6 @@ var
     remembers a local's FIRST assignment, which is exactly the information
     Python's implicit declaration does not give you (`x = 1` then `x = "s"`
     is one variant local, not an Integer one). }
-  PyTypingPass: Boolean;
   { List-comprehension mode for PyParseForIn: when PyCompTarget >= 0 the loop
     has NO parsed suite. Instead its body is `PyCompTarget.append(EXPR)`, where
     EXPR is re-parsed from the tokens at PyCompExprStart (a comprehension writes
@@ -672,6 +671,7 @@ begin
 end;
 
 function PyImportedGlobalSym(const name: AnsiString): Integer; forward;
+function PyClassUsedAsValue(const nm: AnsiString): Boolean; forward;
 
 { a pytype_made in this program (PySubTypeMade) }
 var PyTypeMadeSeen: Boolean = False;
@@ -2764,8 +2764,39 @@ begin
             PyUnitImportedName(nm, CurrentUnitIdx, UClsUnitIdx[ci]);
 end;
 
+function PyAnnThrough(head, last, ci: Integer): Integer;
+{ `h11.Request` at head..last beside a Request of the module's own, where ci is
+  the class the bare name gives: the one of the module that is named, or -1 (any
+  value) when it cannot be told which that is. }
+var k, n, own, p: Integer; nm, m, u: AnsiString;
+begin
+  Result := ci;
+  if (last <= head) or not NilPyUserCode or (ci < 0) then Exit;
+  if FindUClassNonRecord(GetTokenStr(head)) >= 0 then Exit;      { a nested class }
+  nm := GetTokenStr(last);
+  m := LowerCase(GetTokenStr(last - 2));
+  n := 0;
+  own := -1;
+  for k := 0 to UClsCount - 1 do
+    if (UClsNLen[k] = Length(nm)) and not UClsIsRecord[k] then
+      if PyRawName(UClsNOff[k], UClsNLen[k]) = nm then
+      begin
+        Inc(n);
+        if UClsUnitIdx[k] >= 0 then
+        begin
+          u := LowerCase(KeyStrs[UClsUnitIdx[k]]);
+          p := Length(u) - Length(m);
+          if (p >= 0) and (Copy(u, p + 1, Length(m)) = m) then
+            if (p = 0) or (u[p] in ['.', '/', '_']) then
+              if own = -1 then own := k else own := -2;
+        end;
+      end;
+  if own >= 0 then Result := own
+  else if (n > 1) or (UClsUnitIdx[ci] = CurrentUnitIdx) then Result := -1;
+end;
+
 function PyAnnTypeTermAt(var i: Integer): TTypeKind;
-var lo: AnsiString; depth: Integer; typ: Boolean;
+var lo: AnsiString; depth, head: Integer; typ: Boolean;
     sigN, sigPi: Integer; sigIsFunc: Boolean; sigRet: TTypeKind;
     sigPNames: array[0..15] of AnsiString;
     sigPTypes: array[0..15] of TTypeKind;
@@ -2808,6 +2839,7 @@ begin
     not something both can rely on. A tail this reader does not know still
     lands in the fallback below and degrades to Any, as a bare one does. }
   depth := i;
+  head := i;
   while (i + 2 < MainProgramTokCount) and (Tokens[i + 1].Kind = tkDot) and
         (Tokens[i + 2].Kind = tkIdent) do
     i := i + 2;
@@ -3154,7 +3186,8 @@ begin
     { NonRecord, to agree with the IsClassType that just said yes — otherwise
       the predicate answers about the CLASS and the ci names the RECORD.
       bug-nilpy-text-class-name-binds-the-rtl-file-record. }
-    PyAnnLastCi := FindUClassNonRecord(GetTokenStr(i));
+    PyAnnLastCi := PyAnnThrough(head, i, FindUClassNonRecord(GetTokenStr(i)));
+    if PyAnnLastCi < 0 then Result := tyVariant;
     if (PyOpenN > 1) and (PyAnnLastCi >= 0) and PyClsIsBareShell(PyAnnLastCi) or
        PyAnnBeforeLayout(i, PyAnnLastCi) then
     begin
@@ -15868,9 +15901,11 @@ begin
              ((UClsParent[CurSelfClass - REC_UCLASS_BASE] < 0) or
               (FindUMeth(UClsParent[CurSelfClass - REC_UCLASS_BASE], sdName) < 0));
     if sdOwn and
-       ((sdName = '__repr__') or (sdName = '__str__') or (sdName = '__hash__')) and (CurTok.Kind = tkRParen) then
+       ((sdName = '__repr__') or (sdName = '__str__') or (sdName = '__hash__') or (sdName = '__dir__')) and (CurTok.Kind = tkRParen) then
     begin
       Next;
+      if sdName = '__dir__' then CurASTNode := PyCallProc1('pyobject_dir', PyForceVariant(PyMakeIdent(PyProgSym('self'))))
+      else
       CurASTNode := PyCallProc1('pysuper_' + Copy(sdName, 3, Length(sdName) - 4),
                                 PyForceVariant(PyMakeIdent(PyProgSym('self'))));
     end
@@ -19009,6 +19044,30 @@ begin
     ASTLeft[callNode] := a0;
     PyHoistStmt(callNode);
   end;
+end;
+
+{ C is a value somewhere: c() has to raise for a method left abstract, as C() does }
+procedure PyEmitAbstractNote(ci: Integer);
+var a0, a1, lit, c, p: Integer; msg: AnsiString;
+begin
+  if PyAbstractMeths = '' then Exit;
+  p := FindProc('pyabstract_note');
+  if p < 0 then Exit;
+  msg := PyAbstractLeft(ci);
+  if msg = '' then Exit;
+  if not PyClassUsedAsValue(PyRawName(UClsNOff[ci], UClsNLen[ci])) then Exit;
+  lit := AllocNode(AN_STR_LIT);
+  ASTSOffset[lit] := StoredName(msg);
+  ASTSLen[lit] := Length(msg);
+  ASTTk[lit] := Ord(tyString);
+  a0 := AllocNode(AN_ARG); ASTLeft[a0] := PyClassPtrNode(ci);
+  a1 := AllocNode(AN_ARG); ASTLeft[a1] := lit;
+  ASTRight[a0] := a1; ASTRight[a1] := -1;
+  c := AllocNode(AN_CALL);
+  ASTIVal[c] := p;
+  ASTTk[c] := Ord(tyUnknown);
+  ASTLeft[c] := a0;
+  PyHoistStmt(c);
 end;
 
 procedure PyEmitClsAttrBinds(ci: Integer);
@@ -53045,6 +53104,9 @@ begin
         broke `tok is None` when this was tried as a real constraint.
         See PyPhantomNames. }
       if PyIsPhantom(nm) then Continue;
+      { a literal's own slot has another name in the next pass: hpack's table of
+        4700 tuples filled the locals with them }
+      if Copy(nm, 1, 9) = '__py_lit_' then Continue;
       tk := Syms[i].TypeKind;
       si := PyFindConstraint(nm);
       if si < 0 then
@@ -68815,6 +68877,7 @@ begin
     carries the kind. }
   PyEmitClsAttrBinds(ci);
   PyEmitClsMethBinds(ci);
+  PyEmitAbstractNote(ci);
 end;
 
 { One run of `import` / `from ... import` statements, wherever they appear.
@@ -86897,6 +86960,8 @@ begin
             Exit;
           end;
           procIdx := TryFillTrailingDefaults(name, qUnit, nArgs, argsHead, lastArg);
+          { `x = 3; x = C(); f(x)`: x is still the int in the first trial }
+          if (procIdx < 0) and PyTypingPass then procIdx := FindProcArity(name, nArgs);
           if procIdx < 0 then
             Error('no overload of ' + name + ' matches these arguments' + OverloadReport);
         end;

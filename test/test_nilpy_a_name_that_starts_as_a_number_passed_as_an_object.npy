@@ -1,0 +1,17 @@
+# x = 3; x = C(); f(x) with f(c: C): the first trial still saw the int (png)
+class C:
+    n = 5
+def f(c: C): return c.n
+class K:
+    def m(self, c: C, k=0): return c.n + k
+def g():
+    x = 3
+    x = C()
+    return f(x) + K().m(x, k=1)
+def h(q):
+    x = "abc"
+    y = len(x)
+    if q: x = C()
+    else: return y
+    return f(x)
+print(g(), h(1), h(0))

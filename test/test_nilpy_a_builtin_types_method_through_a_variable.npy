@@ -1,0 +1,16 @@
+# t.upper(x), t = str; getattr(int, '__add__')(a, b)
+class C:
+    def m(self, k): return k * 2
+    @staticmethod
+    def s(k): return k + 1
+    @classmethod
+    def c(cls, k): return cls.__name__, k
+def t(f):
+    try: return f()
+    except Exception as e: return type(e).__name__, str(e)
+def go(a, x, y): print(t(lambda: a.upper(x)), t(lambda: a.append(x, y)), t(lambda: a.zzz(x)))
+go(str, "ab", "c"); go(list, [1], 2); go(int, 1, 2)
+def h(a, x): print(t(lambda: getattr(a, "title")(x)), t(lambda: getattr(a, "bit_length")(x)), t(lambda: getattr(a, "__add__")(x, x)))
+h(str, "ab"); h(int, 5)
+def j(a, o): print(t(lambda: a.m(o, 4)), t(lambda: a.s(4)), t(lambda: a.c(4)))
+j(C, C())

@@ -6377,6 +6377,30 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_new_that_says_self_and_object_dir.npy $(TESTTMP)/test_nilpy_b89_70_1_26
+	$(TESTTMP)/test_nilpy_b89_70_1_26 | diff -u test/test_nilpy_new_that_says_self_and_object_dir.expected -
+	./$(COMPILER) test/test_nilpy_a_builtin_types_method_through_a_variable.npy $(TESTTMP)/test_nilpy_b89_69_1_26
+	$(TESTTMP)/test_nilpy_b89_69_1_26 | diff -u test/test_nilpy_a_builtin_types_method_through_a_variable.expected -
+	./$(COMPILER) test/test_nilpy_a_table_of_thousands_of_tuples.npy $(TESTTMP)/test_nilpy_b89_72_1_26
+	$(TESTTMP)/test_nilpy_b89_72_1_26 | diff -u test/test_nilpy_a_table_of_thousands_of_tuples.expected -
+	./$(COMPILER) test/test_nilpy_tabs_and_comment_lines_with_spaces.npy $(TESTTMP)/test_nilpy_b89_71_1_26
+	$(TESTTMP)/test_nilpy_b89_71_1_26 | diff -u test/test_nilpy_tabs_and_comment_lines_with_spaces.expected -
+	./$(COMPILER) test/test_nilpy_cast_and_brackets_as_a_store_target.npy $(TESTTMP)/test_nilpy_b89_68_1_26
+	$(TESTTMP)/test_nilpy_b89_68_1_26 | diff -u test/test_nilpy_cast_and_brackets_as_a_store_target.expected -
+	./$(COMPILER) test/test_nilpy_a_dataclass_field_whose_default_is_a_sentinel_object.npy $(TESTTMP)/test_nilpy_b89_67_1_26
+	$(TESTTMP)/test_nilpy_b89_67_1_26 | diff -u test/test_nilpy_a_dataclass_field_whose_default_is_a_sentinel_object.expected -
+	./$(COMPILER) test/test_nilpy_a_dunder_that_names_a_method_with_more_parameters.npy $(TESTTMP)/test_nilpy_b89_66_1_26
+	$(TESTTMP)/test_nilpy_b89_66_1_26 | diff -u test/test_nilpy_a_dunder_that_names_a_method_with_more_parameters.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_statements_behind_an_import_on_its_line.npy $(TESTTMP)/test_nilpy_b89_65_1_26
+	$(TESTTMP)/test_nilpy_b89_65_1_26 | diff -u test/test_nilpy_statements_behind_an_import_on_its_line.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_modules_class_as_an_annotation_beside_one_of_that_name.npy $(TESTTMP)/test_nilpy_b89_64_1_26
+	$(TESTTMP)/test_nilpy_b89_64_1_26 | diff -u test/test_nilpy_a_modules_class_as_an_annotation_beside_one_of_that_name.expected -
+	./$(COMPILER) test/test_nilpy_a_name_that_starts_as_a_number_passed_as_an_object.npy $(TESTTMP)/test_nilpy_b89_63_1_26
+	$(TESTTMP)/test_nilpy_b89_63_1_26 | diff -u test/test_nilpy_a_name_that_starts_as_a_number_passed_as_an_object.expected -
+	./$(COMPILER) test/test_nilpy_a_def_above_an_annotation_without_a_value.npy $(TESTTMP)/test_nilpy_b89_62_1_26
+	$(TESTTMP)/test_nilpy_b89_62_1_26 | diff -u test/test_nilpy_a_def_above_an_annotation_without_a_value.expected -
+	./$(COMPILER) test/test_nilpy_an_abstract_class_made_through_a_variable.npy $(TESTTMP)/test_nilpy_b89_61_1_26
+	$(TESTTMP)/test_nilpy_b89_61_1_26 | diff -u test/test_nilpy_an_abstract_class_made_through_a_variable.expected -
 	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_variables_of_an_imported_submodule_that_is_still_open.npy $(TESTTMP)/test_nilpy_b89_59_1_26
 	$(TESTTMP)/test_nilpy_b89_59_1_26 | diff -u test/test_nilpy_variables_of_an_imported_submodule_that_is_still_open.expected -
 	./$(COMPILER) test/test_nilpy_a_keyword_call_of_a_value_that_is_not_callable.npy $(TESTTMP)/test_nilpy_b89_60_1_26

@@ -5818,7 +5818,8 @@ begin
         AppendChar(rep, Chr(10));
         rep := rep + '  ' + varNote;
       end;
-      Error('no overload of ' + name + ' matches these arguments' + rep);
+      { a trial of Nil Python's, where a name may not have its type yet }
+      if not PyTypingPass then Error('no overload of ' + name + ' matches these arguments' + rep);
     end;
     { THE CANDIDATE THAT ACCEPTED, not the first whose arity fits. They were
       the same while every accepted shape was one the ranker also saw; an

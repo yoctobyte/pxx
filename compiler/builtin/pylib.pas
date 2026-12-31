@@ -2734,6 +2734,7 @@ function pyrange_eq(a: TPyRange; b: TPyRange): Boolean;
 function pyslice_eq(a: slice; b: slice): Boolean;
 { dir(x): the names of a value, sorted }
 function dir(const v: Variant): TPyList;
+function pyobject_dir(const v: Variant): TPyList;   { object.__dir__(v) }
 function pyrange_repr(r: TPyRange): AnsiString;
 
 { ===== complex ===== bug-nilpy-no-complex-number-type }
@@ -4437,6 +4438,11 @@ function PySigPosMax(sig: Pointer): Integer;   { how many go by position }
 procedure pylibpatch_set(const nm, v: Variant);
 function pylibpatch_has(const nm: Variant): Boolean;
 function pylibpatch_get(const nm: Variant): Variant;
+
+procedure PyRaiseNotCallableV(const v: Variant);
+{ `C()` of a class with a method left abstract, through a value (PyAbstractLeft) }
+procedure pyabstract_note(cls: Pointer; const msg: AnsiString);
+procedure PyAbstractCheck(cls: Pointer);
 
 implementation
 
@@ -7311,6 +7317,45 @@ begin
   Result := nil;
   if (p <> nil) and (PPointer(p)^ = @PyClassCallMagicMarker) then
     Result := PPointer(NativeInt(p) + SizeOf(Pointer))^;
+end;
+
+type
+  PPyAbsNote = ^TPyAbsNote;
+  TPyAbsNote = record
+    Rtti: Pointer;
+    Msg: AnsiString;
+    Next: PPyAbsNote;
+  end;
+var
+  PyAbsNotes: PPyAbsNote;
+
+procedure pyabstract_note(cls: Pointer; const msg: AnsiString);
+{ the class statement of a class that leaves a method abstract, one that the
+  program has as a value }
+var p: PPyAbsNote;
+begin
+  p := PyAbsNotes;
+  while p <> nil do
+  begin
+    if p^.Rtti = cls then Exit;
+    p := p^.Next;
+  end;
+  New(p);
+  p^.Rtti := cls;
+  p^.Msg := msg;
+  p^.Next := PyAbsNotes;
+  PyAbsNotes := p;
+end;
+
+procedure PyAbstractCheck(cls: Pointer);
+var p: PPyAbsNote;
+begin
+  p := PyAbsNotes;
+  while p <> nil do
+  begin
+    if p^.Rtti = cls then raise TypeError.Create(p^.Msg);
+    p := p^.Next;
+  end;
 end;
 
 procedure PyRaiseNotCallableV(const v: Variant);
@@ -11941,7 +11986,7 @@ begin
   end;
 end;
 
-function dir(const v: Variant): TPyList;
+function PyDirOf(const v: Variant; own: Boolean): TPyList;
 var d, vd: TPyDict; o: TObject; r, vv: Variant; tg: Int64; i: Integer; k: AnsiString;
 begin
   tg := pyvartag(v);
@@ -11949,7 +11994,7 @@ begin
   if (tg = 7) and (PPyVarRec(@v)^.Payload <> 0) then
   begin
     o := TObject(pyvarobj(v));
-    if (PyBoxKind(o) = 0) or PyIsSubObj(o) then
+    if own and ((PyBoxKind(o) = 0) or PyIsSubObj(o)) then
       if PyUserObjNoArgDunder(o, '__dir__', r) then
       begin
         Result := pystar_as_list(r);
@@ -12025,6 +12070,16 @@ begin
       Result.append(PVariant(NativeInt(d.FKeys) + i * 16)^);
   PXXObjRelease(Pointer(d));
   Result.sort;
+end;
+
+function dir(const v: Variant): TPyList;
+begin
+  Result := PyDirOf(v, True);
+end;
+
+function pyobject_dir(const v: Variant): TPyList;
+begin
+  Result := PyDirOf(v, False);
 end;
 
 function pyslice_eq(a: slice; b: slice): Boolean;
@@ -25348,7 +25403,7 @@ begin
   else if (n = 'ascii') or (n = 'us-ascii') or (n = '646') then PyEncCode := PYENC_ASCII
   else if (n = 'latin-1') or (n = 'latin1') or (n = 'iso-8859-1') or
           (n = 'iso8859-1') or (n = '8859') or (n = 'cp819') or
-          (n = 'latin') or (n = 'l1') then PyEncCode := PYENC_LATIN1
+          (n = 'latin') or (n = 'l1') or (n = 'charmap') then PyEncCode := PYENC_LATIN1
   else if (n = 'utf-16le') or (n = 'utf-16-le') or (n = 'utf16le') then PyEncCode := PYENC_UTF16LE
   else if (n = 'utf-16be') or (n = 'utf-16-be') or (n = 'utf16be') then PyEncCode := PYENC_UTF16BE
   else if (n = 'utf-32le') or (n = 'utf-32-le') or (n = 'utf32le') then PyEncCode := PYENC_UTF32LE

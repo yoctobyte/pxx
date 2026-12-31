@@ -1,0 +1,18 @@
+# event: h11.Request in a file with a Request of its own read the wrong fields (wsproto)
+import py_anmod, py_anmod._ev
+class Request:
+    def __init__(self, target): self.k = 1; self.target = target
+def f(e: py_anmod.Request): return e.target
+def g(e: "py_anmod.Request"): return e.target
+def h(o):
+    e: py_anmod.Request = o
+    return e.target
+class A:
+    r: py_anmod.Request
+    def __init__(self, r): self.r = r
+    def t(self): return self.r.target
+o = py_anmod.Request(b"/x")
+for q in (f, g, h): print(q(o))
+print(A(o).t(), isinstance(o, py_anmod.Request), isinstance(o, Request))
+def p(e: py_anmod._ev.Request) -> Request: return Request(target=e.target.decode("ascii"))
+print(p(o).target)

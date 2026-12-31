@@ -1,0 +1,9 @@
+1
+TypeError Can't instantiate abstract class C without an implementation for abstract method 'g'
+TypeError Can't instantiate abstract class E2 without an implementation for abstract method 'g'
+TypeError Can't instantiate abstract class E2 without an implementation for abstract method 'g'
+TypeError Can't instantiate abstract class E2 without an implementation for abstract method 'g'
+Can't instantiate abstract class P without an implementation for abstract methods 'b', 'name'
+Can't instantiate abstract class Q without an implementation for abstract method 'b'
+q
+Can't instantiate abstract class L without an implementation for abstract method 'g'

@@ -626,7 +626,10 @@ def getfullargspec(func: Any) -> FullArgSpec:
     if ismethod(func):
         func = func.__func__
     f: Any = func.__init__ if isclass(func) else func
-    s = _of_function(f, 0)
+    try:
+        s = _of_function(f, 0)
+    except ValueError as e:
+        raise TypeError("unsupported callable") from e
     args = []
     only = []
     varargs: Any = None

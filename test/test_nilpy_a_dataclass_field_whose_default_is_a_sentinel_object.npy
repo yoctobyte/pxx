@@ -1,0 +1,30 @@
+# n: int = _UNSET, _UNSET = object() (h2)
+from __future__ import annotations
+from typing import Any
+from dataclasses import dataclass
+_bs: Any = object()
+_is: Any = object()
+@dataclass(kw_only=True)
+class R:
+    sid: int
+    data: bytes = _bs
+    n: int = _is
+    s: str = object()
+    def __post_init__(self):
+        self.done = self.n is _is
+r = R(sid=3); print(r.sid, r.done, r.data is _bs)
+r.data = b"x"; r.n = 5; print(r.data, r.n + 1)
+print(R(sid=1, n=4, s="k", data=b"q"))
+class E: pass
+L = object()
+@dataclass(kw_only=True)
+class R2(E):
+    sid: int
+    n: int = L
+print(R2(sid=3).n is L, R2(sid=1, n=4).n + 1)
+kw = {"kw_only": True}
+@dataclass(**kw)
+class Q(E):
+    sid: int
+    n: int = L
+print(Q(sid=3).n is L, Q(sid=1, n=4).n + 1)

@@ -1,0 +1,6 @@
+AB ('AttributeError', "type object 'str' has no attribute 'append'") ('AttributeError', "type object 'str' has no attribute 'zzz'")
+('AttributeError', "type object 'list' has no attribute 'upper'") None ('AttributeError', "type object 'list' has no attribute 'zzz'")
+('AttributeError', "type object 'int' has no attribute 'upper'") ('AttributeError', "type object 'int' has no attribute 'append'") ('AttributeError', "type object 'int' has no attribute 'zzz'")
+Ab ('AttributeError', "type object 'str' has no attribute 'bit_length'") abab
+('AttributeError', "type object 'int' has no attribute 'title'") 3 10
+8 5 ('C', 4)

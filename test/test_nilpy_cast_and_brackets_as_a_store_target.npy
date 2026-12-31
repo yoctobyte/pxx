@@ -1,0 +1,17 @@
+# cast(T, e).x = v; dict.fromkeys(w for w in ws)
+from typing import cast
+class E: pass
+def f(ev):
+    cast("E", ev).done = cast("int", 3)
+    cast(E, ev).more = 4
+    (ev).x = 5
+e = E(); f(e); print(e.done, e.more, e.x)
+def g(es):
+    cast("E", es[0]).delta = 9
+    (es[0]).eps = 8
+g([e]); print(e.delta, e.eps)
+def f(c, ws):
+    d = dict.fromkeys(w for w in ws if w)
+    e = dict.fromkeys((w.upper() for _, w in enumerate(ws)), 1)
+    return list(d), e
+print(f(1, ["a", "", "a", "b"]))

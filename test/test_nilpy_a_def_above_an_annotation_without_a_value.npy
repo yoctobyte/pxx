@@ -1,0 +1,20 @@
+# def f(): return D .. D: Dict[str, int], and a global D elsewhere gives the value (emoji)
+from typing import Dict
+def a(): return len(ED)
+ED: Dict[str, int]
+def load():
+    global ED
+    ED = {"a": 1}
+load(); print(a())
+class K:
+    LIM: int
+    def r(self): return LIM + 1
+LIM: int
+LIM = 5
+print(K().r())
+def g():
+    if len(TAB) > 1:
+        return TAB[1]
+TAB: "list[str]"
+TAB = ["x", "y"]
+print(g())

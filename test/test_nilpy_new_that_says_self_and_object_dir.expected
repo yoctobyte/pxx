@@ -1,0 +1,5 @@
+(b'a', b'b') b'a' False True 2 True True
+['q']
+['k']
+b'caf\xe9'
+TypeError

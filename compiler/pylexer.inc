@@ -4230,8 +4230,8 @@ var
     in place and appends a `.py` module after it, so "no token emitted yet, hence
     a line start" has to be asked about this invocation, not about the stream. }
   streamBase, savedTbLo: Integer;
-  HasSpaceIndent: Boolean;
-  HasTabIndent: Boolean;
+  AltWidth: Integer;      { the same with a tab of one column: CPython's test of a mix }
+  AltStack: array[0..1024] of Integer;
   IndentWidth: Integer;
   IsBlankOrComment: Boolean;
   IsLogicalLine: Boolean;
@@ -4284,8 +4284,7 @@ begin
   if TokCount = 0 then PyEmitToken(tkNewline, 0, SrcLine, '');
   lineStartTok := TokCount;
   lastLineFirstKind := tkEOF;
-  HasSpaceIndent := False;
-  HasTabIndent := False;
+  AltStack[0] := 0;
   pyTokPending := False;
 
   while P <= Length(Source) do
@@ -4298,17 +4297,11 @@ begin
     contLine := False;
     { 1. Measure indentation width at the start of a physical line }
     IndentWidth := 0;
+    AltWidth := 0;
     while (P <= Length(Source)) and ((Source[P] = ' ') or (Source[P] = #9)) do
     begin
-      if (parenDepth = 0) and not wasCont then
-        if Source[P] = ' ' then HasSpaceIndent := True else HasTabIndent := True;
-      { inside brackets, or on a continued line, it indents nothing }
-      if HasSpaceIndent and HasTabIndent and (parenDepth = 0) and not wasCont then
-      begin
-        CurTok.Line := SrcLine;
-        Error('mixing tabs and spaces for indentation');
-      end;
-      Inc(IndentWidth);
+      if Source[P] = ' ' then Inc(IndentWidth) else IndentWidth := (IndentWidth div 8 + 1) * 8;
+      Inc(AltWidth);
       Inc(P);
     end;
 
@@ -4326,6 +4319,12 @@ begin
       { If parenDepth = 0, process indentation changes }
       if (parenDepth = 0) and (not wasCont) then
       begin
+        if (IndentWidth > IndentStack[IndentStackTop]) and (AltWidth <= AltStack[IndentStackTop]) or
+           (IndentWidth = IndentStack[IndentStackTop]) and (AltWidth <> AltStack[IndentStackTop]) then
+        begin
+          CurTok.Line := SrcLine;
+          Error('mixing tabs and spaces for indentation');
+        end;
         if IndentWidth > IndentStack[IndentStackTop] then
         begin
           Inc(IndentStackTop);
@@ -4335,6 +4334,7 @@ begin
             Error('indentation stack overflow');
           end;
           IndentStack[IndentStackTop] := IndentWidth;
+          AltStack[IndentStackTop] := AltWidth;
           PyEmitToken(tkIndent, 0, SrcLine, '');
           blockIsClass[IndentStackTop] := lastLineFirstKind = tkClass;
         end
@@ -4350,6 +4350,11 @@ begin
           begin
             CurTok.Line := SrcLine;
             Error('inconsistent dedent');
+          end;
+          if AltWidth <> AltStack[IndentStackTop] then
+          begin
+            CurTok.Line := SrcLine;
+            Error('mixing tabs and spaces for indentation');
           end;
         end;
       end;

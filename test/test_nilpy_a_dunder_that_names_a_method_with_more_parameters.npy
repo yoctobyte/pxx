@@ -1,0 +1,30 @@
+# __str__ = to_text, to_text(self, password=False): str() showed <U object at ..> (hyperlink)
+import sys
+class U(object):
+    def __init__(self, t): self.t = t
+    def to_text(self, w=False): return "T" + self.t
+    if sys.version_info[0] == 2:
+        pass
+    else:
+        __str__ = to_text
+class V(object):
+    def __init__(self, t): self.t = t
+    def to_text(self, w=False): return "T" + self.t
+    __str__ = to_text
+    __repr__ = to_text
+def k(x): return x
+print(str(k(U("a"))), k(U("b")), f"{k(U('c'))}")
+print(str(k(V("a"))), k(V("b")), f"{k(V('c'))}", [V("d")])
+print(str(V("a")), str(U("a")))
+class W:
+    def __init__(self, n): self.n = n
+    def plus(self, o, twice=False): return W(self.n + (o.n if isinstance(o, W) else o))
+    def size(self, *a): return self.n
+    def same(self, o, strict: bool = False) -> bool: return self.n == o.n
+    __add__ = plus
+    __radd__ = plus
+    __len__ = size
+    __eq__ = same
+    __call__ = plus
+a = k(W(2)); b = k(W(3))
+print((a + b).n, (a + 1).n, (1 + a).n, len(a), a == b, a == W(2), a(4).n)

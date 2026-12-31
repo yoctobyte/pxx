@@ -1,0 +1,29 @@
+# def __new__(cls, *args) -> Self over tuple (hpack); object.__dir__(self) (hyperlink)
+from typing import TYPE_CHECKING, Any
+if TYPE_CHECKING:
+    from typing_extensions import Self
+class H(tuple[bytes, bytes]):
+    __slots__ = ()
+    indexable = True
+    def __new__(cls, *args: Any) -> "Self":
+        return tuple.__new__(cls, args)
+class N(H):
+    indexable = False
+    def __new__(cls, *args: Any) -> "Self":
+        return tuple.__new__(cls, args)
+a = N(b"a", b"b"); print(a, a[0], a.indexable, H(b"x", b"y").indexable, len(a), isinstance(a, tuple), a == (b"a", b"b"))
+class A:
+    z = 1
+    def __init__(self): self.q = 2
+    def __dir__(self):
+        r = object.__dir__(self)
+        return sorted(set(r) - {"z"})
+print([n for n in dir(A()) if not n.startswith("__")])
+class B:
+    k = 1
+    def __dir__(self): return super().__dir__()
+print([n for n in dir(B()) if not n.startswith("__")])
+import inspect
+print("caf\u00e9".encode("charmap"))
+try: inspect.getfullargspec(5)
+except TypeError as e: print("TypeError")

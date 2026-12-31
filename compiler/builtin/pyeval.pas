@@ -5306,6 +5306,7 @@ begin
   res := pynone;
   cls := PClassRTTI(Pointer(NativeInt(PPyRec(@cb)^.Payload)));
   if cls = nil then Exit;
+  PyAbstractCheck(cls);
   { range through a value }
   if (nargs >= 1) and (nargs <= 3) and (kwd = nil) and (cls^.NamePtr^ = 'TPyRange') then
   begin
@@ -5546,6 +5547,7 @@ begin
   res := pynone;
   cls := PClassRTTI(Pointer(NativeInt(PPyRec(@cb)^.Payload)));
   if cls = nil then Exit;
+  PyAbstractCheck(cls);
   if (cls^.NamePtr^ = 'TPyDeque') and (kwNames <> nil) and (kwNames.count > 0) then
   begin
     if nPos < 2 then av[1] := pynone;
@@ -9274,6 +9276,22 @@ begin
       Result := PyClassRefNewRaw(args.at(0))
     else
       Result := PyClassRefNewRaw(recv);
+    Exit;
+  end;
+  { `t.upper("ab")`, t = str: the type's function, which takes the object }
+  if (PPyRec(@recv)^.VType = 13) and (kwspec = '') then
+  begin
+    posArgs := args;
+    if posArgs = nil then posArgs := TPyList.Create;
+    kn := TPyList.Create;
+    kv := TPyList.Create;
+    try
+      Result := pyvar_callv_kw_star(pydynattr_get_n(recv, name), posArgs, kn, kv);
+    finally
+      kn.Free;
+      kv.Free;
+      if args = nil then posArgs.Free;
+    end;
     Exit;
   end;
   { a str: its method by name. A user class with a method of the same name

@@ -1,0 +1,35 @@
+# c() of a class value with a method left abstract raises as C() does
+import abc
+class C(abc.ABC):
+    @abc.abstractmethod
+    def g(self): ...
+class D(C):
+    def g(self): return 1
+def make(c): return c()
+print(make(D).g())
+try: print("made", make(C) is None)
+except TypeError as e: print("TypeError", e)
+class E2(C):
+    def __init__(self, a): self.a = a
+def mk(c, *a, **k): return c(*a, **k)
+for f in (lambda: mk(E2, 3), lambda: mk(E2, a=3), lambda: E2(4)):
+    try: f(); print("made")
+    except TypeError as e: print("TypeError", e)
+class P(abc.ABC):
+    @property
+    @abc.abstractmethod
+    def name(self): ...
+    @abc.abstractmethod
+    def b(self): ...
+class Q(P):
+    name = "q"
+class R(Q):
+    def b(self): return self.name
+for k in [P, Q, R]:
+    try: print(k().b())
+    except TypeError as e: print(e)
+def local():
+    class L(C): pass
+    return L
+try: local()(); print("made")
+except TypeError as e: print(e)

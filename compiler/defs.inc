@@ -8510,6 +8510,7 @@ var
   BSS_EXC_CLS     : Integer;
   PyGenMethNames  : AnsiString;   { `:items:walk:`, the generator methods with a __pxxgen_ twin }
   PyNotImplNames  : AnsiString;   { `:__add__:__eq__:`, the operator methods some class answers NotImplemented from }
+  PyTypingPass: Boolean;   { a body is read to learn the types of its names; what it makes is thrown away }
   PyAbstractMeths: AnsiString;  { `:Shape.area:Shape.name:`, the @abstractmethod defs by class (PySubDecos, pysub.inc) }
   PyCmpObjSeen    : Boolean;   { a NilPy comparison dunder returns something that is not a bool }
   PyNeSeen: Boolean;            { some class has a `__ne__`: `!=` on variants asks it }

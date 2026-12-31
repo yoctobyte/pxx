@@ -1,0 +1,14 @@
+# a comment line is no indentation; a tab goes to the next multiple of 8 (ply)
+def f(x):
+	if x:
+        # a comment with spaces
+		y = 1
+	    # another
+		return y
+	return 0
+class T:
+	def m(self):
+		return [
+    1,
+	2]
+print(f(1), f(0), T().m())
