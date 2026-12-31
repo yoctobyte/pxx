@@ -6377,6 +6377,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_init_of_a_mixin_that_has_none.npy $(TESTTMP)/test_nilpy_b89_52_1_26
+	$(TESTTMP)/test_nilpy_b89_52_1_26 | diff -u test/test_nilpy_init_of_a_mixin_that_has_none.expected -
 	./$(COMPILER) test/test_nilpy_a_second_name_for_a_descriptor.npy $(TESTTMP)/test_nilpy_b89_51_1_26
 	$(TESTTMP)/test_nilpy_b89_51_1_26 | diff -u test/test_nilpy_a_second_name_for_a_descriptor.expected -
 	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_imports_that_are_not_there_and_packages_between.npy $(TESTTMP)/test_nilpy_b89_50_1_26

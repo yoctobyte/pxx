@@ -1,0 +1,32 @@
+# C.__init__(self) of a mixin without one is object's
+class Ctx:
+    pass
+
+
+class A:
+    def __init__(self):
+        self.a = 1
+
+
+class B:
+    def go(self):
+        return "B"
+
+
+class C(B):
+    pass
+
+
+class Std(Ctx, A, C):
+    def __init__(ctx):
+        A.__init__(ctx)
+        C.__init__(ctx)
+        Ctx.__init__(ctx)
+        ctx.n = 5
+
+    def go(self):
+        return "Std " + B.go(self) + C.go(self)
+
+
+s = Std()
+print(s.a, s.n, s.go())

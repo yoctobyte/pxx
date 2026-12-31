@@ -59369,7 +59369,14 @@ begin
         if (g >= 0) and (g <> baseCi) then Result := FindUMeth(host, PyMixHiddenName(g, origName));
       end;
       { not overridden: the flattened copy under its own name IS B's }
-      if Result < 0 then Result := FindUMeth(host, origName);
+      if Result < 0 then
+      begin
+        Result := FindUMeth(host, origName);
+        { ...unless B has none: `B.__init__(self)` in the __init__ of the host is
+          object's, and called itself without end }
+        if (Result >= 0) and (FindUMeth(baseCi, origName) < 0) and (PyMixDefiner(baseCi, origName) < 0) and
+           (PyMixDefiner(host, origName) = host) then Result := -1;
+      end;
       Exit;
     end;
 end;
@@ -75223,6 +75230,20 @@ begin
             pyInitCall := UMthIsCtor[mmi];
           end;
           if (mmi >= 0) and (fieldName = '__init__') then pyInitCall := True;
+          { a class without one: object's, which does nothing }
+          if (mmi < 0) and (fieldName = '__init__') and (CurTok.Kind = tkLParen) and (Tokens[TokPos].Kind = tkIdent) and
+             (Tokens[TokPos + 1].Kind = tkRParen) and ((UClsUnitIdx[ci] < 0) or UnitIsPyModule(UClsUnitIdx[ci])) and
+             (FindProc('pynone') >= 0) then
+          begin
+            Next; Next; Next;
+            Result := AllocNode(AN_CALL);
+            ASTIVal[Result] := FindProc('pynone');
+            ASTLeft[Result] := -1;
+            ASTRight[Result] := -1;
+            ASTTk[Result] := Ord(tyVariant);
+            tk := tyVariant; recName := REC_NONE;
+            Exit;
+          end;
 
           { A CLASS PROPERTY reached through the class name: `TJSONData.CompressedJSON := False`
             (fcl-json). Its accessors are static class methods, whose Self is the METACLASS --
