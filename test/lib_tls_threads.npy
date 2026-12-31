@@ -1,0 +1,20 @@
+# PORT CA OTHER: threads that trust different issuers do not take each other's list
+import socket, ssl, sys, threading
+port = int(sys.argv[1])
+good = ssl.create_default_context(cafile=sys.argv[2])
+other = ssl.create_default_context(cafile=sys.argv[3])
+wrong = []
+def work(ctx, fine):
+    for i in range(12):
+        s = socket.create_connection(("localhost", port), 20)
+        try: ctx.wrap_socket(s, server_hostname="localhost").close(); r = True
+        except ssl.SSLCertVerificationError: r = False
+        if r != fine: wrong.append(fine)
+ts = [threading.Thread(target=work, args=a) for a in ((good, True), (other, False)) * 3]
+for t in ts: t.start()
+for t in ts: t.join()
+print("wrong:", len(wrong), "accepted but not trusted:", wrong.count(False))
+try:
+    ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT).wrap_socket(socket.create_connection(("localhost", port)), server_hostname="localhost")
+    print("a context without certificates accepts")
+except ssl.SSLCertVerificationError: print("a context without certificates refuses")

@@ -1,0 +1,23 @@
+0 False b'' 5 6 11
+b'hel' b'lo w' 4 b'orld' False
+2 0
+False b'xy' True
+SSLError True
+a bytes-like object is required, not 'str'
+False localhost True None 0 SSLObject
+want 2 True
+b'\x16\x03' True True
+want 2 True
+b'' False False
+read wants
+handshake not done yet
+not TLS False
+ended False
+alert True
+SSLObject does not have a public constructor. Instances are returned by SSLContext.wrap_bio().
+SSL handshake is taking longer than 0.2 seconds: aborting the connection
+refused
+server_hostname is only meaningful with ssl
+ssl_handshake_timeout is only meaningful with ssl
+ssl_shutdown_timeout is only meaningful with ssl
+You must set server_hostname when using ssl without a host

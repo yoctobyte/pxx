@@ -1,0 +1,8 @@
+# PORT CA: the server changes its keys twice, and asks for the same
+import asyncio, ssl, sys
+ctx = ssl.create_default_context(cafile=sys.argv[2])
+async def main():
+    r, w = await asyncio.open_connection("localhost", int(sys.argv[1]), ssl=ctx)
+    for i in range(3): print(await r.readline()); w.write(b"answer %d\n" % i)
+    print(await r.read()); w.close(); await w.wait_closed()
+asyncio.run(main())

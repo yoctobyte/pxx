@@ -645,9 +645,27 @@ class Server(AbstractServer):
         await self.wait_closed()
 
 
+_tls: Any = None        # the protocol of _pxxaiotls, when the program has it
+
+
+def _use_tls(cls: Any) -> None:
+    global _tls
+    _tls = cls
+
+
 def _no_tls(ssl: Any) -> None:
     if ssl:
-        raise NotImplementedError("asyncio: ssl= is not supported yet")
+        raise NotImplementedError("asyncio: the server's side of TLS")
+
+
+def _tls_wanted(ssl: Any, handshake_timeout: Any, shutdown_timeout: Any) -> None:
+    if not ssl:
+        if handshake_timeout is not None:
+            raise ValueError("ssl_handshake_timeout is only meaningful with ssl")
+        if shutdown_timeout is not None:
+            raise ValueError("ssl_shutdown_timeout is only meaningful with ssl")
+    elif _tls is None:
+        raise NotImplementedError("asyncio: ssl= in a program that does not import ssl")
 
 
 async def _addresses(loop: Any, host: Any, port: Any, family: int, kind: int, proto: int, flags: int) -> Any:
@@ -721,7 +739,13 @@ class _UnixSelectorEventLoop(BaseEventLoop):
                                 local_addr: Any = None, server_hostname: Any = None, ssl_handshake_timeout: Any = None,
                                 ssl_shutdown_timeout: Any = None, happy_eyeballs_delay: Any = None,
                                 interleave: Any = None, all_errors: bool = False) -> Any:
-        _no_tls(ssl)
+        if server_hostname is not None and not ssl:
+            raise ValueError("server_hostname is only meaningful with ssl")
+        if server_hostname is None and ssl:
+            if not host:
+                raise ValueError("You must set server_hostname when using ssl without a host")
+            server_hostname = host
+        _tls_wanted(ssl, ssl_handshake_timeout, ssl_shutdown_timeout)
         if host is not None or port is not None:
             if sock is not None:
                 raise ValueError("host/port and sock can not be specified at the same time")
@@ -729,12 +753,17 @@ class _UnixSelectorEventLoop(BaseEventLoop):
             sock = await _open(self, infos, local_addr)
         elif sock is None:
             raise ValueError("host and port was not specified and no sock specified")
-        return await self._client(protocol_factory, sock)
+        return await self._client(protocol_factory, sock, ssl, server_hostname, ssl_handshake_timeout,
+                                  ssl_shutdown_timeout)
 
     async def create_unix_connection(self, protocol_factory: Any, path: Any = None, *, ssl: Any = None, sock: Any = None,
                                      server_hostname: Any = None, ssl_handshake_timeout: Any = None,
                                      ssl_shutdown_timeout: Any = None) -> Any:
-        _no_tls(ssl)
+        if server_hostname is not None and not ssl:
+            raise ValueError("server_hostname is only meaningful with ssl")
+        if server_hostname is None and ssl:
+            raise ValueError("you have to pass server_hostname when using ssl")
+        _tls_wanted(ssl, ssl_handshake_timeout, ssl_shutdown_timeout)
         if path is not None:
             if sock is not None:
                 raise ValueError("path and sock can not be specified at the same time")
@@ -747,18 +776,34 @@ class _UnixSelectorEventLoop(BaseEventLoop):
                 raise
         elif sock is None:
             raise ValueError("no path and sock were specified")
-        return await self._client(protocol_factory, sock)
+        return await self._client(protocol_factory, sock, ssl, server_hostname, ssl_handshake_timeout,
+                                  ssl_shutdown_timeout)
 
     async def connect_accepted_socket(self, protocol_factory: Any, sock: Any, *, ssl: Any = None,
                                       ssl_handshake_timeout: Any = None, ssl_shutdown_timeout: Any = None) -> Any:
         _no_tls(ssl)
         return await self._client(protocol_factory, sock)
 
-    async def _client(self, factory: Any, sock: Any) -> Any:
+    async def _client(self, factory: Any, sock: Any, ssl: Any = None, host: Any = None, start: Any = None,
+                      end: Any = None) -> Any:
         sock.setblocking(False)
         p: Any = factory()
-        t: Any = _SocketTransport(self, sock, p)
         f: Any = self.create_future()
+        if ssl:
+            try:
+                q: Any = _tls(self, p, ssl, host, f, start, end, True)
+            except BaseException:
+                sock.close()
+                raise
+            low: Any = _SocketTransport(self, sock, q)
+            low._begin(None)
+            try:
+                await f
+            except BaseException:
+                low.abort()
+                raise
+            return q._transport, p
+        t: Any = _SocketTransport(self, sock, p)
         t._begin(f)
         try:
             await f
@@ -766,6 +811,25 @@ class _UnixSelectorEventLoop(BaseEventLoop):
             t.close()
             raise
         return t, p
+
+    async def start_tls(self, transport: Any, protocol: Any, sslcontext: Any, *, server_side: bool = False,
+                        server_hostname: Any = None, ssl_handshake_timeout: Any = None,
+                        ssl_shutdown_timeout: Any = None) -> Any:
+        _no_tls(server_side)
+        _tls_wanted(True, None, None)
+        f: Any = self.create_future()
+        q: Any = _tls(self, protocol, sslcontext, server_hostname, f, ssl_handshake_timeout, ssl_shutdown_timeout, False)
+        # nothing may arrive between the two protocols
+        transport.pause_reading()
+        transport.set_protocol(q)
+        self.call_soon(q.connection_made, transport)
+        self.call_soon(transport.resume_reading)
+        try:
+            await f
+        except BaseException:
+            transport.close()
+            raise
+        return q._transport
 
     async def create_server(self, protocol_factory: Any, host: Any = None, port: Any = None, *, family: int = 0,
                             flags: int = 1, sock: Any = None, backlog: int = 100, ssl: Any = None,
@@ -1130,7 +1194,21 @@ class StreamWriter:
 
     async def start_tls(self, sslcontext: Any, *, server_hostname: Any = None, ssl_handshake_timeout: Any = None,
                         ssl_shutdown_timeout: Any = None) -> None:
-        _no_tls(True)
+        p: Any = self._protocol
+        await self.drain()
+        r: Any = self._reader
+        if r is not None and len(r._buffer) > 0:
+            # sent before the encryption began, by the peer or by anyone between:
+            # it must not be read as if it had come over TLS
+            raise ConnectionError("data arrived before start_tls")
+        t: Any = await self._loop.start_tls(self._transport, p, sslcontext, server_side=p._cb is not None,
+                                            server_hostname=server_hostname,
+                                            ssl_handshake_timeout=ssl_handshake_timeout,
+                                            ssl_shutdown_timeout=ssl_shutdown_timeout)
+        self._transport = t
+        p._transport = t
+        if r is not None:
+            r._transport = t
 
 
 class StreamReader:

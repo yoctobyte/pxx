@@ -71,11 +71,23 @@ function LoadTrustFile(const path: AnsiString; var store: TTrustStore): Boolean;
 { ...added to what the store has }
 function AddTrustFile(const path: AnsiString; var store: TTrustStore): Boolean;
 
-{ For the next handshake: PEM files to trust, separated by #10, and whether the
-  system's roots count beside them. Python's ssl sets them from its context. }
+type
+  { PEM files to trust, separated by #10, and whether the system's roots count
+    beside them. Neither: nothing is trusted. }
+  TTrustChoice = record
+    Files: AnsiString;
+    System: Boolean;
+  end;
+
+{ For the handshakes of this thread, nil for the system's roots. Python's ssl
+  points it at its context's choice for one call. It was one variable of the
+  process: a handshake in another thread then took this one's list. }
+{$if defined(CPUX86_64) or defined(CPUI386) or defined(CPUAARCH64) or defined(CPUARM)}
+threadvar
+{$else}
 var
-  TrustFiles: AnsiString = '';
-  TrustSystem: Boolean = True;
+{$endif}
+  TrustChoice: ^TTrustChoice;
 
 { Try SSL_CERT_FILE, then the known system bundle locations in order. An
   unreadable store is not an error here — the caller gets an empty store, which
@@ -219,17 +231,18 @@ begin
   LoadTrustFile := AddTrustFile(path, store);
 end;
 
+function LoadRoots(var store: TTrustStore): Boolean; forward;
+
 function LoadSystemTrust(var store: TTrustStore): Boolean;
-var envPath: AnsiString; i, at: Integer; mine: AnsiString;
+var i, at: Integer; mine: AnsiString;
 begin
-  if TrustFiles <> '' then
+  if TrustChoice <> nil then
   begin
     { the named files, and the system's roots only when asked for }
-    mine := TrustFiles;
-    TrustFiles := '';
-    if TrustSystem then LoadSystemTrust(store)
-    else begin store.Count := 0; store.Source := ''; end;
-    TrustFiles := mine;
+    mine := TrustChoice^.Files;
+    store.Count := 0;
+    store.Source := '';
+    if TrustChoice^.System then LoadRoots(store);
     at := 1;
     for i := 1 to Length(mine) + 1 do
       if (i > Length(mine)) or (mine[i] = #10) then
@@ -240,33 +253,39 @@ begin
     LoadSystemTrust := store.Count > 0;
     Exit;
   end;
+  LoadSystemTrust := LoadRoots(store);
+end;
+
+function LoadRoots(var store: TTrustStore): Boolean;
+var envPath: AnsiString; i: Integer;
+begin
   store.Count := 0;
   store.Source := '';
   envPath := GetEnvironmentVariable('SSL_CERT_FILE');
   if envPath <> '' then
   begin
     { set-but-unreadable is a hard no, not a fallback — see the header }
-    LoadSystemTrust := LoadTrustFile(envPath, store);
+    LoadRoots := LoadTrustFile(envPath, store);
     Exit;
   end;
   if LoadTrustFile('/etc/ssl/certs/ca-certificates.crt', store) then
   begin
-    LoadSystemTrust := True;
+    LoadRoots := True;
     Exit;
   end;
   if LoadTrustFile('/etc/pki/tls/certs/ca-bundle.crt', store) then
   begin
-    LoadSystemTrust := True;
+    LoadRoots := True;
     Exit;
   end;
   if LoadTrustFile('/etc/ssl/cert.pem', store) then
   begin
-    LoadSystemTrust := True;
+    LoadRoots := True;
     Exit;
   end;
   { No bundle found. store.Count is 0, so it trusts nothing — the caller can
     report "no trust store" rather than silently accepting. }
-  LoadSystemTrust := False;
+  LoadRoots := False;
 end;
 
 function TrustFindBySubject(const store: TTrustStore; const subject: AnsiString): Integer;

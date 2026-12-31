@@ -159,8 +159,209 @@ def PEM_cert_to_DER_cert(pem_cert_string: str) -> bytes:
     return base64.decodebytes(text[len(PEM_HEADER):-len(PEM_FOOTER)].encode("ascii"))
 
 
+class MemoryBIO:
+    """Bytes on their way between a network and an SSLObject."""
+
+    def __init__(self) -> None:
+        self._parts: list = []
+        self._at: int = 0
+        self._size: int = 0
+        self._ended: bool = False
+
+    @property
+    def pending(self) -> int:
+        return self._size
+
+    @property
+    def eof(self) -> bool:
+        return self._ended and self._size == 0
+
+    def read(self, size: int = -1) -> bytes:
+        if size < 0 or size > self._size:
+            size = self._size
+        out: list = []
+        need: int = size
+        while need > 0:
+            part: bytes = self._parts[0]
+            have: int = len(part) - self._at
+            if have <= need:
+                out.append(part[self._at:] if self._at else part)
+                self._parts.pop(0)
+                self._at = 0
+                need -= have
+            else:
+                out.append(part[self._at:self._at + need])
+                self._at += need
+                need = 0
+        self._size -= size
+        return b"".join(out)
+
+    def write(self, b: Any) -> int:
+        if isinstance(b, str):
+            raise TypeError("a bytes-like object is required, not 'str'")
+        if self._ended:
+            raise SSLError("cannot write() after write_eof()")
+        data: bytes = bytes(b)
+        if data:
+            self._parts.append(data)
+            self._size += len(data)
+        return len(data)
+
+    def write_eof(self) -> None:
+        self._ended = True
+
+
+class SSLObject:
+    """TLS over two MemoryBIOs: made by SSLContext.wrap_bio."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        raise TypeError("SSLObject does not have a public constructor. Instances are returned by "
+                        "SSLContext.wrap_bio().")
+
+    def _start(self, context: Any, incoming: Any, outgoing: Any, server_hostname: Any, state: Any) -> None:
+        self._context: Any = context
+        self._in: Any = incoming
+        self._out: Any = outgoing
+        self._host: Any = server_hostname
+        self._tls: Any = state
+        self._done: bool = False
+        self._have: bytes = b""
+
+    def _feed(self) -> None:
+        if self._in.pending:
+            self._tls.feed(self._in.read())
+        if self._in.eof:
+            self._tls.eof()
+
+    def _sent(self) -> None:
+        data: bytes = self._tls.take()
+        if data:
+            self._out.write(data)
+
+    def _want(self) -> None:
+        raise SSLWantReadError(SSL_ERROR_WANT_READ, "The operation did not complete (read)")
+
+    def _cut(self) -> None:
+        raise SSLEOFError(SSL_ERROR_EOF, "[SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol")
+
+    @property
+    def context(self) -> Any:
+        return self._context
+
+    @property
+    def server_side(self) -> bool:
+        return False
+
+    @property
+    def server_hostname(self) -> Any:
+        return self._host
+
+    @property
+    def session(self) -> Any:
+        return None
+
+    @property
+    def session_reused(self) -> bool:
+        return False
+
+    def do_handshake(self) -> None:
+        self._feed()
+        code: int = 1
+        try:
+            code = self._tls.handshake()
+        finally:
+            self._sent()
+        if code == 1:
+            self._want()
+        self._done = True
+
+    def read(self, len: int = 1024, buffer: Any = None) -> Any:
+        if len < 0:
+            raise ValueError("size should not be negative")
+        self._ready()
+        self._feed()
+        data: bytes = self._have
+        if not data and len:
+            code: int = 1
+            try:
+                # a whole record: `pending` tells what is left of it
+                code = self._tls.read(16640)
+            finally:
+                self._sent()
+            if code == 1:
+                self._want()
+            if code == 3:
+                self._cut()
+            data = self._tls.data
+        self._have = data[len:]
+        data = data[:len]
+        if buffer is None:
+            return data
+        n: int = data.__len__()
+        memoryview(buffer)[:n] = data
+        return n
+
+    def write(self, data: Any) -> int:
+        self._ready()
+        part: bytes = bytes(data)
+        code: int = 0
+        try:
+            code = self._tls.write(part)
+        finally:
+            self._sent()
+        if code >= 2:
+            raise SSLZeroReturnError(SSL_ERROR_ZERO_RETURN, "TLS/SSL connection has been closed (EOF)")
+        return len(part)
+
+    def unwrap(self) -> None:
+        self._ready()
+        self._feed()
+        code: int = 1
+        try:
+            code = self._tls.shutdown()
+        finally:
+            self._sent()
+        if code == 1:
+            self._want()
+        if code == 3:
+            self._cut()
+
+    def _ready(self) -> None:
+        if not self._done:
+            self.do_handshake()
+
+    def pending(self) -> int:
+        return len(self._have)
+
+    def getpeercert(self, binary_form: bool = False) -> Any:
+        if not self._done:
+            raise ValueError("handshake not done yet")
+        if binary_form:
+            return self._tls.cert()
+        raise NotImplementedError("ssl: getpeercert() as a dict; binary_form=True gives the certificate")
+
+    def version(self) -> Any:
+        return "TLSv1.3" if self._done else None
+
+    def cipher(self) -> Any:
+        return None
+
+    def shared_ciphers(self) -> Any:
+        return None
+
+    def compression(self) -> Any:
+        return None
+
+    def selected_alpn_protocol(self) -> Any:
+        return None
+
+    def selected_npn_protocol(self) -> Any:
+        return None
+
+
 class SSLContext:
     sslsocket_class: Any = SSLSocket
+    sslobject_class: Any = SSLObject
 
     def __init__(self, protocol: Any = None):
         self.protocol: Any = PROTOCOL_TLS if protocol is None else protocol
@@ -247,16 +448,27 @@ class SSLContext:
 
     def wrap_socket(self, sock: Any, server_side: Any = False, do_handshake_on_connect: Any = True,
                     suppress_ragged_eofs: Any = True, server_hostname: Any = None, session: Any = None) -> Any:
+        self._allow(server_side, server_hostname)
+        s: Any = _pxxtls.tls_wrap(sock, server_hostname, "\n".join(self._files), self._system)
+        s.context = self
+        s.server_hostname = server_hostname
+        return s
+
+    def _allow(self, server_side: Any, server_hostname: Any) -> None:
         if server_side or self.protocol == PROTOCOL_TLS_SERVER:
             raise NotImplementedError("ssl: the server side")
         if self._check and not server_hostname:
             raise ValueError("check_hostname requires server_hostname")
         if self._mode == CERT_NONE or not self._check:
             raise NotImplementedError("ssl: a connection without checking the certificate and the host name")
-        s: Any = _pxxtls.tls_wrap(sock, server_hostname, "\n".join(self._files), self._system)
-        s.context = self
-        s.server_hostname = server_hostname
-        return s
+
+    def wrap_bio(self, incoming: Any, outgoing: Any, server_side: Any = False, server_hostname: Any = None,
+                 session: Any = None) -> Any:
+        self._allow(server_side, server_hostname)
+        o: Any = SSLObject.__new__(SSLObject)
+        o._start(self, incoming, outgoing, server_hostname,
+                 _pxxtls.TlsState(server_hostname, "\n".join(self._files), self._system))
+        return o
 
 
 def create_default_context(purpose: Any = Purpose.SERVER_AUTH, *, cafile: Any = None, capath: Any = None,

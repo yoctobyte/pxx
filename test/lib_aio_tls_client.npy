@@ -1,0 +1,25 @@
+# PORT CA OTHER: asyncio over TLS against `openssl s_server -www`
+import asyncio, ssl, sys
+port = int(sys.argv[1])
+good = ssl.create_default_context(cafile=sys.argv[2])
+other = ssl.create_default_context(cafile=sys.argv[3])
+async def get(ctx, **kw):
+    try:
+        r, w = await asyncio.open_connection("127.0.0.1" if "server_hostname" in kw else "localhost", port, ssl=ctx, **kw)
+    except ssl.SSLCertVerificationError: return "refused"
+    w.write(b"GET / HTTP/1.0\r\n\r\n"); await w.drain()
+    head = await r.readline(); rest = await r.read()
+    o = w.get_extra_info("ssl_object"); same = w.get_extra_info("sslcontext") is ctx
+    w.close(); await w.wait_closed()
+    return head, b"</pre>" in rest.lower(), o.version(), w.is_closing(), same
+async def main():
+    print(await get(good)); print(await get(other))
+    print(await get(good, server_hostname="localhost")); print(await get(good, server_hostname="example.com"))
+    print((await asyncio.gather(*[get(good) for i in range(5)])).count(await get(good)))
+    for kw in ({"server_hostname": "x"}, {"ssl_handshake_timeout": 3}):
+        try: await asyncio.open_connection("localhost", port, **kw)
+        except ValueError as e: print(e)
+    r, w = await asyncio.open_connection("localhost", port)
+    await w.start_tls(good, server_hostname="localhost")
+    w.write(b"GET / HTTP/1.0\r\n\r\n"); print((await r.readline()), len(await r.read()) > 100); w.close(); await w.wait_closed()
+asyncio.run(main())

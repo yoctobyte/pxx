@@ -7076,19 +7076,23 @@ end;
 
 { The loop's own calls for sockets, pipes and signals are in _pxxaionet as well:
   a file that imports asyncio and has `x.create_server(` brings it.
-  `asyncio.subprocess.PIPE` works without an import of its own. }
+  `asyncio.subprocess.PIPE` works without an import of its own. One that names
+  `ssl` too, or calls start_tls, gets the TLS client along (_pxxaiotls): it is
+  a megabyte that the others go without. }
 procedure PySubAioNet(lo: Integer);
 const M = ':create_server:create_connection:create_unix_server:create_unix_connection:create_datagram_endpoint:' +
           'connect_read_pipe:connect_write_pipe:connect_accepted_socket:sock_recv:sock_recvfrom:sock_sendall:';
       N = ':sock_sendto:sock_connect:sock_accept:add_signal_handler:remove_signal_handler:getaddrinfo:getnameinfo:';
-var i, at: Integer; w, t: AnsiString; imp, net, sub: Boolean; b: TPyTokBuf;
+var i, at: Integer; w, t: AnsiString; imp, net, sub, tls: Boolean; b: TPyTokBuf;
 begin
   imp := False;
   net := False;
   sub := False;
+  tls := False;
   for i := lo + 1 to TokCount - 3 do
   begin
     if Tokens[i].Kind <> tkIdent then Continue;
+    if PyNcIs(i, 'ssl') or PyNcIs(i, 'start_tls') and (Tokens[i - 1].Kind = tkDot) then tls := True;
     if PyNcIs(i, 'asyncio') then
     begin
       if (Tokens[i - 1].Kind in [tkUses, tkComma]) or PyNcIs(i - 1, 'from') then imp := True
@@ -7101,9 +7105,10 @@ begin
     end
     else if PyNcIs(i, '_pxxaionet') or PyNcIs(i, '_maker') then Exit;
   end;
-  if not imp or not (net or sub) then Exit;
+  if not imp or not (net or sub or tls) then Exit;
   t := '';
-  if net then t := 'import _pxxaionet' + #10;
+  if tls then t := 'import _pxxaiotls' + #10
+  else if net then t := 'import _pxxaionet' + #10;
   if sub then t := t + 'import asyncio.subprocess' + #10;
   at := PySubTopLine(lo);
   PySubSnippet(t, Tokens[at].Line, b);

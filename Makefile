@@ -8803,6 +8803,8 @@ test-nilpy: $(COMPILER)
 	  ./$(COMPILER) --target=$$t --threadsafe test/test_nilpy_exceptions_of_two_threads_in_turn.npy $(TESTTMP)/test_nilpy_n136_1_$$t >/dev/null || exit 1; \
 	  tools/run_target.sh $$t $(TESTTMP)/test_nilpy_n136_1_$$t | diff -u test/test_nilpy_exceptions_of_two_threads_in_turn.expected - || exit 1; \
 	done
+	./$(COMPILER) --threadsafe test/test_nilpy_ssl_without_a_socket.npy $(TESTTMP)/test_nilpy_n137_0
+	$(TESTTMP)/test_nilpy_n137_0 | diff -u test/test_nilpy_ssl_without_a_socket.expected -
 	./$(COMPILER) test/test_nilpy_division_by_a_zero_known_at_run_time.npy $(TESTTMP)/test_nilpy_n127_z0
 	$(TESTTMP)/test_nilpy_n127_z0 | diff -u test/test_nilpy_division_by_a_zero_known_at_run_time.expected -
 	# a program's own logging.py
@@ -57797,7 +57799,7 @@ tools-devtest-sh:
 	for f in tools/*devtest*.sh; do \
 	  case "$$f" in \
 	    *c_interop_devtest.sh|*tls_openssl_devtest.sh|*tls13_handshake_devtest.sh) continue ;; \
-	    *truststore_devtest.sh|*tls_native_seam_devtest.sh|*urllib_https_devtest.sh) continue ;; \
+	    *truststore_devtest.sh|*tls_native_seam_devtest.sh|*urllib_https_devtest.sh|*aio_tls_devtest.sh) continue ;; \
 	  esac; \
 	  printf '  tools-devtest-sh: %s\n' "$$f"; \
 	  if bash "$$f" > $(TESTTMP)/tools_devtest_sh.log 2>&1; then \
@@ -57849,6 +57851,9 @@ tls-native-seam-devtest: pxx-stable-check
 # needs the openssl CLI; not in the lib-test gate.
 urllib-https-devtest: $(COMPILER)
 	tools/urllib_https_devtest.sh
+
+aio-tls-devtest: $(COMPILER)
+	tools/aio_tls_devtest.sh
 
 # The reduced compiler without the NilPy frontend (-dPXX_NO_NILPY) still
 # builds, compiles Pascal and C, refuses a .py source, and rebuilds the FULL

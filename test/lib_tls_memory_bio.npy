@@ -1,0 +1,38 @@
+# HOST PORT CA: one request through ssl.MemoryBIO, in pieces of STEP bytes
+import socket, ssl, sys
+host = sys.argv[1]; port = int(sys.argv[2]); step = int(sys.argv[4])
+ctx = ssl.create_default_context(cafile=sys.argv[3])
+def talk(ctx, host, step):
+    s = socket.create_connection(("127.0.0.1", port), 5)
+    i = ssl.MemoryBIO(); o = ssl.MemoryBIO()
+    t = ctx.wrap_bio(i, o, server_hostname=host)
+    wants = 0
+    def pump(f, *a):
+        nonlocal wants
+        while True:
+            try: r = f(*a)
+            except ssl.SSLWantReadError:
+                wants += 1
+                if o.pending: s.sendall(o.read())
+                d = s.recv(step)
+                if d: i.write(d)
+                else: i.write_eof()
+                continue
+            if o.pending: s.sendall(o.read())
+            return r
+    try:
+        pump(t.do_handshake)
+        print(t.version(), wants > 0, len(t.getpeercert(True)) > 100)
+        pump(t.write, b"GET / HTTP/1.0\r\n\r\n")
+        data = b""
+        while True:
+            try: d = pump(t.read, 1000)
+            except ssl.SSLEOFError: print("cut"); break
+            if not d: break
+            data += d
+        print(data.split(b"\r\n")[0], b"</pre>" in data.lower())
+    except ssl.SSLCertVerificationError: print("refused")
+    s.close()
+talk(ctx, host, step)
+talk(ctx, "example.com", step)
+talk(ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT), host, step)

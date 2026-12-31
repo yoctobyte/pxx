@@ -79,6 +79,34 @@ procedure Tls13NativeForget(c: TTlsConn);
 { Say that nothing more follows, and read until the peer says so. }
 procedure Tls13NativeShutdown(c: TTlsConn);
 
+{ The same client without a socket. The caller carries the bytes: what the peer
+  sent goes in with Tls13MemFeed, what is to be sent comes out of Tls13MemTake
+  (after every call here, a failed one too). A call that needs more of the
+  peer's bytes answers tlsWantRead and is made again after a feed. TlsRead,
+  TlsWrite and TlsClose take these connections as well. }
+function Tls13MemNew(const host: AnsiString): TTlsConn;
+procedure Tls13MemFeed(c: TTlsConn; p: Pointer; len: Integer);
+procedure Tls13MemEof(c: TTlsConn);               { the peer's bytes end here }
+function Tls13MemHandshake(c: TTlsConn): TTlsResult;
+function Tls13MemRead(c: TTlsConn; buf: Pointer; len: Integer; var got: Integer): TTlsResult;
+function Tls13MemWrite(c: TTlsConn; buf: Pointer; len: Integer): TTlsResult;
+{ close_notify, once; tlsWantRead until the peer's own has come }
+function Tls13MemShutdown(c: TTlsConn): TTlsResult;
+function Tls13MemTake(c: TTlsConn): AnsiString;
+{ The peer ended the stream without saying so: what came may be cut off. }
+function Tls13Truncated(c: TTlsConn): Boolean;
+{ The server's certificate as DER, '' before the handshake is done. }
+function Tls13PeerCert(c: TTlsConn): AnsiString;
+
+{$if defined(CPUX86_64) or defined(CPUI386) or defined(CPUAARCH64) or defined(CPUARM)}
+threadvar
+{$else}
+var
+{$endif}
+  { Where a failure's reason goes, instead of the one variable of the process
+    that Tls13NativeLastError reads: threads would overwrite each other's. }
+  Tls13ErrorTo: ^AnsiString;
+
 implementation
 
 uses sysutils, net, platform, random, x25519, sha256, tls13_keys, tls13_record,
@@ -99,6 +127,22 @@ type
     KtlsTx:   Boolean;
     Dead:     Boolean;        { peer closed or a fatal record error }
     Broken:   Boolean;        { ...an error: no close_notify goes out }
+    Cut:      Boolean;        { the stream ended without a close_notify }
+    SApp, CApp: AnsiString;   { the secrets that the traffic keys come from }
+    HsRest:   AnsiString;     { a post-handshake message that is not whole yet }
+    PeerCert: AnsiString;
+    { a connection without a socket: Fd is -1 }
+    Mem:      Boolean;
+    InBuf:    AnsiString;     { the peer's bytes, read up to InAt }
+    InAt:     Integer;
+    InEof:    Boolean;
+    Starved:  Boolean;        { the last record was not whole, and more may come }
+    Foreign:  Boolean;        { what came is not a TLS record }
+    OutBuf:   AnsiString;
+    Host:     AnsiString;
+    Priv, Random, Hello: AnsiString;   { this handshake's own, over its steps }
+    Tried:    Integer;        { the whole records there were at the last step }
+    Ready:    Boolean;
   end;
 
 var
@@ -110,9 +154,14 @@ begin
   Tls13NativeLastError := gLastError;
 end;
 
+procedure SetError(const why: AnsiString);
+begin
+  if Tls13ErrorTo <> nil then Tls13ErrorTo^ := why else gLastError := why;
+end;
+
 function Fail(const why: AnsiString): TTlsResult;
 begin
-  gLastError := why;
+  SetError(why);
   Fail := tlsError;
 end;
 
@@ -193,12 +242,54 @@ begin
   RecvN := True;
 end;
 
-function ReadRecord(fd: Integer; var ctype: Byte; var payload: AnsiString): Boolean;
-var hdr: AnsiString; len: Integer;
+{ The length of the record that starts at `at`, header included; 0 when its
+  header is not whole. }
+function RecordAt(const s: AnsiString; at: Integer): Integer;
+begin
+  if Length(s) - at + 1 < 5 then RecordAt := 0
+  else RecordAt := 5 + (Ord(s[at + 3]) shl 8) + Ord(s[at + 4]);
+end;
+
+{ The five bytes at `at` can start a record: one of its four types, version 3.x,
+  and no longer than a sealed record may be (RFC 8446 5.2). }
+function HeaderFits(const s: AnsiString; at: Integer): Boolean;
+begin
+  HeaderFits := (Ord(s[at]) >= 20) and (Ord(s[at]) <= 23) and (Ord(s[at + 1]) = 3) and
+                ((Ord(s[at + 3]) shl 8) + Ord(s[at + 4]) <= 16384 + 256);
+end;
+
+function ReadRecord(conn: TNativeConn; var ctype: Byte; var payload: AnsiString): Boolean;
+var hdr: AnsiString; len, fd: Integer;
 begin
   ReadRecord := False;
+  if conn.Mem then
+  begin
+    len := RecordAt(conn.InBuf, conn.InAt);
+    conn.Starved := False;
+    if len > 0 then
+      if not HeaderFits(conn.InBuf, conn.InAt) then begin conn.Foreign := True; Exit; end;
+    conn.Starved := (len = 0) or (Length(conn.InBuf) - conn.InAt + 1 < len);
+    if conn.Starved then
+    begin
+      if conn.InEof then conn.Starved := False;
+      Exit;
+    end;
+    ctype := Ord(conn.InBuf[conn.InAt]);
+    payload := Copy(conn.InBuf, conn.InAt + 5, len - 5);
+    conn.InAt := conn.InAt + len;
+    { keep what is read already for a handshake's next step; else let it go }
+    if conn.Ready and ((conn.InAt > Length(conn.InBuf)) or (conn.InAt > 65536)) then
+    begin
+      conn.InBuf := Copy(conn.InBuf, conn.InAt, Length(conn.InBuf));
+      conn.InAt := 1;
+    end;
+    ReadRecord := True;
+    Exit;
+  end;
+  fd := conn.Fd;
   if not RecvN(fd, 5, hdr) then Exit;
   if Length(hdr) <> 5 then Exit;
+  if not HeaderFits(hdr, 1) then begin conn.Foreign := True; Exit; end;
   ctype := Ord(hdr[1]);
   len := (Ord(hdr[4]) shl 8) or Ord(hdr[5]);
   if len = 0 then begin payload := ''; ReadRecord := True; Exit; end;
@@ -232,9 +323,10 @@ begin
   end;
 end;
 
-procedure SendBytes(fd: Integer; const s: AnsiString);
+procedure SendBytes(conn: TNativeConn; const s: AnsiString);
 begin
-  if not SendAll(fd, s) then { the caller's next read reports the closed peer };
+  if conn.Mem then conn.OutBuf := conn.OutBuf + s
+  else if not SendAll(conn.Fd, s) then { the caller's next read reports the closed peer };
 end;
 
 function RecHdr(ctype, len: Integer): AnsiString;
@@ -266,10 +358,13 @@ end;
 
 { ---- handshake ------------------------------------------------------------ }
 
-function TTls13Native.Handshake(fd: Integer; role: TTlsRole; const host: string;
-                                var c: TTlsConn): TTlsResult;
+function AlertName(n: Integer): AnsiString; forward;
+
+{ One attempt over what there is. Over a socket that is all of it: a read waits.
+  Without one it answers tlsWantRead, and the next attempt goes through the
+  server's flight again from its first record. }
+function RunHandshake(conn: TNativeConn; const host: AnsiString): TTlsResult;
 var
-  conn: TNativeConn;
   priv, pub, clientRandom, chMsg, transcript: AnsiString;
   ctype: Byte; payload, shBody: AnsiString;
   cipher, suite, i: Integer;
@@ -290,6 +385,13 @@ var
   store: TTrustStore;
   rndBuf: array[0..63] of Byte;
 
+  function Gone(const why: AnsiString): TTlsResult;
+  begin
+    if conn.Starved then Gone := tlsWantRead
+    else if conn.Foreign then Gone := Fail('wrong version number: the peer does not speak TLS')
+    else Gone := Fail(why);
+  end;
+
   function AeadSuite: Integer;
   begin
     if suite = CS_CHACHA20_POLY1305 then AeadSuite := TLS_CHACHA20_POLY1305
@@ -304,14 +406,10 @@ var
   end;
 
 begin
-  c := nil;
-  gLastError := '';
-  if role <> tlsClient then
-  begin
-    Handshake := Fail('native TLS 1.3: server role is not implemented');
-    Exit;
-  end;
+  SetError('');
 
+  if conn.Hello = '' then
+  begin
   { The ephemeral X25519 private key and the client random. Both MUST be
     unpredictable: the devtest used FIXED bytes (1..32 and 101..132), which is
     fine for a loopback test and would be a catastrophe here — a predictable
@@ -322,7 +420,7 @@ begin
     handshake with guessable key material is worse than no handshake. }
   if not OSEntropyBytes(@rndBuf[0], 64) then
   begin
-    Handshake := Fail('no OS entropy available for the ephemeral key');
+    RunHandshake := Fail('no OS entropy available for the ephemeral key');
     Exit;
   end;
   priv := '';
@@ -332,22 +430,29 @@ begin
   pub := X25519Base(priv);
 
   chMsg := BuildClientHello(clientRandom, pub, host);
-  SendBytes(fd, RecHdr(22, Length(chMsg)) + chMsg);
+  SendBytes(conn, RecHdr(22, Length(chMsg)) + chMsg);
+  conn.Priv := priv;
+  conn.Hello := chMsg;
+  end;
+  priv := conn.Priv;
+  chMsg := conn.Hello;
   transcript := chMsg;
 
   { ServerHello (a middlebox-compat change_cipher_spec may precede it) }
-  if not ReadRecord(fd, ctype, payload) then
-  begin Handshake := Fail('no ServerHello (connection closed)'); Exit; end;
+  if not ReadRecord(conn, ctype, payload) then
+  begin RunHandshake := Gone('no ServerHello (connection closed)'); Exit; end;
   while ctype = 20 do
-    if not ReadRecord(fd, ctype, payload) then
-    begin Handshake := Fail('no ServerHello after CCS'); Exit; end;
+    if not ReadRecord(conn, ctype, payload) then
+    begin RunHandshake := Gone('no ServerHello after CCS'); Exit; end;
+  if (ctype = 21) and (Length(payload) >= 2) then
+  begin RunHandshake := Fail('the peer sent an alert: ' + AlertName(Ord(payload[2]))); Exit; end;
   if ctype <> 22 then
-  begin Handshake := Fail('expected a handshake record, got type ' + IntToStr(ctype)); Exit; end;
+  begin RunHandshake := Fail('expected a handshake record, got type ' + IntToStr(ctype)); Exit; end;
   HsRead(payload, 1, mt, shBody, np);
   if mt <> HS_SERVER_HELLO then
-  begin Handshake := Fail('expected ServerHello, got handshake type ' + IntToStr(mt)); Exit; end;
+  begin RunHandshake := Fail('expected ServerHello, got handshake type ' + IntToStr(mt)); Exit; end;
   if not ParseServerHello(shBody, cipher, serverKeyShare) then
-  begin Handshake := Fail('malformed ServerHello'); Exit; end;
+  begin RunHandshake := Fail('malformed ServerHello'); Exit; end;
   suite := cipher;
   transcript := transcript + payload;
 
@@ -367,15 +472,17 @@ begin
   sFinKey := FinishedKey(sHs);
   while not sawFinished do
   begin
-    if not ReadRecord(fd, ctype, payload) then
-    begin Handshake := Fail('connection closed during the server flight'); Exit; end;
+    if not ReadRecord(conn, ctype, payload) then
+    begin RunHandshake := Gone('connection closed during the server flight'); Exit; end;
     if ctype = 20 then Continue;                     { CCS }
     if ctype <> 23 then
-    begin Handshake := Fail('unexpected record type in the server flight'); Exit; end;
+    begin RunHandshake := Fail('unexpected record type in the server flight'); Exit; end;
     rec := RecHdr(23, Length(payload)) + payload;
     if not Tls13Open(AeadSuite, sKey, sIv, seqS, rec, ptext, rct) then
-    begin Handshake := Fail('failed to decrypt the server flight'); Exit; end;
+    begin RunHandshake := Fail('failed to decrypt the server flight'); Exit; end;
     seqS := seqS + 1;
+    if (rct = 21) and (Length(ptext) >= 2) then
+    begin RunHandshake := Fail('the peer sent an alert: ' + AlertName(Ord(ptext[2]))); Exit; end;
     if rct <> 22 then Continue;
     srvBuf := srvBuf + ptext;
     while parsePos + 4 <= Length(srvBuf) + 1 do
@@ -389,7 +496,7 @@ begin
       begin
         expectFin := HmacSha256(sFinKey, TranscriptHash(transcript));
         if Copy(srvBuf, parsePos + 4, np) <> expectFin then
-        begin Handshake := Fail('server Finished MAC mismatch'); Exit; end;
+        begin RunHandshake := Fail('server Finished MAC mismatch'); Exit; end;
         transcript := transcript + body;
         sawFinished := True;
         Break;
@@ -418,10 +525,10 @@ begin
             cp := cp + 2 + ((Ord(body[cp]) shl 8) or Ord(body[cp+1]));  { extensions }
           end;
           if certCount = 0 then
-          begin Handshake := Fail('server sent an empty certificate_list'); Exit; end;
+          begin RunHandshake := Fail('server sent an empty certificate_list'); Exit; end;
           leaf := X509Parse(certList[0]);
           if not leaf.Ok then
-          begin Handshake := Fail('leaf certificate did not parse'); Exit; end;
+          begin RunHandshake := Fail('leaf certificate did not parse'); Exit; end;
         end;
         transcript := transcript + body;
         if mt = HS_CERTIFICATE then certVerifyHash := TranscriptHash(transcript);
@@ -466,12 +573,12 @@ begin
           end
           else
           begin
-            Handshake := Fail('CertificateVerify scheme ' + HexOf(cvScheme) +
+            RunHandshake := Fail('CertificateVerify scheme ' + HexOf(cvScheme) +
                               ' is not one this client can verify');
             Exit;
           end;
           if not cvOk then
-          begin Handshake := Fail('CertificateVerify signature is invalid'); Exit; end;
+          begin RunHandshake := Fail('CertificateVerify signature is invalid'); Exit; end;
         end;
       end;
       parsePos := parsePos + 4 + np;
@@ -481,12 +588,12 @@ begin
   { The chain, anchored in the SYSTEM trust store. CertificateVerify proved the
     peer holds the leaf's key; this proves the leaf is one we should trust. }
   if not LoadSystemTrust(store) then
-  begin Handshake := Fail('no system trust store could be read'); Exit; end;
+  begin RunHandshake := Fail('no system trust store could be read'); Exit; end;
   if store.Count = 0 then
-  begin Handshake := Fail('system trust store is empty (trusts nothing)'); Exit; end;
+  begin RunHandshake := Fail('system trust store is empty (trusts nothing)'); Exit; end;
   if not VerifyServerChain(store, certList, certCount, UtcNowStr, host) then
   begin
-    Handshake := Fail('certificate chain does not verify to a trusted root ' +
+    RunHandshake := Fail('certificate chain does not verify to a trusted root ' +
                       '(store ' + store.Source + ', ' + IntToStr(store.Count) + ' roots)');
     Exit;
   end;
@@ -503,29 +610,44 @@ begin
   DeriveTraffic(cApp, cAppKey, cAppIv);
   DeriveTraffic(sApp, sAppKey, sAppIv);
 
-  SendBytes(fd, RecHdr(20, 1) + Chr(1));             { middlebox-compat CCS }
+  SendBytes(conn, RecHdr(20, 1) + Chr(1));             { middlebox-compat CCS }
   seqC := 0;
   cFinRec := Tls13Seal(AeadSuite, cKey, cIv, seqC, CT_HANDSHAKE, cFinMsg);
-  SendBytes(fd, cFinRec);
+  SendBytes(conn, cFinRec);
 
-  conn := TNativeConn.Create;
-  conn.Fd := fd;
   conn.Suite := suite;
   conn.CKey := cAppKey; conn.CIv := cAppIv;
   conn.SKey := sAppKey; conn.SIv := sAppIv;
+  conn.SApp := sApp; conn.CApp := cApp;
   conn.SeqC := 0; conn.SeqS := 0;
-  conn.RxPlain := '';
-  conn.Dead := False;
+  conn.PeerCert := certList[0];
+  conn.Priv := '';
 
   { kTLS TX offload: the kernel seals our application writes. AES-GCM only, and
-    TX only — RX stays on the Pascal record layer so the server's
+    TX only -- RX stays on the Pascal record layer so the server's
     NewSessionTicket control records need no recvmsg. }
-  conn.KtlsTx := (suite = CS_AES_128_GCM_SHA256)
-                 and KtlsEnable(fd)
-                 and KtlsSetAesGcm128(fd, True, cAppKey, cAppIv);
+  conn.KtlsTx := (suite = CS_AES_128_GCM_SHA256) and not conn.Mem
+                 and KtlsEnable(conn.Fd)
+                 and KtlsSetAesGcm128(conn.Fd, True, cAppKey, cAppIv);
+  conn.Ready := True;
+  RunHandshake := tlsOk;
+end;
 
-  c := TTlsConn(conn);
-  Handshake := tlsOk;
+function TTls13Native.Handshake(fd: Integer; role: TTlsRole; const host: string;
+                                var c: TTlsConn): TTlsResult;
+var conn: TNativeConn; r: TTlsResult;
+begin
+  c := nil;
+  if role <> tlsClient then
+  begin
+    Handshake := Fail('native TLS 1.3: server role is not implemented');
+    Exit;
+  end;
+  conn := TNativeConn.Create;
+  conn.Fd := fd;
+  r := RunHandshake(conn, host);
+  if r = tlsOk then c := TTlsConn(conn) else conn.Free;
+  Handshake := r;
 end;
 
 function TTls13Native.HandshakeResume(c: TTlsConn): TTlsResult;
@@ -537,6 +659,59 @@ begin
 end;
 
 { ---- record I/O ----------------------------------------------------------- }
+
+function NextSecret(const secret: AnsiString): AnsiString;
+begin
+  NextSecret := HkdfExpandLabel(secret, 'traffic upd', '', 32);
+end;
+
+function KeyLen(suite: Integer): Integer;
+begin
+  if suite = CS_CHACHA20_POLY1305 then KeyLen := 32 else KeyLen := 16;
+end;
+
+function AeadOf(suite: Integer): Integer;
+begin
+  if suite = CS_CHACHA20_POLY1305 then AeadOf := TLS_CHACHA20_POLY1305
+  else AeadOf := TLS_AES_128_GCM;
+end;
+
+{ What a server sends between the application data: tickets, which are not used
+  here, and KeyUpdate (RFC 8446 4.6.3): its records have another key from here
+  on, and it may ask for the same of this side. The kernel's record layer keeps
+  its key: that request goes unanswered. False = the message is not right. }
+function PostHandshake(conn: TNativeConn; const part: AnsiString): Boolean;
+var n: Integer; rec: AnsiString;
+begin
+  PostHandshake := False;
+  conn.HsRest := conn.HsRest + part;
+  while Length(conn.HsRest) >= 4 do
+  begin
+    n := (Ord(conn.HsRest[2]) shl 16) or (Ord(conn.HsRest[3]) shl 8) or Ord(conn.HsRest[4]);
+    if n > 131072 then Exit;
+    if Length(conn.HsRest) < 4 + n then Break;
+    if Ord(conn.HsRest[1]) = 24 then
+    begin
+      if (n <> 1) or (Length(conn.HsRest) <> 5) or (Ord(conn.HsRest[5]) > 1) then Exit;
+      conn.SApp := NextSecret(conn.SApp);
+      conn.SKey := TrafficKey(conn.SApp, KeyLen(conn.Suite));
+      conn.SIv := TrafficIv(conn.SApp);
+      conn.SeqS := 0;
+      if (Ord(conn.HsRest[5]) = 1) and not conn.KtlsTx then
+      begin
+        rec := Tls13Seal(AeadOf(conn.Suite), conn.CKey, conn.CIv, conn.SeqC, CT_HANDSHAKE,
+                         Chr(24) + Chr(0) + Chr(0) + Chr(1) + Chr(0));
+        SendBytes(conn, rec);
+        conn.CApp := NextSecret(conn.CApp);
+        conn.CKey := TrafficKey(conn.CApp, KeyLen(conn.Suite));
+        conn.CIv := TrafficIv(conn.CApp);
+        conn.SeqC := 0;
+      end;
+    end;
+    conn.HsRest := Copy(conn.HsRest, 5 + n, Length(conn.HsRest));
+  end;
+  PostHandshake := True;
+end;
 
 function AlertName(n: Integer): AnsiString;
 begin
@@ -584,14 +759,22 @@ begin
   while conn.RxPlain = '' do
   begin
     if conn.Dead then begin Read := tlsClosed; Exit; end;
-    if not ReadRecord(conn.Fd, ctype, payload) then
+    if not ReadRecord(conn, ctype, payload) then
     begin
+      if conn.Starved then begin Read := tlsWantRead; Exit; end;
       conn.Dead := True;
+      if conn.Foreign then
+      begin
+        conn.Broken := True;
+        Read := Fail('a record with a wrong header');
+        Exit;
+      end;
+      conn.Cut := True;
       Read := tlsClosed;
       if TlsTimedOut then
       begin
         conn.Broken := True;
-        gLastError := 'timed out';
+        SetError('timed out');
         Read := tlsError;
       end;
       Exit;
@@ -600,7 +783,7 @@ begin
     if ctype <> 23 then begin
       conn.Dead := True;
       conn.Broken := True;
-      gLastError := 'unexpected record type ' + IntToStr(ctype);
+      SetError('unexpected record type ' + IntToStr(ctype));
       Read := tlsError;
       Exit;
     end;
@@ -614,7 +797,7 @@ begin
         number and every later record would fail too. }
       conn.Dead := True;
       conn.Broken := True;
-      gLastError := 'could not decrypt an application record';
+      SetError('could not decrypt an application record');
       Read := tlsError;
       Exit;
     end;
@@ -629,14 +812,21 @@ begin
       if (Length(ptext) < 2) or (Ord(ptext[2]) <> 0) then
       begin
         conn.Broken := True;
-        gLastError := 'the peer sent an alert';
-        if Length(ptext) >= 2 then gLastError := gLastError + ': ' + AlertName(Ord(ptext[2]));
+        SetError('the peer sent an alert');
+        if Length(ptext) >= 2 then SetError('the peer sent an alert: ' + AlertName(Ord(ptext[2])));
         Read := tlsError;
       end;
       Exit;
     end;
     if rct = 23 then conn.RxPlain := conn.RxPlain + ptext;
-    { rct = 22 is a post-handshake message (NewSessionTicket): consume it }
+    if rct = 22 then
+      if not PostHandshake(conn, ptext) then
+      begin
+        conn.Dead := True;
+        conn.Broken := True;
+        Read := Fail('a post-handshake message is not well formed');
+        Exit;
+      end;
   end;
 
   n := Length(conn.RxPlain);
@@ -663,14 +853,14 @@ begin
   Move(buf^, s[1], len);
 
   if conn.KtlsTx then
-    SendBytes(conn.Fd, s)                            { the kernel seals it }
+    SendBytes(conn, s)                               { the kernel seals it }
   else
   begin
     if conn.Suite = CS_CHACHA20_POLY1305 then aead := TLS_CHACHA20_POLY1305
     else aead := TLS_AES_128_GCM;
     rec := Tls13Seal(aead, conn.CKey, conn.CIv, conn.SeqC, CT_APPLICATION_DATA, s);
     conn.SeqC := conn.SeqC + 1;
-    SendBytes(conn.Fd, rec);
+    SendBytes(conn, rec);
   end;
   put := len;
   Write := tlsOk;
@@ -683,12 +873,14 @@ var aead: Integer; rec: AnsiString;
 begin
   if conn.Broken or conn.KtlsTx then Exit;
   conn.Broken := True;
-  if PalPoll(conn.Fd, PAL_POLL_OUT, 0) <= 0 then Exit;
+  if not conn.Mem then
+    if PalPoll(conn.Fd, PAL_POLL_OUT, 0) <= 0 then Exit;
   if conn.Suite = CS_CHACHA20_POLY1305 then aead := TLS_CHACHA20_POLY1305
   else aead := TLS_AES_128_GCM;
   rec := Tls13Seal(aead, conn.CKey, conn.CIv, conn.SeqC, CT_ALERT, Chr(1) + Chr(0));
   conn.SeqC := conn.SeqC + 1;
-  if NetSend(conn.Fd, @rec[1], Length(rec)) < 0 then { it has gone already };
+  if conn.Mem then conn.OutBuf := conn.OutBuf + rec
+  else if NetSend(conn.Fd, @rec[1], Length(rec)) < 0 then { it has gone already };
 end;
 
 procedure TTls13Native.Close(c: TTlsConn);
@@ -717,6 +909,126 @@ begin
     got := 0;
     r := gBackend.Read(c, @buf[0], 4096, got);
   until r <> tlsOk;
+end;
+
+{ ---- without a socket ------------------------------------------------------ }
+
+function Tls13MemNew(const host: AnsiString): TTlsConn;
+var conn: TNativeConn;
+begin
+  conn := TNativeConn.Create;
+  conn.Fd := -1;
+  conn.Mem := True;
+  conn.InAt := 1;
+  conn.Host := host;
+  Tls13MemNew := TTlsConn(conn);
+end;
+
+procedure Tls13MemFeed(c: TTlsConn; p: Pointer; len: Integer);
+var conn: TNativeConn; n: Integer;
+begin
+  if (len <= 0) or (p = nil) then Exit;
+  conn := TNativeConn(c);
+  n := Length(conn.InBuf);
+  SetLength(conn.InBuf, n + len);
+  Move(p^, conn.InBuf[n + 1], len);
+end;
+
+procedure Tls13MemEof(c: TTlsConn);
+begin
+  TNativeConn(c).InEof := True;
+end;
+
+function Tls13MemHandshake(c: TTlsConn): TTlsResult;
+var conn: TNativeConn; at, n, len: Integer; r: TTlsResult;
+begin
+  conn := TNativeConn(c);
+  if conn.Ready then begin Tls13MemHandshake := tlsOk; Exit; end;
+  if conn.Dead then begin Tls13MemHandshake := Fail('the handshake has failed already'); Exit; end;
+  { another attempt only when there is another whole record }
+  at := 1; n := 0;
+  len := RecordAt(conn.InBuf, at);
+  while (len > 0) and (at + len - 1 <= Length(conn.InBuf)) do
+  begin
+    n := n + 1;
+    at := at + len;
+    len := RecordAt(conn.InBuf, at);
+  end;
+  if (conn.Hello <> '') and (n = conn.Tried) and not conn.InEof and
+     ((len = 0) or HeaderFits(conn.InBuf, at)) then
+  begin
+    { a flight is some kilobytes: no peer makes this grow without an end }
+    if Length(conn.InBuf) <= 262144 then begin Tls13MemHandshake := tlsWantRead; Exit; end;
+    r := Fail('the server flight is too long');
+  end
+  else
+  begin
+    conn.InAt := 1;
+    if (conn.Tried > 0) and ((n > 128) or (Length(conn.InBuf) > 262144)) then
+      r := Fail('the server flight is too long')
+    else r := RunHandshake(conn, conn.Host);
+    conn.Tried := n;
+  end;
+  if r = tlsOk then
+  begin
+    conn.InBuf := Copy(conn.InBuf, conn.InAt, Length(conn.InBuf));
+    conn.InAt := 1;
+  end
+  else if r <> tlsWantRead then
+  begin
+    conn.Dead := True;
+    conn.Broken := True;
+  end;
+  Tls13MemHandshake := r;
+end;
+
+function Tls13MemRead(c: TTlsConn; buf: Pointer; len: Integer; var got: Integer): TTlsResult;
+begin
+  got := 0;
+  if not TNativeConn(c).Ready then begin Tls13MemRead := Fail('the handshake is not done'); Exit; end;
+  if gBackend = nil then gBackend := TTls13Native.Create;
+  Tls13MemRead := gBackend.Read(c, buf, len, got);
+end;
+
+function Tls13MemWrite(c: TTlsConn; buf: Pointer; len: Integer): TTlsResult;
+var put: Integer; conn: TNativeConn;
+begin
+  conn := TNativeConn(c);
+  if not conn.Ready then begin Tls13MemWrite := Fail('the handshake is not done'); Exit; end;
+  if conn.Broken then begin Tls13MemWrite := Fail('protocol is shutdown'); Exit; end;
+  if gBackend = nil then gBackend := TTls13Native.Create;
+  put := 0;
+  Tls13MemWrite := gBackend.Write(c, buf, len, put);
+end;
+
+function Tls13MemShutdown(c: TTlsConn): TTlsResult;
+var conn: TNativeConn; buf: array[0..4095] of Byte; got: Integer; r: TTlsResult;
+begin
+  conn := TNativeConn(c);
+  if not conn.Ready then begin Tls13MemShutdown := Fail('the handshake is not done'); Exit; end;
+  Farewell(conn);
+  repeat
+    got := 0;
+    r := Tls13MemRead(c, @buf[0], 4096, got);
+  until r <> tlsOk;
+  if r = tlsClosed then r := tlsOk;
+  Tls13MemShutdown := r;
+end;
+
+function Tls13MemTake(c: TTlsConn): AnsiString;
+begin
+  Tls13MemTake := TNativeConn(c).OutBuf;
+  TNativeConn(c).OutBuf := '';
+end;
+
+function Tls13Truncated(c: TTlsConn): Boolean;
+begin
+  Tls13Truncated := TNativeConn(c).Cut;
+end;
+
+function Tls13PeerCert(c: TTlsConn): AnsiString;
+begin
+  Tls13PeerCert := TNativeConn(c).PeerCert;
 end;
 
 procedure Tls13NativeRegister;

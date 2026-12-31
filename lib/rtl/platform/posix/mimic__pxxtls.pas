@@ -40,6 +40,29 @@ type
     destructor Destroy; override;
   end;
 
+  { one connection of ssl.SSLObject: the caller carries the bytes }
+  TlsState = class
+  private
+    FConn: TTlsConn;
+    FChoice: TTrustChoice;
+    FWhy: AnsiString;
+    function Said(r: TTlsResult): Integer;
+  public
+    data: TPyBytes;          { what `read` got }
+    constructor Create(const host, cafiles: AnsiString; system: Boolean);
+    destructor Destroy; override;
+    procedure feed(b: TPyBytes);
+    procedure eof;
+    { each answers 0 = done, 1 = more of the peer's bytes, 2 = the peer has said
+      that it is done, 3 = the peer's bytes ended without that }
+    function handshake: Integer;
+    function read(len: Integer): Integer;
+    function write(b: TPyBytes): Integer;
+    function shutdown: Integer;
+    function take: TPyBytes;
+    function cert: TPyBytes;
+  end;
+
 { cafiles: the files to trust, '' between them; also the system's when system }
 { raises SSLError(1, its argument): set by mimic_ssl.py, which has the classes }
 procedure tls_on_error(const fn: Variant);
@@ -50,6 +73,14 @@ implementation
 uses platform, pyeval;
 
 var OnError: Variant;
+
+function BytesOf(const s: AnsiString): TPyBytes;
+var r: TPyBytes;
+begin
+  r := TPyBytes.Create(Length(s));
+  if s <> '' then Move(s[1], PByte(r.FData)^, Length(s));
+  BytesOf := r;
+end;
 
 procedure tls_on_error(const fn: Variant);
 begin
@@ -193,8 +224,108 @@ begin
   unwrap := me;
 end;
 
+constructor TlsState.Create(const host, cafiles: AnsiString; system: Boolean);
+begin
+  FChoice.Files := cafiles;
+  FChoice.System := system;
+  FConn := Tls13MemNew(host);
+end;
+
+destructor TlsState.Destroy;
+begin
+  Tls13NativeForget(FConn);
+  FConn := nil;
+  inherited Destroy;
+end;
+
+function TlsState.Said(r: TTlsResult): Integer;
+begin
+  Said := 0;
+  if r = tlsWantRead then Said := 1
+  else if r = tlsClosed then
+  begin
+    if Tls13Truncated(FConn) then Said := 3 else Said := 2;
+  end
+  else if r <> tlsOk then Bad(FWhy);
+end;
+
+procedure TlsState.feed(b: TPyBytes);
+begin
+  if b.FLen > 0 then Tls13MemFeed(FConn, b.FData, b.FLen);
+end;
+
+procedure TlsState.eof;
+begin
+  Tls13MemEof(FConn);
+end;
+
+function TlsState.handshake: Integer;
+var r: TTlsResult;
+begin
+  TrustChoice := @FChoice;
+  Tls13ErrorTo := @FWhy;
+  try
+    r := Tls13MemHandshake(FConn);
+  finally
+    TrustChoice := nil;
+    Tls13ErrorTo := nil;
+  end;
+  handshake := Said(r);
+end;
+
+function TlsState.read(len: Integer): Integer;
+var r: TTlsResult; got: Integer; b: TPyBytes;
+begin
+  if len > 16640 then len := 16640;         { no record holds more }
+  b := TPyBytes.Create(len);
+  got := 0;
+  Tls13ErrorTo := @FWhy;
+  if len > 0 then r := Tls13MemRead(FConn, b.FData, len, got) else r := tlsOk;
+  Tls13ErrorTo := nil;
+  b.FLen := got;
+  data := b;
+  read := Said(r);
+end;
+
+function TlsState.write(b: TPyBytes): Integer;
+var r: TTlsResult; at, n: Integer;
+begin
+  r := tlsOk;
+  at := 0;
+  Tls13ErrorTo := @FWhy;
+  while (at < b.FLen) and (r = tlsOk) do
+  begin
+    n := b.FLen - at;
+    if n > 16384 then n := 16384;           { what one record holds }
+    r := Tls13MemWrite(FConn, PByte(b.FData) + at, n);
+    at := at + n;
+  end;
+  Tls13ErrorTo := nil;
+  write := Said(r);
+end;
+
+function TlsState.shutdown: Integer;
+var r: TTlsResult;
+begin
+  Tls13ErrorTo := @FWhy;
+  r := Tls13MemShutdown(FConn);
+  Tls13ErrorTo := nil;
+  shutdown := Said(r);
+end;
+
+function TlsState.take: TPyBytes;
+begin
+  take := BytesOf(Tls13MemTake(FConn));
+end;
+
+function TlsState.cert: TPyBytes;
+begin
+  cert := BytesOf(Tls13PeerCert(FConn));
+end;
+
 function tls_wrap(sock: socket; const host, cafiles: AnsiString; system: Boolean): SSLSocket;
 var fd, tmo: Integer; tv: Variant; secs: Double; h: TTlsConn; r: TTlsResult; s: SSLSocket;
+    choice: TTrustChoice; why: AnsiString;
 begin
   if not TlsAvailable then Tls13NativeRegister;
   tmo := -1;
@@ -209,17 +340,24 @@ begin
   fd := sock.fileno;
   TlsTimedOut := False;
   if tmo > 0 then TlsTimeoutMs := tmo else TlsTimeoutMs := 0;
-  TrustFiles := cafiles;
-  TrustSystem := system;
+  choice.Files := cafiles;
+  choice.System := system;
+  TrustChoice := @choice;
+  Tls13ErrorTo := @why;
   h := nil;
   try
     r := TlsHandshake(fd, tlsClient, host, h);
   finally
-    TrustFiles := '';
-    TrustSystem := True;
+    TrustChoice := nil;
+    Tls13ErrorTo := nil;
   end;
   TlsTimeoutMs := 0;
-  if r <> tlsOk then Failed('handshake');
+  if r <> tlsOk then
+  begin
+    if why = '' then why := Tls13NativeLastError;     { another backend's }
+    if TlsTimedOut then raise TimeoutError.Create('The handshake operation timed out');
+    Bad(why);
+  end;
   s := SSLSocket.Adopt(sock.detach, tmo);
   s.FTls := h;
   s.session := pynone;

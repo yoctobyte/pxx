@@ -1,0 +1,66 @@
+# PORT CA: asyncio over TLS against tools/aio_tls_server.py
+import asyncio, hashlib, ssl, sys
+port = int(sys.argv[1])
+ctx = ssl.create_default_context(cafile=sys.argv[2])
+def conn(**kw): return asyncio.open_connection("localhost", port, ssl=ctx, **kw)
+async def big(n):
+    r, w = await conn()
+    w.write(b"big %d\n" % n)
+    h = hashlib.sha256(); size = 0
+    while d := await r.read(100000): h.update(d); size += len(d)
+    w.close(); await w.wait_closed()
+    return size, h.hexdigest()[:12]
+async def up(n):
+    r, w = await conn()
+    w.write(b"count %d\n" % n); block = b"x" * 70001; left = n
+    while left > 0: w.write(block[:left]); left -= len(block); await w.drain()
+    a = await r.readline(); w.close(); await w.wait_closed()
+    return a
+async def echo(i):
+    r, w = await conn(); w.write(b"echo\n"); ok = 0
+    for k in range(20):
+        m = b"%d:%d\n" % (i, k); w.write(m)
+        if await r.readline() == m: ok += 1
+    w.close(); await w.wait_closed()
+    return ok
+class P(asyncio.Protocol):
+    def __init__(self): self.log = []; self.done = asyncio.get_running_loop().create_future()
+    def connection_made(self, t): self.t = t; self.log.append("made"); t.write(b"big 300000\n"); self.n = 0
+    def data_received(self, d):
+        self.n += len(d)
+        if len(self.log) == 1:
+            self.log.append("paused"); self.t.pause_reading(); self.log.append(self.t.is_reading())
+            asyncio.get_running_loop().call_later(0.1, self.go, self.n)
+    def go(self, n): self.log.append(n == self.n); self.t.resume_reading()
+    def eof_received(self): self.log.append("eof"); return False
+    def connection_lost(self, e): self.log.append(("lost", e)); self.done.set_result(None)
+async def main():
+    print(await big(1), await big(5000000)); print(await up(3000000))
+    print(sum(await asyncio.gather(*[echo(i) for i in range(20)])))
+    t, p = await asyncio.get_running_loop().create_connection(P, "localhost", port, ssl=ctx)
+    await p.done; print(p.log, p.n, t.is_closing(), t.can_write_eof())
+    r, w = await conn(); w.write(b"drop\n")
+    try: print(await r.read())
+    except OSError as e: print(type(e).__name__)
+    w.close()
+    try: await w.wait_closed()
+    except OSError as e: print(type(e).__name__)
+    r, w = await conn(); w.write(b"wait\n"); k = asyncio.create_task(r.read()); await asyncio.sleep(0.1); k.cancel()
+    try: await k
+    except asyncio.CancelledError: print("cancelled")
+    w.transport.abort()
+    try: await w.wait_closed()
+    except OSError: pass
+    # STARTTLS
+    r, w = await asyncio.open_connection("localhost", port + 1); w.write(b"STARTTLS\n"); print(await r.readline())
+    await w.start_tls(ctx, server_hostname="localhost"); w.write(b"echo\nsecret\n"); print(await r.readline(), w.get_extra_info("ssl_object").version())
+    w.close(); await w.wait_closed()
+    r, w = await asyncio.open_connection("localhost", port + 1); w.write(b"NEVER\n")
+    try: await w.start_tls(ctx, server_hostname="localhost", ssl_handshake_timeout=0.3)
+    except ConnectionAbortedError as e: print(e)
+    kept = []; quiet = await asyncio.start_server(lambda r, w: kept.append(w), "127.0.0.1", 0)
+    k = asyncio.create_task(asyncio.open_connection("localhost", quiet.sockets[0].getsockname()[1], ssl=ctx)); await asyncio.sleep(0.1); k.cancel()
+    try: await k
+    except asyncio.CancelledError: print("cancelled in the handshake")
+    quiet.close(); [w.close() for w in kept]
+asyncio.run(main())
