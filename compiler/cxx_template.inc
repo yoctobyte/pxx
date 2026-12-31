@@ -7188,6 +7188,15 @@ begin
   else if (CtSParent[oldPS] >= 0) and (CtSKind[CtSParent[oldPS]] = cskBlock) and
           (CtSOwner[CtSParent[oldPS]] < 0) and (CxlClosureOf(spec) >= 0) then
     CxiNewPS := CtScope(CtSKind[oldPS], CtSParent[oldPS], spec)
+  { ...and a friend template defined in a class that is no template sees
+    that class too, past its template<...> scope: clang Sanitizers.h's
+    `template <typename HasherT, llvm::endianness E> friend void addHash
+    (...)` reads the static member kNumElem, "was not declared" in
+    CompilerInvocation.cpp's getModuleHash. A class template's friends
+    are recorded per instance (CxtFriendClassOf, above) }
+  else if ((CtDFlags[pat] and cdfFriend) <> 0) and (CtSParent[oldPS] >= 0) and
+          (CxtFriendHost(CtSParent[oldPS]) >= 0) and (CtSKind[CxtFriendHost(CtSParent[oldPS])] = cskClass) then
+    CxiNewPS := CtScope(CtSKind[oldPS], CxtFriendHost(CtSParent[oldPS]), spec)
   else CxiNewPS := CtScope(CtSKind[oldPS], CtDScope[spec], spec);
   CxiSpec := spec;
   SetLength(CxiNodeMap, 0); SetLength(CxiScopeMap, 0); SetLength(CxiDeclMap, 0);

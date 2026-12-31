@@ -4340,6 +4340,22 @@ begin
 end;
 
 { class construction from analysed args }
+{ is overload candidate d an explicit constructor or conversion? A
+  constructor template's flag is on its pattern function: `template <class
+  _Del = deleter_type, ...> explicit unique_ptr (pointer)` was kept for
+  `return 0;` to a unique_ptr and tied with unique_ptr (nullptr_t), as
+  "ambiguous" (clang ExecuteCompilerInvocation.cpp) }
+function CxsExplicitCand(d: Integer): Boolean;
+var t, k: Integer;
+begin
+  t := CxsTarget(d);
+  { a member template of a class template instance names the pattern's
+    template first, then its function (as CxoIsConvCtorTemplate walks) }
+  k := 0;
+  while (t >= 0) and (CtDKind[t] = cdkTemplate) and (CtDPattern[t] >= 0) and (k < 4) do begin t := CtDPattern[t]; Inc(k); end;
+  Result := (t >= 0) and ((CtDFlagsOf(t) and cdfExplicit) <> 0);
+end;
+
 function CxsConstructNode(tok, cls, args: Integer; direct: Boolean): Integer;
 var n, i, c, last, cs, nc, cnt: Integer; hu: Boolean;
 begin
@@ -4423,15 +4439,15 @@ begin
     if not direct and (CxtProbe > 0) then
     begin
       c := CxoResolve(cs, args, -1, -1, CxsScope);
-      if (c >= 0) and ((CtDFlagsOf(CxsTarget(c)) and cdfExplicit) <> 0) then
+      if (c >= 0) and CxsExplicitCand(c) then
       begin
         cnt := 0;
         for i := 0 to CtListLen(cs) - 1 do
-          if (CtDFlagsOf(CxsTarget(CtListAt(cs, i))) and cdfExplicit) = 0 then Inc(cnt);
+          if not CxsExplicitCand(CtListAt(cs, i)) then Inc(cnt);
         nc := CtList(cnt);
         cnt := 0;
         for i := 0 to CtListLen(cs) - 1 do
-          if (CtDFlagsOf(CxsTarget(CtListAt(cs, i))) and cdfExplicit) = 0 then
+          if not CxsExplicitCand(CtListAt(cs, i)) then
           begin
             CtListSet(nc, cnt, CtListAt(cs, i));
             Inc(cnt);
@@ -4453,11 +4469,11 @@ begin
     begin
       cnt := 0;
       for i := 0 to CtListLen(cs) - 1 do
-        if (CtDFlagsOf(CxsTarget(CtListAt(cs, i))) and cdfExplicit) = 0 then Inc(cnt);
+        if not CxsExplicitCand(CtListAt(cs, i)) then Inc(cnt);
       nc := CtList(cnt);
       cnt := 0;
       for i := 0 to CtListLen(cs) - 1 do
-        if (CtDFlagsOf(CxsTarget(CtListAt(cs, i))) and cdfExplicit) = 0 then
+        if not CxsExplicitCand(CtListAt(cs, i)) then
         begin
           CtListSet(nc, cnt, CtListAt(cs, i));
           Inc(cnt);
