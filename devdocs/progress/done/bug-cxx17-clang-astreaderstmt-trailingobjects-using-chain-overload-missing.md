@@ -32,3 +32,13 @@ APValue, uint64_t>`), perhaps the TrailingObjects instance being made while
 APValue or ConstantExpr was incomplete and its using-declarations never
 re-resolved. Next: model with a base class (FullExpr) and APValue declared
 only at the point TrailingObjects<...> is first named.
+
+## Fixed 2026-12-31
+
+Cause: TrailingObjects<..., APValue, ...>'s Align argument,
+AlignmentCalcHelper's alignof (APValue), did not fold while parsing:
+APValue's `Data` is an AlignedCharArrayUnion whose bound is std::max over
+sizeofs, and before sema the evaluator ran std::max's body unanalysed
+(`__l.begin ()` unresolved). The constexpr analyse hook is now installed
+before parsing. ASTReaderStmt.cpp and ExprConstant.cpp compile. See
+bug-cxx17-llvm-sizeof-largestsdnode-has-no-size-in-three-codegen-units.

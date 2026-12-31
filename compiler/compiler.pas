@@ -4733,7 +4733,7 @@ begin
     end;
     if isCpp and Cxx17 then
     begin
-      {$ifndef PXX_NO_CFRONT}CxtInstallParserHooks; CxeInstallHooks; CxtDecltypeOf := @CxsDecltypeIn; CxtResolveHook := @CxsResolveT; CxeNoexceptHook := @CxsNoexceptIn; CxeLayoutHook := @CxbLayout; CxePrepHook := @CxsPrepClass; CxxParse17(Source, inFile); CxsAnalyze; CxgEhEnabled := not CxxNoExceptions;
+      {$ifndef PXX_NO_CFRONT}CxtInstallParserHooks; CxeInstallHooks; CxtDecltypeOf := @CxsDecltypeIn; CxtResolveHook := @CxsResolveT; CxeNoexceptHook := @CxsNoexceptIn; CxeLayoutHook := @CxbLayout; CxeAnalyseHook := @CxsAnalyseConstexpr; { also while parsing: a constant folded there, sizeof (LargestSDNode) or alignof (APValue) over llvm AlignedCharArrayUnion, ran std::max's body unanalysed and `__l.begin ()` resolved to nothing } CxePrepHook := @CxsPrepClass; CxxParse17(Source, inFile); CxsAnalyze; CxgEhEnabled := not CxxNoExceptions;
        Source := CxgEmit; CxgEhAddRuntime(Source);{$endif}
     end
     else if isCpp then CxxLowerToC(Source, inFile);

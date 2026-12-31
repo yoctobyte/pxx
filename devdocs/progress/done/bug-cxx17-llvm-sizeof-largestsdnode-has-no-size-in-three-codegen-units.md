@@ -58,3 +58,12 @@ evaluator resolve a member call on a parameter of known class type and
 deduce template calls from evaluated arguments in an unanalysed body, or
 defer the RecyclingAllocator argument (keep it unfolded until sema, as
 array bounds with CtTN < -1 already are). Not taken today.
+
+Fixed the same day: CxeAnalyseHook (CxsAnalyseConstexpr) is now installed
+before parsing, not only from CxsAnalyze, so a constant folded while
+parsing analyses the constexpr instance's body first, at its point of
+instantiation. MachineLICM compiles. The same cause broke clang
+ExprConstant.cpp and ASTReaderStmt.cpp: alignof (APValue), through
+AlignedCharArrayUnion's std::max, did not fold where TrailingObjects'
+AlignmentCalcHelper needed it, so the TrailingObjectsImpl chain was the
+undefined primary and its getTrailingObjectsImpl overloads were missing.
