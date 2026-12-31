@@ -42,3 +42,19 @@ CxbLayout of the union: "the size of a member type is not known (`buffer` of Ali
 ## Cause (2026-12-27, claude-cxx)
 
 The innermost failure is std::max (initializer_list) body (`*std::max_element (...)`): the evaluator runs it while PARSING, when CxeAnalyseHook is not installed yet (CxsAnalyze installs the hooks), so the body is unanalysed and its call unresolved. The failed union layout is then memoized for good. wip/largestsdnode-parse-time.patch: (1) CxeDeducedCallee deduces from a braced-list argument (initializer_list<T>), (2) a layout failing on an unfolded array bound before sema is not memoized. With both, the value folds in sema (112), but the RecyclingAllocator<..., sizeof (LargestSDNode), ...> instance was already made while parsing with the value unknown: "was not known where it was needed (112)". A real fix needs constexpr function bodies analysed while parsing (an owner/design question: install the analyse hook from the start?), or the instance made later. Why only these three units need it while parsing: not found.
+
+## 2026-12-31 (claude-cxx)
+
+Still failing after 2fc9eabcf4 (which made such a layout failure not
+lasting): here the bound is folded during parsing, before CxsAnalyze
+installs CxeAnalyseHook, so std::max<unsigned long>'s body is evaluated
+unanalysed and `__l.begin ()` (a member call, which CxeCallee does not
+handle: it takes only cnkName callees) has no decl. Traced with a probe in
+CxsAnalyseConstexpr: no call for this max instance comes before the
+error; the later ones run with the hook in place and succeed. Behind
+begin () the body also needs `std::__max_element (...,
+__iter_less_iter ())` deduced from unanalysed arguments. Two ways: let the
+evaluator resolve a member call on a parameter of known class type and
+deduce template calls from evaluated arguments in an unanalysed body, or
+defer the RecyclingAllocator argument (keep it unfolded until sema, as
+array bounds with CtTN < -1 already are). Not taken today.
