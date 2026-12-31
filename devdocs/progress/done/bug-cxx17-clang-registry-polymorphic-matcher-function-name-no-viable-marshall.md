@@ -36,3 +36,11 @@ name) with `ReturnType (*) (ArgType1)` substituted, in CxoIcs's function
 to pointer conversion (CxsSameFuncType): likely the real
 PolymorphicMatcher's return type is a ctkSpecial on one side and the
 instance class on the other.
+
+## 2026-12-31: compiles
+
+With claude/tempeh2 through the function-type key change (keyed by parts
+in CxtTypeKeyS) the no-viable error is gone. The unit then needs more than
+8 MB of stack (IRLowerAST, bug-irlowerast-stack-overflow-on-800-deep-
+nested-calls, fixed by frank-user's raised stack limit): with `ulimit -s
+65536` it compiles, rc 0.

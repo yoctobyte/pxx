@@ -3884,7 +3884,7 @@ begin
 end;
 
 function CxtTypeKeyS(t: Integer): AnsiString;
-var c, r: Integer; failed: Boolean;
+var c, r, i: Integer; failed: Boolean;
 begin
   if t < 0 then begin Result := '-'; Exit; end;
   if (CtTCv[t] <> 0) and (CtUnqual(t) <> t) then
@@ -3942,6 +3942,26 @@ begin
     ctkPtr: Result := 'p.' + CxtTypeKeyS(CtTSub[t]);
     ctkLRef: Result := 'r.' + CxtTypeKeyS(CtTSub[t]);
     ctkRRef: Result := 'rr.' + CxtTypeKeyS(CtTSub[t]);
+    { a function type by its parts: a parameter written as a template-id
+      (int (W<int> *)) and the same type substituted with the instance
+      are two handles, and std::function<int (std::vector<int>)> was two
+      instances, so pair<int, that function> two pairs: vector's back ()
+      returned the other one, "no viable function for a call to pair"
+      (clang Tooling Execution.cpp) }
+    ctkFunc:
+      if CxtKeyDepth < 16 then begin
+        Inc(CxtKeyDepth);
+        Result := 'f' + CtIntS(CtTFlags[t]) + '.' + CxtTypeKeyS(CtTSub[t]) + '(';
+        for i := 0 to CtListLen(CtTList[t]) - 1 do
+          Result := Result + CxtTypeKeyS(CtListAt(CtTList[t], i)) + ',';
+        Result := Result + ')';
+        Dec(CxtKeyDepth);
+      end
+      else Result := CtIntS(t);
+    { an array of a known bound likewise (an unfolded one stays its handle) }
+    ctkArray:
+      if CtTN[t] >= -1 then Result := 'a' + CtIntS(CtTN[t]) + '.' + CxtTypeKeyS(CtTSub[t])
+      else Result := CtIntS(t);
   else
     Result := CtIntS(t);
   end;
