@@ -1,5 +1,3 @@
-# from pkg import errors; errors.X in a def, while errors is still being read (cerberus)
-from py_errcycle import V, S
-from py_errcycle.u import cmp
-v = V()
-print(v.c().code, v.n(), v.errors, S().a(), cmp(v), cmp(3), v.many())
+# a def imports a module that imports a variable of this one at its top
+from py_circle.a import g, missing
+print(g(3), g(missing), missing)
