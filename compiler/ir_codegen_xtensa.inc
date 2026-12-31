@@ -531,6 +531,15 @@ begin
                         (IRC[addrNode] = 1);
 end;
 
+procedure XtSetWordLoad(rd, rs, off: Integer; ragged: Boolean);
+{ rd := word off of the set at [rs]; byte by byte (through a8, a9) when the set
+  is a packed record's field that may lie at an odd address.
+  bug-p-xtensa-whole-set-operations-on-a-packed-field-fault }
+begin
+  if ragged then EmitUnalignedLoadXtensa(rd, rs, off, 4, False)
+  else xtensa_l32i(rd, rs, off);
+end;
+
 function XtFieldOffFits(addrNode, sz: Integer; var off: Integer): Boolean;
 { Is addrNode a constant-offset field access whose offset fits the l8ui/l16*/
   l32i (and s8i/s16i/s32i) immediate for an access of sz bytes, so the offset
@@ -4986,7 +4995,7 @@ begin
               parameter after it read 0. }
             for j := 0 to (TypeSlotSize(tySet) div 4) - 1 do
             begin
-              xtensa_l32i(reg_xtensa_a2, reg_xtensa_a3, j * 4);
+              XtSetWordLoad(reg_xtensa_a2, reg_xtensa_a3, j * 4, XtensaAddrIsRagged(IRA[argNode]));
               XtensaPushA2;
             end;
             Inc(nArgs, TypeSlotSize(tySet) div 4);
@@ -5488,8 +5497,11 @@ begin
         XtensaPopA3;                              { a3 = src }
         for i := 0 to 7 do
         begin
-          xtensa_l32i(reg_xtensa_a4, reg_xtensa_a3, i * 4);
-          xtensa_s32i(reg_xtensa_a4, reg_xtensa_a2, i * 4);
+          XtSetWordLoad(reg_xtensa_a4, reg_xtensa_a3, i * 4, XtensaAddrIsRagged(IRB[node]));
+          if XtensaAddrIsRagged(IRA[node]) then
+            EmitUnalignedStoreXtensa(reg_xtensa_a4, reg_xtensa_a2, i * 4, 4)
+          else
+            xtensa_s32i(reg_xtensa_a4, reg_xtensa_a2, i * 4);
         end;
       end;
 
@@ -5503,20 +5515,21 @@ begin
         XtensaPopA2;                              { a2 = lhs }
         EmitLoadGlobAddrXtensa(reg_xtensa_a4, Integer(IRIVal[node]));  { a4 = scratch }
         { `-` is `and not`, and xtensa has no xori — hoist the -1 mask out of
-          the loop rather than materialising it eight times. }
+          the loop rather than materialising it eight times. In a10: a8 and
+          a9 are the unaligned load's. }
         if IntToTokenKind(IRC[node]) = tkMinus then
-          xtensa_movi(reg_xtensa_a8, -1);
+          xtensa_movi(reg_xtensa_a10, -1);
         for i := 0 to 7 do
         begin
-          xtensa_l32i(reg_xtensa_a5, reg_xtensa_a2, i * 4);
-          xtensa_l32i(reg_xtensa_a6, reg_xtensa_a3, i * 4);
+          XtSetWordLoad(reg_xtensa_a5, reg_xtensa_a2, i * 4, XtensaAddrIsRagged(IRA[node]));
+          XtSetWordLoad(reg_xtensa_a6, reg_xtensa_a3, i * 4, XtensaAddrIsRagged(IRB[node]));
           if IntToTokenKind(IRC[node]) = tkPlus then
             xtensa_or(reg_xtensa_a5, reg_xtensa_a5, reg_xtensa_a6)
           else if IntToTokenKind(IRC[node]) = tkStar then
             xtensa_and(reg_xtensa_a5, reg_xtensa_a5, reg_xtensa_a6)
           else if IntToTokenKind(IRC[node]) = tkMinus then
           begin
-            xtensa_xor(reg_xtensa_a6, reg_xtensa_a6, reg_xtensa_a8);   { not rhs }
+            xtensa_xor(reg_xtensa_a6, reg_xtensa_a6, reg_xtensa_a10);  { not rhs }
             xtensa_and(reg_xtensa_a5, reg_xtensa_a5, reg_xtensa_a6);
           end
           else if IntToTokenKind(IRC[node]) = tkSymDiff then
@@ -5528,8 +5541,8 @@ begin
 
     IR_SET_CMP:
       begin
-        { Compare two 32-byte sets. a8 = accumulated differences, a9 =
-          subset-direction violations (mirrors riscv32 and aarch64, 8 words).
+        { Compare two 32-byte sets. a10 = accumulated differences, a11 =
+          subset-direction violations; a8 and a9 are the unaligned load's (mirrors riscv32 and aarch64, 8 words).
           The final 0/1 materialisation uses the branch idiom the comparison
           arms above use, because xtensa has neither sltiu nor a zero register. }
         IREmitNodeXtensa(IRA[node]);              { a2 = lhs addr }
@@ -5537,38 +5550,35 @@ begin
         IREmitNodeXtensa(IRB[node]);              { a2 = rhs addr }
         xtensa_mov(reg_xtensa_a3, reg_xtensa_a2); { a3 = rhs }
         XtensaPopA2;                              { a2 = lhs }
-        xtensa_movi(reg_xtensa_a8, 0);            { differences }
-        xtensa_movi(reg_xtensa_a9, 0);            { violations }
-        if (IRC[node] = Ord(tkLe)) or (IRC[node] = Ord(tkLt)) or
-           (IRC[node] = Ord(tkGe)) or (IRC[node] = Ord(tkGt)) then
-          xtensa_movi(reg_xtensa_a11, -1);        { the `not` mask, hoisted }
+        xtensa_movi(reg_xtensa_a10, 0);            { differences }
+        xtensa_movi(reg_xtensa_a11, 0);            { violations }
         for i := 0 to 7 do
         begin
-          xtensa_l32i(reg_xtensa_a4, reg_xtensa_a2, i * 4);   { lhs word }
-          xtensa_l32i(reg_xtensa_a5, reg_xtensa_a3, i * 4);   { rhs word }
+          XtSetWordLoad(reg_xtensa_a4, reg_xtensa_a2, i * 4, XtensaAddrIsRagged(IRA[node]));   { lhs word }
+          XtSetWordLoad(reg_xtensa_a5, reg_xtensa_a3, i * 4, XtensaAddrIsRagged(IRB[node]));   { rhs word }
           xtensa_xor(reg_xtensa_a6, reg_xtensa_a4, reg_xtensa_a5);
-          xtensa_or(reg_xtensa_a8, reg_xtensa_a8, reg_xtensa_a6);
+          xtensa_or(reg_xtensa_a10, reg_xtensa_a10, reg_xtensa_a6);
           if (IRC[node] = Ord(tkLe)) or (IRC[node] = Ord(tkLt)) then
           begin
-            xtensa_xor(reg_xtensa_a6, reg_xtensa_a5, reg_xtensa_a11);  { not rhs }
-            xtensa_and(reg_xtensa_a6, reg_xtensa_a4, reg_xtensa_a6);   { lhs and not rhs }
-            xtensa_or(reg_xtensa_a9, reg_xtensa_a9, reg_xtensa_a6);
+            xtensa_and(reg_xtensa_a6, reg_xtensa_a4, reg_xtensa_a5);
+            xtensa_xor(reg_xtensa_a6, reg_xtensa_a6, reg_xtensa_a4);   { lhs and not rhs }
+            xtensa_or(reg_xtensa_a11, reg_xtensa_a11, reg_xtensa_a6);
           end
           else if (IRC[node] = Ord(tkGe)) or (IRC[node] = Ord(tkGt)) then
           begin
-            xtensa_xor(reg_xtensa_a6, reg_xtensa_a4, reg_xtensa_a11);  { not lhs }
-            xtensa_and(reg_xtensa_a6, reg_xtensa_a5, reg_xtensa_a6);   { rhs and not lhs }
-            xtensa_or(reg_xtensa_a9, reg_xtensa_a9, reg_xtensa_a6);
+            xtensa_and(reg_xtensa_a6, reg_xtensa_a4, reg_xtensa_a5);
+            xtensa_xor(reg_xtensa_a6, reg_xtensa_a6, reg_xtensa_a5);   { rhs and not lhs }
+            xtensa_or(reg_xtensa_a11, reg_xtensa_a11, reg_xtensa_a6);
           end;
         end;
         if IRC[node] = Ord(tkEq) then
-          EmitAsmXtensa(['movi a4, 1','movi a6, 0','beq a8, a6, .done',
+          EmitAsmXtensa(['movi a4, 1','movi a6, 0','beq a10, a6, .done',
                          'movi a4, 0','.done:','mov a2, a4'])
         else if IRC[node] = Ord(tkNeq) then
-          EmitAsmXtensa(['movi a4, 1','movi a6, 0','bne a8, a6, .done',
+          EmitAsmXtensa(['movi a4, 1','movi a6, 0','bne a10, a6, .done',
                          'movi a4, 0','.done:','mov a2, a4'])
         else if (IRC[node] = Ord(tkLe)) or (IRC[node] = Ord(tkGe)) then
-          EmitAsmXtensa(['movi a4, 1','movi a6, 0','beq a9, a6, .done',
+          EmitAsmXtensa(['movi a4, 1','movi a6, 0','beq a11, a6, .done',
                          'movi a4, 0','.done:','mov a2, a4'])
         else
         begin
@@ -5576,9 +5586,9 @@ begin
             rather than one block with two branches to the same label — labels
             are scoped per EmitAsmXtensa call, and one shape per block is the
             shape every other arm in this file already uses. }
-          EmitAsmXtensa(['movi a4, 1','movi a6, 0','beq a9, a6, .done',
+          EmitAsmXtensa(['movi a4, 1','movi a6, 0','beq a11, a6, .done',
                          'movi a4, 0','.done:']);
-          EmitAsmXtensa(['movi a5, 1','movi a6, 0','bne a8, a6, .done',
+          EmitAsmXtensa(['movi a5, 1','movi a6, 0','bne a10, a6, .done',
                          'movi a5, 0','.done:']);
           xtensa_and(reg_xtensa_a2, reg_xtensa_a4, reg_xtensa_a5);
         end;

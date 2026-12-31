@@ -25303,6 +25303,12 @@ test-core: $(COMPILER)
 	tools/run_target.sh arm32 $(TESTTMP)/pas_pkodd30_arm32 | diff test/test_packed_record_fields_at_odd_addresses.expected -
 	./$(COMPILER) --target=xtensa --platform=posix --xtensa-soft-mulhigh -O2 test/test_packed_record_fields_at_odd_addresses.pas $(TESTTMP)/pas_pkodd30_xtensa > /dev/null
 	tools/run_target.sh xtensa $(TESTTMP)/pas_pkodd30_xtensa | diff test/test_packed_record_fields_at_odd_addresses.expected -
+	./$(COMPILER) --target=xtensa --platform=posix --xtensa-soft-mulhigh --xtensa-long-calls test/test_packed_record_set_fields.pas $(TESTTMP)/pksetf_call0 > /dev/null
+	tools/run_target.sh xtensa $(TESTTMP)/pksetf_call0 | diff - test/test_packed_record_set_fields.expected
+	./$(COMPILER) --target=xtensa --platform=posix --xtensa-soft-mulhigh --xtensa-abi=windowed test/test_packed_record_set_fields.pas $(TESTTMP)/pksetf_windowed > /dev/null
+	tools/run_target.sh xtensa $(TESTTMP)/pksetf_windowed | diff - test/test_packed_record_set_fields.expected
+	./$(COMPILER) test/test_packed_record_set_fields.pas $(TESTTMP)/pksetf > /dev/null
+	$(TESTTMP)/pksetf | diff - test/test_packed_record_set_fields.expected
 	./$(COMPILER) test/test_an_unused_generic_static_method.pas $(TESTTMP)/p_ungenst28 > /dev/null
 	$(TESTTMP)/p_ungenst28 | diff test/test_an_unused_generic_static_method.expected -
 	./$(COMPILER) test/test_pstring_beside_typinfo.pas $(TESTTMP)/p_pstrti28 > /dev/null
