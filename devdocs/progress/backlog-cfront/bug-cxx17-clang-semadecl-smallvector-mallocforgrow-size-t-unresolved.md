@@ -117,3 +117,31 @@ still fails exactly as before, in every build: the bug is in the logic.
 The 104-line reduction's dependence on layout was one of these reads.
 Next: a reduction with the guarded build (it is deterministic now), from
 the full unit again.
+
+## Deterministic reduction with the guarded build (31 Dec, bb721244ab)
+
+Sema.h + Overload.h still reproduces, now the same every run. The reduction
+(547 lines, ~/.claude/projects/-home-neo-pxx/scripts/semadecl-mallocforgrow-red2.cpp,
+SRC= for u1.py) needs all three of these; replacing any one compiles:
+
+    // AmbiguousConversionSequence (inside ImplicitConversionSequence's union):
+    using ConversionSet = SmallVector<std::pair<NamedDecl *, FunctionDecl *>, 4>;
+    char Buffer[sizeof(ConversionSet)];                  // Buffer[64]: compiles
+    // OverloadCandidateSet:
+    unsigned DeferredCandidatesCount : 8 * sizeof(unsigned) - 2;   // 30: compiles
+    using iterator = SmallVectorImpl<OverloadCandidate>::iterator; // dropped: compiles
+
+Likely chain, not traced yet: the parser folds the bit-field width while
+OverloadCandidateSet is open; something in that pulls the class's members
+in, the alias instantiates SmallVectorImpl<OverloadCandidate>,
+OverloadCandidate's layout reaches the union's Buffer bound, and
+sizeof(SmallVector<pair<...>>) needs SmallVectorSizeType<pair<...>> while a
+class around it is open (CxbLayout refuses an open class and sets
+CxbSawCloning so the failure is not memoized). Some instance made then is
+kept with conditional_t unfolded, and it is the one
+SmallVector<pair<IdentifierInfo *, SetVector<...>>> later reuses. Candidate
+culprit: an instance key that does not tell the two pair arguments apart,
+or an unfolded alias instance (the sizeof argument keyed as its node 'n..'
+by CxtArgsKeyS) memoized although CxbSawCloning was set. Next: DUMPC or
+trace of the SmallVectorSizeType / conditional_t instances in the 547-line
+file.
