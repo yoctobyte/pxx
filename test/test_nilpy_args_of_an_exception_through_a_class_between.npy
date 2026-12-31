@@ -1,0 +1,14 @@
+# class B(V), class V(ValueError): super().__init__(text) sets args
+class A(Exception):
+    def __init__(self, a): super().__init__("m" + a)
+class V(ValueError): pass
+class B(V):
+    def __init__(self, a): super().__init__("m" + a); self.a = a
+class B2(ValueError):
+    def __init__(self, a: str): super().__init__(f"m {a}")
+class C(Exception):
+    def __init__(self, a, b): self.a = a
+class D(C):
+    def __init__(self, a):
+        super().__init__("q", a)
+for e in (A("1"), B("2"), B2("3"), C("4", 5), D("6")): print(repr(e), e.args, str(e))

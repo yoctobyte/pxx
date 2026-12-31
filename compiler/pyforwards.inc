@@ -591,6 +591,8 @@ function PyUMethOwner(ci, mmi: Integer): Integer; forward;
 function PySubSplitWord(const m, nm: AnsiString): Boolean; forward;
 procedure PySubSpellNames(p, lo: Integer); forward;
 function PySubClassAt(const nm: AnsiString; lo: Integer): Integer; forward;
+function PyMixBodyUsesSuper(bci: Integer): Boolean; forward;
+function PySubTypingHead(const w: AnsiString): Boolean; forward;
 function PySubOwnDef(c: Integer; const nm: AnsiString; lo: Integer): Integer; forward;
 function PySubDecorated(i, lo: Integer): Integer; forward;
 function PySubUnpacks(k: Integer; const nm: AnsiString): Boolean; forward;

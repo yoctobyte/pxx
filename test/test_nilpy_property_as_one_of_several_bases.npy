@@ -1,0 +1,45 @@
+# class cached_property(property, Generic[T]) (werkzeug)
+import typing as t
+_T = t.TypeVar("_T"); _missing = object()
+class cached_property(property, t.Generic[_T]):
+    def __init__(self, fget: t.Callable[[t.Any], _T], name: "str | None" = None, doc: "str | None" = None) -> None:
+        super().__init__(fget, doc=doc)
+        self.__name__ = name or fget.__name__
+        self.slot_name = f"_cache_{self.__name__}"
+        self.__module__ = fget.__module__
+    def __set__(self, obj: object, value: _T) -> None:
+        if hasattr(obj, "__dict__"): obj.__dict__[self.__name__] = value
+        else: setattr(obj, self.slot_name, value)
+    def __get__(self, obj: object, type: type = None) -> _T:
+        if obj is None: return self
+        obj_dict = getattr(obj, "__dict__", None)
+        if obj_dict is not None: value: _T = obj_dict.get(self.__name__, _missing)
+        else: value = getattr(obj, self.slot_name, _missing)
+        if value is _missing:
+            value = self.fget(obj)
+            if obj_dict is not None: obj.__dict__[self.__name__] = value
+            else: setattr(obj, self.slot_name, value)
+        return value
+    def __delete__(self, obj: object) -> None:
+        if hasattr(obj, "__dict__"): del obj.__dict__[self.__name__]
+        else: setattr(obj, self.slot_name, _missing)
+class E:
+    n = 0
+    @cached_property
+    def value(self):
+        "doc"
+        self.n += 1
+        return 42 + self.n
+e = E(); print(e.value, e.value, e.n); e.value = 16; print(e.value); del e.value; print(e.value, e.n)
+print(isinstance(E.__dict__["value"], cached_property))
+class P(property):
+    pass
+class F:
+    def __init__(self): self._x = 1
+    @P
+    def x(self): return self._x
+    @x.setter
+    def x(self, v): self._x = v
+    @x.deleter
+    def x(self): self._x = None
+f = F(); f.x = 4; print(f.x); del f.x; print(f.x)

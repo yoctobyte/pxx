@@ -1,0 +1,14 @@
+# globals() beside if t.TYPE_CHECKING imports (werkzeug)
+import typing as t
+if t.TYPE_CHECKING:
+    from fractions import Fraction as Request
+    from py_firstline.b import T1
+    from datetime import date
+    Zed = Request
+class HE(Exception): code = 4
+def find():
+    for obj in globals().values():
+        try:
+            if issubclass(obj, HE): return obj.__name__
+        except TypeError: pass
+print(find(), "Request" in globals(), "HE" in globals())

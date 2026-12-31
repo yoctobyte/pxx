@@ -1,0 +1,30 @@
+# class Url(typing.NamedTuple('Url', [..])) (urllib3), B = ABCMeta('B', (object,), {}) (glom)
+import typing, abc
+from abc import ABCMeta
+class Url(
+    typing.NamedTuple(
+        "Url",
+        [
+            ("scheme", typing.Optional[str]),
+            ("port", typing.Optional[int]),
+        ],
+    )
+):
+    """doc"""
+    def __new__(cls, scheme: "str | None" = None, port: "int | None" = None):
+        if scheme is not None: scheme = scheme.lower()
+        return super().__new__(cls, scheme, port)
+    @property
+    def both(self): return (self.scheme, self.port)
+u = Url("HTTP", 80); print(u, u.both, u[0], u._replace(port=3), u == ("http", 80), Url(), Url._fields, isinstance(u, tuple))
+class V(typing.NamedTuple("V", [("a", int)])): pass
+print(V(2), V(2).a)
+_B = ABCMeta('_B', (object,), {})
+_C = abc.ABCMeta('_C', (object,), {})
+class It(_B):
+    @classmethod
+    def __subclasshook__(cls, C):
+        if C in (str,): return False
+        return callable(getattr(C, "__iter__", None))
+class I2(_C): x = 1
+print(isinstance([], It), isinstance("", It), isinstance(1, It), I2().x, issubclass(I2, _C))

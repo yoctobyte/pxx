@@ -1,0 +1,5 @@
+# from pkg import mod; pkg.mod.R(3); a pkg/enum.py (dnspython)
+import py_enumpkg.r
+from py_enumpkg import b2
+print(py_enumpkg.r.R(3).name, py_enumpkg.r.R(1).name, py_enumpkg.r.R["A"])
+print(b2.R(1), b2.R.two())

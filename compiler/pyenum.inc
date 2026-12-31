@@ -21,6 +21,7 @@ var
   PyEnumCount: Integer = 0;
   PyEnumName: array[0..MAX_PYENUM - 1] of AnsiString;
   PyEnumMembers: array[0..MAX_PYENUM - 1] of Boolean;   { it has members }
+  PyEnumMissing: array[0..MAX_PYENUM - 1] of Boolean;   { a _missing_, its own or a base's }
   PyEnumInit: array[0..MAX_PYENUM - 1] of Boolean;      { ..and its own __init__ }
   PyEnumFlag: array[0..MAX_PYENUM - 1] of Boolean;
   PyEnumParent: array[0..MAX_PYENUM - 1] of Integer;    { the memberless one it extends, or -1 }
@@ -131,6 +132,33 @@ begin
   if Result = -1 then Result := PyEnumFind(nm);
 end;
 
+{ `shop.kinds.Size(3)`, the name at i, with an `import shop.kinds`? }
+function PyEnumPathImported(i, lo: Integer): Boolean;
+var a, n, k, j: Integer;
+begin
+  Result := False;
+  a := i - 2;
+  while (a > lo + 1) and (Tokens[a - 1].Kind = tkDot) and (Tokens[a - 2].Kind = tkIdent) do a := a - 2;
+  n := i - 1 - a;                { tokens of the path }
+  if n < 3 then Exit;
+  k := lo;
+  while (k < PyLexedRangeEnd(lo) - n) and not Result do
+  begin
+    if (Tokens[k].Kind in [tkUses, tkComma]) and PyNcIs(k + 1, PyLexTokText(a)) and (k + 1 <> a) then
+    begin
+      j := 0;
+      while (j < n) and (Tokens[k + 1 + j].Kind = Tokens[a + j].Kind) and
+            ((Tokens[a + j].Kind = tkDot) or PyNcIs(k + 1 + j, PyLexTokText(a + j))) do Inc(j);
+      if (j = n) and (Tokens[k + 1 + n].Kind in [tkNewline, tkComma, tkSemicolon]) then
+      begin
+        j := PyNcLineOf(k + 1);
+        Result := Tokens[j].Kind = tkUses;
+      end;
+    end;
+    Inc(k);
+  end;
+end;
+
 function PyEnumIsBase(const nm: AnsiString): Boolean;
 begin
   Result := (nm = 'Enum') or (nm = 'IntEnum') or (nm = 'StrEnum') or
@@ -145,7 +173,6 @@ begin
 end;
 
 { Python source to tokens, all of them on `line`, without the final EOF. }
-var PySnippetDepth: Integer = 0;     { > 0: a text of the compiler is lexed, no file }
 
 procedure PyLexSnippet(const text: AnsiString; line: Integer; var b: TPyTokBuf);
 var savedSource: AnsiString; savedLine, start, i: Integer; savedApp: Boolean;
@@ -333,6 +360,12 @@ begin
     '            return r' + NL;
   s := s +
     '        raise ValueError(repr(v) + " is not a valid @")' + NL;
+  if missing then
+    s := s +
+    '    ~staticmethod' + NL +
+    '    def _enum_fresh_(v):' + NL +
+    '        r = [$(None, v)]' + NL +
+    '        return r[0]' + NL;
   if flag then
     s := s +
     '    ~staticmethod' + NL +
@@ -409,7 +442,8 @@ begin
   if Tokens[k - 1].Kind = tkDot then
   begin
     if not PyEnumIsBase(nm) then Exit;
-    if PyNcIs(k - 2, 'enum') then begin Result := nm; Exit; end;
+    { not of `dns.enum.IntEnum` }
+    if PyNcIs(k - 2, 'enum') and (Tokens[k - 3].Kind <> tkDot) then begin Result := nm; Exit; end;
     for i := lo to hi - 3 do
       if PyNcIs(i, 'enum') and PyNcIs(i + 1, 'as') and PyNcIs(i + 2, PyLexTokText(k - 2)) then Result := nm;
     Exit;
@@ -627,6 +661,7 @@ begin
   PyEnumPath[row] := PasSrcOfTok(c);
   PyEnumMembers[row] := False;
   PyEnumInit[row] := False;
+  PyEnumMissing[row] := False;
   PyEnumFlag[row] := False;
   PyEnumParent[row] := parent;
   if parent >= 0 then bnm := PyLexTokText(base)
@@ -636,6 +671,7 @@ begin
     if PyEnumMembers[parent] then
       PyEnumError(c, cls + ' cannot extend ' + bnm + ', an enumeration with members');
     PyEnumInit[row] := PyEnumInit[parent];
+    PyEnumMissing[row] := PyEnumMissing[parent];
     PyEnumFlag[row] := PyEnumFlag[parent];
   end
   else
@@ -731,14 +767,14 @@ begin
   { is there a member at all? }
   SetLength(mem, 0); SetLength(attr, 0);
   nMem := 0; nAttr := 0;
-  missing := False;
+  missing := PyEnumMissing[row];
   d := 0;
   for k := bodyStart to e - 2 do
     if Tokens[k].Kind = tkIndent then Inc(d)
     else if Tokens[k].Kind = tkDedent then Dec(d)
     else if (d = 0) and (Tokens[k].Kind = tkFunction) and PyNcIs(k + 1, '__init__') then
       PyEnumInit[row] := True;
-  { `OK = 200, "fine"`: with its brackets. `self._value_ = v` is .value too. }
+  { `OK = 200, "fine"`: with its brackets. `self._value_ = v` is .value too, _name_ .name. }
   k := bodyStart;
   d := 0;
   while k < e - 2 do
@@ -762,13 +798,14 @@ begin
         Inc(e, 2);
       end;
     end
-    else if (Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind = tkDot) and PyNcIs(k + 2, '_value_') and
+    else if (Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind = tkDot) and (PyNcIs(k + 2, '_value_') or PyNcIs(k + 2, '_name_')) and
             (Tokens[k + 3].Kind = tkAssign) and PyNcLineStart(k, c) then
     begin
       PyTbInit(one);
       PyTbTok(one, Tokens[k]);
       PyTbAdd(one, tkDot, '', Tokens[k].Line);
-      PyTbAdd(one, tkIdent, 'value', Tokens[k].Line);
+      if PyNcIs(k + 2, '_name_') then PyTbAdd(one, tkIdent, 'name', Tokens[k].Line)
+      else PyTbAdd(one, tkIdent, 'value', Tokens[k].Line);
       PyTbAdd(one, tkAssign, '', Tokens[k].Line);
       PyTbInsert(k, one);
       Inc(e, 4);
@@ -825,7 +862,26 @@ begin
       own := Tokens[k].Kind = tkFunction;
       if own and PyNcIs(k + 1, '__init__') then
         PyNcSetName(k + 1, '_enum_init_')
-      else if own and PyNcIs(k + 1, '_missing_') then missing := True;
+      else if own and PyNcIs(k + 1, '_missing_') then
+      begin
+        missing := True;
+        PyEnumMissing[row] := True;
+        { `m = int.__new__(cls, value)`: a member without a name }
+        i := k + 2;
+        while (i < e - 6) and (i < PyNcEnd(k)) do
+        begin
+          if (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkDot) and PyNcIs(i + 2, '__new__') and
+             (Tokens[i + 3].Kind = tkLParen) and PyNcIs(i + 4, 'cls') and
+             (PyNcIs(i, 'int') or PyNcIs(i, 'str') or PyNcIs(i, 'object')) then
+          begin
+            PyNcSetName(i, 'cls');
+            PyNcSetName(i + 2, '_enum_fresh_');
+            if Tokens[i + 5].Kind = tkComma then begin RemoveTokens(i + 4, 2); Dec(e, 2); end
+            else PyNcSetName(i + 4, 'None');
+          end;
+          Inc(i);
+        end;
+      end;
       i := PyNcEnd(k);
       if i < 0 then k := PyEnumLineEnd(k) else k := i;
       Continue;
@@ -1146,7 +1202,8 @@ begin
           end;
           r := known[r] - 1;
         end
-        else if (Tokens[i - 2].Kind = tkIdent) and PyNameIsImportedModule(PyLexTokText(i - 2), lo, PyLexedRangeEnd(lo)) then
+        else if (Tokens[i - 2].Kind = tkIdent) and (PyNameIsImportedModule(PyLexTokText(i - 2), lo, PyLexedRangeEnd(lo)) or
+                PyEnumPathImported(i, lo)) then
           r := PyEnumDotted(PyEnumName[r], i - 2, lo, PyLexedRangeEnd(lo))
         else r := -1;
       if r >= 0 then
@@ -1254,7 +1311,9 @@ begin
   begin
     path := KeyStrs[PasSrcRangeId[m]];
     if (path = 'enum.py') or
-       ((Length(path) >= 8) and (Copy(path, Length(path) - 7, 8) = '/enum.py')) then Exit;
+       ((Length(path) >= 8) and (Copy(path, Length(path) - 7, 8) = '/enum.py')) then
+      { dns/enum.py is dns.enum, which imports the real one }
+      if (path = 'enum.py') or not PySourceExists(Copy(path, 1, Length(path) - 7) + '__init__.py') then Exit;
   end;
   found := False;
   idx := 0;

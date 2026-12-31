@@ -1,0 +1,21 @@
+# if Response is None: from .wrappers import Response
+import typing as t
+if t.TYPE_CHECKING:
+    from .wrappers.response import Response
+def redirect(loc: str, code: int = 302, Response: "type[Response] | None" = None) -> "Response":
+    if Response is None:
+        from collections import OrderedDict as Response
+    r = Response()
+    r["l"] = loc
+    return r
+print(list(redirect("a").items()), redirect("b", 3, dict))
+def red(loc, R=None):
+    if R is None:
+        from collections import OrderedDict as R
+    r = R(); r["l"] = loc
+    return r
+def red3(loc, dumps=None):
+    if dumps is None:
+        from json import dumps
+    return dumps(loc)
+print(list(red("a").items()), red("b", dict), red3([1]), red3(1, str))

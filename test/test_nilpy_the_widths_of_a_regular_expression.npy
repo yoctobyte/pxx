@@ -1,0 +1,15 @@
+# re._parser.parse(p).getwidth() (lark)
+import re, sys
+if sys.version_info >= (3, 11):
+    import re._parser as sre_parse
+    import re._constants as sre_constants
+else:
+    import sre_parse
+    import sre_constants
+pats = [r"abc", r"a|bc|", r"a*", r"(a+)b?", r"[^]a-z]+x{2,5}", r"\d{3}", r"(?P<n>ab)(?P=n)\1", r"(?:x|yy){2}", r"a(?=b)", r"(?<!c)d",
+        r"(?i)a", r"(?x) a b # c", r"(?i:ab)c", r"\bfoo\b", r"\x41\u1234\n", r"(a)?(?(1)b|cc)", r"a{,3}", r"a{2,}", r"a{x}", r"(?#hi)a", r"^$",
+        r'"(?!"").*?(?<!\\)(\\\\)*?"i?', r"[\]]", r"((a|b)c|d)+?", r"", r"(?s:.)", r"\Aab\Z", r"a{0}", r"x*+", r"(?>ab)"]
+for p in pats: print(p, sre_parse.parse(p).getwidth())
+for p in ["(a", "a)", "[a", "*a", "a**", r"\q", "(?Zx)", r"\2", "a{3,1}", "(?P=x)"]:
+    try: print(p, sre_parse.parse(p).getwidth())
+    except sre_constants.error as e: print(p, "error")

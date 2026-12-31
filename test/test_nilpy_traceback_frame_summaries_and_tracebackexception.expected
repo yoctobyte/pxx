@@ -1,0 +1,16 @@
+<FrameSummary file nofile.py, line 3 in g> 3 nofile.py 3 g '' g 4
+a.py 7 h x = 1
+  File "a.py", line 1, in f
+    f()
+  File "a.py", line 1, in f
+    f()
+  File "a.py", line 1, in f
+    f()
+  [Previous line repeated 3 more times]
+  File "b.py", line 2, in g
+  File "a.py", line 1, in f
+    f()
+{'q': "'z'", 'a': '1'}
+'k' TracebackException ["KeyError: 'k'\n"] invalid literal for int() with base 10: 'x' <class 'ValueError'>
+KeyError: 'k'
+ValueError: a

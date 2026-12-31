@@ -24,8 +24,16 @@ class Property:
             raise AttributeError("property has no setter")
         self.fset(obj, value)
 
+    def __delete__(self, obj: Any) -> None:
+        if self.fdel is None:
+            raise AttributeError("property has no deleter")
+        self.fdel(obj)
+
     def getter(self, f: Any) -> Any:
         return type(self)(f, self.fset, self.fdel, self.__doc__)
 
     def setter(self, f: Any) -> Any:
         return type(self)(self.fget, f, self.fdel, self.__doc__)
+
+    def deleter(self, f: Any) -> Any:
+        return type(self)(self.fget, self.fset, f, self.__doc__)

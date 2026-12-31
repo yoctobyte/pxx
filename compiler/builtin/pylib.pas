@@ -839,8 +839,11 @@ type
   SystemExit        = class(BaseException)
   public
     { CPython's rule: no argument is None, one is itself, more are the tuple }
+    FCode: Variant;
+    FCodeSet: Boolean;            { `e.code = 3` }
     function __prop_get_code: Variant;
-    property code: Variant read __prop_get_code;
+    procedure __prop_set_code(const v: Variant);
+    property code: Variant read __prop_get_code write __prop_set_code;
   end;
   GeneratorExit     = class(BaseException) end;
   TimeoutError      = class(OSError) end;
@@ -7723,6 +7726,24 @@ function PyDeclaredAttrSet(obj: Pointer; const name: AnsiString; const val: Vari
 
 function PyIsBareContainer(o: TObject): Boolean; forward;
 
+{ `new.__dict__ = self.__dict__.copy()`: what the object had is gone, except the
+  fields its class declares, which take a value from d or keep theirs }
+procedure PySetDict(obj: Pointer; const d: Variant);
+var ks: TPyList; src: TPyDict; i: Integer; o: Pointer;
+begin
+  o := nil;
+  if pyvartag(d) = 7 then o := pyvarobj(d);
+  if (o = nil) or not (TObject(o) is TPyDict) then
+    raise TypeError.Create('__dict__ must be set to a dictionary, not a ''' + pytype_name_v(d) + '''');
+  src := TPyDict(o);
+  PXXObjRetain(o);
+  ks := pylist_v(d);
+  if PyDynAttrs(obj) <> nil then PyDynAttrs(obj).clear;
+  for i := 0 to ks.count - 1 do pydynattr_set_raw(obj, pystr_of(ks.at(i)), src.fetch(ks.at(i)));
+  PXXObjRelease(Pointer(ks));
+  PXXObjRelease(o);
+end;
+
 procedure pydynattr_set(obj: Pointer; const name: AnsiString; const val: Variant);
 begin
   { THE WRITE TWIN OF pydynattr_get'S nil ARM, which has raised here all along.
@@ -7760,7 +7781,10 @@ begin
     raise AttributeError.Create('''' + PyObjTypeName(obj) + ''' object has no attribute ''' + name
       + ''' and no __dict__ for setting new attributes');
   if name = '__dict__' then
-    raise TypeError.Create('Nil Python: an object''s __dict__ cannot be replaced; use o.__dict__.update(d)');
+  begin
+    PySetDict(obj, val);
+    Exit;
+  end;
   PyDynAttrNameSeen[PyDynAttrNameSlot(name)] := 1;   { BEFORE the store: see PyDynAttrNameSeen }
   PyDynAttrsNew(obj).store(name, val);
 end;
@@ -28996,9 +29020,20 @@ begin
   PXXPromoToVariant(dst, @pr);
 end;
 
+procedure SystemExit.__prop_set_code(const v: Variant);
+begin
+  FCode := v;
+  FCodeSet := True;
+end;
+
 function SystemExit.__prop_get_code: Variant;
 var a: TPyList;
 begin
+  if FCodeSet then
+  begin
+    Result := FCode;
+    Exit;
+  end;
   Result := pynone;
   if argsv = nil then Exit;
   a := TPyList(argsv);
@@ -42882,7 +42917,7 @@ begin
   want := PClassRTTI(Pointer(NativeInt(PPyVarRec(@t)^.Payload)));
   if want = nil then Exit;
   if pyvartag(PyMetaV) <> 0 then
-    if PyMetaAsk(t, 'instancecheck', x, mr) then
+    if PyMetaAsk(t, 'instancecheck', x, mr) and not pyvar_notimpl(mr) then
     begin
       Result := pyvar_to_bool(mr);
       Exit;
@@ -42991,7 +43026,7 @@ end;
 function pyissubclass_v(const c: Variant; const t: Variant): Boolean;
 { `issubclass(c, t)` with a class held in a value; t may be a tuple. }
 var
-  o: TObject; i: Integer; ct, tt: Int64; curr: PClassRTTI; nm: AnsiString;
+  o: TObject; i: Integer; ct, tt: Int64; curr: PClassRTTI; nm: AnsiString; mr: Variant;
 begin
   Result := False;
   ct := pyvartag(c);
@@ -43052,6 +43087,12 @@ begin
     end;
     Exit;
   end;
+  if pyvartag(PyMetaV) <> 0 then
+    if PyMetaAsk(t, 'subclasscheck', c, mr) and not pyvar_notimpl(mr) then
+    begin
+      Result := pyvar_to_bool(mr);
+      Exit;
+    end;
   if ct = 11 then
     Result := __pxxInheritsFrom(Pointer(NativeInt(PPyVarRec(@c)^.Payload)),
                                 Pointer(NativeInt(PPyVarRec(@t)^.Payload)));

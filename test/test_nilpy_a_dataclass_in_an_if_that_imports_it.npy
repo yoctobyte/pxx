@@ -1,0 +1,14 @@
+# from dataclasses import dataclass under an if (rich)
+if __name__ == "__main__":
+    from dataclasses import dataclass, field
+
+    @dataclass
+    class E:
+        size: int = 0
+        ratio: int = 1
+    @dataclass(frozen=True)
+    class F:
+        size: list = field(default_factory=list)
+
+    resolved = [E(3), F()]
+    print(resolved)

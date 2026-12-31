@@ -17,7 +17,6 @@
 var
   PyMetaNames: AnsiString = ':';     { the metaclasses, `:M:` }
   PyMetaDefs: AnsiString = ':';      { what they define or inherit, `:M.__call__:` }
-  PyMetaInst: AnsiString = ':';      { classes with an __instancecheck__ in their metaclass }
   PyMetaHooked: AnsiString = ':';    { the classes that have one }
 
 function PyMetaIn(const list, w: AnsiString): Boolean;

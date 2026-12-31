@@ -1,0 +1,2 @@
+# from . import get_console at the top of a module the package reads (rich)
+import py_latedef; print(py_latedef.pr(1)); from py_latedef.con import C; print(C().disp()); from py_latedef import jup; print(jup.disp2(4))

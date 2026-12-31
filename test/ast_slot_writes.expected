@@ -1012,7 +1012,6 @@ AN_CALL Left tagArg
 AN_CALL Left tailArg
 AN_CALL Left tpBlobNode
 AN_CALL Left tpCallNode
-AN_CALL Left tpObjNode
 AN_CALL Left unboxArg
 AN_CALL Left unpElem
 AN_CALL Left vListNode

@@ -1,0 +1,20 @@
+# json_module = json; def json(self)
+from __future__ import annotations
+import json
+import typing as t
+class R:
+    x = 1
+    json_module = json
+    @property
+    def j(self) -> t.Any | None:
+        return self.json_module.dumps([1])
+    @property
+    def json(self) -> t.Any: return self.j
+    def js(self, **kw: t.Any):
+        import json as other
+        return self.json_module.loads("[1, 2]", **kw), other.dumps(3)
+class Q:
+    @staticmethod
+    def dumps(x): return "Q"
+class S(R): json_module = Q
+print(R().json, R().j, S().j, R().js(), R.json_module is json)

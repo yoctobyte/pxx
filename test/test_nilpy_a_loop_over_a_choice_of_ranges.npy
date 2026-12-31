@@ -1,0 +1,11 @@
+# for r in range(a) if c else range(b) (chess)
+def f(o, xs):
+    r = []
+    for i in range(3, -1, -1) if o else range(4): r.append(i)
+    for x in xs if xs else [7]:
+        r.append(x)
+    for a, b in enumerate(xs) if o else []:
+        r.append((a, b))
+    return r
+print(f(1, [1]), f(0, []))
+print([c for c in ("ab" if f else "c")])

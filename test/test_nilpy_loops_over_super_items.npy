@@ -1,0 +1,38 @@
+# for k, v in super().items(), also over a class between
+class T(dict):
+    def get2(self, k): return super().get(k)
+class M(T):
+    def items(self, multi=False):
+        for key, values in super().items():
+            if multi:
+                for v in values: yield key, v
+            else: yield key, values[0]
+    def values(self):
+        for v in super().values(): yield v[0]
+    def lists(self): return [(k, list(v)) for k, v in super().items()]
+    def keys(self):
+        yield from super().keys()
+    def n(self):
+        r = 0
+        for i, (k, v) in enumerate(super().items()): r += i
+        return r
+m = M(a=[1, 2], b=[3])
+print(list(m.items()), list(m.items(True)), list(m.values()), m.lists(), list(m.keys()), m.n())
+class P:
+    def its(self): return [(1, 2), (3, 4)]
+class Q(P):
+    def its(self):
+        for a, b in super().its(): yield a + b
+print(list(Q().its()))
+class T(dict): pass
+class M(T):
+    def lists(self): return [(k, list(v)) for k, v in super().items()]
+    def n(self):
+        r = 0
+        for i, (k, v) in enumerate(super().items()): r += i
+        return r
+    def ks(self): return [k for k in super().keys()]
+    def one(self):
+        for i in super().items(): print(i)
+m = M(a=[1, 2], b=[3])
+print(m.lists(), m.n(), m.ks()); m.one()

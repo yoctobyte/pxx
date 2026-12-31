@@ -1,0 +1,28 @@
+# _missing_ of a base enumeration, int.__new__(cls, v) in it (dnspython)
+import enum
+class IE(enum.IntEnum):
+    @classmethod
+    def _missing_(cls, value):
+        val = int.__new__(cls, value)
+        val._name_ = f"X{value}"
+        val._value_ = value
+        return val
+    @classmethod
+    def mk(cls, t): return cls[t]
+class R(IE):
+    A = 1
+    B = 28
+print(R(1), R(28).name, R(77).name, R(77).value, R(77) == 77, R.mk("A"), int(R(9)), repr(R(5)))
+import enum
+class IE(enum.IntEnum):
+    @classmethod
+    def _missing_(cls, value):
+        print("miss", value, cls.__name__)
+        return cls.pick()
+    @classmethod
+    def pick(cls):
+        return cls["A"]
+class R(IE):
+    A = 1
+    B = 28
+print(R(1).name, R(77).name)

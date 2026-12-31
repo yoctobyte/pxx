@@ -149,25 +149,31 @@ function run(const args: Variant; const cwd: Variant = 0;
              const universal_newlines: Variant = 0;
              const input: Variant = 0; const shell: Variant = 0;
              const env: Variant = 0; const encoding: Variant = 0;
-             const errors: Variant = 0): CompletedProcess;
+             const errors: Variant = 0; const close_fds: Variant = 0;
+             const start_new_session: Variant = 0): CompletedProcess;
 { `subprocess.call(argv)` — waits and hands back the status. }
 function call(const args: Variant; const stdin: Variant = 0; const stdout: Variant = 0;
               const stderr: Variant = 0; const shell: Variant = 0; const cwd: Variant = 0;
-              const timeout: Variant = 0; const env: Variant = 0): Integer;
+              const timeout: Variant = 0; const env: Variant = 0; const close_fds: Variant = 0;
+             const start_new_session: Variant = 0): Integer;
 { ...and CalledProcessError when it is not 0 }
 function check_call(const args: Variant; const stdin: Variant = 0; const stdout: Variant = 0;
                     const stderr: Variant = 0; const shell: Variant = 0; const cwd: Variant = 0;
-                    const timeout: Variant = 0; const env: Variant = 0): Integer;
+                    const timeout: Variant = 0; const env: Variant = 0; const close_fds: Variant = 0;
+             const start_new_session: Variant = 0): Integer;
 { What the program wrote to stdout; CalledProcessError on a failure }
 function check_output(const args: Variant; const stdin: Variant = 0; const stderr: Variant = 0;
                       const shell: Variant = 0; const cwd: Variant = 0;
                       const timeout: Variant = 0; const universal_newlines: Variant = 0;
                       const text: Variant = 0; const input: Variant = 0;
                       const env: Variant = 0; const encoding: Variant = 0;
-                      const errors: Variant = 0): Variant;
+                      const errors: Variant = 0; const close_fds: Variant = 0;
+             const start_new_session: Variant = 0): Variant;
 { (status, output) of a shell command, stderr merged, one trailing newline off }
 function getstatusoutput(const cmd: Variant): TPyList;
 function getoutput(const cmd: Variant): Variant;
+{ the arguments as one command line, quoted the way Windows' C library reads it }
+function list2cmdline(const seq: Variant): AnsiString;
 { os.system(cmd), which PySubOsSystem (compiler/pysub.inc) sends here: the wait
   status, the exit code times 256 }
 function _os_system(const cmd: Variant): Integer;
@@ -850,7 +856,8 @@ function run(const args: Variant; const cwd: Variant;
              const universal_newlines: Variant;
              const input: Variant; const shell: Variant;
              const env: Variant; const encoding: Variant;
-             const errors: Variant): CompletedProcess;
+             const errors: Variant; const close_fds: Variant;
+             const start_new_session: Variant): CompletedProcess;
 var p: Popen; o, e, i: Variant; cp: CompletedProcess;
     outS, errS: AnsiString; deadline: Int64; res: Integer; late: Boolean;
 begin
@@ -902,29 +909,30 @@ begin
 end;
 
 function call(const args: Variant; const stdin, stdout, stderr, shell, cwd,
-              timeout, env: Variant): Integer;
+              timeout, env, close_fds, start_new_session: Variant): Integer;
 var cp: CompletedProcess;
 begin
-  cp := run(args, cwd, 0, stdout, stderr, stdin, 0, timeout, 0, 0, 0, shell, env, 0, 0);
+  cp := run(args, cwd, 0, stdout, stderr, stdin, 0, timeout, 0, 0, 0, shell, env, 0, 0, 0, 0);
   Result := cp.returncode;
   PXXObjRelease(Pointer(cp));
 end;
 
 function check_call(const args: Variant; const stdin, stdout, stderr, shell, cwd,
-                    timeout, env: Variant): Integer;
+                    timeout, env, close_fds, start_new_session: Variant): Integer;
 var cp: CompletedProcess;
 begin
-  cp := run(args, cwd, 0, stdout, stderr, stdin, 0, timeout, True, 0, 0, shell, env, 0, 0);
+  cp := run(args, cwd, 0, stdout, stderr, stdin, 0, timeout, True, 0, 0, shell, env, 0, 0, 0, 0);
   Result := cp.returncode;
   PXXObjRelease(Pointer(cp));
 end;
 
 function check_output(const args: Variant; const stdin, stderr, shell, cwd, timeout,
-                      universal_newlines, text, input, env, encoding, errors: Variant): Variant;
+                      universal_newlines, text, input, env, encoding, errors,
+                      close_fds, start_new_session: Variant): Variant;
 var cp: CompletedProcess;
 begin
   cp := run(args, cwd, 0, PIPE, stderr, stdin, text, timeout, True,
-            universal_newlines, input, shell, env, encoding, errors);
+            universal_newlines, input, shell, env, encoding, errors, 0, 0);
   Result := cp.stdout;
   PXXObjRelease(Pointer(cp));
 end;
@@ -932,7 +940,7 @@ end;
 function getstatusoutput(const cmd: Variant): TPyList;
 var cp: CompletedProcess; s: AnsiString; l: TPyList; v: Variant;
 begin
-  cp := run(cmd, 0, 0, PIPE, STDOUT_REDIRECT, 0, True, pynone, 0, 0, 0, True, 0, 0, 0);
+  cp := run(cmd, 0, 0, PIPE, STDOUT_REDIRECT, 0, True, pynone, 0, 0, 0, True, 0, 0, 0, 0, 0);
   s := pystr_of(cp.stdout);
   v := cp.returncode;
   PXXObjRelease(Pointer(cp));
@@ -951,9 +959,37 @@ begin
   PXXObjRelease(Pointer(l));
 end;
 
+function list2cmdline(const seq: Variant): AnsiString;
+var i, k, bs: Integer; l: TPyList; a: AnsiString; q: Boolean;
+begin
+  Result := '';
+  l := pylist_v(seq);
+  for i := 0 to l.count - 1 do
+  begin
+    a := pystr_of(l.at(i));
+    if i > 0 then Result := Result + ' ';
+    q := (a = '') or (Pos(' ', a) > 0) or (Pos(#9, a) > 0);
+    if q then Result := Result + '"';
+    bs := 0;
+    for k := 1 to Length(a) do
+      if a[k] = '\' then Inc(bs)
+      else
+      begin
+        { backslashes count double in front of a quote only }
+        if a[k] = '"' then bs := bs * 2 + 1;
+        while bs > 0 do begin Result := Result + '\'; Dec(bs); end;
+        Result := Result + a[k];
+      end;
+    if q then bs := bs * 2;
+    while bs > 0 do begin Result := Result + '\'; Dec(bs); end;
+    if q then Result := Result + '"';
+  end;
+  PXXObjRelease(Pointer(l));
+end;
+
 function _os_system(const cmd: Variant): Integer;
 begin
-  Result := call(cmd, 0, 0, 0, True, 0, pynone, 0);
+  Result := call(cmd, 0, 0, 0, True, 0, pynone, 0, 0, 0);
   if Result < 0 then Result := -Result else Result := Result * 256;
 end;
 

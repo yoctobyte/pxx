@@ -1,0 +1,25 @@
+# f = super().__str__; f()
+class A(Exception):
+    def __str__(self):
+        g = super().__str__
+        return "<" + g() + ">"
+print(A("x"))
+class B:
+    def __str__(self):
+        g = super().__repr__
+        return "b" + str(len(g()) > 5)
+    def __repr__(self):
+        g = super().__repr__
+        return "r" + str(len(g()) > 5)
+print(B(), repr(B()))
+class P:
+    k = 5
+    def m(self, a, b=2): return ("Pm", a, b)
+    @property
+    def p(self): return "prop"
+class Q(P):
+    def m(self, a, b=3):
+        g = super().m
+        fs = [super().m, len]
+        return g(a), g(a, b=b), fs[0](7), super().p, super().k
+print(Q().m(1))

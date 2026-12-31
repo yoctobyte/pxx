@@ -2466,30 +2466,40 @@ begin
 end;
 
 { `if TYPE_CHECKING:` with a class in it: its `from typing import ..` lines go
-  above the `if`, where that class goes too (a base must exist there). }
+  above the `if`, where that class goes too (a base must exist there).
+  And `from dataclasses import dataclass` under any `if` of the module with a
+  class in it, when nothing else binds its names. }
 procedure PyTypingLinesUp(lo: Integer);
-var i, k, e, z, n, j: Integer; has: Boolean; t: array of TRawToken; ps: array[0..1] of TRawToken;
+var i, k, e, z, n, j: Integer; has, tc: Boolean; t: array of TRawToken; ps: array[0..1] of TRawToken;
 begin
   i := lo;
   while i < TokCount - 6 do
   begin
-    if (Tokens[i].Kind = tkIf) and PyNcLineStart(i, lo) and PyNcIs(i + 1, 'TYPE_CHECKING') and (Tokens[i + 2].Kind = tkColon) then
+    if (Tokens[i].Kind = tkIf) and PyNcLineStart(i, lo) then
     begin
+      tc := PyNcIs(i + 1, 'TYPE_CHECKING') and (Tokens[i + 2].Kind = tkColon);
       e := PyNcEnd(i);
       has := False;
       if e > 0 then
         for k := i + 3 to e - 1 do
           if (Tokens[k].Kind = tkClass) and PyNcLineStart(k, lo) then has := True;
+      if has and not tc then has := PySubOuter(i, lo) < 0;
       k := i + 3;
       if has then
         while k < e - 1 do
         begin
-          if PyNcIs(k, 'from') and PyNcLineStart(k, lo) and (PyNcIs(k + 1, 'typing') or PyNcIs(k + 1, 'typing_extensions')) and
-             (Tokens[k + 2].Kind = tkUses) then
+          if PyNcIs(k, 'from') and PyNcLineStart(k, lo) and (Tokens[k + 2].Kind = tkUses) and
+             (PyNcIs(k + 1, 'typing') or PyNcIs(k + 1, 'typing_extensions') or
+              not tc and (PyNcIs(k + 1, 'dataclasses') or PyNcIs(k + 1, 'enum') or PyNcIs(k + 1, 'abc'))) then
           begin
             z := k;
             while not (Tokens[z].Kind in [tkNewline, tkSemicolon, tkEOF]) do Inc(z);
-            if Tokens[z].Kind = tkNewline then
+            j := z;
+            if not tc then
+              for n := k + 3 to z - 1 do
+                if Tokens[n].Kind = tkIdent then
+                  if not PyNcIs(n, 'as') and PyNcBinds(lo, TokCount, k, z, PyLexTokText(n)) then j := -1;
+            if (j >= 0) and (Tokens[z].Kind = tkNewline) then
             begin
               n := z - k + 1;
               SetLength(t, n);
@@ -4279,6 +4289,9 @@ begin
   PyDecPendCount := 0;
   PyDecCloseCount := 0;
   blockIsClass[0] := False;
+  { a module begins with an empty line, as the main file does: a pass that looks
+    at the token before a statement can start at the second one }
+  if PyLexAppending and (PySnippetDepth = 0) then PyEmitToken(tkNewline, 0, SrcLine, '');
   { the program starts with an empty line: a pass that looks at the token before
     the one it is at must not leave the array }
   if TokCount = 0 then PyEmitToken(tkNewline, 0, SrcLine, '');

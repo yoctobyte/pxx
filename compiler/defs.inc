@@ -8510,6 +8510,7 @@ var
   BSS_EXC_CLS     : Integer;
   PyGenMethNames  : AnsiString;   { `:items:walk:`, the generator methods with a __pxxgen_ twin }
   PyNotImplNames  : AnsiString;   { `:__add__:__eq__:`, the operator methods some class answers NotImplemented from }
+  PySnippetDepth: Integer;   { > 0: a text of the compiler is lexed, no file }
   PyTypingPass: Boolean;   { a body is read to learn the types of its names; what it makes is thrown away }
   PyAbstractMeths: AnsiString;  { `:Shape.area:Shape.name:`, the @abstractmethod defs by class (PySubDecos, pysub.inc) }
   PyCmpObjSeen    : Boolean;   { a NilPy comparison dunder returns something that is not a bool }
@@ -11466,8 +11467,8 @@ var
   PyDecTokI: array[0..4095] of Int64;
   PyDecTokS: array[0..4095] of AnsiString;
   PyDecTokCount: Integer;
-  PyDecPendLo: array[0..15] of Integer;   { each held decorator's first token }
-  PyDecPendHi: array[0..15] of Integer;   { ...and one past its last }
+  PyDecPendLo: array[0..127] of Integer;   { each held decorator's first token }
+  PyDecPendHi: array[0..127] of Integer;   { ...and one past its last }
   PyDecPendCount: Integer;
   PyDecCloseLevel: array[0..255] of Integer;   { IndentStackTop at the def }
   PyDecCloseLo: array[0..255] of Integer;

@@ -1,0 +1,8 @@
+# new.__dict__ = self.__dict__.copy() (pydash)
+class W:
+    def __init__(self, a): self.a = a; self.b = [1]
+    def clone(self, n):
+        new = W(n)
+        new.__dict__ = self.__dict__.copy()
+        return new
+w = W(3); w.a = 5; c = w.clone(9); c.b.append(2); c.a += 1; print(c.a, w.a, w.b)

@@ -1,0 +1,18 @@
+# getattr(math, 'pi'), of a class and with a default
+import math, datetime, subprocess, io, collections, sys
+print(getattr(math, "pi", 5) == math.pi, getattr(math, "pix", 5), getattr(math, "sqrt")(9), getattr(math, "gcd", None)(12, 18))
+print(getattr(datetime, "date", None)(2020, 1, 2), getattr(subprocess, "Popen", 5) is subprocess.Popen, getattr(subprocess, "STARTUPINFO", 5))
+print(getattr(io, "StringIO")("q").read(), getattr(collections, "deque")([1, 2]), len(getattr(sys, "argv")))
+for i in range(2): print(getattr(math, "floor")(i + .5))
+import math
+fixed = {"sin": math.cos}
+g = {}
+for name in dir(math):
+    if name.startswith("_") or name in ("pi", "e", "tau", "inf", "nan"): continue
+    f = getattr(math, name)
+    if name in fixed: continue
+    g[name] = f
+print(len(g) > 30, g["factorial"](5), g["sqrt"](4.0), g["hypot"](3, 4))
+def w(fn, *a): return fn(*a)
+fac = math.factorial
+print(w(fac, 4), w(getattr(math, "gcd"), 12, 18))

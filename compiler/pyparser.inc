@@ -2784,7 +2784,7 @@ begin
         Inc(n);
         if UClsUnitIdx[k] >= 0 then
         begin
-          u := LowerCase(KeyStrs[UClsUnitIdx[k]]);
+          u := LowerCase(Strs[UClsUnitIdx[k]].Text);
           p := Length(u) - Length(m);
           if (p >= 0) and (Copy(u, p + 1, Length(m)) = m) then
             if (p = 0) or (u[p] in ['.', '/', '_']) then
@@ -2806,6 +2806,14 @@ begin
   PyAnnLastCi := -1;
   PyAnnLastProcSig := -1;
   if i >= MainProgramTokCount then Exit;
+  if Tokens[i].Kind = tkLParen then
+  begin
+    { `None | (Callable[[int], int])` }
+    Inc(i);
+    Result := PyAnnTypeAt(i);
+    if (i < MainProgramTokCount) and (Tokens[i].Kind = tkRParen) then Inc(i);
+    Exit;
+  end;
   if Tokens[i].Kind = tkString then
   begin
     { forward reference: "VM" }
@@ -15833,24 +15841,6 @@ begin
     LastExprTk := IntToTypeKind(ASTTk[CurASTNode]);
     Exit;
   end;
-  { `E, F = _pxxlate_3`: see PyLateStores }
-  if PyExprMode and (CurTok.Kind = tkIdent) and (Copy(CurTok.SVal, 1, 9) = '_pxxlate_') then
-  begin
-    CurASTNode := PyMakeIdent(FindSym(CurTok.SVal));
-    if FindProc('pylate_get') >= 0 then
-    begin
-      tpObjNode := AllocNode(AN_ARG);
-      ASTLeft[tpObjNode] := CurASTNode;
-      ASTRight[tpObjNode] := -1;
-      CurASTNode := AllocNode(AN_CALL);
-      ASTIVal[CurASTNode] := FindProc('pylate_get');
-      ASTLeft[CurASTNode] := tpObjNode;
-      ASTTk[CurASTNode] := Ord(tyVariant);
-    end;
-    Next;
-    LastExprTk := tyVariant;
-    Exit;
-  end;
   { A `lambda` expression. Consumed and reduced to a placeholder None value:
     full lambda support is function-value synthesis (like nested defs), and the
     body would only run through exec()/native dispatch, which is stubbed
@@ -16015,6 +16005,32 @@ begin
   else Result := n;
 end;
 
+{ `E, F = _pxxlate_3`, `get_console().show()`: see PyLateStores, PyLateDefOf }
+function PyLateValue: Boolean;
+var a: Integer;
+begin
+  Result := (CurTok.Kind = tkIdent) and (Copy(CurTok.SVal, 1, 9) = '_pxxlate_');
+  if not Result then Exit;
+  CurASTNode := PyMakeIdent(FindSym(CurTok.SVal));
+  if FindProc('pylate_get') >= 0 then
+  begin
+    a := AllocNode(AN_ARG);
+    ASTLeft[a] := CurASTNode;
+    ASTRight[a] := -1;
+    CurASTNode := AllocNode(AN_CALL);
+    ASTIVal[CurASTNode] := FindProc('pylate_get');
+    ASTLeft[CurASTNode] := a;
+    ASTTk[CurASTNode] := Ord(tyVariant);
+  end;
+  Next;
+  LastExprTk := tyVariant;
+  while CurTok.Kind = tkLParen do
+  begin
+    CurASTNode := PyMakeDynCall(CurASTNode);
+    LastExprTk := IntToTypeKind(ASTTk[CurASTNode]);
+  end;
+end;
+
 function PyParseFactorForm(var stop: Boolean): Boolean;
 var smNameTok, smBase, sdTok: Integer;
     sdName: AnsiString;
@@ -16032,6 +16048,7 @@ begin
     CurASTNode := PyParseFromBytes;
     LastExprTk := IntToTypeKind(ASTTk[CurASTNode]);
   end
+  else if PyExprMode and PyLateValue then begin end
   else if PyExprMode and PyStdlibCallAhead(sdName, sdTok) then
     { `os.path.join(...)`, `sys.exit(...)` — mapped by name onto a pylib shim. }
     CurASTNode := PyPathResult(PyParseStdlibCall(sdName, sdTok))
@@ -28084,6 +28101,12 @@ function PyExcInitNeedsTuple: Boolean;
 var i, depth: Integer;
 begin
   Result := CurTok.Kind = tkStar;
+  { an __init__ that began with `args` as the construction had them (PySubExcInit) }
+  i := TokPos - 1;
+  while (i > 0) and (Tokens[i].Kind <> tkFunction) do Dec(i);
+  while (i < TokPos) and (Tokens[i].Kind <> tkIndent) do Inc(i);
+  while (i < TokPos) and (Tokens[i].Kind in [tkIndent, tkNewline]) do Inc(i);
+  if PyNcIs(i, 'pyexc_newargs') then Result := True;
   depth := 0;
   i := TokPos - 1;
   while (not Result) and (i < TokCount) do
@@ -35700,8 +35723,16 @@ begin
   begin
     mmi := FindUMeth(ci, PyMethodName(name));
     { `super().__getitem__(k)` in a class over dict: pylib's name for it }
-    if (mmi < 0) and (PyPylibMethodAlias(ci, name) <> '') then
-      mmi := FindUMeth(ci, PyPylibMethodAlias(ci, name));
+    if mmi < 0 then
+    begin
+      k := ci;                    { `class T(dict)`, `class M(T)` }
+      while UClsParent[k] >= 0 do
+      begin
+        if PyPylibMethodAlias(k, name) <> '' then Break;
+        k := UClsParent[k];
+      end;
+      if PyPylibMethodAlias(k, name) <> '' then mmi := FindUMeth(k, PyPylibMethodAlias(k, name));
+    end;
     { a method PySubReassigned made a function in an attribute, in the module
       of the base }
     if (mmi < 0) and (PyStoredNames <> '') then
@@ -59366,14 +59397,49 @@ begin
 end;
 
 { `class E(OwnWarning, DeprecationWarning)`: is the built-in exception class c
-  nothing but a name (no member of its own), and `first`, the base in front of it,
+  nothing but a name (no member of its own that counts), and `first`, the base in front of it,
   one whose ancestors it does not have? Then E is a c by its row in
   UClsFlatOwner, and `first` can be the parent. }
 function PyBaseIsMark(c, first: Integer): Boolean;
+var k, d: Integer;
 begin
   Result := False;
   if (c < 0) or (first < 0) or (PyClsBodyS[c] >= 0) or (UClsParent[c] < 0) then Exit;
-  if (UClsMCount[c] > 0) or (UClsFCount[c] > 0) then Exit;
+  if (UClsMCount[c] > 0) or (UClsFCount[c] > 0) then
+  begin
+    if (UClsUnitIdx[c] < 0) or UnitIsPyModule(UClsUnitIdx[c]) then Exit;
+    { `class PathAccessError(GlomError, AttributeError, KeyError)`: what KeyError
+      has of its own is how it prints, and the class says that itself }
+    if c = FindUClass('KeyError') then
+    begin
+      k := TokPos;
+      while not (Tokens[k].Kind in [tkIndent, tkEOF, tkClass, tkFunction]) do Inc(k);
+      if Tokens[k].Kind <> tkIndent then Exit;
+      { ...or the class before it in the list }
+      d := TokPos - 1;
+      while (d > 0) and (Tokens[d].Kind <> tkClass) do
+      begin
+        if Tokens[d].Kind = tkIdent then
+          if FindUClass(PyLexTokText(d)) >= 0 then
+            if (PyClsBodyS[FindUClass(PyLexTokText(d))] >= 0) and
+               (FindUMeth(FindUClass(PyLexTokText(d)), '__str__') >= 0) then
+            begin
+              Result := True;
+              Exit;
+            end;
+        Dec(d);
+      end;
+      d := 1;
+      Inc(k);
+      while (d > 0) and (Tokens[k].Kind <> tkEOF) and
+            not ((d = 1) and (Tokens[k].Kind = tkFunction) and PyNcIs(k + 1, '__str__')) do
+      begin
+        if Tokens[k].Kind = tkIndent then Inc(d) else if Tokens[k].Kind = tkDedent then Dec(d);
+        Inc(k);
+      end;
+      if (d = 0) or (Tokens[k].Kind = tkEOF) then Exit;
+    end;
+  end;
   { `class E(KeyError, AttributeError)`: both are Python's own }
   if PyClsBodyS[first] < 0 then
   begin
@@ -59381,7 +59447,7 @@ begin
     Exit;
   end;
   Result := PyClsHasAncestor(c, FindUClass('Exception')) and PyClsHasAncestor(first, FindUClass('Exception')) and
-            not PyMixAncestryOnChain(first, c);
+            (not PyMixAncestryOnChain(first, c) or PyMixBodyUsesSuper(first));
 end;
 
 { The member name a `def` at token `i` registers under. ONE function, because
@@ -59570,6 +59636,75 @@ begin
       Result := True;
       Exit;
     end;
+end;
+
+{ PyMixBodyUsesSuper, asked for the class whose bases were just read (its body
+  is the next one). A def that this class has itself is not taken from the base,
+  so a `super()` in the base's own one does not count:
+  `class ProxySchemeUnknown(AssertionError, URLSchemeUnknown)`, urllib3. Named
+  there, `Base.m(self)`, it is read again in this class; its `super()` is only
+  right then when it is the __init__ of the built-in exceptions. }
+function PyMixSuperStays(bci: Integer): Boolean;
+var i, d, h, hs, f: Integer; own: AnsiString;
+
+  function Named(const m: AnsiString): Boolean;
+  var k: Integer;
+  begin
+    Result := False;
+    for k := hs to h - 3 do
+      if (Tokens[k + 1].Kind = tkDot) and PyNcIs(k, PyRawName(UClsNOff[bci], UClsNLen[bci])) and PyNcIs(k + 2, m) then
+        Result := True;
+    if Result and (m = '__init__') and IsSubclassOf(bci, PyLibBaseExceptionCi) and not PyBaseHasOwnInit(bci) then
+      Result := False;
+  end;
+
+begin
+  Result := False;
+  if not PyMixBodyUsesSuper(bci) then Exit;
+  own := ':';
+  h := TokPos;
+  while not (Tokens[h].Kind in [tkIndent, tkEOF, tkClass, tkFunction]) do Inc(h);
+  hs := h;
+  if Tokens[h].Kind = tkIndent then
+  begin
+    d := 1;
+    Inc(h);
+    while (d > 0) and (Tokens[h].Kind <> tkEOF) do
+    begin
+      if Tokens[h].Kind = tkIndent then Inc(d)
+      else if Tokens[h].Kind = tkDedent then Dec(d)
+      else if (d = 1) and (Tokens[h].Kind = tkFunction) then own := own + PyDefMemberKeyAt(h) + ':';
+      Inc(h);
+    end;
+  end;
+  d := 0;
+  f := -1;
+  for i := PyClsBodyS[bci] to PyClsBodyE[bci] - 1 do
+    if Tokens[i].Kind = tkIndent then Inc(d)
+    else if Tokens[i].Kind = tkDedent then
+    begin
+      Dec(d);
+      if d = 0 then f := -1;
+    end
+    else if (d = 0) and (Tokens[i].Kind = tkFunction) then f := i
+    else if (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkLParen) and PyNcIs(i, 'super') then
+    begin
+      Result := f < 0;
+      if not Result then Result := (Pos(':' + PyDefMemberKeyAt(f) + ':', own) = 0) or Named(PyLexTokText(f + 1));
+      if Result then Exit;
+    end;
+end;
+
+{ A flattened base's body at token `at` is read next: when it is in another
+  module, the limits of the reading are that module's. }
+procedure PyMixLimits(at: Integer);
+var m: Integer;
+begin
+  if (at >= PyScanLo) and (at < MainProgramTokCount) then Exit;
+  PyScanLo := 0;
+  for m := 0 to PasSrcRangeCount - 1 do
+    if (PasSrcRangeStart[m] <= at) and (PasSrcRangeStart[m] > PyScanLo) then PyScanLo := PasSrcRangeStart[m];
+  MainProgramTokCount := PyLexedRangeEnd(PyScanLo);
 end;
 
 { Rebuild the losing set for base number `upTo` of the class whose own body is
@@ -64256,7 +64391,7 @@ end;
 
 procedure PyRegisterClassMembers(ci, bodyStart, bodyEnd: Integer; isDC: Boolean;
                                  fieldsOnly: Boolean);
-var mPcis: array[0..31] of Integer;
+var hostLo, hostHi: Integer; mPcis: array[0..31] of Integer;
     i, j, k, depth, methodStart, nparams, procIdx, mmi, inhMmi, slot, curOff, align, sz, vmtN: Integer;
     fi, baseOff, fj: Integer; wtk: TTypeKind; fldWidened: Boolean;
     ovMmi, ovPi: Integer;   { the inherited method an override must match }
@@ -64288,6 +64423,8 @@ var mPcis: array[0..31] of Integer;
     tk: TTypeKind; defKind: Integer; defIVal: Int64; defSOff, defSLen: Integer;
     dcExprDef: Boolean;   { this field's default is an EXPRESSION, evaluated at the class statement }
 begin
+  hostLo := PyScanLo;
+  hostHi := MainProgramTokCount;
   UClsFBase[ci] := UFldCount;
   UClsFCount[ci] := 0;
   UClsMBase[ci] := UMthCount;
@@ -65704,8 +65841,11 @@ begin
     PyMixBuildSkip(ci, ownBS, ownBE, mixIx);
     bodyStart := PyClsBodyS[PyMixCi[mixIx]];
     bodyEnd := PyClsBodyE[PyMixCi[mixIx]];
+    PyMixLimits(bodyStart);
     Inc(mixIx);
   end;
+  PyScanLo := hostLo;
+  MainProgramTokCount := hostHi;
   bodyStart := ownBS; bodyEnd := ownBE;
   if isDC then PyDcOwnInit[ci] := PyBodyHasInit(ownBS, ownBE);
   if isDC and not fieldsOnly then
@@ -68316,6 +68456,22 @@ begin
     end;
     until not Eat(tkComma);
 
+    { `class CallbackDict(UpdateDictMixin, dict)` with `class UpdateDictMixin(dict)`:
+      a base that one before it inherits adds nothing }
+    for k := realBases - 1 downto 1 do
+    begin
+      baseCi := -1;
+      for mixK := 0 to k - 1 do
+        if (baseCiList[mixK] <> baseCiList[k]) and PyClsHasAncestor(baseCiList[mixK], baseCiList[k]) then baseCi := mixK;
+      if baseCi < 0 then Continue;
+      for mixK := k to realBases - 2 do
+      begin
+        baseCiList[mixK] := baseCiList[mixK + 1];
+        baseAtTok[mixK] := baseAtTok[mixK + 1];
+      end;
+      Dec(realBases);
+    end;
+
     { WHICH base becomes the Pascal PARENT is a CHOICE, and making it one is
       what lets the ordinary stdlib mixin idiom compile.
 
@@ -68345,6 +68501,7 @@ begin
       begin
         if parentIx >= 0 then
         begin
+          if PyBaseIsMark(baseCiList[k], baseCiList[parentIx]) then Continue;
           TokPos := baseAtTok[k];
           Error('Nil Python: `class ' + PyRawName(UClsNOff[ci], UClsNLen[ci]) +
                 '` names TWO base classes whose bodies are not in this file. ' +
@@ -68404,7 +68561,7 @@ begin
           mixin's own parent at all — and a flattened body's `super()` can only
           mean the derived class's single parent. Silence here is a wrong call at
           run time, so it is refused. }
-        if PyMixBodyUsesSuper(baseCiList[k]) then
+        if PyMixSuperStays(baseCiList[k]) then
         begin
           TokPos := baseAtTok[k];
           Error('Nil Python: base class ' +
@@ -68416,7 +68573,9 @@ begin
                 'this class''s own parent instead. Name the intended class''s ' +
                 'method explicitly, or restructure to single inheritance');
         end;
-        if (k = 0) or not PyBaseIsMark(baseCiList[k], baseCiList[0]) then
+        if ((k = 0) or not PyBaseIsMark(baseCiList[k], baseCiList[0])) and
+           not ((parentIx >= 0) and (k > parentIx) and (PyClsBodyS[baseCiList[parentIx]] < 0) and
+                PyBaseIsMark(baseCiList[k], baseCiList[parentIx])) then
         begin
           PyMixCi[PyMixN] := baseCiList[k];
           PyMixBeforeParent[PyMixN] := (parentIx >= 0) and (k < parentIx);
@@ -68474,6 +68633,11 @@ begin
         for k := 0 to mixK - 1 do
           if sharedCi < 0 then
             sharedCi := PySharedAncestor(PyMixCi[k], PyMixCi[mixK]);
+        { `class IncompleteRead(HTTPError, httplib_IncompleteRead)`: Exception
+          itself, of which nothing is flattened, is one in the parent }
+        if (sharedCi >= 0) and (PyClsBodyS[sharedCi] < 0) then
+          if (UClsUnitIdx[sharedCi] >= 0) and not UnitIsPyModule(UClsUnitIdx[sharedCi]) and
+             PyClsHasAncestor(sharedCi, FindUClass('Exception')) then sharedCi := -1;
       end;
       if sharedCi >= 0 then
         Error('Nil Python: `class ' + PyRawName(UClsNOff[ci], UClsNLen[ci]) +
@@ -68496,7 +68660,7 @@ begin
       begin
         if PyMixN > High(PyMixCi) then
           Error('Nil Python: too many base classes');
-        if PyMixBodyUsesSuper(sharedCi) then
+        if PyMixSuperStays(sharedCi) then
           Error('Nil Python: base class ' +
                 PyRawName(UClsNOff[sharedCi], UClsNLen[sharedCi]) +
                 ' calls `super()` and is flattened into `class ' +
@@ -68517,12 +68681,14 @@ begin
 end;
 
 procedure PyParseClass(isDC: Boolean);
-var ci, bodyStart, bodyEnd, k, clsEqAt, propGi, propSi: Integer;
+var hostLo, hostHi: Integer; ci, bodyStart, bodyEnd, k, clsEqAt, propGi, propSi: Integer;
     mixK, myMixN, savedTokPos, hostUnit: Integer;
     myMixCi: array[0..15] of Integer;
     myMixBP: array[0..15] of Boolean;
     propName: AnsiString;
 begin
+  hostLo := PyScanLo;
+  hostHi := MainProgramTokCount;
   Expect(tkClass, 'class');
   { the flattened-base handshake is per class statement, and a class NESTED in
     this body reaches PyParseClass again — so the header fills the globals, and
@@ -68862,6 +69028,7 @@ begin
     if mixK = 0 then hostUnit := CurrentUnitIdx;
     PyMixHostUnit := hostUnit;
     CurrentUnitIdx := UClsUnitIdx[myMixCi[mixK]];
+    PyMixLimits(PyClsBodyS[myMixCi[mixK]]);
     TokPos := PyClsBodyS[myMixCi[mixK]];
     Next;                { CurTok := the base body's first token }
     Inc(mixK);
@@ -68869,6 +69036,8 @@ begin
   end;
   PyTextUnit2 := 0;
   if mixK > 0 then CurrentUnitIdx := hostUnit;
+  PyScanLo := hostLo;
+  MainProgramTokCount := hostHi;
   if myMixN > 0 then begin PyMixReplay := False; PyMixN := 0; TokPos := savedTokPos - 1; Next; end;
   if isDC then begin PyEmitDataclassCtor(ci); PyEmitDataclassEq(ci); PyEmitDataclassRepr(ci, False); PyEmitDataclassRepr(ci, True); PyEmitDataclassHash(ci); PyEmitDataclassOrder(ci, 0); PyEmitDataclassOrder(ci, 1); PyEmitDataclassOrder(ci, 2); PyEmitDataclassOrder(ci, 3); end;
     PyEmitGeneratorIterCursor(ci);   { a generator __iter__ makes the object iterable }
@@ -70915,7 +71084,7 @@ procedure PyLexImportClosureRange(lo, hi: Integer);
   only add a veto, or type a def nobody else calls. The statement shapes are
   PyParseOneImport's, read with the same cursor helpers; the cursor is
   borrowed and put back. }
-var i, savedTokPos, level, savedLine, d: Integer; impName, impRoot: AnsiString;
+var i, k, savedTokPos, level, savedLine, d: Integer; impName, impRoot, dir, dotted, sub: AnsiString;
     savedKind: TTokenKind; savedSVal: AnsiString; savedIVal: Int64;
 begin
   savedTokPos := TokPos; savedKind := CurTok.Kind; savedSVal := CurTok.SVal;
@@ -70941,8 +71110,31 @@ begin
           impName := PyConsumeDottedModule(impRoot);
           if not PyImportIsConsumedOnly(impRoot, impName) then
           begin
+            dotted := PyDottedImport;
             PyClosureImport(impName, level);
             PyClosureEdge(d = 0);
+            { `from pkg import shapes`, a module of the package }
+            dir := PyClosureTarget;
+            if Copy(dir, Length(dir) - 11, 12) = '/__init__.py' then
+            begin
+              dir := Copy(dir, 1, Length(dir) - 11);
+              k := TokPos;
+              while (k < TokCount) and (Tokens[k].Kind in [tkIdent, tkComma, tkLParen, tkNewline, tkIndent, tkDedent]) and
+                    ((Tokens[k].Kind = tkIdent) or (Tokens[k].Kind = tkComma) or (Tokens[k - 1].Kind <> tkIdent) and (Tokens[k - 1].Kind <> tkRParen)) do
+              begin
+                if (Tokens[k].Kind = tkIdent) and (Tokens[k - 1].Kind <> tkIdent) and not PyNcIs(k, 'as') then
+                begin
+                  sub := PyLexTokText(k);
+                  if PySourceExists(dir + sub + '.py') or PySourceExists(dir + sub + '/__init__.py') then
+                  begin
+                    if dotted <> '' then PyDottedImport := dotted + '.' + sub else PyDottedImport := impName + '.' + sub;
+                    PyClosureImport(impName + '_' + sub, level);
+                    PyClosureEdge(d = 0);
+                  end;
+                end;
+                Inc(k);
+              end;
+            end;
           end
         end
         else if (level > 0) and (CurTok.Kind = tkUses) then
@@ -72419,6 +72611,32 @@ begin
   else if own <> '' then Result := own + '.' + Result;
 end;
 
+procedure PyLateDefOf(const path, x, nm: AnsiString; k, last, lo: Integer);
+{ `from . import get_console` at the top of a module that the package reads while
+  it is read itself: get_console, called nm here, in the defs behind token k }
+var j, d: Integer; v: AnsiString;
+begin
+  if Pos(#10 + 'def ' + x + '(', #10 + PyLateSource(path)) = 0 then Exit;
+  v := '';
+  for j := k + 1 to last do
+    if (Tokens[j].Kind = tkIdent) and (Tokens[j].SLen = Length(nm)) and (Tokens[j - 1].Kind <> tkDot) and
+       (Tokens[j + 1].Kind <> tkAssign) then
+      if GetTokenStr(j) = nm then
+      begin
+        d := PySubDefOf(j, lo);
+        if d < 0 then Continue;
+        if (j < PySubBody(d)) or PySubBoundAt(j, d, PyNcEnd(d), nm) then Continue;
+        if v = '' then
+        begin
+          v := PyLateNew(path);
+          PyTbAdd(PyLateBuf[PyLateN - 1], tkIdent, x, Tokens[j].Line);
+          PyTbAdd(PyLateBuf[PyLateN - 1], tkNewline, '', Tokens[j].Line);
+          PyTbAdd(PyLateBuf[PyLateN - 1], tkEOF, '', Tokens[j].Line);
+        end;
+        PyNcSetName(j, v);
+      end;
+end;
+
 procedure PyLateAttrs(lo, hi: Integer);
 var i, k, e, di, last: Integer; path, nm, text: AnsiString;
 begin
@@ -72459,7 +72677,8 @@ begin
         nm := GetTokenStr(k);
         text := path + '.' + nm;
         if PyNcIs(k + 1, 'as') and (Tokens[k + 2].Kind = tkIdent) then begin Inc(k, 2); nm := GetTokenStr(k); end;
-        if PyLateOpen(text) then PyLateAttrsOf(text, nm, e, di, last, lo, True);
+        if PyLateOpen(text) then PyLateAttrsOf(text, nm, e, di, last, lo, True)
+        else if (di < 0) and PyLateOpen(path) then PyLateDefOf(path, Copy(text, Length(path) + 2, Length(text)), nm, e, last, lo);
       end;
     end;
 end;
@@ -73333,6 +73552,7 @@ begin
   PyEnumLower;          { ..and their enumerations made ordinary classes }
   PyOwnLower;           { ..and subclasses given the attributes stored through them }
   PyHasLower;           { ..and hasattr() a flag to ask }
+  PyMetaInstLower;      { ..and isinstance() of a class that answers it itself }
   PyAnnLower;           { ..and an annotation that a call contradicts struck out }
   PyParseImportRun;
 
@@ -78941,6 +79161,48 @@ begin
   Result := PyCallProc1('PyBoxClassRef', node);
 end;
 
+{ `getattr(math, "pi")`, `getattr(datetime, "date", None)`: the member as
+  `math.pi` reads it. The two tokens are put back, for another pass over them. }
+function PyModuleGetAttr: Boolean;
+var u, h, at: Integer; m: AnsiString; t1, t2: TRawToken;
+begin
+  Result := False;
+  if (CurTok.Kind <> tkIdent) or (TokPos + 2 >= TokCount) or (Tokens[TokPos].Kind <> tkComma) or
+     (Tokens[TokPos + 1].Kind <> tkString) or not (Tokens[TokPos + 2].Kind in [tkComma, tkRParen]) or
+     PyClassHidesUnit(CurTok.SVal) or PySymHidesUnit(CurTok.SVal) then Exit;
+  at := TokPos;
+  m := GetTokenStr(at + 1);
+  h := PyModuleHasAttr(CurTok.SVal, m);
+  if h < 0 then Exit;
+  u := FindUnitOrAlias(LowerCase(CurTok.SVal));
+  { a member in its exact spelling is the caller's; Sqrt of math.pas is not }
+  if (u >= 0) and ((h = 0) or UnitDeclaresNameExactly(m, u) and
+                   ((FindProcInUnit(m, u) >= 0) or (FindSymInUnit(m, u) >= 0))) then Exit;
+  if (h = 0) and (Tokens[at + 2].Kind <> tkComma) then Exit;
+  Result := True;
+  if h = 0 then
+  begin
+    Next; Next; Next; Next;
+    ParseExpr;
+    Expect(tkRParen, ')');
+    LastExprTk := IntToTypeKind(ASTTk[CurASTNode]);
+    Exit;
+  end;
+  t1 := Tokens[at];
+  t2 := Tokens[at + 1];
+  Tokens[at].Kind := tkDot;
+  Tokens[at + 1].Kind := tkIdent;
+  PyNcSetName(at + 1, m);
+  ParseExpr;
+  u := CurASTNode;
+  Tokens[at] := t1;
+  Tokens[at + 1] := t2;
+  if CurTok.Kind = tkComma then begin Next; ParseExpr; end;
+  Expect(tkRParen, ')');
+  CurASTNode := u;
+  LastExprTk := IntToTypeKind(ASTTk[u]);
+end;
+
 procedure PyParseFactorCore;
 var modName: AnsiString;   { __name__ of an imported module }
     lenSavedHoist, lenTrialHoist: Integer;   { the len() intercept's parked hoist queue }
@@ -81470,6 +81732,7 @@ begin
           LastExprTk := tyBoolean;
           Exit;
         end;
+        if atIsGet and isNilPy and PyModuleGetAttr then Exit;
         gaUnit := -1; gaPi := -1; gaSi := -1; gaDeclared := False;
         if isNilPy and (CurTok.Kind = tkIdent) and (TokPos + 2 < TokCount) and
            (Tokens[TokPos].Kind = tkComma) and

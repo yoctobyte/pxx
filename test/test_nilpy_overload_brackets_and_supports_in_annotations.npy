@@ -1,0 +1,47 @@
+# classmethod over overload, None | (Callable[..]), SupportsInt | X, AbstractSet and IO as bases, e.code = x
+import typing as t
+class M:
+    @classmethod
+    @t.overload
+    def fk(cls, k: int) -> "M": ...
+    @classmethod
+    @t.overload
+    def fk(cls, k: str) -> "M": ...
+    @classmethod
+    def fk(cls, k): return cls, k
+    @t.overload
+    def g(self, k: int) -> "M": ...
+    def g(self, k): return k
+print(M.fk(1)[1], M().g(2))
+class CE(SystemExit):
+    def __init__(self, msg, code=1):
+        SystemExit.__init__(self, msg)
+        self.code = code
+try: raise CE("x", 4)
+except SystemExit as e: print(e, e.code, e.args)
+e = SystemExit(3); e.code = "z"; print(e.code, e.args)
+def q(o):
+    o.code = 9
+    return o.code
+print(q(SystemExit()))
+from typing import SupportsInt, Iterable, Callable
+IntoS = SupportsInt | Iterable[int]
+class K:
+    def __init__(self):
+        self.op: None | (Callable[[int], int]) = None
+        self.q: (int | None) = 3
+    def run(self, x): return self.op(x) if self.op else self.q
+k = K(); print(k.run(1)); k.op = lambda x: x + 1; print(k.run(1))
+from typing import AbstractSet, IO, TextIO, TypeVar, Iterable
+T = TypeVar("T")
+class OS(AbstractSet[T]):
+    def __init__(self, it: Iterable[T] = ()): self.d = dict.fromkeys(it)
+    def __contains__(self, x: object) -> bool: return x in self.d
+    def __iter__(self): return iter(self.d)
+    def __len__(self) -> int: return len(self.d)
+class NF(IO[str]):
+    def write(self, s: str) -> int: return 0
+class N2(TextIO):
+    def write(self, s: str) -> int: return len(s)
+a = OS("abc"); b = OS("bcd")
+print(sorted(a & b), sorted(a | b), a <= b, isinstance(a, AbstractSet), NF().write("x"), N2().write("ab"))

@@ -1,0 +1,24 @@
+# __subclasshook__ in isinstance and issubclass
+from abc import ABC, ABCMeta
+class It(ABC):
+    @classmethod
+    def __subclasshook__(cls, C):
+        if C in (str,): return False
+        return callable(getattr(C, "__iter__", None))
+class Sz(metaclass=ABCMeta):
+    @classmethod
+    def __subclasshook__(cls, C):
+        if cls is Sz and hasattr(C, "size"): return True
+        return NotImplemented
+class R(Sz): pass
+class Plain:
+    @classmethod
+    def __subclasshook__(cls, C): return True
+class Q:
+    size = 1
+    def __iter__(self): return iter([])
+class N: pass
+print(isinstance([], It), isinstance(Q(), It), isinstance("", It), issubclass(list, It), isinstance({}, It), isinstance(3, It))
+print(isinstance(R(), Sz), isinstance(Q(), Sz), isinstance(N(), Sz), issubclass(R, Sz), issubclass(N, Sz), isinstance(Q(), R))
+for t in (It, Sz, int): print(isinstance(Q(), t), isinstance(5, t), isinstance(N(), (t, str)))
+print(isinstance(Q(), (Sz, int)), isinstance(4, (Sz, int)), isinstance(3, Plain))

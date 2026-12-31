@@ -1,0 +1,7 @@
+# call(.., close_fds=False) (werkzeug)
+import subprocess, os
+print(subprocess.call(["sh", "-c", "exit 3"], env=dict(os.environ), close_fds=False))
+print(subprocess.check_output(["echo", "a"], close_fds=True, start_new_session=True), subprocess.run(["true"], start_new_session=False).returncode)
+print(subprocess.check_call(["true"], close_fds=True), subprocess.getoutput("echo q"), os.system("exit 2"))
+try: subprocess.check_call(["false"])
+except subprocess.CalledProcessError as e: print(e.returncode)

@@ -1,0 +1,25 @@
+# class CallbackDict(UpdateDictMixin, dict) (werkzeug)
+import typing as t
+K = t.TypeVar("K"); V = t.TypeVar("V")
+class U(dict[K, V]):
+    on = None
+    def __setitem__(self, k, v):
+        super().__setitem__(k, v)
+        if self.on is not None: self.on(self)
+    def setdefault(self, k, d=None):
+        m = k not in self
+        rv = super().setdefault(k, d)
+        if m and self.on is not None: self.on(self)
+        return rv
+class CB(U[K, V], dict[K, V]):
+    def __init__(self, initial=None, on=None):
+        if initial is None: super().__init__()
+        else: super().__init__(initial)
+        self.on = on
+log = []
+c = CB({"a": 1}, lambda d: log.append(sorted(d)))
+c["b"] = 2; print(c.setdefault("c", 3), log, c)
+class U2(dict): 
+    def pop(self, k): return super().pop(k)
+class C2(U2, dict): pass
+x = C2(q=1); print(x.pop("q"), len(x), isinstance(x, U2))

@@ -1,0 +1,2 @@
+# from typing import Any, TYPE_CHECKING as the first statement of a module (rich)
+import py_firstline.c; print(py_firstline.c.f(1))

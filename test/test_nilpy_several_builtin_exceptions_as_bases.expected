@@ -1,0 +1,15 @@
+GE no a.b a.b
+AttributeError no a.b a.b
+KeyError no a.b a.b
+IndexError no a.b a.b
+LookupError no a.b a.b
+Exception no a.b a.b
+True (1,)
+'k' A('k') 'k' True
+'k' B('k') 'k' True
+k C('k') k False
+IR(1, 2) IR(1, 2) 1
+IR(1, 2) IR(1, 2) 1
+IR(1, 2) IR(1, 2) 1
+IR(1, 2) IR(1, 2) 1
+pe True

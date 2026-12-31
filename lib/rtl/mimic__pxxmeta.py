@@ -43,6 +43,10 @@ def _ask(c: Any, op: str, a: Any):
         if hasattr(c, '_pxxm_contains'): return (c._pxxm_contains(a),)
     elif op == 'instancecheck':
         if hasattr(c, '_pxxm_instancecheck'): return (c._pxxm_instancecheck(a),)
+        if hasattr(c, '__subclasshook__'): return (c.__subclasshook__(type(a)),)
+    elif op == 'subclasscheck':
+        if hasattr(c, '_pxxm_subclasscheck'): return (c._pxxm_subclasscheck(a),)
+        if hasattr(c, '__subclasshook__'): return (c.__subclasshook__(a),)
     return None
 
 

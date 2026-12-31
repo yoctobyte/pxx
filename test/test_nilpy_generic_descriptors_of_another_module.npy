@@ -1,0 +1,20 @@
+# header_property[str](..) through bases in other modules, IO in the brackets, a class NotImplemented (werkzeug)
+import typing as t
+from py_gendesc.u import environ_property
+from py_gendesc.v import hp, hq
+class R:
+    f = hp[str]("a")
+    g = hq("a")
+    def __init__(self): self.d = {"a": 1}
+    a = environ_property[t.IO[bytes]]("a")
+    b = environ_property[int]("b", 7)
+    c = environ_property[t.Optional[str]]("c")
+    e = environ_property[t.IO[str]](
+        "e",
+        "x"
+    )
+r = R(); print(r.f, r.g, r.a, r.b, r.c, r.e)
+class NotImplemented(Exception):
+    code = 501
+try: raise NotImplemented("x")
+except NotImplemented as e: print(e.code, e, repr(e))

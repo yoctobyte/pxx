@@ -6377,6 +6377,60 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_close_fds_of_the_subprocess_functions.npy $(TESTTMP)/test_nilpy_b89_99_1_26
+	$(TESTTMP)/test_nilpy_b89_99_1_26 | diff -u test/test_nilpy_close_fds_of_the_subprocess_functions.expected -
+	./$(COMPILER) test/test_nilpy_subclasshook_is_asked.npy $(TESTTMP)/test_nilpy_b89_98_1_26
+	$(TESTTMP)/test_nilpy_b89_98_1_26 | diff -u test/test_nilpy_subclasshook_is_asked.expected -
+	./$(COMPILER) test/test_nilpy_a_class_over_a_namedtuple_call_and_abcmeta_called.npy $(TESTTMP)/test_nilpy_b89_97_1_26
+	$(TESTTMP)/test_nilpy_b89_97_1_26 | diff -u test/test_nilpy_a_class_over_a_namedtuple_call_and_abcmeta_called.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_enumerations_in_a_submodule_imported_from_its_package.npy $(TESTTMP)/test_nilpy_b89_96_1_26
+	$(TESTTMP)/test_nilpy_b89_96_1_26 | diff -u test/test_nilpy_enumerations_in_a_submodule_imported_from_its_package.expected -
+	./$(COMPILER) test/test_nilpy_traceback_frame_summaries_and_tracebackexception.npy $(TESTTMP)/test_nilpy_b89_95_1_26
+	$(TESTTMP)/test_nilpy_b89_95_1_26 | diff -u test/test_nilpy_traceback_frame_summaries_and_tracebackexception.expected -
+	./$(COMPILER) test/test_nilpy_a_method_of_super_as_a_value.npy $(TESTTMP)/test_nilpy_b89_94_1_26
+	$(TESTTMP)/test_nilpy_b89_94_1_26 | diff -u test/test_nilpy_a_method_of_super_as_a_value.expected -
+	./$(COMPILER) test/test_nilpy_args_of_an_exception_through_a_class_between.npy $(TESTTMP)/test_nilpy_b89_93_1_26
+	$(TESTTMP)/test_nilpy_b89_93_1_26 | diff -u test/test_nilpy_args_of_an_exception_through_a_class_between.expected -
+	./$(COMPILER) test/test_nilpy_super_in_a_flattened_exception_base.npy $(TESTTMP)/test_nilpy_b89_92_1_26
+	$(TESTTMP)/test_nilpy_b89_92_1_26 | diff -u test/test_nilpy_super_in_a_flattened_exception_base.expected -
+	./$(COMPILER) test/test_nilpy_an_enumeration_makes_a_member_in_missing.npy $(TESTTMP)/test_nilpy_b89_91_1_26
+	$(TESTTMP)/test_nilpy_b89_91_1_26 | diff -u test/test_nilpy_an_enumeration_makes_a_member_in_missing.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_globals_without_type_checking_names.npy $(TESTTMP)/test_nilpy_b89_90_1_26
+	$(TESTTMP)/test_nilpy_b89_90_1_26 | diff -u test/test_nilpy_globals_without_type_checking_names.expected -
+	./$(COMPILER) test/test_nilpy_match_and_pattern_as_type_names.npy $(TESTTMP)/test_nilpy_b89_89_1_26
+	$(TESTTMP)/test_nilpy_b89_89_1_26 | diff -u test/test_nilpy_match_and_pattern_as_type_names.expected -
+	./$(COMPILER) test/test_nilpy_a_module_as_a_class_attribute_beside_a_method_of_its_name.npy $(TESTTMP)/test_nilpy_b89_88_1_26
+	$(TESTTMP)/test_nilpy_b89_88_1_26 | diff -u test/test_nilpy_a_module_as_a_class_attribute_beside_a_method_of_its_name.expected -
+	./$(COMPILER) test/test_nilpy_an_import_that_stores_into_a_parameter.npy $(TESTTMP)/test_nilpy_b89_87_1_26
+	$(TESTTMP)/test_nilpy_b89_87_1_26 | diff -u test/test_nilpy_an_import_that_stores_into_a_parameter.expected -
+	./$(COMPILER) test/test_nilpy_property_as_one_of_several_bases.npy $(TESTTMP)/test_nilpy_b89_86_1_26
+	$(TESTTMP)/test_nilpy_b89_86_1_26 | diff -u test/test_nilpy_property_as_one_of_several_bases.expected -
+	./$(COMPILER) test/test_nilpy_loops_over_super_items.npy $(TESTTMP)/test_nilpy_b89_85_1_26
+	$(TESTTMP)/test_nilpy_b89_85_1_26 | diff -u test/test_nilpy_loops_over_super_items.expected -
+	./$(COMPILER) test/test_nilpy_a_dataclass_in_an_if_that_imports_it.npy $(TESTTMP)/test_nilpy_b89_84_1_26
+	$(TESTTMP)/test_nilpy_b89_84_1_26 | diff -u test/test_nilpy_a_dataclass_in_an_if_that_imports_it.expected -
+	./$(COMPILER) test/test_nilpy_replacing_the_dict_of_an_object.npy $(TESTTMP)/test_nilpy_b89_83_1_26
+	$(TESTTMP)/test_nilpy_b89_83_1_26 | diff -u test/test_nilpy_replacing_the_dict_of_an_object.expected -
+	./$(COMPILER) test/test_nilpy_several_builtin_exceptions_as_bases.npy $(TESTTMP)/test_nilpy_b89_82_1_26
+	$(TESTTMP)/test_nilpy_b89_82_1_26 | diff -u test/test_nilpy_several_builtin_exceptions_as_bases.expected -
+	./$(COMPILER) test/test_nilpy_getattr_of_a_module_by_a_literal_name.npy $(TESTTMP)/test_nilpy_b89_81_1_26
+	$(TESTTMP)/test_nilpy_b89_81_1_26 | diff -u test/test_nilpy_getattr_of_a_module_by_a_literal_name.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_generic_descriptors_of_another_module.npy $(TESTTMP)/test_nilpy_b89_80_1_26
+	$(TESTTMP)/test_nilpy_b89_80_1_26 | diff -u test/test_nilpy_generic_descriptors_of_another_module.expected -
+	./$(COMPILER) test/test_nilpy_list2cmdline.npy $(TESTTMP)/test_nilpy_b89_79_1_26
+	$(TESTTMP)/test_nilpy_b89_79_1_26 | diff -u test/test_nilpy_list2cmdline.expected -
+	./$(COMPILER) test/test_nilpy_a_base_that_an_earlier_base_inherits.npy $(TESTTMP)/test_nilpy_b89_78_1_26
+	$(TESTTMP)/test_nilpy_b89_78_1_26 | diff -u test/test_nilpy_a_base_that_an_earlier_base_inherits.expected -
+	./$(COMPILER) test/test_nilpy_a_loop_over_a_choice_of_ranges.npy $(TESTTMP)/test_nilpy_b89_77_1_26
+	$(TESTTMP)/test_nilpy_b89_77_1_26 | diff -u test/test_nilpy_a_loop_over_a_choice_of_ranges.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_function_of_a_package_that_is_still_being_read.npy $(TESTTMP)/test_nilpy_b89_76_1_26
+	$(TESTTMP)/test_nilpy_b89_76_1_26 | diff -u test/test_nilpy_a_function_of_a_package_that_is_still_being_read.expected -
+	./$(COMPILER) test/test_nilpy_overload_brackets_and_supports_in_annotations.npy $(TESTTMP)/test_nilpy_b89_75_1_26
+	$(TESTTMP)/test_nilpy_b89_75_1_26 | diff -u test/test_nilpy_overload_brackets_and_supports_in_annotations.expected -
+	./$(COMPILER) test/test_nilpy_the_widths_of_a_regular_expression.npy $(TESTTMP)/test_nilpy_b89_74_1_26
+	$(TESTTMP)/test_nilpy_b89_74_1_26 | diff -u test/test_nilpy_the_widths_of_a_regular_expression.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_module_whose_first_line_imports_type_checking.npy $(TESTTMP)/test_nilpy_b89_73_1_26
+	$(TESTTMP)/test_nilpy_b89_73_1_26 | diff -u test/test_nilpy_a_module_whose_first_line_imports_type_checking.expected -
 	./$(COMPILER) test/test_nilpy_new_that_says_self_and_object_dir.npy $(TESTTMP)/test_nilpy_b89_70_1_26
 	$(TESTTMP)/test_nilpy_b89_70_1_26 | diff -u test/test_nilpy_new_that_says_self_and_object_dir.expected -
 	./$(COMPILER) test/test_nilpy_a_builtin_types_method_through_a_variable.npy $(TESTTMP)/test_nilpy_b89_69_1_26

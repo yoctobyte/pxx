@@ -1,0 +1,25 @@
+# FrameSummary, StackSummary, TracebackException (werkzeug)
+import traceback
+class F(traceback.FrameSummary):
+    def __init__(self, *, extra, **kw):
+        super().__init__(locals=None, **kw)
+        self.extra = extra
+f = F(extra=3, filename="nofile.py", lineno=3, name="g")
+print(f, f.extra, f.filename, f.lineno, f.name, repr(f.line), f[2], len(f))
+fn, ln, nm, line = traceback.FrameSummary("a.py", 7, "h", line="  x = 1  ")
+print(fn, ln, nm, line)
+st = traceback.StackSummary.from_list([("a.py", 1, "f", "f()")] * 6 + [("b.py", 2, "g", None)])
+print("".join(st.format()), end="")
+print("".join(traceback.format_list([("a.py", 1, "f", "f()")])), end="")
+print(traceback.FrameSummary("a", 1, "b", locals={"q": "z", "a": 1}, line="p").locals)
+try:
+    try: int("x")
+    except ValueError as e: raise KeyError("k") from e
+except KeyError as e:
+    te = traceback.TracebackException.from_exception(e)
+    print(te, type(te).__name__, list(te.format_exception_only()), te.__cause__, te.__cause__.exc_type)
+    te.stack[:] = []
+    te.__cause__.stack[:] = []
+    print("".join(te.format(chain=False)), end="")
+te = traceback.TracebackException(ValueError, ValueError("a"), None)
+print("".join(te.format()), end="")

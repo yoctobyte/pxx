@@ -1,0 +1,3 @@
+# subprocess.list2cmdline
+from subprocess import list2cmdline
+print(list2cmdline(["a b", 'c"d', "", "e\\", "f g\\", "h\\\"i", "tab\tx"]))

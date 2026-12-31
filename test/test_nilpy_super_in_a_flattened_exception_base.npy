@@ -1,0 +1,33 @@
+# class PSU(AssertionError, URLSchemeUnknown), super() in a def the class overrides (urllib3, glom)
+class GE(Exception):
+    @classmethod
+    def wrap(cls, exc): return exc
+    def __str__(self):
+        try: g = self.get_message
+        except AttributeError: g = super().__str__
+        return g()
+class PAE(GE, AttributeError, KeyError, IndexError):
+    def __init__(self, exc, n): self.exc = exc; self.n = n
+    def get_message(self): return "could not %r %r" % (self.exc, self.n)
+class Bad(GE): pass
+class Bad2(GE, TypeError): pass
+for f in (lambda: PAE(1, 2), lambda: Bad("x"), lambda: Bad2("y")):
+    try: raise f()
+    except (KeyError, TypeError) as e: print("K", e, isinstance(e, IndexError), isinstance(e, GE))
+    except GE as e: print("G", e, isinstance(e, IndexError))
+class HE(Exception): pass
+class LVE(ValueError, HE): pass
+class USU(LVE):
+    def __init__(self, scheme: str):
+        super().__init__(f"Not supported {scheme}")
+        self.scheme = scheme
+class PSU(AssertionError, USU):
+    def __init__(self, scheme):
+        super().__init__(f"Proxy {scheme}")
+for f in (lambda: PSU("a"), lambda: USU("b"), lambda: LVE("c")):
+    for c in (AssertionError, USU, LVE, ValueError, HE):
+        try:
+            try: raise f()
+            except c as e: print(c.__name__, type(e).__name__, e, e.args)
+        except Exception as e: print("not", c.__name__, repr(e))
+    print(getattr(f(), "scheme", "none"))

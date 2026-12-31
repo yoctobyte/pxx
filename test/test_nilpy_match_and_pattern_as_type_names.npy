@@ -1,0 +1,9 @@
+# _ReStringMatch = Match[str] (rich)
+from typing import Match, Optional, Callable, Pattern
+import re
+_RM = Match[str]
+_Sub = Callable[[_RM], str]
+P2 = Pattern[str]
+def f(m: _RM) -> str: return m.group(0).upper()
+def g(m: _RM, s: Optional[_Sub] = None) -> str: return (s or f)(m)
+print(re.sub("a+", f, "baab"), re.sub("b", lambda m: g(m), "baab"))

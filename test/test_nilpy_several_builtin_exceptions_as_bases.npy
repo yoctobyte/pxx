@@ -1,0 +1,36 @@
+# class PathAccessError(GlomError, AttributeError, KeyError, IndexError)
+class GE(Exception):
+    def __init__(self, *a): self.a = a
+class PAE(GE, AttributeError, KeyError, IndexError):
+    def __init__(self, exc, path): self.exc = exc; self.path = path
+    def __str__(self): return "no " + self.path
+for t in (GE, AttributeError, KeyError, IndexError, LookupError, Exception):
+    try: raise PAE(ValueError("x"), "a.b")
+    except t as e: print(t.__name__, e, e.path)
+class BS(GE, TypeError): pass
+try: raise BS(1)
+except TypeError as e: print(isinstance(e, GE), e.a)
+class GE(Exception): pass
+class A(GE, KeyError): pass
+class B(KeyError, GE): pass
+class C(GE, IndexError): pass
+for c in (A, B, C):
+    try: raise c("k")
+    except LookupError as e: print(str(e), repr(e), e, isinstance(e, KeyError))
+from http.client import IncompleteRead as HI, HTTPException as HE
+class HTTPError(Exception): pass
+class IR(HTTPError, HI):
+    partial: int
+    expected: int
+    def __init__(self, partial: int, expected: int) -> None:
+        self.partial = partial
+        self.expected = expected
+    def __repr__(self) -> str: return "IR(%i, %i)" % (self.partial, self.expected)
+for t in (HTTPError, HI, HE, Exception):
+    try: raise IR(1, 2)
+    except t as e: print(repr(e), str(e), e.partial)
+class PE(HTTPError):
+    def __str__(self): return "pe"
+class PK(PE, AttributeError, KeyError): pass
+try: raise PK("z")
+except KeyError as e: print(e, isinstance(e, PE))
