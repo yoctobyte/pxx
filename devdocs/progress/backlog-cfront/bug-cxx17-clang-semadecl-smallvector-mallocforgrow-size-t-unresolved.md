@@ -145,3 +145,21 @@ or an unfolded alias instance (the sizeof argument keyed as its node 'n..'
 by CxtArgsKeyS) memoized although CxbSawCloning was set. Next: DUMPC or
 trace of the SmallVectorSizeType / conditional_t instances in the 547-line
 file.
+
+## Correction (31 Dec, 12:00): the reductions are not trustworthy
+
+The test setup depends on generated clang/llvm tablegen headers ($S/optgen,
+$S/llgen in the session scratchpad). The daily sweep removed them around
+11:00; regenerated (ctgen.py: 139 ok, 2 failed; optgen.py; ompgen.sh), the
+547-line reduction no longer fails the same way under either build (it
+stops at "`FromTy` was not declared", a member the reducer had cut). An
+FPC-built and a pxx-built trace compiler gave identical instance traces
+(993 SmallVector/conditional instances) on it. So the "FPC passes, pxx
+fails" difference and the 547-line chain above may be artifacts of the
+generated headers changing under the reducer, not of the compiler.
+
+What still holds: the full SemaDecl.cpp failed under every build tried,
+with the original headers (FPC 11:00, RC, branch), and the five -1 reads
+(bb721244ab) were real. To restart: put the generated headers somewhere
+the sweep does not reach, check the full unit again, and reduce with a
+test that also checks the unit still compiles up to the same error.
