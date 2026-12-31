@@ -1,0 +1,40 @@
+# io.IOBase.closed.__get__(self) (urllib3), d.default_factory = None (uncertainties)
+import io
+from collections import defaultdict
+class A(io.IOBase): pass
+class R(A):
+    def __init__(self): self.a = True
+    def close(self):
+        if not self.a: return
+        io.IOBase.close(self)
+    @property
+    def closed(self):
+        if self.a == 1: return super().closed
+        if self.a: return io.IOBase.closed.__get__(self)
+        return 5
+r = R(); print(r.closed); r.close(); print(r.closed); r.a = 2; print(r.closed); r.a = False; print(r.closed)
+class B:
+    @property
+    def c(self): return 1
+    def m(self, x): return x + 1
+class C(B):
+    @property
+    def c(self): return B.c.__get__(self) + 1
+    @property
+    def d(self): return B.c.__get__(self, B) + 5
+    def m(self, x): return B.m.__get__(self)(x) * 2
+print(C().c, C().d)
+d = defaultdict(float)
+print(d.default_factory is float, d['x'])
+d.default_factory = None
+try: d['y']
+except KeyError as e: print('KeyError', e)
+d.default_factory = list
+d['z'].append(3)
+print(dict(d))
+class Q: pass
+def f(o):
+    o.d.default_factory = None
+    return o.d.default_factory
+q = Q(); q.d = defaultdict(float); q.d['x']
+print(f(q), 'y' in q.d, dict(q.d))

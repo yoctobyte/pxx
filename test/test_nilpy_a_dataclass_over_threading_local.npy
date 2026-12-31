@@ -1,0 +1,21 @@
+# rich.console: each thread runs the generated __init__
+import threading
+from dataclasses import dataclass, field
+from typing import List
+class St:
+    n = 3
+@dataclass
+class C(threading.local):
+    """doc"""
+    st: St
+    buf: List[int] = field(default_factory=list)
+    ix: int = 0
+c = C(St())
+c.buf.append(1); c.ix += 2
+print(c.buf, c.ix, c.st.n)
+def f():
+    print(c.buf, c.ix, c.st.n)
+    c.buf.append(5)
+t = threading.Thread(target=f); t.start(); t.join()
+print(c.buf)
+print(C.__doc__)

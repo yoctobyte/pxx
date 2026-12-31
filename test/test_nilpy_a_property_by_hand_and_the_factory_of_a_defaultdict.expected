@@ -1,0 +1,9 @@
+False
+True
+True
+5
+2 6
+True 0.0
+KeyError 'y'
+{'x': 0.0, 'z': [3]}
+None False {'x': 0.0}

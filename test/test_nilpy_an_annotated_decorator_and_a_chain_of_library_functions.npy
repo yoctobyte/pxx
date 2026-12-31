@@ -1,0 +1,33 @@
+# rich.console.group, uncertainties.umath: the attributes of a function read by a computed name were freed
+from functools import wraps
+import math
+from typing import Any, Callable
+class Group:
+    def __init__(self, *r: Any, fit: bool = True) -> None:
+        self.r = r
+        self.fit = fit
+def group(fit: bool = True) -> Callable[..., Callable[..., Group]]:
+    def decorator(method: Callable[..., int],) -> Callable[..., Group]:
+        @wraps(method)
+        def _replace(*args: Any, **kwargs: Any) -> Group:
+            return Group(*method(*args, **kwargs), fit=fit)
+        return _replace
+    return decorator
+@group(False)
+def f(n):
+    for i in range(n): yield i
+print(f(3).r, f(1).fit, f.__name__)
+a = b = c = math.ceil
+print(a(2.5), b(1.2), c(0.1))
+def k():
+    x = y = math.floor
+    return x(2.5), y(1.5)
+print(k())
+def upd(w, g):
+    for n in ("__dict__",): getattr(w, n).update(getattr(g, n, {}))
+    return w
+def p(x): return x + 1
+p.tag = 4
+def q(x): return x
+for i in range(6): upd(q, p)
+print(q.tag, q.__name__, q(3), p.__dict__)

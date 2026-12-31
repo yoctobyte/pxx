@@ -1,0 +1,8 @@
+# charset_normalizer; os._Environ (rich.pretty)
+import importlib, os
+from encodings.aliases import aliases
+def dec(n):
+    d = importlib.import_module(f"encodings.{n}").IncrementalDecoder
+    return d(errors="ignore")
+print(dec("cp1252").decode(b"a\xe9"), dec("utf_8").decode(b"\xc3"), aliases["latin1"], aliases["utf8"])
+print(isinstance({}, os._Environ), isinstance(os.environ, (dict, os._Environ)))

@@ -1,0 +1,18 @@
+# rich.console: error.reason = ..
+try:
+    "a\u20ac".encode("latin-1")
+except UnicodeEncodeError as e:
+    print(e)
+    e.reason = f"{e.reason}\n*** more"
+    print(e.reason, e.start, e.encoding)
+    print(e)
+    e.start = 0
+    print(e.start, e.args[2:4])
+def f():
+    try: b"\xff".decode("utf-8")
+    except UnicodeDecodeError as error:
+        error.reason = "why"
+        raise
+for i in range(3):
+    try: f()
+    except UnicodeError as e: print(e, e.args[4])

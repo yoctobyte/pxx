@@ -817,17 +817,23 @@ type
   RecursionError    = class(RuntimeError) end;
   UnicodeError      = class(ValueError)
   public
-    { args is (encoding, object, start, end, reason) }
+    { args is (encoding, object, start, end, reason); a store leaves it alone }
+    _pxx_now: Variant;             { the five after a store }
     function __prop_get_encoding: Variant;
+    procedure __prop_set_encoding(const v: Variant);
     function __prop_get_object: Variant;
+    procedure __prop_set_object(const v: Variant);
     function __prop_get_start: Variant;
+    procedure __prop_set_start(const v: Variant);
     function __prop_get_end: Variant;
+    procedure __prop_set_end(const v: Variant);
     function __prop_get_reason: Variant;
-    property encoding: Variant read __prop_get_encoding;
-    property &object: Variant read __prop_get_object;
-    property start: Variant read __prop_get_start;
-    property &end: Variant read __prop_get_end;
-    property reason: Variant read __prop_get_reason;
+    procedure __prop_set_reason(const v: Variant);
+    property encoding: Variant read __prop_get_encoding write __prop_set_encoding;
+    property &object: Variant read __prop_get_object write __prop_set_object;
+    property start: Variant read __prop_get_start write __prop_set_start;
+    property &end: Variant read __prop_get_end write __prop_set_end;
+    property reason: Variant read __prop_get_reason write __prop_set_reason;
   end;
   UnicodeDecodeError = class(UnicodeError) end;
   UnsupportedOperation = class(OSError) end;   { io.UnsupportedOperation }
@@ -1857,6 +1863,7 @@ function pyexc_setargs(e: TObject; t: TPyList): TObject;
 function pyexc_init(e: TObject; t: TPyList): Integer;
 function pyexc_newargs(e: TObject; t: TPyList): Integer;
 function pyexc_given(l: TPyList): TPyList;
+function pyexc_take(e, d: TObject): Integer;   { e takes the arguments and the attributes of d }
 function pyexc_nokw(e: TObject; const k: Variant): Integer;
 function pyexc_arg(const v: Variant): Variant;
 function pyexc_msgstr(const v: Variant): AnsiString;
@@ -7777,6 +7784,12 @@ begin
     looks. `setattr(o, name, v)` with a computed name went to the side store
     alone: getattr answered v and `o.a` the old value. }
   if PyDeclaredAttrSet(obj, name, val) then Exit;
+  if (name = 'default_factory') and (TObject(obj) is TPyDict) then
+    if TPyDict(obj).FHasFactory then
+    begin
+      TPyDict(obj).FDefFactory := val;
+      Exit;
+    end;
   if PyIsBareContainer(TObject(obj)) then
     raise AttributeError.Create('''' + PyObjTypeName(obj) + ''' object has no attribute ''' + name
       + ''' and no __dict__ for setting new attributes');
@@ -10532,7 +10545,7 @@ end;
 
 function PyFnAttrGet(const v: Variant; const name: AnsiString; var found: Boolean): Variant;
 { An attribute of a function value: one that was stored, else what a def has. }
-var key, code, recv: Pointer; cv, dv: Variant;
+var key, code, recv: Pointer; cv, dv: Variant; d: TPyDict;
 begin
   Result := pynone;
   found := False;
@@ -10565,7 +10578,12 @@ begin
     found := PyCallableParts(v, code, recv) and (recv <> nil) and PXXObjIsInstance(recv);
     if found then Result := TObject(recv);
   end
-  else if name = '__dict__' then Result := PyDynAttrsNew(key)
+  else if name = '__dict__' then
+  begin
+    { through a variable: a call's result would be handed over, and it is kept }
+    d := PyDynAttrsNew(key);
+    Result := d;
+  end
   else if (name = '__defaults__') or (name = '__kwdefaults__') or (name = '__annotations__') or
           (name = '__code__') or (name = '__pxxsig__') then Result := PyFnSigAttr(v, name, found)
   else if name = '__func__' then
@@ -24583,10 +24601,54 @@ function PyEscDecode(b: TPyBytes; kind: Integer; const errors: AnsiString): Ansi
 function PyUniErrGet(e: UnicodeError; i: Integer; const nm: AnsiString): Variant;
 var t: TPyList;
 begin
+  if pyvartag(e._pxx_now) = 7 then
+  begin
+    Result := TPyList(pyvarobj(e._pxx_now)).at(i);
+    Exit;
+  end;
   t := e.args;
   if (t = nil) or (t.count <> 5) then
     raise AttributeError.Create('''' + PyObjTypeName(e) + ''' object has no attribute ''' + nm + '''');
   Result := t.at(i);
+end;
+
+procedure PyUniErrorArgs(e: ExceptionBase; t: TPyList); forward;
+
+procedure PyUniErrSet(e: UnicodeError; i: Integer; const v: Variant);
+var t: TPyList; k: Integer; h: Variant;
+begin
+  t := TPyList.Create;
+  for k := 0 to 4 do
+    if k = i then t.append(v) else t.append(PyUniErrGet(e, k, 'reason'));
+  h := t;
+  e._pxx_now := h;
+  PXXObjRelease(Pointer(t));
+  PyUniErrorArgs(e, TPyList(pyvarobj(e._pxx_now)));
+end;
+
+procedure UnicodeError.__prop_set_encoding(const v: Variant);
+begin
+  PyUniErrSet(Self, 0, v);
+end;
+
+procedure UnicodeError.__prop_set_object(const v: Variant);
+begin
+  PyUniErrSet(Self, 1, v);
+end;
+
+procedure UnicodeError.__prop_set_start(const v: Variant);
+begin
+  PyUniErrSet(Self, 2, v);
+end;
+
+procedure UnicodeError.__prop_set_end(const v: Variant);
+begin
+  PyUniErrSet(Self, 3, v);
+end;
+
+procedure UnicodeError.__prop_set_reason(const v: Variant);
+begin
+  PyUniErrSet(Self, 4, v);
 end;
 
 function UnicodeError.__prop_get_encoding: Variant;
@@ -28064,6 +28126,25 @@ begin
 end;
 
 { `super().__init__(*a, **k)` in an exception: k has to be empty }
+function pyexc_take(e, d: TObject): Integer;
+var h: Variant; a: TPyDict; ks: TPyList; i: Integer;
+begin
+  Result := 0;
+  if ExceptionBase(d).argsv <> nil then pyexc_init(e, TPyList(ExceptionBase(d).argsv))
+  else
+  begin
+    ks := TPyList.Create;
+    ks.append(ExceptionBase(d).msg);
+    pyexc_init(e, ks);
+    PXXObjRelease(Pointer(ks));
+  end;
+  h := pyobj_vars(d);
+  a := TPyDict(pyvarobj(h));
+  ks := a.keylist;
+  for i := 0 to ks.count - 1 do pydynattr_set(Pointer(e), pystr_of(ks.at(i)), a.fetch(ks.at(i)));
+  PXXObjRelease(Pointer(ks));
+end;
+
 function pyexc_nokw(e: TObject; const k: Variant): Integer;
 begin
   Result := 0;

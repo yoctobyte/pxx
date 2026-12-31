@@ -1,0 +1,18 @@
+# click.types
+import typing as t
+A = t.TypeVar("A")
+class P(t.Generic[A]):
+    name = "p"
+    def __class_getitem__(cls, params: t.Any) -> t.Any:
+        print("item", params if isinstance(params, int) else "type")
+        return cls
+    def go(self): return self.name
+class S(P):
+    name = "s"
+def f(x: "type | None" = None, *a: type[t.Any] | P[t.Any] | None, k: int | P[int] = P[3]) -> type[t.Any] | P[int] | None:
+    return x
+class T:
+    def __init__(self, ty: t.Sequence[type[t.Any] | P[t.Any]]) -> None:
+        self.ty: list[P[int]] | None = [P[4]]
+v: t.Optional[P[t.Any]] = S()
+print(v.go(), f(1), P[5]().go(), len(T([]).ty))

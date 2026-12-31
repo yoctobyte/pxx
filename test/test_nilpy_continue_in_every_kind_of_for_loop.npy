@@ -1,0 +1,110 @@
+# for x, y in zip(a, b) with a continue never ended
+import io
+def zips(a, b):
+    n = []
+    for x, y in zip(a, b):
+        if x == 2: continue
+        for p, q in zip(b, a):
+            if q == x: continue
+            if p == 6: break
+            n.append((x, p))
+    return n
+print(zips([1, 2, 3], [4, 5, 6]))
+xs = [1, 2, 3]
+for x, y in zip(xs, "abc"):
+    if y == "a": continue
+    print(x, y)
+else: print("else")
+class It:
+    def __init__(self): self.n = 0
+    def __iter__(self): return self
+    def __next__(self):
+        self.n += 1
+        if self.n > 4: raise StopIteration
+        return self.n
+def gen():
+    for i in range(4): yield i
+def step(): return -2
+def loops(k):
+    r = []
+    for c in "abcd":
+        if c == "b": continue
+        r.append(c)
+    for c in b"abc":
+        if c == 98: continue
+        r.append(c)
+    for c in (1, 2, 3):
+        if c == 2: continue
+        r.append(c)
+    for c in {1: 2, 2: 3}:
+        if c == 1: continue
+        r.append(c)
+    for c, d in {1: 2, 2: 3}.items():
+        if c == 1: continue
+        r.append(d)
+    for c in sorted({5, 6}):
+        if c == 5: continue
+        r.append(c)
+    for c in {5}:
+        if c == 5: continue
+        r.append(c)
+    for c in range(5, 0, step()):
+        if c == 3: continue
+        r.append(c)
+    for c in range(k):
+        if c == 1: continue
+        r.append(c)
+    for c in range(0, 10, 4):
+        if c == 4: continue
+        r.append(c)
+    for i, c in enumerate(["x", "y"], 1):
+        if i == 1: continue
+        r.append(c)
+    for i, c in enumerate("xy"):
+        if i == 1: continue
+        r.append(c)
+    for c in reversed([7, 8]):
+        if c == 8: continue
+        r.append(c)
+    for c in It():
+        if c == 2: continue
+        r.append(c)
+    for c in gen():
+        if c == 2: continue
+        r.append(c)
+    for c in io.StringIO("a\nb\n"):
+        if c == "a\n": continue
+        r.append(c)
+    for a, b, c in zip([1, 2], [3, 4], [5, 6]):
+        if a == 1: continue
+        r.append(c)
+    for i, (a, b) in enumerate(zip([1, 2], [3, 4])):
+        if i == 0: continue
+        r.append(b)
+    for a, b in [(1, 2), (3, 4)]:
+        if a == 1: continue
+        r.append(b)
+    for c in map(str, [1, 2]):
+        if c == "1": continue
+        r.append(c)
+    for a, *b in [(1, 2), (3, 4, 5)]:
+        if a == 1: continue
+        r.append(b)
+    for a, b in zip(range(3), gen()):
+        if a == 1: continue
+        r.append(b)
+    n = 5
+    while (n := n - 1) > 0:
+        if n == 2: continue
+        r.append(n)
+    for c in iter([1, 2, 3].pop, 1):
+        if c == 2: continue
+        r.append(c)
+    for a, b in zip([1, 2, 3], [4, 5, 6]):
+        try:
+            if a == 2: continue
+            r.append(b)
+        finally:
+            r.append("f")
+    return r
+print(loops(3))

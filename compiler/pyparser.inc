@@ -606,9 +606,10 @@ var
   { PyClassDeclTok memo: class name -> its `class` token, over every lexed
     module, parsed or not (a miss remembers the stream size it was scanned at) }
   PyClsDeclN: Integer;
-  PyClsDeclName: array[0..511] of AnsiString;
-  PyClsDeclTok: array[0..511] of Integer;
-  PyClsDeclSeen: array[0..511] of Integer;
+  { every `class` header of the lexed Python sources by the hash of its name }
+  PyClsDeclHead: array[0..4095] of Integer;
+  PyClsDeclTok, PyClsDeclNext: array of Integer;
+  PyClsDeclSeen: Integer = -1;     { TokCount when they were collected }
   PyPSEnclDef: array[0..8191] of Integer;
   PyPSEnclMode: array[0..8191] of Integer;
   PyPSEnclCls: array[0..8191] of AnsiString;
@@ -42757,14 +42758,15 @@ begin
   node := AllocNode(AN_ASSIGN); ASTLeft[node] := PyMakeIdent(ySym);
   ASTRight[node] := PyStoreRhsToClassSlot(ySym, PyCallMeth1(listCi, 'at', PyMakeIdent(cbSym), PyMakeIdent(iSym)));
   bodyNode := PySeqAppend(bodyNode, node);
-  { one-line suite accepted too — see the range path's note }
-  bodyNode := PySeqAppend(bodyNode, PyParseSuite);
-  { zi = zi + 1 }
+  { zi = zi + 1, ahead of the body: a `continue` in it skipped the step, and
+    the loop never ended }
   oneN := AllocNode(AN_INT_LIT); ASTIVal[oneN] := 1; ASTTk[oneN] := Ord(tyInteger);
   incN := AllocNode(AN_BINOP); ASTIVal[incN] := Ord(tkPlus);
   ASTLeft[incN] := PyMakeIdent(iSym); ASTRight[incN] := oneN; ASTTk[incN] := Ord(tyInteger);
   node := AllocNode(AN_ASSIGN); ASTLeft[node] := PyMakeIdent(iSym); ASTRight[node] := incN;
   bodyNode := PySeqAppend(bodyNode, node);
+  { one-line suite accepted too — see the range path's note }
+  bodyNode := PySeqAppend(bodyNode, PyParseSuite);
 
   { while zi < zn }
   cnd := AllocNode(AN_BINOP); ASTIVal[cnd] := Ord(tkLt);
@@ -60761,46 +60763,52 @@ function PyClassDeclTok(const name: AnsiString): Integer;
   token stream -- every lexed module, PARSED OR NOT -- or -1. Token-only on
   purpose: the import closure lexes every module before any is parsed, and a
   receiver's class may sit in a module the parser has not reached, where the
-  class table (FindUClass) cannot see it yet. Memoised by name; a miss is
-  re-scanned once the stream has grown. }
-var m, found, rIdx, lo, hi, k: Integer;
+  class table (FindUClass) cannot see it yet. A miss looks again once the
+  stream has grown. }
+var rIdx, lo, hi, k, h: Integer;
+
 begin
   Result := -1;
-  found := -1;
-  for m := 0 to PyClsDeclN - 1 do
-    if PyClsDeclName[m] = name then
-    begin
-      found := m;
-      Break;
-    end;
-  if (found >= 0) and ((PyClsDeclTok[found] >= 0) or (PyClsDeclSeen[found] = TokCount)) then
+  h := PyNameHash(name);
+  if PyClsDeclSeen >= 0 then
   begin
-    Result := PyClsDeclTok[found];
-    Exit;
+    k := PyClsDeclHead[h];
+    while (k >= 0) and (Result < 0) do
+    begin
+      if PyNcIs(PyClsDeclTok[k] + 1, name) then Result := PyClsDeclTok[k];
+      k := PyClsDeclNext[k];
+    end;
+    if (Result >= 0) or (PyClsDeclSeen = TokCount) then Exit;
   end;
+  for k := 0 to 4095 do PyClsDeclHead[k] := -1;
+  PyClsDeclN := 0;
+  PyClsDeclSeen := TokCount;
   rIdx := 0;
-  while (Result < 0) and PyPyRangeAt(rIdx, lo, hi) do
+  while PyPyRangeAt(rIdx, lo, hi) do
   begin
     Inc(rIdx);
-    k := lo;
-    while (k + 1 < hi) and (Result < 0) do
-    begin
-      if (Tokens[k].Kind = tkClass) and (Tokens[k + 1].Kind = tkIdent) and
-         (GetTokenStr(k + 1) = name) and
-         ((k = lo) or (Tokens[k - 1].Kind in [tkNewline, tkIndent, tkDedent, tkEOF])) then
-        Result := k;
-      Inc(k);
-    end;
+    for k := lo to hi - 2 do
+      if (Tokens[k].Kind = tkClass) and (Tokens[k + 1].Kind = tkIdent) then
+        if (k = lo) or (Tokens[k - 1].Kind in [tkNewline, tkIndent, tkDedent, tkEOF]) then
+        begin
+          if PyClsDeclN >= Length(PyClsDeclTok) then
+          begin
+            SetLength(PyClsDeclTok, PyClsDeclN * 2 + 256);
+            SetLength(PyClsDeclNext, PyClsDeclN * 2 + 256);
+          end;
+          PyClsDeclTok[PyClsDeclN] := k;
+          Inc(PyClsDeclN);
+        end;
   end;
-  if found < 0 then
+  { the first of a name is found first }
+  for k := PyClsDeclN - 1 downto 0 do
   begin
-    if PyClsDeclN >= 512 then Exit;
-    found := PyClsDeclN;
-    Inc(PyClsDeclN);
-    PyClsDeclName[found] := name;
+    lo := PyTokHash(PyClsDeclTok[k] + 1);
+    PyClsDeclNext[k] := PyClsDeclHead[lo];
+    PyClsDeclHead[lo] := k;
+    if lo = h then
+      if PyNcIs(PyClsDeclTok[k] + 1, name) then Result := PyClsDeclTok[k];
   end;
-  PyClsDeclTok[found] := Result;
-  PyClsDeclSeen[found] := TokCount;
 end;
 
 function PyMainFileDefines(at: Integer; const name: AnsiString): Boolean;
@@ -75801,15 +75809,25 @@ begin
               the built-in one, which keeps them all }
             if (CurTok.Kind = tkLParen) and (Tokens[TokPos].Kind = tkIdent) and (Tokens[TokPos + 1].Kind = tkComma) and
                (PyLibBaseExceptionCi >= 0) then
-              if IsSubclassOf(ci, PyLibBaseExceptionCi) and (UClsUnitIdx[ci] >= 0) and
+              if IsSubclassOf(ci, PyLibBaseExceptionCi) and
                  (PyRawName(UMthNOff[mmi], UMthNLen[mmi]) <> '__init__') then
-                if UnitIsPyModule(UClsUnitIdx[ci]) and ((CountCallArgsAhead > 2) or (Tokens[TokPos + 2].Kind = tkStar)) then
+                if ((UClsUnitIdx[ci] < 0) or UnitIsPyModule(UClsUnitIdx[ci])) and ((CountCallArgsAhead > 2) or (Tokens[TokPos + 2].Kind = tkStar)) then
                 begin
                   i := PyProgSym(PyLexTokText(TokPos));
                   if i >= 0 then
                   begin
                     Next; Next; Next;
                     mixMmi := PyParseStarredList;
+                    if CurTok.Kind = tkStar then      { `**k`: must be empty }
+                    begin
+                      Next; Next;
+                      PyParseBoolExpr;
+                      mexprNode := CurASTNode;
+                      mselfArg := -1;
+                      Result := PyKwTakeArg(mselfArg, PyMakeIdent(i), tyUnknown);
+                      PyKwTakeArg(mselfArg, PyForceVariant(mexprNode), tyUnknown);
+                      PyHoistStmt(PyKwTakeCall('pyexc_nokw', Result, tyInteger));
+                    end;
                     Expect(tkRParen, ')');
                     mselfArg := -1;
                     Result := PyKwTakeArg(mselfArg, PyMakeIdent(i), tyUnknown);
@@ -76116,6 +76134,9 @@ begin
           if (not UMthIsStatic[mmi]) and (CurTok.Kind = tkLParen) then
           begin
             pyStarred := UClsCaseSensFields[ci] and PyCallHasStarArgAt(TokPos - 1);
+            { `JSONDecodeError.__init__(self, *args)`, an exception of the library }
+            if pyInitCall and not pyStarred and (PyLibBaseExceptionCi >= 0) then
+              if IsSubclassOf(ci, PyLibBaseExceptionCi) then pyStarred := PyCallHasStarArgAt(TokPos - 1);
             { ...and one that collects, `def m(self, x, *r, **k)`: the surplus
               arguments are packed as for `o.m(..)` }
             if (pyStarred or (UClsCaseSensFields[ci] and (Tokens[TokPos].Kind <> tkRParen) and
@@ -76123,7 +76144,8 @@ begin
                (Tokens[TokPos].Kind <> tkStar) then
             begin
               { the overload that collects, as super() picks it }
-              if pyStarred then mmi := PyPromoteOverloadByStar(ci, mmi, PyMethodName(fieldName));
+              if pyStarred and UClsCaseSensFields[ci] then mmi := PyPromoteOverloadByStar(ci, mmi, PyMethodName(fieldName))
+              else if pyStarred and (FindUMeth(ci, 'Create') >= 0) then mmi := FindUMeth(ci, 'Create');
               mpi := UMthProc_[PyGenTwinMeth(mmi)];
               Next;
               PyParseBoolExpr;

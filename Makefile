@@ -6377,6 +6377,24 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_class_getitem_in_the_annotations_of_a_def.npy $(TESTTMP)/test_nilpy_b89_118_1_26
+	$(TESTTMP)/test_nilpy_b89_118_1_26 | diff -u test/test_nilpy_class_getitem_in_the_annotations_of_a_def.expected -
+	./$(COMPILER) test/test_nilpy_the_table_of_encodings_and_a_codec_by_its_name.npy $(TESTTMP)/test_nilpy_b89_117_1_26
+	$(TESTTMP)/test_nilpy_b89_117_1_26 | diff -u test/test_nilpy_the_table_of_encodings_and_a_codec_by_its_name.expected -
+	./$(COMPILER) test/test_nilpy_continue_in_every_kind_of_for_loop.npy $(TESTTMP)/test_nilpy_b89_116_1_26
+	$(TESTTMP)/test_nilpy_b89_116_1_26 | diff -u test/test_nilpy_continue_in_every_kind_of_for_loop.expected -
+	./$(COMPILER) test/test_nilpy_the_fields_of_a_unicode_error_can_be_set.npy $(TESTTMP)/test_nilpy_b89_115_1_26
+	$(TESTTMP)/test_nilpy_b89_115_1_26 | diff -u test/test_nilpy_the_fields_of_a_unicode_error_can_be_set.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_flag_behind_an_import_that_is_not_there.npy $(TESTTMP)/test_nilpy_b89_114_1_26
+	$(TESTTMP)/test_nilpy_b89_114_1_26 | diff -u test/test_nilpy_a_flag_behind_an_import_that_is_not_there.expected -
+	./$(COMPILER) test/test_nilpy_an_exception_of_json_as_the_second_base.npy $(TESTTMP)/test_nilpy_b89_113_1_26
+	$(TESTTMP)/test_nilpy_b89_113_1_26 | diff -u test/test_nilpy_an_exception_of_json_as_the_second_base.expected -
+	./$(COMPILER) test/test_nilpy_an_annotated_decorator_and_a_chain_of_library_functions.npy $(TESTTMP)/test_nilpy_b89_112_1_26
+	$(TESTTMP)/test_nilpy_b89_112_1_26 | diff -u test/test_nilpy_an_annotated_decorator_and_a_chain_of_library_functions.expected -
+	./$(COMPILER) --threadsafe test/test_nilpy_a_dataclass_over_threading_local.npy $(TESTTMP)/test_nilpy_b89_111_1_26
+	$(TESTTMP)/test_nilpy_b89_111_1_26 | diff -u test/test_nilpy_a_dataclass_over_threading_local.expected -
+	./$(COMPILER) test/test_nilpy_a_property_by_hand_and_the_factory_of_a_defaultdict.npy $(TESTTMP)/test_nilpy_b89_110_1_26
+	$(TESTTMP)/test_nilpy_b89_110_1_26 | diff -u test/test_nilpy_a_property_by_hand_and_the_factory_of_a_defaultdict.expected -
 	./$(COMPILER) test/test_nilpy_operators_stored_on_a_class_by_a_computed_name.npy $(TESTTMP)/test_nilpy_b89_109_1_26
 	$(TESTTMP)/test_nilpy_b89_109_1_26 | diff -u test/test_nilpy_operators_stored_on_a_class_by_a_computed_name.expected -
 	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_class_beside_an_imported_function_of_its_name_in_lower_case.npy $(TESTTMP)/test_nilpy_b89_108_1_26

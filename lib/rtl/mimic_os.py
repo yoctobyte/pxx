@@ -536,6 +536,10 @@ def _own_env():
     return env
 
 
+class _Environ(dict):
+    """The class of os.environ, for who names it; here that is a dict."""
+
+
 def _environ_list(env):
     return [str(k) + "=" + str(env[k]) for k in env]
 

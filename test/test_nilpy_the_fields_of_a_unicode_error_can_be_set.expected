@@ -1,0 +1,9 @@
+'latin-1' codec can't encode character '\u20ac' in position 1: ordinal not in range(256)
+ordinal not in range(256)
+*** more 1 latin-1
+'latin-1' codec can't encode character '\u20ac' in position 1: ordinal not in range(256)
+*** more
+0 (1, 2)
+'utf-8' codec can't decode byte 0xff in position 0: why invalid start byte
+'utf-8' codec can't decode byte 0xff in position 0: why invalid start byte
+'utf-8' codec can't decode byte 0xff in position 0: why invalid start byte

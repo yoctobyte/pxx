@@ -1853,7 +1853,11 @@ begin
     begin
       if hdr and (br = 0) and (Tokens[j].Kind = tkColon) then past := True;
       if Tokens[j].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(br)
-      else if Tokens[j].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(br)
+      else if Tokens[j].Kind in [tkRParen, tkRBrack, tkEnd] then
+      begin
+        Dec(br);
+        if hdr and (br = 0) then past := True;   { `-> Callable[..., T]` has no parameters }
+      end
       else if (j < ann) and PyNcIs(j, nm) and ((j = a) or (Tokens[j - 1].Kind <> tkDot)) then
       begin
         if hdr and not past and (br <= 1) and (j > k) and

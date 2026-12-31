@@ -47,6 +47,7 @@ type
     FLen: Integer;
     FPos: Integer;                 { 0-based }
     closed: Boolean;
+    function _pxx_closed: Boolean;   { closed, for a subclass that has a property of the name }
     procedure Check;
     procedure Put(const s: AnsiString);
     function Take(n: Integer): AnsiString;
@@ -203,6 +204,11 @@ begin
 end;
 
 { ---- IOBase -------------------------------------------------------------- }
+
+function IOBase._pxx_closed: Boolean;
+begin
+  Result := closed;
+end;
 
 procedure IOBase.Check;
 begin

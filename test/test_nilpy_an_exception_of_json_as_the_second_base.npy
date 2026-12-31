@@ -1,0 +1,27 @@
+# requests.exceptions.JSONDecodeError
+from json import JSONDecodeError as CJ
+class E1(OSError): pass
+class JE(E1, CJ):
+    def __init__(self, *a, **k):
+        CJ.__init__(self, *a)
+        E1.__init__(self, *self.args, **k)
+e = JE("bad", "doc", 1)
+print(e.pos, e.args, isinstance(e, ValueError), isinstance(e, OSError), e)
+class K(CJ):
+    def __init__(self, *a):
+        CJ.__init__(self, *a)
+e = K("bad", "d\noc", 3)
+print(e.pos, e.lineno, e.args)
+class V1(ValueError): pass
+class V(V1):
+    def __init__(self, *a, **k):
+        V1.__init__(self, *a, **k)
+print(V(1, 2).args)
+try: V(1, x=2)
+except TypeError as e: print("TypeError")
+import json
+def f():
+    try: json.loads("{")
+    except CJ as e: raise JE(e.msg, e.doc, e.pos)
+try: f()
+except E1 as e: print(e, e.doc)
