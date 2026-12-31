@@ -38051,11 +38051,6 @@ end;
 { NO IMPLICIT CLEANUP FRAME (see TPyList.at): nothing here can raise while a
   managed value is held, so the frame could never release anything. }
 {$IMPLICITEXCEPTIONS OFF}
-function pylate_get(const v: Variant): Variant;
-begin
-  if pyvartag(v) = 0 then Result := pynone else Result := pyvar_callv0(v);
-end;
-
 function pynone: Variant;
 var p: PPyVarRec;
 begin
@@ -38064,6 +38059,16 @@ begin
   p^.Payload := 0;
 end;
 {$IMPLICITEXCEPTIONS ON}
+
+{ v: a lambda that reads them, or None while the module has not got that far.
+  Through the hook: pylib is linked without pyeval in a Pascal program. }
+function pylate_get(const v: Variant): Variant;
+begin
+  if pyvartag(v) = 0 then begin Result := pynone; Exit; end;
+  if PyCall0Hook = nil then
+    raise Exception.Create('a late import: the callable dispatch (pyeval) is not linked');
+  Result := PyCall0Hook(v);
+end;
 
 function pystr_rjust_c(const s: AnsiString; w: Int64; const fill: AnsiString): AnsiString;
 var pad: Char; i, need: Integer;
