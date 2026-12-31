@@ -1345,6 +1345,35 @@ begin
   Result := (procIdx >= 0) and ABIRetViaHiddenDestProc(procIdx);
 end;
 
+procedure Rv32CRetFinish(procIdx: Integer);
+{ After a call of a routine whose struct result follows the C ABI (C32RecRet):
+  t1 = the caller's destination. A result in a0:a1 is stored there, byte for
+  byte -- the destination may be a 3-byte struct inside another -- and the
+  value of the call is the destination's address, as for every other
+  aggregate. }
+var pos, sz, al, step, r: Integer;
+begin
+  if C32RecRet(procIdx) > 0 then
+  begin
+    sz := RecSize(ProcRetRecId[procIdx]);
+    al := UClsAlign[ProcRetRecId[procIdx] - REC_UCLASS_BASE];
+    pos := 0;
+    while pos < sz do
+    begin
+      r := reg_a0 + pos div 4;
+      if (al >= 4) and (sz - pos >= 4) and ((pos and 3) = 0) then
+      begin step := 4; rv32_sw(r, reg_t1, pos); end
+      else if (al >= 2) and (sz - pos >= 2) then
+      begin step := 2; rv32_sh(r, reg_t1, pos); end
+      else
+      begin step := 1; rv32_sb(r, reg_t1, pos); end;
+      Inc(pos, step);
+      if (pos < sz) and ((pos and 3) <> 0) then rv32_srli(r, r, step * 8);
+    end;
+  end;
+  rv32_addi(reg_a0, reg_t1, 0);
+end;
+
 procedure EmitOvfTrapRISCV32;
 { {$Q+} overflow trap, riscv32 leg: t3 = 1 means the just-computed pair op
   wrapped — branch around a PXXOverflow call otherwise (the branch is
@@ -2389,6 +2418,28 @@ begin
   if area > 0 then rv32_lw(reg_sp, reg_sp, area - 4);
 end;
 
+function Rv32PushCRecArg(procIdx, paramIdx, argNode: Integer; var nWords: Integer): Boolean;
+{ A C struct parameter passed by value: IRLowerCallArg made the copy and
+  stamped its record on the address; push the struct's own words. False for
+  every other argument (a Pascal record of at most 8 bytes is a VALUE). }
+var rec, w: Integer;
+begin
+  Result := False;
+  if (procIdx < 0) or (paramIdx < 0) or (paramIdx >= Procs[procIdx].ParamCount) then Exit;
+  rec := IRArgRecId[IRA[argNode]];
+  if (rec <= REC_NONE) or (Procs[procIdx].Params[paramIdx].TypeKind <> tyRecord) or
+     Procs[procIdx].Params[paramIdx].IsRef or Procs[procIdx].Params[paramIdx].IsArray then Exit;
+  IREmitNodeRISCV32(IRA[argNode]);                  { a0 = record address }
+  if C32RecAlign8(rec) then Rv32PadStackPair(nWords);
+  for w := 0 to C32RecWords(rec) - 1 do
+  begin
+    rv32_lw(reg_t1, reg_a0, w * 4);
+    rv32_addi(reg_sp, reg_sp, -4); rv32_sw(reg_t1, reg_sp, 0);
+    Inc(nWords);
+  end;
+  Result := True;
+end;
+
 procedure EmitCallArgWordsRISCV32(procIdx, paramIdx, argNode: Integer; var nWords: Integer);
 { Emit one call argument and push its words, advancing the running WORD count.
   Shared by the direct, indirect and virtual call paths — each of them used to
@@ -2440,6 +2491,7 @@ begin
     end;
     Exit;
   end;
+  if Rv32PushCRecArg(procIdx, paramIdx, argNode, nWords) then Exit;
   cls := Arg32Class(procIdx, paramIdx, IntToTypeKind(IRTk[IRA[argNode]]));
   if cls = A32_RECORD then
   begin
@@ -5087,6 +5139,14 @@ begin
           nArgs := 1;
           lastArgWords := 1;
         end;
+        if C32RecRet(procIdx) < 0 then
+        begin
+          { a C struct result: the destination is argument word 0 as well }
+          rv32_lw(reg_a0, reg_sp, 0);
+          rv32_addi(reg_sp, reg_sp, -4); rv32_sw(reg_a0, reg_sp, 0);
+          nArgs := 1;
+          lastArgWords := 1;
+        end;
         while argNode <> -1 do
         begin
           { the rest of the list is constants and off(s0) locals: they cannot
@@ -5119,7 +5179,8 @@ begin
             Break;
           end;
           lastArgWords := nArgs;
-          if (procIdx >= 0) and
+          if Rv32PushCRecArg(procIdx, i, argNode, nArgs) then
+          else if (procIdx >= 0) and
              (i < Procs[procIdx].ParamCount) and
              IsFloatRISCV32(Procs[procIdx].Params[i].TypeKind) and
              (Procs[procIdx].Params[i].TypeKind <> tyExtended) and
@@ -5342,6 +5403,11 @@ begin
             if spAlign then spArea := Rv32AlignedSpEnter(nArgs - 8);
             EmitCallProc(procIdx);
             Rv32AlignedSpLeave(spArea);
+            if C32RecRet(procIdx) <> 0 then
+            begin
+              rv32_lw(reg_t1, reg_sp, nArgs * 4);
+              Rv32CRetFinish(procIdx);
+            end;
             rv32_addi(reg_sp, reg_sp, (nArgs + 1) * 4);
           end
           else
@@ -5370,7 +5436,7 @@ begin
         for i := 0 to keptWords - 1 do
           rv32_lw(reg_a0 + i, reg_sp, (keptWords - 1 - i) * 4);
 
-        if Rv32CallHasHiddenDest(procIdx) then
+        if Rv32CallHasHiddenDest(procIdx) and (C32RecRet(procIdx) = 0) then
         begin
           rv32_lw(reg_t1, reg_sp, keptWords * 4);          { hidden dest (pushed deepest) }
           rv32_addi(reg_sp, reg_sp, (keptWords + 1) * 4);  { free args + hidden dest }
@@ -5391,6 +5457,12 @@ begin
         if spAlign then spArea := Rv32AlignedSpEnter(0);
         EmitCallProc(procIdx);
         Rv32AlignedSpLeave(spArea);
+        if C32RecRet(procIdx) <> 0 then
+        begin
+          rv32_lw(reg_t1, reg_sp, 0);                      { the destination stayed below the arguments }
+          rv32_addi(reg_sp, reg_sp, 4);
+          Rv32CRetFinish(procIdx);
+        end;
       end;
 
     IR_RTTI_REG:
@@ -5966,6 +6038,15 @@ begin
           rv32_addi(reg_sp, reg_sp, -4); rv32_sw(reg_a0, reg_sp, 0);
           nArgs := 1;
         end;
+        if (C32RecRet(procIdx) <> 0) and (IRCallDest[node] < 0) then
+          Error('compiler error: a riscv32 call through a pointer returns a struct without a destination');
+        if C32RecRet(procIdx) < 0 then
+        begin
+          { a C struct result: the destination is argument word 0 as well }
+          rv32_lw(reg_a0, reg_sp, 4);
+          rv32_addi(reg_sp, reg_sp, -4); rv32_sw(reg_a0, reg_sp, 0);
+          nArgs := 1;
+        end;
         j := -Integer(IRC[node]);          { PARAM index; -1 = a method pointer's Self }
         spAlign := (procIdx >= 0) and ProcVariadic[procIdx] and Rv32TailWantsAlignedSp(procIdx, j, argNode);
         while argNode <> -1 do
@@ -5998,6 +6079,11 @@ begin
             if spAlign then spArea := Rv32AlignedSpEnter(nArgs - 8);
             rv32_jalr(reg_ra, reg_t0, 0);
             Rv32AlignedSpLeave(spArea);
+            if C32RecRet(procIdx) <> 0 then
+            begin
+              rv32_lw(reg_t1, reg_sp, (nArgs + 1) * 4);
+              Rv32CRetFinish(procIdx);
+            end;
             rv32_addi(reg_sp, reg_sp, (nArgs + 2) * 4);  { args + callee + dest }
           end
           else
@@ -6013,7 +6099,7 @@ begin
         for i := 0 to nArgs - 1 do
           rv32_lw(reg_a0 + i, reg_sp, (nArgs - 1 - i) * 4);
         rv32_lw(reg_t0, reg_sp, nArgs * 4);              { callee }
-        if IRCallDest[node] >= 0 then
+        if (IRCallDest[node] >= 0) and (C32RecRet(procIdx) = 0) then
         begin
           rv32_lw(reg_t1, reg_sp, (nArgs + 1) * 4);      { hidden dest (deepest) }
           rv32_addi(reg_sp, reg_sp, (nArgs + 2) * 4);    { args + callee + dest }
@@ -6024,6 +6110,12 @@ begin
         if spAlign then spArea := Rv32AlignedSpEnter(0);
         rv32_jalr(reg_ra, reg_t0, 0);
         Rv32AlignedSpLeave(spArea);
+        if C32RecRet(procIdx) <> 0 then
+        begin
+          rv32_lw(reg_t1, reg_sp, 0);                    { the destination stayed on the stack }
+          rv32_addi(reg_sp, reg_sp, 4);
+          Rv32CRetFinish(procIdx);
+        end;
       end;
 
     IR_SET_LIT:

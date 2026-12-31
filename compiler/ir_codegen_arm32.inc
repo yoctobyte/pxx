@@ -1543,9 +1543,67 @@ end;
 procedure Arm32SpAdjust(isSub: Boolean; n: Integer);
 var op: Integer;
 begin
+  if n > 4095 then
+  begin
+    { a large struct by value }
+    EmitLoadImmArm32(9, n);
+    if isSub then EmitI32($E04DD009) else EmitI32($E08DD009);   { sub/add sp, sp, r9 }
+    Exit;
+  end;
   if isSub then op := $E24DD000 else op := $E28DD000;
   if (n and $FF) <> 0 then EmitI32(op or (n and $FF));
   if (n and $F00) <> 0 then EmitI32(op or $C00 or ((n shr 8) and $F));   { #imm8 ror 24 = imm8 << 8 }
+end;
+
+procedure Arm32MemOff(op, off: Integer);
+{ op is a word ldr/str with an immediate offset of 0: at any offset, through
+  r9 where the twelve bits do not reach }
+begin
+  if off <= 4095 then EmitI32(op or off)
+  else
+  begin
+    EmitLoadImmArm32(9, off);
+    EmitI32(op or $02000009);
+  end;
+end;
+
+function Arm32RecByValue(procIdx, i, argNode: Integer): Boolean;
+{ Argument i travels as a struct's own words: every struct of the variadic
+  tail, and one for a by-value parameter of a C routine. IRLowerCallArg made
+  the copy and stamped its record on the address. }
+begin
+  Result := IRArgRecId[IRA[argNode]] > REC_NONE;
+  if Result and (procIdx >= 0) and (i < Procs[procIdx].ParamCount) then
+    Result := (Procs[procIdx].Params[i].TypeKind = tyRecord) and
+              (not Procs[procIdx].Params[i].IsRef) and (not Procs[procIdx].Params[i].IsArray);
+end;
+
+procedure Arm32CRetStore(procIdx: Integer);
+{ r1 = the struct of at most 4 bytes a C routine returned (C32RecRet), r0 =
+  the caller's destination: store it there, byte for byte }
+var pos, sz, al: Integer;
+begin
+  sz := RecSize(ProcRetRecId[procIdx]);
+  al := UClsAlign[ProcRetRecId[procIdx] - REC_UCLASS_BASE];
+  if (al >= 4) and (sz = 4) then
+  begin
+    EmitI32($E5801000);                             { str r1, [r0] }
+    Exit;
+  end;
+  pos := 0;
+  while pos < sz do
+    if (al >= 2) and (sz - pos >= 2) then
+    begin
+      EmitI32($E1C010B0 or pos);                    { strh r1, [r0, #pos] }
+      EmitI32($E1A01821);                           { lsr r1, r1, #16 }
+      Inc(pos, 2);
+    end
+    else
+    begin
+      EmitI32($E5C01000 or pos);                    { strb r1, [r0, #pos] }
+      EmitI32($E1A01421);                           { lsr r1, r1, #8 }
+      Inc(pos);
+    end;
 end;
 
 procedure IREmitNodeArm32(node: Integer);
@@ -3250,6 +3308,7 @@ begin
             the declared params, so a variadic tail is sized too -- pass 2 walks
             the same list and the two must agree offset for offset. }
           sz := 0;   { running block offset }
+          if C32RecRet(procIdx) < 0 then sz := 4;   { a C struct result's pointer }
           argNode := IRB[node];
           i := 0;
           while argNode <> -1 do
@@ -3263,8 +3322,7 @@ begin
               ABIA32VaArgDesc, the same oracle cparser's __builtin_va_arg asks
               for what the slot holds -- two halves that answer separately drift.
               bug-a-c-the-variadic-struct-abi-is-still-a-pointer-on-aarch64-arm32-and-riscv32 }
-            if ((procIdx < 0) or (i >= Procs[procIdx].ParamCount)) and
-               (IRArgRecId[IRA[argNode]] > REC_NONE) then
+            if Arm32RecByValue(procIdx, i, argNode) then
             begin
               ABIA32VaArgDesc(IRArgRecId[IRA[argNode]], 4, vaBytes, vaAlign, vaByVal);
               if (vaAlign > 4) and ((sz and 4) <> 0) then Inc(sz, 4);
@@ -3289,15 +3347,19 @@ begin
             window the store loop below writes into unconditionally. }
           blk := ((sz + 7) div 8) * 8;
           if blk < 16 then blk := 16;
-          { str's 12-bit offset reaches 4095; past 1020 a VFP value goes
-            through core registers, since vstr's offset stops there. }
-          if blk > 4088 then
-            Error('target arm32: cdecl argument block over 4088 bytes is not supported yet');
+          { past 1020 a VFP value goes through core registers, since vstr's
+            offset stops there; past 4095 every offset does (Arm32MemOff) }
           Arm32SpAdjust(True, blk);                 { sub sp, sp, #blk }
           { Pass 2: evaluate each arg and store its word(s) at the block offset. }
           argNode := IRB[node];
           nArgs := 0;
           j := 0;   { running block offset }
+          if C32RecRet(procIdx) < 0 then
+          begin
+            IREmitNodeArm32(IRC[node]);             { r0 = the struct result's destination }
+            EmitI32($E58D0000);                     { str r0, [sp]: argument word 0 }
+            j := 4;
+          end;
           while argNode <> -1 do
           begin
             { The by-value aggregate arm. It MUST reach the same alignment
@@ -3306,8 +3368,7 @@ begin
               ABIA32VaArgDesc instead of each deciding. IRLowerCallArg already
               made the private temp, so r0 is its address; r1 carries one word
               at a time, and nothing else in this sequence holds it yet. }
-            if ((procIdx < 0) or (nArgs >= Procs[procIdx].ParamCount)) and
-               (IRArgRecId[IRA[argNode]] > REC_NONE) then
+            if Arm32RecByValue(procIdx, nArgs, argNode) then
             begin
               ABIA32VaArgDesc(IRArgRecId[IRA[argNode]], 4, vaBytes, vaAlign, vaByVal);
               if (vaAlign > 4) and ((j and 4) <> 0) then Inc(j, 4);
@@ -3315,8 +3376,8 @@ begin
               vaWords := (vaBytes + 3) div 4;
               for vaK := 0 to vaWords - 1 do
               begin
-                EmitI32($E5901000 or (vaK * 4));       { ldr r1, [r0, #k*4] }
-                EmitI32($E58D1000 or (j + vaK * 4));   { str r1, [sp, #j+k*4] }
+                Arm32MemOff($E5901000, (vaK * 4));       { ldr r1, [r0, #k*4] }
+                Arm32MemOff($E58D1000, (j + vaK * 4));   { str r1, [sp, #j+k*4] }
               end;
               Inc(j, vaWords * 4);
               Inc(nArgs);
@@ -3333,8 +3394,8 @@ begin
               else
               begin
                 EmitI32($EC510B10);                 { vmov r0, r1, d0 }
-                EmitI32($E58D0000 or j);            { str r0, [sp, #j] }
-                EmitI32($E58D1000 or (j + 4));      { str r1, [sp, #j+4] }
+                Arm32MemOff($E58D0000, j);            { str r0, [sp, #j] }
+                Arm32MemOff($E58D1000, (j + 4));      { str r1, [sp, #j+4] }
               end;
               Inc(j, 8);
             end
@@ -3342,8 +3403,8 @@ begin
             begin
               if (j and 4) <> 0 then Inc(j, 4);
               EmitNode64Arm32(IRA[argNode]);        { r0=lo, r1=hi }
-              EmitI32($E58D0000 or j);              { str r0, [sp, #j] }
-              EmitI32($E58D1000 or (j + 4));        { str r1, [sp, #j+4] }
+              Arm32MemOff($E58D0000, j);              { str r0, [sp, #j] }
+              Arm32MemOff($E58D1000, (j + 4));        { str r1, [sp, #j+4] }
               Inc(j, 8);
             end
             else if tk = tySingle then
@@ -3355,14 +3416,14 @@ begin
               else
               begin
                 EmitI32($EE100A10);                 { vmov r0, s0 }
-                EmitI32($E58D0000 or j);            { str r0, [sp, #j] }
+                Arm32MemOff($E58D0000, j);            { str r0, [sp, #j] }
               end;
               Inc(j, 4);
             end
             else
             begin
               IREmitNodeArm32(IRA[argNode]);        { r0 = arg }
-              EmitI32($E58D0000 or j);              { str r0, [sp, #j] }
+              Arm32MemOff($E58D0000, j);              { str r0, [sp, #j] }
               Inc(j, 4);
             end;
             Inc(nArgs);
@@ -3409,7 +3470,7 @@ begin
             the window can hold no call and no FP touch on any target. Reason
             (2) is target-independent; reason (1) is not.
             bug-a-aarch64-an-aggregate-result-s-destination-is-evaluated-with-the-fp-argument-bank-unsaved (rejected) }
-          if ABIRetViaHiddenDestProc(procIdx) then
+          if ABIRetViaHiddenDestProc(procIdx) and (C32RecRet(procIdx) = 0) then
           begin
             EmitI32($E92D000F);                     { push {r0-r3} (args) }
             IREmitNodeArm32(IRC[node]);             { r0 = hidden destination }
@@ -3423,6 +3484,18 @@ begin
             EmitCallProc(procIdx);   { bodied cdecl proc: no GOT slot }
           if blk > 16 then
             Arm32SpAdjust(False, blk - 16);         { add sp, sp, #blk-16 }
+          if C32RecRet(procIdx) <> 0 then
+          begin
+            { the value of the call is the destination's address }
+            if C32RecRet(procIdx) > 0 then EmitI32($E92D0001);    { push {r0}: the struct }
+            IREmitNodeArm32(IRC[node]);
+            if C32RecRet(procIdx) > 0 then
+            begin
+              EmitI32($E8BD0002);                   { pop {r1} }
+              Arm32CRetStore(procIdx);
+            end;
+            Exit;
+          end;
           if Procs[procIdx].RetType = tySingle then
           begin
             EmitI32($EE000A10);                     { vmov s0, r0 }
@@ -3653,6 +3726,9 @@ begin
             pointer at the `blx` and still be 8-byte aligned; a bare pushed word
             is 4 and breaks both. bug-a-arm32-cdecl-has-no-aapcs-stack-argument-area }
           sz := 0;
+          if (C32RecRet(procIdx) <> 0) and (IRCallDest[node] < 0) then
+            Error('compiler error: an arm32 call through a pointer returns a struct without a destination');
+          if C32RecRet(procIdx) < 0 then sz := 4;   { a C struct result's pointer }
           argNode := IRB[node];
           i := 0;
           while argNode <> -1 do
@@ -3666,8 +3742,7 @@ begin
               ABIA32VaArgDesc, the same oracle cparser's __builtin_va_arg asks
               for what the slot holds -- two halves that answer separately drift.
               bug-a-c-the-variadic-struct-abi-is-still-a-pointer-on-aarch64-arm32-and-riscv32 }
-            if ((procIdx < 0) or (i >= Procs[procIdx].ParamCount)) and
-               (IRArgRecId[IRA[argNode]] > REC_NONE) then
+            if Arm32RecByValue(procIdx, i, argNode) then
             begin
               ABIA32VaArgDesc(IRArgRecId[IRA[argNode]], 4, vaBytes, vaAlign, vaByVal);
               if (vaAlign > 4) and ((sz and 4) <> 0) then Inc(sz, 4);
@@ -3689,11 +3764,9 @@ begin
           end;
           blk := ((sz + 7) div 8) * 8;
           if blk < 16 then blk := 16;
-          if blk > 4080 then
-            Error('target arm32: cdecl indirect argument block over 4080 bytes is not supported yet');
           IREmitNodeArm32(IRA[node]);               { r0 = callee address }
           Arm32SpAdjust(True, blk + 8);             { sub sp, sp, #blk+8 }
-          EmitI32($E58D0000 or blk);                { str r0, [sp, #blk] (callee) }
+          Arm32MemOff($E58D0000, blk);                { str r0, [sp, #blk] (callee) }
           { AN AGGREGATE RESULT NEEDS ITS HIDDEN DESTINATION, and this arm never
             set one up: r12 held whatever was already there and the callee's
             EmitAggregateDestStash prologue stored through it -- a SEGFAULT on
@@ -3715,11 +3788,14 @@ begin
           if IRCallDest[node] >= 0 then
           begin
             IREmitNodeArm32(IRCallDest[node]);      { r0 = hidden destination }
-            EmitI32($E58D0000 or (blk + 4));        { str r0, [sp, #blk+4] (dest, in the pad) }
+            Arm32MemOff($E58D0000, (blk + 4));        { str r0, [sp, #blk+4] (dest, in the pad) }
+            if C32RecRet(procIdx) < 0 then
+              EmitI32($E58D0000);                   { str r0, [sp]: argument word 0 }
           end;
           argNode := IRB[node];
           nArgs := 0;
           j := 0;   { running block offset }
+          if C32RecRet(procIdx) < 0 then j := 4;    { the destination, stored above }
           while argNode <> -1 do
           begin
             { The by-value aggregate arm. It MUST reach the same alignment
@@ -3728,8 +3804,7 @@ begin
               ABIA32VaArgDesc instead of each deciding. IRLowerCallArg already
               made the private temp, so r0 is its address; r1 carries one word
               at a time, and nothing else in this sequence holds it yet. }
-            if ((procIdx < 0) or (nArgs >= Procs[procIdx].ParamCount)) and
-               (IRArgRecId[IRA[argNode]] > REC_NONE) then
+            if Arm32RecByValue(procIdx, nArgs, argNode) then
             begin
               ABIA32VaArgDesc(IRArgRecId[IRA[argNode]], 4, vaBytes, vaAlign, vaByVal);
               if (vaAlign > 4) and ((j and 4) <> 0) then Inc(j, 4);
@@ -3737,8 +3812,8 @@ begin
               vaWords := (vaBytes + 3) div 4;
               for vaK := 0 to vaWords - 1 do
               begin
-                EmitI32($E5901000 or (vaK * 4));       { ldr r1, [r0, #k*4] }
-                EmitI32($E58D1000 or (j + vaK * 4));   { str r1, [sp, #j+k*4] }
+                Arm32MemOff($E5901000, (vaK * 4));       { ldr r1, [r0, #k*4] }
+                Arm32MemOff($E58D1000, (j + vaK * 4));   { str r1, [sp, #j+k*4] }
               end;
               Inc(j, vaWords * 4);
               Inc(nArgs);
@@ -3755,8 +3830,8 @@ begin
               else
               begin
                 EmitI32($EC510B10);                 { vmov r0, r1, d0 }
-                EmitI32($E58D0000 or j);            { str r0, [sp, #j] }
-                EmitI32($E58D1000 or (j + 4));      { str r1, [sp, #j+4] }
+                Arm32MemOff($E58D0000, j);            { str r0, [sp, #j] }
+                Arm32MemOff($E58D1000, (j + 4));      { str r1, [sp, #j+4] }
               end;
               Inc(j, 8);
             end
@@ -3764,8 +3839,8 @@ begin
             begin
               if (j and 4) <> 0 then Inc(j, 4);
               EmitNode64Arm32(IRA[argNode]);        { r0=lo, r1=hi }
-              EmitI32($E58D0000 or j);              { str r0, [sp, #j] }
-              EmitI32($E58D1000 or (j + 4));        { str r1, [sp, #j+4] }
+              Arm32MemOff($E58D0000, j);              { str r0, [sp, #j] }
+              Arm32MemOff($E58D1000, (j + 4));        { str r1, [sp, #j+4] }
               Inc(j, 8);
             end
             else if tk = tySingle then
@@ -3777,14 +3852,14 @@ begin
               else
               begin
                 EmitI32($EE100A10);                 { vmov r0, s0 }
-                EmitI32($E58D0000 or j);            { str r0, [sp, #j] }
+                Arm32MemOff($E58D0000, j);            { str r0, [sp, #j] }
               end;
               Inc(j, 4);
             end
             else
             begin
               IREmitNodeArm32(IRA[argNode]);        { r0 = arg }
-              EmitI32($E58D0000 or j);              { str r0, [sp, #j] }
+              Arm32MemOff($E58D0000, j);              { str r0, [sp, #j] }
               Inc(j, 4);
             end;
             Inc(nArgs);
@@ -3806,18 +3881,24 @@ begin
             existing convention rather than inventing a third one. Without a
             destination the sequence is byte-identical to what it always was --
             the green path does not move. }
-          if IRCallDest[node] >= 0 then
+          if (IRCallDest[node] >= 0) and (C32RecRet(procIdx) = 0) then
           begin
-            EmitI32($E59D9000 or blk);              { ldr r9,  [sp, #blk]   (callee) }
-            EmitI32($E59DC000 or (blk + 4));        { ldr r12, [sp, #blk+4] (hidden dest) }
+            Arm32MemOff($E59D9000, blk);              { ldr r9,  [sp, #blk]   (callee) }
+            Arm32MemOff($E59DC000, (blk + 4));        { ldr r12, [sp, #blk+4] (hidden dest) }
             EmitI32($E28DD010);                     { add sp, sp, #16 -> stack args }
             EmitI32($E12FFF39);                     { blx r9 }
           end
           else
           begin
-            EmitI32($E59DC000 or blk);              { ldr r12, [sp, #blk] (callee) }
+            Arm32MemOff($E59DC000, blk);              { ldr r12, [sp, #blk] (callee) }
             EmitI32($E28DD010);                     { add sp, sp, #16 -> stack args }
             EmitI32($E12FFF3C);                     { blx r12 }
+          end;
+          if C32RecRet(procIdx) <> 0 then
+          begin
+            EmitI32($E1A01000);                     { mov r1, r0 }
+            Arm32MemOff($E59D0000, blk + 4 - 16);   { ldr r0, [sp, #blk-12]: the destination }
+            if C32RecRet(procIdx) > 0 then Arm32CRetStore(procIdx);
           end;
           Arm32SpAdjust(False, blk + 8 - 16);       { add sp, sp, #blk-8 (drop block) }
           if Procs[procIdx].RetType = tySingle then

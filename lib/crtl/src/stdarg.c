@@ -291,6 +291,11 @@ void *__pxx_va_arg_cross32(struct __pxx_va_elem *ap, unsigned int size,
                            unsigned int align) {
   unsigned int step;
   void *addr;
+  /* xtensa: bit 0 says a struct, which never straddles the registers and the
+     stack -- what does not fit goes to the stack whole, and so does everything
+     behind it (ABIXtensaVaArgSlotAlign) */
+  unsigned int whole = align & 1u;
+  align &= ~1u;
   /* Round the byte size up to a whole 4-byte word slot. This used to read
      `(size <= 4) ? 4 : 8`, which is the same answer for every SCALAR (no C
      variadic scalar exceeds 8 bytes) and the wrong one for a STRUCT: an
@@ -327,6 +332,8 @@ void *__pxx_va_arg_cross32(struct __pxx_va_elem *ap, unsigned int size,
       ap->overflow_arg_area = (char *)ap->overflow_arg_area + 4;
     ap->gp_offset = ap->gp_offset + 4;
   }
+  if (whole && ap->gp_offset < ap->fp_offset && ap->gp_offset + step > ap->fp_offset)
+    ap->gp_offset = ap->fp_offset;
   if (ap->gp_offset + step <= ap->fp_offset) {
     /* Fully inside the register-save area. */
     addr = (char *)ap->reg_save_area + ap->gp_offset;

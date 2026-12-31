@@ -6572,6 +6572,7 @@ end;
 function RetViaHiddenDest(tk: TTypeKind): Boolean; forward;
 function ABIRetViaHiddenDestProc(procIdx: Integer): Boolean; forward;
 function I386SretOnStack(procIdx: Integer): Boolean; forward;
+function C32RecRet(procIdx: Integer): Integer; forward;
 function AggRetCopySize(retSymIdx: Integer): Integer; forward;
 
 function TypeCompareUnsigned(lhs, rhs: TTypeKind): Boolean;
@@ -13689,6 +13690,11 @@ function ParamByRefDiffers(pi, j: Integer; declByRef: Boolean): Boolean;
 { Header against header: a by-value record that merely TRAVELS by address
   (IsRef without ExplicitByRef) was written like any other value parameter. }
 begin
+  if (j < MAX_PROC_PARAMS) and ProcParamConstVal[pi * MAX_PROC_PARAMS + j] then
+  begin   { written `const`, given by value }
+    ParamByRefDiffers := not declByRef;
+    Exit;
+  end;
   ParamByRefDiffers := (Procs[pi].Params[j].IsRef <> declByRef) and
     not ((not declByRef) and (Procs[pi].Params[j].TypeKind = tyRecord) and
          (j < MAX_PROC_PARAMS) and (not ProcParamExplicitByRef[pi * MAX_PROC_PARAMS + j]));
@@ -17910,7 +17916,7 @@ begin
   SetLength(ProcParamAliasIdx, n*MAX_PROC_PARAMS);  SetLength(ProcParamSubAi, n*MAX_PROC_PARAMS);
   SetLength(ProcParamSemId, n*MAX_PROC_PARAMS);
   SetLength(ProcParamPtrElemTk, n*MAX_PROC_PARAMS);  SetLength(ProcParamPtrElemRec, n*MAX_PROC_PARAMS);
-  SetLength(ProcParamDynDepth, n*MAX_PROC_PARAMS);  SetLength(ProcParamIsConst, n*MAX_PROC_PARAMS);  SetLength(ProcParamExplicitByRef, n*MAX_PROC_PARAMS);
+  SetLength(ProcParamDynDepth, n*MAX_PROC_PARAMS);  SetLength(ProcParamIsConst, n*MAX_PROC_PARAMS);  SetLength(ProcParamExplicitByRef, n*MAX_PROC_PARAMS);  SetLength(ProcParamConstVal, n*MAX_PROC_PARAMS);
   SetLength(ProcParamCapRef, n*MAX_PROC_PARAMS);  SetLength(ProcParamPyListAnn, n*MAX_PROC_PARAMS);  SetLength(ProcParamProcSig, n*MAX_PROC_PARAMS);  SetLength(ProcParamUntyped, n*MAX_PROC_PARAMS);
   SetLength(ProcParamHasDefault, n*MAX_PROC_PARAMS);  SetLength(ProcParamElemRowLen, n*MAX_PROC_PARAMS);  SetLength(ProcParamFixedArr, n*MAX_PROC_PARAMS);  SetLength(ProcParamElemRowLo, n*MAX_PROC_PARAMS);
   SetLength(ProcParamElemDynDepth, n*MAX_PROC_PARAMS);
@@ -18041,6 +18047,7 @@ begin
     ProcParamCapRef[ProcCount * MAX_PROC_PARAMS + i] := False;
     ProcParamPyListAnn[ProcCount * MAX_PROC_PARAMS + i] := False;
     ProcParamExplicitByRef[ProcCount * MAX_PROC_PARAMS + i] := False;
+    ProcParamConstVal[ProcCount * MAX_PROC_PARAMS + i] := False;
     ProcParamUntyped[ProcCount * MAX_PROC_PARAMS + i] := False;
     ProcParamHasDefault[ProcCount * MAX_PROC_PARAMS + i] := False;
     ProcParamDefaultVal[ProcCount * MAX_PROC_PARAMS + i] := 0;
@@ -20778,25 +20785,35 @@ begin
   else if TargetArch = TARGET_ARM32 then
   begin
     { arm32 carries the hidden destination in r12 (ip, a scratch reg). }
+    sc0 := C32RecRet(procIdx);
+    if sc0 > 0 then Exit;                               { returned in r0 }
     EmitLoadImmArm32(9, Syms[idx].Offset);
     EmitI32($E08B9009);                                 { add r9, fp, r9 }
-    EmitI32($E589C000);                                 { str r12, [r9] }
+    if sc0 < 0 then EmitI32($E5890000)                  { str r0, [r9]: a C routine, argument word 0 }
+    else EmitI32($E589C000);                            { str r12, [r9] }
   end
   else if TargetArch = TARGET_RISCV32 then
   begin
     { riscv32 carries the hidden destination in t1 (no dedicated indirect-result
       reg); stash it before the param-copy loop clobbers t1. }
+    sc0 := C32RecRet(procIdx);
+    if sc0 > 0 then Exit;                               { returned in a0:a1 }
     EmitFrameAddrRISCV32(reg_t0, Syms[idx].Offset);
-    rv32_sw(reg_t1, reg_t0, 0);
+    if sc0 < 0 then rv32_sw(reg_a0, reg_t0, 0)          { a C routine: argument word 0 }
+    else rv32_sw(reg_t1, reg_t0, 0);
   end
   else if TargetArch = TARGET_XTENSA then
   begin
     { xtensa Call0 carries the hidden destination in a8 (a caller-saved temp
-      outside the a2-a7 arg set); stash it before the param-copy clobbers a8. }
+      outside the a2-a7 arg set); stash it before the param-copy clobbers a8.
+      A C routine finds it in argument word 0, a2, under both ABIs. }
+    sc0 := C32RecRet(procIdx);
+    if sc0 > 0 then Exit;                               { returned in a2..a5 }
     if XtensaABI = XTENSA_ABI_CALL0 then
     begin
       EmitFrameAddrXtensa(reg_xtensa_a9, Syms[idx].Offset);
-      xtensa_s32i(reg_xtensa_a8, reg_xtensa_a9, 0);
+      if sc0 < 0 then xtensa_s32i(reg_xtensa_a2, reg_xtensa_a9, 0)
+      else xtensa_s32i(reg_xtensa_a8, reg_xtensa_a9, 0);
     end
     else
     begin
@@ -20896,6 +20913,29 @@ begin
             (not RecordHasManagedFields(rec)) and ABICRecordParamByValue(rec);
 end;
 
+function C32RecWords(rec: Integer): Integer;
+{ the argument words a struct passed by value takes on a 32-bit target }
+begin
+  Result := (RecSize(rec) + 3) div 4;
+end;
+
+function C32RecAlign8(rec: Integer): Boolean;
+begin
+  Result := (rec >= REC_UCLASS_BASE) and (UClsAlign[rec - REC_UCLASS_BASE] > 4);
+end;
+
+function ParamIsCRec32(procIdx, i: Integer): Boolean;
+{ Is parameter i of a C routine (C's own or Pascal's cdecl) a struct in its
+  own words? A small Pascal record of any other routine is a VALUE in one or
+  two words, with pxx's own placement. }
+begin
+  Result := (procIdx >= 0) and (i >= 0) and (i < Procs[procIdx].ParamCount) and (i < MAX_PROC_PARAMS) and
+            (ProcCdecl[procIdx] or ProcCRecParams[procIdx]) and
+            (Procs[procIdx].Params[i].TypeKind = tyRecord) and
+            (not Procs[procIdx].Params[i].IsRef) and (not Procs[procIdx].Params[i].IsArray) and
+            CdeclRecParamByValue(ProcParamRecId[procIdx * MAX_PROC_PARAMS + i]);
+end;
+
 function ProcRecParamIsC(procIdx, i: Integer): Boolean;
 { ...and does parameter i of this routine (or procedural type)? }
 begin
@@ -20903,7 +20943,8 @@ begin
             (i < Procs[procIdx].ParamCount) and ProcCRecParams[procIdx] and
             (Procs[procIdx].Params[i].TypeKind = tyRecord) and
             (not Procs[procIdx].Params[i].IsArray) and
-            (not ProcParamExplicitByRef[procIdx * MAX_PROC_PARAMS + i]) and
+            ((not ProcParamExplicitByRef[procIdx * MAX_PROC_PARAMS + i]) or
+             ProcParamConstVal[procIdx * MAX_PROC_PARAMS + i]) and
             CdeclRecParamByValue(ProcParamRecId[procIdx * MAX_PROC_PARAMS + i]);
 end;
 
@@ -20915,6 +20956,95 @@ begin
             (Procs[procIdx].Params[i].TypeKind = tyRecord) and
             (not Procs[procIdx].Params[i].IsArray) and
             (RecSize(ProcParamRecId[procIdx * MAX_PROC_PARAMS + i]) > 4);
+end;
+
+function CdeclTokBehindHeader: Integer;
+{ CurTok is just past a method declaration and its directives: the token of a
+  `cdecl` among them (`stdcall` for Windows), or -1. }
+var i: Integer;
+begin
+  Result := -1;
+  i := TokPos - 2;
+  while i > 0 do
+  begin
+    if Tokens[i].Kind in [tkColon, tkRParen, tkLParen, tkProcedure, tkFunction] then Exit;
+    if Tokens[i].Kind = tkIdent then
+    begin
+      if (Tokens[i - 1].Kind = tkSemicolon) and (Tokens[i + 1].Kind = tkSemicolon) and
+         (TokenCaseEqual(i, 'cdecl') or
+          ((TargetKernel = KERNEL_WINDOWS) and TokenCaseEqual(i, 'stdcall'))) then
+      begin
+        Result := i;
+        Exit;
+      end;
+      if TokenCaseEqual(i, 'constructor') or TokenCaseEqual(i, 'destructor') or TokenCaseEqual(i, 'operator') then Exit;
+    end;
+    Dec(i);
+  end;
+end;
+
+procedure NoteCdeclConstRecs(procIdx, at: Integer);
+{ Tokens[at] is the `cdecl` of routine procIdx: mark its `const` record
+  parameters, which C is given by value; `constref` is the address. Read from
+  the header itself, because every parameter table calls both of them const.
+  arm32 passes the address for either, as fpc does there. }
+var i, depth, first, n, total: Integer; isC: Boolean;
+begin
+  if (TargetArch = TARGET_ARM32) or (TargetKernel = KERNEL_WINDOWS) then Exit;
+  i := at;
+  while (i > 0) and not (Tokens[i].Kind in [tkRParen, tkProcedure, tkFunction]) do Dec(i);
+  if Tokens[i].Kind <> tkRParen then Exit;
+  depth := 0;
+  repeat
+    if Tokens[i].Kind = tkRParen then Inc(depth)
+    else if Tokens[i].Kind = tkLParen then Dec(depth);
+    Dec(i);
+  until (depth = 0) or (i <= 0);
+  first := i + 2;   { behind the ( }
+  { twice: how many parameters the header has, and then their marks -- Self is not among them }
+  total := -1;
+  repeat
+    i := first; n := 0;
+    while (i < at) and (Tokens[i].Kind <> tkRParen) do
+    begin
+      isC := Tokens[i].Kind = tkConst;
+      repeat
+        if (Tokens[i + 1].Kind in [tkComma, tkColon, tkSemicolon, tkRParen]) then
+        begin
+          if isC and (total >= 0) and (total + n < MAX_PROC_PARAMS) and
+             (Procs[procIdx].Params[total + n].TypeKind = tyRecord) and
+             (not Procs[procIdx].Params[total + n].IsArray) then
+            ProcParamConstVal[procIdx * MAX_PROC_PARAMS + total + n] := True;
+          Inc(n);
+        end;
+        Inc(i);
+        if Tokens[i].Kind = tkComma then Inc(i);
+      until (i >= at) or (Tokens[i].Kind in [tkColon, tkSemicolon, tkRParen]);
+      depth := 0;
+      while (i < at) and ((depth > 0) or not (Tokens[i].Kind in [tkSemicolon, tkRParen])) do
+      begin
+        if Tokens[i].Kind in [tkLParen, tkLBrack] then Inc(depth)
+        else if Tokens[i].Kind in [tkRParen, tkRBrack] then Dec(depth);
+        Inc(i);
+      end;
+      if Tokens[i].Kind = tkSemicolon then Inc(i);
+    end;
+    if total >= 0 then Exit;
+    total := Procs[procIdx].ParamCount - n;
+    if total < 0 then Exit;
+  until False;
+end;
+
+function MethodKeepsOwnConvention(procIdx: Integer): Boolean;
+{ IInterface's three: the runtime calls them itself, through every interface
+  table, and programs spell their convention in every way }
+var s: AnsiString; i: Integer;
+begin
+  s := Procs[procIdx].Name;
+  i := Length(s);
+  while (i > 0) and (s[i] <> '.') do Dec(i);
+  s := Copy(s, i + 1, Length(s) - i);
+  Result := CaseEqual(s, 'QueryInterface') or CaseEqual(s, '_AddRef') or CaseEqual(s, '_Release');
 end;
 
 procedure SetCdeclRecParams(procIdx: Integer);
@@ -20946,6 +21076,34 @@ begin
                         (TargetArch = TARGET_ARM32) or (TargetArch = TARGET_I386);
 end;
 
+procedure MarkCdeclMethod(procIdx, at, overridden: Integer);
+{ A method whose DECLARATION says cdecl (Tokens[at], or -1): marked there, since
+  a call above the body, an interface call and an abstract method have only the
+  declaration. An override without the directive takes the convention of the
+  method it overrides, and one that says something else is refused: both are
+  called through the same slot.
+  bug-p-cdecl-methods-and-const-records-are-not-c }
+var i: Integer;
+begin
+  if (not TargetSelectsCdecl) or MethodKeepsOwnConvention(procIdx) then Exit;
+  if at >= 0 then
+  begin
+    if (overridden >= 0) and not ProcCdecl[overridden] then
+      Error('the calling convention of ' + Procs[procIdx].Name + ' differs from that of the method it overrides');
+    ProcCdecl[procIdx] := True;
+    NoteCdeclConstRecs(procIdx, at);
+    SetCdeclRecParams(procIdx);
+  end
+  else if (overridden >= 0) and ProcCdecl[overridden] then
+  begin
+    ProcCdecl[procIdx] := True;
+    for i := 0 to Procs[procIdx].ParamCount - 1 do
+      if i < MAX_PROC_PARAMS then
+        ProcParamConstVal[procIdx * MAX_PROC_PARAMS + i] := ProcParamConstVal[overridden * MAX_PROC_PARAMS + i];
+    if ProcCRecParams[overridden] then SetCdeclRecParams(procIdx);
+  end;
+end;
+
 function CProcUsesCAbi(procIdx: Integer): Boolean;
 begin
   Result := (procIdx >= 0) and ProcCdecl[procIdx];
@@ -20967,6 +21125,30 @@ function ABISysVRecordEightbytes(recId: Integer; var cls0, cls1: Integer): Integ
   member may get a float mode and come back in st0 instead, so it is
   refused rather than guessed. Asked by both sides: the C call arms in
   ir_codegen386.inc and EmitProcEpilog. feature-c-i386-regparm-and-rtd }
+function C32RecRet(procIdx: Integer): Integer;
+{ How does a C-ABI routine return its struct on riscv32, as gcc and clang do?
+     1..  in that many result registers; no destination crosses the call
+    -1    through a pointer that is the FIRST argument word
+     0    not such a routine: pxx's own convention (the pointer in a
+          temporary register) }
+var r, sz: Integer;
+begin
+  Result := 0;
+  if not (TargetArch in [TARGET_RISCV32, TARGET_ARM32, TARGET_XTENSA]) then Exit;
+  if (procIdx < 0) or (procIdx >= ProcCount) then Exit;
+  if not (ProcCdecl[procIdx] or ProcCRecParams[procIdx]) then Exit;
+  if (Procs[procIdx].RetType <> tyRecord) or (ProcRetFixedArrBytes[procIdx] > 0) then Exit;
+  r := ProcRetRecId[procIdx];
+  if r < REC_UCLASS_BASE then Exit;
+  if RecordHasManagedFields(r) then Exit;
+  sz := RecSize(r);
+  if sz <= 0 then Exit;
+  if sz <= 4 then Result := 1
+  else if (TargetArch = TARGET_RISCV32) and (sz <= 8) then Result := 2
+  else if (TargetArch = TARGET_XTENSA) and (sz <= 16) then Result := (sz + 3) div 4   { a2..a5 }
+  else Result := -1;
+end;
+
 function I386RegStructRet(procIdx: Integer): Boolean;
 var r, sz, c0, c1: Integer;
 begin
@@ -21232,7 +21414,14 @@ begin
 
     if retSymIdx >= 0 then
     begin
-      if ABIRetViaHiddenDestProc(CurProc) and
+      if (C32RecRet(CurProc) > 0) and (Syms[retSymIdx].Kind = skLocal) then
+      begin
+        { a C struct of at most 4 bytes: its own bytes in r0, with bits past a
+          short one that the caller ignores }
+        EmitLoadImmArm32(9, Syms[retSymIdx].Offset);
+        EmitI32($E79B0009);                              { ldr r0, [fp, r9] }
+      end
+      else if ABIRetViaHiddenDestProc(CurProc) and
          (CurProc >= 0) and (ProcAggregateDestSym[CurProc] >= 0) then
       begin
         { Aggregate result: copy the Result local into the caller's hidden
@@ -21526,7 +21715,28 @@ begin
     EmitProcScopeExitCleanupForTarget(retSymIdx);
     if retSymIdx >= 0 then
     begin
-      if ABIRetViaHiddenDestProc(CurProc) and
+      if (C32RecRet(CurProc) > 0) and (Syms[retSymIdx].Kind = skLocal) then
+      begin
+        { a C struct of at most 16 bytes: its own bytes in a2..a5, with bits
+          past a short last word that the caller ignores }
+        EmitFrameAddrXtensa(reg_xtensa_a8, Syms[retSymIdx].Offset);
+        for i := 0 to C32RecRet(CurProc) - 1 do
+          if (Syms[retSymIdx].Offset and 3) = 0 then
+            xtensa_l32i(reg_xtensa_a2 + i, reg_xtensa_a8, i * 4)
+          else
+          begin
+            xtensa_l8ui(reg_xtensa_a2 + i, reg_xtensa_a8, i * 4);
+            for sz := 1 to 3 do
+            begin
+              xtensa_l8ui(reg_xtensa_a9, reg_xtensa_a8, i * 4 + sz);
+              xtensa_movi(reg_xtensa_a10, sz * 8);
+              xtensa_ssl(reg_xtensa_a10);
+              xtensa_sll(reg_xtensa_a9, reg_xtensa_a9);
+              xtensa_or(reg_xtensa_a2 + i, reg_xtensa_a2 + i, reg_xtensa_a9);
+            end;
+          end;
+      end
+      else if ABIRetViaHiddenDestProc(CurProc) and
          (CurProc >= 0) and (ProcAggregateDestSym[CurProc] >= 0) then
       begin
         { Aggregate (record) result: copy the Result local into the caller's
@@ -21707,7 +21917,26 @@ begin
     EmitProcScopeExitCleanupForTarget(retSymIdx);
     if retSymIdx >= 0 then
     begin
-      if ABIRetViaHiddenDestProc(CurProc) and
+      if (C32RecRet(CurProc) > 0) and (Syms[retSymIdx].Kind = skLocal) then
+      begin
+        { a C struct of at most 8 bytes: its own bytes in a0:a1. The last word
+          may read a little of the frame past it, bits the caller ignores. }
+        EmitSlotAddrRISCV32(reg_t0, retSymIdx);
+        for i := 0 to C32RecRet(CurProc) - 1 do
+          if (Syms[retSymIdx].Offset and 3) = 0 then
+            rv32_lw(reg_a0 + i, reg_t0, i * 4)
+          else
+          begin
+            rv32_lbu(reg_a0 + i, reg_t0, i * 4);
+            for sz := 1 to 3 do
+            begin
+              rv32_lbu(reg_t1, reg_t0, i * 4 + sz);
+              rv32_slli(reg_t1, reg_t1, sz * 8);
+              rv32_or(reg_a0 + i, reg_a0 + i, reg_t1);
+            end;
+          end;
+      end
+      else if ABIRetViaHiddenDestProc(CurProc) and
          (CurProc >= 0) and (ProcAggregateDestSym[CurProc] >= 0) then
       begin
         { Aggregate (record) result: copy the Result local into the caller's

@@ -15585,6 +15585,20 @@ begin
   Result := IRLowerAST(ASTRight[spine[0]]);
 end;
 
+function IRCdeclVirtualCall(cpi, slot, selfSym, first, tk: Integer): Integer;
+{ A virtual call of a cdecl method: the back ends' IR_VIRTUAL_CALL passes the
+  arguments pxx's own way, so the address is read from the VMT here and called
+  as any other cdecl address. VMT slots are 8 bytes on every target. }
+var a: Integer;
+begin
+  a := IRAppend(IR_LOAD_MEM, IRAppend(IR_LOAD_SYM, selfSym, -1, -1, 0, Ord(tyPointer)), -1, -1, 0, Ord(tyPointer));
+  a := IRAppend(IR_BINOP, a, IRAppend(IR_CONST_INT, -1, -1, -1, slot * 8, Ord(tyInteger)),
+                Ord(tkPlus), 0, Ord(tyPointer));
+  a := IRAppend(IR_LOAD_MEM, a, -1, -1, 0, Ord(tyPointer));
+  Result := IRAppend(IR_CALL_IND, a, first, 0, cpi, tk);
+  IRCallKeepRsp(Result);
+end;
+
 function IRLowerAST(node: Integer): Integer;
 var parkedRagged: Boolean;
     borrowSym: Integer;
@@ -26016,6 +26030,12 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
             value := IRWrapNilChk(IRLowerCallArg(cpi, 0, ASTLeft[item], False), node, True)
           else
             value := IRWrapNilChk(IRLowerAST(ASTLeft[item]), node, True);
+          if ProcCdecl[cpi] and not CProgramMode then
+          begin
+            mcInstSym := AllocVar('', tyPointer);
+            IRAppend(IR_STORE_SYM, mcInstSym, value, -1, 0, Ord(tyPointer));
+            value := IRAppend(IR_LOAD_SYM, mcInstSym, -1, -1, 0, Ord(tyPointer));
+          end;
         end
         else
           value := IRArgRangeChk(cpi, pathIdx, item, IRLowerCallArg(cpi, pathIdx, ASTLeft[item], isRefArg));
@@ -26034,7 +26054,10 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
       hidDest := -1;
       if ABIRetViaHiddenDestProc(cpi) then hidDest := IRBuildHiddenDest(cpi);
       { IRA=first arg, IRB=last arg, IRC=proc idx, IRIVal=VMT slot }
-      Result := IRAppend(IR_VIRTUAL_CALL, first, last, cpi, slot, ASTTk[node]);
+      if ProcCdecl[cpi] and not CProgramMode then
+        Result := IRCdeclVirtualCall(cpi, slot, mcInstSym, first, ASTTk[node])
+      else
+        Result := IRAppend(IR_VIRTUAL_CALL, first, last, cpi, slot, ASTTk[node]);
       if hidDest >= 0 then IRCallDest[Result] := hidDest;
     end;
 
@@ -26179,7 +26202,9 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
         Inc(pathIdx);
       end;
 
-      if slot >= 0 then
+      if (slot >= 0) and ProcCdecl[cpi] and not CProgramMode then
+        IRMarkStatementNode(IRCdeclVirtualCall(cpi, slot, mcInstSym, first, Ord(tyClass)))
+      else if slot >= 0 then
         { The call runs for its side effect (it fills the instance); its result
           is discarded, so flag it a statement root or it would be pruned. }
         IRMarkStatementNode(IRAppend(IR_VIRTUAL_CALL, first, last, cpi, slot, Ord(tyClass)))

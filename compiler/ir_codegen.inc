@@ -2662,6 +2662,18 @@ begin
     'movq rax, xmm0']);
 end;
 
+procedure Arm32LoadInWord(w: Integer);
+{ r0 := incoming argument word w >= 4 of an AAPCS routine }
+begin
+  if 8 + (w - 4) * 4 <= 4095 then
+    EmitI32($E59B0000 or (8 + (w - 4) * 4))          { ldr r0, [fp, #off] }
+  else
+  begin
+    EmitLoadImmArm32(0, 8 + (w - 4) * 4);
+    EmitI32($E79B0000);                              { ldr r0, [fp, r0] }
+  end;
+end;
+
 procedure EmitParamSpillsForTarget(procIdx, nparams: Integer);
 { abi-oracle-reviewed: this routine asks the SLOT WIDTH / register-class
   question ("is this param one 4-byte stack slot, an 8-byte one, an SSE
@@ -3184,9 +3196,29 @@ begin
           Inc(pnWords, 1);
       end;
       pw := 0;
+      if C32RecRet(procIdx) < 0 then pw := 1;   { a struct result's pointer (EmitAggregateDestStash) }
       for i := 0 to nparams-1 do
       begin
         idx := Procs[procIdx].Params[i].SymIdx;
+        if (Syms[idx].TypeKind = tyRecord) and (not Syms[idx].IsRef) and (not Syms[idx].IsArray) then
+        begin
+          { a struct by value: its own words, split between r0..r3 and the
+            stack where it falls; an 8-aligned one starts at an even word }
+          if C32RecAlign8(Syms[idx].RecName) and ((pw and 1) <> 0) then Inc(pw);
+          EmitLoadImmArm32(9, Syms[idx].Offset);
+          EmitI32($E08B9009);                                    { add r9, fp, r9 }
+          for sz := 0 to C32RecWords(Syms[idx].RecName) - 1 do
+          begin
+            if pw < 4 then EmitI32($E4890004 or (pw shl 12))     { str r[pw], [r9], #4 }
+            else
+            begin
+              Arm32LoadInWord(pw);
+              EmitI32($E4890004);                                { str r0, [r9], #4 }
+            end;
+            Inc(pw);
+          end;
+          Continue;
+        end;
         sz := ParamSlotWordSize(idx);
         isEight := ((Syms[idx].TypeKind = tyInt64) or (Syms[idx].TypeKind = tyUInt64) or
                     (Syms[idx].TypeKind = tyDouble) or (Syms[idx].TypeKind = tyExtended)) and
@@ -3200,10 +3232,10 @@ begin
           { r0 is free as scratch for the stack half: words 0..3 have already
             been spilled by the time pw reaches 4, and the loop only grows pw. }
           if pw < 4 then EmitI32($E5890000 or (pw shl 12))       { str r[pw], [r9] }
-          else begin EmitI32($E59B0000 or (8 + (pw - 4) * 4)); EmitI32($E5890000); end;
+          else begin Arm32LoadInWord(pw); EmitI32($E5890000); end;
           whi := pw + 1;
           if whi < 4 then EmitI32($E5890004 or (whi shl 12))     { str r[pw+1], [r9,#4] }
-          else begin EmitI32($E59B0000 or (8 + (whi - 4) * 4)); EmitI32($E5890004); end;
+          else begin Arm32LoadInWord(whi); EmitI32($E5890004); end;
           Inc(pw, 2);
         end
         else
@@ -3216,7 +3248,7 @@ begin
           end
           else
           begin
-            EmitI32($E59B0000 or (8 + (pw - 4) * 4));              { ldr r0, [fp, #off] }
+            Arm32LoadInWord(pw);              { ldr r0, [fp, #off] }
             if sz = 1 then EmitI32($E5C90000)                      { strb r0, [r9] }
             else if sz = 2 then EmitI32($E1C900B0)                 { strh r0, [r9] }
             else EmitI32($E5890000);                               { str  r0, [r9] }
@@ -3335,6 +3367,7 @@ begin
       else
         Inc(pnWords, 1);
     pw := 0;
+    if C32RecRet(procIdx) < 0 then pw := 1;   { a C struct result's pointer is word 0 }
     for i := 0 to nparams-1 do
     begin
       idx := Procs[procIdx].Params[i].SymIdx;
@@ -3379,7 +3412,9 @@ begin
       begin
         { a double/int64 wholly on the stack starts 8-aligned
           (Rv32PadStackPair); a 5-8 byte record keeps its word }
-        if (Syms[idx].TypeKind <> tyRecord) and (pw >= 9) and ((pw and 1) = 1) then
+        if ((Syms[idx].TypeKind <> tyRecord) or
+            (ProcRecParamIsC(procIdx, i) and C32RecAlign8(Syms[idx].RecName))) and
+           (pw >= 9) and ((pw and 1) = 1) then
           Inc(pw);
         if pw < 8 then
           rv32_sw(reg_a0 + pw, rvBase, rvOff)                       { lo (word pw) }
@@ -3442,6 +3477,8 @@ begin
       could see the two predicates disagree. }
     if (XtensaABI = XTENSA_ABI_WINDOWED) and ABIRetViaHiddenDestProc(procIdx) then
       pw := 1;
+    if C32RecRet(procIdx) > 0 then pw := 0        { a C struct result in registers }
+    else if C32RecRet(procIdx) < 0 then pw := 1;  { its pointer is word 0 under Call0 too }
     if XtensaABI = XTENSA_ABI_WINDOWED then
       xtInBias := 32                       { entry sp, 32 in the prologue }
     else
@@ -3467,6 +3504,23 @@ begin
       end
       else
         EmitFrameAddrXtensa(reg_xtensa_a8, Syms[idx].Offset);
+      if ParamIsCRec32(procIdx, i) then
+      begin
+        { a struct by value, in its own words (XtRecPad) }
+        Inc(pw, XtRecPad(Syms[idx].RecName, pw));
+        for sz := 0 to C32RecWords(Syms[idx].RecName) - 1 do
+        begin
+          if pw < 6 then xtVReg := reg_xtensa_a2 + pw
+          else
+          begin
+            XtL32iFar(reg_xtensa_a10, reg_xtensa_a15, xtInBias + (pw - 6) * 4);
+            xtVReg := reg_xtensa_a10;
+          end;
+          XtS32iFar(xtVReg, reg_xtensa_a8, sz * 4, reg_xtensa_a9);
+          Inc(pw);
+        end;
+        Continue;
+      end;
       { Where word pw arrived. a10 is scratch here (it is the callee's own
         first OUTGOING argument register, dead until this proc makes a call). }
       if pw < 6 then
@@ -3478,7 +3532,7 @@ begin
           argument there would silently read the wrong slot. }
         if ProcIsInterrupt[procIdx] then
           Error('target xtensa: an interrupt handler cannot take stack arguments');
-        xtensa_l32i(reg_xtensa_a10, reg_xtensa_a15, xtInBias + (pw - 6) * 4);
+        XtL32iFar(reg_xtensa_a10, reg_xtensa_a15, xtInBias + (pw - 6) * 4);
         xtVReg := reg_xtensa_a10;
       end;
       if (Syms[idx].TypeKind = tySet) and
@@ -3524,7 +3578,7 @@ begin
           begin
             if ProcIsInterrupt[procIdx] then
               Error('target xtensa: an interrupt handler cannot take stack arguments');
-            xtensa_l32i(reg_xtensa_a10, reg_xtensa_a15,
+            XtL32iFar(reg_xtensa_a10, reg_xtensa_a15,
                         xtInBias + (pw + xtSetW - 6) * 4);
             xtVReg2 := reg_xtensa_a10;
           end;
@@ -3594,7 +3648,7 @@ begin
           begin
             if ProcIsInterrupt[procIdx] then
               Error('target xtensa: an interrupt handler cannot take stack arguments');
-            xtensa_l32i(reg_xtensa_a10, reg_xtensa_a15, xtInBias + (pw - 6) * 4);
+            XtL32iFar(reg_xtensa_a10, reg_xtensa_a15, xtInBias + (pw - 6) * 4);
             xtVReg := reg_xtensa_a10;
           end;
         end;
@@ -3605,7 +3659,7 @@ begin
         begin
           { The pair may straddle the boundary: lo in the last register, hi in
             the first stack slot. }
-          xtensa_l32i(reg_xtensa_a10, reg_xtensa_a15, xtInBias + (pw + 1 - 6) * 4);
+          XtL32iFar(reg_xtensa_a10, reg_xtensa_a15, xtInBias + (pw + 1 - 6) * 4);
           xtVReg2 := reg_xtensa_a10;
         end;
         xtensa_s32i(xtVReg2, reg_xtensa_a8, 4);                { hi (word pw+1) }

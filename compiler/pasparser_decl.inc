@@ -7076,6 +7076,7 @@ begin
     end;
   end;
 
+  MarkCdeclMethod(mpi, CdeclTokBehindHeader, -1);
   AddUMeth(ci, mnOff, mnLen, mpi);
   { `enumerator MoveNext;` -- THE THIRD ARM. A record parses its methods here and
     not in the class member loop, so wiring the class arm alone left
@@ -8782,7 +8783,11 @@ begin
     if TokenCaseEqual(TokPos, 'cdecl') then
     begin
       ProcCdecl[mpi] := True;
-      if TargetSelectsCdecl then SetCdeclRecParams(mpi);
+      if TargetSelectsCdecl then
+      begin
+        NoteCdeclConstRecs(mpi, TokPos);
+        SetCdeclRecParams(mpi);
+      end;
     end;
     if TokenCaseEqual(TokPos, 'stdcall') and (TargetKernel = KERNEL_WINDOWS) and
        TargetSelectsCdecl then ProcCdecl[mpi] := True;
@@ -9427,6 +9432,7 @@ var
   mname, propName, readName, writeName: AnsiString;
   propTk: TTypeKind;
   mIsFunc, mDoneArgs, mDoneParam, mIsArr, mIsByRef, mSawConst, mIsUntyped: Boolean;
+  mCdeclTok, mOverridden: Integer;   { MarkCdeclMethod }
   mRetType, mTk: TTypeKind;
   mNParams, mStartIdx, mTokKindOrd, mpi, mSelfIdx, mFullNameOff, mFullNameLen: Integer;
   curPublished: Integer;  { 1 while inside a published section of the current class body }
@@ -9944,6 +9950,7 @@ begin
             enumerator MoveNext;` works in either order. }
           mEnumRole := EatEnumeratorMemberDirective;
           while EatIntfMethodDirective do ;
+          mCdeclTok := CdeclTokBehindHeader;
           if mEnumRole = 0 then mEnumRole := EatEnumeratorMemberDirective;
           if mEnumRole = 2 then
             Error('enumerator Current: expected on a property, not a method');
@@ -10055,6 +10062,7 @@ begin
               ProcParamDefaultSLen[mpi * MAX_PROC_PARAMS + i] := mPDefaultSLen[i];
             end;
           end;
+          MarkCdeclMethod(mpi, mCdeclTok, -1);
           AddUMeth(ci, mnOff, mnLen, mpi);
           { slot = method position within this interface (IMT index) }
           UMthVirSlot[UMthCount-1] := UClsMCount[ci] - 1;
@@ -11140,6 +11148,8 @@ begin
               Eat(tkSemicolon);
             end;
 
+            mCdeclTok := CdeclTokBehindHeader;
+            mOverridden := -1;
             AddUMeth(ci, mnOff, mnLen, mpi);
             mmi := UMthCount - 1;
             UMthIsStatic[mmi] := isClassMethod;
@@ -11281,9 +11291,11 @@ begin
                           ' (it is implied by --platform=esp) to enable the root methods');
                   Error('cannot override: no virtual method found in parent chain: ' + mname);
                 end;
+                mOverridden := ResolveVMTSlotProc(parentCi, slot);
                 UMthVirSlot[mmi] := slot;
               end;
             end;
+            MarkCdeclMethod(mpi, mCdeclTok, mOverridden);
           end
           else if CurTok.Kind = tkProperty then
           begin
@@ -11583,6 +11595,11 @@ begin
                     + ' parameter(s) and the class method takes '
                     + AIntToStr(Procs[UMthProc_[mmi]].ParamCount - 1));
             imProc := UMthProc_[mmi];
+            { the call goes by the interface's declaration }
+            if (imProc >= 0) and (imSig >= 0) and (ProcCdecl[imProc] <> ProcCdecl[imSig]) and
+               TargetSelectsCdecl then
+              Error('no matching implementation for interface method "' + imIface
+                    + '" found: "' + Procs[imProc].Name + '" has another calling convention');
             AddIMTSlot(mmi, imProc);
           end;
         end;

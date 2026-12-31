@@ -1779,6 +1779,7 @@ var
   isGenerator, isStackless, isAsync: Boolean;
   isIram, isInterrupt: Boolean;
   sawIram, sawCdecl, sawRegister, sawStackful, sawReintroduce: Boolean;
+  cdeclTok: Integer;   { the token of that cdecl }
   sawStdcall: Boolean;
   sawVarargs: Boolean;
   sawWeakExternal: Boolean;
@@ -2582,7 +2583,11 @@ begin
     if (CurTok.Kind = tkIdent) and CaseEqual(CurTok.SVal, 'inline') then declInline := True;
     if (CurTok.Kind = tkIdent) and CaseEqual(CurTok.SVal, 'iram') then
     begin isIram := True; sawIram := True; end;
-    if (CurTok.Kind = tkIdent) and CaseEqual(CurTok.SVal, 'cdecl') then sawCdecl := True;
+    if (CurTok.Kind = tkIdent) and CaseEqual(CurTok.SVal, 'cdecl') then
+    begin
+      sawCdecl := True;
+      cdeclTok := TokPos - 1;
+    end;
     if (CurTok.Kind = tkIdent) and CaseEqual(CurTok.SVal, 'stdcall') then sawStdcall := True;
     { `varargs` -- FPC's spelling for the trailing `...` of a C callee. NOT in
       IsInertRoutineDirectiveTok, whose comment names it as the first of the
@@ -2873,6 +2878,7 @@ begin
     end;
     Procs[procIdx].BodyAddr := -1;
     ProcExternal[procIdx] := True;
+    if sawCdecl then NoteCdeclConstRecs(procIdx, cdeclTok);
     SetCdeclRecParams(procIdx);
     { bug-p-an-external-routine-is-found-by-its-exact-case-only }
     ProcPasExtern[procIdx] := PasSourceNow;
@@ -3513,6 +3519,7 @@ begin
     if sawCdecl and TargetSelectsCdecl and (methOwnerCi < 0) then
     begin
       ProcCdecl[procIdx] := True;
+      NoteCdeclConstRecs(procIdx, cdeclTok);
       SetCdeclRecParams(procIdx);
     end;
     { EVERYTHING BELOW THIS EXIT IS SKIPPED IN THE PRE-SCAN, AND FOR A METHOD
@@ -3619,7 +3626,14 @@ begin
     (cparser.inc's aarch64 spill is POSITIONAL and was no use as a model).
     bug-a-the-cdecl-soundness-reject-still-has-its-argument-shaped-door-on-four-targets }
   if sawCdecl and TargetSelectsCdecl then
-    ProcCdecl[procIdx] := True;
+    if methOwnerCi < 0 then
+    begin
+      ProcCdecl[procIdx] := True;
+      NoteCdeclConstRecs(procIdx, cdeclTok);
+    end
+    { a method's declaration decides (MarkCdeclMethod): calls are compiled from it }
+    else if (not ProcCdecl[procIdx]) and not MethodKeepsOwnConvention(procIdx) then
+      Error('the calling convention of ' + name + ' differs from its declaration: put cdecl there too');
   { set, never cleared: a forward declaration may carry it and the body not }
   { and its body takes SysV (ProcCdecl), which is what the adapter calls:
     pxx's internal convention does not put a float in xmm }
@@ -3709,7 +3723,7 @@ begin
       ProcParamExplicitByRef[procIdx * MAX_PROC_PARAMS + i] := pbyref[i];
     end;
   end;
-  if ProcCdecl[procIdx] and (methOwnerCi < 0) then SetCdeclRecParams(procIdx);
+  if ProcCdecl[procIdx] and ((methOwnerCi < 0) or ProcCRecParams[procIdx]) then SetCdeclRecParams(procIdx);
 
   { Save scope }
   savedSC := SymCount;
@@ -3868,7 +3882,7 @@ begin
       LastTypeSubHi := AliasSubHi[ptypesBnd[i]];
     end;
     if ProcRecParamIsC(procIdx, i) then LastTypeRecId := ptypesRec[i];   { it sizes the slot }
-    idx := AllocParam(pnames[i], ptypes[i], pbyref[i], parr[i]);
+    idx := AllocParam(pnames[i], ptypes[i], pbyref[i] and not ProcRecParamIsC(procIdx, i), parr[i]);
     LastTypeIsSub := False;
     Procs[procIdx].Params[i].SymIdx := idx;
     { AllocParam set SymStrCap from LastTypeStrCap, which by now describes the

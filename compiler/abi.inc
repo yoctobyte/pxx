@@ -944,6 +944,19 @@ begin
     ABICRecordParamByValue := RecSize(recId) > 0;
     Exit;
   end;
+  { ILP32: a struct of at most 2 x XLEN is its own words, in argument registers
+    and then on the stack; a larger one is a pointer to the caller's copy. }
+  if TargetArch = TARGET_RISCV32 then
+  begin
+    ABICRecordParamByValue := (RecSize(recId) > 0) and (RecSize(recId) <= 8);
+    Exit;
+  end;
+  { AAPCS32 has no indirect class: its own words, however many; xtensa neither }
+  if (TargetArch = TARGET_ARM32) or (TargetArch = TARGET_XTENSA) then
+  begin
+    ABICRecordParamByValue := RecSize(recId) > 0;
+    Exit;
+  end;
   { AAPCS64: `> 0`, AND THE SIGN OF THE SysV TEST BELOW IS `>= 0` FOR A REASON
     THAT DOES NOT CARRY OVER. Both classifiers use 0 for "does not go in
     registers", and the two ABIs mean OPPOSITE things by it.
@@ -1342,10 +1355,29 @@ end;
   before, and inventing a by-value rule for them in a scalar fix is how a
   refactor gets blamed for a bug it did not cause.
   bug-cfront-no-entry-stub-for-xtensa }
+function XtRecPad(rec, nWords: Integer): Integer;
+{ xtensa: the argument words skipped before a struct by value that would start
+  at word nWords. One aligned to 8 starts at an even word; one that does not
+  fit the registers left goes to the stack whole, and closes the registers --
+  but a _Complex counts as two scalars there and may straddle. }
+begin
+  Result := 0;
+  if C32RecAlign8(rec) and ((nWords and 1) <> 0) then Result := 1;
+  if CRecIsComplex(rec) then Exit;
+  if (nWords + Result < 6) and (nWords + Result + C32RecWords(rec) > 6) then Result := 6 - nWords;
+end;
+
 function ABIXtensaVaArgSlotAlign(recId, slotBytes: Integer): Integer;
 begin
   ABIXtensaVaArgSlotAlign := 4;
-  if recId > REC_NONE then Exit;
+  if recId > REC_NONE then
+  begin
+    { + 1: a struct never straddles the registers and the stack
+      (__pxx_va_arg_cross32) }
+    if C32RecAlign8(recId) then Result := 8;
+    if not CRecIsComplex(recId) then Result := Result + 1;
+    Exit;
+  end;
   if slotBytes > 4 then ABIXtensaVaArgSlotAlign := 8;
 end;
 

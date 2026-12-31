@@ -1,13 +1,14 @@
 #!/bin/bash
-# c_objects_cross.sh COMPILER OUTDIR: test/c_objects_{struct_abi,initialised_globals,variadics}_{a,b}.c
+# c_objects_cross.sh COMPILER OUTDIR: test/c_objects_{struct_abi,struct_values,initialised_globals,variadics}_{a,b}.c
 # compiled apart and linked, on arm32, riscv32 and aarch64, against the .expected
-# file (gcc's output). The two objects are also mixed with clang's: the structs on
-# aarch64 only, since they do not travel as the platform's ABI says elsewhere. Needs clang and ld.lld for the
+# file (gcc's output), and mixed with clang's. On xtensa (windowed) they are mixed
+# with Espressif's gcc, where that is installed. Needs clang and ld.lld for the
 # start code and the link; without them it says so and passes.
 # bug-c-a-struct-result-between-pxx-objects-on-arm32-and-riscv32
 # bug-c-a-union-of-floats-on-aarch64-is-not-an-hfa
 # bug-c-riscv32-variadic-calls-leave-sp-unaligned-for-a-gcc-callee
 # bug-c-an-esp-riscv32-or-arm32-object-never-runs-its-initialisers
+# bug-c-structs-by-value-are-not-the-platform-abi-on-arm32-riscv32-and-xtensa
 C=$1; T=$2/cobjx
 command -v clang > /dev/null && command -v ld.lld > /dev/null || { echo "c_objects_cross: no clang/ld.lld, NOT run"; exit 0; }
 mkdir -p "$T"
@@ -67,14 +68,34 @@ for t in arm32 riscv32 aarch64; do
     aarch64) cl="--target=aarch64-linux-gnu";;
   esac
   clang $cl -c "$T/$t.s" -o "$T/$t.st.o" && clang $cl -ffreestanding -O1 -c "$T/go.c" -o "$T/$t.go.o" || { echo "c_objects_cross: clang has no $t, NOT run"; continue; }
-  for N in test/c_objects_struct_abi test/c_objects_initialised_globals test/c_objects_variadics; do for o in -O0 -O2; do
+  for N in test/c_objects_struct_abi test/c_objects_struct_values test/c_objects_initialised_globals test/c_objects_variadics; do for o in -O0 -O2; do
     for u in a b; do "$C" --target=$t $p $o --emit-obj ${N}_$u.c "$T/$t.p$u.o" > /dev/null || exit 1; done
     one $t pa pb "$o pxx+pxx"
-    if [ $t = aarch64 ] || [ $N = test/c_objects_variadics ]; then
-      for u in a b; do clang $cl -w -ffreestanding -O1 -c ${N}_$u.c -o "$T/$t.c$u.o" || exit 1; done
-      one $t pa cb "$o pxx caller, clang callee"
-      # its callee object brings no printf for clang's half
-      [ $N = test/c_objects_initialised_globals ] || one $t ca pb "$o clang caller, pxx callee"
-    fi
+    for u in a b; do clang $cl -w -ffreestanding -O1 -c ${N}_$u.c -o "$T/$t.c$u.o" || exit 1; done
+    one $t pa cb "$o pxx caller, clang callee"
+    # its callee object brings no printf for clang's half
+    [ $N = test/c_objects_initialised_globals ] || one $t ca pb "$o clang caller, pxx callee"
   done; done
+done
+# xtensa: the entry comes from a pxx main; esp32s2's gcc emits nothing qemu-xtensa lacks
+X=$(ls -d ~/.espressif/tools/xtensa-esp-elf/*/xtensa-esp-elf/bin 2>/dev/null | tail -n 1)
+[ -n "$X" ] && command -v qemu-xtensa > /dev/null || { echo "c_objects_cross: no Espressif gcc or qemu-xtensa, xtensa NOT run"; exit 0; }
+G="$X/xtensa-esp32s2-elf-gcc -mlongcalls -w -O1 -ffreestanding -DOTHERSIDE"
+xp() { "$C" --target=xtensa --platform=posix --xtensa-abi=windowed --xtensa-soft-mulhigh $1 --emit-obj "$2" "$3" > /dev/null || exit 1; }
+cat > "$T/xgo.c" <<'E'
+#include <stdio.h>
+extern void (*__init_array_start[])(void), (*__init_array_end[])(void);
+int amain(void);
+int main(void) { void (**q)(void); int r; for (q = __init_array_start; q < __init_array_end; q++) (*q)(); r = amain(); fflush(stdout); return r; }
+E
+xp -O2 "$T/xgo.c" "$T/xgo.o"
+N=test/c_objects_struct_values
+sed "s,c_objects_struct_values.h,$PWD/test/c_objects_struct_values.h,; s,int main(void),int amain(void)," ${N}_a.c > "$T/xa.c"
+$G -c "$T/xa.c" -o "$T/xga.o" && $G -c ${N}_b.c -o "$T/xgb.o" || exit 1
+for o in -O0 -O2; do
+  xp $o "$T/xa.c" "$T/xpa.o"; xp $o ${N}_b.c "$T/xpb.o"
+  for m in "pa pb" "pa gb" "ga pb"; do
+    "$X/xtensa-esp32s3-elf-ld" -e app_main --allow-multiple-definition "$T/xgo.o" "$T/x${m% *}.o" "$T/x${m#* }.o" $($G -print-libgcc-file-name) -o "$T/x.exe" 2>/dev/null || { echo "xtensa $m: link failed"; exit 1; }
+    tools/expect_same.sh "xtensa $N $o $m" "$(tools/run_target.sh xtensa "$T/x.exe" 2>&1)" "$(cat $N.expected)" || exit 1
+  done
 done

@@ -878,6 +878,29 @@ begin
   end;
 end;
 
+procedure XtL32iFar(rd, rs, off: Integer);
+{ l32i at any offset; past 1020 the address is made in rd (<> rs) }
+begin
+  if off <= 1020 then xtensa_l32i(rd, rs, off)
+  else
+  begin
+    EmitLoadConstXtensa(rd, off);
+    xtensa_add(rd, rd, rs);
+    xtensa_l32i(rd, rd, 0);
+  end;
+end;
+
+procedure XtS32iFar(rv, rs, off, tmp: Integer);
+begin
+  if off <= 1020 then xtensa_s32i(rv, rs, off)
+  else
+  begin
+    EmitLoadConstXtensa(tmp, off);
+    xtensa_add(tmp, tmp, rs);
+    xtensa_s32i(rv, tmp, 0);
+  end;
+end;
+
 procedure XtensaLoadArgRegsWindowed(argBase, nArgs: Integer);
 { Windowed: hand nArgs argument words, spilled at sp+argBase.., to the callee.
   Words 0..5 travel in a10..a15; word k >= 6 is copied down to the outgoing
@@ -898,7 +921,7 @@ procedure XtensaLoadArgRegsWindowed(argBase, nArgs: Integer);
   after this (an indirect callee) and to restore sp once the call returns
   (XtensaCallDoneWindowed). pyeval.pas's closure bridge passes up to 32 Int64
   arguments, 64 words, and was refused by every NilPy program for ESP32-S3. }
-var k, extra, maxOff: Integer;
+var k, extra: Integer;
 begin
   XtCallSpExtra := 0;
   if nArgs - 6 > XtCallOverflowMax then
@@ -906,11 +929,6 @@ begin
   if nArgs > 6 + XtOutargRegion div 4 then
   begin
     extra := (((nArgs - 6) * 4 + 15) div 16) * 16;
-    maxOff := extra + argBase + (nArgs - 1) * 4;
-    if maxOff > 1020 then
-      Error('target xtensa windowed: a call passing ' + AIntToStr(nArgs)
-            + ' argument words needs a staged-word offset of ' + AIntToStr(maxOff)
-            + ', past l32i''s 1020');
     EmitLoadConstXtensa(reg_xtensa_a8, extra);
     xtensa_sub(reg_xtensa_a8, reg_xtensa_sp, reg_xtensa_a8);
     xtensa_movsp(reg_xtensa_sp, reg_xtensa_a8);
@@ -918,12 +936,12 @@ begin
   end;
   for k := 6 to nArgs - 1 do
   begin
-    xtensa_l32i(reg_xtensa_a8, reg_xtensa_sp, XtCallSpExtra + argBase + k * 4);
-    xtensa_s32i(reg_xtensa_a8, reg_xtensa_sp, (k - 6) * 4);
+    XtL32iFar(reg_xtensa_a8, reg_xtensa_sp, XtCallSpExtra + argBase + k * 4);
+    XtS32iFar(reg_xtensa_a8, reg_xtensa_sp, (k - 6) * 4, reg_xtensa_a10);
   end;
   for k := 0 to nArgs - 1 do
     if k < 6 then
-      xtensa_l32i(reg_xtensa_a10 + k, reg_xtensa_sp, XtCallSpExtra + argBase + k * 4);
+      XtL32iFar(reg_xtensa_a10 + k, reg_xtensa_sp, XtCallSpExtra + argBase + k * 4);
 end;
 
 procedure XtensaCallDoneWindowed;
@@ -951,10 +969,10 @@ begin
   hi := nArgs - 7;
   while lo < hi do
   begin
-    xtensa_l32i(reg_xtensa_a8, reg_xtensa_sp, lo * 4);
-    xtensa_l32i(reg_xtensa_a10, reg_xtensa_sp, hi * 4);
-    xtensa_s32i(reg_xtensa_a10, reg_xtensa_sp, lo * 4);
-    xtensa_s32i(reg_xtensa_a8, reg_xtensa_sp, hi * 4);
+    XtL32iFar(reg_xtensa_a8, reg_xtensa_sp, lo * 4);
+    XtL32iFar(reg_xtensa_a10, reg_xtensa_sp, hi * 4);
+    XtS32iFar(reg_xtensa_a10, reg_xtensa_sp, lo * 4, reg_xtensa_a11);
+    XtS32iFar(reg_xtensa_a8, reg_xtensa_sp, hi * 4, reg_xtensa_a11);
     Inc(lo);
     Dec(hi);
   end;
@@ -968,7 +986,7 @@ begin
   XtensaOrderOverflowArgsCall0(nArgs);
   for k := 0 to nArgs - 1 do
     if k < 6 then
-      xtensa_l32i(reg_xtensa_a2 + k, reg_xtensa_sp, (nArgs - 1 - k) * 4);
+      XtL32iFar(reg_xtensa_a2 + k, reg_xtensa_sp, (nArgs - 1 - k) * 4);
 end;
 
 procedure EmitSlotAddrXtensa(rd, si: Integer);
@@ -2618,6 +2636,94 @@ begin
     EmitCallProc(procIdx);                        { call0: a2, a3 already in place }
 end;
 
+function XtensaPushCRecArg(procIdx, paramIdx, argNode: Integer; var nArgs: Integer): Boolean;
+{ A C struct passed by value, named or in the variadic tail: IRLowerCallArg
+  made the copy and stamped its record on the address; push the struct's own
+  words behind the skipped ones (XtRecPad). False for every other argument. }
+var rec, w: Integer;
+begin
+  Result := False;
+  rec := IRArgRecId[IRA[argNode]];
+  if rec <= REC_NONE then Exit;
+  if (procIdx >= 0) and (paramIdx < Procs[procIdx].ParamCount) and not ParamIsCRec32(procIdx, paramIdx) then Exit;
+  if (XtensaABI = XTENSA_ABI_WINDOWED) and (C32RecWords(rec) > 200) then
+    Error('target xtensa: a struct of ' + AIntToStr(RecSize(rec)) +
+          ' bytes passed by value is not supported (at most 800); pass a pointer to it');
+  for w := 1 to XtRecPad(rec, nArgs) do
+  begin
+    XtensaPushA2;
+    Inc(nArgs);
+  end;
+  IREmitNodeXtensa(IRA[argNode]);                     { a2 = the copy's address }
+  xtensa_mov(reg_xtensa_a3, reg_xtensa_a2);
+  for w := 0 to C32RecWords(rec) - 1 do
+  begin
+    XtL32iFar(reg_xtensa_a2, reg_xtensa_a3, w * 4);
+    XtensaPushA2;
+    Inc(nArgs);
+  end;
+  Result := True;
+end;
+
+procedure XtShiftRight(r, n: Integer);
+begin
+  xtensa_movi(reg_xtensa_a9, n);
+  xtensa_ssr(reg_xtensa_a9);
+  xtensa_srl(r, r);
+end;
+
+procedure XtensaCRetStore(procIdx, rBase, rSrc: Integer);
+{ The words of a struct a C routine returned in registers rSrc.. (C32RecRet)
+  go to [rBase], byte for byte: the destination may be a 3-byte struct inside
+  another }
+var pos, sz, al, r: Integer;
+begin
+  sz := RecSize(ProcRetRecId[procIdx]);
+  al := UClsAlign[ProcRetRecId[procIdx] - REC_UCLASS_BASE];
+  pos := 0;
+  while pos < sz do
+  begin
+    r := rSrc + pos div 4;
+    if (al >= 4) and (sz - pos >= 4) and ((pos and 3) = 0) then
+    begin
+      xtensa_s32i(r, rBase, pos);
+      Inc(pos, 4);
+    end
+    else if (al >= 2) and (sz - pos >= 2) then
+    begin
+      xtensa_s16i(r, rBase, pos);
+      Inc(pos, 2);
+      if (pos < sz) and ((pos and 3) <> 0) then XtShiftRight(r, 16);
+    end
+    else
+    begin
+      xtensa_s8i(r, rBase, pos);
+      Inc(pos);
+      if (pos < sz) and ((pos and 3) <> 0) then XtShiftRight(r, 8);
+    end;
+  end;
+end;
+
+procedure XtensaCRetFinish(procIdx, destNode: Integer);
+{ After a call of a routine whose struct result follows the C ABI: a2 := the
+  destination's address, the value of such a call. Windowed: the address is
+  computed again (a compiler-made slot, IRBuildHiddenDest) and the result is
+  still in a10..a13. Call0: it waited at the top of the stack. }
+begin
+  if XtensaABI = XTENSA_ABI_WINDOWED then
+  begin
+    IREmitNodeXtensa(destNode);
+    if C32RecRet(procIdx) > 0 then XtensaCRetStore(procIdx, reg_xtensa_a2, reg_xtensa_a10);
+  end
+  else
+  begin
+    xtensa_l32i(reg_xtensa_a8, reg_xtensa_sp, 0);
+    XtensaAddSp(4);
+    if C32RecRet(procIdx) > 0 then XtensaCRetStore(procIdx, reg_xtensa_a8, reg_xtensa_a2);
+    xtensa_mov(reg_xtensa_a2, reg_xtensa_a8);
+  end;
+end;
+
 procedure XtensaPushArgByClass(procIdx, paramIdx, argNode: Integer; var nArgs: Integer);
 { Push one by-value call argument as the words its Arg32Class says it is:
   Double and Int64 as an even-aligned pair (widened from a narrower source),
@@ -2638,6 +2744,7 @@ procedure XtensaPushArgByClass(procIdx, paramIdx, argNode: Integer; var nArgs: I
   an odd word on its side too -- both sides apply the rule or neither does. }
 var argCls, w: Integer;
 begin
+  if XtensaPushCRecArg(procIdx, paramIdx, argNode, nArgs) then Exit;
   argCls := Arg32Class(procIdx, paramIdx, IntToTypeKind(IRTk[IRA[argNode]]));
   if argCls = A32_DOUBLE then
   begin
@@ -4761,10 +4868,16 @@ begin
         nArgs := 0;     { word count }
         i := 0;         { argument index }
         argBase := XtSpillDepth;   { windowed: base offset of this call's arg block }
-        if XtensaCallHasHiddenDest(procIdx) and (XtensaABI = XTENSA_ABI_WINDOWED) then
+        if XtensaCallHasHiddenDest(procIdx) and (XtensaABI = XTENSA_ABI_WINDOWED) and
+           (C32RecRet(procIdx) <= 0) then
         begin
           IREmitNodeXtensa(IRC[node]);     { a2 = hidden dest addr }
           XtensaPushA2;                    { word 0 }
+          nArgs := 1;
+        end
+        else if (C32RecRet(procIdx) < 0) and (XtensaABI = XTENSA_ABI_CALL0) then
+        begin
+          XtensaPushA2;                    { a C routine: word 0 as well (a2 still holds it) }
           nArgs := 1;
         end;
         while argNode <> -1 do
@@ -4799,7 +4912,8 @@ begin
             argCls := Arg32Class(procIdx, i, IntToTypeKind(IRTk[IRA[argNode]]))
           else
             argCls := A32_WORD;
-          if vaTail and (argCls = A32_DOUBLE) then
+          if XtensaPushCRecArg(procIdx, i, argNode, nArgs) then
+          else if vaTail and (argCls = A32_DOUBLE) then
           begin
             { The even-word pad is required on both sides: __pxx_va_arg_cross32
               steps a 64-bit read by 8 from an 8-aligned base, which is what
@@ -4986,9 +5100,9 @@ begin
         else
         begin
           XtensaLoadArgRegsCall0(nArgs);
-          if XtensaCallHasHiddenDest(procIdx) then
+          if XtensaCallHasHiddenDest(procIdx) and (C32RecRet(procIdx) = 0) then
           begin
-            xtensa_l32i(reg_xtensa_a8, reg_xtensa_sp, nArgs * 4);   { hidden dest (deepest) }
+            XtL32iFar(reg_xtensa_a8, reg_xtensa_sp, nArgs * 4);   { hidden dest (deepest) }
             argFree := (nArgs + 1) * 4;
           end
           else if nArgs > 0 then
@@ -5011,11 +5125,13 @@ begin
         if XtensaABI = XTENSA_ABI_WINDOWED then
         begin
           XtensaCallDoneWindowed;
-          xtensa_mov(reg_xtensa_a2, reg_xtensa_a10);
+          if C32RecRet(procIdx) = 0 then
+            xtensa_mov(reg_xtensa_a2, reg_xtensa_a10);
           { 64-bit result returns in the callee's a2:a3, the caller's a10:a11. }
           if Is64BitXtensa(IntToTypeKind(IRTk[node])) then
             xtensa_mov(reg_xtensa_a3, reg_xtensa_a11);
         end;
+        if C32RecRet(procIdx) <> 0 then XtensaCRetFinish(procIdx, IRC[node]);
       end;
 
     IR_WRITE, IR_WRITELN:
@@ -6146,10 +6262,18 @@ begin
         IREmitNodeXtensa(IRA[node]);          { a2 = callee address }
         XtensaPushA2;                         { callee @ argBase (call0: deepest) }
         nArgs := 0;
-        if (IRCallDest[node] >= 0) and (XtensaABI = XTENSA_ABI_WINDOWED) then
+        if (C32RecRet(procIdx) <> 0) and (IRCallDest[node] < 0) then
+          Error('compiler error: an xtensa call through a pointer returns a struct without a destination');
+        if (IRCallDest[node] >= 0) and (XtensaABI = XTENSA_ABI_WINDOWED) and (C32RecRet(procIdx) <= 0) then
         begin
           IREmitNodeXtensa(IRCallDest[node]);   { a2 = hidden dest addr }
           XtensaPushA2;                         { argument word 0 -> callee a2 }
+          nArgs := 1;
+        end
+        else if (C32RecRet(procIdx) < 0) and (XtensaABI = XTENSA_ABI_CALL0) then
+        begin
+          xtensa_l32i(reg_xtensa_a2, reg_xtensa_sp, 4);   { the destination, under the callee }
+          XtensaPushA2;                         { a C routine: argument word 0 }
           nArgs := 1;
         end;
         argNode := IRB[node];
@@ -6165,11 +6289,12 @@ begin
         if XtensaABI = XTENSA_ABI_WINDOWED then
         begin
           XtensaLoadArgRegsWindowed(argBase + 4, nArgs);
-          xtensa_l32i(reg_xtensa_a8, reg_xtensa_sp, XtCallSpExtra + argBase);  { callee }
+          XtL32iFar(reg_xtensa_a8, reg_xtensa_sp, XtCallSpExtra + argBase);  { callee }
           XtSpillDepth := argBase;
           xtensa_callx8(reg_xtensa_a8);
           XtensaCallDoneWindowed;
-          xtensa_mov(reg_xtensa_a2, reg_xtensa_a10);
+          if C32RecRet(procIdx) = 0 then
+            xtensa_mov(reg_xtensa_a2, reg_xtensa_a10);
           if Is64BitXtensa(IntToTypeKind(IRTk[node])) then
             xtensa_mov(reg_xtensa_a3, reg_xtensa_a11);
         end
@@ -6179,28 +6304,30 @@ begin
             deepest at nArgs*4. Overflow words stay allocated across the call
             (they are the callee's incoming stack args) and are freed after. }
           XtensaLoadArgRegsCall0(nArgs);
-          xtensa_l32i(reg_xtensa_a9, reg_xtensa_sp, nArgs * 4);    { callee }
+          XtL32iFar(reg_xtensa_a9, reg_xtensa_sp, nArgs * 4);    { callee }
           { The destination is loaded BEFORE the sp adjustment below, because in
             the <= 6 arm that adjustment happens before the call. }
-          if IRCallDest[node] >= 0 then
-            xtensa_l32i(reg_xtensa_a8, reg_xtensa_sp, (nArgs + 1) * 4);  { dest }
+          if (IRCallDest[node] >= 0) and (C32RecRet(procIdx) = 0) then
+            XtL32iFar(reg_xtensa_a8, reg_xtensa_sp, (nArgs + 1) * 4);  { dest }
+          { (a C struct result's destination stays: XtensaCRetFinish pops it) }
           if nArgs > 6 then
           begin
             xtensa_callx0(reg_xtensa_a9);
-            if IRCallDest[node] >= 0 then
+            if (IRCallDest[node] >= 0) and (C32RecRet(procIdx) = 0) then
               XtensaAddSp((nArgs + 2) * 4)
             else
               XtensaAddSp((nArgs + 1) * 4);
           end
           else
           begin
-            if IRCallDest[node] >= 0 then
+            if (IRCallDest[node] >= 0) and (C32RecRet(procIdx) = 0) then
               XtensaAddSp((nArgs + 2) * 4)
             else
               XtensaAddSp((nArgs + 1) * 4);
             xtensa_callx0(reg_xtensa_a9);
           end;
         end;
+        if C32RecRet(procIdx) <> 0 then XtensaCRetFinish(procIdx, IRCallDest[node]);
       end;
 
     IR_VIRTUAL_CALL:

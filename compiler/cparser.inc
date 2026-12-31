@@ -4397,7 +4397,7 @@ begin
             ASTIVal[a3] := vaRvBytes
           else if TargetArch = TARGET_ARM32 then
             ASTIVal[a3] := vaA32Bytes
-          else if (vaRecId <> REC_NONE) and (TargetArch = TARGET_I386) then
+          else if (vaRecId <> REC_NONE) and (TargetArch in [TARGET_I386, TARGET_XTENSA]) then
             ASTIVal[a3] := RecSize(vaRecId)
           else if vaRecId <> REC_NONE then ASTIVal[a3] := TARGET_PTR_SIZE
           else if (TargetArch = TARGET_WASM32) and (vt = tyExtended) then
@@ -4442,7 +4442,7 @@ begin
           callNode := AllocNode(AN_CALL); ASTIVal[callNode] := helper;
           ASTTk[callNode] := Ord(tyPointer); ASTLeft[callNode] := argNode;
           if (vaRecId <> REC_NONE) and
-             ((TargetArch = TARGET_I386) or
+             ((TargetArch = TARGET_I386) or (TargetArch = TARGET_XTENSA) or
               ((TargetArch = TARGET_RISCV32) and vaRvByVal) or
               ((TargetArch = TARGET_ARM32) and vaA32ByVal)) then
           begin
@@ -4716,6 +4716,8 @@ begin
           if (CurProc >= 0) and (TargetArch = TARGET_RISCV32) and
              (ProcLdRetPtrSym[CurProc] >= 0) then
             vaGpBytes := 4;
+          { ...and so is a struct result's }
+          if C32RecRet(CurProc) < 0 then vaGpBytes := 4;
           if CurProc >= 0 then
             for vaK := 0 to Procs[CurProc].ParamCount - 1 do
             begin
@@ -4741,6 +4743,17 @@ begin
                 if (TargetArch in [TARGET_ARM32, TARGET_XTENSA]) and ((vaGpBytes and 7) <> 0) then
                   Inc(vaGpBytes, 4);
                 Inc(vaGpBytes, 8);
+              end
+              else if (Procs[CurProc].Params[vaK].TypeKind = tyRecord) and
+                 (not Syms[vaPIdx].IsRef) and (not Syms[vaPIdx].IsArray) then
+              begin
+                { a struct by value: its own words, placed as the spill does }
+                if ((vaGpBytes >= 36) or (TargetArch <> TARGET_RISCV32)) and ((vaGpBytes and 7) <> 0) and
+                   C32RecAlign8(Syms[vaPIdx].RecName) then
+                  Inc(vaGpBytes, 4);
+                if TargetArch = TARGET_XTENSA then
+                  Inc(vaGpBytes, XtRecPad(Syms[vaPIdx].RecName, vaGpBytes div 4) * 4);
+                Inc(vaGpBytes, C32RecWords(Syms[vaPIdx].RecName) * 4);
               end
               else Inc(vaGpBytes, 4);
             end;
@@ -14773,7 +14786,10 @@ begin
           i386.c). The return type is the declaration's base as this sibling
           sees it; the variable is callable like the first-declarator
           spelling. bug-c-a-function-pointer-sibling-declarator-was-dropped }
-        sibPaLen := CParseFnSigGroup(declTk, declElemTk, declElemRec, declElemRec);
+        { a struct result keeps its record in the scalar base: `struct B b,
+          (*f)(int);` left it out and the call passed no result pointer }
+        if declTk = tyRecord then sibPaLen := scalarRec else sibPaLen := declElemRec;
+        sibPaLen := CParseFnSigGroup(declTk, declElemTk, declElemRec, sibPaLen);
         idx := CAllocDeclVar(name, tyPointer);
         if sibPaLen >= 0 then SymProcSig[idx] := sibPaLen;
       end
@@ -34258,7 +34274,7 @@ begin
         refused rather than approximated.
         feature-a-variadic-c-functions-on-the-windowed-xtensa-abi }
       if (XtensaABI = XTENSA_ABI_WINDOWED) and
-         (ProcAggregateDestSym[procIdx] >= 0) then
+         (ProcAggregateDestSym[procIdx] >= 0) and (C32RecRet(procIdx) = 0) then
         Error('variadic C function returning an aggregate by value on ' +
               'windowed xtensa: the hidden result pointer occupies argument ' +
               'word 0 and is not modelled in the va_arg save area');
@@ -34524,6 +34540,7 @@ begin
       rv32_sw(reg_a0, reg_t0, 0);
       pwA := 1;
     end;
+    if C32RecRet(procIdx) < 0 then pwA := 1;   { a struct result's pointer (EmitAggregateDestStash) }
     for i := 0 to nparams - 1 do
     begin
       idx := Procs[procIdx].Params[i].SymIdx;
@@ -34533,7 +34550,22 @@ begin
         one word, the address of the caller's copy. The word waits in the
         slot and the 16 bytes are copied in once every argument register is
         spilled (below), as gcc's callee does. }
-      if ((Syms[idx].TypeKind = tyInt64) or (Syms[idx].TypeKind = tyUInt64) or
+      if (Syms[idx].TypeKind = tyRecord) and (not Syms[idx].IsRef) and (not Syms[idx].IsArray) then
+      begin
+        { a struct of at most 8 bytes: its own words, the slot holds them }
+        if (pwA >= 9) and ((pwA and 1) = 1) and C32RecAlign8(Syms[idx].RecName) then Inc(pwA);
+        for j := 0 to C32RecWords(Syms[idx].RecName) - 1 do
+        begin
+          if pwA < 8 then rv32_sw(reg_a0 + pwA, reg_t0, j * 4)
+          else
+          begin
+            rv32_lw(reg_t1, reg_s0, 16 + (pwA - 8) * 4);
+            rv32_sw(reg_t1, reg_t0, j * 4);
+          end;
+          Inc(pwA);
+        end;
+      end
+      else if ((Syms[idx].TypeKind = tyInt64) or (Syms[idx].TypeKind = tyUInt64) or
           (Syms[idx].TypeKind = tyDouble)) and
          (not Syms[idx].IsRef) and (not Syms[idx].IsArray) then
       begin
