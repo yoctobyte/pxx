@@ -47,6 +47,7 @@ begin
   end;
   UClsSize_[ci] := bytes;
   UClsAlign[ci] := bytes;
+  if (TargetArch = TARGET_ARM32) and (bytes > 8) then UClsAlign[ci] := 8;   { AAPCS32: never more }
   Result := REC_UCLASS_BASE + ci;
   if CVecN >= Length(CVecRec) then
   begin

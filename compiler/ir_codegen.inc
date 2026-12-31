@@ -3003,7 +3003,7 @@ begin
           begin
             { An AGGREGATE that did not fit its bank arrives whole, in its own
               bytes, and the slot is the same size -- so this is a copy, not a
-              load. The 4-byte tail is copied as a word rather than rounding the
+              load. The tail is copied by its own bytes rather than rounding the
               count up, because the source is the caller's outgoing block and a
               doubleword read past a 12-byte HFA of singles reads a byte the
               program never passed. }
@@ -3012,10 +3012,23 @@ begin
               EmitI32($F9400149 or (a64K shl 10));            { ldr x9, [x10,#k*8] }
               EmitI32($F9000109 or (a64K shl 10));            { str x9, [x8, #k*8] }
             end;
-            if (a64Size - (a64Size div 8) * 8) > 0 then
+            a64K := (a64Size div 8) * 8;
+            if a64Size - a64K >= 4 then
             begin
-              EmitI32($B9400149 or (((a64Size div 8) * 2) shl 10)); { ldr w9,[x10,#n] }
-              EmitI32($B9000109 or (((a64Size div 8) * 2) shl 10)); { str w9,[x8, #n] }
+              EmitI32($B9400149 or ((a64K div 4) shl 10));    { ldr w9, [x10,#k] }
+              EmitI32($B9000109 or ((a64K div 4) shl 10));    { str w9, [x8, #k] }
+              a64K := a64K + 4;
+            end;
+            if a64Size - a64K >= 2 then
+            begin
+              EmitI32($79400149 or ((a64K div 2) shl 10));    { ldrh w9, [x10,#k] }
+              EmitI32($79000109 or ((a64K div 2) shl 10));    { strh w9, [x8, #k] }
+              a64K := a64K + 2;
+            end;
+            if a64Size - a64K >= 1 then
+            begin
+              EmitI32($39400149 or (a64K shl 10));            { ldrb w9, [x10,#k] }
+              EmitI32($39000109 or (a64K shl 10));            { strb w9, [x8, #k] }
             end;
           end
           else

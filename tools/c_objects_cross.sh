@@ -1,5 +1,5 @@
 #!/bin/bash
-# c_objects_cross.sh COMPILER OUTDIR: test/c_objects_{struct_abi,struct_values,initialised_globals,variadics}_{a,b}.c
+# c_objects_cross.sh COMPILER OUTDIR: test/c_objects_{struct_abi,struct_values,vector_values,initialised_globals,variadics}_{a,b}.c
 # compiled apart and linked, on arm32, riscv32 and aarch64, against the .expected
 # file (gcc's output), and mixed with clang's. On xtensa (windowed) they are mixed
 # with Espressif's gcc, where that is installed. Needs clang and ld.lld for the
@@ -8,6 +8,7 @@
 # bug-c-a-union-of-floats-on-aarch64-is-not-an-hfa
 # bug-c-riscv32-variadic-calls-leave-sp-unaligned-for-a-gcc-callee
 # bug-c-an-esp-riscv32-or-arm32-object-never-runs-its-initialisers
+# bug-c-gnu-vectors-by-value-are-not-the-aapcs64-abi
 # bug-c-structs-by-value-are-not-the-platform-abi-on-arm32-riscv32-and-xtensa
 C=$1; T=$2/cobjx
 command -v clang > /dev/null && command -v ld.lld > /dev/null || { echo "c_objects_cross: no clang/ld.lld, NOT run"; exit 0; }
@@ -63,12 +64,12 @@ one() { # TARGET A B LABEL
 for t in arm32 riscv32 aarch64; do
   p=
   case $t in
-    arm32) cl="--target=armv7-linux-gnueabi -mfloat-abi=softfp";;
+    arm32) cl="--target=armv7-linux-gnueabi -mfloat-abi=softfp -mfpu=neon";;   # without NEON clang spreads a char vector over a register per element
     riscv32) cl="--target=riscv32-linux-gnu -march=rv32imafdc -mabi=ilp32"; p=--platform=posix;;
     aarch64) cl="--target=aarch64-linux-gnu";;
   esac
   clang $cl -c "$T/$t.s" -o "$T/$t.st.o" && clang $cl -ffreestanding -O1 -c "$T/go.c" -o "$T/$t.go.o" || { echo "c_objects_cross: clang has no $t, NOT run"; continue; }
-  for N in test/c_objects_struct_abi test/c_objects_struct_values test/c_objects_initialised_globals test/c_objects_variadics; do for o in -O0 -O2; do
+  for N in test/c_objects_struct_abi test/c_objects_struct_values test/c_objects_vector_values test/c_objects_initialised_globals test/c_objects_variadics; do for o in -O0 -O2; do
     for u in a b; do "$C" --target=$t $p $o --emit-obj ${N}_$u.c "$T/$t.p$u.o" > /dev/null || exit 1; done
     one $t pa pb "$o pxx+pxx"
     for u in a b; do clang $cl -w -ffreestanding -O1 -c ${N}_$u.c -o "$T/$t.c$u.o" || exit 1; done

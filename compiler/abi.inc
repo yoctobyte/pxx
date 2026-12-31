@@ -738,6 +738,12 @@ end;
 { `cnt` counts the members, `endOff` is where the last one ends. In a union the
   members overlap, so the registers are what they SPAN: `union { float a, b; }`
   is one register. bug-c-a-union-of-floats-on-aarch64-is-not-an-hfa }
+{ A GNU vector of 8 or 16 bytes is one member too, in a d or a q register:
+  counted as tyDouble or tyExtended, whose sizes and registers it shares.
+  A64HfaVec keeps those apart from a real double or long double, which make no
+  homogeneous aggregate with a vector.
+  bug-c-gnu-vectors-by-value-are-not-the-aapcs64-abi }
+var A64HfaVec: Boolean;
 procedure ABIA64WalkHfa(recId, base: Integer; var fpTk: TTypeKind;
                         var cnt, endOff: Integer; var ok: Boolean; depth: Integer);
 var ci, k, i, f, n, arrCnt, off: Integer; ftk: TTypeKind; frec: Integer;
@@ -746,6 +752,20 @@ begin
   if depth > 8 then begin ok := False; Exit; end;
   if recId < REC_UCLASS_BASE then begin ok := False; Exit; end;
   ci := recId - REC_UCLASS_BASE;
+  k := CVecFind(recId);
+  if k >= 0 then
+  begin
+    n := CVecBytes[k];
+    if n = 8 then ftk := tyDouble
+    else if n = 16 then ftk := tyExtended
+    else begin ok := False; Exit; end;
+    if fpTk = tyUnknown then begin fpTk := ftk; A64HfaVec := True; end
+    else if (fpTk <> ftk) or not A64HfaVec then begin ok := False; Exit; end;
+    Inc(cnt);
+    if base + n > endOff then endOff := base + n;
+    if endOff > 4 * n then ok := False;
+    Exit;
+  end;
   n := UClsFCount[ci];
   if n <= 0 then begin ok := False; Exit; end;
   for k := 0 to n - 1 do
@@ -777,7 +797,7 @@ begin
           bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc }
         if not TypeIsFloat(ftk) then begin ok := False; Exit; end;
         if fpTk = tyUnknown then fpTk := ftk
-        else if fpTk <> ftk then begin ok := False; Exit; end;
+        else if (fpTk <> ftk) or A64HfaVec then begin ok := False; Exit; end;
         Inc(cnt);
         off := off + (i + 1) * TypeSlotSize(ftk);
         if off > endOff then endOff := off;
@@ -831,7 +851,7 @@ begin
   { HFA first: it is not a size question. `struct { double x, y; }` is 16 bytes
     and goes in d0,d1, while `struct { long a, b; }` is 16 bytes and goes in
     x0,x1 -- same size, different bank, and only the member types separate them. }
-  cnt := 0; endOff := 0; ok := True;
+  cnt := 0; endOff := 0; ok := True; A64HfaVec := False;
   ABIA64WalkHfa(recId, 0, fpTk, cnt, endOff, ok, 0);
   { fewer members than the span holds is a hole, refused by the size below }
   if ok and (fpTk <> tyUnknown) and (cnt * TypeSlotSize(fpTk) > endOff) then
@@ -864,12 +884,12 @@ end;
 { How does a C-ABI routine return its RECORD on aarch64? AAPCS64 returns a
   result where it would pass it as the first argument (ABIA64RecordClass):
     > 0  in that many registers, x0/x1 for a GP composite of 16 bytes or less,
-         v0..v3 for an HFA of float or double (isFp, fpTk the element type).
+         v0..v3 for an HFA (isFp, fpTk the element type: tySingle in s,
+         tyDouble in d, tyExtended in q registers).
          No destination crosses the call; x8 is not read.
     <= 0 through the caller's destination in x8, as before: a composite over
          16 bytes (AAPCS64's own rule), every non-C routine, a record with
-         managed fields, a fixed-array result, and an HFA of long double
-         (q registers; not modelled here yet).
+         managed fields and a fixed-array result.
   Asked by BOTH sides, the caller arms in ir_codegen_aarch64.inc and the
   epilogue in symtab.inc, as ABIX64SysVRet is on x86-64. Before this pxx
   returned every C record through x8, and a clang or gcc callee returning
@@ -890,11 +910,6 @@ begin
   if RecordHasManagedFields(r) then Exit;
   n := ABIA64RecordClass(r, n, isFp, fpTk);
   if n <= 0 then begin ABIA64RegRet := 0; Exit; end;
-  if isFp and (fpTk <> tySingle) and (fpTk <> tyDouble) then
-  begin
-    ABIA64RegRet := 0;   { long double HFA: q registers, still via x8 }
-    Exit;
-  end;
   ABIA64RegRet := n;
 end;
 

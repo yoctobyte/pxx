@@ -6573,6 +6573,7 @@ function RetViaHiddenDest(tk: TTypeKind): Boolean; forward;
 function ABIRetViaHiddenDestProc(procIdx: Integer): Boolean; forward;
 function I386SretOnStack(procIdx: Integer): Boolean; forward;
 function C32RecRet(procIdx: Integer): Integer; forward;
+function CVecFind(rec: Integer): Integer; forward;
 function AggRetCopySize(retSymIdx: Integer): Integer; forward;
 
 function TypeCompareUnsigned(lhs, rhs: TTypeKind): Boolean;
@@ -21144,6 +21145,8 @@ begin
   sz := RecSize(r);
   if sz <= 0 then Exit;
   if sz <= 4 then Result := 1
+  else if (TargetArch = TARGET_ARM32) and (sz <= 16) and (CVecFind(r) >= 0) then
+    Result := sz div 4   { a GNU vector of 8 or 16 bytes: r0..r3 }
   else if (TargetArch = TARGET_RISCV32) and (sz <= 8) then Result := 2
   else if (TargetArch = TARGET_XTENSA) and (sz <= 16) then Result := (sz + 3) div 4   { a2..a5 }
   else Result := -1;
@@ -21417,9 +21420,15 @@ begin
       if (C32RecRet(CurProc) > 0) and (Syms[retSymIdx].Kind = skLocal) then
       begin
         { a C struct of at most 4 bytes: its own bytes in r0, with bits past a
-          short one that the caller ignores }
+          short one that the caller ignores; or a GNU vector in r0..r3 }
         EmitLoadImmArm32(9, Syms[retSymIdx].Offset);
-        EmitI32($E79B0009);                              { ldr r0, [fp, r9] }
+        if C32RecRet(CurProc) = 1 then
+          EmitI32($E79B0009)                             { ldr r0, [fp, r9] }
+        else
+        begin
+          EmitI32($E08B9009);                            { add r9, fp, r9 }
+          EmitI32($E8990000 or ((1 shl C32RecRet(CurProc)) - 1));   { ldm r9, r0.. }
+        end;
       end
       else if ABIRetViaHiddenDestProc(CurProc) and
          (CurProc >= 0) and (ProcAggregateDestSym[CurProc] >= 0) then
@@ -21540,6 +21549,8 @@ begin
             EmitI32($F9400120 or (i shl 10) or i)          { ldr x<i>, [x9, #8*i] }
           else if a64RegTk = tySingle then
             EmitI32($BD400120 or (i shl 10) or i)          { ldr s<i>, [x9, #4*i] }
+          else if a64RegTk = tyExtended then
+            EmitI32($3DC00120 or (i shl 10) or i)          { ldr q<i>, [x9, #16*i] }
           else
             EmitI32($FD400120 or (i shl 10) or i);         { ldr d<i>, [x9, #8*i] }
       end

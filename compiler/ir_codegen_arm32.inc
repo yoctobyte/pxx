@@ -3485,9 +3485,20 @@ begin
           if C32RecRet(procIdx) <> 0 then
           begin
             { the value of the call is the destination's address }
-            if C32RecRet(procIdx) > 0 then EmitI32($E92D0001);    { push {r0}: the struct }
+            if C32RecRet(procIdx) > 0 then                        { push r0..: the struct }
+              EmitI32($E92D0000 or ((1 shl C32RecRet(procIdx)) - 1));
             IREmitNodeArm32(IRC[node]);
-            if C32RecRet(procIdx) > 0 then
+            if C32RecRet(procIdx) = 2 then
+            begin
+              EmitI32($E8BD0006);                   { pop  r1, r2 }
+              EmitI32($E8800006);                   { stm  r0, r1, r2 }
+            end
+            else if C32RecRet(procIdx) = 4 then
+            begin
+              EmitI32($E8BD100E);                   { pop  r1, r2, r3, r12 }
+              EmitI32($E880100E);                   { stm  r0, r1, r2, r3, r12 }
+            end
+            else if C32RecRet(procIdx) > 0 then
             begin
               EmitI32($E8BD0002);                   { pop {r1} }
               Arm32CRetStore(procIdx);
@@ -3892,7 +3903,13 @@ begin
             EmitI32($E28DD010);                     { add sp, sp, #16 -> stack args }
             EmitI32($E12FFF3C);                     { blx r12 }
           end;
-          if C32RecRet(procIdx) <> 0 then
+          if C32RecRet(procIdx) > 1 then
+          begin
+            Arm32MemOff($E59DC000, blk + 4 - 16);   { ldr r12, [sp, #blk-12]: the destination }
+            EmitI32($E88C0000 or ((1 shl C32RecRet(procIdx)) - 1));   { stm r12, r0.. }
+            EmitI32($E1A0000C);                     { mov r0, r12 }
+          end
+          else if C32RecRet(procIdx) <> 0 then
           begin
             EmitI32($E1A01000);                     { mov r1, r0 }
             Arm32MemOff($E59D0000, blk + 4 - 16);   { ldr r0, [sp, #blk-12]: the destination }

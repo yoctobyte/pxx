@@ -177,14 +177,17 @@ void __pxx_va_arg_agg_a64(struct __pxx_va_elem *ap, void *dst,
   if (isfp != 0) {
     if (ap->fp_offset + nregs * 16 > 192) {
       src = (char *)ap->overflow_arg_area;
+      if (elemsize == 16) src = (char *)(((unsigned long)src + 15) & ~15ul);
       for (i = 0; i < size; i = i + 1) d[i] = src[i];
       ap->overflow_arg_area = (void *)(src + ((size + 7u) & ~7u));
       ap->fp_offset = 192;
       return;
     }
   } else {
+    if (elemsize == 16) ap->gp_offset = (ap->gp_offset + 15) & ~15u;
     if (ap->gp_offset + nregs * 8 > 64) {
       src = (char *)ap->overflow_arg_area;
+      if (elemsize == 16) src = (char *)(((unsigned long)src + 15) & ~15ul);
       for (i = 0; i < size; i = i + 1) d[i] = src[i];
       ap->overflow_arg_area = (void *)(src + ((size + 7u) & ~7u));
       ap->gp_offset = 64;
@@ -198,6 +201,7 @@ void __pxx_va_arg_agg_a64(struct __pxx_va_elem *ap, void *dst,
     } else {
       src = (char *)ap->reg_save_area + ap->gp_offset;
       ap->gp_offset = ap->gp_offset + 8;
+      elemsize = 8;
     }
     for (i = 0; i < elemsize; i = i + 1) {
       if (k * elemsize + i < size) d[k * elemsize + i] = src[i];

@@ -4600,6 +4600,8 @@ begin
             node := AllocNode(AN_INT_LIT);
             if vaA64Hfa and (vaA64Cnt > 0) then
               ASTIVal[node] := RecSize(vaRecId) div vaA64Cnt
+            else if (vaRecId >= REC_UCLASS_BASE) and (UClsAlign[vaRecId - REC_UCLASS_BASE] >= 16) then
+              ASTIVal[node] := 16   { an even register pair, a 16-aligned slot }
             else
               ASTIVal[node] := 8;
             ASTTk[node] := Ord(tyInteger);

@@ -2275,7 +2275,9 @@ begin
       argInd[i] := dInd; argAgg[i] := dAgg;
     end;
     A64ArgAlign16[i] := ABIA64ParamAlign16(procIdx, pi) or
-                        (argFp[i] and (argSize[i] = 16) and not argAgg[i]);
+                        (argFp[i] and (argSize[i] = 16) and not argAgg[i]) or
+                        (((pi < 0) or (pi >= Procs[procIdx].ParamCount)) and argAgg[i] and
+                         (vaRec >= REC_UCLASS_BASE) and (UClsAlign[vaRec - REC_UCLASS_BASE] >= 16));
     if (not A64ArgAlign16[i]) and (an <> -1) and TypeIsInt128(IntToTypeKind(IRTk[IRA[an]])) and
        ((pi < 0) or (pi >= Procs[procIdx].ParamCount)) then
       Error('__int128: as a variadic argument on aarch64 is not supported yet (feature-c-int128-other-targets-float-and-narrow-modes)');
@@ -2367,10 +2369,10 @@ begin
 end;
 
 { ...and the stack half of the same thing: `size` bytes from [x9] to [sp,#off].
-  The tail is copied as a WORD rather than by rounding the count up, because the
-  source is the caller's own object and a doubleword read past a 12-byte HFA of
-  singles is a read the program never asked for. Everything pxx can classify is
-  a multiple of four bytes, so one 4-byte tail is the whole remainder case. }
+  The tail is copied by its own bytes (4, 2, 1) rather than by rounding the
+  count up, because the source is the caller's own object and a doubleword read
+  past a 12-byte HFA of singles is a read the program never asked for.
+  bug-c-aarch64-a-struct-on-the-stack-loses-its-last-bytes }
 procedure A64EmitAggToStack(size, off: Integer);
 var k, n: Integer;
 begin
@@ -2380,10 +2382,23 @@ begin
     EmitI32($F940012A + (k shl 10));                     { ldr x10, [x9, #k*8] }
     EmitI32($F90003EA or (((off div 8) + k) shl 10));    { str x10, [sp, #off+k*8] }
   end;
-  if (size - n * 8) > 0 then
+  k := n * 8;
+  if size - k >= 4 then
   begin
-    EmitI32($B940012A + ((n * 2) shl 10));               { ldr w10, [x9, #n*8] }
-    EmitI32($B90003EA or (((off div 4) + n * 2) shl 10));{ str w10, [sp, #off+n*8] }
+    EmitI32($B940012A + ((k div 4) shl 10));             { ldr w10, [x9, #k] }
+    EmitI32($B90003EA or (((off + k) div 4) shl 10));    { str w10, [sp, #off+k] }
+    k := k + 4;
+  end;
+  if size - k >= 2 then
+  begin
+    EmitI32($7940012A + ((k div 2) shl 10));             { ldrh w10, [x9, #k] }
+    EmitI32($790003EA or (((off + k) div 2) shl 10));    { strh w10, [sp, #off+k] }
+    k := k + 2;
+  end;
+  if size - k >= 1 then
+  begin
+    EmitI32($3940012A + (k shl 10));                     { ldrb w10, [x9, #k] }
+    EmitI32($390003EA or ((off + k) shl 10));            { strb w10, [sp, #off+k] }
   end;
 end;
 
@@ -2423,6 +2438,8 @@ begin
     for i := 0 to n - 1 do
       if fpTk = tySingle then
         EmitI32($BD000120 or (i shl 10) or i)            { str s<i>, [x9, #4*i] }
+      else if fpTk = tyExtended then
+        EmitI32($3D800120 or (i shl 10) or i)            { str q<i>, [x9, #16*i] }
       else
         EmitI32($FD000120 or (i shl 10) or i);           { str d<i>, [x9, #8*i] }
   end
@@ -4566,15 +4583,15 @@ begin
             EmitI32($A9BF07E0);                  { stp x0, x1, [sp, #-16]! }
             if a64RetFp then
             begin
-              EmitI32($6DBE07E0);                { stp d0, d1, [sp, #-32]! }
-              EmitI32($6D010FE2);                { stp d2, d3, [sp, #16] }
+              EmitI32($ADBE07E0);                { stp q0, q1, [sp, #-64]! }
+              EmitI32($AD010FE2);                { stp q2, q3, [sp, #32] }
             end;
             IREmitNodeAarch64(IRC[node]);        { x0 = destination }
             EmitI32($AA0003E9);                  { mov x9, x0 }
             if a64RetFp then
             begin
-              EmitI32($6D410FE2);                { ldp d2, d3, [sp, #16] }
-              EmitI32($6CC207E0);                { ldp d0, d1, [sp], #32 }
+              EmitI32($AD410FE2);                { ldp q2, q3, [sp, #32] }
+              EmitI32($ACC207E0);                { ldp q0, q1, [sp], #64 }
             end;
             EmitI32($A8C107E0);                  { ldp x0, x1, [sp], #16 }
             A64StoreRegRetToX9(procIdx);
