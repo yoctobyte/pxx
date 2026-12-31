@@ -29,5 +29,8 @@ primary chain (a thousand and more virtual functions here); it also cut
 the slot list's head off a long string per slot. Now CxaVKey is made once
 per function and CxaVDeclared reads a (class, key) hash table.
 Result: no finish in 2400 s -> 1252 s (key memo) -> 1089 s (table),
-rc 0, the object byte-identical between the last two. Left open: 18
-minutes is still slow; profile again for the next part.
+rc 0, the object byte-identical between the last two. Then CxaSlotList's
+membership test (Pos over the growing slot string, per function) became
+a hash set: 273 s, the object byte-identical again. 4.5 minutes is in
+line with the other large clang units; done unless the census says
+otherwise.

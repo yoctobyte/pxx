@@ -1930,15 +1930,59 @@ begin
 end;
 
 function CxaSlotList(c: Integer): AnsiString;
-var v, br: Integer; s, k: AnsiString; nv, vs: Int64;
+var v, br, i, p, h, cap, n: Integer; s, k, e: AnsiString; nv, vs: Int64; hs: array of AnsiString;
+
+  { is plain key x a slot already (an entry of s without '@'): a hash set
+    of them. Pos ('|' + k + '|', '|' + s) per function was quadratic in
+    the slot count: clang's DynamicRecursiveASTVisitor, a thousand and
+    more slots, spent most of its time there }
+  function Has(const x: AnsiString): Boolean;
+  begin
+    h := CxaVDHash(0, x) and (cap - 1);
+    while (hs[h] <> '') and (hs[h] <> x) do h := (h + 1) and (cap - 1);
+    Result := hs[h] = x;
+  end;
+
+  procedure Add(const x: AnsiString);
+  var o: array of AnsiString; j: Integer;
+  begin
+    if (n + 1) * 2 > cap then
+    begin
+      o := hs;
+      cap := cap * 2;
+      hs := nil;
+      SetLength(hs, cap);
+      for j := 0 to Length(o) - 1 do
+        if o[j] <> '' then
+        begin
+          h := CxaVDHash(0, o[j]) and (cap - 1);
+          while hs[h] <> '' do h := (h + 1) and (cap - 1);
+          hs[h] := o[j];
+        end;
+    end;
+    if Has(x) then Exit;
+    hs[h] := x;
+    n := n + 1;
+  end;
+
 begin
   if CxaCPrimary[c] >= 0 then s := CxaSlotList(CxaBCls[CxaCPrimary[c]])
   else if CxaCPrimVirt[c] >= 0 then s := CxaSlotList(CxaCPrimVirt[c])
   else s := '';
+  cap := 64; n := 0;
+  SetLength(hs, cap);
+  p := 1;
+  for i := 1 to Length(s) do
+    if s[i] = '|' then
+    begin
+      e := Copy(s, p, i - p);
+      if Pos('@', e) = 0 then Add(e);
+      p := i + 1;
+    end;
   v := CxaCVirt0[c];
   while v >= 0 do begin
     k := CxaVKey(v);
-    if Pos('|' + k + '|', '|' + s) = 0 then s := s + k + '|'
+    if not Has(k) then begin s := s + k + '|'; Add(k); end
     else begin
       { it overrides a slot of the primary chain: a covariant return that
         needs adjusting takes a slot of its own as well }
