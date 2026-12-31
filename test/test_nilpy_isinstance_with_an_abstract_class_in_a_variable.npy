@@ -1,0 +1,24 @@
+# every class said it had a __subclasshook__
+from abc import ABCMeta
+
+
+class A(metaclass=ABCMeta):
+    def f(self): pass
+
+
+class B(A):
+    pass
+
+
+class Sized(metaclass=ABCMeta):
+    @classmethod
+    def __subclasshook__(cls, c):
+        return hasattr(c, "size") or NotImplemented
+
+
+class Box:
+    size = 3
+
+
+for c in (A, B, Sized):
+    print(isinstance(B(), c), isinstance(Box(), c), issubclass(Box, c), issubclass(B, c))

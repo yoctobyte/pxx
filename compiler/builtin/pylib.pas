@@ -4398,6 +4398,7 @@ var PyMetaV: Variant;
 type TPyTbFn = function(e: TObject; setIt: Boolean; const tb: Variant): Variant;
 var PyTbV: Variant;     { makes the traceback of an exception: pytb_set }
     PyTbHook: TPyTbFn;  { PyTbDo in a program with _pxxtb; nil keeps it out of the others }
+function pycls_hooked(const c: Variant): Boolean;
 procedure pymeta_set(const f: Variant);
 procedure pytb_set(const f: Variant);
 function PyTbOf(e: TObject): Variant;
@@ -9410,6 +9411,18 @@ begin
     end;
     curr := PClassRTTI(curr^.ParentRTTI);
   end;
+end;
+
+{ Has the class c a __subclasshook__ that somebody wrote? Every class answers
+  hasattr for the one of object. }
+function pycls_hooked(const c: Variant): Boolean;
+var p: Pointer; k: Int64;
+begin
+  Result := (PPyVarRec(@c)^.VType = 11) and (PPyVarRec(@c)^.Payload <> 0);
+  if not Result then Exit;
+  p := Pointer(NativeInt(PPyVarRec(@c)^.Payload));
+  Result := (PyFindMethByName(PClassRTTI(p), '__subclasshook__') <> nil) or
+            (PyClsAttrSlotOf(p, '__subclasshook__', k) <> nil);
 end;
 
 procedure pymeta_set(const f: Variant);
