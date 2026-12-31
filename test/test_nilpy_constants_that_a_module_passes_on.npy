@@ -1,0 +1,9 @@
+# constants that a module imports, read through that module
+import py_passes_on
+import py_passes_on as p
+from py_passes_on import DEVNULL, pi
+print(py_passes_on.PIPE, p.DEVNULL, DEVNULL, p.Again)
+print(p.pi, pi, p.inf, p.O_CREAT, p.SEEK_END)
+print(p.POLLIN, int(p.AF_INET), int(p.SOCK_STREAM))
+def f(x=p.PIPE): return x, p.pi * 2, [p.SEEK_END, p.PIPE], p.PIPE == -1
+print(f())

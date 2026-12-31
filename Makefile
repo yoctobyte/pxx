@@ -8775,6 +8775,14 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n135_0 | diff -u test/test_nilpy_a_def_imports_from_its_own_package.expected -
 	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_variables_of_a_module_set_from_outside.npy $(TESTTMP)/test_nilpy_n135_1
 	$(TESTTMP)/test_nilpy_n135_1 | diff -u test/test_nilpy_variables_of_a_module_set_from_outside.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_constants_that_a_module_passes_on.npy $(TESTTMP)/test_nilpy_n136_0
+	$(TESTTMP)/test_nilpy_n136_0 | diff -u test/test_nilpy_constants_that_a_module_passes_on.expected -
+	@for t in i386 aarch64 arm32; do \
+	  case $$t in i386) q=true;; aarch64) q=qemu-aarch64;; arm32) q=qemu-arm;; esac; \
+	  if ! command -v $$q >/dev/null 2>&1; then echo "  n136_0: $$q absent, $$t NOT verified"; continue; fi; \
+	  ./$(COMPILER) --target=$$t -Futest/nilpy_units test/test_nilpy_constants_that_a_module_passes_on.npy $(TESTTMP)/test_nilpy_n136_0_$$t >/dev/null || exit 1; \
+	  tools/run_target.sh $$t $(TESTTMP)/test_nilpy_n136_0_$$t | diff -u test/test_nilpy_constants_that_a_module_passes_on.expected - || exit 1; \
+	done
 	./$(COMPILER) test/test_nilpy_division_by_a_zero_known_at_run_time.npy $(TESTTMP)/test_nilpy_n127_z0
 	$(TESTTMP)/test_nilpy_n127_z0 | diff -u test/test_nilpy_division_by_a_zero_known_at_run_time.expected -
 	# a program's own logging.py

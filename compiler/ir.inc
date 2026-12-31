@@ -17112,7 +17112,19 @@ begin
     AN_IDENT:
     begin
       varIdx := ASTIVal[node];
-      if Syms[varIdx].IsArray then
+      { a constant that arrives as a name (a NilPy module that passes on what it
+        imported): only x86-64 loads one as a symbol, arm32 and aarch64 read 0 }
+      if (Syms[varIdx].Kind = skConst) and
+         (TypeIsOrdinal(Syms[varIdx].TypeKind) or TypeIsFloat(Syms[varIdx].TypeKind)) then
+      begin
+        if TypeIsFloat(Syms[varIdx].TypeKind) then left := AllocNode(AN_FLOAT_LIT)
+        else left := AllocNode(AN_INT_LIT);
+        ASTIVal[left] := Syms[varIdx].ConstVal;
+        ASTTk[left] := Ord(Syms[varIdx].TypeKind);
+        ASTSemId[left] := SymSemId[varIdx];
+        Result := IRLowerAST(left);
+      end
+      else if Syms[varIdx].IsArray then
         { An ARRAY in rvalue position IS its base address (C's decay; the same
           handle Pascal passes). The node therefore has POINTER type — it used
           to carry ASTTk, the ELEMENT type, and an address node claiming to be a
