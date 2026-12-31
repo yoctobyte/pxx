@@ -8292,7 +8292,7 @@ procedure AddUnitInitProc(procIdx: Integer);
   came after it: they may use it. }
 var k, at: Integer;
 begin
-  if InitProcCount >= 256 then Exit;
+  if InitProcCount >= MAX_UNITS then Error('too many units with an initialization (MAX_UNITS)');
   at := InitProcCount;
   if (DefImplReplaying > 0) and (DefImplUnitIdx[DefImplReplaying - 1] = CurrentUnitIdx) and
      (DefImplInitAt[DefImplReplaying - 1] >= 0) then
@@ -8309,7 +8309,7 @@ end;
 procedure AddUnitFiniProc(procIdx: Integer);
 var k, at: Integer;
 begin
-  if FiniProcCount >= 256 then Exit;
+  if FiniProcCount >= MAX_UNITS then Error('too many units with a finalization (MAX_UNITS)');
   at := FiniProcCount;
   if (DefImplReplaying > 0) and (DefImplUnitIdx[DefImplReplaying - 1] = CurrentUnitIdx) and
      (DefImplFiniAt[DefImplReplaying - 1] >= 0) then
@@ -8796,7 +8796,7 @@ begin
     below) can take the mark back off: nothing was loaded, so a later import of
     the same name must search again rather than be skipped as done. }
   savedCUC := CompiledUnitCount;
-  if CompiledUnitCount < 256 then
+  if CompiledUnitCount >= MAX_UNITS then Error('too many units (MAX_UNITS)');
   begin
     CompiledUnits[CompiledUnitCount] := strIdx;   { the NAME — what everyone else means }
     CompiledUnitKey[CompiledUnitCount] := guardIdx; { …the identity it dedupes on }

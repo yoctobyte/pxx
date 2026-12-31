@@ -124,12 +124,13 @@ const
       inside 32 bits so the 32-bit targets, whose refcount word is four bytes,
             read the same value the 64-bit ones do. }
   MSTR_STATIC_RC       = $40000000;
-  { The compiled-unit ceiling, enforced at `if CompiledUnitCount < 256` in
-    ParseUnit. Named here because VisCacheVis is sized by it and USED to be
-    sized by MAX_STRS — see the note on that array. (MAX_STRS itself is gone
-    since 2026-09-06: the string table grows. The history is kept because the
-    point of the note is the COUPLING, which was real, not the constant.) }
-  MAX_UNITS   = 256;
+  { Compiled units in one program, and the tables with a row for each. 256 was
+    too few for nltk, and past it a unit was forgotten without a word: compiled
+    again by the next import, its initialization not run. Now an error. }
+  MAX_UNITS   = 2048;
+  { VisCacheVis, which is indexed by a unit's NAME in Strs and cleared at every
+    change of unit; past it the answer is looked up. }
+  VIS_CACHE_UNITS = 256;
   { How deep `uses` may nest. ParseUnit recurses once per level, so this is a
     property of the SOURCE graph, not of the machine: FPC's own compiler,
     the deepest corpus here, reaches 14. Overflowing it must not abort a
@@ -7044,7 +7045,7 @@ var
     program never asked for them and therefore cannot be leaking THROUGH them.
     Marked at the injection call site, because the same ParseUsesUnit serves
     real `uses`/`import` clauses too. }
-  AmbientUnitIdx   : array[0..255] of Integer;   { was 32: ambience became transitive over the compiler-injected runtime graph, which is deeper than the handful of roots }
+  AmbientUnitIdx   : array[0..MAX_UNITS - 1] of Integer;   { was 32: ambience became transitive over the compiler-injected runtime graph, which is deeper than the handful of roots }
   AmbientUnitCount : Integer;
   { Every PASCAL unit a NilPy `import` pulled in. Python's `import math` binds
     exactly ONE name — `math` — and does NOT put the module's contents into the
@@ -7058,7 +7059,7 @@ var
     and every Pascal `uses` are untouched. Read by DeclVisible, which skips
     these rows while NilPy USER code is being compiled; QualNameLookup turns
     that off for the frontend's own by-name lookups (`math.pow` -> Power). }
-  QualOnlyUnitIdx   : array[0..255] of Integer;
+  QualOnlyUnitIdx   : array[0..MAX_UNITS - 1] of Integer;
   QualOnlyUnitCount : Integer;
   { Units that declared `{$MODE PXX}` — "this file is written in the pxx dialect,
     do not re-judge it by another language's rules". The strict-* parity flags
@@ -7075,7 +7076,7 @@ var
 
     A unit with NO marking is POLICED. Anything else makes the flag silently
     weaker as the tree grows, which is the failure this replaces. }
-  PxxDialectUnitIdx   : array[0..255] of Integer;
+  PxxDialectUnitIdx   : array[0..MAX_UNITS - 1] of Integer;
   PxxDialectUnitCount : Integer;
   MainPxxDialect      : Boolean;   { the MAIN program said {$MODE PXX} — explicit opt-out, not the default }
   PyImportPending   : Boolean;   { a NilPy plain `import` is resolving right now }
@@ -7089,7 +7090,7 @@ var
     first, and the reference to pyruntime.c's __pxx_PyErr_Message stayed a
     real external and died at LOAD.
     bug-c-sibling-translation-units-cannot-see-each-other }
-  CTUnitIdx        : array[0..255] of Integer;
+  CTUnitIdx        : array[0..MAX_UNITS - 1] of Integer;
   CTUnitCount      : Integer;
   { NILPY MODULE PROVENANCE. Which units came from a `.py` MODULE (ParsePyUnit)
     rather than from Pascal source. Needed because "the routine lives in another
@@ -7100,7 +7101,7 @@ var
     TProc/TSymbol field is the known self-host landmine
     (project_tsymbol_field_landmine).
     bug-n-a-default-argument-is-dropped-on-every-cross-module-call }
-  PyModUnitIdx     : array[0..255] of Integer;
+  PyModUnitIdx     : array[0..MAX_UNITS - 1] of Integer;
   PyModUnitCount   : Integer;
   { C TRANSLATION-UNIT PROVENANCE. The preprocessor inlines every #include into
     ONE buffer and crtl's modules are pulled into the SAME buffer, so by parse
@@ -7183,7 +7184,7 @@ var
     with nothing to do with strings. Sized by units, that clear is ~32x cheaper
     than it was before the raise, not 8x more expensive.
     bug-a-string-table-cap-refuses-a-14k-line-c-program }
-  VisCacheVis   : array[0..MAX_UNITS] of Boolean;
+  VisCacheVis   : array[0..VIS_CACHE_UNITS] of Boolean;
   WarnIgnoredDirectives : Boolean; { --warn-ignored-directives: a routine
                             directive that is accepted and then dropped is
                             reported, with WHY it could not be honored, so the
@@ -7250,7 +7251,7 @@ var
   HideRankUnit : Integer;
   HideRankVal : Integer;
   HideRankValid : Boolean;
-  CompiledUnits : array[0..255] of Integer;
+  CompiledUnits : array[0..MAX_UNITS - 1] of Integer;
   { The FILE each compiled unit actually resolved to (Strs[] idx of the path),
     -1 when it did not come from a file we can key on. CompiledUnits is keyed on
     the unit NAME, but a Python module reached by two spellings arrives under two
@@ -7260,7 +7261,7 @@ var
     once) and every class in it existed as two distinct copies that fail
     isinstance against each other.
     bug-a-a-python-module-s-identity-is-its-name-not-its-file (symptom 1). }
-  CompiledUnitFile : array[0..255] of Integer;
+  CompiledUnitFile : array[0..MAX_UNITS - 1] of Integer;
   { The COMPILE-TIME string table CompiledUnitFile indexes into — deliberately
     NOT Strs[].
 
@@ -7329,7 +7330,7 @@ var
     C mangled-name collision check and the scope-rank scan both read it as one,
     and the old `@cpath:` key space made it lie for .c/.h path forms.
     refactor-a-one-resolved-file-identity-for-a-translation-unit. }
-  CompiledUnitKey : array[0..255] of Integer;
+  CompiledUnitKey : array[0..MAX_UNITS - 1] of Integer;
   CompiledUnitCount : Integer;
 
   { ===== THE UNIT LOAD STACK, and the deferred implementation sections it
@@ -7414,7 +7415,7 @@ var
   SetLenDimN : Integer;
   { Synthesized unit initialization procs, in dependency (post-uses) order.
     Called at program entry before the main body so unit globals get set up. }
-  InitProcs : array[0..255] of Integer;
+  InitProcs : array[0..MAX_UNITS - 1] of Integer;
   InitProcCount : Integer;
   { wasm32 only: the program-body chunk before which the InitProcs run. The
     driver's EmitCallProc loop emits machine code, and a wasm32 `main` is
@@ -7437,7 +7438,7 @@ var
     Halt site can lower before all units are parsed), body emitted after the
     main body, guarded by a BSS flag so a Halt inside a finalizer cannot
     recurse. }
-  FiniProcs : array[0..255] of Integer;
+  FiniProcs : array[0..MAX_UNITS - 1] of Integer;
   FiniProcCount : Integer;
   FiniRunnerProc : Integer;
   FiniGuardSym : Integer;

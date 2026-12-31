@@ -31730,13 +31730,13 @@ begin
       ErrorNoPos('C: __attribute__((constructor)) function ' + Procs[CCtorProcs[CCtorInMain]].Name
                  + ' is declared after main; in a program pxx links, declare constructors before main');
     for ci := 0 to CDtorCount - 1 do
-      if FiniProcCount < 256 then
+      if FiniProcCount < MAX_UNITS then
       begin
         FiniProcs[FiniProcCount] := CDtorProcs[ci];
         Inc(FiniProcCount);
       end
       else
-        ErrorNoPos('C: more than 256 finalizers and destructors');
+        ErrorNoPos('C: too many finalizers and destructors (MAX_UNITS)');
   end;
   EmitFinalizerRunnerBody;   { resolve any Halt-site __pxx_run_finalizers forward calls }
   FillRootVMTSlotDefaults;   { the reserved root slots, as ParseProgram and the NilPy epilogue fill them }
@@ -41003,7 +41003,7 @@ begin
     SymRollbackTo(savedSC);
     FrameSize := savedFS;
     CurProc := -1;
-    if InitProcCount < 256 then
+    if InitProcCount < MAX_UNITS then
     begin
       InitProcs[InitProcCount] := initIdx;
       Inc(InitProcCount);

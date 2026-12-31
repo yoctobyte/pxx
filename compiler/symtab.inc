@@ -1516,7 +1516,7 @@ begin
   if unitIdx < 0 then Exit;
   for i := 0 to PyModUnitCount - 1 do
     if PyModUnitIdx[i] = unitIdx then Exit;
-  if PyModUnitCount > 255 then Exit;
+  if PyModUnitCount >= MAX_UNITS then Exit;
   PyModUnitIdx[PyModUnitCount] := unitIdx;
   Inc(PyModUnitCount);
 end;
@@ -1527,7 +1527,7 @@ begin
   if unitIdx < 0 then Exit;
   for i := 0 to CTUnitCount - 1 do
     if CTUnitIdx[i] = unitIdx then Exit;
-  if CTUnitCount > 255 then Exit;
+  if CTUnitCount >= MAX_UNITS then Exit;
   CTUnitIdx[CTUnitCount] := unitIdx;
   Inc(CTUnitCount);
 end;
@@ -1576,7 +1576,7 @@ procedure MarkUnitPxxDialect(unitIdx: Integer);
 begin
   if unitIdx < 0 then begin MainPxxDialect := True; Exit; end;
   if UnitIsPxxDialect(unitIdx) then Exit;
-  if PxxDialectUnitCount > 255 then Exit;
+  if PxxDialectUnitCount >= MAX_UNITS then Exit;
   PxxDialectUnitIdx[PxxDialectUnitCount] := unitIdx;
   Inc(PxxDialectUnitCount);
 end;
@@ -1597,7 +1597,7 @@ begin
   if unitIdx < 0 then Exit;
   for i := 0 to QualOnlyUnitCount - 1 do
     if QualOnlyUnitIdx[i] = unitIdx then Exit;
-  if QualOnlyUnitCount > 255 then Exit;
+  if QualOnlyUnitCount >= MAX_UNITS then Exit;
   QualOnlyUnitIdx[QualOnlyUnitCount] := unitIdx;
   Inc(QualOnlyUnitCount);
 end;
@@ -1608,7 +1608,7 @@ begin
   if unitIdx < 0 then Exit;
   for i := 0 to AmbientUnitCount - 1 do
     if AmbientUnitIdx[i] = unitIdx then Exit;
-  if AmbientUnitCount > 255 then Exit;
+  if AmbientUnitCount >= MAX_UNITS then Exit;
   AmbientUnitIdx[AmbientUnitCount] := unitIdx;
   Inc(AmbientUnitCount);
 end;
@@ -1692,7 +1692,7 @@ begin
     interned before a unit's name. Sizing an array indexed by one domain with the
     bound of another is the actual defect; these guards are what keeps it from
     corrupting memory until the two are separated. }
-  if (curUnit + 1 > MAX_UNITS) or (declUnit + 1 > MAX_UNITS) then
+  if (curUnit + 1 > VIS_CACHE_UNITS) or (declUnit + 1 > VIS_CACHE_UNITS) then
   begin
     for i := 0 to UsesEdgeCount - 1 do
       if (UsesEdgeFrom[i] = curUnit) and (UsesEdgeTo[i] = declUnit) then
@@ -1707,7 +1707,7 @@ begin
   end;
   VisCacheUnit := curUnit;
   VisCacheEdges := UsesEdgeCount;
-  for i := 0 to MAX_UNITS do VisCacheVis[i] := False;
+  for i := 0 to VIS_CACHE_UNITS do VisCacheVis[i] := False;
   VisCacheVis[curUnit + 1] := True;
   { the whole rule: the units curUnit itself named, either section }
   for i := 0 to UsesEdgeCount - 1 do
@@ -1729,7 +1729,7 @@ begin
         VisCacheVis[declUnit + 1], declUnit is already range-checked, and a
         QUERY about a unit past the cache takes the direct-scan early-out above.
         bug-a-a-deep-unit-dependency-parses-with-a-spliced-token-stream }
-      if (v + 1 >= 0) and (v + 1 <= MAX_UNITS) then
+      if (v + 1 >= 0) and (v + 1 <= VIS_CACHE_UNITS) then
         VisCacheVis[v + 1] := True;
     end;
   { NO closure. There is deliberately nothing here. A `uses` clause names units
