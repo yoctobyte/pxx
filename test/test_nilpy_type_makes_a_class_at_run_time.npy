@@ -1,0 +1,49 @@
+# type(name, (C,), ns): every call a class of its own, with its own attributes
+class Num:
+    kind = "base"
+
+    def __init__(self, v=0):
+        self.v = v
+
+    def scale(self):
+        return self.v * self.ctx.factor
+
+    def twin(self):
+        return type(self)(self.v + 1)
+
+    def show(self):
+        return "Num"
+
+
+class Loud(Num):
+    def show(self):
+        return "Loud " + self.kind
+
+
+class Ctx:
+    def __init__(self, f):
+        self.factor = f
+        self.num = type("num", (Num,), {})
+        self.num.ctx = self
+        self.loud = type("loud", (Loud,), {})
+        self.loud.kind = "k%d" % f
+
+
+def made(name, base):
+    return type(name, (base,), {"extra": 7, "kind": "made"})
+
+
+a = Ctx(2)
+b = Ctx(5)
+x = a.num(10)
+y = b.num(10)
+print(x.scale(), y.scale(), x.twin().scale(), y.twin().v)
+print(a.num is b.num, isinstance(x, a.num), isinstance(x, b.num), isinstance(x, Num))
+print(type(x).__name__, a.num.__name__, a.num.ctx is a, b.num.ctx is b, a.num.kind)
+print(a.loud(1).show(), b.loud(1).show(), Loud.kind, Num.kind, issubclass(a.loud, Num))
+print(a.num.__bases__ == (Num,), len(Num.__subclasses__()))
+m = made("Made", Loud)
+print(m.extra, m(3).kind, m(3).show(), m(4).extra, m.__name__, type(m(1)) is m)
+z = Num.__new__(a.num)
+z.v = 4
+print(z.scale())

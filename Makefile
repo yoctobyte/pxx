@@ -6377,6 +6377,14 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_setattr_on_a_mixin_reaches_its_hosts.npy $(TESTTMP)/test_nilpy_b89_56_1_26
+	$(TESTTMP)/test_nilpy_b89_56_1_26 | diff -u test/test_nilpy_setattr_on_a_mixin_reaches_its_hosts.expected -
+	./$(COMPILER) test/test_nilpy_the_function_behind_a_bound_method.npy $(TESTTMP)/test_nilpy_b89_55_1_26
+	$(TESTTMP)/test_nilpy_b89_55_1_26 | diff -u test/test_nilpy_the_function_behind_a_bound_method.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_property_of_the_host_of_a_mixin.npy $(TESTTMP)/test_nilpy_b89_54_1_26
+	$(TESTTMP)/test_nilpy_b89_54_1_26 | diff -u test/test_nilpy_a_property_of_the_host_of_a_mixin.expected -
+	./$(COMPILER) test/test_nilpy_type_makes_a_class_at_run_time.npy $(TESTTMP)/test_nilpy_b89_53_1_26
+	$(TESTTMP)/test_nilpy_b89_53_1_26 | diff -u test/test_nilpy_type_makes_a_class_at_run_time.expected -
 	./$(COMPILER) test/test_nilpy_init_of_a_mixin_that_has_none.npy $(TESTTMP)/test_nilpy_b89_52_1_26
 	$(TESTTMP)/test_nilpy_b89_52_1_26 | diff -u test/test_nilpy_init_of_a_mixin_that_has_none.expected -
 	./$(COMPILER) test/test_nilpy_a_second_name_for_a_descriptor.npy $(TESTTMP)/test_nilpy_b89_51_1_26

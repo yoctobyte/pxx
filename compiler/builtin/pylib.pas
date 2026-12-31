@@ -7826,10 +7826,51 @@ begin
   PySubclassSeen.append(c);
 end;
 
-{ `type(name, bases, ns)` that the compiler could not turn into a class statement }
+{ `type(name, (C,), ns)` at run time: a copy of C's record and of its method
+  table, with C as the parent and nothing of its own but what ns stores on it.
+  The number of slots is in front of the table (PyParseClass). Never freed. }
 function pytype_made(const nm, bases, ns: Variant): Variant;
+var c, r: PClassRTTI; b, k: Variant; n, i: Integer; w: Int64; v: PByte; keys: TPyList;
 begin
-  raise NotImplementedError.Create('type(): the class ' + pystr_of(nm) + ' would be made at run time');
+  if len(bases) <> 1 then
+    raise NotImplementedError.Create('type(): the class ' + pystr_of(nm) + ' would be made at run time, over several bases');
+  b := pyvar_getitem(bases, 0);
+  c := nil;
+  w := 0;
+  if pyvartag(b) = 11 then c := PClassRTTI(pyvarobj(b));
+  if c <> nil then
+    if c^.VMTPtr <> nil then w := PInt64(NativeInt(c^.VMTPtr) - 24)^;
+  if (w shr 16) <> $5650 then
+    raise NotImplementedError.Create('type(): the class ' + pystr_of(nm) + ' would be made at run time, over a class of the library');
+  n := Integer(w and $FFFF) * 8;
+  v := PByte(GetMem(n + 24));
+  Move(PByte(NativeInt(c^.VMTPtr) - 24)^, v^, n + 24);
+  r := PClassRTTI(GetMem(136));
+  Move(c^, r^, 136);
+  PPointer(NativeInt(v) + 16)^ := Pointer(r);
+  r^.NamePtr := PRttiStr(GetMem(SizeOf(TRttiStr)));
+  r^.NamePtr^ := pystr_of(nm);
+  PPointer(@r^.ParentRTTI)^ := Pointer(c);
+  PPointer(@r^.VMTPtr)^ := Pointer(NativeInt(v) + 24);
+  r^.PropCount := 0;
+  r^.MethCount := 0;
+  r^.FieldCount := 0;
+  { no flattened bases of its own; the destructor's flag stays }
+  PInt64(NativeInt(r) + 112)^ := PInt64(NativeInt(r) + 112)^ and $1000000;
+  PyEvalDispatchWitness := @PyEvalDispatchMark;   { a callable value exists (see PyEvalDispatchMark) }
+  Result := pynone;
+  PPyVarRec(@Result)^.VType := 11;
+  PPyVarRec(@Result)^.Payload := Int64(NativeInt(r));
+  pysubclass_new(Result);
+  if len(ns) > 0 then
+  begin
+    keys := pylist_v(ns);
+    for i := 0 to keys.count - 1 do
+    begin
+      k := keys.at(i);
+      pydynattr_set_v(Result, pystr_of(k), pyvar_getitem(ns, k));
+    end;
+  end;
 end;
 
 function pysubclasses(const c: Variant): TPyList;
@@ -8893,13 +8934,18 @@ function PyFindFieldCIScan(cls: PClassRTTI; const name: AnsiString): PFieldInfo;
 { The DECLARED field of that name, anywhere up the class hierarchy. Mirrors
   pyeval's PyFindMethCI, which walks the same blob for methods. As it is
   spelled: `LIMIT = 9` and `self.limit` are two attributes of one class, and
-  asking for `Limit` finds neither. }
-var curr: PClassRTTI; flds: PFieldInfo; i: Integer;
+  asking for `Limit` finds neither. A property of it or of a class below
+  hides the field: `prec` that a mixin only stores and its host has. }
+var curr: PClassRTTI; flds: PFieldInfo; ms: PMethInfo; i: Integer; g: AnsiString;
 begin
   PyFindFieldCIScan := nil;
   curr := cls;
+  g := '__prop_get_' + name;
   while curr <> nil do
   begin
+    ms := curr^.MethsPtr;
+    for i := 0 to Integer(curr^.MethCount) - 1 do
+      if PyNameEqAt(ms[i].NamePtr, g, False) then Exit;
     if curr^.FieldCount > 0 then
     begin
       flds := curr^.FieldsPtr;
@@ -9242,7 +9288,7 @@ function PyClsAttrSlotScan(cls: Pointer; const name: AnsiString;
 { The bound slot for `name` on `cls` or any ancestor — the same parent walk
   PyFindFieldCI does for fields, so an inherited class attribute is reachable
   through a reference to the SUBCLASS. }
-var curr: PClassRTTI; k: AnsiString; av, kv: Variant; ai: Int64; i: Integer; meths: PMethInfo;
+var curr: PClassRTTI; k: AnsiString; av, kv: Variant; ai: Int64; i: Integer; meths: PMethInfo; p: Pointer;
 begin
   Result := nil;
   kind := 0;
@@ -9267,6 +9313,19 @@ begin
     meths := curr^.MethsPtr;
     for i := 0 to Integer(curr^.MethCount) - 1 do
       if meths[i].NamePtr^ = name then Exit;
+    curr := PClassRTTI(curr^.ParentRTTI);
+  end;
+  { nowhere up the line: one given at run time to a class that is flattened into
+    one of them, `setattr(Mixin, name, f)` }
+  curr := PClassRTTI(cls);
+  while curr <> nil do
+  begin
+    for i := 0 to Integer(PInt64(NativeInt(curr) + 112)^ and $FFFFFF) - 1 do
+    begin
+      p := PPointer(PInt64(NativeInt(curr) + 120)^ + i * 8)^;
+      Result := PyClsAttrSlotScan(p, name, kind);
+      if Result <> nil then Exit;
+    end;
     curr := PClassRTTI(curr^.ParentRTTI);
   end;
 end;
@@ -10019,14 +10078,27 @@ function PyCallableQual(const v: Variant): AnsiString; forward;
 function PyCallableDoc(const v: Variant): Variant; forward;
 
 function PyFnSigRec(const v: Variant): Pointer; forward;
+function PySlotOrig(const v: Variant; out f: Variant; out slf: Pointer): Boolean; forward;
+
 function PyFnKey(const v: Variant): Pointer;
 { What the attributes of a function value are kept under: the code of a def, the
   object of a closure. nil for anything else. }
-var p: PPyVarRec;
+var p: PPyVarRec; b: PPyBoundRec;
 begin
   Result := nil;
   p := PPyVarRec(@v);
-  if p^.VType = 8 then Result := PPyBoundRec(NativeInt(p^.Payload))^.Code
+  if p^.VType = 8 then
+  begin
+    b := PPyBoundRec(NativeInt(p^.Payload));
+    Result := b^.Code;
+    if (b^.Recv <> nil) and (b^.Sig = Pointer(@PyClosSlotSig)) then
+    begin
+      { a closure bound through a class: the closure's }
+      b := PPyBoundRec(b^.Recv);
+      Result := b^.Code;
+      if b^.StarIdx = 8 then Result := PPyBoundRec(Result)^.Code;
+    end;
+  end
   else if p^.VType in [9, 10, 12] then Result := Pointer(NativeInt(p^.Payload))
   else if (p^.VType = 7) and (p^.Payload <> 0) and pybuiltinmeth_is(Pointer(NativeInt(p^.Payload))) then
     { a method read off its class }
@@ -10375,6 +10447,18 @@ begin
   found := False;
   key := PyFnKey(v);
   if key = nil then Exit;
+  if PySlotOrig(v, cv, recv) then
+  begin
+    { a function read through an instance: `c.g` of a class with C.g = g }
+    if (name <> '__self__') and (name <> '__func__') then Result := PyFnAttrGet(cv, name, found)
+    else
+    begin
+      found := recv <> nil;
+      if not found then Exit;
+      if name = '__func__' then Result := cv else Result := TObject(recv);
+    end;
+    Exit;
+  end;
   found := True;
   if pydynattr_has(key, name) then Result := PyDynAttrs(key).fetch(name)
   else if (name = '__name__') or (name = '__qualname__') then
@@ -32837,6 +32921,7 @@ begin
 end;
 
 var PySlotFnSig: TPySigRec;    { (*args, **kw) }
+    PyClosSlotSig: TPySigRec;  { the same, of PySlotFnCall's pairs: PySlotOrig knows them by it }
 
 { A bound method with a Pascal signature: blk holds the object and the method. }
 function PyHostMethCall(blk: Pointer; star: TPyList; kwd: TPyDict): Variant;
@@ -32921,8 +33006,8 @@ begin
     b^.StarIdx := Integer(PPyVarRec(@v)^.VType);
     PXXObjRetain(b^.Code);
     PXXObjRetain(obj);
-    PySlotFnSig.Star := 1 + (2 shl 16);
-    Result := pybound_make_sig(@PySlotFnCall, b, True, 0, @PySlotFnSig);
+    PyClosSlotSig.Star := 1 + (2 shl 16);
+    Result := pybound_make_sig(@PySlotFnCall, b, True, 0, @PyClosSlotSig);
     PXXObjRelease(b);
     Exit;
   end;
@@ -32933,6 +33018,45 @@ begin
   if star > 0 then Dec(star);
   Result := pybound_make_sig(code, r, isf, star, PySigLessSelf(sig));
   PXXObjRelease(r);
+end;
+
+{ `c.g` where C.g holds a function: that function in f and c in slf (nil from
+  pystatic_fn). False for any other value. }
+function PySlotOrig(const v: Variant; out f: Variant; out slf: Pointer): Boolean;
+var b, k: PPyBoundRec; i, st: Integer; ks: TPyList; x: Variant;
+begin
+  Result := False;
+  slf := nil;
+  if PPyVarRec(@v)^.VType <> 8 then Exit;
+  b := PPyBoundRec(NativeInt(PPyVarRec(@v)^.Payload));
+  if (b^.Recv = nil) or (b^.Sig = nil) then Exit;
+  f := pynone;
+  if b^.Sig = Pointer(@PyClosSlotSig) then
+  begin
+    k := PPyBoundRec(b^.Recv);
+    PXXObjRetain(k^.Code);
+    PPyVarRec(@f)^.VType := k^.StarIdx;
+    PPyVarRec(@f)^.Payload := Int64(NativeInt(k^.Code));
+    slf := k^.Recv;
+    Result := True;
+    Exit;
+  end;
+  if (PySelfSigs = nil) or PXXObjIsInstance(b^.Recv) then Exit;
+  ks := PySelfSigs.keylist;
+  for i := 0 to ks.count - 1 do
+  begin
+    x := PySelfSigs.fetch(ks.at(i));
+    if (not Result) and (Pointer(NativeInt(PPyVarRec(@x)^.Payload)) = b^.Sig) then
+    begin
+      st := b^.StarIdx;
+      if st >= 0 then Inc(st);
+      slf := Pointer(NativeInt(PPyVarRec(b^.Recv)^.Payload));
+      x := ks.at(i);
+      f := pybound_make_sig(b^.Code, nil, b^.IsFunc, st, Pointer(NativeInt(PPyVarRec(@x)^.Payload)));
+      Result := True;
+    end;
+  end;
+  PXXObjRelease(Pointer(ks));
 end;
 
 function pystatic_fn(const v: Variant): Variant;
@@ -32948,8 +33072,8 @@ begin
   b^.Recv := nil;
   b^.StarIdx := Integer(PPyVarRec(@v)^.VType);
   PXXObjRetain(b^.Code);
-  PySlotFnSig.Star := 1 + (2 shl 16);
-  Result := pybound_new_sig(@PySlotFnCall, b, True, 0, @PySlotFnSig);
+  PyClosSlotSig.Star := 1 + (2 shl 16);
+  Result := pybound_new_sig(@PySlotFnCall, b, True, 0, @PyClosSlotSig);
   PXXObjRelease(b);
 end;
 

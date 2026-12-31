@@ -1,0 +1,26 @@
+# c.g.__func__ and its attributes, C.g given at run time
+class C:
+    def m(self, x):
+        "doc of m"
+        return x
+
+
+def outer(k):
+    def f(self, x):
+        return x * k
+    return f
+
+
+def g(self, x):
+    return x + 1
+
+
+C.g = g
+C.h = outer(3)
+c = C()
+print(c.g(1), c.h(2), c.m(3))
+f = c.g
+print(f.__func__(None, 4), f.__self__ is c, c.h.__func__(None, 4), c.m.__func__(c, 9))
+c.g.__func__.__doc__ = "new doc"
+c.h.__func__.__doc__ = "h doc"
+print(c.g.__func__ is g)

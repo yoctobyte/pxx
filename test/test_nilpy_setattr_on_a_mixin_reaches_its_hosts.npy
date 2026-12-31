@@ -1,0 +1,45 @@
+# setattr(Special, name, f) at import, found on instances of the classes Special is a base of
+from py_sfuncs import Special
+import py_szero
+
+
+class Context:
+    pass
+
+
+class Std(Context, Special):
+    def __init__(ctx):
+        Special.__init__(ctx)
+
+    def memoize(ctx, f):
+        def g(*a, **k):
+            return "m", f(*a, **k)
+        return g
+
+
+class FP(Std):
+    one = 1.0
+
+    @classmethod
+    def _wrap(cls, name, f, wrap):
+        if wrap:
+            def w(ctx, *args, **kw):
+                return "w", f(ctx, *args, **kw)
+        else:
+            w = f
+        w.__name__ = f.__name__
+        setattr(cls, name, w)
+
+
+class MP(Std):
+    one = 1
+
+
+fp = FP()
+mp = MP()
+print(sorted(Special.table), sorted(FP.table), FP.table is Special.table)
+print(fp.cot(2.0), fp.zero(3), fp.memo(4, info=True))
+print(mp.cot(2.0), mp.zero(3), mp.memo(4))
+print(mp.stat(7), fp.stat(2))
+z = fp.zero
+print(z(8))

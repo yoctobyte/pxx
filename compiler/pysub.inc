@@ -13540,7 +13540,7 @@ begin
       Inc(e);
     end;
     { `a, *b = ..`: targets }
-    if (d < 0) or (Tokens[e].Kind = tkAssign) or (Tokens[e].Kind = tkColon) and not PySubIsFor(a) then Continue;
+    if (d < 0) or (Tokens[e].Kind = tkAssign) or (Tokens[e].Kind = tkColon) and (Tokens[z - 1].Kind <> tkIn) then Continue;
     PyTbInit(b);
     PyTbAdd(b, tkRParen, '', Tokens[i].Line);
     PyTbInsert(e, b);
@@ -26737,8 +26737,8 @@ begin
   end;
 end;
 
-{ `type(name, (cls,), d)` with what only the run knows: a program that never
-  comes there runs, one that does gets a NotImplementedError. }
+{ `type(name, (cls,), d)` with what only the run knows: pytype_made makes it,
+  over one class of the program. }
 procedure PySubTypeMade(lo: Integer);
 var i, c, c2, z: Integer;
 begin
@@ -26752,8 +26752,9 @@ begin
         if c < 0 then Continue;
         c2 := PySubTop(c + 1, z, tkComma, '');
         if (c2 < 0) or (c2 = z - 1) or PySubBoundIn(i, lo, 'type') then Continue;
-        WarnAt(Tokens[i].Line, 'Nil Python: type() with three arguments makes a class at run time, which is not supported; it raises NotImplementedError');
+        WarnAt(Tokens[i].Line, 'Nil Python: type() with three arguments makes a class at run time; over anything but one class of the program it raises NotImplementedError');
         PyNcSetName(i, 'pytype_made');
+        PyTypeMadeSeen := True;
       end;
 end;
 
@@ -26810,6 +26811,12 @@ begin
     if (Tokens[st].Kind in [tkIf, tkWhile, tkElse, tkTry, tkExcept, tkFinally, tkFunction, tkClass]) or PyNcIs(st, 'for') or
        PyNcIs(st, 'with') or PyNcIs(st, 'elif') then ok := False;
     if ok then ok := not PySubBasesOfRun(i, c1 + 2, c2 - 1, lo);
+    { in a def, over one class of this file and with nothing in it: every call
+      makes a new one (pytype_made) }
+    if ok and (c2 - c1 = 5) and (z - c2 = 3) then
+      if PySubDefAround(i, lo) >= 0 then
+        for k := lo + 1 to TokCount - 2 do
+          if (Tokens[k].Kind = tkClass) and PyNcIs(k + 1, PyLexTokText(c1 + 2)) then ok := False;
     if not ok then Continue;
     line := Tokens[i].Line;
     PyTbInit(body);

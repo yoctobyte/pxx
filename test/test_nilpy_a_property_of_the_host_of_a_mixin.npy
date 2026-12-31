@@ -1,0 +1,47 @@
+# a mixin that stores a name its host has as a property; __init__ of a base imported under another name
+from py_ownprec import PyM as Bs
+
+
+class Ct:
+    pass
+
+
+class Mix:
+    def work(ctx):
+        ctx.prec += 5
+        ctx.prec = 7
+        return ctx.prec
+
+
+class St(Ct, Mix):
+    def __init__(ctx):
+        ctx.a = {}
+
+
+class MQ(Bs, St):
+    def __init__(ctx, prec=20):
+        Bs.__init__(ctx)
+        ctx.default()
+        ctx._set_prec(prec)
+        St.__init__(ctx)
+
+
+def f(ctx, x):
+    old = ctx.prec
+    ctx.prec += 20
+    r = (old, ctx.prec, ctx.dps)
+    ctx.prec = old
+    return r
+
+
+setattr(Mix, "f", f)
+q = MQ()
+print(q.prec, q.dps)
+print(q.f(1), q.prec)
+print(q.work(), q._prec, q.prec)
+
+
+from py_hostmix import MP
+
+m = MP()
+print(m.a, m.s, m.m, m.base, m.b())

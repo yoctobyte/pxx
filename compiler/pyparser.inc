@@ -669,6 +669,9 @@ begin
          + 'frontend cannot read; treating it as Any');
 end;
 
+{ a pytype_made in this program (PySubTypeMade) }
+var PyTypeMadeSeen: Boolean = False;
+
 { Is token i the word s? Exact: `For(..)` calls a class, and opens no loop. }
 function PyTokIs(i: Integer; const s: AnsiString): Boolean;
 begin
@@ -11025,7 +11028,8 @@ begin
         Break;
       end;
   end;
-  Result := n > 1;
+  { a class that type() makes at run time can have its own }
+  Result := (n > 1) or (PyTypeMadeSeen and (n > 0));
   { a class of a module compiled later has no slot yet }
   if not Result then
     Result := PyClsAttrRedeclaredInChain(PyRawName(UClsNOff[ci], UClsNLen[ci]), nm);
@@ -11250,7 +11254,7 @@ begin
   n := 0;
   for a0 := 0 to ClassVarCount - 1 do
     if GetTokenStrFromRaw(ClassVarNOff[a0], ClassVarNLen[a0]) = fname then Inc(n);
-  if (n > 1) or PyClsAttrNamedTwice(fname) or PyAttrHoldsFn(fname) then boxCall := PyMakeClsAttrInstGet(baseNode, fname);
+  if (n > 1) or PyTypeMadeSeen or PyClsAttrNamedTwice(fname) or PyAttrHoldsFn(fname) then boxCall := PyMakeClsAttrInstGet(baseNode, fname);
   if boxCall < 0 then
   begin
     slotN := AllocNode(AN_IDENT);
@@ -22828,6 +22832,18 @@ begin
       Inc(n);
     end;
   end;
+  { it, or a class below it, has the name as a property, which comes before
+    anything the object holds: the run time tells }
+  if n > 0 then
+    for ci := 0 to UClsCount - 1 do
+      if not UClsIsRecord[ci] then
+        if FindUMeth(ci, '__prop_get_' + fname) >= 0 then
+          for i := n - 1 downto 0 do
+            if (cands[i] = ci) or IsSubclassOf(ci, cands[i]) then
+            begin
+              for fi := i to n - 2 do begin cands[fi] := cands[fi + 1]; candFi[fi] := candFi[fi + 1]; end;
+              Dec(n);
+            end;
   sameShape := True;
   for i := 1 to n - 1 do
     if (UFldTk[candFi[i]] <> UFldTk[candFi[0]]) or
@@ -59312,11 +59328,17 @@ end;
   Only when the host's own body spells `Base.name(` -- a mixin with many
   overridden methods nobody calls costs nothing. A plain def only: an overridden
   property accessor or static has no such call. }
+var PyMixKept: array of Integer; PyMixKeptN: Integer = 0;   { (def, start of the host) of the yes answers }
+
 function PyMixKeepHidden(defIdx: Integer): Boolean;
 var i, c: Integer; nm, bn: AnsiString;
 begin
   Result := False;
   if PyMixCurBase < 0 then Exit;
+  { the body is compiled in the base's own module, where the host's alias of
+    the base is not known: the pre-pass answered }
+  for i := 0 to PyMixKeptN - 1 do
+    if (PyMixKept[2 * i] = defIdx) and (PyMixKept[2 * i + 1] = PyMixHostS) then begin Result := True; Exit; end;
   if (PyPropAccessorPrefixAt(defIdx) <> '') or PyIsStaticMethodAt(defIdx) or
      PyIsClassMethodAt(defIdx) or PyMethodShadowedAt(defIdx) then Exit;
   nm := GetTokenStr(defIdx + 1);
@@ -59331,9 +59353,18 @@ begin
       if not Result then
       begin
         c := FindUClass(GetTokenStr(i));
-        if (c >= 0) and (c <> PyMixCurBase) then Result := PyMixDefiner(c, nm) = PyMixCurBase;
+        { `from m import B as Base` }
+        if c < 0 then c := PyOwnScopeClassAlias(GetTokenStr(i));
+        if c >= 0 then Result := (c = PyMixCurBase) or (PyMixDefiner(c, nm) = PyMixCurBase);
       end;
-      if Result then Exit;
+      if Result then
+      begin
+        if 2 * PyMixKeptN >= Length(PyMixKept) then SetLength(PyMixKept, 4 * PyMixKeptN + 64);
+        PyMixKept[2 * PyMixKeptN] := defIdx;
+        PyMixKept[2 * PyMixKeptN + 1] := PyMixHostS;
+        Inc(PyMixKeptN);
+        Exit;
+      end;
     end;
 end;
 
@@ -63990,6 +64021,52 @@ begin
   Result := False;
 end;
 
+{ Does every method of this class body that stores self.nm read it first, as in
+  `p = ctx.prec; ctx.prec += 5; ..; ctx.prec = p`? Then the class does not make
+  the attribute: another one it is mixed with does, often as a property, and a
+  field of its own would hide that. }
+function PyStoreIsOfHost(ci: Integer; const nm: AnsiString; bodyStart, bodyEnd: Integer): Boolean;
+var k, d, e, j: Integer; me: AnsiString; first, any: Boolean;
+begin
+  Result := False;
+  if (UClsParent[ci] >= 0) and (FindUField(ci, nm) >= 0) then Exit;
+  d := 0;
+  any := False;
+  k := bodyStart;
+  while k < bodyEnd - 4 do
+  begin
+    if Tokens[k].Kind = tkIndent then Inc(d) else if Tokens[k].Kind = tkDedent then Dec(d);
+    if (d = 0) and (Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind in [tkAssign, tkColon]) and
+       (Tokens[k - 1].Kind in [tkNewline, tkIndent, tkDedent]) then
+      if GetTokenStr(k) = nm then Exit;
+    if (d = 0) and (Tokens[k].Kind = tkFunction) and (Tokens[k + 2].Kind = tkLParen) and (Tokens[k + 3].Kind = tkIdent) then
+    begin
+      me := GetTokenStr(k + 3);
+      j := PyFindSuiteIndent(k + 3, bodyEnd);
+      if j < 0 then j := bodyEnd else Inc(j);
+      first := True;
+      e := 0;
+      while (j < bodyEnd - 3) and (e >= 0) do
+      begin
+        if Tokens[j].Kind = tkIndent then Inc(e) else if Tokens[j].Kind = tkDedent then Dec(e)
+        else if first and (Tokens[j].Kind = tkIdent) and (Tokens[j + 1].Kind = tkDot) and (Tokens[j + 2].Kind = tkIdent) and
+                (Tokens[j - 1].Kind <> tkDot) then
+          if (GetTokenStr(j) = me) and (GetTokenStr(j + 2) = nm) then
+          begin
+            if Tokens[j + 3].Kind in [tkAssign, tkColon, tkComma, tkRParen, tkRBrack] then
+              if not (Tokens[j - 1].Kind in [tkLParen, tkComma, tkAssign, tkExit]) or (Tokens[j + 3].Kind = tkAssign) then Exit;
+            first := False;
+            any := True;
+          end;
+        Inc(j);
+      end;
+      k := j - 1;
+    end;
+    Inc(k);
+  end;
+  Result := any;
+end;
+
 { The class of a method's class-typed parameter, by (proc, slot): what an
   unannotated override takes from the method it overrides. }
 var
@@ -65357,6 +65434,8 @@ begin
           { `self.x = v` runs a property's setter; a field x beside it was what
             a receiver of no known type read }
           if (fldAnn >= 0) and PyStoreIsOfProperty(ci, GetTokenStr(j + 2), bodyStart, bodyEnd) then fldAnn := -1;
+          if fldAnn >= 0 then
+            if PyStoreIsOfHost(ci, GetTokenStr(j + 2), bodyStart, bodyEnd) then fldAnn := -1;
           fldSig := -1;
           if fldAnn >= 0 then
           begin
@@ -65636,10 +65715,17 @@ begin
     pointer load. TObject's VMT sat at Data offset 42 on every target.
     bug-a-vmt-placed-at-an-unaligned-data-offset }
   while (DataLen and 7) <> 0 do begin DataEnsure(1); Data[DataLen] := 0; Inc(DataLen); end;
-  DataEnsure(16);
-  for i := 0 to 15 do
+  DataEnsure(24);
+  { VMT-24, Nil Python classes only: 'PV' and the number of slots, for the copy
+    that pytype_made (pylib) makes of a class }
+  vmtN := UClsVirtCount[ci];
+  if vmtN < 1 then vmtN := 1;
+  for i := 0 to 23 do
   begin
     Data[DataLen] := 0;
+    if i < 2 then Data[DataLen] := (vmtN shr (i * 8)) and 255
+    else if i = 2 then Data[DataLen] := Ord('P')
+    else if i = 3 then Data[DataLen] := Ord('V');
     Inc(DataLen);
   end;
   UClsVMTOffset[ci] := DataLen;
