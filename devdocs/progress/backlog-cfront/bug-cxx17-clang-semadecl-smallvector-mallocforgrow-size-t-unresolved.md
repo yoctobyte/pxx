@@ -28,3 +28,32 @@ made somewhere earlier in SemaDecl.cpp, likely while sizeof(pair<...>) could
 not yet be evaluated (SetVector or WeakInfo incomplete), and the folded
 base is never redone. Next: DUMPC/trace which use first instantiates
 SmallVectorTemplateBase<pair<IdentifierInfo*, SetVector<WeakInfo...>>>.
+
+## Reduced (31 Dec, claude/tempeh2 build)
+
+Still fails at d91fd95c2f. blockred + linered on SemaDecl.cpp (20751 lines,
+49 s per try) left two includes and one function:
+
+    #include "clang/Sema/DelayedDiagnostic.h"
+    #include "clang/Sema/Initialization.h"
+    using namespace clang;
+    void Sema::ActOnPragmaWeakAlias(IdentifierInfo* Name, IdentifierInfo* AliasName,
+                                    SourceLocation NameLoc, SourceLocation AliasNameLoc) {
+      Decl *PrevDecl = LookupSingleName(TUScope, AliasName, AliasNameLoc, LookupOrdinaryName);
+      WeakInfo W = WeakInfo(Name, NameLoc);
+      if (PrevDecl && (isa<FunctionDecl>(PrevDecl) || isa<VarDecl>(PrevDecl)))
+        (void)WeakUndeclaredIdentifiers[AliasName].insert(W);
+    }
+
+(compile as clang/lib/Sema/SemaDecl.cpp with u1.py SRC=). Sema.h alone
+with the same call compiles (above), so something in Initialization.h or
+DelayedDiagnostic.h first makes SmallVectorBase<SmallVectorSizeType<pair<...>>>
+while the pair is not yet complete; the folded Size_T is kept.
+
+Reducing inside the headers is blocked: the --dump-pp output of the unit
+(u1.py DUMPPP=1, crtl and predefs regions stripped) fails earlier, at
+llvm::ErrorOr<DirectoryEntry &>(std::error_code), "no viable function for a
+call to ErrorOr", so --dump-pp output is not a faithful stand-in for the
+unit. That is a second, separate thing worth a look (the reducers want it).
+Next: hdrred.py on Initialization.h's includes one by one (copies on an -I
+path ahead of the real ones).
