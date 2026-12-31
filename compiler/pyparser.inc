@@ -669,6 +669,8 @@ begin
          + 'frontend cannot read; treating it as Any');
 end;
 
+function PyImportedGlobalSym(const name: AnsiString): Integer; forward;
+
 { a pytype_made in this program (PySubTypeMade) }
 var PyTypeMadeSeen: Boolean = False;
 
@@ -9842,6 +9844,13 @@ begin
               begin
                 procIdx := FindProc(name);
                 if isNilPy and (procIdx >= 0) and PyMainFileDefines(i, name) then procIdx := -1;
+                { `from mpmath import sqrt`, a variable: not math's }
+                if (procIdx >= 0) and (ProcUnitIdx[procIdx] <> CurrentUnitIdx) then
+                begin
+                  ownPi := PyImportedGlobalSym(name);
+                  if ownPi >= 0 then
+                    if (Syms[ownPi].Kind = skGlobal) and (SymUnitIdx[ownPi] <> ProcUnitIdx[procIdx]) then procIdx := -1;
+                end;
                 { the class `Next` is not pylib's `next` }
                 if NilPyUserCode and (procIdx >= 0) and (Procs[procIdx].Name <> name) and
                    (ProcUnitIdx[procIdx] >= 0) then
@@ -84153,6 +84162,19 @@ begin
          (Syms[idx].Kind = skGlobal) and (SymUnitIdx[idx] = CurrentUnitIdx) and
          (Syms[idx].Name = name) and (Procs[procIdx].Name <> name) then
         procIdx := -1;
+      { `from mpmath import sqrt`, a variable of mpmath's: not the Sqrt of the
+        math unit, which another module imported. The answer was a float's. }
+      if (qUnit < 0) and (procIdx >= 0) and (idx >= 0) then
+        if (Syms[idx].Kind = skGlobal) and (ProcUnitIdx[procIdx] <> CurrentUnitIdx) then
+        begin
+          clsScopeSym := PyImportedGlobalSym(name);
+          if clsScopeSym >= 0 then
+            if (Syms[clsScopeSym].Kind = skGlobal) and (SymUnitIdx[clsScopeSym] <> ProcUnitIdx[procIdx]) then
+            begin
+              idx := clsScopeSym;
+              procIdx := -1;
+            end;
+        end;
 
       pyLateDefPi := -1;
       if (qUnit < 0) and (procIdx >= 0) and

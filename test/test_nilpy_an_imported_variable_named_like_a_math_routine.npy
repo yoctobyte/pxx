@@ -1,0 +1,14 @@
+# from pkg import sqrt, a bound method of pkg's, in a program that has math too
+from py_ownsqrt import sqrt
+x = sqrt
+print(x(1))
+print(sqrt(2))
+def f():
+    return sqrt(3)
+print(f())
+from py_ownsqrt import myabs, sqrt
+def g():
+    sqrt = lambda x: ("local", x)
+    return sqrt(1)
+print(g())
+print(myabs(2))
