@@ -1,0 +1,50 @@
+# P.__add__ = f behind the class, by a tuple, a chain and with NotImplemented
+class P:
+    def __init__(self, v):
+        self.v = v
+
+
+class Q:
+    def __init__(self, v):
+        self.v = v
+
+
+def both(f, g):
+    def go(s, t):
+        return f(s.v, getattr(t, "v", t))
+
+    def rgo(s, t):
+        return f(getattr(t, "v", t), s.v)
+
+    def cgo(s, t):
+        return g(s.v, getattr(t, "v", t))
+
+    def rcgo(s, t):
+        return g(getattr(t, "v", t), s.v)
+    return go, rgo, cgo, rcgo
+
+
+P.__add__, P.__radd__, Q.__add__, Q.__radd__ = both(lambda a, b: a + b, lambda a, b: (a, b))
+P.__sub__, P.__rsub__, Q.__sub__, Q.__rsub__ = both(lambda a, b: a - b, lambda a, b: [a, b])
+print(P(3) + P(4), 5 + P(1), Q(1) + 2, 7 + Q(3), P(9) - 2, 9 - P(2), Q(1) - Q(2), 3 - Q(4))
+
+
+class P2:
+    def __init__(self, v):
+        self.v = v
+
+
+class S2(P2):
+    pass
+
+
+class T2:
+    def __radd__(self, o):
+        return "T2.radd"
+
+
+P2.__add__ = lambda a, b: NotImplemented if isinstance(b, T2) else a.v + b.v
+P2.__len__ = lambda s: 4
+P2.__str__ = P2.__repr__ = lambda s: "x"
+P2.__eq__ = lambda a, b: a.v == b.v
+print(S2(1) + S2(2), S2(1) + T2(), len(S2(1)), S2(3), [P2(1)], P2(1) == S2(1), P2(1) != P2(2))

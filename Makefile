@@ -6377,6 +6377,16 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_a_second_name_for_a_descriptor.npy $(TESTTMP)/test_nilpy_b89_51_1_26
+	$(TESTTMP)/test_nilpy_b89_51_1_26 | diff -u test/test_nilpy_a_second_name_for_a_descriptor.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_imports_that_are_not_there_and_packages_between.npy $(TESTTMP)/test_nilpy_b89_50_1_26
+	$(TESTTMP)/test_nilpy_b89_50_1_26 | diff -u test/test_nilpy_imports_that_are_not_there_and_packages_between.expected -
+	./$(COMPILER) test/test_nilpy_small_forms_that_mpmath_has.npy $(TESTTMP)/test_nilpy_b89_49_1_26
+	$(TESTTMP)/test_nilpy_b89_49_1_26 | diff -u test/test_nilpy_small_forms_that_mpmath_has.expected -
+	./$(COMPILER) test/test_nilpy_operators_assigned_to_a_class_later.npy $(TESTTMP)/test_nilpy_b89_48_1_26
+	$(TESTTMP)/test_nilpy_b89_48_1_26 | diff -u test/test_nilpy_operators_assigned_to_a_class_later.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_mixins_with_nested_defs_and_fifteen_bases.npy $(TESTTMP)/test_nilpy_b89_47_1_26
+	$(TESTTMP)/test_nilpy_b89_47_1_26 | diff -u test/test_nilpy_mixins_with_nested_defs_and_fifteen_bases.expected -
 	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_def_and_a_class_whose_names_differ_in_case.npy $(TESTTMP)/test_nilpy_b89_46_1_26
 	$(TESTTMP)/test_nilpy_b89_46_1_26 | diff -u test/test_nilpy_a_def_and_a_class_whose_names_differ_in_case.expected -
 	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_two_enumerations_of_one_name.npy $(TESTTMP)/test_nilpy_b89_45_1_26

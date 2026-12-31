@@ -1,0 +1,53 @@
+# a missing import in a block of a def, a package's own missing name, the __init__ between
+import py_ownpk
+import py_midpk
+import py_doclines
+
+
+def plot(xs, file=None, axes=None):
+    fig = None
+    if not axes:
+        import pylab_not_there
+        fig = pylab_not_there.figure()
+        axes = fig
+    for x in xs:
+        if x > 5:
+            break
+    if fig:
+        if file:
+            pylab_not_there.savefig(file)
+        else:
+            pylab_not_there.show()
+    return len(xs)
+
+
+print(plot([1, 2], axes=3))
+try:
+    plot([1])
+except ImportError as e:
+    print("missing")
+
+
+class num:
+    def __init__(self, v):
+        self.v = v
+
+    def __add__(self, o):
+        return self.ctx.num(self.v + o.v)
+
+
+class Ctx:
+    def __init__(ctx):
+        ctx.num = type('num', (num,), {})
+        ctx.num.ctx = ctx
+        ctx._data = ctx.num._d = [ctx.num, 5]
+
+
+c = Ctx()
+x = c.num(3) + c.num(4)
+print(x.v, type(x).__name__, isinstance(x, num), type(x) is num, type(x) is c.num, x._d[1])
+
+
+
+print(py_ownpk.sp(), py_ownpk.how, py_ownpk.real.v)
+print(sorted(k for k in py_doclines.__dict__ if k[:2] != "__"), py_doclines.cos)

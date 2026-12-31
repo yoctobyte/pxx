@@ -1,0 +1,119 @@
+# chained lambdas, bare starred tuples, object.__new__ as a value, dict.iteritems
+a = b = lambda s: "x"
+print(a(1), b(2))
+
+
+def use(q):
+    return a(q) + b(q)
+
+
+print(use(3))
+c = d = e = lambda: 5
+print(c() + d() + e())
+
+
+class K:
+    p = q = lambda self: 4
+
+    def __init__(self):
+        self.f = self.g = lambda z: z * 2
+        h = i = lambda: 3
+        self.n = h() + i()
+
+
+k = K()
+print(k.f(2), k.g(3), k.n, k.p(), k.q(), a is b)
+
+
+vals = (1, 2, 3, 4)
+print((vals[0], int(vals[1]), *vals[2:]))
+v = int(vals[0]), *vals[2:]
+print(v)
+
+
+def f(a, *r):
+    return a, r
+
+
+print(f(1, *vals[1:]), [0, *vals[:2], 9], (*vals[1:], 7), {*vals[2:]})
+x = 1, *vals
+print(x)
+
+
+def g():
+    return 1, *vals[2:]
+
+
+print(g())
+for q in 1, *vals[2:]:
+    print(q)
+a, *b = vals
+c = d, *e = 0, *vals, 5
+print(a, b, c, d, e)
+
+
+def h(n):
+    yield n, *vals[:1]
+    w = yield
+    print(f(0, *vals), [(i, *vals[2:]) for i in range(2)], {1: 2, **{3: 4}})
+
+
+print(list(h(3)))
+if a: t = 0, *b; print(t)
+
+
+class A:
+    def __new__(cls, v=0):
+        a = newo(cls)
+        a.v = v
+        return a
+
+    def __add__(self, o):
+        r = newo(type(self))
+        r.v = self.v + o.v
+        return r
+
+
+class B(A):
+    def show(self):
+        return "B", self.v
+
+
+newo = object.__new__
+
+
+x = B(3) + B(4)
+print(type(x).__name__, x.show(), A(5).v)
+
+
+class Frozen:
+    def __init__(self, v):
+        put(self, "v", v)
+
+    def __setattr__(self, n, v):
+        raise AttributeError("frozen " + n)
+
+
+put = object.__setattr__
+get = object.__getattribute__
+f = Frozen(5)
+try:
+    f.v = 6
+except AttributeError as e:
+    print(e)
+put(f, "v", 8)
+print(f.v, get(f, "v"))
+
+
+try:
+    iteritems = dict.iteritems
+except AttributeError:
+    iteritems = dict.items
+print(list(iteritems({1: 2})))
+
+
+def f(d):
+    return sorted(iteritems(d))
+
+
+print(f({3: 4, 1: 2}))

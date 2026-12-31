@@ -7883,7 +7883,7 @@ begin
   p := PClassRTTI(c^.ParentRTTI);
   w := PInt64(NativeInt(c) + 112)^;
   if p <> nil then nm := p^.NamePtr^ else nm := '';
-  if (Copy(nm, 1, 7) = '_pxxmi_') and ((w shr 26) and 63 = 0) then
+  if (Copy(nm, 1, 7) = '_pxxmi_') and ((w shr 26) and 1023 = 0) then
   begin
     repeat
       nm := p^.NamePtr^;
@@ -7901,8 +7901,8 @@ begin
   end
   else
   begin
-    k := (w shr 26) and 7;
-    n := (w shr 29) and 7;
+    k := ((w shr 26) and 7) or (((w shr 32) and 3) shl 3);
+    n := ((w shr 29) and 7) or (((w shr 34) and 3) shl 3);
     { none: one base, and the rows are of .register; 7: not known }
     if (n = 0) and (k = 0) then begin k := 1; n := 1; end;
     ok := n > 0;     { k = 0: all of them are flattened }
@@ -7954,7 +7954,7 @@ begin
   obj := pybtype_make(PYBT_OBJECT);
   while not done do
   begin
-    if (PInt64(NativeInt(p) + 112)^ shr 26) and 63 <> 0 then
+    if (PInt64(NativeInt(p) + 112)^ shr 26) and 1023 <> 0 then
     if Copy(p^.NamePtr^, 1, 7) <> '_pxxmi_' then
     begin
       PXXObjRelease(Pointer(l));

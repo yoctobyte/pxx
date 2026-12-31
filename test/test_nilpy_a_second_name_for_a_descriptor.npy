@@ -1,0 +1,35 @@
+# GET = query, query a descriptor made by a decorator
+class DP:
+    def __init__(self, attr, key=None, read_only=False):
+        self.attr, self.key, self.read_only = attr, key, read_only
+
+    def __call__(self, func):
+        self.getter, self.key = func, self.key or func.__name__
+        return self
+
+    def __get__(self, obj, cls):
+        if obj is None:
+            return self
+        s = getattr(obj, self.attr)
+        if self.key not in s:
+            s[self.key] = self.getter(obj)
+        return s[self.key]
+
+
+class R:
+    def __init__(self):
+        self.environ = {}
+
+    @DP('environ', 'q', read_only=True)
+    def query(self):
+        return [1]
+
+    GET = query
+
+    @DP('environ', 'p', read_only=True)
+    def POST(self):
+        return [2]
+
+
+r = R()
+print(r.query, r.GET, r.POST, r.environ)

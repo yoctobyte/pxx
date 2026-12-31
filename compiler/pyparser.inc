@@ -364,7 +364,7 @@ var
   PyClsEvalCi: Integer;
   PyClsEvalLo: Integer;
   PyClsEvalMixN: Integer;       { and the bases flattened into it }
-  PyClsEvalMix: array[0..5] of Integer;
+  PyClsEvalMix: array[0..15] of Integer;
   PyClsEvalHi: Integer;
   { Def-time parameter-default initialisers awaiting the enclosing statement
     stream. A queue of its OWN, not PyHoistHead: PyParseDef deliberately
@@ -480,7 +480,7 @@ var
     a handshake rather than a parameter because both consumers are reached
     through call chains that would otherwise thread it through unrelated code. }
   PyMixN: Integer;
-  PyMixCi: array[0..5] of Integer;
+  PyMixCi: array[0..15] of Integer;
   { Does this flattened base stand BEFORE the one that became the real parent?
     It usually does not — the parent is normally the first base — but it can:
     an IMPORTED base has no body to flatten, so it is chosen as the parent even
@@ -489,7 +489,7 @@ var
     precedes the parent BEATS it and must be allowed to override the parent's
     slot; one that follows it loses to the whole parent chain.
     bug-nilpy-multiple-inheritance-from-an-imported-base-is-refused }
-  PyMixBeforeParent: array[0..5] of Boolean;
+  PyMixBeforeParent: array[0..15] of Boolean;
   { Method/attribute names the DERIVED class defines itself, or an earlier base
     already supplied. A later base's definition of the same name loses (C3
     left-to-right, first base wins) and is skipped in BOTH passes — registration
@@ -10765,11 +10765,14 @@ end;
 
 
 function PyFindBodyEnd(bodyStart: Integer): Integer;
-var i, depth: Integer;
+var i, depth, stop: Integer;
 begin
   depth := 1;
   i := bodyStart;
-  while i < MainProgramTokCount do
+  { a method flattened from another module is behind the main file }
+  stop := MainProgramTokCount;
+  if i >= stop then stop := TokCount;
+  while i < stop do
   begin
     if Tokens[i].Kind = tkIndent then Inc(depth)
     else if Tokens[i].Kind = tkDedent then
@@ -67922,8 +67925,8 @@ end;
   flattened (PyMixCi). The header sweep reads it before PyParseClass does. }
 procedure PyParseClassBases(ci: Integer);
 var baseCi, k, realBases, baseDepth, baseQUnit, parentIx, mixK, sharedCi, flatK: Integer;
-    baseCiList: array[0..6] of Integer;
-    baseAtTok: array[0..6] of Integer;
+    baseCiList: array[0..16] of Integer;
+    baseAtTok: array[0..16] of Integer;
     baseQName: AnsiString;
     baseOwner: Integer;   { `ppu.Latin1`: the class that has the nested one }
 begin
@@ -68153,7 +68156,9 @@ begin
       Error('Nil Python: class ' + TokSliceStr(UClsNOff[ci], UClsNLen[ci]) +
             PyParentLoopWhy(ci, baseCiList[parentIx]));
     if parentIx >= 0 then UClsParent[ci] := baseCiList[parentIx];
-    if (realBases > 1) and (realBases < 8) then UClsBaseIx[ci] := parentIx + 1 + realBases shl 3;
+    if realBases > 1 then
+      UClsBaseIx[ci] := ((parentIx + 1) and 7) or ((realBases and 7) shl 3) or
+                        (((parentIx + 1) shr 3) shl 6) or ((realBases shr 3) shl 8);
     for k := 0 to realBases - 1 do
       if k <> parentIx then
       begin
@@ -68282,8 +68287,8 @@ end;
 procedure PyParseClass(isDC: Boolean);
 var ci, bodyStart, bodyEnd, k, clsEqAt, propGi, propSi: Integer;
     mixK, myMixN, savedTokPos, hostUnit: Integer;
-    myMixCi: array[0..5] of Integer;
-    myMixBP: array[0..5] of Boolean;
+    myMixCi: array[0..15] of Integer;
+    myMixBP: array[0..15] of Boolean;
     propName: AnsiString;
 begin
   Expect(tkClass, 'class');
@@ -69084,15 +69089,15 @@ end;
   leaf, so unit initialisation runs parents first. Only a prefix with an
   `__init__` on disk is pulled: a namespace package has no body to run, and a
   dotted name a shim answers (`xml.dom.minidom` -> mimic_xml_dom_minidom) has
-  no package directory at all. A relative import's parents are the importing
-  package itself, already initialising, so only level 0 asks. }
+  no package directory at all. A relative import's own package is initialising
+  already; `from .sub.mod import x` has pkg/sub/__init__.py between them. }
 procedure PyImportPackageParents(const name: AnsiString);
 var dotted, prefix, savedLang: AnsiString; level, k, savedCUC: Integer;
-    savedMissed: Boolean;
+    savedMissed, there: Boolean;
 begin
   dotted := PyDottedImport;
   level := PyRelativeLevel;
-  if (level <> 0) or (Pos('.', dotted) = 0) then Exit;
+  if Pos('.', dotted) = 0 then Exit;
   if PyDottedMangled(dotted) <> LowerCase(name) then Exit;
   savedLang := PyImportLang;
   savedMissed := SoftUnitMissed;
@@ -69100,10 +69105,12 @@ begin
     if dotted[k] = '.' then
     begin
       prefix := Copy(dotted, 1, k - 1);
-      if PyPackageInitOnDisk(prefix) then
+      if level = 0 then there := PyPackageInitOnDisk(prefix)
+      else there := PySourceExists(PyRelativeDir(CurUnitDir, level) + PyDottedToRelPath(prefix) + '/__init__.py');
+      if there then
       begin
         PyDottedImport := prefix;
-        PyRelativeLevel := 0;
+        PyRelativeLevel := level;
         PyImportLang := 'py';
         savedCUC := CompiledUnitCount;
         SoftUnitMissed := False;

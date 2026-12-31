@@ -1,0 +1,247 @@
+# a mixin of another module whose methods have defs in them; more than seven bases
+from py_mixnested import Q, R
+
+
+class Ctx:
+    base = 100
+
+
+class Std(Ctx, Q, R):
+    pass
+
+
+class Low(Std):
+    base = 7
+
+
+for c in (Std(), Low()):
+    print(c.go(), c.go(lambda v: v, 5, 6, k0=4), list(c.gen(6)), c.deep([1, 2, 3]))
+
+
+class Context:
+    pass
+
+
+class M0:
+    k0 = 0
+
+    def __init__(self):
+        self.v0 = 0 * 10
+
+    def f0(self):
+        return self.v0 + self.k0
+
+    def who(self):
+        return "M0"
+
+
+class M1:
+    k1 = 1
+
+    def __init__(self):
+        self.v1 = 1 * 10
+
+    def f1(self):
+        return self.v1 + self.k1
+
+    def who(self):
+        return "M1"
+
+
+class M2:
+    k2 = 2
+
+    def __init__(self):
+        self.v2 = 2 * 10
+
+    def f2(self):
+        return self.v2 + self.k2
+
+    def who(self):
+        return "M2"
+
+
+class M3:
+    k3 = 3
+
+    def __init__(self):
+        self.v3 = 3 * 10
+
+    def f3(self):
+        return self.v3 + self.k3
+
+    def who(self):
+        return "M3"
+
+
+class M4:
+    k4 = 4
+
+    def __init__(self):
+        self.v4 = 4 * 10
+
+    def f4(self):
+        return self.v4 + self.k4
+
+    def who(self):
+        return "M4"
+
+
+class M5:
+    k5 = 5
+
+    def __init__(self):
+        self.v5 = 5 * 10
+
+    def f5(self):
+        return self.v5 + self.k5
+
+    def who(self):
+        return "M5"
+
+
+class M6:
+    k6 = 6
+
+    def __init__(self):
+        self.v6 = 6 * 10
+
+    def f6(self):
+        return self.v6 + self.k6
+
+    def who(self):
+        return "M6"
+
+
+class M7:
+    k7 = 7
+
+    def __init__(self):
+        self.v7 = 7 * 10
+
+    def f7(self):
+        return self.v7 + self.k7
+
+    def who(self):
+        return "M7"
+
+
+class M8:
+    k8 = 8
+
+    def __init__(self):
+        self.v8 = 8 * 10
+
+    def f8(self):
+        return self.v8 + self.k8
+
+    def who(self):
+        return "M8"
+
+
+class M9:
+    k9 = 9
+
+    def __init__(self):
+        self.v9 = 9 * 10
+
+    def f9(self):
+        return self.v9 + self.k9
+
+    def who(self):
+        return "M9"
+
+
+class M10:
+    k10 = 10
+
+    def __init__(self):
+        self.v10 = 10 * 10
+
+    def f10(self):
+        return self.v10 + self.k10
+
+    def who(self):
+        return "M10"
+
+
+class M11:
+    k11 = 11
+
+    def __init__(self):
+        self.v11 = 11 * 10
+
+    def f11(self):
+        return self.v11 + self.k11
+
+    def who(self):
+        return "M11"
+
+
+class M12:
+    k12 = 12
+
+    def __init__(self):
+        self.v12 = 12 * 10
+
+    def f12(self):
+        return self.v12 + self.k12
+
+    def who(self):
+        return "M12"
+
+
+class M13:
+    k13 = 13
+
+    def __init__(self):
+        self.v13 = 13 * 10
+
+    def f13(self):
+        return self.v13 + self.k13
+
+    def who(self):
+        return "M13"
+
+
+class Std(Context,
+    M0,
+    M1,
+    M2,
+    M3,
+    M4,
+    M5,
+    M6,
+    M7,
+    M8,
+    M9,
+    M10,
+    M11,
+    M12,
+    M13):
+    def __init__(self):
+        M0.__init__(self)
+        M1.__init__(self)
+        M2.__init__(self)
+        M3.__init__(self)
+        M4.__init__(self)
+        M5.__init__(self)
+        M6.__init__(self)
+        M7.__init__(self)
+        M8.__init__(self)
+        M9.__init__(self)
+        M10.__init__(self)
+        M11.__init__(self)
+        M12.__init__(self)
+        M13.__init__(self)
+
+
+class Sub(Std):
+    def who(self):
+        return 'Sub ' + super().who()
+
+
+s = Sub()
+print(s.f0(), s.f1(), s.f2(), s.f3(), s.f4(), s.f5(), s.f6(), s.f7(), s.f8(), s.f9(), s.f10(), s.f11(), s.f12(), s.f13())
+print(s.who(), Std().who(), isinstance(s, M13), issubclass(Std, M7), isinstance(s, Context))
+print([b.__name__ for b in Std.__bases__])
