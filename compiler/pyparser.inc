@@ -640,6 +640,8 @@ var
   PyDValOverflow: Boolean;   { capacity exceeded: use the scan }
   PyDValTok: array[0..PY_DVAL_MAX - 1] of Integer;   { ascending }
   PyDValKind: array[0..PY_DVAL_MAX - 1] of Byte;     { 1 = bare, 2 = dot candidate }
+  PyDValHead: array[0..4095] of Integer;   { by the hash of the name, -1 = none }
+  PyDValNext: array[0..PY_DVAL_MAX - 1] of Integer;
   PyDValDisagreements: Integer;   { -dPXX_DVAL_CROSSCHECK only }
 {$IFDEF PXX_SCANCOUNT}
   PyScanClsAttrCalls, PyScanDynAttrCalls: Int64;
@@ -12225,6 +12227,24 @@ begin
   Result := Pos(':' + nm + ':', PyMcTwice) > 0;
 end;
 
+function PyTokHash(j: Integer): Integer;
+{ of the text of token j; PyNameHash gives the same for a string }
+var k: Integer;
+begin
+  Result := Tokens[j].SLen;
+  for k := 0 to Tokens[j].SLen - 1 do
+    Result := (Result * 31 + Ord(TokChars[Tokens[j].SOffset + k])) and $FFFFF;
+  Result := Result and 4095;
+end;
+
+function PyNameHash(const nm: AnsiString): Integer;
+var k: Integer;
+begin
+  Result := Length(nm);
+  for k := 1 to Length(nm) do Result := (Result * 31 + Ord(nm[k])) and $FFFFF;
+  Result := Result and 4095;
+end;
+
 procedure PyClsAttrRedeclScan;
 { Build the redeclaration table: every class-level attribute declaration in the
   program (a base is often in another module than the class that redeclares), with its class and that class's base, from TOKENS.
@@ -12242,7 +12262,7 @@ procedure PyClsAttrRedeclScan;
   double-reader bug that already cost this family a segfault
   (bug-nilpy-non-literal-class-attribute-corrupts-the-class-layout). }
 var i, j, d, bs, be, ci, bodyDepth, idx, lo, hi, dfN, atN, q: Integer;
-    dfCls, dfTok: array of Integer; names: AnsiString; twice: Boolean;
+    dfCls, dfTok: array of Integer; named: array[0..4095] of Boolean; twice: Boolean;
 begin
   if PyRdScanned and (PyRdGen = TokSpliceGen) and (PyRdToks = TokCount) then Exit;
   PyRdScanned := True;
@@ -12339,16 +12359,21 @@ begin
   end;
   { a def of a name that is an attribute in another class declares it again }
   if (dfN = 0) or (PyRdAtCount = 0) then Exit;
-  names := ':';
-  for i := 0 to PyRdAtCount - 1 do names := names + GetTokenStr(PyRdAtTok[i]) + ':';
+  for i := 0 to 4095 do named[i] := False;
+  for i := 0 to PyRdAtCount - 1 do named[PyTokHash(PyRdAtTok[i])] := True;
   atN := PyRdAtCount;
   for i := 0 to dfN - 1 do
-    if Pos(':' + GetTokenStr(dfTok[i]) + ':', names) > 0 then
+    if named[PyTokHash(dfTok[i])] then
     begin
       twice := False;
+      lo := 0;
       for j := 0 to atN - 1 do
-        if (PyRdAtCls[j] = dfCls[i]) and (GetTokenStr(PyRdAtTok[j]) = GetTokenStr(dfTok[i])) then twice := True;
-      if twice then Continue;
+        if PyTokenIsName(PyRdAtTok[j], GetTokenStr(dfTok[i])) then
+        begin
+          Inc(lo);
+          if PyRdAtCls[j] = dfCls[i] then twice := True;
+        end;
+      if twice or (lo = 0) then Continue;
       if PyRdAtCount >= MAX_PYRD_AT then begin PyRdOverflow := True; Exit; end;
       PyRdAtCls[PyRdAtCount] := dfCls[i];
       PyRdAtTok[PyRdAtCount] := dfTok[i];
@@ -28622,6 +28647,12 @@ begin
     Result := PyRawName(UClsNOff[found], UClsNLen[found]) <> nm;
 end;
 
+function PyCiIsLib(ci: Integer; const cname: AnsiString): Boolean;
+{ the library's class of that name; the length first, FindUClass is dear }
+begin
+  Result := (UClsNLen[ci] = Length(cname)) and (ci = FindUClass(cname));
+end;
+
 function PyPylibMethodAlias(ci: Integer; const mname: AnsiString): AnsiString;
 begin
   Result := '';
@@ -28631,7 +28662,7 @@ begin
   if (ci < 0) or (UClsNLen[ci] < 4) then Exit;
   if (UpCase(TokChars[UClsNOff[ci]]) <> 'T') or (UpCase(TokChars[UClsNOff[ci] + 1]) <> 'P') or
      (UpCase(TokChars[UClsNOff[ci] + 2]) <> 'Y') then Exit;
-  if (FindUClass('TPyDict') >= 0) and (ci = FindUClass('TPyDict')) then
+  if PyCiIsLib(ci, 'TPyDict') then
   begin
     if mname = 'items' then Result := 'itemview'
     else if mname = 'keys' then Result := 'keyview'
@@ -28677,14 +28708,14 @@ begin
     it to anything else would delete by the wrong rule without a word — the same
     call the list arm makes about `remove`.
     bug-n-bytes-getitem-returns-empty-instead-of-the-byte-value }
-  if (FindUClass('TPyBytes') >= 0) and (ci = FindUClass('TPyBytes')) then
+  if PyCiIsLib(ci, 'TPyBytes') then
   begin
     if mname = '__getitem__' then Result := 'at'
     else if mname = '__setitem__' then Result := 'put'
     else if mname = '__len__' then Result := 'count';
     Exit;
   end;
-  if (FindUClass('TPyList') >= 0) and (ci = FindUClass('TPyList')) then
+  if PyCiIsLib(ci, 'TPyList') then
   begin
     { the list half of the same subscript pair — pylib spells it
       key_at/key_put, which also take a slice }
@@ -36518,9 +36549,7 @@ end;
 
 function PyListRepeatPair(a, b: Integer): Boolean;
 begin
-  Result := False;
-  if PyCountMayMul(a, b) then Exit;
-  Result := PyListRepeats(a, b);
+  Result := PyListRepeats(a, b) and not PyCountMayMul(a, b);
 end;
 
 function PyNodeIsPyBytes(n: Integer): Boolean;
@@ -36555,10 +36584,9 @@ end;
   `bytes([ch]) * u`). Same shape as the list-repeat pair. }
 function PyBytesRepeatPair(a, b: Integer): Boolean;
 begin
-  Result := False;
-  if PyCountMayMul(a, b) then Exit;
   Result := (PyNodeIsPyBytes(a) and PyIsRepeatCountTk(IntToTypeKind(ASTTk[b]))) or
             (PyNodeIsPyBytes(b) and PyIsRepeatCountTk(IntToTypeKind(ASTTk[a])));
+  if Result then Result := not PyCountMayMul(a, b);
 end;
 
 { helper-call builder for bytes binary ops (concat, eq) }
@@ -53782,6 +53810,14 @@ begin
     end;
     Inc(r);
   end;
+  { from the back, so that each chain is in the order of the tokens }
+  for j := 0 to 4095 do PyDValHead[j] := -1;
+  for j := PyDValN - 1 downto 0 do
+  begin
+    k := PyTokHash(PyDValTok[j]);
+    PyDValNext[j] := PyDValHead[k];
+    PyDValHead[k] := j;
+  end;
   PyDValBuilt := TokCount;
 end;
 
@@ -53806,7 +53842,9 @@ function PyDValLookup(const nm: AnsiString): Boolean;
 var m: Integer;
 begin
   Result := False;
-  for m := 0 to PyDValN - 1 do
+  m := PyDValHead[PyNameHash(nm)];
+  while m >= 0 do
+  begin
     if PyTokenIsName(PyDValTok[m], nm) then
       case PyDValKind[m] of
         1: if not PyTokIsOwnLocal(PyDValTok[m], nm) then
@@ -53814,6 +53852,8 @@ begin
         2: if PyDValDotQualifies(PyDValTok[m], nm) then
            begin Result := True; PyDbgDValHit(nm, PyDValTok[m]); Exit; end;
       end;
+    m := PyDValNext[m];
+  end;
 end;
 
 function PyDefUsedAsValue(const nm: AnsiString): Boolean;
@@ -64039,6 +64079,28 @@ begin
   Result := False;
 end;
 
+{ Is token j among the targets of `self.op, self.l, self.r = op, l, r`? }
+function PyTokInTargets(j, stop: Integer): Boolean;
+const T: set of TTokenKind = [tkIdent, tkDot, tkComma, tkLParen, tkRParen, tkLBrack, tkRBrack, tkStar, tkInteger, tkString];
+var k: Integer;
+begin
+  k := j;
+  while (k < stop) and (Tokens[k].Kind in T) do Inc(k);
+  Result := (k < stop) and (Tokens[k].Kind = tkAssign);
+  if not Result then Exit;
+  k := j;
+  while (k > 0) and (Tokens[k].Kind in T) do Dec(k);
+  { behind `x = `, or at the start of the line; not in the arguments of a call }
+  Result := Tokens[k].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon, tkColon, tkAssign];
+  if not Result then Exit;
+  Inc(k);
+  while k < j do
+  begin
+    if (Tokens[k].Kind = tkLParen) and (Tokens[k - 1].Kind in [tkIdent, tkRParen, tkRBrack]) then Result := False;
+    Inc(k);
+  end;
+end;
+
 { Does every method of this class body that stores self.nm read it first, as in
   `p = ctx.prec; ctx.prec += 5; ..; ctx.prec = p`? Then the class does not make
   the attribute: another one it is mixed with does, often as a property, and a
@@ -64072,7 +64134,8 @@ begin
           if (GetTokenStr(j) = me) and (GetTokenStr(j + 2) = nm) then
           begin
             if Tokens[j + 3].Kind in [tkAssign, tkColon, tkComma, tkRParen, tkRBrack] then
-              if not (Tokens[j - 1].Kind in [tkLParen, tkComma, tkAssign, tkExit]) or (Tokens[j + 3].Kind = tkAssign) then Exit;
+              if not (Tokens[j - 1].Kind in [tkLParen, tkComma, tkAssign, tkExit]) or (Tokens[j + 3].Kind = tkAssign) or
+                 PyTokInTargets(j, bodyEnd) then Exit;
             first := False;
             any := True;
           end;

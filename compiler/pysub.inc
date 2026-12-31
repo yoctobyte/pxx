@@ -9105,6 +9105,8 @@ begin
       if (path = '') or (Tokens[k].Kind <> tkUses) then Continue;
       if not PySubFindModule(path, level) or PyMvPas or not PyMvOwn then Continue;
       src := #10 + PyMvText;
+      { a module without one: most of them, and an import can have 200 names }
+      if (Pos('__get__', src) = 0) and (Pos('__set', src) = 0) and (Pos('(property)', src) = 0) then Continue;
       while k < e do
       begin
         Inc(k);

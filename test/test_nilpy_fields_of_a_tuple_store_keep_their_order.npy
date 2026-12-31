@@ -1,0 +1,14 @@
+# self.a, self.b, self.c = ... declares them in that order (vars)
+class N:
+    def __repr__(self):
+        return ", ".join(f"{k}={v!r}" for k, v in vars(self).items())
+class Bin(N):
+    OPS = {"+": 1}
+    def __init__(self, op, l, r): self.op, self.l, self.r = op, l, r
+class C(N):
+    def __init__(self, op, l, r):
+        self.op, self.l, self.r = op, l, r
+class D(N):
+    def __init__(self, op, l, r):
+        self.op = op; self.l = l; self.r = r
+print(Bin(1, 2, 3)); print(C(1, 2, 3)); print(D(1, 2, 3))

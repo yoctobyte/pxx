@@ -668,7 +668,7 @@ end;
   which, and each is said once -- a method is parsed again for every class that
   inherits it. False: do not print. }
 function NilPyWarnWanted(line: Integer; var msg: AnsiString): Boolean;
-var f, key, d: AnsiString; n: Integer;
+var f, key, d: AnsiString; n, i, h: Integer;
 begin
   Result := True;
   if not isNilPy or (Copy(msg, 1, 11) <> 'Nil Python:') then Exit;
@@ -690,8 +690,14 @@ begin
     n := n div 10;
   until n <= 0;
   key := #10 + d + ':' + msg + #10;
-  Result := Pos(key, WarnSaid) = 0;
-  if Result then WarnSaid := WarnSaid + key;
+  { by a hash: one text of them all was searched at every warning, and those
+    were a seventh of the time a large package took }
+  n := Length(key);
+  h := n;
+  for i := 1 to n do h := (h * 31 + Ord(key[i])) and $FFFFF;
+  h := h and 1023;
+  Result := Pos(key, WarnSaid[h]) = 0;
+  if Result then WarnSaid[h] := WarnSaid[h] + key;
 end;
 
 procedure WarnAt(line: Integer; const text: AnsiString);

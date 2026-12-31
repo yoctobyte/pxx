@@ -6935,7 +6935,7 @@ var
   OverloadReport : AnsiString;
   WarnCount : Integer;     { number of non-fatal warnings emitted via Warn }
   LibWarnings : Boolean;   { --lib-warnings: also those about Python modules of our own library }
-  WarnSaid : AnsiString;   { the Nil Python warnings printed so far, a line each }
+  WarnSaid : array[0..1023] of AnsiString;   { the Nil Python warnings printed so far, a line each }
   ShimsUsed : AnsiString;  { the Python modules our own library answered for }
   WarnAsError : Boolean;   { -Werror: promote the next Warn to a fatal Error }
   NoAssertionsFlag : Boolean; { --no-assertions: start every source with assertions OFF, as if {$ASSERTIONS OFF} led the file. The CLI half of feature-p-assertions-directive-and-position; -Sa is the opposite direction and is a no-op because ON is already our default. Read at lexer reset, so a per-file {$ASSERTIONS ON} still overrides it. }
