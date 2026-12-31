@@ -1859,6 +1859,7 @@ begin
   LinkGcSections := True;
   LinkWrapSyms := '';
   TlsMainInstalled := False;
+  ExcSlotsPerThread := False;
   CMainProgram := False;
   PeDllTlsIdxBss := -1;
   TlsBaseUsed := False;

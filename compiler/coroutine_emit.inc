@@ -92,9 +92,7 @@ begin
     EmitI32($A9BF6BF9);   { stp x25, x26, [sp, #-16]! }
     EmitI32($A9BF73FB);   { stp x27, x28, [sp, #-16]! }
     EmitI32($A9BF7BFD);   { stp x29, x30, [sp, #-16]! }
-    EmitI32($18000049);   { ldr w9, [pc, #8]  (-> &BSS_EXC_TOP) }
-    EmitI32($14000002);   { b   .+8           (skip the literal) }
-    EmitGlobRef(BSS_EXC_TOP);
+    EmitStatusSlotAddr(9, BSS_EXC_TOP);
     EmitI32($F940012A);   { ldr x10, [x9]     (exc_top value) }
     EmitI32($F81F0FEA);   { str x10, [sp, #-16]! }
     EmitI32($910003E9);   { mov x9, sp }
@@ -102,9 +100,7 @@ begin
     EmitI32($F9400029);   { ldr x9, [x1]      (sp <- *pto) }
     EmitI32($9100013F);   { mov sp, x9 }
     EmitI32($F84107EA);   { ldr x10, [sp], #16  (exc_top value) }
-    EmitI32($18000049);   { ldr w9, [pc, #8]  (-> &BSS_EXC_TOP) }
-    EmitI32($14000002);   { b   .+8 }
-    EmitGlobRef(BSS_EXC_TOP);
+    EmitStatusSlotAddr(9, BSS_EXC_TOP);
     EmitI32($F900012A);   { str x10, [x9]     (BSS_EXC_TOP = value) }
     EmitI32($A8C17BFD);   { ldp x29, x30, [sp], #16 }
     EmitI32($A8C173FB);   { ldp x27, x28, [sp], #16 }
@@ -122,17 +118,13 @@ begin
       All 4-byte instructions keep the ARM alignment invariant. }
     CoSwitchAddr := CodeLen;
     EmitI32($E92D4FF0);   { push {r4-r11, lr} }
-    EmitI32($E59F2000);   { ldr r2, [pc]   (-> &BSS_EXC_TOP) }
-    EmitI32($EA000000);   { b .+8          (skip the literal) }
-    EmitGlobRef(BSS_EXC_TOP);
+    EmitStatusSlotAddr(2, BSS_EXC_TOP);
     EmitI32($E5923000);   { ldr r3, [r2]   (exc_top value) }
     EmitI32($E52D3004);   { push {r3}      (str r3, [sp, #-4]!) }
     EmitI32($E580D000);   { str sp, [r0]   (*pfrom = sp) }
     EmitI32($E591D000);   { ldr sp, [r1]   (sp <- *pto) }
     EmitI32($E49D3004);   { pop {r3}       (ldr r3, [sp], #4) }
-    EmitI32($E59F2000);   { ldr r2, [pc]   (-> &BSS_EXC_TOP) }
-    EmitI32($EA000000);   { b .+8 }
-    EmitGlobRef(BSS_EXC_TOP);
+    EmitStatusSlotAddr(2, BSS_EXC_TOP);
     EmitI32($E5823000);   { str r3, [r2]   (BSS_EXC_TOP = value) }
     EmitI32($E8BD4FF0);   { pop {r4-r11, lr} }
     EmitI32($E12FFF1E);   { bx lr }

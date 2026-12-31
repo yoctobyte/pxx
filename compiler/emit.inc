@@ -1985,6 +1985,8 @@ begin
   EmitB($89); EmitB($20);           { mov [eax], esp }
 end;
 
+function StatusSlotTlsIndex(bssSlot: Integer): Integer; forward;
+
 procedure EmitMovGlobAcc(op: Byte; bssOff: Integer);
 { The moffs accumulator family -- A0/A1 (`mov al/eax, [glob]`) and A2/A3
   (`mov [glob], al/eax`) -- emitted as ONE BYTE of opcode followed by the
@@ -1999,8 +2001,21 @@ procedure EmitMovGlobAcc(op: Byte; bssOff: Integer);
   it has a prefix, and in EmitObjMode it never reaches the sniffer at all
   because EmitMovGlobAx16 emits its whole PIC form itself. A site that leaves
   `EmitB($A1); EmitGlobRef(x)` written out longhand still works and still
-  refuses -- that is the design, not an oversight. }
+  refuses -- that is the design, not an oversight.
+
+  An exception slot of a --threadsafe program is this thread's: the same
+  instruction with an fs prefix. }
+var t: Integer;
 begin
+  if (op = $A1) or (op = $A3) then
+  begin
+    t := StatusSlotTlsIndex(bssOff);
+    if t >= 0 then
+    begin
+      EmitB($64); EmitB(op); EmitI32(8 * t);
+      Exit;
+    end;
+  end;
   X386InstrStart := CodeLen;
   EmitB(op);
   EmitGlobRef(bssOff);

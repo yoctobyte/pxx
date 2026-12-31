@@ -10,9 +10,7 @@ begin
   for i := 1 to count do
   begin
     EmitI32($E59D2000);                                         { ldr r2, [sp] }
-    EmitI32($E59F1000);                                         { ldr r1, [pc] }
-    EmitI32($EA000000);                                         { b .+8 }
-    EmitGlobRef(BSS_EXC_TOP);
+    EmitStatusSlotAddr(1, BSS_EXC_TOP);
     EmitI32($E5812000);                                         { str r2, [r1] }
     EmitI32($E28DD030);                                         { add sp, sp, #48 }
   end;
@@ -5478,9 +5476,7 @@ begin
         begin
           lblId := IRA[i];
           EmitI32($E24DD030);                                         { sub sp, sp, #48 }
-          EmitI32($E59F1000);                                         { ldr r1, [pc] }
-          EmitI32($EA000000);                                         { b .+8 }
-          EmitGlobRef(BSS_EXC_TOP);
+          EmitStatusSlotAddr(1, BSS_EXC_TOP);
           EmitI32($E5912000);                                         { ldr r2, [r1] }
           EmitI32($E58D2000);                                         { str r2, [sp] }
           EmitI32($E1A0200D);                                         { mov r2, sp }
@@ -5510,15 +5506,11 @@ begin
           if IRA[i] <> -1 then
           begin
             IREmitNodeArm32(IRA[i]);                                  { result in r0 }
-            EmitI32($E59F1000);                                       { ldr r1, [pc] }
-            EmitI32($EA000000);                                       { b .+8 }
-            EmitGlobRef(BSS_EXC_OBJ);
+            EmitStatusSlotAddr(1, BSS_EXC_OBJ);
             EmitI32($E5810000);                                       { str r0, [r1] }
             classIdx := Integer(IRIVal[i]);
             EmitLoadImmArm32(0, classIdx);                            { r0 = classIdx }
-            EmitI32($E59F1000);                                       { ldr r1, [pc] }
-            EmitI32($EA000000);                                       { b .+8 }
-            EmitGlobRef(BSS_EXC_CLS);
+            EmitStatusSlotAddr(1, BSS_EXC_CLS);
             EmitI32($E5810000);                                       { str r0, [r1] }
           end;
           IREmitCodeCall(ExcRaiseAddr);                                                 { bl ExcRaiseAddr }
@@ -5529,9 +5521,7 @@ begin
           si := IRA[i];
           tk := Syms[si].TypeKind;
           sz := TypeSlotSize(tk);
-          EmitI32($E59F1000);                                         { ldr r1, [pc] }
-          EmitI32($EA000000);                                         { b .+8 }
-          EmitGlobRef(IRExcStoreSlot(i));
+          EmitStatusSlotAddr(1, IRExcStoreSlot(i));
           EmitI32($E5910000);                                         { ldr r0, [r1] }
           EmitStoreVarArm32(si);
         end;
@@ -5539,9 +5529,7 @@ begin
       IR_EXC_MATCH:
         begin
           lblId := IRA[i];
-          EmitI32($E59F1000);                                         { ldr r1, [pc] }
-          EmitI32($EA000000);                                         { b .+8 }
-          EmitGlobRef(BSS_EXC_CLS);
+          EmitStatusSlotAddr(1, BSS_EXC_CLS);
           EmitI32($E5910000);                                         { ldr r0, [r1] }
           EmitLoadImmArm32(1, Integer(IRIVal[i]));                    { r1 = expected }
           EmitI32($E1500001);                                         { cmp r0, r1 }
@@ -5560,9 +5548,7 @@ begin
       IR_EXC_MATCH_HIT:
         begin
           lblId := IRA[i];
-          EmitI32($E59F1000);                                         { ldr r1, [pc] }
-          EmitI32($EA000000);                                         { b .+8 }
-          EmitGlobRef(BSS_EXC_CLS);
+          EmitStatusSlotAddr(1, BSS_EXC_CLS);
           EmitI32($E5910000);                                         { ldr r0, [r1] }
           EmitLoadImmArm32(1, Integer(IRIVal[i]));                    { r1 = expected }
           EmitI32($E1500001);                                         { cmp r0, r1 }
@@ -5581,26 +5567,18 @@ begin
       IR_EXC_PARK:
         begin
           IREmitNodeArm32(IRA[i]);                                    { result in r0 }
-          EmitI32($E59F1000);                                         { ldr r1, [pc] }
-          EmitI32($EA000000);                                         { b .+8 }
-          EmitGlobRef(IRExcStoreSlot(i));
+          EmitStatusSlotAddr(1, IRExcStoreSlot(i));
           EmitI32($E5810000);                                         { str r0, [r1] }
         end;
 
       IR_EXC_CLEAR:
         begin
           EmitI32($E3A00000);                                         { mov r0, #0 }
-          EmitI32($E59F1000);                                         { ldr r1, [pc] }
-          EmitI32($EA000000);                                         { b .+8 }
-          EmitGlobRef(BSS_EXC_OBJ);
+          EmitStatusSlotAddr(1, BSS_EXC_OBJ);
           EmitI32($E5810000);                                         { str r0, [r1] }
-          EmitI32($E59F1000);                                         { ldr r1, [pc] }
-          EmitI32($EA000000);                                         { b .+8 }
-          EmitGlobRef(BSS_EXC_CLS);
+          EmitStatusSlotAddr(1, BSS_EXC_CLS);
           EmitI32($E5810000);                                         { str r0, [r1] }
-          EmitI32($E59F1000);                                         { ldr r1, [pc] }
-          EmitI32($EA000000);                                         { b .+8 }
-          EmitGlobRef(BSS_EXC_ADDR);
+          EmitStatusSlotAddr(1, BSS_EXC_ADDR);
           EmitI32($E5810000);                                         { str r0, [r1] }
         end;
 

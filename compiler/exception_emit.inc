@@ -1,7 +1,7 @@
 { SPDX-License-Identifier: MPL-2.0 }
 { ===== Exception runtime emission ===== }
 
-function StatusSlotTlsIndex(bssSlot: Integer): Integer;
+function StatusSlotTlsIndex(bssSlot: Integer): Integer;   { forward in emit.inc }
 { THE map from a compiler-owned status slot to its per-thread TLS slot, or -1
   for "keep the process-wide one".
 
@@ -11,9 +11,9 @@ function StatusSlotTlsIndex(bssSlot: Integer): Integer;
   (75875 in 400000 deliveries); the exception four CRASH, because the chain head
   is a pointer the unwinder longjmps to.
 
-  -1 whenever the answer is "there is no block" for THIS emitter: not x86-64
-  (the per-thread status slots are addressed gs-relative, and the aarch64 and
-  arm32 blocks, which exist only in a static binary, are not wired to them);
+  -1 whenever the answer is "there is no block" for THIS emitter: i386, aarch64
+  and arm32 have the exception four per thread, and in a --threadsafe program
+  only (ExcSlotsPerThread); the signal four are x86-64's;
   or --emit-obj/--shared, where nothing installed a base and `gs:` does not
   return 0, it FAULTS. Also -1 before the corresponding BSS group has
   been allocated, because until then every one of these globals is 0 and so are
@@ -23,8 +23,8 @@ function StatusSlotTlsIndex(bssSlot: Integer): Integer;
 begin
   StatusSlotTlsIndex := -1;
   if not TlsMainInstalled then Exit;
-  if TargetArch <> TARGET_X86_64 then Exit;
-  if SigBssAllocated then
+  if (TargetArch <> TARGET_X86_64) and not ExcSlotsPerThread then Exit;
+  if SigBssAllocated and (TargetArch = TARGET_X86_64) then
   begin
     if bssSlot = BSS_SIG_CODE then begin StatusSlotTlsIndex := TLS_SLOT_SIG_CODE; Exit; end;
     if bssSlot = BSS_SIG_ADDR then begin StatusSlotTlsIndex := TLS_SLOT_SIG_ADDR; Exit; end;
@@ -39,6 +39,62 @@ begin
     if bssSlot = BSS_EXC_CLS  then begin StatusSlotTlsIndex := TLS_SLOT_EXC_CLS;  Exit; end;
     if bssSlot = BSS_EXC_ADDR then begin StatusSlotTlsIndex := TLS_SLOT_EXC_ADDR; Exit; end;
   end;
+end;
+
+function EmitThreadSlotAddr(reg, bssSlot: Integer): Boolean;
+{ aarch64 and arm32: reg := the address of this thread's copy of a status slot.
+  False, and nothing emitted, when the slot is one for the whole process.
+
+  The thread register holds the block, whose slot 0 is its own address. A thread
+  that a libc made has the libc's block there: it takes the main thread's, the
+  one shared copy that was everybody's before. x16 / r12 are scratch, and the
+  flags on arm32. }
+var t: Integer;
+begin
+  EmitThreadSlotAddr := False;
+  t := StatusSlotTlsIndex(bssSlot);
+  if t < 0 then Exit;
+  if TargetArch = TARGET_AARCH64 then
+  begin
+    EmitI32($D53BD040 or reg);                              { mrs  xR, tpidr_el0 }
+    EmitI32($F9400010 or (reg shl 5));                      { ldr  x16, [xR] }
+    EmitI32($CA000210 or (reg shl 16));                     { eor  x16, x16, xR }
+    EmitI32($B4000090);                                     { cbz  x16, .own }
+    EmitI32($18000040 or reg);                              { ldr  wR, [pc+8] }
+    EmitI32($14000002);                                     { b    [pc+8] }
+    EmitGlobRef(BSS_TLS_MAIN);
+    EmitI32($91000000 or ((8 * t) shl 10) or (reg shl 5) or reg);   { .own: add xR, xR, #8*slot }
+  end
+  else if TargetArch = TARGET_ARM32 then
+  begin
+    EmitI32($EE1D0F70 or (reg shl 12));                     { mrc  p15, 0, rR, c13, c0, 3 }
+    EmitI32($E590C000 or (reg shl 16));                     { ldr  r12, [rR] }
+    EmitI32($E150000C or (reg shl 16));                     { cmp  rR, r12 }
+    EmitI32($0A000002);                                     { beq  .own }
+    EmitI32($E59F0000 or (reg shl 12));                     { ldr  rR, [pc] }
+    EmitI32($EA000000);                                     { b    .+8 }
+    EmitGlobRef(BSS_TLS_MAIN);
+    EmitI32($E2800000 or (reg shl 16) or (reg shl 12) or (8 * t));  { .own: add rR, rR, #8*slot }
+  end
+  else Exit;
+  EmitThreadSlotAddr := True;
+end;
+
+procedure EmitStatusSlotAddr(reg, bssSlot: Integer);
+{ ...or of the one for the process, as a literal in the code. }
+begin
+  if EmitThreadSlotAddr(reg, bssSlot) then Exit;
+  if TargetArch = TARGET_AARCH64 then
+  begin
+    EmitI32($18000040 or reg);                              { ldr  wR, [pc+8] }
+    EmitI32($14000002);                                     { b    [pc+8] }
+  end
+  else
+  begin
+    EmitI32($E59F0000 or (reg shl 12));                     { ldr  rR, [pc] }
+    EmitI32($EA000000);                                     { b    .+8 }
+  end;
+  EmitGlobRef(bssSlot);
 end;
 
 procedure EmitStatusSlotX64(reg, bssSlot: Integer; store: Boolean);
@@ -528,13 +584,9 @@ begin
 
     ExcRaiseAddr := CodeLen;
     { raise site: `bl` put it in lr. Same idea as x86-64's [rsp], different ABI. }
-    EmitI32($E59F1000);                                         { ldr r1, [pc] }
-    EmitI32($EA000000);                                         { b .+8 }
-    EmitGlobRef(BSS_EXC_ADDR);
+    EmitStatusSlotAddr(1, BSS_EXC_ADDR);
     EmitI32($E581E000);                                         { str lr, [r1] }
-    EmitI32($E59F1000);                                         { ldr r1, [pc] }
-    EmitI32($EA000000);                                         { b .+8 }
-    EmitGlobRef(BSS_EXC_TOP);
+    EmitStatusSlotAddr(1, BSS_EXC_TOP);
     EmitI32($E5910000);                                         { ldr r0, [r1] }
     EmitI32($E3500000);                                         { cmp r0, #0 }
     unhandledJmp := CodeLen; EmitI32($0A000000);                { beq unhandled }
@@ -562,9 +614,7 @@ begin
         r4 = the object, r5 = its class RTTI blob, r6 = 65536, r8 = a string.
         bug-a-an-unhandled-exception-prints-no-class-or-message-on-the-cross-backends }
       siColon := InternStr(': ');
-      EmitI32($E59F1000);                                    { ldr r1, [pc] }
-      EmitI32($EA000000);                                    { b .+8 }
-      EmitGlobRef(BSS_EXC_OBJ);
+      EmitStatusSlotAddr(1, BSS_EXC_OBJ);
       EmitI32($E5914000);                                    { ldr r4, [r1] }
       EmitI32($E3A05000);                                    { mov r5, #0 }
       EmitI32($E3A06801);                                    { mov r6, #65536 }
@@ -679,13 +729,9 @@ begin
 
     ExcRaiseAddr := CodeLen;
     { raise site: `bl` put it in x30 (lr) }
-    EmitI32($18000041);                                         { ldr w1, [pc+8] }
-    EmitI32($14000002);                                         { b [pc+8] }
-    EmitGlobRef(BSS_EXC_ADDR);
+    EmitStatusSlotAddr(1, BSS_EXC_ADDR);
     EmitI32($F900003E);                                         { str x30, [x1] }
-    EmitI32($18000041);                                         { ldr w1, [pc+8] }
-    EmitI32($14000002);                                         { b [pc+8] }
-    EmitGlobRef(BSS_EXC_TOP);
+    EmitStatusSlotAddr(1, BSS_EXC_TOP);
     EmitI32($F9400020);                                         { ldr x0, [x1] }
     cbzOffset := CodeLen; EmitI32($B4000000);                   { cbz x0, unhandled }
     EmitI32($91004000);                 { add x0, x0, #16 }
@@ -710,9 +756,7 @@ begin
         x19 = the object, x20 = its class RTTI blob, x9 = 65536. A Linux
         syscall preserves everything but x0, so x9/x19/x20 survive the writes. }
       siColon := InternStr(': ');
-      EmitI32($18000041);                                       { ldr w1, [pc+8] }
-      EmitI32($14000002);                                       { b [pc+8] }
-      EmitGlobRef(BSS_EXC_OBJ);
+      EmitStatusSlotAddr(1, BSS_EXC_OBJ);
       EmitI32($F9400033);                                       { ldr x19, [x1] }
       EmitI32($D2800014);                                       { movz x20, #0 }
       EmitI32($D2A00029);                                       { movz x9, #1, lsl #16 }

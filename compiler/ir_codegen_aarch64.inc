@@ -123,7 +123,7 @@ var i: Integer;
 begin
   for i := 1 to count do
   begin
-    EmitLoadGlobAddrA64(1, BSS_EXC_TOP);
+    if not EmitThreadSlotAddr(1, BSS_EXC_TOP) then EmitLoadGlobAddrA64(1, BSS_EXC_TOP);
     EmitI32($F94003E2);                                         { ldr x2, [sp] }
     EmitI32($F9000022);                                         { str x2, [x1] }
     EmitI32($910203FF);                                         { add sp, sp, #128 }
@@ -6237,7 +6237,7 @@ begin
             before sp moves) so the landing pad can restore it. }
           FloatPoolSaveA64;
           EmitI32($D10203FF);                                         { sub sp, sp, #128 }
-          EmitLoadGlobAddrA64(1, BSS_EXC_TOP);
+          if not EmitThreadSlotAddr(1, BSS_EXC_TOP) then EmitLoadGlobAddrA64(1, BSS_EXC_TOP);
           EmitI32($F9400022);                                         { ldr x2, [x1] }
           EmitI32($F90003E2);                                         { str x2, [sp] }
           EmitI32($910003E2);                                         { mov x2, sp }
@@ -6298,11 +6298,11 @@ begin
           if IRA[i] <> -1 then
           begin
             IREmitNodeAarch64(IRA[i]);                                { result in x0 }
-            EmitLoadGlobAddrA64(1, BSS_EXC_OBJ);
+            if not EmitThreadSlotAddr(1, BSS_EXC_OBJ) then EmitLoadGlobAddrA64(1, BSS_EXC_OBJ);
             EmitI32($F9000020);                                       { str x0, [x1] }
             classIdx := Integer(IRIVal[i]);
             EmitLoadImmA64(0, classIdx);                              { x0 = classIdx }
-            EmitLoadGlobAddrA64(1, BSS_EXC_CLS);
+            if not EmitThreadSlotAddr(1, BSS_EXC_CLS) then EmitLoadGlobAddrA64(1, BSS_EXC_CLS);
             EmitI32($F9000020);                                       { str x0, [x1] }
           end;
           IREmitCodeCall(ExcRaiseAddr);                                          { bl ExcRaiseAddr }
@@ -6311,7 +6311,7 @@ begin
       IR_EXC_STORE:
         begin
           si := IRA[i];
-          EmitLoadGlobAddrA64(1, IRExcStoreSlot(i));
+          if not EmitThreadSlotAddr(1, IRExcStoreSlot(i)) then EmitLoadGlobAddrA64(1, IRExcStoreSlot(i));
           EmitI32($F9400020);                                         { ldr x0, [x1] }
           EmitStoreVarA64(si);
         end;
@@ -6319,7 +6319,7 @@ begin
       IR_EXC_MATCH:
         begin
           lblId := IRA[i];
-          EmitLoadGlobAddrA64(1, BSS_EXC_CLS);
+          if not EmitThreadSlotAddr(1, BSS_EXC_CLS) then EmitLoadGlobAddrA64(1, BSS_EXC_CLS);
           EmitI32($F9400020);                                         { ldr x0, [x1] }
           EmitLoadImmA64(1, Integer(IRIVal[i]));                      { x1 = expected }
           EmitI32($EB01001F);                                         { cmp x0, x1 (subs xzr, x0, x1) }
@@ -6338,7 +6338,7 @@ begin
       IR_EXC_MATCH_HIT:
         begin
           lblId := IRA[i];
-          EmitLoadGlobAddrA64(1, BSS_EXC_CLS);
+          if not EmitThreadSlotAddr(1, BSS_EXC_CLS) then EmitLoadGlobAddrA64(1, BSS_EXC_CLS);
           EmitI32($F9400020);                                         { ldr x0, [x1] }
           EmitLoadImmA64(1, Integer(IRIVal[i]));                      { x1 = expected }
           EmitI32($EB01001F);                                         { cmp x0, x1 (subs xzr, x0, x1) }
@@ -6357,18 +6357,18 @@ begin
       IR_EXC_PARK:
         begin
           IREmitNodeAarch64(IRA[i]);                                  { result in x0 }
-          EmitLoadGlobAddrA64(1, IRExcStoreSlot(i));
+          if not EmitThreadSlotAddr(1, IRExcStoreSlot(i)) then EmitLoadGlobAddrA64(1, IRExcStoreSlot(i));
           EmitI32($F9000020);                                         { str x0, [x1] }
         end;
 
       IR_EXC_CLEAR:
         begin
           EmitI32($D2800000);                                         { movz x0, #0 }
-          EmitLoadGlobAddrA64(1, BSS_EXC_OBJ);
+          if not EmitThreadSlotAddr(1, BSS_EXC_OBJ) then EmitLoadGlobAddrA64(1, BSS_EXC_OBJ);
           EmitI32($F9000020);                                         { str x0, [x1] }
-          EmitLoadGlobAddrA64(1, BSS_EXC_CLS);
+          if not EmitThreadSlotAddr(1, BSS_EXC_CLS) then EmitLoadGlobAddrA64(1, BSS_EXC_CLS);
           EmitI32($F9000020);                                         { str x0, [x1] }
-          EmitLoadGlobAddrA64(1, BSS_EXC_ADDR);
+          if not EmitThreadSlotAddr(1, BSS_EXC_ADDR) then EmitLoadGlobAddrA64(1, BSS_EXC_ADDR);
           EmitI32($F9000020);                                         { str x0, [x1] }
         end;
 

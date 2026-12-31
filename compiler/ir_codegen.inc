@@ -2237,6 +2237,7 @@ begin
       x86-64 I/O-lock fast path and nothing reads them here; zero is their
       documented "unset" value. }
     TlsMainInstalled := True;
+    ExcSlotsPerThread := ThreadSafeMode and not KernelLibc;
     BSSSize := (BSSSize + 15) and (not 15);
     BSS_TLS_MAIN := BSSSize; Inc(BSSSize, TlsBlockSize);
     EmitTlsInitImageAlloc;
@@ -2320,6 +2321,7 @@ begin
       ebx and ecx are saved: the entry code after this reads nothing from
       them today, and this sequence should not be the reason it cannot. }
     TlsMainInstalled := True;
+    ExcSlotsPerThread := ThreadSafeMode and (TargetKernel <> KERNEL_MINIX);
     EmitTlsInitImageAlloc;
     BSSSize := (BSSSize + 15) and (not 15);
     BSS_TLS_MAIN := BSSSize; Inc(BSSSize, TlsBlockSize);
@@ -19960,9 +19962,7 @@ begin
   if TargetArch = TARGET_ARM32 then
   begin
     EmitI32($E24DD030);                                          { sub sp, sp, #48 }
-    EmitI32($E59F1000);                                          { ldr r1, [pc] }
-    EmitI32($EA000000);                                          { b .+8 }
-    EmitGlobRef(BSS_EXC_TOP);
+    EmitStatusSlotAddr(1, BSS_EXC_TOP);
     EmitI32($E5912000);                                          { ldr r2, [r1] }
     EmitI32($E58D2000);                                          { str r2, [sp] }
     EmitI32($E1A0200D);                                          { mov r2, sp }
@@ -19978,9 +19978,7 @@ begin
   if TargetArch = TARGET_AARCH64 then
   begin
     EmitI32($D10203FF);                                          { sub sp, sp, #128 }
-    EmitI32($18000041);                                          { ldr w1, [pc+8] }
-    EmitI32($14000002);                                          { b [pc+8] }
-    EmitGlobRef(BSS_EXC_TOP);
+    EmitStatusSlotAddr(1, BSS_EXC_TOP);
     EmitI32($F9400022);                                          { ldr x2, [x1] }
     EmitI32($F90003E2);                                          { str x2, [sp] }
     EmitI32($910003E2);                                          { mov x2, sp }

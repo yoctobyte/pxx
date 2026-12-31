@@ -12562,6 +12562,14 @@ test-threads: $(COMPILER)
 	tools/expect_same.sh test_exception_threads_race26 "$$($(TESTTMP)/test_exception_threads_race26)" "$$(printf 'single hits=200000 wrong=0\ntwo hitsA=200000 hitsB=200000 wrongA=0 wrongB=0')"
 	tools/expect_same.sh test_exception_threads_race26.2 "$$($(TESTTMP)/test_exception_threads_race26)" "$$(printf 'single hits=200000 wrong=0\ntwo hitsA=200000 hitsB=200000 wrongA=0 wrongB=0')"
 	tools/expect_same.sh test_exception_threads_race26.3 "$$($(TESTTMP)/test_exception_threads_race26)" "$$(printf 'single hits=200000 wrong=0\ntwo hitsA=200000 hitsB=200000 wrongA=0 wrongB=0')"
+	# ...and on the targets whose exception chain was one for all threads.
+	# bug-a-exceptions-in-two-threads-crash-on-i386-aarch64-and-arm32
+	@for t in i386 aarch64 arm32; do \
+	  case $$t in i386) q=true;; aarch64) q=qemu-aarch64;; arm32) q=qemu-arm;; esac; \
+	  if ! command -v $$q >/dev/null 2>&1; then echo "  exc_race_x: $$q absent, $$t NOT verified"; continue; fi; \
+	  ./$(COMPILER) --threadsafe --target=$$t test/test_exception_threads_race.pas $(TESTTMP)/exc_race_x_$$t >/dev/null || { echo "exc_race_x $$t compile FAIL"; exit 1; }; \
+	  tools/expect_same.sh exc_race_x/$$t "$$(tools/run_target.sh $$t $(TESTTMP)/exc_race_x_$$t 2>&1 | tail -1)" "two hitsA=200000 hitsB=200000 wrongA=0 wrongB=0" || exit 1; \
+	done
 	# The --threadsafe heap magazine: a lock-free thread-local free block per
 	# size class, emitted at the tkGetMem/tkFreeMem sites. BOTH spellings, and
 	# the plain one is not decoration -- it is the control that the same source
@@ -12647,6 +12655,14 @@ test-threads: $(COMPILER)
 	# bug-a-two-threads-raising-object-exceptions-corrupt-the-heap
 	./$(COMPILER) --threadsafe test/test_threadsafe_exception_two_threads.pas $(TESTTMP)/test_ts_exc_2t26
 	tools/expect_same.sh test_ts_exc_2t26 "$$($(TESTTMP)/test_ts_exc_2t26)" "TS EXC TWO THREADS OK"
+	# ...and on the targets whose exception chain was one for all threads.
+	# bug-a-exceptions-in-two-threads-crash-on-i386-aarch64-and-arm32
+	@for t in i386 aarch64 arm32; do \
+	  case $$t in i386) q=true;; aarch64) q=qemu-aarch64;; arm32) q=qemu-arm;; esac; \
+	  if ! command -v $$q >/dev/null 2>&1; then echo "  ts_exc_2t_x: $$q absent, $$t NOT verified"; continue; fi; \
+	  ./$(COMPILER) --threadsafe --target=$$t test/test_threadsafe_exception_two_threads.pas $(TESTTMP)/ts_exc_2t_x_$$t >/dev/null || { echo "ts_exc_2t_x $$t compile FAIL"; exit 1; }; \
+	  tools/expect_same.sh ts_exc_2t_x/$$t "$$(tools/run_target.sh $$t $(TESTTMP)/ts_exc_2t_x_$$t 2>&1 | tail -1)" "TS EXC TWO THREADS OK" || exit 1; \
+	done
 	./$(COMPILER) --threadsafe test/test_palthread.pas $(TESTTMP)/test_palthread26
 	tools/expect_same.sh test_palthread26 "$$($(TESTTMP)/test_palthread26)" "$$(printf 'thread 0 -> 1000\nthread 1 -> 1001\nthread 2 -> 1002\nthread 3 -> 1003\ntotal ok 4 / 4\nPALTHREAD OK')"
 	# A THREAD ENTRY THAT RETURNS THROUGH THE CALLER-OWNED HIDDEN DESTINATION.
@@ -53867,6 +53883,13 @@ test-quick: $(COMPILER)
 	# one tier containing none of the collateral.
 	./$(COMPILER) test/quick_canary_nilpy.npy $(TESTTMP)/qc_nilpy26
 	tools/expect_same.sh qc_nilpy26 "$$($(TESTTMP)/qc_nilpy26 | tail -1)" "total ok 36 / 36"
+	# two threads that raise, on the other --threadsafe targets
+	@for t in i386 aarch64 arm32; do \
+	  case $$t in i386) q=true;; aarch64) q=qemu-aarch64;; arm32) q=qemu-arm;; esac; \
+	  if ! command -v $$q >/dev/null 2>&1; then echo "  qc_exc_2t: $$q absent, $$t NOT verified"; continue; fi; \
+	  ./$(COMPILER) --threadsafe --target=$$t test/test_threadsafe_exception_two_threads.pas $(TESTTMP)/qc_exc_2t_$$t >/dev/null || { echo "qc_exc_2t $$t compile FAIL"; exit 1; }; \
+	  tools/expect_same.sh qc_exc_2t/$$t "$$(tools/run_target.sh $$t $(TESTTMP)/qc_exc_2t_$$t 2>&1 | tail -1)" "TS EXC TWO THREADS OK" || exit 1; \
+	done
 	# NAMESPACE SCOPE, both directions. Deep on purpose where the rest of this
 	# tier is broad: when `uses` went non-transitive, quick stayed green while
 	# five corpus sources went red, because nothing here imported deeply enough
