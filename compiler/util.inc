@@ -399,6 +399,49 @@ begin
 end;
 {$endif}
 
+{ Raise this process's soft stack limit to 64 MiB, as gcc does at its own start.
+  The parsers and IRLowerAST recurse once per nested expression, about 10 KB a
+  level, so the usual 8 MiB ended at some 800 nested calls. Linux grows the
+  main stack up to the CURRENT limit, and keeps at least 128 MiB below it free
+  of mappings whatever the limit was at exec, so no restart is needed. A limit
+  that is already higher, or a hard limit that is lower, is respected. Failure
+  is harmless: the old limit stays. Not on Windows, where the image header
+  fixes the stack. }
+procedure RaiseStackLimit;
+{$if defined(FPC) or defined(PXX_OS_WINDOWS)}
+begin
+end;
+{$else}
+const
+  WANTED = 64 * 1024 * 1024;
+  RLIMIT_STACK_ID = 3;
+var
+  lim: array[0..1] of Int64;   { rlimit64: soft, hard; -1 = unlimited }
+  nr: Integer;
+  rc: Int64;   { the intrinsic is an expression; its answer is not needed }
+begin
+  nr := 0;
+{$if defined(CPUX86_64)}
+  nr := 302;
+{$elseif defined(CPUAARCH64) or defined(CPU_RISCV32)}
+  nr := 261;
+{$elseif defined(CPU_ARM32)}
+  nr := 369;
+{$elseif defined(CPU_I386)}
+  nr := 340;
+{$endif}
+  if nr = 0 then Exit;
+  lim[0] := -1; lim[1] := -1;
+  if __pxxrawsyscall(nr, 0, RLIMIT_STACK_ID, 0, Int64(@lim[0]), 0, 0) <> 0 then Exit;
+  if (lim[0] < 0) or (lim[0] >= WANTED) then Exit;
+  if (lim[1] >= 0) and (lim[1] < WANTED) then
+    lim[0] := lim[1]
+  else
+    lim[0] := WANTED;
+  rc := __pxxrawsyscall(nr, 0, RLIMIT_STACK_ID, Int64(@lim[0]), 0, 0, 0);
+end;
+{$endif}
+
 function OutOpen(const path: AnsiString): Integer;
 var busy: Boolean; rc: Int64;
 begin

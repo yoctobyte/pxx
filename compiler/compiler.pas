@@ -1736,6 +1736,7 @@ begin
   SetExceptionMask([exInvalidOp, exDenormalized, exZeroDivide,
                     exOverflow, exUnderflow, exPrecision]);
 {$endif}
+  RaiseStackLimit;
   DebugTrace := False;
   DebugInfo := False;
   FpcFloatErrors := False;
