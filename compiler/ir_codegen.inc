@@ -17034,10 +17034,11 @@ begin
     stale stack bytes -> SIGSEGV, or a corrupted value). Nil it here. Scoped to
     UNNAMED (Name='') UNFLAGGED AnsiString/Variant temps: the compiler's own
     hidden temps are all flagged (handled above), so it emits nothing extra here
-    and the self-host fixedpoint stays byte-identical. }
+    and the self-host fixedpoint stays byte-identical. Only what the optimizer
+    minted: the pass before it did the others (IRTempsZeroedTo). }
   if CurProc >= 0 then
     for i := Procs[CurProc].ScopeBase to SymCount - 1 do
-      if (Syms[i].Kind = skLocal) and (Syms[i].Name = '') and
+      if (i >= IRTempsZeroedTo) and (Syms[i].Kind = skLocal) and (Syms[i].Name = '') and
          not Syms[i].IsArray and not SymIsHiddenArgTemp[i] then
       begin
         if Syms[i].TypeKind = tyAnsiString then
@@ -18624,6 +18625,7 @@ begin
       if (Syms[iZeroTmp].Kind = skLocal) and (Syms[iZeroTmp].Name = '') and
          not SymIsHiddenArgTemp[iZeroTmp] then
         EmitZeroFrameSlot(Syms[iZeroTmp].Offset, ManagedLocalZeroBytes(iZeroTmp));
+  IRTempsZeroedTo := SymCount;
   { NilPy: nil every tyClass local this proc has minted since the last
     statement (named comprehension targets, hidden desugar temps, handler
     binders — all created after the prologue zero-init pass). Same placement
@@ -18638,10 +18640,15 @@ begin
     begin
       PyZeroedProc := CurProc;
       PyZeroedUpTo := Procs[CurProc].ScopeBase;
+      if PyPrologueBase <> Procs[CurProc].ScopeBase then PyPrologueTo := 0;
     end;
     for iZeroTmp := PyZeroedUpTo to SymCount - 1 do
+      { a flagged temp is zeroed by the backend's walker, an unnamed one just
+        above when the shared table has its kind: a def had each Variant temp
+        zeroed three times }
       if (Syms[iZeroTmp].Kind = skLocal) and
-         (not Syms[iZeroTmp].IsArray) and (not Syms[iZeroTmp].IsRef) then
+         (not Syms[iZeroTmp].IsArray) and (not Syms[iZeroTmp].IsRef) and (not SymIsHiddenArgTemp[iZeroTmp]) and
+         (((Syms[iZeroTmp].Name <> '') and (iZeroTmp >= PyPrologueTo)) or (ManagedLocalZeroBytes(iZeroTmp) = 0)) then
       begin
         if Syms[iZeroTmp].TypeKind = tyClass then
           EmitZeroFrameSlot(Syms[iZeroTmp].Offset, TARGET_PTR_SIZE)

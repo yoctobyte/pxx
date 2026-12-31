@@ -3645,16 +3645,14 @@ begin
 end;
 
 procedure PyInitVariantLocals(scopeBase: Integer);
-var i: Integer;
+{ The locals a def has at its prologue: the managed ones start empty, as in the
+  Pascal routine body -- a string local is a managed AnsiString, and without
+  this the first assignment released stale stack bytes. CompileAST does the
+  rest, what is minted later and the class references (PyPrologueTo). }
 begin
-  for i := scopeBase to SymCount - 1 do
-    if (Syms[i].Kind = skLocal) and (Syms[i].TypeKind = tyVariant) then
-    begin
-      { Was two raw x86-64 `mov qword [rbp+off], 0` stores, unguarded, so a
-        cross build wrote 20 bytes of x86-64 into the ARM/RISC-V stream.
-        refactor-a-the-missing-layer-between-frontends-and-backends }
-      EmitZeroLocalSlotForTarget(i, TypeSlotSize(tyVariant));
-    end;
+  EmitManagedLocalsZeroInit(scopeBase);
+  PyPrologueTo := SymCount;
+  PyPrologueBase := scopeBase;
 end;
 
 { Nil Python boolean-expression layer: Python precedence (or < and < not <
@@ -23684,6 +23682,9 @@ begin
   Result := True;
 end;
 
+function PyMakeDynMethCallFromArgs(baseNode: Integer; const mname: AnsiString;
+                                   argsHead, n: Integer): Integer; forward;
+
 function PyMakeDynCall(baseNode: Integer): Integer;
 var unboxArg, unboxCall, argsHead, lastArg, argNode, n, sigPi: Integer;
     starSym, starN: Integer;
@@ -23995,6 +23996,19 @@ begin
   else if (n >= 5) and (n <= 8) then dispPi := FindProc('pyvar_callv' + AIntToStr(n));
   if dispPi >= 0 then
   begin
+    { `a.w(b)`, w a method of no class of the program: one call that looks w up
+      and calls it, where the read and the call by themselves were 1.4 KB }
+    if ASTKind[baseNode] = AN_CALL then
+      if ASTIVal[baseNode] = FindProc('pydynattr_get_n') then
+      begin
+        nmArg := ASTLeft[baseNode];
+        nmLit := ASTLeft[ASTRight[nmArg]];
+        if ASTKind[nmLit] = AN_STR_LIT then
+        begin
+          Result := PyMakeDynMethCallFromArgs(ASTLeft[nmArg], TokSliceStr(ASTSOffset[nmLit], ASTSLen[nmLit]), argsHead, n);
+          if Result >= 0 then Exit;
+        end;
+      end;
     dispArg := AllocNode(AN_ARG);
     ASTLeft[dispArg] := baseNode;
     ASTRight[dispArg] := argsHead;
@@ -55070,7 +55084,6 @@ begin
   EmitAggregateDestStash(procIdx);
   EmitParamSpillsForTarget(procIdx, nparams);
   PyInitVariantLocals(Procs[procIdx].ScopeBase);
-  EmitManagedLocalsZeroInit(Procs[procIdx].ScopeBase);
   if bStart = -4 then
   begin
     { A GENERATOR FACTORY (PyGenFactoryFor): the cursor build, over this
@@ -55819,10 +55832,6 @@ begin
   EmitAggregateDestStash(procIdx);
   EmitParamSpillsForTarget(procIdx, nparams);
   PyInitVariantLocals(Procs[procIdx].ScopeBase);
-  { Managed locals must start nil, exactly as in the Pascal routine body — a
-    NilPy string local is a MANAGED AnsiString now, and without this the first
-    assignment released stale stack bytes (`decq -0x10(%rax)` on garbage). }
-  EmitManagedLocalsZeroInit(Procs[procIdx].ScopeBase);
   bodyNode := PyParseBlock;
   Expect(tkDedent, 'dedent');
   { ...and the private parameter slots are seeded before either: the body may
@@ -66215,10 +66224,6 @@ begin
   EmitAggregateDestStash(procIdx);
   EmitParamSpillsForTarget(procIdx, nparams);
   PyInitVariantLocals(Procs[procIdx].ScopeBase);
-  { Managed locals must start nil, exactly as in the Pascal routine body — a
-    NilPy string local is a MANAGED AnsiString now, and without this the first
-    assignment released stale stack bytes (`decq -0x10(%rax)` on garbage). }
-  EmitManagedLocalsZeroInit(Procs[procIdx].ScopeBase);
   PyCurStrDunder := 0;
   if (Procs[procIdx].RetSymIdx >= 0) and not isGenDef and PyStrDunderName(origName) then
     if Syms[Procs[procIdx].RetSymIdx].TypeKind = tyAnsiString then
