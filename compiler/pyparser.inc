@@ -36273,8 +36273,12 @@ begin
           w := Copy(w, k + 1, Length(w))
         else
         begin
+          { another package altogether; `encodings.aliases` is here without a
+            module for encodings }
+          w := LowerCase(w);
+          for k := 1 to Length(w) do if w[k] = '.' then w[k] := '_';
+          if (w <> '') and PyNameOfALibModule(w) then t := '';
           w := '';
-          { another package altogether }
           k := Pos('.', t);
           if k > 0 then t := Copy(t, 1, k - 1);
           if (t <> '') and not Anywhere(t) then
@@ -67223,6 +67227,39 @@ begin
   SymRollbackTo(savedSC); FrameSize := savedFS; CurProc := -1; CurSelfClass := savedSelf;
 end;
 
+{ `a,b` with the flags of the fields that have some: `a,b/rc`. A field comes from
+  the class or from the nearest one above that says something of it. }
+function PyDcFlagged(ci: Integer; const names: AnsiString): AnsiString;
+var i, st, k, p: Integer; nm, key: AnsiString;
+begin
+  Result := '';
+  st := 1;
+  for i := 1 to Length(names) + 1 do
+    if (i > Length(names)) or (names[i] = ',') then
+    begin
+      nm := Copy(names, st, i - st);
+      st := i + 1;
+      if Result <> '' then Result := Result + ',';
+      Result := Result + nm;
+      k := ci;
+      while k >= 0 do
+      begin
+        key := PyRawName(UClsNOff[k], UClsNLen[k]);
+        p := Pos(PY_CLS_ALT, key);
+        if p > 1 then key := Copy(key, 1, p - 1);
+        key := ':' + key + '.' + nm + '/';
+        p := Pos(key, PyDcFieldFlags);
+        if p > 0 then
+        begin
+          p := p + Length(key) - 1;
+          while PyDcFieldFlags[p] <> ':' do begin Result := Result + PyDcFieldFlags[p]; Inc(p); end;
+          Break;
+        end;
+        k := UClsParent[k];
+      end;
+    end;
+end;
+
 procedure PyEmitDataclassHash(ci: Integer);
 { The generated __hash__ of a frozen (or unsafe_hash) @dataclass: equal fields,
   equal hash. A field that cannot be hashed raises, as CPython's tuple of them
@@ -67341,6 +67378,7 @@ begin
       clsName := Copy(clsName, 1, Pos(':', clsName) - 2);
       if Length(clsName) = Length(sep) then sep := clsName;
     end;
+    if PyDcFieldFlags <> '' then sep := PyDcFlagged(ci, sep);
     acc := PyExcFoldLit(sep);
   end
   else

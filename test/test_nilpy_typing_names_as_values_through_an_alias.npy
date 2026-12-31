@@ -1,0 +1,14 @@
+# click.types, rich.pretty
+import os, reprlib
+import dataclasses
+import typing as t
+from typing import Any, Optional
+def g(params):
+    params = (*params, t.Any)
+    return len(params), params[-1] is t.Any
+print(g((1,)))
+print(Any == Any, {1: Any}[1] is Any, Any is None)
+def h(v: t.Any, w: Optional[t.Any] = None) -> t.Any:
+    y: t.Dict[str, t.Any] = {"a": v}
+    return y
+print(h(1), "json.py" in (dataclasses.__file__, reprlib.__file__), os.__file__.endswith("os.py"))

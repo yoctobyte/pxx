@@ -6377,6 +6377,14 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_modules_imported_in_a_loop_over_their_names.npy $(TESTTMP)/test_nilpy_b89_122_1_26
+	$(TESTTMP)/test_nilpy_b89_122_1_26 | diff -u test/test_nilpy_modules_imported_in_a_loop_over_their_names.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_the_options_of_a_dataclass_field_in_another_module.npy $(TESTTMP)/test_nilpy_b89_121_1_26
+	$(TESTTMP)/test_nilpy_b89_121_1_26 | diff -u test/test_nilpy_the_options_of_a_dataclass_field_in_another_module.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_guarded_import_over_a_dotted_library_module.npy $(TESTTMP)/test_nilpy_b89_120_1_26
+	$(TESTTMP)/test_nilpy_b89_120_1_26 | diff -u test/test_nilpy_a_guarded_import_over_a_dotted_library_module.expected -
+	./$(COMPILER) test/test_nilpy_typing_names_as_values_through_an_alias.npy $(TESTTMP)/test_nilpy_b89_119_1_26
+	$(TESTTMP)/test_nilpy_b89_119_1_26 | diff -u test/test_nilpy_typing_names_as_values_through_an_alias.expected -
 	./$(COMPILER) test/test_nilpy_class_getitem_in_the_annotations_of_a_def.npy $(TESTTMP)/test_nilpy_b89_118_1_26
 	$(TESTTMP)/test_nilpy_b89_118_1_26 | diff -u test/test_nilpy_class_getitem_in_the_annotations_of_a_def.expected -
 	./$(COMPILER) test/test_nilpy_the_table_of_encodings_and_a_codec_by_its_name.npy $(TESTTMP)/test_nilpy_b89_117_1_26

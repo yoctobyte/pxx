@@ -1,0 +1,46 @@
+# requests through charset_normalizer; get_ipython in rich
+import builtins
+import subprocess
+try:
+    from py_dotted.enc import X as A
+except ImportError as e:
+    A = e
+try:
+    from py_dotted.sax import X as B
+except ImportError as e:
+    B = e
+try:
+    from py_dotted.gone import X as C
+except ImportError as e:
+    C = "gone"
+print(A, B, C)
+
+hooks = []
+def install(k):
+    def hook(v):
+        print("hook", k, v)
+    try:
+        ip = get_ipython()
+    except NameError:
+        hooks.append(hook)
+    else:
+        from IPython.core.formatters import BaseFormatter
+
+        class RichFormatter(BaseFormatter):
+            def __call__(self, value):
+                return k
+        ip.display_formatter = RichFormatter()
+
+install(3)
+hooks[0](4)
+try:
+    raise ValueError(1)
+except TypeError:
+    print("t")
+except ValueError as e:
+    print("v", e)
+else:
+    print("else")
+print("behind")
+p = subprocess.Popen(args=["sh", "-c", "exit 3"])
+print(p.wait(), p.args[0])

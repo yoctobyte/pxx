@@ -99,7 +99,7 @@ type
     { `Popen(argv, stdout=, stderr=, stdin=, text=, bufsize=, cwd=,
       universal_newlines=)`. argv is a Python LIST. See the unit header for
       what is refused. }
-    constructor Create(const argv: Variant; const stdout: Variant = 0;
+    constructor Create(const args: Variant; const stdout: Variant = 0;
                        const stderr: Variant = 0; const stdin: Variant = 0;
                        const text: Variant = 0; const bufsize: Variant = 0;
                        const cwd: Variant = 0;
@@ -393,7 +393,7 @@ begin
   if Result then begin r := pp[0]; w := pp[1]; end;
 end;
 
-constructor Popen.Create(const argv: Variant; const stdout, stderr, stdin,
+constructor Popen.Create(const args: Variant; const stdout, stderr, stdin,
                          text, bufsize, cwd, universal_newlines, shell, env,
                          start_new_session, close_fds, encoding, errors: Variant);
 var l: TPyList; i, devNull, devNullIn, devNullErr, res: Integer;
@@ -414,12 +414,12 @@ begin
   Self.stdin := nil;
   Self.stdout := nil;
   Self.stderr := nil;
-  Self.args := argv;
+  Self.args := args;
   FText := pyvar_to_bool(text) or pyvar_to_bool(universal_newlines) or
            (pyvartag(encoding) = 6) or (pyvartag(errors) = 6);
   if pyvartag(encoding) = 6 then FEncoding := encoding else FEncoding := pynone;
   if pyvartag(errors) = 6 then FErrors := errors else FErrors := pynone;
-  run := ArgvOf(argv, shell);
+  run := ArgvOf(args, shell);
   prog := ArgvProgram(run);
   l := pylist_v(run);
   { argv[0] is the program itself, as execve wants it, then the arguments,

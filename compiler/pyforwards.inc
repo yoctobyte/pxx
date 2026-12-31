@@ -534,6 +534,7 @@ function PyRangeUsesName(lo, hi: Integer; const nm: AnsiString): Boolean; forwar
 function PyPromoteCellSym(si, seq: Integer): Integer; forward;   { Nil Python: make a local a frame cell }
 function PyMakeBoolLit(v: Boolean): Integer; forward;
 function PySubModuleThere(const nm: AnsiString): Boolean; forward;
+function PyDcFlagged(ci: Integer; const names: AnsiString): AnsiString; forward;
 function PySubOwnImports(lo: Integer): Boolean; forward;
 function PySubSourceOf(const path: AnsiString): AnsiString; forward;
 function PyLateHas(const t, nm: AnsiString): Boolean; forward;

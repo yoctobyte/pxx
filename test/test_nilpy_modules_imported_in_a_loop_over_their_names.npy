@@ -1,0 +1,8 @@
+# requests.packages
+import sys
+for p in ("json", "textwrap"):
+    locals()[p] = __import__(p)
+    for mod in list(sys.modules):
+        if mod == p or mod.startswith(f"{p}."):
+            sys.modules[f"my.{mod}"] = sys.modules[mod]
+print("my.json" in sys.modules, json.dumps([1]), textwrap.dedent("  a"), p)

@@ -19903,6 +19903,8 @@ end;
 type
   TPyDcField = class
     name: AnsiString;
+    init, repr, compare, kw_only: Boolean;
+    hash, metadata: Variant;
   end;
   TPyDcNamesFn = function(self: Pointer): AnsiString;
 
@@ -19929,10 +19931,11 @@ begin
   Result := PyDcNames(v, names);
 end;
 
-{ the next name off the front of a 'x,y' list }
-function PyDcNextName(var names: AnsiString): AnsiString;
+{ the next name off the front of a 'x,y/rc' list, and its flags }
+function PyDcNextFlagged(var names: AnsiString; var flags: AnsiString): AnsiString;
 var i: Integer;
 begin
+  flags := '';
   i := Pos(',', names);
   if i = 0 then begin Result := names; names := ''; end
   else
@@ -19940,6 +19943,18 @@ begin
     Result := Copy(names, 1, i - 1);
     names := Copy(names, i + 1, Length(names) - i);
   end;
+  i := Pos('/', Result);
+  if i > 0 then
+  begin
+    flags := Copy(Result, i + 1, Length(Result) - i);
+    Result := Copy(Result, 1, i - 1);
+  end;
+end;
+
+function PyDcNextName(var names: AnsiString): AnsiString;
+var flags: AnsiString;
+begin
+  Result := PyDcNextFlagged(names, flags);
 end;
 
 function pydc_fieldmap(const v: Variant): TPyDict;
@@ -19957,7 +19972,7 @@ begin
 end;
 
 function pydc_fields(const v: Variant): TPyList;
-var names: AnsiString; f: TPyDcField;
+var names, flags: AnsiString; f: TPyDcField; md: TPyDict;
 begin
   if not PyDcNames(v, names) then
     raise TypeError.Create('must be called with a dataclass type or instance');
@@ -19965,7 +19980,15 @@ begin
   while names <> '' do
   begin
     f := TPyDcField.Create;
-    f.name := PyDcNextName(names);
+    f.name := PyDcNextFlagged(names, flags);
+    f.repr := Pos('r', flags) = 0;
+    f.compare := Pos('c', flags) = 0;
+    f.init := Pos('i', flags) = 0;
+    f.kw_only := False;
+    f.hash := pynone;
+    md := TPyDict.Create;
+    f.metadata := md;
+    PXXObjRelease(Pointer(md));
     Result.append(f);
     PXXObjRelease(Pointer(f));
   end;

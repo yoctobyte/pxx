@@ -17600,6 +17600,8 @@ begin
         begin
           r := w;
           if Pos('.', r) > 0 then r := Copy(r, 1, Pos('.', r) - 1);
+          { `encodings.aliases` is here without a module for encodings }
+          if PySubModuleThere(w) then r := 'sys';
           for a := 1 to Length(w) do if w[a] = '.' then w[a] := '/';
           if not PySubModuleThere(r) and not PyNameOfALibModule(LowerCase(r)) and
              not PySubFindModule(r, 0) and not PySubFindModule(w, 0) then
@@ -18851,6 +18853,15 @@ begin
         kwSeen := True;
       end;
       if noRepr or noCmp or noInit or kwOnly then marked := True;
+      if (noRepr or noCmp or noInit) and not isIv then
+      begin
+        if PyDcFieldFlags = '' then PyDcFieldFlags := ':';
+        PyDcFieldFlags := PyDcFieldFlags + PyLexTokText(c + 1) + '.' + nm + '/';
+        if noRepr then PyDcFieldFlags := PyDcFieldFlags + 'r';
+        if noCmp then PyDcFieldFlags := PyDcFieldFlags + 'c';
+        if noInit then PyDcFieldFlags := PyDcFieldFlags + 'i';
+        PyDcFieldFlags := PyDcFieldFlags + ':';
+      end;
       if not isIv and (Pos(',' + nm + ',', ',' + alls) <= 0) then alls := alls + nm + ',';
       if not noRepr and (Pos(':' + nm + ':', rs) <= 0) then rs := rs + nm + ':';
       if not noCmp and (Pos(':' + nm + ':', cs) <= 0) then cs := cs + nm + ':';
@@ -23612,6 +23623,55 @@ begin
     end;
 end;
 
+{ A try whose suite is `raise ..` and nothing else, as PySubUnbound leaves
+  `ip = get_ipython()`: its `else` never runs, and may want what is not there }
+procedure PySubRaiseElse(lo: Integer);
+var h, k, q, e: Integer; b: TPyTokBuf;
+
+  function CallsNothing(a: Integer): Boolean;
+  { is the line at a `x = f()`, under `except NameError:`, with an f that this
+    file only ever calls }
+  var j: Integer; w: AnsiString;
+  begin
+    Result := False;
+    if (Tokens[a].Kind <> tkIdent) or (Tokens[a + 1].Kind <> tkAssign) or (Tokens[a + 2].Kind <> tkIdent) or
+       (Tokens[a + 3].Kind <> tkLParen) or (Tokens[a + 4].Kind <> tkRParen) or (Tokens[a + 5].Kind <> tkNewline) then Exit;
+    if not PyNcIs(PyNcEnd(h) + 1, 'NameError') then Exit;
+    w := PyLexTokText(a + 2);
+    if Pos(':' + w + ':', PY_KNOWN_NAMES) > 0 then Exit;
+    for j := lo + 1 to TokCount - 2 do
+    begin
+      if (Tokens[j].Kind = tkStar) and (Tokens[j - 1].Kind = tkUses) then Exit;
+      if PyNcIs(j, w) then
+        if (Tokens[j + 1].Kind <> tkLParen) or (Tokens[j - 1].Kind in [tkFunction, tkClass]) then Exit;
+    end;
+    Result := True;
+  end;
+
+begin
+  if lo < 0 then lo := 0;
+  for h := TokCount - 8 downto lo do
+    if Tokens[h].Kind = tkTry then
+    begin
+      if (Tokens[h + 1].Kind <> tkColon) or (Tokens[h + 3].Kind <> tkIndent) then Continue;
+      k := PyNcEnd(h);
+      if (k < 0) or (Tokens[k].Kind <> tkExcept) then Continue;
+      if (Tokens[h + 4].Kind <> tkRaise) and not CallsNothing(h + 4) then Continue;
+      { one statement, on one line }
+      q := PySubLineEnd(h + 4);
+      if (Tokens[q].Kind <> tkNewline) or (Tokens[q + 1].Kind <> tkDedent) then Continue;
+      while (k > 0) and (Tokens[k].Kind = tkExcept) do k := PyNcEnd(k);
+      if k < 0 then Continue;
+      if Tokens[k].Kind <> tkElse then Continue;
+      e := PyNcEnd(k);
+      if e < 0 then Continue;
+      PySubSnippet('pass' + #10, Tokens[k].Line, b);
+      while (b.N > 0) and (b.T[b.N - 1].Kind = tkEOF) do Dec(b.N);
+      RemoveTokens(k + 4, e - k - 5);
+      PyTbInsert(k + 4, b);
+    end;
+end;
+
 procedure PySubUnbound(lo: Integer);
 { `try: unicode` / `except NameError: unicode = str`, and what a `del x` left:
   a module that names NameError can ask whether a name is bound. A read of one
@@ -28270,6 +28330,18 @@ end;
   typing where a value is wanted, not in an annotation. lib/rtl/mimic__pxxtname.py
   has the object. A line `T = Any` of the module itself names a type
   (PySubTypeAliases). }
+{ the name at i is typing, or `t` of `import typing as t` }
+function PySubIsTyping(i, lo: Integer): Boolean;
+var k: Integer; w: AnsiString;
+begin
+  Result := PyNcIs(i, 'typing');
+  if Result or (Tokens[i].Kind <> tkIdent) then Exit;
+  w := PyLexTokText(i);
+  for k := lo to TokCount - 5 do
+    if Tokens[k].Kind = tkUses then
+      if PyNcIs(k + 1, 'typing') and PyNcIs(k + 2, 'as') and PyNcIs(k + 3, w) then begin Result := True; Exit; end;
+end;
+
 procedure PySubTypingValues(lo: Integer);
 const NAMES = ':Any:List:Dict:Set:FrozenSet:Tuple:Optional:Union:Callable:Type:ClassVar:Final:Literal:NoReturn:';
 var i, a, z, st, at: Integer; w: AnsiString; b: TPyTokBuf; hit, ok, cmp: Boolean;
@@ -28280,13 +28352,14 @@ begin
   for i := TokCount - 2 downto lo + 2 do
   begin
     if Tokens[i].Kind <> tkIdent then Continue;
-    if not (Tokens[i + 1].Kind in [tkComma, tkRParen, tkRBrack, tkEnd, tkNewline, tkSemicolon, tkColon, tkElse, tkAnd, tkOr]) then Continue;
+    if not (Tokens[i + 1].Kind in [tkComma, tkRParen, tkRBrack, tkEnd, tkNewline, tkSemicolon, tkColon, tkElse, tkAnd, tkOr, tkEq, tkNeq]) and
+       not PyNcIs(i + 1, 'is') then Continue;
     w := PyLexTokText(i);
     if Pos(':' + w + ':', NAMES) = 0 then Continue;
     a := i;
     if Tokens[i - 1].Kind = tkDot then
     begin
-      if not PyNcIs(i - 2, 'typing') then Continue;
+      if not PySubIsTyping(i - 2, lo) then Continue;
       a := i - 2;
     end
     { imported again from collections.abc: that one is a class }
@@ -34888,6 +34961,68 @@ begin
   PySubInsertTop(at, lo, b);
 end;
 
+{ `for p in ("urllib3", "idna"): locals()[p] = __import__(p)` of a module
+  (requests.packages): `import urllib3`, `import idna` ahead of the loop }
+procedure PySubImportLoop(lo: Integer);
+var i, k, z, f: Integer; w, t: AnsiString; b: TPyTokBuf; ok: Boolean;
+begin
+  for i := TokCount - 12 downto lo + 1 do
+    if (PyNcIs(i, 'locals') or PyNcIs(i, 'globals')) and (Tokens[i + 1].Kind = tkLParen) and (Tokens[i + 2].Kind = tkRParen) and
+       (Tokens[i + 3].Kind = tkLBrack) and (Tokens[i + 4].Kind = tkIdent) and (Tokens[i + 5].Kind = tkRBrack) and
+       (Tokens[i + 6].Kind = tkAssign) and PyNcIs(i + 7, '__import__') and (Tokens[i + 8].Kind = tkLParen) and
+       (Tokens[i + 10].Kind = tkRParen) and (Tokens[i + 11].Kind = tkNewline) and PyNcLineStart(i, lo) then
+    begin
+      w := PyLexTokText(i + 4);
+      f := PySubOuter(i, lo);
+      if not PyNcIs(i + 9, w) or (f < 0) then Continue;
+      if not PySubIsFor(f) or (PySubOuter(f, lo) >= 0) or not PyNcIs(f + 1, w) or (Tokens[f + 2].Kind <> tkIn) or
+         not (Tokens[f + 3].Kind in [tkLParen, tkLBrack]) then Continue;
+      z := PySubClose(f + 3);
+      if Tokens[z + 1].Kind <> tkColon then Continue;
+      ok := True;
+      t := '';
+      for k := f + 4 to z - 1 do
+        if Tokens[k].Kind = tkString then
+        begin
+          if (Pos('.', PyLexTokText(k)) > 0) or not PySubFindModule(PyLexTokText(k), 0) then ok := False;
+          t := t + 'import ' + PyLexTokText(k) + #10;
+        end
+        else if Tokens[k].Kind <> tkComma then ok := False;
+      if not ok or (t = '') then Continue;
+      RemoveTokens(i + 1, 10);
+      PyNcSetName(i, 'pass');
+      PySubSnippet(t, Tokens[f].Line, b);
+      while (b.N > 0) and (b.T[b.N - 1].Kind = tkEOF) do Dec(b.N);
+      PyTbInsert(f, b);
+    end;
+end;
+
+{ `reprlib.__file__`, of a module that pxx has built in: no file on this
+  machine, and a name that says so }
+procedure PySubLibraryFiles(lo: Integer);
+var i, k: Integer; nm: AnsiString; known: Boolean; b: TPyTokBuf;
+begin
+  for i := TokCount - 3 downto lo + 2 do
+    if PyNcIs(i, '__file__') and (Tokens[i - 1].Kind = tkDot) and (Tokens[i - 2].Kind = tkIdent) and
+       (Tokens[i + 1].Kind <> tkAssign) then
+    begin
+      if i > lo + 2 then if Tokens[i - 3].Kind = tkDot then Continue;
+      nm := PyLexTokText(i - 2);
+      if Pos(':' + nm + ':', PY_STDLIB_NAMES) = 0 then Continue;
+      known := False;
+      for k := lo + 1 to TokCount - 3 do
+        if (Tokens[k].Kind in [tkUses, tkComma]) and PyNcIs(k + 1, nm) and
+           (Tokens[k + 2].Kind in [tkNewline, tkSemicolon, tkComma]) then
+          if Tokens[PyNcLineStartOf(k, lo)].Kind = tkUses then known := True;
+      if not known then Continue;
+      if PySubOwnModule(nm, 0) then Continue;
+      PyTbInit(b);
+      PyTbAdd(b, tkString, '<pxx>/' + nm + '.py', Tokens[i].Line);
+      RemoveTokens(i - 2, 3);
+      PyTbInsert(i - 2, b);
+    end;
+end;
+
 { `a = b = math.ceil`, a function of a library module: `a = math.ceil` and
   `b = a`. In a chain it was read as a number. }
 procedure PySubChainModAttr(lo: Integer);
@@ -35060,6 +35195,8 @@ begin
     PySubAttrParens(lo);
     PySubPropCalls(lo);
     PySubChainModAttr(lo);
+    PySubLibraryFiles(lo);
+    PySubImportLoop(lo);
     PySubBusy := True;      { its snippets are lowered with the rest }
     PySubImportLines(lo);      { before a pass takes such a line for the import alone }
     PySubJoinLiterals(lo);
@@ -35104,6 +35241,7 @@ begin
   begin
     PySubKnownIfs(lo);
     PySubDeadTry(lo);
+    PySubRaiseElse(lo);
     PySubForms(lo);
     PySubIfBuiltins(lo);
     PySubVarBuiltins(lo);
@@ -35279,6 +35417,7 @@ begin
   PySubOldNames(lo);
   PySubSysGet(lo);
   PySubUnbound(lo);
+  PySubRaiseElse(lo);
   PySubFieldLines(lo);
   PySubTypeMethods(lo);
   PySubClassVars(lo);
