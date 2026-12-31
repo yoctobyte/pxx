@@ -8663,6 +8663,7 @@ function pyvar_callv_kw(const cb: Variant; nPos: Integer;
 var o: Pointer; lst: TPyList;
 begin
   Result := pynone;
+  if pyvartag(cb) in [0..6] then PyRaiseNotCallableV(cb);
   if pycallback_is(cb) then
   begin
     Result := pybound_pair_call_kw(Pointer(NativeInt(PPyRec(@cb)^.Payload)),

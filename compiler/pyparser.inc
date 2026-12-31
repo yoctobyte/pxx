@@ -72270,8 +72270,94 @@ end;
 
 { `import pytz` at the top of a module that pytz imports at its own top, and
   `pytz._p` in a def: `( _pxxlate_4 )`, as many tokens. }
+procedure PyLateAttrsOf(const path, nm: AnsiString; k, di, last, lo: Integer; vars: Boolean);
+{ the reads `nm.x` behind token k; vars: of its variables, in defs }
+var j, d: Integer; text, x, seen, v, org: AnsiString;
+begin
+  text := PyLateSource(path);
+  seen := ':';
+  for j := k + 1 to last do
+    if (Tokens[j].Kind = tkIdent) and (Tokens[j + 1].Kind = tkDot) and (Tokens[j + 2].Kind = tkIdent) and
+       (Tokens[j - 1].Kind <> tkDot) and (GetTokenStr(j) = nm) then
+    begin
+      d := PySubDefOf(j, lo);
+      { a store is refused when it runs; `+=` into the value given was lost }
+      if (Tokens[j + 3].Kind in [tkAssign, tkPlusEq, tkMinusEq, tkStarEq, tkSlashEq, tkModEq, tkTrueDivEq, tkAmpEq, tkPipeEq, tkXorEq,
+                                 tkShlEq, tkShrEq]) and PyNcLineStart(j, lo) then Continue;
+      if vars and (d < 0) then Continue;
+      if d < 0 then
+      begin
+        { `mutagen.version_string` in a class body: this module waits }
+        if (PyLateWaits(path) < 0) or not PyLateHas(text, GetTokenStr(j + 2)) then Continue;
+        PyLateWaitFor(PyLateWaits(path));
+      end
+      else if di >= 0 then
+      begin
+        if d <> di then Continue;
+      end
+      else if PySubBoundAt(j, d, PyNcEnd(d), nm) then Continue;
+      x := GetTokenStr(j + 2);
+      { a class or a def is known by its name }
+      if vars then
+        if (Pos(#10 + 'class ' + x, #10 + text) > 0) or (Pos(#10 + 'def ' + x, #10 + text) > 0) then Continue;
+      d := Pos(':' + x + '=', seen);
+      if d > 0 then
+      begin
+        d := d + Length(x) + 2;
+        v := '';
+        while seen[d] <> ':' do begin v := v + seen[d]; Inc(d); end;
+      end
+      else
+      begin
+        v := '-';
+        if PyLateHas(text, x) or (Pos(':' + PySubReexport(text, x, org) + ':', '::.:' + path + ':') = 0) then
+        begin
+          v := PyLateNew(path);
+          PyTbAdd(PyLateBuf[PyLateN - 1], tkIdent, x, Tokens[j].Line);
+          PyTbAdd(PyLateBuf[PyLateN - 1], tkNewline, '', Tokens[j].Line);
+          PyTbAdd(PyLateBuf[PyLateN - 1], tkEOF, '', Tokens[j].Line);
+        end;
+        seen := seen + x + '=' + v + ':';
+      end;
+      if v = '-' then Continue;
+      Tokens[j].Kind := tkLParen;
+      PyNcSetName(j + 1, v);
+      Tokens[j + 1].Kind := tkIdent;
+      Tokens[j + 2].Kind := tkRParen;
+    end;
+end;
+
+{ The module that `from ..a import` at token i names, k at its `import`; '' for none }
+function PyLateFromPath(i: Integer; var k: Integer): AnsiString;
+var level, w, p: Integer; own: AnsiString;
+begin
+  k := i + 1;
+  level := 0;
+  while Tokens[k].Kind = tkDot do begin Inc(k); Inc(level); end;
+  Result := '';
+  while Tokens[k].Kind in [tkIdent, tkDot] do
+  begin
+    if Tokens[k].Kind = tkDot then Result := Result + '.' else Result := Result + GetTokenStr(k);
+    Inc(k);
+  end;
+  if Tokens[k].Kind <> tkUses then Result := '';
+  if (level = 0) or (Tokens[k].Kind <> tkUses) then Exit;
+  own := PyModuleNameOfUnit;
+  w := level;
+  if (Length(CurUnitPyRel) >= 11) and (Copy(CurUnitPyRel, Length(CurUnitPyRel) - 10, 11) = '__init__.py') then Dec(w);
+  while w > 0 do
+  begin
+    p := Length(own);
+    while (p > 0) and (own[p] <> '.') do Dec(p);
+    own := Copy(own, 1, p - 1);
+    Dec(w);
+  end;
+  if Result = '' then Result := own
+  else if own <> '' then Result := own + '.' + Result;
+end;
+
 procedure PyLateAttrs(lo, hi: Integer);
-var i, k, j, d, di, last: Integer; path, nm, text, x, seen, v, org: AnsiString;
+var i, k, e, di, last: Integer; path, nm, text: AnsiString;
 begin
   if PyOpenN < 2 then Exit;
   for i := lo to hi - 3 do
@@ -72291,53 +72377,27 @@ begin
       nm := path;
       if PyNcIs(k, 'as') then begin nm := GetTokenStr(k + 1); Inc(k, 2); end;
       if (Tokens[k].Kind <> tkNewline) or (Pos('.', nm) > 0) or not PyLateOpen(path) then Continue;
-      text := PyLateSource(path);
-      seen := ':';
-      for j := k + 1 to last do
-        if (Tokens[j].Kind = tkIdent) and (Tokens[j + 1].Kind = tkDot) and (Tokens[j + 2].Kind = tkIdent) and
-           (Tokens[j - 1].Kind <> tkDot) and (GetTokenStr(j) = nm) then
-        begin
-          d := PySubDefOf(j, lo);
-          { a store is refused when it runs; `+=` into the value given was lost }
-          if (Tokens[j + 3].Kind in [tkAssign, tkPlusEq, tkMinusEq, tkStarEq, tkSlashEq, tkModEq, tkTrueDivEq, tkAmpEq, tkPipeEq, tkXorEq,
-                                     tkShlEq, tkShrEq]) and PyNcLineStart(j, lo) then Continue;
-          if d < 0 then
-          begin
-            { `mutagen.version_string` in a class body: this module waits }
-            if (PyLateWaits(path) < 0) or not PyLateHas(text, GetTokenStr(j + 2)) then Continue;
-            PyLateWaitFor(PyLateWaits(path));
-          end
-          else if di >= 0 then
-          begin
-            if d <> di then Continue;
-          end
-          else if PySubBoundAt(j, d, PyNcEnd(d), nm) then Continue;
-          x := GetTokenStr(j + 2);
-          d := Pos(':' + x + '=', seen);
-          if d > 0 then
-          begin
-            d := d + Length(x) + 2;
-            v := '';
-            while seen[d] <> ':' do begin v := v + seen[d]; Inc(d); end;
-          end
-          else
-          begin
-            v := '-';
-            if PyLateHas(text, x) or (Pos(':' + PySubReexport(text, x, org) + ':', '::.:' + path + ':') = 0) then
-            begin
-              v := PyLateNew(path);
-              PyTbAdd(PyLateBuf[PyLateN - 1], tkIdent, x, Tokens[j].Line);
-              PyTbAdd(PyLateBuf[PyLateN - 1], tkNewline, '', Tokens[j].Line);
-              PyTbAdd(PyLateBuf[PyLateN - 1], tkEOF, '', Tokens[j].Line);
-            end;
-            seen := seen + x + '=' + v + ':';
-          end;
-          if v = '-' then Continue;
-          Tokens[j].Kind := tkLParen;
-          PyNcSetName(j + 1, v);
-          Tokens[j + 1].Kind := tkIdent;
-          Tokens[j + 2].Kind := tkRParen;
-        end;
+      PyLateAttrsOf(path, nm, k, di, last, lo, False);
+    end
+    else if (i >= 0) and (Tokens[i].Kind = tkIdent) and PyNcIs(i, 'from') and PyNcLineStart(i, lo) then
+    begin
+      { `from pkg import errors`, a module that is still being read }
+      path := PyLateFromPath(i, k);
+      if path = '' then Continue;
+      di := PySubDefOf(i, lo);
+      last := hi - 3;
+      if di >= 0 then last := PyNcEnd(di) - 1;
+      e := k;
+      while not (Tokens[e].Kind in [tkNewline, tkSemicolon, tkEOF]) do Inc(e);
+      while k < e do
+      begin
+        Inc(k);
+        if Tokens[k].Kind <> tkIdent then Continue;
+        nm := GetTokenStr(k);
+        text := path + '.' + nm;
+        if PyNcIs(k + 1, 'as') and (Tokens[k + 2].Kind = tkIdent) then begin Inc(k, 2); nm := GetTokenStr(k); end;
+        if PyLateOpen(text) then PyLateAttrsOf(text, nm, e, di, last, lo, True);
+      end;
     end;
 end;
 

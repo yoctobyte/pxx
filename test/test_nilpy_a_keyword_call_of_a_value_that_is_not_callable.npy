@@ -1,0 +1,5 @@
+# x(a=1) where x is None, a number or a str
+def f(x): return x(a=1)
+for v in (None, 3, "s", 2.5):
+    try: f(v)
+    except TypeError as e: print(e)

@@ -6377,6 +6377,10 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_a_keyword_call_of_a_value_that_is_not_callable.npy $(TESTTMP)/test_nilpy_b89_60_1_26
+	$(TESTTMP)/test_nilpy_b89_60_1_26 | diff -u test/test_nilpy_a_keyword_call_of_a_value_that_is_not_callable.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_variable_of_a_module_that_is_still_being_read.npy $(TESTTMP)/test_nilpy_b89_59_1_26
+	$(TESTTMP)/test_nilpy_b89_59_1_26 | diff -u test/test_nilpy_a_variable_of_a_module_that_is_still_being_read.expected -
 	./$(COMPILER) test/test_nilpy_fields_of_a_tuple_store_keep_their_order.npy $(TESTTMP)/test_nilpy_b89_58_1_26
 	$(TESTTMP)/test_nilpy_b89_58_1_26 | diff -u test/test_nilpy_fields_of_a_tuple_store_keep_their_order.expected -
 	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_an_imported_variable_named_like_a_math_routine.npy $(TESTTMP)/test_nilpy_b89_57_1_26
