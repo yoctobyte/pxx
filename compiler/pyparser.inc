@@ -71974,7 +71974,7 @@ begin
 end;
 
 procedure PyLateImports(lo, hi: Integer);
-var i, k, e, level, n, p, w: Integer; path, own, nm: AnsiString; src, names: TPyTokBuf; ok: Boolean;
+var i, k, e, level, n, p, w: Integer; path, own, nm: AnsiString; src, names: TPyTokBuf; ok, bare: Boolean;
 begin
   if PyOpenN < 2 then Exit;
   for i := lo to hi - 5 do
@@ -71992,6 +71992,7 @@ begin
       end;
       { `from . import NAMES` in a def: of the package itself }
       if (path = '') and ((level = 0) or (PySubDefOf(i, lo) < 0)) or (Tokens[k].Kind <> tkUses) then Continue;
+      bare := path = '';
       if level > 0 then
       begin
         own := PyModuleNameOfUnit;
@@ -72031,6 +72032,8 @@ begin
           PyTbTok(src, Tokens[k]);
           { a submodule, which is there while its package is open }
           if (PyLateSource(path + '.' + GetTokenStr(k)) <> '') and not PyLateHas(PyLateSource(path), GetTokenStr(k)) then ok := False;
+          { `try: from . import _speedups` of a package without one: ImportError }
+          if bare and not PyLateHas(PyLateSource(path), GetTokenStr(k)) then ok := False;
           if PyNcIs(k + 1, 'as') and (Tokens[k + 2].Kind = tkIdent) then Inc(k, 2);
           PyTbTok(names, Tokens[k]);
         end

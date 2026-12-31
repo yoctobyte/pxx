@@ -7,3 +7,6 @@ py_ownpkg.N = 9
 py_ownpkg.FLAG = "set"
 py_ownpkg.NAMES.append("more")
 print(py_ownpkg.check("more"), py_ownpkg.deep()[1], py_ownpkg.up())
+# a module that the package does not have
+from py_ownpkg import val
+print(val.AT_THE_TOP, val.optional(), val.optional_too())
