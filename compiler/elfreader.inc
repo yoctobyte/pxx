@@ -3268,6 +3268,52 @@ begin
   Result := (status and $FFFF) = 0;
 end;
 
+{ This same command again with one more option, in place of this process: the
+  answer to a mode that has to be known before the first line is read, and
+  turns out to be needed in the middle. The option goes first, where it is an
+  argument of nothing. Comes back only when it cannot be done. }
+procedure PxxRestartWith(const option: AnsiString);
+var args: array of AnsiString;
+    argv, envv: array of PChar;
+    i, n, st: Integer;
+    rc: Int64;
+    selfExe: AnsiString;
+begin
+  selfExe := '/proc/self/exe';
+  n := ParamCount + 2;
+  SetLength(args, n);
+  SetLength(argv, n + 1);
+  args[0] := ParamStr(0);
+  args[1] := option;
+  for i := 1 to ParamCount do args[i + 1] := ParamStr(i);
+  for i := 0 to n - 1 do argv[i] := PChar(args[i]);
+  argv[n] := nil;
+  PxxEnvLoad;
+  st := 0;
+  SetLength(envv, 1);
+  i := 1;
+  while i <= Length(PxxEnvBlock) do
+  begin
+    SetLength(envv, st + 2);
+    envv[st] := @PxxEnvBlock[i];
+    Inc(st);
+    while (i <= Length(PxxEnvBlock)) and (PxxEnvBlock[i] <> Chr(0)) do Inc(i);
+    Inc(i);
+  end;
+  envv[st] := nil;
+{$ifdef FPC}
+  rc := fpExecve(PChar(selfExe), @argv[0], @envv[0]);
+{$else}
+{$if defined(CPUX86_64)}
+  rc := __pxxrawsyscall(59, Int64(PChar(selfExe)), Int64(@argv[0]), Int64(@envv[0]), 0, 0, 0);
+{$elseif defined(CPUAARCH64)}
+  rc := __pxxrawsyscall(221, Int64(PChar(selfExe)), Int64(@argv[0]), Int64(@envv[0]), 0, 0, 0);
+{$else}
+  rc := -38;
+{$endif}
+{$endif}
+end;
+
 { Find, or build, the runtime object for this marker. '' on failure. }
 function ElfRtProvide(const marker: AnsiString; threadSafe: Boolean): AnsiString;
 var dir, base, path, tmp, src, srcText: AnsiString;

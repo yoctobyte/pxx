@@ -17,6 +17,7 @@ threads at once.
 > These are advanced surfaces. Multi-threaded code compiled without
 > `--threadsafe` shares unmanaged refcounts and will corrupt managed strings and
 > dynamic arrays under contention. Build threaded programs with `--threadsafe`.
+> (After pin v458 a Nil Python program that imports `threading` gets the flag by itself.)
 
 ## Targets
 

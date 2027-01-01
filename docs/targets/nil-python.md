@@ -74,7 +74,6 @@ Checked on 2027-01-01 against CPython 3.14.4, on x86-64, i386, arm32 and riscv32
 | --- | --- | --- |
 | a name, parameter or result annotated `int` that gets a value of 2\*\*63 or more at run time | keeps the value | the annotation declares a 64-bit integer: a value of 2\*\*64 or more raises `OverflowError`, and one from 2\*\*63 up to 2\*\*64 - 1 is stored as its 64-bit pattern and **reads back negative**. Where the compiler sees a large value coming, such as `f(2 ** 70)`, it uses an integer of any size by itself. Without the annotation the integer has any size. |
 | `a.nope()` where the class of `a` is known and no class declares `nope` | `AttributeError` at run time | compile error: `A has no method nope` |
-| `import threading` | works | needs the `--threadsafe` compiler flag; the error says so |
 
 A Pascal `array of T` that a Pascal routine returns can be indexed straight
 off the call (`d.MakeArr(4)[3]`). Since v450 (`63c957f093` and
@@ -299,9 +298,17 @@ The shims in pin v451, each checked with a one-line `import` on 2026-09-29:
   `reportlab.pdfbase.pdfmetrics` and `reportlab.pdfgen`.
 - **For the ESP32 only (refused on Linux, build for the ESP32-C3):** `esp32`, `machine`, `network`, `ssl` and `_onewire`.
   See [MicroPython code on PXX](../library/micropython.md).
-- **With `--threadsafe`:** `threading` and `concurrent.futures`. Without the flag
-  the import is refused and the message says why. Threads run at the same time, so
-  a `ProcessPoolExecutor` is a pool of threads too and shares the program's memory.
+- **With threads:** `threading`, `concurrent.futures` and `asyncio`. After pin v458
+  the compiler turns `--threadsafe` on by itself for a program that imports
+  `threading`, directly or through another module; up to that pin the flag has to
+  be given. It does so by starting the compile again at the import, so giving
+  `--threadsafe` yourself saves that time (12 s in place of 19 s for a three-line
+  program, one measurement). The flag is still needed with `--emit-obj` and
+  `--shared`, and for a compiler that runs on another host than x86-64 or aarch64
+  Linux. On riscv32, the ESP32 and wasm32 the import is refused. Only programs that
+  import `threading` pay for the locks: +0.4% time in a real application, up to +26%
+  in a loop that does nothing but string work (x86-64, 2026-09-20). Threads run at
+  the same time, so a `ProcessPoolExecutor` is a pool of threads too and shares the program's memory.
 - **Added after that pin, for Linux:** `multiprocessing` (with `pool`, `connection`,
   `managers`, `shared_memory` and the other submodules) and `unicodedata`; `mmap` maps
   files for writing. Every `multiprocessing` process is a `fork()` of the running

@@ -8991,6 +8991,11 @@ begin
             + 'and console-I/O locks a Python thread needs are not implemented '
             + 'here, and --threadsafe is refused on this target too (it is '
             + 'x86-64/i386/aarch64/arm32 only).');
+    { A whole program: compiled again with the flag, from the start. What was
+      done up to here is lost, nothing was written yet. An object or a library
+      meets code this compiler does not see, so its builder has to say it. }
+    if (lo = 'threading') and (not ThreadSafeMode) and (not EmitObjMode) and (not EmitSharedMode) then
+      PxxRestartWith('--threadsafe');
     if (lo = 'threading') and (not ThreadSafeMode) then
       Error('import threading requires --threadsafe: a Python thread allocates '
             + 'on its first statement and the default heap, ARC and console-I/O '

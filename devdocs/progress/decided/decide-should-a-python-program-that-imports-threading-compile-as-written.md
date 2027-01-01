@@ -16,7 +16,7 @@ track: U
 type: decide
 prio: 55
 owner:
-status: open
+status: decided
 ---
 
 # The question
@@ -134,3 +134,20 @@ worst case and it lands only on programs that asked for threads.
 If you would rather keep threads explicit, say so and this ticket closes: the
 diagnostic already names the flag, and as of `974db9eb9` it no longer names it
 on targets where the flag does not exist.
+
+# 2027-01-01: a way without guessing exists now (branch claude/threadsafe-auto)
+
+The compiler can execute itself since 89d7eed232, so the fourth idea is cheap to
+build after all: at the refusal it replaces itself with the same command plus
+`--threadsafe` (PxxRestartWith). Exact: nothing is scanned, an import three
+modules down counts, `try: import threading / except ImportError` stays without
+threads, and only programs that import threading (asyncio does) pay. The binary
+is the same byte for byte as with the flag. Cost is the work up to the import:
+19 s in place of 12 s for a three-line program, one measurement. Whole programs
+on an x86-64 or aarch64 host only; --emit-obj and --shared keep the refusal.
+
+# DECIDED 2027-01-01 (René, passed on by the session poke): as written
+
+Python programs that import asyncio or threading compile without --threadsafe;
+the compiler turns it on for those programs only. This replaces the stance of
+2026-08-10 that threads must be asked for. Built as above (PxxRestartWith).

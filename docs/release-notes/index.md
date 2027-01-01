@@ -18,6 +18,17 @@ the draft pin v425 (commit `4fbf33f69`, sha256 `426b2fbf3f08…`) or an
 earlier compiler say so. If you are reading this against a later pin, the
 figures describe v441, not yours.
 
+## Since this snapshot
+
+Changes on master after the beta, for the next release:
+
+- **Nil Python: threads without a flag.** A program that imports `threading` or
+  `asyncio` compiles as it is written; the compiler turns `--threadsafe` on for
+  that program. The cost falls on those programs only: +0.4% time in a real
+  application, up to +26% in pure string work, and a longer compile, because it
+  starts again at the import. See
+  [Nil Python](../targets/nil-python.md).
+
 ## What PXX is
 
 A self-hosting compiler for the Pascal dialect of Free Pascal, written from

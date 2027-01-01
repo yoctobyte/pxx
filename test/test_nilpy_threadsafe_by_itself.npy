@@ -1,0 +1,3 @@
+# threads in a module the program imports, built without --threadsafe
+import uses_threads_itself
+print(uses_threads_itself.go())
