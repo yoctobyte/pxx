@@ -9169,6 +9169,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n138_22 | diff -u test/test_nilpy_exception_arguments_of_a_class_with_attributes.expected -
 	./$(COMPILER) test/test_nilpy_args_stored_on_any_object.npy $(TESTTMP)/test_nilpy_n138_23
 	$(TESTTMP)/test_nilpy_n138_23 | diff -u test/test_nilpy_args_stored_on_any_object.expected -
+	./$(COMPILER) test/test_nilpy_defs_named_like_a_modules_constants.npy $(TESTTMP)/test_nilpy_n138_24
+	$(TESTTMP)/test_nilpy_n138_24 | diff -u test/test_nilpy_defs_named_like_a_modules_constants.expected -
 	./$(COMPILER) test/test_nilpy_division_by_a_zero_known_at_run_time.npy $(TESTTMP)/test_nilpy_n127_z0
 	$(TESTTMP)/test_nilpy_n127_z0 | diff -u test/test_nilpy_division_by_a_zero_known_at_run_time.expected -
 	# a program's own logging.py

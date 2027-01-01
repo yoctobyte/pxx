@@ -45566,6 +45566,13 @@ begin
   if PyNestPrefix = '' then Exit;
   si := FindSym(name);
   if si < 0 then Exit;                  { the caller's own gate already passes }
+  { a constant of a unit, re.S where the def is `s`: exactly so named }
+  if (Syms[si].Kind = skConst) and (SymUnitIdx[si] >= 0) and (SymUnitIdx[si] <> CurrentUnitIdx) then
+  begin
+    if PyQualifyNested(name) <> name then
+      Result := FindProcExactCase(PyQualifyNested(name)) >= 0;
+    Exit;
+  end;
   if Syms[si].Kind <> skGlobal then Exit;
   { PyQualifyNested answers the BARE name when nothing qualified exists, so
     FindProc on its result asks "is there ANY proc called this?" — and proc
@@ -79843,6 +79850,16 @@ begin
   Result := PyUserShadowsProc(name) or PyNameBoundAsVarHere(name);
 end;
 
+{ Is procIdx a def of this file named exactly so? Then a constant some unit
+  declares is not what the name means: `def s(o)` in a program that imports re,
+  whose S is 16 -- and the lookup ignores case. }
+function PyDefBeatsUnitConst(const name: AnsiString; procIdx: Integer): Boolean;
+begin
+  Result := False;
+  if procIdx < 0 then Exit;
+  Result := PyShadowDeclHere(procIdx) and (Procs[procIdx].Name = name);
+end;
+
 function PyDequeType: Integer;
 { deque as a value: its class }
 var node: Integer;
@@ -87381,6 +87398,10 @@ begin
         not-yet-bound NilPy def unbound above and let the ordinary call paths use
         it. See the comment at the unbind for why this is not left at -1. }
       if pyLateDefPi >= 0 then procIdx := pyLateDefPi;
+      if isNilPy and (qUnit < 0) and (idx >= 0) and (pyLateDefPi < 0) then
+        if (Syms[idx].Kind = skConst) and (SymUnitIdx[idx] >= 0) and
+           (SymUnitIdx[idx] <> CurrentUnitIdx) then
+          if PyDefBeatsUnitConst(name, procIdx) then idx := -1;
       { `from tkinter import *; print(END, X)`: the unit has them as END_ and X_ }
       if (idx < 0) and (procIdx < 0) and PyUnderscoredConst(name) then
       begin
@@ -87388,6 +87409,8 @@ begin
         idx := FindSym(name);
       end;
       sci := FindStrConst(name);
+      if isNilPy and (qUnit < 0) and (sci >= 0) and (pyLateDefPi < 0) then
+        if PyDefBeatsUnitConst(name, procIdx) then sci := -1;
       { A VARIABLE in scope beats an untyped string constant of the same name. The string
         constant table is not scoped -- a `const S = 'A string';` declared inside one method
         stays visible to every later one -- so without this test a later method's local
