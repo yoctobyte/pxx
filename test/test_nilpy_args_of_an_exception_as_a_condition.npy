@@ -1,0 +1,32 @@
+# e.args as a condition or a statement frees what it was given
+def rss():
+    with open("/proc/self/statm") as f:
+        return int(f.read().split()[1]) * 4
+
+class Q(Exception): pass
+
+def cond(n):
+    for i in range(n):
+        try:
+            raise ValueError("a" * 20, i)
+        except ValueError as e:
+            if e.args:
+                pass
+            if not e.args:
+                print("no")
+            e.args
+            while not e.args:
+                break
+            x = e.args and e.args[0]
+
+def check(name, f):
+    f(2000)
+    a = rss()
+    f(20000)
+    d = rss() - a
+    print(name, "ok" if d < 400 else "grows %d" % (d * 1024 // 20000))
+
+check("cond", cond)
+e = ValueError("a", 5)
+t = e.args
+if e.args: print(e.args, t, e)

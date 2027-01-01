@@ -6409,6 +6409,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_b89_158_1_26 | diff -u test/test_nilpy_int_annotations_everywhere.expected -
 	./$(COMPILER) test/test_nilpy_int_annotation_keeps_any_size.npy $(TESTTMP)/test_nilpy_b89_157_1_26
 	$(TESTTMP)/test_nilpy_b89_157_1_26 | diff -u test/test_nilpy_int_annotation_keeps_any_size.expected -
+	./$(COMPILER) test/test_nilpy_args_of_an_exception_as_a_condition.npy $(TESTTMP)/test_nilpy_b89_156_1_26
+	$(TESTTMP)/test_nilpy_b89_156_1_26 | diff -u test/test_nilpy_args_of_an_exception_as_a_condition.expected -
 	./$(COMPILER) test/test_nilpy_open_with_an_opener.npy $(TESTTMP)/test_nilpy_b89_155_1_26
 	$(TESTTMP)/test_nilpy_b89_155_1_26 | diff -u test/test_nilpy_open_with_an_opener.expected -
 	./$(COMPILER) test/test_nilpy_dataclass_field_said_again_beside_field_options.npy $(TESTTMP)/test_nilpy_b89_154_1_26
