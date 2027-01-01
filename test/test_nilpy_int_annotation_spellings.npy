@@ -1,0 +1,90 @@
+# Aliases, NewType, Final, Optional, strings and containers of int past 64 bits
+from __future__ import annotations
+import ctypes, struct
+from dataclasses import dataclass
+from typing import Optional, Union, Final, ClassVar, NewType, TypeAlias, Callable, Iterator, Tuple, List, Dict, NamedTuple, SupportsInt
+big = int("1" + "0" * 25); m = int("9223372036854775809")
+Bitboard: TypeAlias = int
+Square = int
+Uid = NewType("Uid", int)
+MAX: Final[int] = m
+MIX: Final = m
+def bb(x: Bitboard, s: Square) -> Bitboard:
+    r: Bitboard = x << s
+    return r | 1
+print(bb(m, 3), bb(1, 63), bb(1, 64), MAX + 1, MIX)
+def un(a: Union[int, str], b: int | None, c: "int", d: Uid = Uid(3)) -> "int | None":
+    e: "int" = c
+    return (b or 0) + e + d
+print(un(big, m, big), un("x", None, 1, Uid(big)))
+def tup(a: Tuple[int, int], b: tuple[int, ...]) -> tuple[int, int]:
+    x: int; y: int
+    x, y = a
+    return x + y, sum(b)
+print(tup((m, m), (big, 1)))
+def li(a: List[int], d: Dict[str, int]) -> List[int]:
+    r: List[int] = []
+    for v in a: r.append(v + d["k"])
+    return r
+print(li([m, 1], {"k": m}))
+class C:
+    cnt: ClassVar[int] = 0
+    lim: int = 1 << 70
+    size: int
+    def __init__(self, size: Square) -> None:
+        self.size = size
+        C.cnt += size
+    def __int__(self) -> int: return self.size
+    def __index__(self) -> int: return self.size
+    def __hash__(self) -> int: return hash(self.size)
+    def __len__(self) -> int: return 3
+    def __add__(self, o: int) -> int: return self.size + o
+    def __lt__(self, o: C) -> bool: return self.size < o.size
+class D(C):
+    def __init__(self, a: int, b: int):
+        super().__init__(a * b)
+        self.b: int = b
+    def grow(self) -> int:
+        self.b *= self.b
+        return self.b
+c = C(m); d = D(big, big)
+print(int(c), C.cnt, C.lim, c + 1, d.size, d.grow(), d.grow(), len(d), c < d, d.b)
+class N(NamedTuple):
+    a: int
+    b: int = 2
+print(N(m), N(big, big).b + 1)
+@dataclass(frozen=True, order=True)
+class F:
+    a: int
+    b: "int" = 0
+print(F(m), F(m) < F(big), F(big).a + 1, hash(F(1)) == hash(F(1)))
+def cb(f: Callable[[int], int], v: int) -> int: return f(v)
+print(cb(lambda q: q * q, m), cb(abs, -m))
+def it(n: int) -> Iterator[int]:
+    while n > 0:
+        yield n
+        n //= 10 ** 9
+print(list(it(big)))
+def cl(n: int) -> Callable[[], int]:
+    def inc() -> int:
+        nonlocal n
+        n += m
+        return n
+    return inc
+q = cl(1); q(); print(q())
+w: int = 0
+while w < big: w = w * 3 + 1
+print(w)
+with open("/dev/null") as fh: k: int = fh.fileno() * 0 + m
+print(k)
+print(ctypes.c_int(2 ** 33 + 5).value, ctypes.c_uint64(-1).value, struct.pack("<Q", m), struct.unpack("<q", b"\xff" * 8))
+def mask(a: int) -> int: return a & 0xFFFFFFFFFFFFFFFF
+print(mask(-1), mask(big), mask(m) ^ m)
+def msb(b: int) -> int: return b.bit_length() - 1
+def scan(b: int) -> Iterator[int]:
+    while b:
+        r = b & -b
+        yield r.bit_length() - 1
+        b ^= r
+print(msb(m), list(scan(m)), list(scan(0x8100000000000081)))
+print([1, 2][c.cnt - m - big * big + 1 if False else 1], "ab" * mask(2), bytes([mask(65)]), chr(mask(66)))

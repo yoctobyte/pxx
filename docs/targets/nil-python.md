@@ -53,7 +53,12 @@ These give CPython's output:
   `getattr`/`setattr`/`hasattr`. Dunders dispatch, including `__init__`,
   `__str__`, `__repr__`, `__eq__`, `__add__`, `__len__`, `__getitem__`,
   `__call__`, `__enter__`/`__exit__`.
-- **Values**: unannotated ints have arbitrary precision (`2 ** 100`); a
+- **Integers** have any size, as in CPython, annotated `int` or not. Where the
+  compiler can prove that a value stays within 64 bits it is a machine
+  integer; everywhere else it grows when it has to. An `int` annotation does
+  not limit, convert or check a value. For small targets there is
+  `--native-int`: see [Integers of 64 bits](#integers-of-64-bits).
+- **Values**: a
   variable rebound to a different type becomes a dynamic slot rather than an
   error; lists may hold mixed types.
 - **Strings and containers**: the everyday methods of `str`, `bytes`, `list`,
@@ -72,7 +77,6 @@ Checked on 2027-01-01 against CPython 3.14.4, on x86-64, i386, arm32 and riscv32
 
 | What you write | CPython | Nil Python |
 | --- | --- | --- |
-| a name, parameter or result annotated `int` that gets a value of 2\*\*63 or more at run time | keeps the value | the annotation declares a 64-bit integer: a value of 2\*\*64 or more raises `OverflowError`, and one from 2\*\*63 up to 2\*\*64 - 1 is stored as its 64-bit pattern and **reads back negative**. Where the compiler sees a large value coming, such as `f(2 ** 70)`, it uses an integer of any size by itself. Without the annotation the integer has any size. |
 | `a.nope()` where the class of `a` is known and no class declares `nope` | `AttributeError` at run time | compile error: `A has no method nope` |
 
 A Pascal `array of T` that a Pascal routine returns can be indexed straight
@@ -227,6 +231,31 @@ ESP32. Don't name your own file `gc.py` or `gc.npy`: it shadows the module.
   `SOAK nilpy-c3 esp32c3 delta=0 passes=20 bpp=0` with v445. `--control` adds
   a deliberate 64-byte leak to each pass, to show that the soak sees one. Read
   the `SOAK` line, not the exit status.
+
+## Integers of 64 bits
+
+`--native-int` keeps every int of the program in 64 bits and leaves the
+big-integer code out. Nothing wraps: `+`, `-`, `*`, `<<`, `**`, `int()` of a
+string and the rest raise `OverflowError` when a result needs more. A literal
+of more than 64 bits is a compile error. The option is off by default on every
+target, and is meant for small ones.
+
+Measured on 2027-01-01 with ESP-IDF images in Espressif's QEMU, its clock set to
+count 8 ns for every instruction. So the times compare instruction counts; they
+are not times of a board.
+
+| | ESP32-C3 | with `--native-int` | ESP32-S3 | with `--native-int` |
+| --- | --- | --- | --- | --- |
+| whole app image | 1,865,120 bytes | 1,754,160 bytes | 2,204,304 bytes | 2,074,752 bytes |
+| 2000 rounds of `t = (t + i * 3) % m` | 38.1 ms | 7.8 ms | 89.9 ms | 42.1 ms |
+| 2000 calls summing into a total | 23.4 ms | 1.5 ms | 39.2 ms | 1.9 ms |
+| 2000 method calls on an object | 22.0 ms | 22.0 ms | 38.3 ms | 38.3 ms |
+| a sieve to 1000 | 19.2 ms | 18.5 ms | 29.5 ms | 28.6 ms |
+| recursive `fib(12)` | 10.5 ms | 10.5 ms | 14.3 ms | 14.3 ms |
+
+Static RAM is the same within 1.2 KB. Where the compiler proves that a value
+stays within bounds, as in the method calls and `fib`, the option changes
+nothing.
 
 ## ESP: math errors do not halt
 

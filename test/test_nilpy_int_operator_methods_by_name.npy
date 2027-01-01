@@ -1,0 +1,31 @@
+# Operator methods called on a number at run time
+from typing import SupportsInt, Union, Iterable
+big = 10 ** 25
+def f(x):
+    for n in ("__int__", "__index__", "__float__", "__bool__", "__abs__", "__neg__", "__invert__", "__str__", "__repr__", "__hash__", "__trunc__", "__floor__", "__ceil__", "bit_length", "conjugate"):
+        try: print(n, getattr(x, n)(), end="; ")
+        except AttributeError as e: print("ATTR", n, end="; ")
+    print()
+def g(x):
+    try: return x.__int__() & 255
+    except AttributeError: return "no __int__"
+def h(x): return x.__index__(), x.__float__(), x.__add__(1), x.__mul__(2), x.__and__(3), x.__lt__(9), x.__eq__(5), x.__radd__(1), x.__or__(8), x.__xor__(1), x.__lshift__(2), x.__rshift__(1), x.__floordiv__(2), x.__mod__(3), x.__sub__(1), x.__pow__(2), x.__divmod__(3)
+for v in (5, big): print(g(v), h(v)); f(v)
+print(g("5"), g(None), g(2.5))
+for v in (2.5, -2.5, 1e20): print(v.__floor__(), v.__ceil__(), v.__trunc__())
+
+R = 0xff00000000000000
+T = 255
+def g(x=0):
+    try: return x.__int__() & 0xFFFFFFFFFFFFFFFF
+    except AttributeError as e: return "no __int__ %s" % e
+class S:
+    def __init__(self, squares: Union[SupportsInt, Iterable[int]] = 0) -> None:
+        try:
+            self.mask = squares.__int__() & 0xFFFFFFFFFFFFFFFF
+            return
+        except AttributeError as e:
+            print(e)
+            self.mask = 0
+    def __int__(self) -> int: return self.mask
+print(g(R), g(T), g(), g(S(R)), S(R).mask, S(T).mask, S(S(3)).mask, S([1]).mask)

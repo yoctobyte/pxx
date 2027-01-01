@@ -607,3 +607,6 @@ const PY_ABC_NAMES = ':Sequence:MutableSequence:Mapping:MutableMapping:Set:Mutab
              'AsyncIterable:AsyncIterator:AsyncGenerator:';
 function PySubFindModule(const path: AnsiString; level: Integer): Boolean; forward;
 function PySubModuleNames(var vars: AnsiString): AnsiString; forward;
+function PySubOpenBefore(k, a: Integer): Integer; forward;
+procedure PyReadIntNames; forward;
+function PyInGlobalStmt(const nm: AnsiString): Boolean; forward;

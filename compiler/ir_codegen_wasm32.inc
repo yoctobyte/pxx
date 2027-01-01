@@ -1169,6 +1169,52 @@ begin
   WasmLocalGet(tmp);
 end;
 
+{ {$Q+}: a 64-bit + or - of the operands [a, b] on the stack, which calls
+  PXXOverflow when it wrapped. A checked * is a runtime call before it gets
+  here. }
+procedure WasmCheckedAddSub(op: TTokenKind; sgn: Boolean);
+var ov, a, b, r: Integer;
+begin
+  ov := WasmWriteHelper('PXXOverflow');
+  a := WasmAddLocal(WT_I64, 'ovl');
+  b := WasmAddLocal(WT_I64, 'ovr');
+  r := WasmAddLocal(WT_I64, 'ovres');
+  WasmLocalSet(b);
+  WasmLocalSet(a);
+  WasmLocalGet(a);
+  WasmLocalGet(b);
+  if op = tkPlus then WasmOp($7C, 'i64.add') else WasmOp($7D, 'i64.sub');
+  WasmLocalSet(r);
+  if ov >= 0 then
+  begin
+    if sgn then
+    begin
+      { a sum with neither operand's sign; a difference of two signs without
+        the left one's }
+      WasmLocalGet(a);
+      if op = tkPlus then WasmLocalGet(r) else WasmLocalGet(b);
+      WasmOp($85, 'i64.xor');
+      if op = tkPlus then WasmLocalGet(b) else WasmLocalGet(a);
+      WasmLocalGet(r);
+      WasmOp($85, 'i64.xor');
+      WasmOp($83, 'i64.and');
+      WasmI64Const(0);
+      WasmOp($53, 'i64.lt_s');
+    end
+    else
+    begin
+      if op = tkPlus then begin WasmLocalGet(r); WasmLocalGet(a); end
+      else begin WasmLocalGet(a); WasmLocalGet(b); end;
+      WasmOp($54, 'i64.lt_u');
+    end;
+    WasmIf(WT_VOID);
+      WasmCall(WasmSlotForProc(ov), 'PXXOverflow');
+    WasmEnd;
+    WasmEmitExcCheck;
+  end;
+  WasmLocalGet(r);
+end;
+
 procedure WasmIntBinop(op: TTokenKind; wide, sgn: Boolean; const what: AnsiString);
 begin
   if (op = tkDiv) or (op = tkMod) then WasmDivZeroGuard(wide);
@@ -1965,6 +2011,8 @@ begin
     change, not an optimisation (phase2-shadow-stack.md). }
   if (want = WT_F32) or (want = WT_F64) then
     WasmFloatBinop(op, want = WT_F64, what)
+  else if (IRIVal[node] = 1) and (want = WT_I64) and ((op = tkPlus) or (op = tkMinus)) then
+    WasmCheckedAddSub(op, sgn)
   else
     WasmIntBinop(op, want = WT_I64, sgn, what);
 end;

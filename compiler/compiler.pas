@@ -1459,6 +1459,8 @@ begin
   WriteLn('                        (.asm sources: x86-64 only)');
   WriteLn('  --shared              emit a shared library');
   WriteLn('  --threadsafe          lock the heap and the I/O paths');
+  WriteLn('  --native-int          Nil Python: every int has 64 bits, and more raises OverflowError;');
+  WriteLn('                        leaves the big-integer code out (for small targets)');
   WriteLn;
   WriteLn('diagnostics:');
   WriteLn('  --strict-case --strict-overload --strict-operator --strict-python');
@@ -2885,6 +2887,11 @@ begin
         platform softfloat-in-builtin, RTL, user code all override at will).
         --mimic-fpc = this + declaring FPC defined. }
       EnableStrictFpc;
+      Inc(i);
+    end
+    else if option = '--native-int' then
+    begin
+      NilPyNativeInt := True;
       Inc(i);
     end
     else if option = '--threadsafe' then

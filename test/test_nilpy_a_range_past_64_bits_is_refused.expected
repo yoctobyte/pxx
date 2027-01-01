@@ -1,0 +1,10 @@
+variant OverflowError
+sum OverflowError
+annotated OverflowError
+fits 9223372036854775806
+negative -18446744073709551615
+list OverflowError
+enumerate OverflowError
+insert OverflowError
+repeat OverflowError
+repeat OverflowError

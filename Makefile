@@ -6377,6 +6377,38 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_int_operator_methods_by_name.npy $(TESTTMP)/test_nilpy_b89_163_1_26
+	$(TESTTMP)/test_nilpy_b89_163_1_26 | diff -u test/test_nilpy_int_operator_methods_by_name.expected -
+	./$(COMPILER) test/test_nilpy_a_range_past_64_bits_is_refused.npy $(TESTTMP)/test_nilpy_b89_165_1_26
+	$(TESTTMP)/test_nilpy_b89_165_1_26 | diff -u test/test_nilpy_a_range_past_64_bits_is_refused.expected -
+	./$(COMPILER) test/test_nilpy_int_annotations_can_be_read_back.npy $(TESTTMP)/test_nilpy_b89_166_1_26
+	$(TESTTMP)/test_nilpy_b89_166_1_26 | diff -u test/test_nilpy_int_annotations_can_be_read_back.expected -
+	./$(COMPILER) --native-int test/test_nilpy_native_int_option.npy $(TESTTMP)/test_nilpy_b89_164_1_26
+	$(TESTTMP)/test_nilpy_b89_164_1_26 | diff -u test/test_nilpy_native_int_option.expected -
+	./$(COMPILER) --native-int --target=wasm32 -Futest/nilpy_units test/test_nilpy_native_int_option.npy $(TESTTMP)/native_int.wasm > /dev/null
+	tools/run_target.sh wasm32 $(TESTTMP)/native_int.wasm | diff -u test/test_nilpy_native_int_option.expected -
+	./$(COMPILER) --native-int --target=riscv32 --platform=posix test/test_nilpy_native_int_option.npy $(TESTTMP)/native_int_rv
+	tools/run_target.sh riscv32 $(TESTTMP)/native_int_rv | diff -u test/test_nilpy_native_int_option.expected -
+	./$(COMPILER) --native-int --target=xtensa --platform=posix --xtensa-soft-mulhigh --xtensa-long-calls test/test_nilpy_native_int_option.npy $(TESTTMP)/native_int_xt
+	tools/run_target.sh xtensa $(TESTTMP)/native_int_xt | diff -u test/test_nilpy_native_int_option.expected -
+	./$(COMPILER) test/test_q_overflow_64.pas $(TESTTMP)/q_overflow_64
+	$(TESTTMP)/q_overflow_64 | diff -u test/test_q_overflow_64.expected -
+	./$(COMPILER) --target=xtensa --platform=posix --xtensa-soft-mulhigh --xtensa-long-calls test/test_q_overflow_64.pas $(TESTTMP)/q_overflow_64_xt
+	tools/run_target.sh xtensa $(TESTTMP)/q_overflow_64_xt | diff -u test/test_q_overflow_64.expected -
+	./$(COMPILER) --target=wasm32 test/test_q_overflow_64.pas $(TESTTMP)/q_overflow_64.wasm > /dev/null
+	tools/run_target.sh wasm32 $(TESTTMP)/q_overflow_64.wasm | diff -u test/test_q_overflow_64.expected -
+	./$(COMPILER) test/test_nilpy_int_negation_of_the_lowest_number.npy $(TESTTMP)/test_nilpy_b89_162_1_26
+	$(TESTTMP)/test_nilpy_b89_162_1_26 | diff -u test/test_nilpy_int_negation_of_the_lowest_number.expected -
+	./$(COMPILER) test/test_nilpy_int_bit_operations_near_64_bits.npy $(TESTTMP)/test_nilpy_b89_161_1_26
+	$(TESTTMP)/test_nilpy_b89_161_1_26 | diff -u test/test_nilpy_int_bit_operations_near_64_bits.expected -
+	./$(COMPILER) test/test_nilpy_int_sums_past_64_bits.npy $(TESTTMP)/test_nilpy_b89_160_1_26
+	$(TESTTMP)/test_nilpy_b89_160_1_26 | diff -u test/test_nilpy_int_sums_past_64_bits.expected -
+	./$(COMPILER) test/test_nilpy_int_annotation_spellings.npy $(TESTTMP)/test_nilpy_b89_159_1_26
+	$(TESTTMP)/test_nilpy_b89_159_1_26 | diff -u test/test_nilpy_int_annotation_spellings.expected -
+	./$(COMPILER) test/test_nilpy_int_annotations_everywhere.npy $(TESTTMP)/test_nilpy_b89_158_1_26
+	$(TESTTMP)/test_nilpy_b89_158_1_26 | diff -u test/test_nilpy_int_annotations_everywhere.expected -
+	./$(COMPILER) test/test_nilpy_int_annotation_keeps_any_size.npy $(TESTTMP)/test_nilpy_b89_157_1_26
+	$(TESTTMP)/test_nilpy_b89_157_1_26 | diff -u test/test_nilpy_int_annotation_keeps_any_size.expected -
 	./$(COMPILER) test/test_nilpy_open_with_an_opener.npy $(TESTTMP)/test_nilpy_b89_155_1_26
 	$(TESTTMP)/test_nilpy_b89_155_1_26 | diff -u test/test_nilpy_open_with_an_opener.expected -
 	./$(COMPILER) test/test_nilpy_dataclass_field_said_again_beside_field_options.npy $(TESTTMP)/test_nilpy_b89_154_1_26

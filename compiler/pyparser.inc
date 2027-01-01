@@ -3541,7 +3541,7 @@ begin
       wanted it (the only int pair that reached this arm before was
       tyInteger-meets-tyInt64, which already answered tyInt64). }
     else if PyWideUnsignedKind(a) or PyWideUnsignedKind(b) then
-      Result := tyPromoInt64
+      Result := PyOpenIntTk
     else
       Result := tyInt64;
     Exit;
@@ -4985,6 +4985,22 @@ end;
   then set/dict, then the same arbitrary-precision int arm the inline path had
   -- so an int operand computes exactly as before. The static set/dict arms
   above each caller still take a statically typed pair first. }
+{ fname(left, right) of two machine ints }
+function PyCallProc2(const fname: AnsiString; left, right: Integer): Integer;
+var arg0, arg1: Integer;
+begin
+  Result := FindProc(fname);
+  if Result < 0 then Error('Nil Python: pylib (' + fname + ') not loaded');
+  arg0 := AllocNode(AN_ARG); ASTLeft[arg0] := left;
+  arg1 := AllocNode(AN_ARG); ASTLeft[arg1] := right;
+  ASTRight[arg0] := arg1;
+  left := AllocNode(AN_CALL);
+  ASTIVal[left] := Result;
+  ASTTk[left] := Ord(tyInt64);
+  ASTLeft[left] := arg0;
+  Result := left;
+end;
+
 function PyBitVariantCall(const fname: AnsiString; left, right: Integer): Integer;
 var procIdx, arg0, arg1: Integer;
 begin
@@ -5134,7 +5150,15 @@ begin
     shifts through the same runtime (NilPy-only op map). }
   if ((op = tkShl) or (op = tkShr)) and
      ((w = tyInteger) or (w = tyInt64) or (w = tyBoolean)) then
+  begin
+    if NilPyNativeInt then
+    begin
+      if op = tkShl then Result := PyCallProc2('pyint_shl', left, right)
+      else Result := PyCallProc2('pyint_shr', left, right);
+      Exit;
+    end;
     w := tyPromoInt64;
+  end;
   ASTTk[node] := Ord(w);
   Result := node;
 end;
@@ -12307,6 +12331,16 @@ type TPyNameSet = record
        Head: array[0..4095] of Integer;
        Ofs, Len, Next: array of Integer;
      end;
+
+var
+  { names of module variables, `:G:n:`, of the files read so far (PyReadIntNames) }
+  PyGlobStmtNames: AnsiString;        { in a def's `global` statement }
+  PyGlobStmtSet: TPyNameSet;
+  PyBigIntNames: AnsiString;          { bound to a number past 62 bits, or to one made of such }
+  PyBigIntSet: TPyNameSet;
+  PyIntNamesDone: Integer = 0;        { the files read }
+  PyIntNamesEnd0: Integer = -1;       { where the main file ended then, and the last one }
+  PyIntNamesEnd: Integer = -1;
 
 procedure PyNsClear(var s: TPyNameSet);
 begin
@@ -31648,7 +31682,10 @@ begin
   { an operator's method, which numbers and str have too (PyDunderByName) }
   if (hitPi >= 0) and (CurTok.Kind = tkLParen) and
      (Pos(' ' + mname + ' ', ' __eq__ __ne__ __lt__ __le__ __gt__ __ge__ __hash__ __repr__ __str__ __format__ ' +
-          '__contains__ __getitem__ __setitem__ __delitem__ __iter__ __reversed__ __add__ __mul__ __iadd__ maketrans ') > 0) then
+          '__contains__ __getitem__ __setitem__ __delitem__ __iter__ __reversed__ __add__ __mul__ __iadd__ maketrans ' +
+          '__int__ __index__ __float__ __bool__ __abs__ __neg__ __pos__ __invert__ __trunc__ __floor__ __ceil__ ' +
+          '__sub__ __truediv__ __floordiv__ __mod__ __divmod__ __pow__ __radd__ __rsub__ __rmul__ __rtruediv__ ' +
+          '__rfloordiv__ __rmod__ __rpow__ __and__ __or__ __xor__ __lshift__ __rshift__ __rand__ __ror__ __rxor__ ') > 0) then
   begin
     Result := PyMakeDynMethCall(baseNode, mname);
     Exit;
@@ -42962,16 +42999,12 @@ var idx, argSeq, node: Integer;
 begin
   PyUnboxToMachineInt := n;
   if n < 0 then Exit;
-  { An ARBITRARY-PRECISION bound NARROWS to Int64. The loop counter is a machine
-    int, so a promo bound left alone compared the counter against the SLOT
-    ADDRESS and `for k in range(i + 1)` ran an arbitrary number of times.
-    Narrowing is not a precision loss that can matter: a range whose bound does
-    not fit in Int64 has more iterations than any program can execute, and
-    CPython would not finish it either. }
+  { A bound of any size: the loop counter is a machine int, so what does not fit
+    is refused (OverflowError), never wrapped. }
   if TypeIsPromoInt(IntToTypeKind(ASTTk[n])) then
   begin
-    idx := FindProc('PXXPromoToInt64Wrap');
-    if idx < 0 then Exit;          { promocore not loaded — leave as-is }
+    idx := FindProc('PXXPromoToIndex');
+    if idx < 0 then Exit;          { promocore not loaded: leave as it is }
     argSeq := AllocNode(AN_ARG);
     ASTLeft[argSeq] := n;
     ASTRight[argSeq] := -1;
@@ -50919,8 +50952,11 @@ begin
         (augTk = tkShl)) and
        (IntToTypeKind(ASTTk[node]) in [tyInteger, tyInt64, tyBoolean]) then
     begin
-      ASTTk[node] := Ord(tyPromoInt64);
-      if PyTypingPass then PyNoteLocalType(name, tyPromoInt64, REC_NONE);
+      ASTTk[node] := Ord(PyOpenIntTk);
+      if NilPyNativeInt then
+        if augTk = tkShl then node := PyCallProc2('pyint_shl', ASTLeft[node], ASTRight[node])
+        else ASTQChk[node] := True;
+      if PyTypingPass then PyNoteLocalType(name, PyOpenIntTk, REC_NONE);
     end;
     { …and the same rule for EVERY widening, not just the promo one above and
       `/=` further up. PyWiden already gave the NODE the right type — the gap
@@ -52062,6 +52098,7 @@ begin
               pi := FindProc(nm);
               if (pi >= 0) and Procs[pi].IsFunc then tk := Procs[pi].RetType;
             end;
+            if TypeIsPromoInt(tk) then hasArith := True;      { of any size }
             if TypeIsFloat(tk) then Result := 1
             else if not (PyIntKind(tk) or TypeIsPromoInt(tk) or (tk = tyBoolean)) then
             begin Result := 2; Exit; end;
@@ -52084,6 +52121,7 @@ begin
               c := PyProgSym(nm);
               if c >= 0 then tk := Syms[c].TypeKind else tk := tyUnknown;
             end;
+            if TypeIsPromoInt(tk) then hasArith := True;      { of any size }
             if TypeIsFloat(tk) then Result := 1
             else if not (PyIntKind(tk) or TypeIsPromoInt(tk) or (tk = tyBoolean)) then
             begin Result := 2; Exit; end;
@@ -52187,12 +52225,12 @@ begin
       if k = 2 then op := tyVariant
       else if (k = 1) and isInt then op := tyVariant
       else if (k = 0) and not isInt then op := tyVariant
-      else if (k = 0) and arith and not TypeIsPromoInt(tk) then op := tyPromoInt64;
+      else if (k = 0) and arith and not TypeIsPromoInt(tk) then op := PyOpenIntTk;
     end
     else if isInt then
     begin
       if k > 0 then op := tyVariant
-      else if opk in [tkPlusEq, tkMinusEq, tkStarEq, tkShlEq] then op := tyPromoInt64;
+      else if opk in [tkPlusEq, tkMinusEq, tkStarEq, tkShlEq] then op := PyOpenIntTk;
     end;
   end;
   if (op <> tyUnknown) and (op <> tk) then PyNoteLocalType(nm, op, REC_NONE);
@@ -52253,7 +52291,7 @@ begin
             if Tokens[j].Kind = tkIndent then Inc(d)
             else if Tokens[j].Kind = tkDedent then Dec(d)
             else if (Tokens[j].Kind = tkIdent) and
-                    (Tokens[j - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) and
+                    (Tokens[j - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon, tkColon]) and
                     ((Tokens[j + 1].Kind in [tkAssign, tkPowEq]) or
                      (PyAugBinTok(Tokens[j + 1].Kind) <> tkEOF)) and
                     PyTokenIsName(j, nm) then
@@ -52599,6 +52637,12 @@ begin
           end;
         end;
   end;
+  { a number of any size, and one that a def changes }
+  if PyIsMachineIntTk(Result) and (Result <> tyBoolean) then
+  begin
+    PyReadIntNames;
+    if PyNsHas(PyBigIntSet, PyBigIntNames, name) or PyInGlobalStmt(name) then Result := tyVariant;
+  end;
 end;
 
 { The pre-pass's scratch symbol for a module-level for TARGET, so a later
@@ -52802,7 +52846,7 @@ begin
         begin
           blkTk := tyInt64;
           { a literal wider than that keeps its digits }
-          if Tokens[blkJ].SLen > 0 then blkTk := tyPromoInt64;
+          if Tokens[blkJ].SLen > 0 then blkTk := PyOpenIntTk;
         end
         { a FLOAT literal, which this list simply did not have — the sibling
           scanner PyFieldTypeFromBlock reads one. Its absence meant `z = 3.5`
@@ -52827,7 +52871,7 @@ begin
             precision, like every other NilPy int arithmetic — see
             PyBlkIntArith. A power can be a float: 2 ** -1. }
         begin
-          blkTk := tyPromoInt64;
+          blkTk := PyOpenIntTk;
           si := blkJ;
           while (si + 1 < MainProgramTokCount) and
                 not (Tokens[si].Kind in [tkNewline, tkDedent, tkSemicolon]) do
@@ -54687,7 +54731,11 @@ begin
       else if Tokens[i + 1].Kind = tkComma then kind := 'k'
       else kind := 's';
     end
-    else nm := GetTokenStr(i);
+    else
+    begin
+      nm := GetTokenStr(i);
+      if (Tokens[i].Kind = tkIdent) and (Tokens[i].IVal = PY_INT_SAID) then ann := 'int';
+    end;
     Inc(i);
   end;
   Flush;
@@ -54703,7 +54751,9 @@ begin
       Inc(i);
     end;
     t := t + 'r' + #9 + ann + #10;
-  end;
+  end
+  else if (not lam) and (Tokens[i].Kind = tkRParen) and (Tokens[i].IVal = PY_INT_SAID) then
+    t := t + 'r' + #9 + 'int' + #10;
   if not lam then defTok := PyHdrRealDef(defTok);
   if (not lam) and PyDefAtHasYield(defTok) then t := t + 'g' + #9 + #10
   { what PyAsyncWrap wrote for an `async def` }
@@ -57271,6 +57321,18 @@ begin
     end;
 end;
 
+{ `len(a) + len(b)`: is what stands on either side of the operator at k a size? }
+function PySumOfSizes(k, e: Integer): Boolean;
+var o: Integer;
+begin
+  Result := False;
+  if Tokens[k - 1].Kind <> tkRParen then Exit;
+  o := PyNcOpenOf(k - 1);
+  if o < 1 then Exit;
+  if not PyTokIs(o - 1, 'len') and not PyTokIs(o - 1, 'ord') then Exit;
+  Result := (k + 2 < e) and (Tokens[k + 2].Kind = tkLParen) and (PyTokIs(k + 1, 'len') or PyTokIs(k + 1, 'ord'));
+end;
+
 function PyRetMayOutgrow(bodyLo, bodyHi, s, e, level: Integer): Boolean;
 { Can the int expression [s, e) exceed 64 bits when its operands do not: a
   product or a left shift, or a local of this body that was given one? Then
@@ -57284,6 +57346,7 @@ function PyRetMayOutgrow(bodyLo, bodyHi, s, e, level: Integer): Boolean;
 var k, q, depth, grp, lastOp: Integer; nm: AnsiString; sum: Boolean;
 begin
   Result := False;
+  if NilPyNativeInt then Exit;
   depth := 0; grp := 0; lastOp := -1; sum := False;
   for k := s to e - 1 do
     case Tokens[k].Kind of
@@ -57329,11 +57392,22 @@ begin
         Result := True;
         Exit;
       end;
+      { a sum of two numbers of any size; `n + 1` of a number that fits is none }
+      if (Tokens[k].Kind in [tkPlus, tkMinus]) and (k > s) and (k + 1 < e) then
+        if (Tokens[k - 1].Kind in [tkIdent, tkInteger, tkRParen, tkRBrack]) and
+           not ((Tokens[k + 1].Kind = tkInteger) and (Tokens[k + 1].IVal >= 0) and (Tokens[k + 1].IVal <= $FFFFFFFF)) and
+           not ((Tokens[k - 1].Kind = tkInteger) and (Tokens[k - 1].IVal >= 0) and (Tokens[k - 1].IVal <= $FFFFFFFF)) and
+           not PySumOfSizes(k, e) then
+        begin
+          Result := True;
+          Exit;
+        end;
       if (Tokens[k].Kind = tkIdent) and (level < 2) and
          ((k = s) or (Tokens[k - 1].Kind <> tkDot)) and
          ((k + 1 >= e) or not (Tokens[k + 1].Kind in [tkLParen, tkLBrack, tkDot])) then
       begin
         nm := GetTokenStr(k);
+        if PyInGlobalStmt(nm) then begin Result := True; Exit; end;
         for q := bodyLo to bodyHi - 3 do
           if (Tokens[q].Kind = tkIdent) and
              (Tokens[q + 1].Kind in [tkAssign, tkStarEq, tkShlEq, tkPlusEq]) and
@@ -61764,6 +61838,126 @@ begin
   Result := False;
 end;
 
+{ The integer literal at token k is below 2**62: what starts from such numbers
+  and goes on by small constants stays inside 64 bits. }
+function PyIntTokIsSmall(k: Integer): Boolean;
+var t: AnsiString;
+begin
+  t := PyLexTokText(k);
+  Result := (Tokens[k].IVal >= 0) and (Tokens[k].IVal < Int64(1) shl 62) and
+            ((Length(t) < 19) or (t[1] = '0'));
+end;
+
+{ Does the integer expression [lo, hi) have an operator or a literal that leaves
+  64 bits, other than through a name? }
+function PyRangeHasBigLit(lo, hi: Integer): Boolean;
+var k: Integer;
+begin
+  Result := False;
+  for k := lo to hi - 1 do
+    if (Tokens[k].Kind = tkPow) or
+       ((Tokens[k].Kind = tkStar) and (k + 1 < hi) and (Tokens[k + 1].Kind = tkStar)) or
+       { near the end of 64 bits: one sum further it no longer fits }
+       ((Tokens[k].Kind = tkInteger) and not PyIntTokIsSmall(k)) or
+       ((Tokens[k].Kind = tkShl) and (k > lo) and (k + 1 < hi) and
+        not ((Tokens[k + 1].Kind = tkInteger) and (Tokens[k + 1].IVal < 32) and
+             (Tokens[k - 1].Kind = tkInteger) and (Tokens[k - 1].IVal <= $7FFFFFFF))) then
+    begin
+      Result := True;
+      Exit;
+    end;
+end;
+
+procedure PyReadIntNamesOf(lo, hi: Integer);
+var k, e, x, d, pass: Integer; big, more: Boolean;
+begin
+  k := lo + 1;
+  while k < hi - 1 do
+  begin
+    if (Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind = tkIdent) and PyTokIs(k, 'global') then
+      repeat
+        Inc(k);
+        if Tokens[k].Kind = tkIdent then PyGlobStmtNames := PyGlobStmtNames + GetTokenStr(k) + ':';
+      until not (Tokens[k].Kind in [tkIdent, tkComma]) or (k >= hi - 1);
+    Inc(k);
+  end;
+  pass := 0;
+  repeat
+    more := False;
+    Inc(pass);
+    d := 0;
+    k := lo;
+    while k < hi - 2 do
+    begin
+      if Tokens[k].Kind = tkIndent then Inc(d)
+      else if Tokens[k].Kind = tkDedent then Dec(d)
+      else if (d = 0) and (Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind = tkAssign) and
+              ((k <= lo) or (Tokens[k - 1].Kind in [tkNewline, tkDedent, tkSemicolon])) then
+      begin
+        e := k + 2;
+        while (e < hi) and not (Tokens[e].Kind in [tkNewline, tkSemicolon]) do Inc(e);
+        if not PyNsHas(PyBigIntSet, PyBigIntNames, GetTokenStr(k)) then
+        begin
+          big := PyRangeHasBigLit(k + 2, e);
+          if not big then
+            for x := k + 2 to e - 1 do
+              if (Tokens[x].Kind = tkIdent) and (Tokens[x - 1].Kind <> tkDot) then
+                if PyNsHas(PyBigIntSet, PyBigIntNames, GetTokenStr(x)) then big := True;
+          if big then
+          begin
+            PyBigIntNames := PyBigIntNames + GetTokenStr(k) + ':';
+            more := True;
+          end;
+        end;
+        k := e - 1;
+      end;
+      Inc(k);
+    end;
+  until not more or (pass = 4);
+end;
+
+{ A file that was not all there yet is read again; a name in the list twice
+  does no harm. }
+procedure PyReadIntNames;
+var lo, hi: Integer;
+begin
+  if PyIntNamesDone = 0 then
+  begin
+    PyGlobStmtNames := ':';
+    PyBigIntNames := ':';
+    PyNsClear(PyGlobStmtSet);
+    PyNsClear(PyBigIntSet);
+  end
+  else
+  begin
+    if PyPyRangeAt(0, lo, hi) and (hi <> PyIntNamesEnd0) then
+    begin
+      PyIntNamesEnd0 := hi;
+      PyReadIntNamesOf(lo, hi);
+    end;
+    if (PyIntNamesDone > 1) and PyPyRangeAt(PyIntNamesDone - 1, lo, hi) and (hi <> PyIntNamesEnd) then
+    begin
+      PyIntNamesEnd := hi;
+      PyReadIntNamesOf(lo, hi);
+    end;
+  end;
+  while PyPyRangeAt(PyIntNamesDone, lo, hi) do
+  begin
+    if PyIntNamesDone = 0 then PyIntNamesEnd0 := hi;
+    PyIntNamesEnd := hi;
+    Inc(PyIntNamesDone);
+    PyReadIntNamesOf(lo, hi);
+    if PxxDbgEnabled('n.bigints') then WriteLn('PXXDBG n.bigints ', lo, '..', hi, ' ', PyBigIntNames);
+  end;
+end;
+
+{ Does a def of the program store to the module variable nm? }
+function PyInGlobalStmt(const nm: AnsiString): Boolean;
+begin
+  PyReadIntNames;
+  Result := PyNsHas(PyGlobStmtSet, PyGlobStmtNames, nm);
+end;
+
 function PyRangeHasBigIntOp(lo, hi: Integer): Boolean;
 { Does [lo, hi) contain a POWER or a LEFT SHIFT? An int either produces is
   CPython's arbitrary-precision int, not a machine word: `bl(2 ** 100)` typed
@@ -61778,11 +61972,23 @@ begin
     PyAugDunderName); tkPow is the Pascal spelling and is kept for symmetry }
   for k := lo to hi - 1 do
     if (Tokens[k].Kind in [tkPow, tkShl]) or
-       ((Tokens[k].Kind = tkStar) and (k + 1 < hi) and (Tokens[k + 1].Kind = tkStar)) then
+       ((Tokens[k].Kind = tkStar) and (k + 1 < hi) and (Tokens[k + 1].Kind = tkStar)) or
+       { near the end of 64 bits: one sum further it no longer fits }
+       ((Tokens[k].Kind = tkInteger) and not PyIntTokIsSmall(k)) then
     begin
       Result := True;
       Exit;
     end;
+  { a name that holds such a number: `big = 5 + M` }
+  PyReadIntNames;
+  if Length(PyBigIntNames) > 1 then
+    for k := lo to hi - 1 do
+      if (Tokens[k].Kind = tkIdent) and (Tokens[k - 1].Kind <> tkDot) then
+        if PyNsHas(PyBigIntSet, PyBigIntNames, GetTokenStr(k)) then
+        begin
+          Result := True;
+          Exit;
+        end;
 end;
 
 function PyModuleConstType(const nm: AnsiString; lo, hi: Integer): TTypeKind;
@@ -79915,6 +80121,8 @@ begin
           unsigned-mask idiom). Gated on the parse MODE, not isNilPy: the
           auto-used Pascal units compile under isNilPy too and must keep the
           Pascal reading. }
+        if NilPyNativeInt then
+          Error('Nil Python: this number needs more than 64 bits, which --native-int does not have');
         ASTTk[node] := Ord(tyPromoInt64);
       end;
       CurASTNode := node; Next;
@@ -82108,11 +82316,11 @@ begin
             (bug-nilpy-int-of-a-long-decimal-string-narrows).
             tyChar is deliberately NOT here: a one-character string cannot
             exceed 9, so it keeps the cheaper Int64 path. }
-          ASTIVal[node] := -200; ASTTk[node] := Ord(tyPromoInt64);
+          ASTIVal[node] := -200; ASTTk[node] := Ord(PyOpenIntTk);
           argSeq := AllocNode(AN_ARG); ASTLeft[argSeq] := CurASTNode;
           ASTLeft[node] := argSeq;
           CurASTNode := node;
-          LastExprTk := tyPromoInt64;
+          LastExprTk := PyOpenIntTk;
           Exit;
         end
         else

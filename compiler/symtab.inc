@@ -5818,6 +5818,13 @@ begin
   PyIntGrowsOp := (op = tkPlus) or (op = tkMinus) or (op = tkStar);
 end;
 
+{ The type of Nil Python int arithmetic that no range is known for. Under
+  --native-int the operation is a checked machine one (ASTQChk). }
+function PyOpenIntTk: TTypeKind;
+begin
+  if NilPyNativeInt then PyOpenIntTk := tyInt64 else PyOpenIntTk := tyPromoInt64;
+end;
+
 { A native machine integer, i.e. the operand shape PyIntGrowsOp promotes.
   Boolean is included because a Python bool IS an int and `True + 1` is 2. }
 function PyIsMachineIntTk(tk: TTypeKind): Boolean;

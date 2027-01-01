@@ -785,6 +785,7 @@ var idx, lo, hi, k, e, x, c: Integer; big, seen: Boolean;
   end;
 
 begin
+  if NilPyNativeInt then Exit;
   idx := 0;
   while PyPyRangeAt(idx, lo, hi) do
   begin
@@ -846,6 +847,53 @@ begin
         end;
     Inc(idx);
   end;
+end;
+
+{ `int` says nothing of a size: in Python any number fits. `b: int = a * c` is
+  `b = a * c`, and the same goes for a parameter, a result and an attribute: the
+  name gets the type it has without the annotation, which is a 64-bit slot only
+  where the value surely fits one.  (decide-nilpy-int-promotion-default) }
+procedure PyAnnIntsAway;
+var idx, lo, hi, k, o, d, mainEnd: Integer;
+begin
+  if NilPyNativeInt then Exit;
+  if PxxDbgEnabled('n.intkeep') then Exit;
+  mainEnd := PyLexedRangeEnd(0);
+  idx := 0;
+  while PyPyRangeAt(idx, lo, hi) do
+  begin
+    d := TokCount;
+    for k := hi - 2 downto lo + 2 do
+      if Tokens[k].Kind = tkIdent then
+        if PyNcIs(k, 'int') then
+          if (Tokens[k - 1].Kind = tkGt) and (Tokens[k - 2].Kind = tkMinus) and (Tokens[k + 1].Kind = tkColon) then
+          begin
+            if Tokens[PyNcLineOf(k)].Kind = tkFunction then
+            begin
+              Tokens[k - 3].IVal := PY_INT_SAID;
+              RemoveTokens(k - 2, 3);
+            end;
+          end
+          else if (Tokens[k - 1].Kind = tkColon) and (Tokens[k - 2].Kind = tkIdent) then
+          begin
+            o := PyNcLineOf(k);
+            if Tokens[o].Kind = tkFunction then
+            begin
+              if (Tokens[k + 1].Kind in [tkComma, tkRParen, tkAssign]) and (PySubOpenBefore(k, o) = o + 2) then
+              begin
+                Tokens[k - 2].IVal := PY_INT_SAID;
+                RemoveTokens(k - 1, 2);
+              end;
+            end
+            else if (k - 2 = o) or (Tokens[k - 3].Kind = tkDot) and (Tokens[o].Kind = tkIdent) and (PySubOpenBefore(k, o) < 0) then
+              if (k - 2 = o) and PySubInClassBody(o, lo) then PyNcSetName(k, 'object')
+              else if Tokens[k + 1].Kind = tkAssign then RemoveTokens(k - 1, 2)
+              else if Tokens[k + 1].Kind in [tkNewline, tkSemicolon] then PyNcSetName(k, 'object');
+          end;
+    if PxxDbgEnabled('n.annstrike') then WriteLn('PXXDBG n.annstrike ints of range ', idx, ': ', d - TokCount, ' tokens');
+    Inc(idx);
+  end;
+  Inc(MainProgramTokCount, PyLexedRangeEnd(0) - mainEnd);
 end;
 
 { What a call passes at [s, e), told by the tokens alone: 'i' an int, 'f' a
@@ -1017,6 +1065,7 @@ var head: array[0..BUCKETS - 1] of Integer;
   end;
 
 begin
+  PyAnnIntsAway;
   PyAnnBigInts;
   n := 0;
   for k := 0 to BUCKETS - 1 do head[k] := -1;

@@ -14734,8 +14734,6 @@ begin
   PySubInsertTop(i, lo, b);
 end;
 
-function PySubOpenBefore(k, a: Integer): Integer; forward;
-
 { `isinstance(x, re.Match)`, `type(x) is re.Pattern`, typing's too: the classes
   of lib/rtl/re.pas, where the name stands for a value and not in an annotation;
   os.system without a call is a def. }

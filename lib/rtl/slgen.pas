@@ -48,6 +48,7 @@ var inst, i: Int64;
 begin
   inst := Int64(GetMem(instSize));
   i := 0;
+  while i + SizeOf(NativeInt) <= instSize do begin PW(inst + i)^ := 0; i := i + SizeOf(NativeInt); end;
   while i < instSize do begin PB(inst + i)^ := 0; i := i + 1; end;
   Result := Pointer(inst);
 end;
@@ -73,12 +74,19 @@ begin
 end;
 
 { Byte-copy a record (or any blob) INTO the instance at `off` — checkpoints a
-  record local / the yielded record CURRENT value across a suspension. Byte
-  loop: portable to every target, no Move/alignment assumptions. }
+  record local / the yielded record CURRENT value across a suspension. By words
+  where everything is aligned, which a variant is: a generator does this for
+  every local at every step. }
 procedure SlBlob(g: Pointer; off: Int64; src: Pointer; nbytes: Int64);
 var i: Int64;
 begin
   i := 0;
+  if ((Int64(g) + off) or Int64(src)) and (SizeOf(NativeInt) - 1) = 0 then
+    while i + SizeOf(NativeInt) <= nbytes do
+    begin
+      PW(Int64(g) + off + i)^ := PW(Int64(src) + i)^;
+      i := i + SizeOf(NativeInt);
+    end;
   while i < nbytes do
   begin
     PB(Int64(g) + off + i)^ := PB(Int64(src) + i)^;
@@ -92,6 +100,12 @@ procedure SlUnblob(g: Pointer; off: Int64; dst: Pointer; nbytes: Int64);
 var i: Int64;
 begin
   i := 0;
+  if ((Int64(g) + off) or Int64(dst)) and (SizeOf(NativeInt) - 1) = 0 then
+    while i + SizeOf(NativeInt) <= nbytes do
+    begin
+      PW(Int64(dst) + i)^ := PW(Int64(g) + off + i)^;
+      i := i + SizeOf(NativeInt);
+    end;
   while i < nbytes do
   begin
     PB(Int64(dst) + i)^ := PB(Int64(g) + off + i)^;

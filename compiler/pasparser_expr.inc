@@ -3741,11 +3741,11 @@ begin
             (bug-nilpy-int-of-a-long-decimal-string-narrows).
             tyChar is deliberately NOT here: a one-character string cannot
             exceed 9, so it keeps the cheaper Int64 path. }
-          ASTIVal[node] := -200; ASTTk[node] := Ord(tyPromoInt64);
+          ASTIVal[node] := -200; ASTTk[node] := Ord(PyOpenIntTk);
           argSeq := AllocNode(AN_ARG); ASTLeft[argSeq] := CurASTNode;
           ASTLeft[node] := argSeq;
           CurASTNode := node;
-          LastExprTk := tyPromoInt64;
+          LastExprTk := PyOpenIntTk;
           Exit;
         end
         else
@@ -13050,10 +13050,13 @@ begin
     else if PyExprMode and PyIntGrowsOp(op) and
             PyIsMachineIntTk(IntToTypeKind(ASTTk[left])) and
             PyIsMachineIntTk(IntToTypeKind(ASTTk[right])) then
+    begin
       { NilPy: `*` over two NATIVE ints is still arbitrary precision — see
         PyIntGrowsOp. Below the promo arm (which already covers the mixed
         case) and above the ordinal one, which would type it tyInteger. }
-      ASTTk[node] := Ord(tyPromoInt64)
+      ASTTk[node] := Ord(PyOpenIntTk);
+      if NilPyNativeInt then ASTQChk[node] := True;
+    end
     else if TypeIsOrdinal(IntToTypeKind(ASTTk[left])) and TypeIsOrdinal(IntToTypeKind(ASTTk[right])) then
       ASTTk[node] := Ord(PasBinopTk(left, right, op))
     else
@@ -13531,10 +13534,13 @@ begin
     else if PyExprMode and PyIntGrowsOp(op) and
             PyIsMachineIntTk(IntToTypeKind(ASTTk[left])) and
             PyIsMachineIntTk(IntToTypeKind(ASTTk[right])) then
+    begin
       { NilPy: `+`/`-` over two NATIVE ints is still arbitrary precision — see
         PyIntGrowsOp. Below the promo arm (which already covers the mixed case)
         and above the ordinal one, which would type it tyInteger and wrap. }
-      ASTTk[node] := Ord(tyPromoInt64)
+      ASTTk[node] := Ord(PyOpenIntTk);
+      if NilPyNativeInt then ASTQChk[node] := True;
+    end
     else if TypeIsOrdinal(IntToTypeKind(ASTTk[left])) and TypeIsOrdinal(IntToTypeKind(ASTTk[right])) then
     begin
       { FPC range-based constants: a NON-NEGATIVE integer literal paired with a

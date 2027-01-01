@@ -4,7 +4,7 @@ title: "Arithmetic on int-annotated names wraps silently past 64 bits, where pas
 track: N
 type: bug
 prio: 35
-status: backlog
+status: done
 owner: ""
 created: 2026-12-31
 found-by: pxx nilpy
@@ -63,3 +63,39 @@ So the cost is no reason either way. The choice:
 - leave it: uforth runs, python-chess computes with negative bitboards silently;
 - let an `int` name hold more than 64 bits, as CPython does: both are right.
   Cost not measured.
+
+## Decided 2027-01-01 (owner)
+
+The sentence "an `int` annotation is a 64-bit slot by decision" above is wrong.
+`decide-nilpy-int-promotion-default` covers `: int` too: a machine integer where
+the value is proven to stay within bounds, otherwise the type of any size. And
+there is to be an option that keeps every int at 64 bits, for small targets.
+
+## Fixed
+
+commit PENDING-COMMIT. `PyAnnIntsAway` (pyclsown.inc) drops `int` annotations
+of names, parameters, results and fields before anything is typed, so the
+existing inference decides. That inference was wrong in places, with or without
+annotations, and is fixed too: a result of a sum (`return a + b`), a module
+variable that a def stores to, a name bound to a big number (`big = 5 + M`),
+`-(-2**63)`, `x >> 2**70`, and operator methods called by name on a number.
+
+`--native-int` is the option: checked 64-bit arithmetic, no big-int code.
+
+| instructions | before | now |
+| --- | --- | --- |
+| tight loop, method calls, sieve, recursive fib | | the same (within 0.01%) |
+| calls of a nested def, `t = add(t, i)` | 1,377,442 | 3,037,466 |
+| uforth `core` (ms) | 2192 | 1997 |
+| python-chess, perft | raised OverflowError | 0.68 s (CPython 0.16 s) |
+
+The instruction counts are of the final build (callgrind); the uforth and
+python-chess times are of an earlier build of the same branch, and their
+"before" is the old compiler with the new library.
+
+python-chess 2.1.0 gives CPython's answers. `range` with a bound from 2**63 to 2**64
+ran zero times; it raises `OverflowError` now
+(`feature-n-range-and-enumerate-past-64-bits`).
+
+## Log
+- 2027-01-01 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

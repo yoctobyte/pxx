@@ -1,0 +1,19 @@
+# Negating -2**63 and big numbers
+xs = [-9223372036854775808, -9223372036854775807, 5]
+lo = -9223372036854775808
+print(-xs[0], abs(xs[0]), -xs[1], -lo, abs(lo), xs[0] - 1, lo - 1, lo * -1, lo // -1, xs[0] // -1, divmod(xs[0], -1), ~xs[0])
+def neg(a): return -a
+def ab(a): return abs(a)
+print(neg(lo), ab(lo), neg(-9223372036854775808), neg(3))
+def dv(a, b): return a // b
+print(dv(lo, -1), dv(7, 2))
+v = lo
+v = -v
+print(v)
+import operator
+print(operator.neg(lo), operator.neg(10 ** 30), eval("-x", {"x": 10 ** 30}), -True, -(2.5), operator.neg(-0.0))
+for bad in ("a", None, [1]):
+    try: print(-bad)
+    except TypeError as e: print(e)
+    try: print(operator.neg(bad))
+    except TypeError as e: print(e)

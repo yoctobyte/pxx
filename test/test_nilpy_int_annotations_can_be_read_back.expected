@@ -1,0 +1,4 @@
+{'x': <class 'int'>, 'y': <class 'int'>} {'k': <class 'int'>, 'q': <class 'int'>, 'return': <class 'int'>}
+{'n': <class 'int'>, 's': <class 'str'>, 'o': 'int', 'return': <class 'int'>} {'n': <class 'int'>} {'return': <class 'int'>} {'b': <class 'int'>, 'c': <class 'int'>}
+{'n': <class 'int'>, 's': <class 'str'>, 'o': <class 'int'>, 'return': <class 'int'>} 1180591620717411303424 x
+(n: int, s: str = 'a', o: 'int' = 1) -> int (self, k: int, q: int = 2) -> int (a, /, b: int, *, c: int = 5)

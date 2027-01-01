@@ -2170,6 +2170,8 @@ function pybytes_fromhex(const s: AnsiString): TPyBytes;   { bytes.fromhex }
   an Int64 so an arbitrary-precision receiver stays exact: `(2**70)` is outside
   Int64, and an Int64 parameter would narrow it mod 2^64 and answer confidently
   wrong, which is the trap pyvar_to_float records. }
+function pyint_shl(a, n: Int64): Int64;      { << and >> of two ints under --native-int }
+function pyint_shr(a, n: Int64): Int64;
 function pyint_bit_length(const v: Variant): Int64;
 function pyint_bit_count(const v: Variant): Int64;
 { Python's two-argument int(s, base). RAISES ValueError on a bad parse rather
@@ -21309,7 +21311,11 @@ end;
   says `int`. A masked cell (n & $FFFFFFFFFFFFFFFF) still fits. }
 procedure PyIntTooWide;
 begin
-  raise OverflowError.Create('Python int too large for a 64-bit int (what is annotated `int` holds 64 bits)');
+  {$ifdef PXX_NATIVE_INT}
+  raise OverflowError.Create('int result needs more than 64 bits (this program was compiled with --native-int)');
+  {$else}
+  raise OverflowError.Create('Python int too large for a 64-bit int');
+  {$endif}
 end;
 
 function pyvar_to_int_slow(const v: Variant): Int64;
@@ -21425,10 +21431,17 @@ begin
 end;
 
 function pyvar_as_int(const v: Variant): Int64;
+var t: Int64;
 begin
   case PPyVarRec(@v)^.VType of
     1, 2, 4: pyvar_as_int := PPyVarRec(@v)^.Payload;
-    8193: pyvar_as_int := pyvar_to_int(v);
+    8193:
+    begin
+      { a place for an index or a count: 2**63 is too large there, not negative }
+      t := pyvar_to_int(v);
+      if (t < 0) <> (PPyAnsiString(@PPyVarRec(@v)^.Payload)^[1] = '-') then PyIntTooWide;
+      pyvar_as_int := t;
+    end;
   else
     if PyValObjs and (pyvartag(pyvar_plain(v)) in [1, 2, 4]) then
     begin
@@ -22018,11 +22031,15 @@ begin
   begin
     if (np^.VType = 7) and
        PyUserObjNoArgDunder(TObject(Pointer(np^.Payload)), '__index__', ixv) then np := @ixv;
+    if np^.VType = 8193 then
+      raise OverflowError.Create('cannot fit ''int'' into an index-sized integer');
     if (np^.VType <> 1) and (np^.VType <> 2) and (np^.VType <> 4) then
       raise TypeError.Create('can''t multiply sequence by non-int of type ''' +
         pytype_name_v(PVariant(np)^) + '''');
     src := TPyList(lo);
-    cnt := np^.Payload;
+    if (np^.Payload > 2147483647) and (src.count > 0) then raise MemoryError.Create('');
+    if np^.Payload < 0 then cnt := 0 else cnt := np^.Payload;
+    if src.count = 0 then cnt := 0;
     rep := TPyList.Create;
     rep.FKind := src.FKind;   { (1, 2) * 2 is a tuple, not a list }
     k := 0;
@@ -22711,7 +22728,7 @@ begin
     PPyDouble(@r^.Payload)^ := -PPyDouble(@p^.Payload)^;
   end
   else if (p^.VType = 1) or (p^.VType = 2) or (p^.VType = 4) or (p^.VType = 8193) then
-    Result := 0 - v
+    Result := pysub_v(0, v)        { -(-2**63) is a big int }
   { a user object behind a variant -- a list element, an unannotated
     parameter the frontend could not type -- calls its __neg__, as a statically
     typed one does. bug-n-unary-dunders-do-not-dispatch-on-a-variant-operand }
@@ -23401,8 +23418,32 @@ begin
   Result := pyfloormod_v(a, b);
 end;
 
+{ & | ^ << >> (op 6..10) of two ints: no operator method, no set to ask for.
+  A bool is left to the caller. }
+function PyIntBits(const a, b: Variant; op: Integer; var res: Variant): Boolean;
+var p, q: PPyVarRec; x: Int64;
+begin
+  Result := False;
+  p := PPyVarRec(@a); q := PPyVarRec(@b);
+  if (p^.VType <> 2) and (p^.VType <> 1) and (p^.VType <> 8193) then Exit;
+  if (q^.VType <> 2) and (q^.VType <> 1) and (q^.VType <> 8193) then Exit;
+  if (op <= 8) and (p^.VType <> 8193) and (q^.VType <> 8193) then
+  begin
+    if op = 6 then x := p^.Payload and q^.Payload
+    else if op = 7 then x := p^.Payload or q^.Payload
+    else x := p^.Payload xor q^.Payload;
+    res := pyvar_of_int(x);
+    Result := True;
+    Exit;
+  end;
+  if op > 8 then
+    if (q^.VType = 8193) or (q^.Payload < 0) then Exit;
+  Result := PXXPromoVarArithTry(@res, @a, @b, op) <> 0;
+end;
+
 function pybitand_v(const a: Variant; const b: Variant): Variant;
 begin
+  if PyIntBits(a, b, 6, Result) then Exit;
   if PyVarUserArith(a, b, '__and__', '__rand__', Result) then Exit;
   if not (PyIsNumTag(@a) and PyIsNumTag(@b)) or PyVarIsFloat(@a) or PyVarIsFloat(@b) then PyNoneArith(@a, @b, 6);
   if PyVarSetOp(a, b, 1, '&', Result) then Exit;
@@ -23467,6 +23508,7 @@ end;
 function pybitor_v(const a: Variant; const b: Variant): Variant;
 var u: TPyUnion;
 begin
+  if PyIntBits(a, b, 7, Result) then Exit;
   if (PyUnionPart(a) and (PyUnionPart(b) or (pyvartag(b) = 0))) or (PyUnionPart(b) and (pyvartag(a) = 0)) then
     if not PyVarUserArith(a, b, '__or__', '__ror__', Result) then
     begin
@@ -23504,6 +23546,7 @@ end;
 
 function pybitxor_v(const a: Variant; const b: Variant): Variant;
 begin
+  if PyIntBits(a, b, 8, Result) then Exit;
   if PyVarUserArith(a, b, '__xor__', '__rxor__', Result) then Exit;
   if not (PyIsNumTag(@a) and PyIsNumTag(@b)) or PyVarIsFloat(@a) or PyVarIsFloat(@b) then PyNoneArith(@a, @b, 8);
   if PyVarSetOp(a, b, 2, '^', Result) then Exit;
@@ -23539,6 +23582,7 @@ end;
 
 function pyshl_v(const a: Variant; const b: Variant): Variant;
 begin
+  if PyIntBits(a, b, 9, Result) then Exit;
   { A USER class operand first, as pybitand_v does: its __lshift__, or the
     reflected __rlshift__. Then the promo runtime the compiler's own inline
     shift uses (op 9), which always answers: `1 << 70` stays exact and a
@@ -23551,6 +23595,7 @@ end;
 
 function pyshr_v(const a: Variant; const b: Variant): Variant;
 begin
+  if PyIntBits(a, b, 10, Result) then Exit;
   { ...and `>>`: arithmetic (floor) shift in the promo runtime, op 10. }
   if PyVarUserArith(a, b, '__rshift__', '__rrshift__', Result) then Exit;
   if not (PyIsNumTag(@a) and PyIsNumTag(@b)) or PyVarIsFloat(@a) or PyVarIsFloat(@b) then PyNoneArith(@a, @b, 10);
@@ -23582,22 +23627,12 @@ function pyinvert_v(const a: Variant): Variant;
 begin
   if pyvartag(a) in [0, 3, 5, 6] then
     raise TypeError.Create('bad operand type for unary ~: ''' + pytype_name_v(a) + '''');
-  Result := pyvar_of_int(not pyvar_to_int(a));
+  Result := pyvar_invert(a);
 end;
 
 function pyneg_v(const a: Variant): Variant;
-var p, r: PPyVarRec;
 begin
-  if pyvartag(a) in [0, 5, 6] then
-    raise TypeError.Create('bad operand type for unary -: ''' + pytype_name_v(a) + '''');
-  p := PPyVarRec(@a); r := PPyVarRec(@Result);
-  if PyVarIsFloat(p) then
-  begin
-    r^.VType := 3;
-    PPyDouble(@r^.Payload)^ := -PyVarAsFloat(p);
-  end
-  else
-    Result := pyvar_of_int(-pyvar_to_int(a));
+  Result := pyvar_neg(a);
 end;
 
 { Two SEQUENCES compare lexicographically in Python: element by element, and
@@ -24408,6 +24443,11 @@ var
   code: Integer;
   t: AnsiString;
 begin
+  {$ifdef PXX_NATIVE_INT}
+  pystr_to_promo(@v, s);        { which holds the number itself then }
+  Result := v;
+  Exit;
+  {$endif}
   t := pystr_strip(s);          { Python's int() tolerates surrounding space }
   Val(t, v, code);
   if (code <> 0) or (t = '') then
@@ -26743,6 +26783,22 @@ end;
 function VarIsPromo(const v: Variant): Boolean;
 begin
   VarIsPromo := PPyVarRec(@v)^.VType = 8193;
+end;
+
+function pyint_shl(a, n: Int64): Int64;
+begin
+  if n < 0 then raise ValueError.Create('negative shift count');
+  if (a = 0) or (n = 0) then begin Result := a; Exit; end;
+  if n > 63 then PyIntTooWide;
+  Result := a shl n;
+  if pyint_shr(Result, n) <> a then PyIntTooWide;
+end;
+
+function pyint_shr(a, n: Int64): Int64;
+begin
+  if n < 0 then raise ValueError.Create('negative shift count');
+  if n > 63 then n := 63;
+  if a >= 0 then Result := a shr n else Result := not ((not a) shr n);
 end;
 
 function pyint_bit_length(const v: Variant): Int64;
@@ -41508,7 +41564,7 @@ const
   ALL = ' __hash__ __str__ __repr__ __format__ ';
   SEQ = ' __len__ __contains__ __getitem__ __iter__ ';
   NUM = ' __add__ __sub__ __mul__ __truediv__ __floordiv__ __mod__ __divmod__ __pow__ __radd__ __rsub__ ' +
-        '__rmul__ __rtruediv__ __rfloordiv__ __rmod__ __rpow__ __neg__ __pos__ __abs__ __bool__ __int__ __float__ ';
+        '__rmul__ __rtruediv__ __rfloordiv__ __rmod__ __rpow__ __neg__ __pos__ __abs__ __bool__ __int__ __float__ __trunc__ __floor__ __ceil__ ';
   BIT = ' __and__ __or__ __xor__ __lshift__ __rshift__ __rand__ __ror__ __rxor__ __invert__ __index__ ';
 var has: AnsiString; tag: Int64; o: TObject;
 begin
@@ -41597,7 +41653,7 @@ begin
   n := 0;
   if args <> nil then n := args.count;
   want := 1;
-  if Pos(' ' + nm + ' ', ' hash str repr len iter reversed neg pos abs bool int float invert index ') > 0 then want := 0
+  if Pos(' ' + nm + ' ', ' hash str repr len iter reversed neg pos abs bool int float invert index trunc floor ceil ') > 0 then want := 0
   else if nm = 'setitem' then want := 2;
   if n <> want then
     raise TypeError.Create('expected ' + pystr_of(Int64(want)) + ' argument' + Copy('s', 1, Ord(want <> 1)) + ', got ' + pystr_of(Int64(n)));
@@ -41683,7 +41739,9 @@ begin
   else if nm = 'abs' then res := pyabs_v(a)
   else if nm = 'bool' then res := pyvar_of_bool(pyvar_to_bool(a))
   else if nm = 'float' then res := pyvar_to_float(a)
-  else if nm = 'int' then res := pyint_v(a)
+  else if (nm = 'int') or (nm = 'trunc') then res := pyint_v(a)
+  else if (nm = 'floor') and (tag = 3) then res := pyint_v(pyfloordiv_v(a, 1))
+  else if (nm = 'ceil') and (tag = 3) then res := pyneg_v(pyint_v(pyfloordiv_v(pyneg_v(a), 1)))
   else if tag = 4 then res := pyvar_to_int(a)     { pos, index of a bool }
   else res := a;
 end;
@@ -46314,6 +46372,9 @@ end;
 initialization
   PXXNoneArithHook := @PyNoneArith;
   PXXPromoTooWideHook := @PyIntTooWide;
+  {$ifdef PXX_NATIVE_INT}
+  PXXOverflowHook := @PyIntTooWide;
+  {$endif}
   {$ifndef PXX_PLATFORM_ESP}
   PXXZeroDivHook := @PyZeroDiv;
   {$endif}

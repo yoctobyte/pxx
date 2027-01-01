@@ -1,0 +1,14 @@
+# an `int` annotation types nothing, but __annotations__ and inspect still show it
+import inspect, typing
+class A:
+    x: int = 3
+    y: int
+    def m(self, k: int, q: int = 2) -> int: return k
+def f(n: int, s: str = "a", o: "int" = 1) -> int: return n
+def g(n: int): return n
+def h(n) -> int: return n
+def k(a, /, b: int, *, c: int = 5): return b
+print(A.__annotations__, A.m.__annotations__)
+print(f.__annotations__, g.__annotations__, h.__annotations__, k.__annotations__)
+print(typing.get_type_hints(f), f(2 ** 70), h("x"))
+print(inspect.signature(f), inspect.signature(A.m), inspect.signature(k))

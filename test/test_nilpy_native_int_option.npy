@@ -1,0 +1,44 @@
+# --native-int: an int has 64 bits, and a result that needs more raises OverflowError
+import sys
+def ov(f):
+    try: return f()
+    except OverflowError: return "OverflowError"
+M = 9223372036854775807
+def add(a, b): return a + b
+def sub(a: int, b: int) -> int: return a - b
+def mul(a: int, b: int) -> int: return a * b
+def shl(a: int, n: int) -> int: return a << n
+def shr(a: int, n: int) -> int: return a >> n
+print(ov(lambda: add(M, 1)), ov(lambda: add(M, 0)), ov(lambda: sub(-M, 2)), ov(lambda: sub(-M, 1)))
+print(ov(lambda: mul(M, 2)), ov(lambda: mul(4611686018427387904, -2)), ov(lambda: mul(4294967296, 2147483648)), mul(-3, 7))
+print(ov(lambda: shl(1, 62)), ov(lambda: shl(1, 63)), ov(lambda: shl(-1, 63)), ov(lambda: shl(1, 200)), shr(-9, 1), shr(M, 70), shr(-5, 70))
+def fact(n):
+    r = 1
+    for i in range(2, n + 1): r *= i
+    return r
+print(fact(20), ov(lambda: fact(21)))
+def fib(n: int) -> int:
+    a, b = 0, 1
+    for _ in range(n): a, b = b, a + b
+    return a
+print(fib(91), ov(lambda: fib(100)))
+g = 1
+def grow():
+    global g
+    g = g * 1000
+    return g
+for i in range(5): grow()
+print(g, ov(lambda: grow() + grow() + grow()))
+xs = [M, 1, 2]
+print(ov(lambda: sum(xs)), ov(lambda: xs[0] + xs[1]), xs[0] - xs[2], max(xs), ov(lambda: xs[0] * xs[2]), -xs[0], ov(lambda: 2 ** 63), 2 ** 62, ov(lambda: int("9223372036854775808")), int("-9223372036854775808"))
+print(hex(255), bin(-5), oct(64), f"{1234567:,}", "%d" % M, M // 7, -M % 10, divmod(-7, 2), 7 // -2, M > 1e18, M == 9.3e18, 3 == 3.0, hash("a") == hash("a"), (5).bit_length())
+t = 0
+for i in range(1000): t += i * i
+print(t, t & 0xff, t | 1, t ^ 3, ~t, int(2.9), ov(lambda: int(1e30)), round(2.5), abs(-3))
+class C:
+    n: int = 5
+    def __init__(self, k: int): self.k = k
+    def up(self): self.k *= self.k; return self.k
+c = C(100000)
+print(c.up(), ov(c.up), c.k, C.n)
+print(int.from_bytes(b"\x01\x02", "big"), (258).to_bytes(2, "little"), ov(lambda: int.from_bytes(b"\xff" * 9, "little")))

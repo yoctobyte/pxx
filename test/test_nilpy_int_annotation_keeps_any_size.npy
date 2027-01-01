@@ -1,0 +1,10 @@
+# An int annotation does not limit a number to 64 bits
+def f(a: int, c: int):
+    b: int = a * c
+    return b
+print(f(0x0101010101010101, 129))
+def h(n: int) -> int: return n * n
+print(h(4000000000), h(3), type(h(4000000000)).__name__)
+b: int = 0x0101010101010101 << 7
+c: int = 1 << 63
+print(b, c)

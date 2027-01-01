@@ -1,0 +1,21 @@
+# a loop bound or start past 64 bits signed is refused, never read as a negative number; CPython counts on
+def t(nm, f):
+    try: print(nm, f())
+    except OverflowError: print(nm, "OverflowError")
+def l1(a):
+    s = 0
+    for i in range(a, a + 3): s += 1
+    return s
+def l5():
+    a = 9223372036854775806
+    s = 0
+    for i in range(a, a + 3): s += 1
+    return s
+def l6(a: int, b: int) -> int:
+    s = 0
+    for i in range(a, b): s += i
+    return s
+E = 2 ** 63 - 2
+t("variant", lambda: l1(E)); t("sum", lambda: l5()); t("annotated", lambda: l6(E, 2 ** 63 + 1)); t("fits", lambda: l6(E, 2 ** 63 - 1)); t("negative", lambda: l6(-2 ** 63, -2 ** 63 + 2))
+t("list", lambda: len(list(range(E, E + 3)))); t("enumerate", lambda: list(enumerate("ab", 2 ** 63)))
+t("insert", lambda: [1, 2].insert(2 ** 63, 9)); t("repeat", lambda: [1] * (2 ** 63)); t("repeat", lambda: [1] * (-2 ** 70))

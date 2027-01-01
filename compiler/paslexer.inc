@@ -1276,6 +1276,11 @@ begin
     name := 'PXX_THREADSAFE';
     PasDefine(name);
   end;
+  if NilPyNativeInt then
+  begin
+    name := 'PXX_NATIVE_INT';
+    PasDefine(name);
+  end;
   { PasInitDefines seeds host (x86-64) defines before option parsing; once the
     target is known, swap them so ifdef CPU... branches see the target.
 

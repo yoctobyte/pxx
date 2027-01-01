@@ -9044,6 +9044,7 @@ function X64PromoInlineKind(procIdx: Integer): Integer;
 var n: AnsiString;
 begin
   Result := 0;
+  if NilPyNativeInt then Exit;       { a slot is the number itself }
   if (procIdx < 0) or (procIdx >= ProcCount) then Exit;
   if (Length(Procs[procIdx].Name) < 12) or (Length(Procs[procIdx].Name) > 19) then Exit;
   n := Procs[procIdx].Name;
@@ -9053,6 +9054,7 @@ begin
   else if n = 'PXXPromoFromInt' then Result := 4
   else if n = 'PXXPromoClear' then Result := 5
   else if n = 'PXXPromoToInt64Wrap' then Result := 6
+  else if n = 'PXXPromoToIndex' then Result := 6       { the same first branch }
   else if n = 'PXXPromoToVariant' then Result := 7;
 end;
 

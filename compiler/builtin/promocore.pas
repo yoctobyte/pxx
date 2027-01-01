@@ -108,6 +108,8 @@ procedure PXXPromoVarFromBytes(dst, p: Pointer; n, turn: Integer);
 function  PXXPromoFitsInt64(a: Pointer): Boolean;
 function  PXXPromoToInt64(a: Pointer): Int64;
 function  PXXPromoToInt64Wrap(a: Pointer): Int64;
+{ ..for a count or a loop bound: what does not fit 64 bits SIGNED is refused }
+function  PXXPromoToIndex(a: Pointer): Int64;
 function  PXXPromoToDouble(a: Pointer): Double;
 
 procedure PXXPromoFromDouble(dst: Pointer; d: Double);
@@ -124,6 +126,440 @@ var
   PXXZeroDivHook: procedure;
 
 implementation
+
+{$ifdef PXX_NATIVE_INT}
+{ --native-int: every int of the program is a 64-bit machine integer, and what
+  does not fit raises. For small targets: none of the big-int code below is in
+  the program. The frontend makes no promotable slots then; the runtime's own
+  hold the number itself, as one Int64, which two native words are room for
+  everywhere. }
+
+procedure TooWide;
+begin
+  if PXXPromoTooWideHook <> nil then PXXPromoTooWideHook();
+  RunError(215);
+end;
+
+function NI(p: Pointer): Int64;
+begin
+  NI := PVarWord(p)^;
+end;
+
+function VarTag(v: Pointer): Int64;
+begin
+  VarTag := PVarWord(v)^;
+end;
+
+function VarPayloadAddr(v: Pointer): Pointer;
+begin
+  VarPayloadAddr := Pointer(NativeInt(v) + 8);
+end;
+
+function VarIsInlineInt(v: Pointer): Boolean;
+var t: Int64;
+begin
+  t := VarTag(v);
+  VarIsInlineInt := (t = VT_INT_TAG) or (t = VT_INT64_TAG) or (t = VT_BOOL_TAG);
+end;
+
+procedure VarPutInt(dst: Pointer; v: Int64);
+var sp: PPromoStr;
+begin
+  if (VarTag(dst) = VT_STRING_TAG) or (VarTag(dst) = VT_PROMO_INT64_TAG) then
+  begin
+    sp := PPromoStr(VarPayloadAddr(dst));
+    sp^ := '';                       { managed release }
+  end;
+  PVarWord(dst)^ := VT_INT64_TAG;
+  PVarWord(VarPayloadAddr(dst))^ := v;
+end;
+
+function NAdd(a, b: Int64): Int64;
+var r: Int64;
+begin
+  r := a + b;
+  if ((a xor r) and (b xor r)) < 0 then TooWide;
+  NAdd := r;
+end;
+
+function NSub(a, b: Int64): Int64;
+var r: Int64;
+begin
+  r := a - b;
+  if ((a xor b) and (a xor r)) < 0 then TooWide;
+  NSub := r;
+end;
+
+function NMul(a, b: Int64): Int64;
+var r: Int64;
+begin
+  if (a = -1) or (b = -1) then
+  begin
+    if a = -1 then NMul := NSub(0, b) else NMul := NSub(0, a);
+    Exit;
+  end;
+  r := a * b;
+  if b <> 0 then
+    if r div b <> a then TooWide;
+  NMul := r;
+end;
+
+function NShr(a, k: Int64): Int64;
+begin
+  if k > 63 then k := 63;
+  if k <= 0 then NShr := a
+  else if a >= 0 then NShr := a shr k
+  else NShr := not ((not a) shr k);
+end;
+
+function NShl(a, k: Int64): Int64;
+var r: Int64;
+begin
+  if (a = 0) or (k <= 0) then begin NShl := a; Exit; end;
+  if k > 62 then
+    if (k <> 63) or (a <> -1) then TooWide;
+  r := a shl k;
+  if NShr(r, k) <> a then TooWide;
+  NShl := r;
+end;
+
+function NDiv(a, b: Int64; op: Integer): Int64;
+var q, r: Int64;
+begin
+  if (b = 0) and (PXXZeroDivHook <> nil) then PXXZeroDivHook();
+  if b = -1 then
+  begin
+    if (op = 4) or (op = 11) then NDiv := NSub(0, a) else NDiv := 0;
+    Exit;
+  end;
+  q := a div b;
+  r := a - q * b;
+  { Python's floor }
+  if (op >= 11) and (r <> 0) and ((a < 0) <> (b < 0)) then
+  begin
+    q := q - 1;
+    r := r + b;
+  end;
+  if (op = 4) or (op = 11) then NDiv := q else NDiv := r;
+end;
+
+function NOp(a, b: Int64; op: Integer): Int64;
+var r: Int64;
+begin
+  r := 0;
+  case op of
+    1: r := NAdd(a, b);
+    2: r := NSub(a, b);
+    3: r := NMul(a, b);
+    4, 5, 11, 12: r := NDiv(a, b, op);
+    6: r := a and b;
+    7: r := a or b;
+    8: r := a xor b;
+    9: r := NShl(a, b);
+    10: r := NShr(a, b);
+  end;
+  NOp := r;
+end;
+
+procedure PXXPromoFromInt(dst: Pointer; v: Int64);
+begin
+  PVarWord(dst)^ := v;
+end;
+
+{ decimal digits, a minus in front or not }
+procedure PXXPromoFromStr(dst: Pointer; const s: AnsiString);
+var i, n: Integer; r: Int64; neg: Boolean;
+begin
+  n := Length(s);
+  neg := False;
+  r := 0;
+  i := 1;
+  if n > 0 then
+    if (s[1] = '-') or (s[1] = '+') then begin neg := s[1] = '-'; i := 2; end;
+  { from the negative side, which has Low(Int64) }
+  while i <= n do
+  begin
+    if (s[i] < '0') or (s[i] > '9') then RunError(219);
+    r := NSub(NMul(r, 10), Ord(s[i]) - 48);
+    Inc(i);
+  end;
+  if not neg then r := NSub(0, r);
+  PVarWord(dst)^ := r;
+end;
+
+procedure PXXPromoCopy(dst, src: Pointer);
+begin
+  PVarWord(dst)^ := PVarWord(src)^;
+end;
+
+procedure PXXPromoClear(dst: Pointer);
+begin
+  PVarWord(dst)^ := 0;
+end;
+
+procedure PXXPromoInit(dst: Pointer);
+begin
+  PVarWord(dst)^ := 0;
+end;
+
+procedure PXXPromoAdd(dst, a, b: Pointer);
+begin
+  PVarWord(dst)^ := NAdd(NI(a), NI(b));
+end;
+
+procedure PXXPromoSub(dst, a, b: Pointer);
+begin
+  PVarWord(dst)^ := NSub(NI(a), NI(b));
+end;
+
+procedure PXXPromoMul(dst, a, b: Pointer);
+begin
+  PVarWord(dst)^ := NMul(NI(a), NI(b));
+end;
+
+procedure PXXPromoAddInt(dst, a: Pointer; b: Int64);
+begin
+  PVarWord(dst)^ := NAdd(NI(a), b);
+end;
+
+procedure PXXPromoSubInt(dst, a: Pointer; b: Int64);
+begin
+  PVarWord(dst)^ := NSub(NI(a), b);
+end;
+
+procedure PXXPromoMulInt(dst, a: Pointer; b: Int64);
+begin
+  PVarWord(dst)^ := NMul(NI(a), b);
+end;
+
+procedure PXXPromoDiv(dst, a, b: Pointer);
+begin
+  PVarWord(dst)^ := NDiv(NI(a), NI(b), 4);
+end;
+
+procedure PXXPromoMod(dst, a, b: Pointer);
+begin
+  PVarWord(dst)^ := NDiv(NI(a), NI(b), 5);
+end;
+
+procedure PXXPromoFloorDiv(dst, a, b: Pointer);
+begin
+  PVarWord(dst)^ := NDiv(NI(a), NI(b), 11);
+end;
+
+procedure PXXPromoFloorMod(dst, a, b: Pointer);
+begin
+  PVarWord(dst)^ := NDiv(NI(a), NI(b), 12);
+end;
+
+procedure PXXPromoAnd(dst, a, b: Pointer);
+begin
+  PVarWord(dst)^ := NI(a) and NI(b);
+end;
+
+procedure PXXPromoOr(dst, a, b: Pointer);
+begin
+  PVarWord(dst)^ := NI(a) or NI(b);
+end;
+
+procedure PXXPromoXor(dst, a, b: Pointer);
+begin
+  PVarWord(dst)^ := NI(a) xor NI(b);
+end;
+
+procedure PXXPromoShl(dst, a, b: Pointer);
+begin
+  PVarWord(dst)^ := NShl(NI(a), NI(b));
+end;
+
+procedure PXXPromoShr(dst, a, b: Pointer);
+begin
+  PVarWord(dst)^ := NShr(NI(a), NI(b));
+end;
+
+function PXXPromoCmp(a, b: Pointer): Integer;
+begin
+  if NI(a) < NI(b) then PXXPromoCmp := -1
+  else if NI(a) > NI(b) then PXXPromoCmp := 1
+  else PXXPromoCmp := 0;
+end;
+
+{ |v| in the base }
+function NText(v: Int64; base: Integer): AnsiString;
+var u: QWord; d: Integer; s: AnsiString;
+begin
+  if v < 0 then u := QWord(not v) + 1 else u := QWord(v);
+  s := '';
+  repeat
+    d := Integer(u mod QWord(base));
+    u := u div QWord(base);
+    if d < 10 then s := Chr(48 + d) + s else s := Chr(87 + d) + s;
+  until u = 0;
+  NText := s;
+end;
+
+function PXXPromoToStr(a: Pointer): AnsiString;
+begin
+  PXXPromoToStr := NText(NI(a), 10);
+  if NI(a) < 0 then PXXPromoToStr := '-' + NText(NI(a), 10);
+end;
+
+function PXXPromoToBase(a: Pointer; base: Integer): AnsiString;
+var s: AnsiString;
+begin
+  s := NText(NI(a), base);
+  if base = 2 then s := '0b' + s
+  else if base = 8 then s := '0o' + s
+  else s := '0x' + s;
+  if NI(a) < 0 then s := '-' + s;
+  PXXPromoToBase := s;
+end;
+
+procedure PXXPromoToVariant(dstVar, src: Pointer);
+begin
+  VarPutInt(dstVar, NI(src));
+end;
+
+procedure PXXPromoFromVariant(dst, srcVar: Pointer);
+var t: Int64;
+begin
+  t := VarTag(srcVar);
+  if VarIsInlineInt(srcVar) then PVarWord(dst)^ := PVarWord(VarPayloadAddr(srcVar))^
+  else if (t = VT_STRING_TAG) or (t = VT_PROMO_INT64_TAG) then
+    PXXPromoFromStr(dst, PPromoStr(VarPayloadAddr(srcVar))^)
+  else if t = VT_EMPTY_TAG then PVarWord(dst)^ := 0
+  else RunError(219);   { EVariantError: not convertible to an integer }
+end;
+
+function PXXPromoVarArithTry(dst, a, b: Pointer; op: Integer): Integer;
+var y: Int64;
+begin
+  PXXPromoVarArithTry := 0;
+  if ((VarTag(a) = VT_EMPTY_TAG) or (VarTag(b) = VT_EMPTY_TAG)) and (PXXNoneArithHook <> nil) then
+    PXXNoneArithHook(a, b, op);
+  { as in the full version: only the shifts are always done here }
+  if (op <> 9) and (op <> 10) then Exit;
+  if not VarIsInlineInt(a) or not VarIsInlineInt(b) then Exit;
+  y := PVarWord(VarPayloadAddr(b))^;
+  { a negative shift count: the hook raises }
+  if (y < 0) and (PXXNoneArithHook <> nil) then PXXNoneArithHook(a, b, op + 100);
+  VarPutInt(dst, NOp(PVarWord(VarPayloadAddr(a))^, y, op));
+  PXXPromoVarArithTry := 1;
+end;
+
+{ an integer against a float, exactly; 2 for a NaN }
+function NCmpDbl(v: Int64; d: Double): Integer;
+var t: Int64;
+begin
+  if d <> d then NCmpDbl := 2
+  else if d >= 9223372036854775808.0 then NCmpDbl := -1
+  else if d < -9223372036854775808.0 then NCmpDbl := 1
+  else
+  begin
+    t := Trunc(d);
+    if v < t then NCmpDbl := -1
+    else if v > t then NCmpDbl := 1
+    else if d > t then NCmpDbl := -1
+    else if d < t then NCmpDbl := 1
+    else NCmpDbl := 0;
+  end;
+end;
+
+function PXXPromoVarCmpTry(a, b: Pointer; op: Integer): Integer;
+var x, y: Double; c: Integer; res: Boolean;
+begin
+  PXXPromoVarCmpTry := 0;
+  if (op < 1) or (op > 6) then Exit;
+  if (VarTag(a) = 3) and VarIsInlineInt(b) then
+  begin
+    c := NCmpDbl(PVarWord(VarPayloadAddr(b))^, PVarDbl(VarPayloadAddr(a))^);
+    if c <> 2 then c := -c;
+  end
+  else if (VarTag(b) = 3) and VarIsInlineInt(a) then
+    c := NCmpDbl(PVarWord(VarPayloadAddr(a))^, PVarDbl(VarPayloadAddr(b))^)
+  else if (VarTag(a) = 3) and (VarTag(b) = 3) then
+  begin
+    x := PVarDbl(VarPayloadAddr(a))^;
+    y := PVarDbl(VarPayloadAddr(b))^;
+    if (x = x) and (y = y) then Exit;
+    c := 2;
+  end
+  else Exit;
+  if c = 2 then res := op = 2
+  else if op = 1 then res := c = 0
+  else if op = 2 then res := c <> 0
+  else if op = 3 then res := c < 0
+  else if op = 4 then res := c <= 0
+  else if op = 5 then res := c > 0
+  else res := c >= 0;
+  if res then PXXPromoVarCmpTry := 2 else PXXPromoVarCmpTry := 1;
+end;
+
+procedure PXXPromoVarGcd(dst, a, b: Pointer);
+var x, y, t: Int64;
+begin
+  PXXPromoFromVariant(@x, a);
+  PXXPromoFromVariant(@y, b);
+  while y <> 0 do
+  begin
+    if y = -1 then t := 0 else t := x mod y;
+    x := y;
+    y := t;
+  end;
+  if x < 0 then x := NSub(0, x);
+  VarPutInt(dst, x);
+end;
+
+procedure PXXPromoVarFromDecimal(dst: Pointer; const s: AnsiString);
+var v: Int64;
+begin
+  PXXPromoFromStr(@v, s);
+  VarPutInt(dst, v);
+end;
+
+procedure PXXPromoVarFromBytes(dst, p: Pointer; n, turn: Integer);
+var i: Integer; v: Int64;
+begin
+  v := 0;
+  for i := n - 1 downto 0 do
+  begin
+    if (v shr 55) <> 0 then TooWide;
+    v := (v shl 8) or (PByte(NativeInt(p) + i)^ xor turn);
+  end;
+  VarPutInt(dst, v);
+end;
+
+function PXXPromoFitsInt64(a: Pointer): Boolean;
+begin
+  PXXPromoFitsInt64 := True;
+end;
+
+function PXXPromoToInt64(a: Pointer): Int64;
+begin
+  PXXPromoToInt64 := NI(a);
+end;
+
+function PXXPromoToInt64Wrap(a: Pointer): Int64;
+begin
+  PXXPromoToInt64Wrap := NI(a);
+end;
+
+function PXXPromoToIndex(a: Pointer): Int64;
+begin
+  PXXPromoToIndex := NI(a);
+end;
+
+function PXXPromoToDouble(a: Pointer): Double;
+begin
+  PXXPromoToDouble := NI(a);
+end;
+
+procedure PXXPromoFromDouble(dst: Pointer; d: Double);
+begin
+  if (d >= 9223372036854775808.0) or (d < -9223372036854775808.0) then TooWide;
+  PVarWord(dst)^ := Trunc(d);
+end;
+{$else}
 
 { ---- internal bignum core ----------------------------------------------
 
@@ -904,12 +1340,19 @@ begin
   BFromWordsPart := BAddMag(r, BFromWordsPart(w, from, m, pw, np));
 end;
 
-function BFromWordsFast(const w: TBitWords; n: Integer): TBig;
+function BFromWordsLong(const w: TBitWords; n: Integer): TBig;
 var pw: array[0..25] of TBig; np: Integer;
 begin
   np := 0;
+  BFromWordsLong := BFromWordsPart(w, 0, n, pw, np);
+end;
+
+function BFromWordsFast(const w: TBitWords; n: Integer): TBig;
+begin
   while (n > 0) and (w[n - 1] = 0) do Dec(n);
-  BFromWordsFast := BFromWordsPart(w, 0, n, pw, np);
+  { nearly all: without the powers, and the array for them }
+  if n <= BIG_WORDS_HALVE then BFromWordsFast := BFromWords(w, n)
+  else BFromWordsFast := BFromWordsLong(w, n);
 end;
 
 { The MAGNITUDE of `a` in base 2, 8 or 16, digits only — no sign, no prefix.
@@ -2100,6 +2543,15 @@ begin
       Exit;
     end;
   end;
+  { no number has that many bits }
+  if SlotTag(b) <> PROMO_TAG_INLINE then
+  begin
+    if SlotTag(a) = PROMO_TAG_INLINE then av := SlotInt(a)
+    else if SlotBig(a).neg then av := -1
+    else av := 0;
+    if av < 0 then PXXPromoFromInt(dst, -1) else PXXPromoFromInt(dst, 0);
+    Exit;
+  end;
   StoreBig(dst, BShr(SlotBig(a), PromoShiftCount(b)));
 end;
 
@@ -2817,6 +3269,100 @@ begin
   VarSmallOp := True;
 end;
 
+{ an integer from -2**63 up to 2**64: its low 64 bits in lo, and what stands
+  above them in hi, 0 or -1. A bitboard, a mask, a hash. }
+function VarWide(v: Pointer; var lo, hi: Int64): Boolean;
+var p: NativeInt; n: Integer; top: Int64;
+begin
+  VarWide := False;
+  if VarTag(v) <> VT_PROMO_INT64_TAG then
+  begin
+    lo := PVarWord(VarPayloadAddr(v))^;
+    hi := 0;
+    if lo < 0 then hi := -1;
+    VarWide := True;
+    Exit;
+  end;
+  n := Length(PPromoStr(VarPayloadAddr(v))^);
+  if (n < 10) or (n > 20) then Exit;
+  p := NativeInt(Pointer(PPromoStr(VarPayloadAddr(v))^));
+  if PByte(p)^ = 45 then Exit;
+  hi := 0;
+  if n < 19 then
+  begin
+    lo := GetDigits(p, n - 9) * BIG_BASE + GetDigits(p + n - 9, 9);
+    VarWide := True;
+    Exit;
+  end;
+  { the two halves, which wrap together; 2**64 is 18 446744073 709551616 }
+  top := GetDigits(p, n - 18);
+  if top > 18 then Exit;
+  lo := GetDigits(p + n - 18, 9);
+  if (top = 18) and (lo > 446744073) then Exit;
+  if (top = 18) and (lo = 446744073) and (GetDigits(p + n - 9, 9) > 709551615) then Exit;
+  lo := (top * BIG_BASE + lo) * BIG_BASE + GetDigits(p + n - 9, 9);
+  VarWide := True;
+end;
+
+{ the number that VarWide took apart; False for one below -2**63 }
+function VarStoreWide(dst: Pointer; lo, hi: Int64): Boolean;
+var r: TSmallBig; u, q: QWord; i: Integer;
+begin
+  VarStoreWide := False;
+  if (hi < 0) and (lo >= 0) then Exit;
+  VarStoreWide := True;
+  if (hi < 0) or (lo >= 0) then
+  begin
+    ClearVariantSlot(dst);
+    PVarWord(dst)^ := VT_INT64_TAG;
+    PVarWord(VarPayloadAddr(dst))^ := lo;
+    Exit;
+  end;
+  u := QWord(lo);
+  for i := 0 to 2 do
+  begin
+    q := u div QWord(BIG_BASE);
+    r.d[i] := Int64(u - q * QWord(BIG_BASE));
+    u := q;
+  end;
+  r.n := 3;
+  r.neg := False;
+  SmallStoreText(dst, @r);
+end;
+
+{ & | ^ << >> where both numbers and the result are that small; the shift count
+  is not negative }
+function VarWideOp(dst, a, b: Pointer; op: Integer): Boolean;
+var x, y, xh, yh: Int64;
+begin
+  VarWideOp := False;
+  if not VarWide(a, x, xh) then Exit;
+  if not VarWide(b, y, yh) then Exit;
+  case op of
+    6: VarWideOp := VarStoreWide(dst, x and y, xh and yh);
+    7: VarWideOp := VarStoreWide(dst, x or y, xh or yh);
+    8: VarWideOp := VarStoreWide(dst, x xor y, xh xor yh);
+    9:
+      begin
+        if (xh < 0) or (y < 0) or (yh < 0) or (y > 63) then Exit;
+        if y > 0 then
+          if (x shr (64 - y)) <> 0 then Exit;
+        VarWideOp := VarStoreWide(dst, x shl y, 0);
+      end;
+    10:
+      begin
+        if (y < 0) or (yh < 0) then Exit;
+        if y > 63 then x := xh
+        else if y > 0 then
+        begin
+          x := x shr y;
+          if xh < 0 then x := x or (Int64(-1) shl (64 - y));
+        end;
+        VarWideOp := VarStoreWide(dst, x, xh);
+      end;
+  end;
+end;
+
 { dst := a op b on the numbers themselves, for two integers of which one is
   big; False for an operator that is not here }
 function VarBigOp(dst, a, b: Pointer; op: Integer): Boolean;
@@ -3090,6 +3636,14 @@ begin
     PXXPromoVarArithTry := 1;
     Exit;
   end;
+  if (op >= 6) and (op <= 10) and
+     (VarIsInlineInt(a) or (VarTag(a) = VT_PROMO_INT64_TAG)) and
+     (VarIsInlineInt(b) or (VarTag(b) = VT_PROMO_INT64_TAG)) then
+    if VarWideOp(dst, a, b, op) then
+    begin
+      PXXPromoVarArithTry := 1;
+      Exit;
+    end;
   if EitherPromoTagged(a, b) and
      (VarIsInlineInt(a) or (VarTag(a) = VT_PROMO_INT64_TAG)) and
      (VarIsInlineInt(b) or (VarTag(b) = VT_PROMO_INT64_TAG)) then
@@ -3290,6 +3844,24 @@ begin
     PXXPromoToInt64Wrap := PromoWrapHeap(a);
 end;
 
+function PromoHeapIndex(a: Pointer): Int64;
+var bg: TBig; r: Int64;
+begin
+  r := PromoWrapHeap(a);
+  bg := SlotBig(a);
+  if (r < 0) <> bg.neg then
+    if PXXPromoTooWideHook <> nil then PXXPromoTooWideHook();
+  PromoHeapIndex := r;
+end;
+
+function PXXPromoToIndex(a: Pointer): Int64;
+begin
+  if PPromoWord(a)^ = PROMO_TAG_INLINE then
+    PXXPromoToIndex := Int64(PPromoWord(NativeInt(a) + SizeOf(NativeInt))^)
+  else
+    PXXPromoToIndex := PromoHeapIndex(a);
+end;
+
 { Slow path, split out for the same reason PromoWrapHeap is: naming TBig costs
   a managed prologue on every call. Horner over the limbs in DOUBLE, which is
   what makes the result an approximation of the true value rather than of its
@@ -3386,5 +3958,7 @@ begin
   else
     PXXPromoToDouble := PromoHeapToDouble(a);
 end;
+
+{$endif}
 
 end.

@@ -1,0 +1,65 @@
+# Sums, accumulators and results that leave 64 bits by + and - alone
+top = 9223372036854775807
+def t(name, f):
+    try: print(name, f())
+    except OverflowError as e: print(name, "OverflowError")
+def inc(n): return n + 1
+t("inc", lambda: inc(9223372036854775807))
+t("inc2", lambda: inc(top))
+def dec(n): return n - 2
+t("dec", lambda: dec(-9223372036854775807))
+def add(a, b): return a + b
+t("add", lambda: add(9223372036854775807, 9223372036854775807))
+t("add2", lambda: add(5000000000000000000, 5000000000000000000))
+def neg(a): return -a
+t("neg", lambda: neg(-9223372036854775808))
+def fib(n): return n if n < 2 else fib(n - 1) + fib(n - 2)
+t("fib", lambda: fib(20))
+def fi(n):
+    a, b = 0, 1
+    for _ in range(n): a, b = b, a + b
+    return a
+t("fi", lambda: fi(95))
+def summ(xs):
+    s = 0
+    for x in xs: s += x
+    return s
+t("summ", lambda: summ([top, top]))
+class A:
+    def __init__(self, x): self.x = x
+    def up(self, d): self.x += d; return self.x
+    def get(self): return self.x + self.x
+a = A(5000000000000000000)
+t("get", a.get)
+t("up", lambda: a.up(5000000000000000000))
+t("up2", lambda: a.up(a.x))
+def loc():
+    x = 5000000000000000000
+    y = x + x
+    z = y - 1
+    return y, z, y | 1, y ^ 1
+t("loc", loc)
+def acc(n):
+    k = 1
+    for i in range(n): k = k + k
+    return k
+t("acc", lambda: acc(64))
+def rec(n, k): return k if n == 0 else rec(n - 1, k + k)
+t("rec", lambda: rec(64, 1))
+def orr(a, b): return a | b
+t("or", lambda: orr(1, 2))
+def tri(n): return n * (n + 1) // 2
+t("tri", lambda: tri(5000000000))
+def sq(n): return (n * n) % 1000
+t("sq", lambda: sq(5000000000))
+def mx(a, b): return max(a, b) + min(a, b)
+t("mx", lambda: mx(top, top))
+def ab(a): return abs(a) + abs(a)
+t("ab", lambda: ab(-top))
+def it(s): return int(s) + 1
+t("it", lambda: it("9223372036854775807"))
+def tern(a, c): return a + a if c else a
+t("tern", lambda: tern(top, True))
+def ln(xs): return len(xs) + 1
+t("ln", lambda: ln([1]))
+print(inc(3), add(1, 2), rec(3, 1))

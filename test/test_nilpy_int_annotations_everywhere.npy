@@ -1,0 +1,65 @@
+# Annotated int parameters, results, fields, defaults, globals and generators past 64 bits
+import sys
+from dataclasses import dataclass, field
+from typing import Optional
+big = int("1" + "0" * 25)        # its size shows when it runs
+m = int("9223372036854775809")
+def f(a: int, c: int):
+    b: int = a * c
+    return b
+def h(n: int) -> int: return n * n
+print(f(0x0101010101010101, 129), h(4000000000), h(m), h(big), h(3))
+def loc(x):
+    c: int = x
+    c += 1
+    d: int
+    d = c * 2
+    return c, d
+print(loc(big), loc(m), loc(1))
+G: int = 3
+def g(v):
+    global G
+    G = v
+    return G + 1
+print(g(big), G, g(m), G)
+class K:
+    n: int = 0
+    def __init__(self, v: int = 5, *, w: int = 6):
+        self.v: int = v
+        self.w = w
+    def s(self, q: int) -> int:
+        self.n = q
+        return self.n + self.v
+    @property
+    def p(self) -> int: return self.v
+    @staticmethod
+    def st(a: int, b: int = 2) -> int: return a ** b
+k = K(big, w=m)
+print(k.s(m), k.n, k.v, k.w, k.p, K.st(big), K().s(1), K.n)
+@dataclass
+class P:
+    x: int
+    y: int = 7
+    z: Optional[int] = None
+    l: list[int] = field(default_factory=list)
+print(P(big), P(m, m, m, [m]), P(1) == P(1), P(big) == P(big))
+def o(a: Optional[int] = None) -> Optional[int]: return a
+print(o(), o(big), o(m))
+def u(a: "int | None" = None, *b: int, **c: int): return a, b, c
+print(u(m, m, big, z=big))
+def gen(a: int):
+    for i in range(2):
+        a += i
+        yield a
+print(list(gen(big)), list(gen(m)))
+def each(xs: list[int], d: dict[int, int]) -> int:
+    t: int = 0
+    for x in xs: t += x
+    for a, b in d.items(): t += a * b
+    return t
+print(each([big, m, 1], {m: m, 2: 3}))
+fn = lambda a: h(a)
+print(fn(m), list(map(h, [1, m])), sorted([h(m), 2]), max(h(m), 3))
+def ops(a: int, b: int):
+    return (a // b, a % b, a / b, -a, ~a, a & b, a | b, a ^ b, a << 3, a >> b, a < b, a == b, divmod(a, b), f"{a:x}", hex(a), bool(a), a.bit_length())
+print(ops(m, 7), ops(big, 7), ops(-7, 2))

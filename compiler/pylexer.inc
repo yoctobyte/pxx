@@ -1939,6 +1939,9 @@ end;
 
 function PySubOuter(i, lo: Integer): Integer; forward;   { pysub.inc: the statement that owns the block }
 function PySubDefOwn(m, me: Integer; const w: AnsiString): Boolean; forward;
+{ IVal of a parameter's name, or of the `)` of a def, whose `int` annotation
+  PyAnnIntsAway took out: __annotations__ and inspect still tell it (PyNoteHdr) }
+const PY_INT_SAID = 1349077332;
 var PyDcKwOnly: AnsiString = '';      { `:Cls.fld:` the keyword-only fields of dataclasses }
 var PyDcAgain: AnsiString = '';     { `:Cls.fld/rc:` fields said again, with repr=False, compare=False }
 var PyDcFieldFlags: AnsiString = '';  { `:Cls.fld/rci:` field(repr=False, compare=False, init=False), as asked by fields() }

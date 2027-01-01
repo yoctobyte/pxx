@@ -10,6 +10,13 @@ owner: —
 
 # An annotation is a declaration here, a hint in CPython
 
+**`int` is out of this since 2027-01-01.** The owner decided that an `: int`
+annotation means an int of any size, like an int without an annotation
+(`decide-nilpy-int-promotion-default`). The compiler now types an `int` name as
+if it had no annotation: a machine integer where the range is proven, the
+promotable one elsewhere. So the `int` rows below no longer hold: 2.7 stays 2.7
+and "s" stays "s". `float`, `str`, classes and the C types are as described.
+
 ## Measured, one program per row
 
 | program | pxx | CPython |

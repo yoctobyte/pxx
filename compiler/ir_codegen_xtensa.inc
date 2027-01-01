@@ -1914,8 +1914,10 @@ begin
   ]);
 end;
 
-procedure EmitBinop64Xtensa(left, right, op: Integer; signedOp: Boolean);
-{ (left OP right) as a 64-bit op. left spilled to the expr stack, right -> a2:a3,
+procedure EmitBinop64Xtensa(left, right, op: Integer; signedOp, qchk: Boolean);
+{ qchk: under {$Q+}, where + and - that wrapped go to PXXOverflow; a checked *
+  is a runtime call before it gets here.
+  (left OP right) as a 64-bit op. left spilled to the expr stack, right -> a2:a3,
   left popped into a4:a5. Arithmetic/bit ops leave a2:a3; comparisons leave 0/1
   in a2. }
 var hbr: AnsiString;
@@ -1934,6 +1936,8 @@ begin
     else EmitUDivMod64Xtensa(op = Ord(tkMod));
   end
   else if op = Ord(tkPlus) then
+  begin
+    if qchk then xtensa_mov(reg_xtensa_a10, reg_xtensa_a3);
     EmitAsmXtensa([
       'add a8, a4, a2',     { lo = left.lo + right.lo }
       'movi a9, 0',
@@ -1942,8 +1946,35 @@ begin
       '.nc:',
       'add a3, a5, a3',     { hi = left.hi + right.hi }
       'add a3, a3, a9',     { hi += carry }
-      'mov a2, a8' ])
+      'mov a2, a8' ]);
+    if qchk then
+    begin
+      if signedOp then
+        EmitAsmXtensa([
+          'xor a8, a5, a3',     { wrapped: the result has neither operand's sign }
+          'xor a9, a10, a3',
+          'and a8, a8, a9' ])
+      else
+        EmitAsmXtensa([
+          'movi a8, 0',         { wrapped: result <u left }
+          'bltu a5, a3, .ok',
+          'movi a9, -1',
+          'bltu a3, a5, .bad',
+          'bgeu a2, a4, .ok',
+          '.bad:',
+          'mov a8, a9',
+          '.ok:' ]);
+      EmitAsmXtensa(['movi a9, 0']);
+      EmitOvfTrapXtensa(10, reg_xtensa_a8, reg_xtensa_a9);
+    end;
+  end
   else if op = Ord(tkMinus) then
+  begin
+    if qchk then
+    begin
+      xtensa_mov(reg_xtensa_a10, reg_xtensa_a3);
+      xtensa_mov(reg_xtensa_a11, reg_xtensa_a2);
+    end;
     EmitAsmXtensa([
       'movi a9, 0',
       'bgeu a4, a2, .nb',   { borrow if left.lo <u right.lo }
@@ -1952,7 +1983,28 @@ begin
       'sub a8, a4, a2',     { lo }
       'sub a3, a5, a3',     { hi = left.hi - right.hi }
       'sub a3, a3, a9',     { hi -= borrow }
-      'mov a2, a8' ])
+      'mov a2, a8' ]);
+    if qchk then
+    begin
+      if signedOp then
+        EmitAsmXtensa([
+          'xor a8, a5, a10',    { wrapped: signs differ, and the result's is not left's }
+          'xor a9, a5, a3',
+          'and a8, a8, a9' ])
+      else
+        EmitAsmXtensa([
+          'movi a8, 0',         { wrapped: left <u right }
+          'bltu a10, a5, .ok',
+          'movi a9, -1',
+          'bltu a5, a10, .bad',
+          'bgeu a4, a11, .ok',
+          '.bad:',
+          'mov a8, a9',
+          '.ok:' ]);
+      EmitAsmXtensa(['movi a9, 0']);
+      EmitOvfTrapXtensa(10, reg_xtensa_a8, reg_xtensa_a9);
+    end;
+  end
   else if op = Ord(tkStar) then
   begin
     { low 64 of (a5:a4) * (a3:a2) }
@@ -4041,7 +4093,8 @@ begin
             Is64BitXtensa(IntToTypeKind(IRTk[right]))) then
         begin
           EmitBinop64Xtensa(left, right, op,
-            not TypeBinop64Unsigned(op, IntToTypeKind(IRTk[left]), IntToTypeKind(IRTk[right])));
+            not TypeBinop64Unsigned(op, IntToTypeKind(IRTk[left]), IntToTypeKind(IRTk[right])),
+            IRIVal[node] = 1);
           Exit;
         end;
 

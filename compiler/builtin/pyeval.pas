@@ -1244,6 +1244,7 @@ const PY_LK_SLOTS = 2048;
 {$endif}
 type PPyLkRec = ^TPyLkRec;
      TPyLkRec = record Cls: Pointer; Hit: Pointer; Kind: NativeInt; NameP: Pointer; end;
+const PY_LK_PROBE = 4;      { slots tried from the hashed one: two pairs on one slot walked the class at every call }
 var PyLkSlot: array[0..PY_LK_SLOTS - 1] of PPyLkRec;
 
 function PyLkIndex(cls: Pointer; const name: AnsiString; kind: NativeInt): NativeInt;
@@ -1276,16 +1277,21 @@ end;
 function PyFindMethCISlow(cls: PClassRTTI; const name: AnsiString): PMethInfo; forward;
 
 function PyFindMethCI(cls: PClassRTTI; const name: AnsiString): PMethInfo;
-var idx: NativeInt; r: PPyLkRec;
+var idx: NativeInt; r: PPyLkRec; t: Integer;
 begin
   idx := PyLkIndex(cls, name, 0);
-  r := PyLkSlot[idx];
-  if (r <> nil) and (r^.Cls = Pointer(cls)) and (r^.Kind = 0) then
-    if PyNameEqAt(r^.NameP, name, False) then
-    begin
-      Result := PMethInfo(r^.Hit);
-      Exit;
-    end;
+  for t := 1 to PY_LK_PROBE do
+  begin
+    r := PyLkSlot[idx];
+    if r = nil then Break;
+    if (r^.Cls = Pointer(cls)) and (r^.Kind = 0) then
+      if PyNameEqAt(r^.NameP, name, False) then
+      begin
+        Result := PMethInfo(r^.Hit);
+        Exit;
+      end;
+    idx := (idx + 1) and (PY_LK_SLOTS - 1);
+  end;
   Result := PyFindMethCISlow(cls, name);
   PyLkPut(idx, cls, Result, 0, name);
 end;
@@ -1293,15 +1299,23 @@ end;
 { GetFieldPtr through the same cache (kind 1). }
 function PyFieldPtrCached(obj: Pointer; cls: PClassRTTI; const name: AnsiString;
                           var kind: Int64): Pointer;
-var idx: NativeInt; r: PPyLkRec; fi: PFieldInfo;
+var idx: NativeInt; r: PPyLkRec; fi: PFieldInfo; t: Integer;
 begin
   idx := PyLkIndex(cls, name, 1);
-  r := PyLkSlot[idx];
   fi := nil;
-  if (r <> nil) and (r^.Cls = Pointer(cls)) and (r^.Kind = 1) and
-     (r^.Hit <> nil) and (PFieldInfo(r^.Hit)^.NamePtr^ = name) then
-    fi := PFieldInfo(r^.Hit)
-  else
+  for t := 1 to PY_LK_PROBE do
+  begin
+    r := PyLkSlot[idx];
+    if r = nil then Break;
+    if (r^.Cls = Pointer(cls)) and (r^.Kind = 1) and
+       (r^.Hit <> nil) and (PFieldInfo(r^.Hit)^.NamePtr^ = name) then
+    begin
+      fi := PFieldInfo(r^.Hit);
+      Break;
+    end;
+    idx := (idx + 1) and (PY_LK_SLOTS - 1);
+  end;
+  if fi = nil then
   begin
     fi := GetFieldInfoByName(cls, name);
     if fi <> nil then PyLkPut(idx, cls, fi, 1, name);
