@@ -2641,25 +2641,17 @@ begin
            'targets (xtensa, riscv32) only; this target has no separate ' +
            'instruction RAM to place ' + name + ' in');
     { Asks TargetSelectsCdecl, the one list of targets where `cdecl` selects a
-      C-convention prologue (x86-64, aarch64, arm32, i386). This asked
+      C-convention prologue. This asked
       `<> TARGET_X86_64` and so told i386/aarch64/arm32 users the directive was
       "documentation only" -- where removing it makes the compiler refuse the
       program (the convention-mismatch check) and made v448 print 0.0.
-      The reason differs on the rest, so the message does too: riscv32's
-      ordinary convention IS the C one; xtensa and wasm32 have no C-convention
-      arm, so the marker neither changes nor promises anything.
+      wasm32 and riscv64 have no C-convention arm, so the marker neither
+      changes nor promises anything.
       feature-cdecl-bodied-sysv-prologue }
     if sawCdecl and not TargetSelectsCdecl then
-    begin
-      if TargetArch = TARGET_RISCV32 then
-        Warn('directive ''cdecl'' ignored here: on riscv32 the ordinary calling ' +
-             'convention is already the C one, so ' + name + ' uses it without ' +
-             'the marker')
-      else
-        Warn('directive ''cdecl'' ignored here: this target has no C-convention ' +
-             'prologue to select, so ' + name + ' keeps the compiler''s own ' +
-             'convention (cdecl selects one on x86-64, aarch64, arm32 and i386)');
-    end;
+      Warn('directive ''cdecl'' ignored here: this target has no C-convention ' +
+           'prologue to select, so ' + name + ' keeps the compiler''s own ' +
+           'convention (cdecl selects one on x86-64, aarch64, arm32, i386, riscv32 and xtensa)');
     if sawRegister then
       Warn('directive ''register'' ignored here: the calling convention is the ' +
            'target''s and is not selectable per routine');
@@ -3624,15 +3616,9 @@ begin
     be actively wrong -- it would give that target no C prologue, and only make
     its direct calls marshal a convention its prologue does not read.
 
-    RISCV32 IS DELIBERATELY ABSENT, AND NOT BECAUSE IT LACKS AN ARM. It needs
-    no arm: after
-    bug-a-riscv32-passes-stack-arguments-in-reverse-psabi-order its ordinary
-    convention IS the C convention at every width -- word k in a[k], no FP bank
-    to count separately (ILP32 soft-float), no even-register alignment rule, and
-    the overflow tail now in psABI order. There is nothing for this flag to
-    SELECT on riscv32, so setting it would assert a distinction the target does
-    not have. XTENSA is absent for the original reason: no arm, internal
-    prologue plus internal direct call, self-consistent and not C-compatible.
+    RISCV32 and XTENSA joined when struct results and parameters started to
+    follow C there (C32RecRet, ProcRecParamIsC); in all else their ordinary
+    convention is the C one.
     Note aarch64 needed MORE than x86-64 did, so do not assume the next target
     is free either: x86-64's direct-call site already switched on
     `ProcExternal or ProcCdecl`, so its call side came matched for nothing,

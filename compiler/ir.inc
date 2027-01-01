@@ -190,7 +190,7 @@ end;
   bodied-cdecl wall below). Fails OPEN on anything it cannot name.
   bug-p-a-routine-assigned-to-a-procedural-type-of-another-calling-convention-is-accepted }
 function ProcAddrConventionMismatch(sig, rhs: Integer): Boolean;
-var pi: Integer;
+var pi, i: Integer; rec: Boolean;
 begin
   ProcAddrConventionMismatch := False;
   if (sig < 0) or (sig >= ProcCount) or (rhs < 0) then Exit;
@@ -201,6 +201,14 @@ begin
   { Only where the directive selects a convention: elsewhere a routine's
     ProcCdecl is never set, so every cdecl type would read as a mismatch. }
   if not TargetSelectsCdecl then Exit;
+  { riscv32 and xtensa pass everything but records alike in both conventions }
+  if (TargetArch = TARGET_RISCV32) or (TargetArch = TARGET_XTENSA) then
+  begin
+    rec := Procs[pi].RetType = tyRecord;
+    for i := 0 to Procs[pi].ParamCount - 1 do
+      if Procs[pi].Params[i].TypeKind = tyRecord then rec := True;
+    if not rec then Exit;
+  end;
   ProcAddrConventionMismatch := ProcCdecl[sig] <> CProcUsesCAbi(pi);
 end;
 

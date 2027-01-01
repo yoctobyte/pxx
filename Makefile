@@ -26701,6 +26701,8 @@ test-core: $(COMPILER)
 	  ./$(COMPILER) --target=$$t --platform=posix test/test_cdecl_fnptr_aggregate_result.pas $(TESTTMP)/pcdecl_$$t >/dev/null || { echo "pcdecl $$t compile FAIL"; exit 1; }; \
 	  tools/expect_same.sh pcdecl/$$t "$$(tools/run_target.sh $$t $(TESTTMP)/pcdecl_$$t)" "$$(cat test/test_cdecl_fnptr_aggregate_result.expected)" || exit 1; \
 	done
+	./$(COMPILER) --target=xtensa --platform=posix --xtensa-soft-mulhigh --xtensa-long-calls test/test_cdecl_fnptr_aggregate_result.pas $(TESTTMP)/pcdecl_xtensa >/dev/null
+	if command -v qemu-xtensa >/dev/null 2>&1; then tools/expect_same.sh pcdecl/xtensa "$$(tools/run_target.sh xtensa $(TESTTMP)/pcdecl_xtensa)" "$$(cat test/test_cdecl_fnptr_aggregate_result.expected)"; else echo "  pcdecl: qemu-xtensa absent, xtensa NOT verified"; fi
 	# GCC extended inline asm. Not recognised at all, so `asm` parsed as a call to
 	# an undeclared function and the operand sections died at the first ':'.
 	# busybox's libbb.h defines barrier() as `asm volatile ("":::"memory")`, which
@@ -34449,7 +34451,7 @@ test-core: $(COMPILER)
 	tools/expect_same.sh test_cdecl_warning_only_where_ignored.i386 "$$(./$(COMPILER) --target=i386 --warn-ignored-directives test/test_cdecl_warning_only_where_ignored.pas $(TESTTMP)/test_cdecl_warn_i386 2>&1 | grep -c "directive 'cdecl' ignored")" "0"
 	tools/expect_same.sh test_cdecl_warning_only_where_ignored.aarch64 "$$(./$(COMPILER) --target=aarch64 --warn-ignored-directives test/test_cdecl_warning_only_where_ignored.pas $(TESTTMP)/test_cdecl_warn_aarch64 2>&1 | grep -c "directive 'cdecl' ignored")" "0"
 	tools/expect_same.sh test_cdecl_warning_only_where_ignored.arm32 "$$(./$(COMPILER) --target=arm32 --warn-ignored-directives test/test_cdecl_warning_only_where_ignored.pas $(TESTTMP)/test_cdecl_warn_arm32 2>&1 | grep -c "directive 'cdecl' ignored")" "0"
-	tools/expect_same.sh test_cdecl_warning_only_where_ignored.riscv32 "$$(./$(COMPILER) --target=riscv32 --warn-ignored-directives test/test_cdecl_warning_only_where_ignored.pas $(TESTTMP)/test_cdecl_warn_riscv32 2>&1 | grep -c "directive 'cdecl' ignored")" "1"
+	tools/expect_same.sh test_cdecl_warning_only_where_ignored.riscv32 "$$(./$(COMPILER) --target=riscv32 --warn-ignored-directives test/test_cdecl_warning_only_where_ignored.pas $(TESTTMP)/test_cdecl_warn_riscv32 2>&1 | grep -c "directive 'cdecl' ignored")" "0"
 	./$(COMPILER) test/test_shadow_program_over_unit.pas $(TESTTMP)/test_shadow_program_over_unit26
 	tools/expect_same.sh test_shadow_program_over_unit26 "$$($(TESTTMP)/test_shadow_program_over_unit26)" "$$(printf 'mine\nmine-trim\nX\n7')"
 	# `uses a, b` binds the LAST unit's routine, as FPC does — both orders, and
@@ -53651,11 +53653,18 @@ test-emit-obj: $(COMPILER)
 	./$(COMPILER) --target=xtensa --xtensa-abi=windowed --platform=esp --emit-obj test/c_variadic_on_windowed_xtensa.c $(TESTTMP)/c_va_xtw.o
 	nm $(TESTTMP)/c_va_xtw.o | grep -q ' T main$$'
 	python3 -c 'import struct,sys; d=open(sys.argv[1],"rb").read(); so,=struct.unpack_from("<I",d,32); n,=struct.unpack_from("<H",d,48); si,=struct.unpack_from("<H",d,50); sh=lambda i: struct.unpack_from("<10I",d,so+40*i); st=sh(si)[4]; nm=lambda h: d[st+h[0]:d.index(b"\0",st+h[0])]; t=[sh(i) for i in range(n) if nm(sh(i))==b".text"][0]; w=d[t[4]:t[4]+3]; sys.exit(0 if w==bytes.fromhex("368100") else "app_main at .text+0 is not the windowed C entry stub: %s" % w.hex())' $(TESTTMP)/c_va_xtw.o
-	@# ...and the one shape still refused: a variadic returning an aggregate BY
-	@# VALUE, whose hidden result pointer takes arg word 0 on windowed and is not
-	@# modelled -- building it would read every va_arg one word off.
-	! ./$(COMPILER) --target=xtensa --xtensa-abi=windowed --platform=esp --emit-obj test/c_variadic_aggregate_on_windowed_xtensa.c $(TESTTMP)/c_va_xtw_agg.o > $(TESTTMP)/c_va_xtw_agg.log 2>&1
-	grep -q 'returning an aggregate by value on windowed xtensa' $(TESTTMP)/c_va_xtw_agg.log
+	@# a variadic that returns a struct BY VALUE: on windowed xtensa its result
+	@# pointer takes argument word 0 (refused there until that was modelled)
+	./$(COMPILER) --target=xtensa --xtensa-abi=windowed --platform=esp --emit-obj test/c_variadic_aggregate_on_windowed_xtensa.c $(TESTTMP)/c_va_xtw_agg.o > /dev/null
+	./$(COMPILER) test/c_variadic_struct_results.c $(TESTTMP)/c_vasr > /dev/null
+	tools/expect_same.sh c_variadic_struct_results "$$($(TESTTMP)/c_vasr)" "$$(cat test/c_variadic_struct_results.expected)"
+	@set -e; for t in i386 arm32 aarch64 riscv32 xtensa wasm32; do f=; \
+	  case $$t in riscv32) f=--platform=posix; q=qemu-riscv32;; xtensa) f="--platform=posix --xtensa-soft-mulhigh --xtensa-long-calls"; q=qemu-xtensa;; i386) q=qemu-i386;; arm32) q=qemu-arm;; aarch64) q=qemu-aarch64;; wasm32) q=wasmtime;; esac; \
+	  ./$(COMPILER) --target=$$t $$f test/c_variadic_struct_results.c $(TESTTMP)/c_vasr_$$t > /dev/null; \
+	  if ! command -v $$q >/dev/null 2>&1; then echo "  c_variadic_struct_results: $$q absent, $$t NOT verified"; continue; fi; \
+	  tools/expect_same.sh c_variadic_struct_results/$$t "$$(tools/run_target.sh $$t $(TESTTMP)/c_vasr_$$t)" "$$(cat test/c_variadic_struct_results.expected)"; \
+	done
+	python3 -I tools/check_xtensa_variadic_struct.py $(COMPILER) $(TESTTMP)
 	@# A C STRING LITERAL TO AN EXTERNAL gets its length prefix skipped ONCE. The
 	@# riscv32/xtensa backends skipped it again on the IR_ARG wrapper's tyString
 	@# tag, after the C frontend had already made it a char*, so esp_rom_printf

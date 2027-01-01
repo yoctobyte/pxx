@@ -618,7 +618,7 @@ static int __crtl_gtoa(char *out, double v, int prec, int upper, int force_exp) 
   CRTL_DEXP_AREA struct __crtl_dexp GX;
   int n = 0, i, e, neg = 0, dotpos;
   double a;
-  char dbuf[128], *digits = dbuf;
+  char dbuf[128], *digits = dbuf, *big = 0;
   int nd;
   /* glibc parity: negative-signed NaN prints "-nan"; -0.0 prints "-0" */
   if (v != v) {
@@ -627,12 +627,15 @@ static int __crtl_gtoa(char *out, double v, int prec, int upper, int force_exp) 
     return n;
   }
   if (prec <= 0) prec = 1;
-  if (prec > 120) digits = (char *)__builtin_alloca(prec + 8);
   if (v < 0.0 || (v == 0.0 && (*(unsigned long long *)&v >> 63))) { neg = 1; a = -v; } else a = v;
   if (a > 1.7976931348623157e308) {
     if (neg) out[n++] = '-';
     out[n++] = 'i'; out[n++] = 'n'; out[n++] = 'f';
     return n;
+  }
+  if (prec > 120) {
+    big = (char *)__pxx_malloc((long)prec + 8);
+    if (big) digits = big; else prec = 120;
   }
   /* exact expansion -> prec correctly rounded significant digits (see the
      __crtl_dexp engine above; the old scaled-multiply extraction was off by
@@ -672,6 +675,7 @@ static int __crtl_gtoa(char *out, double v, int prec, int upper, int force_exp) 
       for (; i < dotpos; i++) out[n++] = '0';   /* integer pad if nd < dotpos */
     }
   }
+  if (big) __pxx_free(big);
   return n;
 }
 
@@ -1018,11 +1022,16 @@ static int __crtl_vformat(char *buf, size_t cap, const char *fmt, va_list ap) {
 
     char num[32];
     char one[5];
-    char fshort[560], *fbuf = fshort;   /* %f of DBL_MAX: 309 digits, a point, prec */
+    char fshort[560], *fbuf = fshort, *big = 0;   /* %f of DBL_MAX: 309 digits, a point, prec */
     /* a long precision: %a wrote past the 560, %f stopped at 200, %e and %g at
-       120 digits (bug-c-printf-of-a-float-with-a-long-precision) */
+       120 digits (bug-c-printf-of-a-float-with-a-long-precision). Not alloca:
+       wasm32 has none, and it costs every call in this function a stack
+       alignment on i386 and xtensa (bug-c-printf-traps-on-wasm32) */
     if (prec > 200 && ((k | 0x20) == 'a' || ((k | 0x20) >= 'e' && (k | 0x20) <= 'g')))
-      fbuf = (char *)__builtin_alloca(prec + 400);
+    {
+      big = (char *)__pxx_malloc((long)prec + 400);
+      if (big) fbuf = big; else prec = 200;
+    }
     const char *s = 0;
     int nl = 0;          /* significant length of s */
     int neg = 0;
@@ -1271,6 +1280,7 @@ static int __crtl_vformat(char *buf, size_t cap, const char *fmt, va_list ap) {
     for (p = 0; p < nl; p++) { if (o + 1 < cap) buf[o] = s[p]; o++; }
     /* trailing spaces (left-justified) */
     if (left) for (p = 0; p < pad; p++) { if (o + 1 < cap) buf[o] = ' '; o++; }
+    if (big) __pxx_free(big);
   }
 
   if (cap > 0) {

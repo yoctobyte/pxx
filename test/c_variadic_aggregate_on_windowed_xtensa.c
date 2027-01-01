@@ -1,8 +1,7 @@
-/* THE REFUSAL THAT STAYS: a variadic returning a struct BY VALUE on windowed
- * xtensa. The hidden result pointer takes argument word 0 there and the va
- * save area does not model it, so building this would read every variadic
- * argument one word off -- wrong VALUES, not a diagnostic. It must refuse
- * until that is modelled. feature-a-variadic-c-functions-on-the-windowed-xtensa-abi */
+/* A variadic returning a struct BY VALUE on windowed xtensa: the hidden result
+ * pointer takes argument word 0 and va_start steps over it. It was refused
+ * until that was modelled; c_variadic_struct_results.c checks the values.
+ * feature-a-variadic-c-functions-on-the-windowed-xtensa-abi */
 #include <stdarg.h>
 
 struct big { int a, b, c, d, e; };

@@ -4245,6 +4245,9 @@ procedure CPAutoPullCrtlImpl(depth: Integer; const hdrPath: AnsiString);
 var src, srcDir, hdrName: AnsiString;
     savedLo, savedHi: Integer;
 begin
+  { the whole C runtime in one object is about 1 MB of xtensa code, and a
+    forward call there reaches 512 KiB. bug-c-printf-traps-on-wasm32 }
+  if CPFindSub(hdrPath, 'pxx/runtime_all.h') > 0 then XtensaLongCalls := True;
   { --freestanding: a header declares, nothing is pulled. The program (a
     kernel) brings its own memcpy and friends, as under gcc -ffreestanding,
     and a crtl impl would drag in run-time-initialised tables (strsignal's)

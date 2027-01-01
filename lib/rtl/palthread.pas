@@ -368,7 +368,7 @@ begin
 
   fn := TThreadEntry(h^.EntryFn);
   fn(h^.EntryArg);
-  if blk > 0 then HeapMagDrain;
+  if blk > 0 then HeapMagDrain(PtrUInt(blk));
 
   { CLEAR THE LIVENESS WORD AND WAKE JOINERS -- the half of CLONE_CHILD_CLEARTID
     that the pthread route has to do by hand.
@@ -415,20 +415,25 @@ procedure PxxCloneStart(a: Pointer);
 { The body of a cloned thread and the drain behind it, on the thread's own
   stack, which is unmapped only once the kernel has cleared TidWord. The
   handle is read first: the body may free it. }
-var h: PThreadHandle; fn: TThreadEntry; arg: Pointer;
+var h: PThreadHandle; fn: TThreadEntry; arg: Pointer; own: PtrUInt;
 begin
+  own := PtrUInt(__pxxTlsBase);
   h := PThreadHandle(a);
   fn := TThreadEntry(h^.EntryFn);
   arg := h^.EntryArg;
   fn(arg);
-  HeapMagDrain;
+  HeapMagDrain(own);
 end;
 {$endif}
 
 procedure PalThreadExit;
 var ignore: Int64;
 begin
-  HeapMagDrain;
+{$ifdef PXX_HAS_HEAP_MAG}
+  { the block of a cloned thread is at the top of its stack; one the program
+    installed is not (HeapMagDrain) }
+  if PtrUInt(__pxxTlsBase) > PtrUInt(@ignore) then HeapMagDrain(PtrUInt(__pxxTlsBase));
+{$endif}
   { SYS_exit (this thread) rather than exit_group (the process). The clone flags
     include CLONE_CHILD_CLEARTID, so the kernel zeroes TidWord and futex-wakes
     the joiner as part of this call — which is what makes an early exit
