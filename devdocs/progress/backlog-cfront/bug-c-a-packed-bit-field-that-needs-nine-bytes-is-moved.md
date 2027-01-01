@@ -1,5 +1,5 @@
 ---
-prio: 30
+prio: 15
 type: bug
 status: backlog
 ---
@@ -15,3 +15,6 @@ Only fields wider than 57 bits at an odd position are affected.
 
 Needs a load and a store of a field in two parts. The rest of
 bug-c-a-packed-bitfield-may-cross-its-unit-in-gcc-and-pxx-moves-it-to-the-next.
+
+2027-01-01: the compiler now warns about such a field, naming it, so the
+different layout is no longer silent. Test: c_packed_bit_field_of_nine_bytes_warns.c.

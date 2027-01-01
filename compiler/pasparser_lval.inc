@@ -8080,6 +8080,7 @@ begin
     tmpSym := AllocArray('', tk, ArrTypeLo[arrAi], ArrTypeHi[arrAi]);
     LastTypeElemDynDepth := 0;
     SymElemProcSig[tmpSym] := ArrTypeElemProcSig[arrAi];
+    if SemKindMatches(tk, ArrTypeElemEnumId[arrAi]) then SymElemEnumId[tmpSym] := ArrTypeElemEnumId[arrAi];
     if ArrTypeNDims[arrAi] >= 2 then
     begin
       SymArrNDims[tmpSym] := ArrTypeNDims[arrAi];

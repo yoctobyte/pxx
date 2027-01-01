@@ -2303,6 +2303,9 @@ begin
           (Previously ParseTypeKind didn't know the name was an array, so the
           param was scalar and indexing it read garbage.) }
         tk := IntToTypeKind(ArrTypeElemTk[paramAi]);
+        { the element's identity: it was whatever the type before this one left,
+          so WriteLn(q[1]) printed a name or a number }
+        LastTypeSemId := ArrTypeElemEnumId[paramAi];
         LastTypeRecId := ArrTypeElemRec[paramAi];
         LoadPointeeFromArrType(paramAi);
         isArr := True;
@@ -3922,8 +3925,7 @@ begin
       set inherits its element's member names. }
     if SemKindMatches(ptypes[i], ptypesSem[i]) then
     begin
-      if parr[i] and ((ptypesSem[i] >= 0) or (ptypesSem[i] = SEM_CURRENCY)) then SymElemEnumId[idx] := ptypesSem[i]
-      else if parr[i] then SymElemEnumId[idx] := SEM_NONE
+      if parr[i] then SymElemEnumId[idx] := ptypesSem[i]
       else SymSemId[idx] := ptypesSem[i];
     end;
     if (procIdx >= 0) and (i < MAX_PROC_PARAMS) then ProcParamIsConst[procIdx * MAX_PROC_PARAMS + i] := pconst[i];
@@ -4307,6 +4309,8 @@ begin
       begin
         SymStrCap[idx] := ArrTypeElemStrCap[ProcRetArrAi[procIdx]];
         SymElemProcSig[idx] := ArrTypeElemProcSig[ProcRetArrAi[procIdx]];
+        if SemKindMatches(retElemTk, ArrTypeElemEnumId[ProcRetArrAi[procIdx]]) then
+          SymElemEnumId[idx] := ArrTypeElemEnumId[ProcRetArrAi[procIdx]];
       end;
       Procs[procIdx].RetSymIdx := idx;
     end
@@ -4336,6 +4340,7 @@ begin
           LastTypeStrElemTk := IntToTypeKind(ArrTypeStrElemTk[retArrAi]);
       LastTypeElemDynDepth := ArrTypeElemDynDepth[retArrAi];   { elements are dynamic arrays }
       idx := AllocArray('Result', retType, ArrTypeLo[retArrAi], ArrTypeHi[retArrAi]);
+      if SemKindMatches(retType, ArrTypeElemEnumId[retArrAi]) then SymElemEnumId[idx] := ArrTypeElemEnumId[retArrAi];
       LastTypeElemDynDepth := 0;
       SymElemProcSig[idx] := ArrTypeElemProcSig[retArrAi];
       Syms[idx].Kind := skLocal;

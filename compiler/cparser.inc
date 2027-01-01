@@ -434,6 +434,7 @@ procedure CApplyProcSection(procIdx: Integer; const nm: AnsiString); forward;
 function CApplyGlobalSection(idx: Integer; const nm: AnsiString; isExtern: Boolean): Boolean; forward;
 procedure CSplitDeclarators(isTypedef: Boolean); forward;
 procedure CSplitRowSiblings; forward;
+function CWrapInt(node: Integer): Integer; forward;
 procedure CNormArrOfPtrStars; forward;
 function CRecMissingFieldKind(recId: Integer): Integer; forward;
 procedure CRefuseIncompleteObject(const name: AnsiString; recId: Integer); forward;
@@ -1701,6 +1702,22 @@ begin
             not ((ASTKind[n] = AN_INT_LIT) and (ASTIVal[n] >= -16777216) and (ASTIVal[n] <= 16777216));
 end;
 
+{ -fwrapv: an int result computed in 64 bits, wrapped to int. Without the
+  option the overflow is undefined, as in gcc, and the sum may be wider.
+  bug-c-signed-int-overflow-does-not-wrap-when-widened-on-64-bit-targets }
+function CWrapInt(node: Integer): Integer;
+var tk, rank: Integer;
+begin
+  Result := node;
+  tk := ASTTk[node];
+  if (TARGET_PTR_SIZE < 8) or not (IntToTypeKind(tk) in [tyInteger, tyInt32]) or
+     (ASTKind[node] = AN_INT_LIT) then Exit;
+  rank := ASTCLongRank[node];
+  Result := CMakeNarrowIntCast(node, tyInt32);
+  ASTTk[Result] := tk;
+  ASTCLongRank[Result] := rank;
+end;
+
 function CAsmExprIsPure(node: Integer): Boolean; forward;
 
 function CMakeBinop(cTok, l, r: Integer): Integer;
@@ -2015,6 +2032,8 @@ begin
     pointer arith -> tyPointer above), so mask it back to 32 bits. }
   if IntToTypeKind(ASTTk[node]) = tyUInt32 then
     node := CTrunc32(node);
+  if CWrapV and ((cTok = Ord(tkPlus)) or (cTok = Ord(tkMinus)) or (cTok = Ord(tkStar)) or (cTok = Ord(tkShl))) then
+    node := CWrapInt(node);
   { ...and the FLOAT mirror of exactly that line. C 6.3.1.8: two `float`
     operands give a `float`, computed at float width. We evaluate in double and
     would round once at the end, which differs whenever the two roundings do:
@@ -7574,12 +7593,31 @@ begin
   if pte > 0 then CPAElemRec := rec;
 end;
 
+{ The C long rank (0 int, 1 long, 2 long long) of the type the last
+  CParseOneTypeKey read, at the bottom of its pointers; -1 when it does not
+  matter or a typeof(expr) lost it. `long` and `long long` share a kind on
+  LP64, `int` and `long` on ILP32.
+  bug-c-types-compatible-p-says-long-and-long-long-are-the-same }
+var CTypeKeyRank: Integer;
+
 function CParseOneTypeKey: AnsiString;
-var tk: TTypeKind; depth, baseTk, baseRec, tdNd, d, outer: Integer; isVoid, pteConst, flexArr: Boolean;
+var startTypeof: Boolean; rank: Integer;
+    tk: TTypeKind; depth, baseTk, baseRec, tdNd, d, outer: Integer; isVoid, pteConst, flexArr: Boolean;
     tdDims: AnsiString;
 begin
   CTypeofFlexArr := False;
+  startTypeof := False;
+  d := TokPos - 1;
+  while (d < TokCount) and ((Tokens[d].Kind = tkConst) or (Tokens[d].Kind = tkIdent)) and not startTypeof do
+  begin
+    tdDims := GetTokenStrFromRaw(Tokens[d].SOffset, Tokens[d].SLen);
+    startTypeof := (tdDims = 'typeof') or (tdDims = '__typeof__') or (tdDims = '__typeof') or
+                   (tdDims = 'typeof_unqual') or (tdDims = '__typeof_unqual__');
+    Inc(d);
+  end;
   tk := ParseCDeclType;
+  rank := CDeclLongRank;
+  if startTypeof and (rank = 0) then rank := -1;
   flexArr := CTypeofFlexArr;
   CTypeofFlexArr := False;
   isVoid := CTypeIsVoid;
@@ -7646,6 +7684,15 @@ begin
     baseRec := CTypeBaseRec;
     pteConst := False;          { `const int` is `int` here: top-level }
   end;
+  if isVoid or (CTypeProcSig >= 0) or
+     not (IntToTypeKind(baseTk) in [tyInteger, tyInt32, tyUInt32, tyInt64, tyUInt64, tyNativeInt, tyNativeUInt]) then
+    rank := -1;
+  CTypeKeyRank := rank;
+  { `p - q` is a NativeInt here: the long or int it is in C }
+  if (baseTk = Ord(tyNativeInt)) and (TARGET_PTR_SIZE = 8) then baseTk := Ord(tyInt64)
+  else if (baseTk = Ord(tyNativeUInt)) and (TARGET_PTR_SIZE = 8) then baseTk := Ord(tyUInt64)
+  else if (baseTk = Ord(tyNativeInt)) or (baseTk = Ord(tyInteger)) then baseTk := Ord(tyInt32)
+  else if baseTk = Ord(tyNativeUInt) then baseTk := Ord(tyUInt32);
   if baseTk <> Ord(tyRecord) then baseRec := REC_NONE;
   if isVoid and (depth > 0) then baseTk := Ord(tyUnknown);   { `void *`: as typeof(void-ptr) gives it }
   Result := AIntToStr(baseTk) + ':' + AIntToStr(baseRec) + ':';
@@ -7687,17 +7734,19 @@ begin
 end;
 
 function CParseTypesCompatible: Integer;
-var k1, k2: AnsiString;
+var k1, k2: AnsiString; r1: Integer;
 begin
   Next;   { the keyword }
   Expect(tkLParen, '(');
   if not IsCTypeTok then Error('__builtin_types_compatible_p: expected a type name');
   k1 := CParseOneTypeKey;
+  r1 := CTypeKeyRank;
   Expect(tkComma, ',');
   if not IsCTypeTok then Error('__builtin_types_compatible_p: expected a type name');
   k2 := CParseOneTypeKey;
   Expect(tkRParen, ')');
   if k1 = k2 then Result := 1 else Result := 0;
+  if (r1 >= 0) and (CTypeKeyRank >= 0) and (r1 <> CTypeKeyRank) then Result := 0;
 end;
 
 { The size of an already-parsed operand node, by the rules the parenthesised
@@ -10352,6 +10401,7 @@ begin
         00200, the sizeof/sign probe). Unary `~` already promotes this way; `-` was
         the sibling that never got it. }
       ASTTk[node] := Ord(CIntegerPromoteTk(IntToTypeKind(ASTTk[operand])));
+      if CWrapV and (ASTKind[operand] <> AN_INT_LIT) then node := CWrapInt(node);
       Result := node;
     end;
     tkPlus:
@@ -38536,7 +38586,13 @@ begin
               else if bfCrossW = 2 then bfCrossW := 2
               else if bfCrossW <= 4 then bfCrossW := 4
               else if bfCrossW <= 8 then bfCrossW := 8
-              else bfCrossW := 0;
+              else
+              begin
+                { nine bytes: bug-c-a-packed-bit-field-that-needs-nine-bytes-is-moved }
+                bfCrossW := 0;
+                Warn('packed bit-field ''' + GetTokenStrFromRaw(fnOff, fnLen) +
+                     ''' would span nine bytes; it is moved to the next unit, so this layout differs from gcc''s');
+              end;
             end;
             if bfCrossW > 0 then
             begin

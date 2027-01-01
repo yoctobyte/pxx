@@ -13474,10 +13474,32 @@ begin
           neFld := FindUField(neRec - REC_UCLASS_BASE, GetASTIdentName(neBase));
           if (neFld >= 0) and UFldIsArray[neFld] then Result := UFldSemId[neFld];
         end;
+      end
+      else if ASTNodeIsCall(neBase) and PasSourceNow and (ASTIVal[neBase] >= 0) and (ASTIVal[neBase] < ProcCount) then
+      begin
+        { `f()[1]`, the element of an array result }
+        neFld := ProcRetArrAi[ASTIVal[neBase]];
+        if neFld >= 0 then
+          if SemKindMatches(IntToTypeKind(ASTTk[node]), ArrTypeElemEnumId[neFld]) then
+            Result := ArrTypeElemEnumId[neFld];
+      end
+      else if (ASTKind[neBase] = AN_DEREF) and PasSourceNow and IsNodeArray(neBase) then
+      begin
+        { `pa^[0]`: the element of the array type pa points at }
+        neFld := DerefPtrElemArrAi(neBase);
+        if neFld >= 0 then
+          if SemKindMatches(IntToTypeKind(ASTTk[node]), ArrTypeElemEnumId[neFld]) then
+            Result := ArrTypeElemEnumId[neFld];
       end;
     end;
     if (Result = SEM_NONE) and PasSourceNow then Result := SemOfPtrLink(NodePtrAlias(node));
     if Result = SEM_NONE then Result := ASTSemId[node];
+    Exit;
+  end;
+  if (ASTKind[node] = AN_COMMA) and PasSourceNow then   { `(t := f(), t[1])` }
+  begin
+    Result := ASTSemId[node];
+    if Result = SEM_NONE then Result := NodeSemIdOf(ASTRight[node]);
     Exit;
   end;
   if (ASTKind[node] = AN_DEREF) and PasSourceNow then

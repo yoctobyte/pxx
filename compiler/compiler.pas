@@ -3456,6 +3456,16 @@ begin
       CCharSignedOpt := 1;
       Inc(i);
     end
+    else if (option = '-fwrapv') or (option = '-fno-strict-overflow') then
+    begin
+      CWrapV := True;
+      Inc(i);
+    end
+    else if (option = '-fno-wrapv') or (option = '-fstrict-overflow') then
+    begin
+      CWrapV := False;
+      Inc(i);
+    end
     else if option = '-funsigned-char' then
     begin
       CCharSignedOpt := 0;

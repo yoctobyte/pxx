@@ -3849,7 +3849,7 @@ begin
   while n < need do n := n * 2;
   SetLength(UFldNOff, n);       SetLength(UFldNLen, n);         SetLength(UFldOff_, n);
   SetLength(UFldTk, n);         SetLength(UFldRec_, n);         SetLength(UFldDcExtra, n);         SetLength(UFldAnonRec, n);
-  SetLength(UFldPtrElemTk, n);  SetLength(UFldPtrElemRec, n);   SetLength(UFldPtrAlias, n);  SetLength(UFldPtrElemArrAi, n);
+  SetLength(UFldPtrElemTk, n);  SetLength(UFldPtrElemRec, n);   SetLength(UFldPtrAlias, n);  SetLength(UFldPtrElemArrAi, n);  SetLength(UFldPtrElemAlias, n);
   SetLength(UFldPtrPointeeConst, n);
   SetLength(UFldPtrElemArrLen, n);
   SetLength(UFldPtrElemNDims, n);  SetLength(UFldPtrArrPteTk, n);  SetLength(UFldPtrElemDimSpan, n * MAX_ARR_DIMS);
@@ -3892,6 +3892,7 @@ begin
   UFldPtrBaseRec[dst] := UFldPtrBaseRec[src];
   UFldPtrAlias[dst] := UFldPtrAlias[src];
   UFldPtrElemArrAi[dst] := UFldPtrElemArrAi[src];
+  UFldPtrElemAlias[dst] := UFldPtrElemAlias[src];
   UFldSetEnumId[dst] := UFldSetEnumId[src];
   UFldSemId[dst] := UFldSemId[src];
   UFldSetElemTk[dst] := UFldSetElemTk[src];
@@ -3975,6 +3976,7 @@ begin
     UFldPtrElemArrLen[fi] := 0;   { array pointee extent: no Pascal carrier; the C struct builder stamps it post-AddUField }
     UFldPtrElemNDims[fi] := 0;
     UFldPtrAlias[fi] := LastTypePointerAlias;
+    if CProgramMode then UFldPtrElemAlias[fi] := -1 else UFldPtrElemAlias[fi] := LastTypePointerElemAlias;
     if CProgramMode then UFldPtrElemArrAi[fi] := -1 else UFldPtrElemArrAi[fi] := LastTypePointerElemArrAi;
     UFldPtrDepth[fi] := LastTypePointerDepth;
     UFldPtrBaseTk[fi] := LastTypePointerBaseTk;
@@ -3989,6 +3991,7 @@ begin
     UFldPtrElemNDims[fi] := 0;
     UFldPtrAlias[fi] := -1;
     UFldPtrElemArrAi[fi] := -1;
+    UFldPtrElemAlias[fi] := -1;
     UFldPtrDepth[fi] := 0;
     UFldPtrBaseTk[fi] := Ord(tyUnknown);
     UFldPtrBaseRec[fi] := REC_NONE;
@@ -26144,6 +26147,36 @@ end;
   (the C frontend fills them with no alias in sight), so every consumer asks the
   symbol first and reaches this only when there is none.
   bug-a-p-caret-index-is-only-correct-when-the-pointer-is-a-plain-identifier }
+function UnnamedPtrElemLink(node: Integer): Integer;
+{ node, a field or an array element that is a pointer whose type has no name on
+  it: what its pointee is (SymPtrElemAlias's terms), or -1.
+  bug-p-an-enumeration-behind-some-pointers-prints-its-number }
+var b, ci: Integer;
+begin
+  Result := -1;
+  b := node;
+  while (b >= 0) and (ASTKind[b] = AN_INDEX) do b := ASTLeft[b];
+  if b < 0 then Exit;
+  if ASTKind[b] = AN_IDENT then
+  begin
+    ci := ASTIVal[b];
+    if (b <> node) and (ci >= 0) and (ci < SymCount) then
+      if Syms[ci].IsArray and (Syms[ci].ElemType = tyPointer) then Result := SymPtrElemAlias[ci];
+  end
+  else if ASTKind[b] = AN_FIELD then
+  begin
+    ci := ResolveNodeRec(ASTLeft[b]);
+    if ci < REC_UCLASS_BASE then Exit;
+    ci := FindUField(ci - REC_UCLASS_BASE, GetASTIdentName(b));
+    if ci < 0 then Exit;
+    if (UFldTk[ci] = Ord(tyPointer)) and (UFldIsArray[ci] = (b <> node)) then
+    begin
+      Result := UFldPtrElemAlias[ci];
+      if (Result = -1) and (UFldPtrAlias[ci] >= 0) then Result := AliasPtrElemAlias[UFldPtrAlias[ci]];
+    end;
+  end;
+end;
+
 function NodePtrAlias(node: Integer): Integer;
 var npaRec, npaFi: Integer;
 begin
@@ -26183,7 +26216,8 @@ begin
     else
     begin
       npaFi := NodePtrAlias(ASTLeft[node]);
-      if npaFi >= 0 then Result := AliasPtrElemAlias[npaFi];
+      if npaFi >= 0 then Result := AliasPtrElemAlias[npaFi]
+      else if PasSourceNow then Result := UnnamedPtrElemLink(ASTLeft[node]);
     end;
   end
   else if PasSourceNow and (ASTKind[node] = AN_INDEX) then
@@ -26204,7 +26238,10 @@ begin
     begin
       npaFi := NodePtrAlias(npaRec);
       if npaFi >= 0 then
+      begin
         if AliasPtrElemArrAi[npaFi] < 0 then Result := AliasPtrElemAlias[npaFi];
+      end
+      else Result := UnnamedPtrElemLink(npaRec);
     end;
   end
   else if ASTKind[node] = AN_PTR_CAST then

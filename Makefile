@@ -30573,6 +30573,21 @@ test-core: $(COMPILER)
 	timeout 60 tools/run_target.sh aarch64 $(TESTTMP)/c_ptarr_of_pointers_a64 | diff -u test/c_pointer_to_array_of_pointers.expected -
 	! ./$(COMPILER) test/c_pointer_to_array_three_levels_refused.c $(TESTTMP)/c_ptarr_three > $(TESTTMP)/c_ptarr_three.log 2>&1
 	grep -q 'pointer to a pointer to a pointer to an array is not supported' $(TESTTMP)/c_ptarr_three.log
+	./$(COMPILER) test/c_types_compatible_p_long_ranks.c $(TESTTMP)/c_tcrank > /dev/null
+	$(TESTTMP)/c_tcrank | diff -u test/c_types_compatible_p_long_ranks.expected -
+	./$(COMPILER) -fwrapv test/c_wrapv_wraps_before_widening.c $(TESTTMP)/c_wrapv > /dev/null
+	$(TESTTMP)/c_wrapv | diff -u test/c_wrapv_wraps_before_widening.expected -
+	./$(COMPILER) -fno-strict-overflow -O2 --target=aarch64 test/c_wrapv_wraps_before_widening.c $(TESTTMP)/c_wrapv_a64 > /dev/null
+	timeout 60 tools/run_target.sh aarch64 $(TESTTMP)/c_wrapv_a64 | diff -u test/c_wrapv_wraps_before_widening.expected -
+	./$(COMPILER) test/c_packed_bit_field_of_nine_bytes_warns.c $(TESTTMP)/c_bf9 > $(TESTTMP)/c_bf9.log 2>&1
+	grep -q "packed bit-field 'c' would span nine bytes" $(TESTTMP)/c_bf9.log
+	$(TESTTMP)/c_bf9
+	./$(COMPILER) test/test_enum_behind_any_pointer.pas $(TESTTMP)/test_enum_behind_any_pointer > /dev/null
+	$(TESTTMP)/test_enum_behind_any_pointer | diff -u test/test_enum_behind_any_pointer.expected -
+	./$(COMPILER) test/test_enum_element_of_array_parameters_and_results.pas $(TESTTMP)/test_enum_element_of_array_parameters_and_results > /dev/null
+	$(TESTTMP)/test_enum_element_of_array_parameters_and_results | diff -u test/test_enum_element_of_array_parameters_and_results.expected -
+	./$(COMPILER) test/test_sized_boolean_array_parameters.pas $(TESTTMP)/test_sized_boolean_array_parameters > /dev/null
+	$(TESTTMP)/test_sized_boolean_array_parameters | diff -u test/test_sized_boolean_array_parameters.expected -
 	./$(COMPILER) --target=aarch64 test/c_pointer_to_pointer_to_array_of_pointers.c $(TESTTMP)/c_pp2arr26_a64 > /dev/null
 	timeout 60 tools/run_target.sh aarch64 $(TESTTMP)/c_pp2arr26_a64 | diff -u test/c_pointer_to_pointer_to_array_of_pointers.expected -
 	./$(COMPILER) test/c_setjmp_through_pointer.c $(TESTTMP)/c_sjptr26 > /dev/null

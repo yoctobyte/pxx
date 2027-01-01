@@ -7554,6 +7554,7 @@ var
   { -fsigned-char / -funsigned-char: 1 = signed, 0 = unsigned, -1 = follow the
     target's psABI (see CPlainCharSigned in cparser.inc). }
   CCharSignedOpt : Integer;
+  CWrapV : Boolean;   { -fwrapv / -fno-strict-overflow: int + - * and << wrap to 32 bits before they are widened }
   { Selected compile target (TARGET_*). Default TARGET_X86_64. }
   TargetArch : Integer;
   { Selected platform/OS (PLATFORM_*). Default PLATFORM_POSIX; derived from the
@@ -9855,6 +9856,7 @@ var
   UFldPtrBaseTk : array of Integer;
   UFldPtrBaseRec : array of Integer;
   UFldPtrPointeeConst : array of Boolean; { C pointer member whose pointee is const (`const char *m`), the member twin of SymPtrPointeeConst; _Generic matches on it. Set by the C struct builder; False for Pascal fields. bug-c-generic-on-a-pointer-member-matches-no-association }
+  UFldPtrElemAlias : array of Integer; { field `p: ^T` with no name for the pointer type: T's pointer alias or its identity, as SymPtrElemAlias; else -1 }
   UFldPtrElemArrAi : array of Integer; { field `p: ^T5` with no name for the pointer type: T5's array type row, else -1 (a named one has it on UFldPtrAlias) }
   UFldPtrAlias : array of Integer; { pointer field declared via a named pointer alias: that alias index, else -1. A field of type `PNode` inside `TNode` captures PtrElemRec BEFORE ResolvePendingPointerAliases fixes the forward `PNode = ^TNode` up, so it would keep REC_NONE forever and every `p^.next^.f` resolved at offset 0. Keeping the alias lets the same pass re-read it. }
   UFldProcSig : array of Integer; { procedural-type field: signature proc index (Procs[] entry) for an indirect call `rec.field(args)`; -1 = not proc-typed }
