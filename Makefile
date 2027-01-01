@@ -4451,11 +4451,11 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_varbits26 | diff -u test/test_nilpy_a_bitwise_operator_on_a_variant_dispatches_on_its_type.expected -
 	@# ...and the two REFUSALS, which are different questions and used to be one
 	@# answer. Where the locks exist, the flag is the remedy and the diagnostic
-	@# names it. Where they do NOT (wasm32 here), prescribing the flag was a dead
+	@# names it (with --emit-obj: a whole program gets it by itself). Where they do NOT (wasm32 here), prescribing the flag was a dead
 	@# end: the driver refuses --threadsafe on that target, so the user was given
 	@# advice and its rejection in one sitting. Both arms are asserted because a
 	@# single-arm row passes whichever wording is wrong on the other target.
-	@out=$$(./$(COMPILER) test/test_nilpy_import_threading_refusal.npy $(TESTTMP)/test_nilpy_thrref26 2>&1); \
+	@out=$$(./$(COMPILER) --emit-obj test/test_nilpy_import_threading_refusal.npy $(TESTTMP)/test_nilpy_thrref26.o 2>&1); \
 	  case "$$out" in *"requires --threadsafe"*) ;; \
 	    *) echo "x86-64 refusal should name the flag, got: $$out"; exit 1;; esac; \
 	  out=$$(./$(COMPILER) --target=wasm32 test/test_nilpy_import_threading_refusal.npy $(TESTTMP)/test_nilpy_thrref26 2>&1); \
@@ -9129,6 +9129,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n138_18 | diff -u test/test_nilpy_completedprocess_and_its_errors.expected -
 	./$(COMPILER) test/test_nilpy_uncaught_exception_with_a_str.npy $(TESTTMP)/test_nilpy_n138_19
 	$(TESTTMP)/test_nilpy_n138_19 | diff -u test/test_nilpy_uncaught_exception_with_a_str.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_threadsafe_by_itself_under_a_guard.npy $(TESTTMP)/test_nilpy_n138_20
+	$(TESTTMP)/test_nilpy_n138_20 | diff -u test/test_nilpy_threadsafe_by_itself_under_a_guard.expected -
 	./$(COMPILER) test/test_nilpy_division_by_a_zero_known_at_run_time.npy $(TESTTMP)/test_nilpy_n127_z0
 	$(TESTTMP)/test_nilpy_n127_z0 | diff -u test/test_nilpy_division_by_a_zero_known_at_run_time.expected -
 	# a program's own logging.py

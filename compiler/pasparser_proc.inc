@@ -8977,6 +8977,17 @@ begin
       only -- a dead end, advice and refusal in the same breath. The target
       question is asked of TargetHasThreadSafeLocks, which is the one place
       that list lives; do not spell it out again here. }
+    { A whole program: compiled again with the flag, from the start. What was
+      done up to here is lost, nothing was written yet. An object or a library
+      meets code this compiler does not see, so its builder has to say it.
+      Not for a module of our own library that asks `try: import threading`
+      itself (http.cookiejar, socketserver): it means "if the program has
+      threads". A guard further up, or one of the program's own, is no reason:
+      the module exists, so CPython imports it. }
+    if (lo = 'threading') and (not ThreadSafeMode) and TargetHasThreadSafeLocks and
+       (not EmitObjMode) and (not EmitSharedMode) and
+       not (SoftUnitResolve and (SoftNamesUnit = CurrentUnitIdx) and NilPyLibFile(PasSrcOfTok(TokPos - 1))) then
+      PxxRestartWith('--threadsafe');
     { `try: import threading` with an `except ImportError:` has its answer for a
       program without threads }
     if (lo = 'threading') and SoftUnitResolve and
@@ -8991,11 +9002,6 @@ begin
             + 'and console-I/O locks a Python thread needs are not implemented '
             + 'here, and --threadsafe is refused on this target too (it is '
             + 'x86-64/i386/aarch64/arm32 only).');
-    { A whole program: compiled again with the flag, from the start. What was
-      done up to here is lost, nothing was written yet. An object or a library
-      meets code this compiler does not see, so its builder has to say it. }
-    if (lo = 'threading') and (not ThreadSafeMode) and (not EmitObjMode) and (not EmitSharedMode) then
-      PxxRestartWith('--threadsafe');
     if (lo = 'threading') and (not ThreadSafeMode) then
       Error('import threading requires --threadsafe: a Python thread allocates '
             + 'on its first statement and the default heap, ARC and console-I/O '
