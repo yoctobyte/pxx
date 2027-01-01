@@ -45,4 +45,4 @@ Left: dunders put there that way (`str(a)`), a method of a builtin base
 in `C.__dict__`, which is an instance of FunctionType here.
 
 ## Log
-- 2027-01-01 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2027-01-01 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 88b4064b30.

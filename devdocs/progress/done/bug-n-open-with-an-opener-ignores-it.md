@@ -22,4 +22,4 @@ as a value too in a module that names an opener.
 Test: test_nilpy_open_with_an_opener.
 
 ## Log
-- 2027-01-01 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2027-01-01 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 88b4064b30.

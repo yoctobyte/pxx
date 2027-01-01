@@ -46,4 +46,4 @@ init=False and kw_only= in a class that redeclares stay refused.
 Test: test_nilpy_dataclass_field_said_again_beside_field_options.
 
 ## Log
-- 2027-01-01 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2027-01-01 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 88b4064b30.
