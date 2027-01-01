@@ -1,0 +1,83 @@
+# many connections at once, tasks cancelled at every point, timeouts, queues; nothing left behind
+import asyncio, os, random
+
+def rss():
+    with open("/proc/self/statm") as f: return int(f.read().split()[1]) * 4
+
+async def echo(r, w):
+    try:
+        while True:
+            line = await r.readline()
+            if not line: break
+            if line == b"slow\n": await asyncio.sleep(0.2)
+            w.write(line); await w.drain()
+    except (ConnectionResetError, BrokenPipeError): pass
+    finally:
+        w.close()
+
+async def client(port, n, k):
+    r, w = await asyncio.open_connection("127.0.0.1", port)
+    try:
+        for i in range(k):
+            m = b"%d %d\n" % (n, i); w.write(m); await w.drain()
+            got = await r.readline()
+            if got != m: raise AssertionError((m, got))
+        return k
+    finally:
+        w.close()
+        try: await w.wait_closed()
+        except ConnectionError: pass
+
+async def slow(port):
+    r, w = await asyncio.open_connection("127.0.0.1", port)
+    try:
+        w.write(b"slow\n"); return await r.readline()
+    finally: w.close()
+
+async def main(rounds, conns):
+    rnd = random.Random(5)
+    srv = await asyncio.start_server(echo, "127.0.0.1", 0, backlog=1000)
+    port = srv.sockets[0].getsockname()[1]
+    sem = asyncio.Semaphore(20); inside = 0; most = 0
+    async def held(i):
+        nonlocal inside, most
+        async with sem:
+            inside += 1; most = max(most, inside)
+            try: await asyncio.sleep(rnd.random() * 0.003)
+            finally: inside -= 1
+    def count(): return len(os.listdir("/proc/self/fd")), len(asyncio.all_tasks())
+    first = None
+    for rd in range(rounds):
+        got = await asyncio.gather(*[client(port, n, 5) for n in range(conns)])
+        ts = [asyncio.create_task(client(port, n, 50)) for n in range(60)]
+        for t in ts:
+            if rnd.random() < 0.5: await asyncio.sleep(rnd.random() * 0.002)
+            t.cancel()
+        res = await asyncio.gather(*ts, return_exceptions=True)
+        bad = [x for x in res if not isinstance(x, (int, asyncio.CancelledError))]
+        late = 0
+        for i in range(5):
+            try: await asyncio.wait_for(slow(port), 0.01)
+            except asyncio.TimeoutError: late += 1
+        hs = [asyncio.create_task(held(i)) for i in range(200)]
+        await asyncio.sleep(0.002)
+        for t in hs[::3]: t.cancel()
+        await asyncio.gather(*hs, return_exceptions=True)
+        q = asyncio.Queue(3); out = []
+        async def worker():
+            while True:
+                x = await q.get(); out.append(x); q.task_done()
+        ws = [asyncio.create_task(worker()) for _ in range(4)]
+        for i in range(300): await q.put(i)
+        await q.join()
+        for t in ws: t.cancel()
+        await asyncio.gather(*ws, return_exceptions=True)
+        for _ in range(60):
+            await asyncio.sleep(0.01)
+            if len(asyncio.all_tasks()) == 1: break
+        if rd in (0, rounds - 1):
+            print(sum(got), bad, late, inside, most, sem._value, sorted(out) == list(range(300)), count()[1])
+        if rd == 1: first = (rss(), count()[0])
+    print("fds", count()[0] - first[1] < 3, "memory", "flat" if rss() - first[0] < 1500 else rss() - first[0])
+    srv.close(); await srv.wait_closed()
+asyncio.run(main(4, 60))
