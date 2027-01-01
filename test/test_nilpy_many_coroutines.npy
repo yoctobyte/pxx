@@ -1,0 +1,639 @@
+# a program of many coroutines: the labels of each are free again once it is compiled
+import asyncio
+class M:
+    async def __aenter__(self): return 1
+    async def __aexit__(self, *a): return False
+async def f0(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f1(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f2(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f3(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f4(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f5(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f6(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f7(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f8(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f9(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f10(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f11(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f12(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f13(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f14(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f15(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f16(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f17(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f18(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f19(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f20(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f21(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f22(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f23(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f24(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f25(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f26(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f27(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f28(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f29(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f30(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f31(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f32(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f33(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f34(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f35(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f36(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f37(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f38(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f39(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f40(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f41(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f42(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f43(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f44(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f45(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f46(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f47(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f48(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f49(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f50(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f51(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f52(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f53(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f54(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f55(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f56(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f57(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f58(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f59(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f60(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f61(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f62(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f63(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f64(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f65(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f66(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f67(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f68(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def f69(x):
+    async with M():
+        x += 0
+    async with M():
+        x += 1
+    async with M():
+        x += 2
+    return x
+async def main():
+    t = 0
+    t += await f0(0)
+    t += await f1(1)
+    t += await f2(2)
+    t += await f3(3)
+    t += await f4(4)
+    t += await f5(5)
+    t += await f6(6)
+    t += await f7(7)
+    t += await f8(8)
+    t += await f9(9)
+    t += await f10(10)
+    t += await f11(11)
+    t += await f12(12)
+    t += await f13(13)
+    t += await f14(14)
+    t += await f15(15)
+    t += await f16(16)
+    t += await f17(17)
+    t += await f18(18)
+    t += await f19(19)
+    t += await f20(20)
+    t += await f21(21)
+    t += await f22(22)
+    t += await f23(23)
+    t += await f24(24)
+    t += await f25(25)
+    t += await f26(26)
+    t += await f27(27)
+    t += await f28(28)
+    t += await f29(29)
+    t += await f30(30)
+    t += await f31(31)
+    t += await f32(32)
+    t += await f33(33)
+    t += await f34(34)
+    t += await f35(35)
+    t += await f36(36)
+    t += await f37(37)
+    t += await f38(38)
+    t += await f39(39)
+    t += await f40(40)
+    t += await f41(41)
+    t += await f42(42)
+    t += await f43(43)
+    t += await f44(44)
+    t += await f45(45)
+    t += await f46(46)
+    t += await f47(47)
+    t += await f48(48)
+    t += await f49(49)
+    t += await f50(50)
+    t += await f51(51)
+    t += await f52(52)
+    t += await f53(53)
+    t += await f54(54)
+    t += await f55(55)
+    t += await f56(56)
+    t += await f57(57)
+    t += await f58(58)
+    t += await f59(59)
+    t += await f60(60)
+    t += await f61(61)
+    t += await f62(62)
+    t += await f63(63)
+    t += await f64(64)
+    t += await f65(65)
+    t += await f66(66)
+    t += await f67(67)
+    t += await f68(68)
+    t += await f69(69)
+    print(t)
+asyncio.run(main())
