@@ -5,8 +5,8 @@ async def main3():
     P = asyncio.subprocess.PIPE
     p = await asyncio.create_subprocess_exec("cat", stdin=P, stdout=P)
     print(await p.communicate(b"through cat"), p.returncode)
-    p = await asyncio.create_subprocess_shell("echo out; echo err >&2; exit 3", stdout=P, stderr=P)
-    print(p.returncode, await p.communicate(), p.returncode)
+    p = await asyncio.create_subprocess_shell("read x; echo out; echo err >&2; exit 3", stdin=P, stdout=P, stderr=P)
+    print(p.returncode, await p.communicate(b"\n"), p.returncode)
     p = await asyncio.create_subprocess_exec("sleep", "10")
     p.terminate()
     print(await p.wait(), p.returncode)
