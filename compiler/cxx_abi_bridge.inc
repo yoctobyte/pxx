@@ -1861,6 +1861,17 @@ begin
   for i := 0 to CtListLen(CtDBases[d]) - 1 do begin
     b := CtListAt(CtDBases[d], i);
     bc := CxbClassOf(CtBType[b]);
+    { a base still naming a template-id, not made when the instance's bases
+      were substituted: made now, as a member's type is (llvm Attributor's
+      IRAttribute<None, StateWrapper<BitIntegerState<uint32_t, 511>,
+      AbstractAttribute>, AAMemoryLocation>: the StateWrapper instance was
+      no class yet, IRAttribute's layout failed and AAMemoryLocation's with
+      it, "cannot lay out class AAMemoryLocation" in OpenMPOpt.cpp) }
+    if (bc < 0) and (CtBType[b] >= 0) and (CtTKind[CtUnqual(CtBType[b])] = ctkSpecial) and
+       not CtIsDependent(CtBType[b]) and Assigned(CxtResolveHook) then begin
+      rc := CxtResolveHook(CtBType[b]);
+      if (rc >= 0) and (CxbClassOf(rc) >= 0) then begin CtBType[b] := rc; bc := CxbClassOf(rc); end;
+    end;
     if bc >= 0 then rc := CxbClass(bc) else rc := -2;
     if (rc < 0) and (i = 0) and CxtBasesUnresolved(d) and CxtRedoBases(d) then begin
       b := CtListAt(CtDBases[d], i);
