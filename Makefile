@@ -31132,6 +31132,10 @@ test-core: $(COMPILER)
 	$(TESTTMP)/c_printf_floats_in_threads | diff -u test/c_printf_floats_in_threads.expected -
 	./$(COMPILER) test/c_mktime_normalises_and_regex_counts.c $(TESTTMP)/c_mktime_normalises_and_regex_counts > /dev/null
 	$(TESTTMP)/c_mktime_normalises_and_regex_counts | diff -u test/c_mktime_normalises_and_regex_counts.expected -
+	./$(COMPILER) test/test_minus_of_a_variant.pas $(TESTTMP)/test_minus_of_a_variant > /dev/null
+	$(TESTTMP)/test_minus_of_a_variant | diff -u test/test_minus_of_a_variant.expected -
+	./$(COMPILER) test/test_nilpy_true_is_one_in_the_runtime.npy $(TESTTMP)/test_nilpy_true_is_one_in_the_runtime > /dev/null
+	$(TESTTMP)/test_nilpy_true_is_one_in_the_runtime | diff -u test/test_nilpy_true_is_one_in_the_runtime.expected -
 	./$(COMPILER) test/test_interfaces_generics_finally_and_variants_with_short_strings.pas $(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings > /dev/null
 	$(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings | diff -u test/test_interfaces_generics_finally_and_variants_with_short_strings.expected -
 	./$(COMPILER) test/test_enumerators_helpers_and_objects_with_short_strings.pas $(TESTTMP)/test_enumerators_helpers_and_objects_with_short_strings > /dev/null

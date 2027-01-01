@@ -46355,6 +46355,7 @@ end;
 {$endif}
 
 initialization
+  PXXVarTrueIsOne := True;
   PXXNoneArithHook := @PyNoneArith;
   PXXPromoTooWideHook := @PyIntTooWide;
   {$ifdef PXX_NATIVE_INT}

@@ -182,6 +182,7 @@ function VariantToChar(const v: Variant): Char;
 { Pascal Variant ARITHMETIC operand coercion — see the implementation. }
 function PXXVarNumCoerce(src, dst: Pointer): Pointer;
 function PXXVarIntCoerce(src, dst: Pointer): Pointer;
+function PXXVarNeg(const v: Variant): Variant;
 procedure PXXVarRecUse;
 { Pascal Variant binop: PXXVarBinOp with the Pascal string rule applied first. }
 function PXXVarBinOpPas(dest: Pointer; left: Pointer; right: Pointer; opTk: NativeInt; isCompare: NativeInt): Int64;
@@ -1602,7 +1603,8 @@ begin
     d := PVariantRecord(dst);
     d^.VType := 4;
     d^.Payload := 0;
-    if p^.Payload <> 0 then d^.Payload := -1;
+    if p^.Payload <> 0 then
+      if PXXVarTrueIsOne then d^.Payload := 1 else d^.Payload := -1;
     Result := dst;
     Exit;
   end;
@@ -1633,6 +1635,28 @@ begin
     Exit;
   end;
   PXXVariantError('cannot convert string to a number');
+end;
+
+function PXXVarNeg(const v: Variant): Variant;
+{ `-v`. -Low(Int64) is itself and -True is -1, as in FPC; a product with -1
+  gives a Double and 1. Keeps the sign of a zero.
+  bug-p-minus-of-a-variant-low-int64-or-true }
+var iv: Int64;
+begin
+  if PVariantRecord(@v)^.VType = 4 then
+  begin
+    iv := 0;
+    if PVariantRecord(@v)^.Payload <> 0 then iv := -1;
+    Result := iv;
+  end
+  else if PVariantRecord(@v)^.VType in [1, 2] then
+  begin
+    iv := PVariantRecord(@v)^.Payload;
+    iv := -iv;
+    Result := iv;
+  end
+  else
+    Result := v * (-1);
 end;
 
 function PXXVarIntCoerce(src, dst: Pointer): Pointer;

@@ -18837,6 +18837,18 @@ begin
         end
         else
         begin
+          pathIdx := FindProc('PXXVarNeg');
+          if pathIdx >= 0 then
+          begin
+            first := AllocNode(AN_ARG);
+            ASTLeft[first] := ASTLeft[node];
+            last := AllocNode(AN_CALL);
+            ASTIVal[last] := pathIdx;
+            ASTLeft[last] := first;
+            ASTTk[last] := Ord(tyVariant);
+            Result := IRLowerAST(last);
+            Exit;
+          end;
           ASTIVal[first] := -1;
           ASTIVal[last] := Ord(tkStar);
           ASTLeft[last] := ASTLeft[node];

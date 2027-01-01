@@ -790,6 +790,7 @@ var
     dereference CAUGHT AT THE CALL SITE into a catchable EAccessViolation.
     feature-a-emitted-nil-checks }
   PXXNilRefHook: TPXXDivZeroProc;
+  PXXVarTrueIsOne: Boolean;   { set by pylib: True is 1 in Variant arithmetic, as in Python; -1 for Pascal }
 
 procedure PXXDivZero;
 procedure PXXVariantError(const msg: AnsiString);

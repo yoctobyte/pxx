@@ -1,0 +1,9 @@
+from math import sumprod, prod
+
+def f(x):
+    return x
+
+v = f(True)
+print(-v, +v, abs(v), ~v, v + 1, v * 2, 1 - v, v / 2, v // 1, v % 2, v << 3, v | 2, v ** 2)
+print(sumprod([True, 2], [3, 4]), sum([v, v, 1]), prod([v, 5]), divmod(7, f(True)))
+print(max([v, 0]), sorted([2, v, 0]), round(f(True)), int(v), float(v), [1, 2][v], v == 1, hash(v) == hash(1))

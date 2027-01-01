@@ -37,6 +37,7 @@ AN_ARG Left ASTLeft[excFoldN]
 AN_ARG Left ASTLeft[kwN]
 AN_ARG Left ASTLeft[lastArg]
 AN_ARG Left ASTLeft[n]
+AN_ARG Left ASTLeft[node]
 AN_ARG Left ASTLeft[src]
 AN_ARG Left ASTRight[node]
 AN_ARG Left ASTRight[vtAsgn]
@@ -730,7 +731,6 @@ AN_ATOMIC Left argHead
 AN_AWAIT Left -1          { bare `await
 AN_AWAIT Left CurASTNode
 AN_AWAIT Left ParseStatementAST()
-AN_BINOP Left ASTLeft[node]
 AN_BINOP Left ASTLeft[nx]
 AN_BINOP Left ASTRight[node]
 AN_BINOP Left AllocNode(AN_STR_LIT)
@@ -854,7 +854,6 @@ AN_BINOP Right cmp
 AN_BINOP Right cntNode
 AN_BINOP Right diff
 AN_BINOP Right e
-AN_BINOP Right first
 AN_BINOP Right flGuardCall
 AN_BINOP Right flNotNode
 AN_BINOP Right flUnboxCall
@@ -1054,6 +1053,7 @@ AN_CALL Right REC_UCLASS_BASE + k
 AN_CALL Right REC_UCLASS_BASE + listCi
 AN_CALL Right REC_UCLASS_BASE + listCiN
 AN_CALL Right REC_UCLASS_BASE + rbListCi
+AN_CALL Right first
 AN_CALL Right idx
 AN_CALL Right recId
 AN_CALLERINFO Left CurASTNode
