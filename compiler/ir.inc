@@ -4582,6 +4582,27 @@ begin
   end;
 end;
 
+function ProcAddrMisfit(r: Integer; toPair, toCode: Boolean): AnsiString;
+{ `@G` of an ordinary routine for a type `of object` or `is nested`, which is
+  called with an object or a frame in front; `@c.Method` for a plain one, which
+  is called without. '' when r fits
+  bug-p-a-global-routine-for-a-nested-procedural-type }
+begin
+  Result := '';
+  if not PasSourceNow or (r < 0) then Exit;
+  if toPair and (ASTKind[r] = AN_PROCADDR) then
+    Result := 'the address of an ordinary routine cannot be given to a type `of object` or `is nested` (not supported for `is nested`; put a nested routine around it)'
+  else if toCode and (ASTKind[r] = AN_METHODREF) then
+    Result := 'the address of a method cannot be given to a procedural type that is not `of object`';
+end;
+
+procedure IRRefuseProcAddr(r: Integer; toPair, toCode: Boolean);
+var what: AnsiString;
+begin
+  what := ProcAddrMisfit(r, toPair, toCode);
+  if what <> '' then ErrorAtRecoverTok(ASTLine[r], ASTTok[r], 'incompatible types: ' + what);
+end;
+
 procedure CheckProcValueSource(node: Integer);
 { `f := x` with f a procedural variable: x is an address, nil or another of f's
   kind. Anything else was stored as it came, and the call went into it.
@@ -4593,7 +4614,12 @@ begin
   tl := IntToTypeKind(ASTTk[ASTLeft[node]]);
   tr := IntToTypeKind(ASTTk[r]);
   what := '';
-  if ASTKind[r] in [AN_PROCADDR, AN_METHODREF] then Exit;
+  if ASTKind[r] in [AN_PROCADDR, AN_METHODREF] then
+  begin
+    what := ProcAddrMisfit(r, tl = tyRecord, tl = tyPointer);
+    if what <> '' then ErrorAtRecoverTok(ASTLine[node], ASTTok[node], 'incompatible types: ' + what);
+    Exit;
+  end;
   if PasNodeProcSig(r) >= 0 then
   begin
     if (tl = tyPointer) and (tr = tyRecord) then what := 'a method pointer'
@@ -9613,6 +9639,13 @@ begin
      ((Procs[cpi].Params[pathIdx].TypeKind = tyCurrency) or (ASTTk[argAST] = Ord(tyCurrency))) and
      (not Procs[cpi].Params[pathIdx].IsArray) then
     argAST := PasCurFor(Procs[cpi].Params[pathIdx].TypeKind, argAST);
+  if PasSourceNow and (cpi >= 0) and (cpi < ProcCount) and
+     (pathIdx >= 0) and (pathIdx < Procs[cpi].ParamCount) and (pathIdx < MAX_PROC_PARAMS) and
+     (ASTKind[argAST] in [AN_PROCADDR, AN_METHODREF]) and (not Procs[cpi].Params[pathIdx].IsArray) then
+    IRRefuseProcAddr(argAST, (MethodPtrRecId <> REC_NONE) and (Procs[cpi].Params[pathIdx].TypeKind = tyRecord) and
+      (ProcParamRecId[cpi * MAX_PROC_PARAMS + pathIdx] = MethodPtrRecId),
+      (Procs[cpi].Params[pathIdx].TypeKind = tyPointer) and
+      (ProcParamProcSig[cpi * MAX_PROC_PARAMS + pathIdx] >= 0));
   { ...and the other way round, a sized boolean's truth value is what a Boolean
     takes. }
   if IsPascalFrontend and (not isRefArg) and (cpi >= 0) and (cpi < ProcCount) and
@@ -23082,6 +23115,9 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
         if IsPascalFrontend and (not PyExprMode) and (ASTLeft[node] <> -1) and (CurProc >= 0) and
            (Procs[CurProc].RetType in [tyDouble, tyCurrency]) then
           IRWidenOrdinalFloatBinop(ASTLeft[node], tyDouble);
+        if (ASTLeft[node] <> -1) and (CurProc >= 0) then
+          IRRefuseProcAddr(ASTLeft[node], (MethodPtrRecId <> REC_NONE) and
+            (Procs[CurProc].RetType = tyRecord) and (ProcRetRecId[CurProc] = MethodPtrRecId), False);
         if (ASTLeft[node] <> -1) and (CurProc >= 0) then
           ASTLeft[node] := PasCurFor(Procs[CurProc].RetType, ASTLeft[node]);
         if ASTLeft[node] <> -1 then

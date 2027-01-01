@@ -31428,6 +31428,10 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_formatfloat_exponent_ties | diff -u test/test_formatfloat_exponent_ties.expected -
 	./$(COMPILER) test/test_bitpacked_records_files_and_typed_consts.pas $(TESTTMP)/test_bitpacked_records_files_and_typed_consts > /dev/null
 	$(TESTTMP)/test_bitpacked_records_files_and_typed_consts | diff -u test/test_bitpacked_records_files_and_typed_consts.expected -
+	! ./$(COMPILER) test/test_routine_address_for_a_method_pointer_refused.pas $(TESTTMP)/test_routine_address_for_a_method_pointer_refused > $(TESTTMP)/test_routine_address_for_a_method_pointer_refused.log 2>&1
+	grep -q "address of an ordinary routine" $(TESTTMP)/test_routine_address_for_a_method_pointer_refused.log
+	! ./$(COMPILER) test/test_method_address_for_a_plain_type_refused.pas $(TESTTMP)/test_method_address_for_a_plain_type_refused > $(TESTTMP)/test_method_address_for_a_plain_type_refused.log 2>&1
+	grep -q "address of a method" $(TESTTMP)/test_method_address_for_a_plain_type_refused.log
 	./$(COMPILER) test/test_interfaces_generics_finally_and_variants_with_short_strings.pas $(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings > /dev/null
 	$(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings | diff -u test/test_interfaces_generics_finally_and_variants_with_short_strings.expected -
 	./$(COMPILER) test/test_enumerators_helpers_and_objects_with_short_strings.pas $(TESTTMP)/test_enumerators_helpers_and_objects_with_short_strings > /dev/null
