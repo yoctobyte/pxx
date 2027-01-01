@@ -32,7 +32,7 @@ says the magazine exists: the pin builds lib/rtl as well and has no such
 names.
 
 ## Log
-- 2027-01-01 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2027-01-01 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 74b7a51dfb.
 
 ## Done
 

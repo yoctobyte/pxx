@@ -35,4 +35,4 @@ Tests: lib_tls13_hs, lib_ecdsa_p256, and tools/aio_tls_devtest.sh against
 `openssl s_server -groups P-256` and `-stateless`. commit PENDING-COMMIT.
 
 ## Log
-- 2027-01-01 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2027-01-01 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 74b7a51dfb.
