@@ -24,6 +24,7 @@ function AppendDynWalkTail(last, depth, elemTk, elemRec: Integer): Integer; forw
   the two kind tests. PXX prescans headers; FPC is single-pass and needs this. }
 function TypeIsPromoInt(tk: TTypeKind): Boolean; forward;
 function TypeIsInt128(tk: TTypeKind): Boolean; forward;
+procedure IRWidenOrdinalFloatBinop(node: Integer; wantTk: TTypeKind); forward;
 function RegcallScalarType(tk: TTypeKind): Boolean; forward;
 function GenMakeSeq(stmt, next: Integer): Integer; forward;
 function GenMakeIdent(symIdx: Integer; tk: TTypeKind): Integer; forward;

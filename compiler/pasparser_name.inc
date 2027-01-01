@@ -888,6 +888,7 @@ function ParseSetLiteralAST: Integer; forward;
 function ParseDynArrayInitElemsAST(nest: Integer): Integer; forward;
 function NodeSemIdOf(node: Integer): Integer; forward;
 function PasCurRound(n: Integer): Integer; forward;
+function PasCurDecimals(n: Integer): Integer; forward;
 function CurRoundBits(bits: Int64): Int64; forward;
 { An enum's STORAGE WIDTH as a kind, and "is this declaration of that enum" --
   bodies in pasparser_decl.inc, which compiler.pas includes AFTER the expression

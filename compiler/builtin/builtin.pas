@@ -165,6 +165,8 @@ function VariantToStrPas(const v: Variant): AnsiString;
 function PXXFloatText(value: Double; sigDigits: Integer): AnsiString;
 { value in whole ten-thousandths, what a Currency holds }
 function PXXCurRound(value: Double): Double;
+{ the same for the product of two: eight decimals }
+function PXXCurRound8(value: Double): Double;
 function VariantTagName(t: Int64): AnsiString;
 { Variant -> SCALAR unboxing, the counterpart of IR_VAR_STORE/IR_VAR_BOX.
   Without these a variant reaching a scalar context (assignment, return,
@@ -1426,6 +1428,12 @@ function PXXCurRound(value: Double): Double;
 begin
   { beyond this a Double has no four decimals (and NaN fails both) }
   if (value > -9.0E11) and (value < 9.0E11) then Result := Round(value * 10000.0) / 10000.0
+  else Result := value;
+end;
+
+function PXXCurRound8(value: Double): Double;
+begin
+  if (value > -9.0E7) and (value < 9.0E7) then Result := Round(value * 100000000.0) / 100000000.0
   else Result := value;
 end;
 

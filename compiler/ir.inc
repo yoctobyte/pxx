@@ -9535,6 +9535,13 @@ begin
      (ProcParamSemId[cpi * MAX_PROC_PARAMS + pathIdx] <> NodeSemIdOf(argAST)) then
     argAST := SemBoolMaterialiseSem(SemBoolAsBoolean(argAST),
                 ProcParamSemId[cpi * MAX_PROC_PARAMS + pathIdx]);
+  { n / 100 for a Double parameter is divided as one, as for a variable
+    bug-p-a-quotient-of-integers-is-single-in-an-argument-on-esp }
+  if IsPascalFrontend and (not PyExprMode) and (cpi >= 0) and (cpi < ProcCount) and
+     (pathIdx >= 0) and (pathIdx < Procs[cpi].ParamCount) and
+     (Procs[cpi].Params[pathIdx].TypeKind = tyDouble) and
+     (not Procs[cpi].Params[pathIdx].IsArray) then
+    IRWidenOrdinalFloatBinop(argAST, tyDouble);
   if IsPascalFrontend and (not isRefArg) and (cpi >= 0) and (cpi < ProcCount) and
      (pathIdx >= 0) and (pathIdx < Procs[cpi].ParamCount) and
      (Procs[cpi].Params[pathIdx].TypeKind = tyDouble) and
@@ -19217,6 +19224,31 @@ begin
       begin
         if ASTKind[ASTLeft[node]] = AN_FLOAT_LIT then ASTLeft[node] := PasCurRound(ASTLeft[node]);
         if ASTKind[ASTRight[node]] = AN_FLOAT_LIT then ASTRight[node] := PasCurRound(ASTRight[node]);
+        { a sum, a difference and a product of them are exact in fpc, which
+          counts in ten-thousandths: 0.1 + 0.2 = 0.3, Trunc(4.35 * 100) = 435
+          bug-p-sums-and-products-of-currency-are-not-exact }
+        if (ASTSemId[node] = SEM_NONE) and (ASTTk[node] = Ord(tyDouble)) then
+        begin
+          cpi := PasCurDecimals(node);
+          if cpi = 8 then
+            slFldRec := FindProc('PXXCurRound8')
+          else if cpi = 4 then
+            slFldRec := FindProc('PXXCurRound')
+          else
+            slFldRec := -1;
+          if slFldRec >= 0 then
+          begin
+            ASTSemId[node] := SEM_CURRENCY;       { once }
+            leftAddr := AllocNode(AN_ARG);
+            ASTLeft[leftAddr] := node;
+            first := AllocNode(AN_CALL);
+            ASTIVal[first] := slFldRec;
+            ASTLeft[first] := leftAddr;
+            ASTTk[first] := Ord(tyDouble);
+            Result := IRLowerAST(first);
+            Exit;
+          end;
+        end;
       end;
       if (ASTTk[node] = Ord(tyVariant)) and NilPyUserCode and
          (Integer(ASTIVal[node]) in [Ord(tkEq), Ord(tkNeq), Ord(tkLt), Ord(tkLe), Ord(tkGt), Ord(tkGe)]) then
@@ -20935,7 +20967,11 @@ begin
 
       if IsPascalFrontend and (ASTTk[ASTLeft[node]] = Ord(tyDouble)) and
          (NodeSemIdOf(ASTLeft[node]) = SEM_CURRENCY) and not IsNodeArray(ASTLeft[node]) then
+      begin
+        { n / 100 as a Double, also where a real is a Single by default }
+        IRWidenOrdinalFloatBinop(ASTRight[node], tyDouble);
         ASTRight[node] := PasCurRound(ASTRight[node]);
+      end;
 
       { ...and so does one of another WIDTH: fpc takes the truth value, a copy
         cut or widened LongBool(256) into 0. }
@@ -22970,6 +23006,9 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
             ASTLeft[node] := right;
             Exit;
           end;
+        if IsPascalFrontend and (not PyExprMode) and (ASTLeft[node] <> -1) and (CurProc >= 0) and
+           (Procs[CurProc].RetType = tyDouble) then
+          IRWidenOrdinalFloatBinop(ASTLeft[node], tyDouble);
         if IsPascalFrontend and (ASTLeft[node] <> -1) and (CurProc >= 0) and
            (ProcRetSemId[CurProc] = SEM_CURRENCY) then
           ASTLeft[node] := PasCurRound(ASTLeft[node]);

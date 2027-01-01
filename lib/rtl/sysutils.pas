@@ -3266,10 +3266,28 @@ begin
   Result := FloatToStr(d);
 end;
 
+function CurrText(v: Double): AnsiString;
+{ A Currency, which here is a Double: its four decimals, fewer where a Double
+  holds fewer (beyond 9E11), no zeros at the end. FloatToStr stops at 15
+  digits and cut 123456789012.3456. }
+var d, n: Integer; a: Double;
+begin
+  d := 4;
+  a := Abs(v);
+  while (d > 0) and (a >= 9e11) do begin a := a / 10; Dec(d); end;
+  Result := FmtFixed(v, d);
+  n := Length(Result);
+  if d > 0 then
+  begin
+    while Result[n] = '0' do Dec(n);
+    if Result[n] = '.' then Dec(n);
+    SetLength(Result, n);
+  end;
+end;
+
 function CurrToStr(C: Currency; const fs: TFormatSettings): AnsiString;
 begin
-  if Abs(C) < 1e14 then C := Round(C * 10000) / 10000;
-  Result := FloatToStr(Double(C), fs);
+  Result := FmtSep(CurrText(C), fs);
 end;
 
 function StrToCurr(const s: AnsiString; const fs: TFormatSettings): Currency;
@@ -3284,9 +3302,7 @@ end;
 
 function CurrToStr(C: Currency): AnsiString;
 begin
-  { a Currency has four decimals; here it is a Double }
-  if Abs(C) < 1e14 then C := Round(C * 10000) / 10000;
-  Result := FloatToStr(C);
+  Result := FmtSep(CurrText(C), DefaultFormatSettings);
 end;
 
 function StrToCurrDef(const s: AnsiString; def: Currency): Currency;
@@ -4114,9 +4130,10 @@ end;
 function FmtCurrency(v: Double; prec: Integer; const fs: TFormatSettings): AnsiString;
 var body: AnsiString; neg: Boolean;
 begin
-  neg := v < 0;
-  if neg then v := -v;
-  body := FmtGroup(FmtFixed(v, prec), fs);
+  body := FmtFixed(v, prec);
+  neg := (body <> '') and (body[1] = '-');     { -0.001 is 0.00 }
+  if neg then Delete(body, 1, 1);
+  body := FmtGroup(body, fs);
   if neg then
     case fs.NegCurrFormat of
       0: Result := '(' + fs.CurrencyString + body + ')';

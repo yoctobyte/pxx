@@ -31116,6 +31116,12 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_implicit_operator_on_a_call | diff -u test/test_implicit_operator_on_a_call.expected -
 	./$(COMPILER) test/test_str_of_large_reals_with_decimals.pas $(TESTTMP)/test_str_of_large_reals_with_decimals > /dev/null
 	$(TESTTMP)/test_str_of_large_reals_with_decimals | diff -u test/test_str_of_large_reals_with_decimals.expected -
+	./$(COMPILER) test/test_currency_sums_and_products.pas $(TESTTMP)/test_currency_sums_and_products > /dev/null
+	$(TESTTMP)/test_currency_sums_and_products | diff -u test/test_currency_sums_and_products.expected -
+	./$(COMPILER) test/test_currency_in_expressions.pas $(TESTTMP)/test_currency_in_expressions > /dev/null
+	$(TESTTMP)/test_currency_in_expressions | diff -u test/test_currency_in_expressions.expected -
+	./$(COMPILER) test/test_quotients_of_integers_as_doubles.pas $(TESTTMP)/test_quotients_of_integers_as_doubles > /dev/null
+	$(TESTTMP)/test_quotients_of_integers_as_doubles | diff -u test/test_quotients_of_integers_as_doubles.expected -
 	./$(COMPILER) test/test_interfaces_generics_finally_and_variants_with_short_strings.pas $(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings > /dev/null
 	$(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings | diff -u test/test_interfaces_generics_finally_and_variants_with_short_strings.expected -
 	./$(COMPILER) test/test_enumerators_helpers_and_objects_with_short_strings.pas $(TESTTMP)/test_enumerators_helpers_and_objects_with_short_strings > /dev/null

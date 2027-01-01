@@ -13614,6 +13614,45 @@ begin
   Result := ExDecDoubleToBits(d);
 end;
 
+function PasCurDecimals(n: Integer): Integer;
+{ How many decimals the value of a Currency expression can have: 4 for a
+  Currency, 8 for the product of two, 0 for an integer. -1: any number, as after
+  a division or with a real variable, whose digits fpc keeps too. }
+var r: Integer; tk: TTypeKind;
+begin
+  Result := -1;
+  tk := IntToTypeKind(ASTTk[n]);
+  if ASTKind[n] = AN_NEG then
+    Result := PasCurDecimals(ASTLeft[n])
+  else if tk in [tyInteger, tyInt64, tyUInt64, tyInt8, tyInt16, tyUInt8, tyUInt16, tyUInt32] then
+  begin
+    if not IsNodeArray(n) then Result := 0;
+  end
+  else if tk <> tyDouble then
+    Exit
+  else if ASTKind[n] = AN_FLOAT_LIT then
+    Result := 4                          { beside a Currency it becomes one }
+  else if ASTKind[n] <> AN_BINOP then
+  begin
+    if (NodeSemIdOf(n) = SEM_CURRENCY) and (not IsNodeArray(n)) then Result := 4;
+  end
+  else if (Integer(ASTIVal[n]) in [Ord(tkPlus), Ord(tkMinus), Ord(tkStar)]) and
+          ((NodeSemIdOf(ASTLeft[n]) = SEM_CURRENCY) or (NodeSemIdOf(ASTRight[n]) = SEM_CURRENCY)) then
+  begin
+    Result := PasCurDecimals(ASTLeft[n]);
+    r := PasCurDecimals(ASTRight[n]);
+    if (Result < 0) or (r < 0) then
+      Result := -1
+    else if Integer(ASTIVal[n]) = Ord(tkStar) then
+    begin
+      Result := Result + r;
+      if Result > 8 then Result := -1;
+    end
+    else if r > Result then
+      Result := r;
+  end;
+end;
+
 function PasCurRound(n: Integer): Integer;
 { The number n as a Currency: itself when it is one. }
 var pi, arg: Integer; tk: TTypeKind;
@@ -13636,6 +13675,9 @@ begin
   end;
   pi := FindProc('PXXCurRound');
   if pi < 0 then Exit;      { a build without the builtin unit }
+  { rounded here, so not when it is computed as well }
+  if (ASTKind[n] = AN_BINOP) and (ASTSemId[n] = SEM_NONE) and (PasCurDecimals(n) = 4) then
+    ASTSemId[n] := SEM_CURRENCY;
   arg := AllocNode(AN_ARG);
   ASTLeft[arg] := n;
   Result := AllocNode(AN_CALL);
