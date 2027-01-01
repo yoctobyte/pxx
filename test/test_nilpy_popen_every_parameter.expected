@@ -1,0 +1,39 @@
+/usr ran x in D
+ran y in / ran in /
+ran z in /
+other name /bin/bash
+True
+FileNotFoundError [Errno 2] No such file or directory: '/no/such' /no/such
+FileNotFoundError [Errno 2] No such file or directory: 'no-such-program' no-such-program
+PermissionError [Errno 13] Permission denied: 'D/plain' D/plain
+OSError [Errno 8] Exec format error: 'D/noformat' D/noformat
+FileNotFoundError [Errno 2] No such file or directory: 'D/none' D/none
+NotADirectoryError [Errno 20] Not a directory: 'D/plain' D/plain
+FileNotFoundError [Errno 2] No such file or directory: 'run.sh' run.sh
+ValueError embedded null byte None
+['follows', 'old'] ['leads', 'session'] ['leads', 'old']
+-15
+0027 0000
+before /usr /usr
+SubprocessError Exception occurred in preexec_fn. None
+closed open open closed
+closed closed open False
+b'through\n'
+4
+0 1
+True True
+PermissionError [Errno 1] Operation not permitted None
+PermissionError [Errno 1] Operation not permitted None
+PermissionError [Errno 1] Operation not permitted None
+PermissionError [Errno 1] Operation not permitted None
+KeyError "getpwnam(): name not found: 'nobody-here'" None
+KeyError "getgrnam(): name not found: 'nobody-here'" None
+ValueError User ID cannot be negative, got -5 None
+ValueError startupinfo is only supported on Windows platforms None
+ValueError creationflags is only supported on Windows platforms None
+defaults
+4096 4096 (b'got abc\n', None)
+4 /
+
+0
+no child is left

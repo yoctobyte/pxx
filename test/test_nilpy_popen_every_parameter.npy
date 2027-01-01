@@ -1,0 +1,94 @@
+# the parameters of Popen, and what a child that cannot run says
+import subprocess, os, sys, signal, pathlib, tempfile
+
+d = os.path.realpath(tempfile.mkdtemp())
+def out(*a, **k): return subprocess.run(*a, capture_output=True, text=True, **k).stdout.strip()
+def err(f):
+    try: print("no error", f())
+    except Exception as e: print(type(e).__name__, str(e).replace(d, "D"), getattr(e, "filename", None) and str(e.filename).replace(d, "D"))
+
+with open(d + "/run.sh", "w") as f: f.write("#!/bin/sh\necho ran $1 in $PWD\n")
+os.chmod(d + "/run.sh", 0o755)
+with open(d + "/plain", "w") as f: f.write("echo no\n")
+with open(d + "/noformat", "w") as f: f.write("garbage\n")
+os.chmod(d + "/noformat", 0o755)
+
+# where it runs, and which program
+print(out(["pwd"], cwd=pathlib.Path("/usr")), out(["./run.sh", "x"], cwd=d).replace(d, "D"))
+print(out([pathlib.Path(d) / "run.sh", b"y"], cwd="/").replace(d, "D"), out(pathlib.Path(d) / "run.sh", cwd="/"))
+print(out(["run.sh", "z"], env={"PATH": "/nowhere:" + d}, cwd="/"))
+print(out(["other name", "-c", "echo $0"], executable="/bin/sh"), out("echo $0", shell=True, executable="/bin/bash"))
+print(os.getcwd() != "/usr")
+err(lambda: subprocess.Popen(["/no/such"]))
+err(lambda: subprocess.Popen(["no-such-program"]))
+err(lambda: subprocess.Popen([d + "/plain"]))
+err(lambda: subprocess.Popen([d + "/noformat"]))
+err(lambda: subprocess.Popen(["true"], cwd=d + "/none"))
+err(lambda: subprocess.Popen(["true"], cwd=d + "/plain"))
+err(lambda: subprocess.Popen(["run.sh"], env={"PATH": "/nowhere"}))
+err(lambda: subprocess.Popen(["echo", "a\0b"]))
+
+# sessions and groups of processes
+q = "import os; print(os.getsid(0) == os.getpid(), os.getpgid(0) == os.getpid(), os.getpgid(0) == os.getppid())"
+sh = "set -- $(cat /proc/self/stat); [ $5 = $$ ] && echo leads || echo follows; [ $6 = $$ ] && echo session || echo old"
+print(out(["sh", "-c", sh]).split(), out(["sh", "-c", sh], start_new_session=True).split(), out(["sh", "-c", sh], process_group=0).split())
+p = subprocess.Popen(["sh", "-c", "sleep 50 & wait"], start_new_session=True)
+os.killpg(p.pid, signal.SIGTERM)
+print(p.wait())
+
+# umask, preexec_fn
+print(out(["sh", "-c", "umask"], umask=0o27), out(["sh", "-c", "umask"], umask=0))
+def before():
+    os.environ["X"] = "1"
+    os.chdir("/usr")
+    os.write(1, b"before ")
+print(out(["pwd"], preexec_fn=before), out(["pwd"], preexec_fn=lambda: os.chdir("/bin/..")))
+def bad(): raise ValueError("x")
+err(lambda: subprocess.Popen(["true"], preexec_fn=bad))
+
+# descriptors: only 0, 1, 2 and those named
+r, w = os.pipe()
+os.set_inheritable(w, True)
+ls = ["sh", "-c", "[ -e /proc/self/fd/%d ] && echo open || echo closed" % w]
+print(out(ls), out(ls, close_fds=False), out(ls, pass_fds=(w,)), out(ls, pass_fds=[]))
+os.set_inheritable(w, False)
+print(out(ls), out(ls, close_fds=False), out(ls, pass_fds=[w]), os.get_inheritable(w))
+subprocess.run(["sh", "-c", "echo through >&%d" % w], pass_fds=[w])
+print(os.read(r, 100))
+print(out(["sh", "-c", "ls /proc/self/fd | wc -l"]))
+
+# signals
+old = signal.signal(signal.SIGPIPE, signal.SIG_IGN)
+ign = ["sh", "-c", "grep SigIgn /proc/$$/status | cut -f2"]
+print(int(out(ign), 16) >> 12 & 1, int(out(ign, restore_signals=False), 16) >> 12 & 1)
+signal.signal(signal.SIGPIPE, old)
+
+# users: only what one may do without being root
+print(out(["id", "-u"], user=os.getuid()) == str(os.getuid()), out(["id", "-g"], group=os.getgid()) == str(os.getgid()))
+if os.getuid() != 0:
+    err(lambda: subprocess.Popen(["true"], user=0))
+    err(lambda: subprocess.Popen(["true"], user="root"))
+    err(lambda: subprocess.Popen(["true"], group="root"))
+    err(lambda: subprocess.Popen(["true"], extra_groups=[0]))
+err(lambda: subprocess.Popen(["true"], user="nobody-here"))
+err(lambda: subprocess.Popen(["true"], group="nobody-here"))
+err(lambda: subprocess.Popen(["true"], user=-5))
+
+# of Windows; and the defaults by name
+err(lambda: subprocess.Popen(["true"], startupinfo=object()))
+err(lambda: subprocess.Popen(["true"], creationflags=8))
+print(out(["echo", "defaults"], startupinfo=None, creationflags=0, pass_fds=(), user=None, group=None, extra_groups=None,
+          umask=-1, start_new_session=False, executable=None, preexec_fn=None, restore_signals=True, process_group=None, pipesize=-1))
+p = subprocess.Popen(["sh", "-c", "read x; echo got $x"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, pipesize=4096)
+import fcntl
+print(fcntl.fcntl(p.stdin, 1032), fcntl.fcntl(p.stdout, 1032), p.communicate(b"abc\n"))
+print(subprocess.call(["sh", "-c", "exit 4"], umask=0o77, start_new_session=True), subprocess.check_output(["pwd"], cwd=pathlib.Path("/"), text=True, umask=2))
+
+# nothing is left open by those that failed
+n = len(os.listdir("/proc/self/fd"))
+for i in range(20):
+    try: subprocess.Popen(["/no/such"], stdin=-1, stdout=-1, stderr=-1)
+    except FileNotFoundError: pass
+print(len(os.listdir("/proc/self/fd")) - n)
+try: print(os.waitpid(-1, os.WNOHANG))
+except ChildProcessError: print("no child is left")
