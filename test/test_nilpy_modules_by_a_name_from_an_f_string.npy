@@ -1,0 +1,22 @@
+# anyio's backends: import_module(f"pkg._back._{name}") in a package that the backend imports
+from py_byname import (get,
+                       Missed, NAMES)
+from py_byname import abc
+
+g = get("one")()
+print(g.name(), isinstance(g, abc.Group), get("one") is get("one"))
+try:
+    g.first()
+except Missed as e:
+    print("missed", e)
+g.put(4)
+print(g.first())
+for n in NAMES[1:]:
+    try:
+        print(get(n))
+    except ImportError as e:
+        print("no", e)
+try:
+    abc.Group()
+except TypeError as e:
+    print(str(e)[:42])

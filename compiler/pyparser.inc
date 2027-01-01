@@ -15312,6 +15312,10 @@ begin
     if own < 0 then Continue;
     e := TokSliceStr(UClsNOff[own], UClsNLen[own]);
     if (e <> cls) or (Pos('''' + meth + '''', names) > 0) then Continue;
+    { `class TaskGroup(abc.TaskGroup)`: the one of this file, or its base? }
+    if PyClsBodyS[own] >= 0 then
+      if (Pos(':' + cls + '.' + meth + '|', PyAbstractIn) > 0) and
+         (Pos(':' + cls + '.' + meth + '|' + PasSrcOfTok(PyClsBodyS[own]) + ':', PyAbstractIn) = 0) then Continue;
     { in the order of their names }
     e := '''' + meth + '''';
     d := 1;
@@ -69609,7 +69613,7 @@ end;
   no package directory at all. A relative import's own package is initialising
   already; `from .sub.mod import x` has pkg/sub/__init__.py between them. }
 procedure PyImportPackageParents(const name: AnsiString);
-var dotted, prefix, savedLang: AnsiString; level, k, savedCUC: Integer;
+var dotted, prefix, savedLang, nm, root: AnsiString; level, k, lv, savedCUC: Integer;
     savedMissed, there: Boolean;
 begin
   dotted := PyDottedImport;
@@ -69631,7 +69635,12 @@ begin
         PyImportLang := 'py';
         savedCUC := CompiledUnitCount;
         SoftUnitMissed := False;
-        ParseUsesUnit(PyDottedMangled(prefix));
+        { `from ..abc._tasks import T`: that package is not the library's abc }
+        nm := PyDottedMangled(prefix);
+        lv := level;
+        if level > 0 then PyRelQualify(nm, root, lv);
+        PyRelativeLevel := lv;
+        ParseUsesUnit(nm);
         { a parent's OWN guarded imports may soft-miss; that is not this
           import's miss (the same leak PyParseImportUnitAs guards below) }
         if CompiledUnitCount > savedCUC then SoftUnitMissed := False;
@@ -71315,9 +71324,19 @@ end;
 
 procedure PyLexImportClosure;
 { The main program's closure: every module it imports, transitively. }
+var done, a, z: Integer;
 begin
   if not isNilPy then Exit;
+  PyByNameOpen := True;
   PyLexImportClosureRange(0, MainProgramTokCount);
+  done := 1;
+  while done < Length(PyByNames) do
+  begin
+    PyByNameInsert(done, a, z);
+    PyLexImportClosureRange(a, z);
+  end;
+  if done > 1 then PyRegisterClassShells;      { a module as a value is a class }
+  PyByNameOpen := False;
 end;
 
 { `hasattr(<recv>, "<memb>")` on a MODULE, decided at compile time: 1 when

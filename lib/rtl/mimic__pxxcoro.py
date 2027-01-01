@@ -12,6 +12,7 @@ class coroutine:
         self.__qualname__ = qualname or name
         self.cr_done = False
         self.cr_running = False
+        self.cr_begun = False
 
     def _end(self) -> None:
         if self.cr_done:
@@ -22,6 +23,7 @@ class coroutine:
     def send(self, value: Any) -> Any:
         self._end()
         self.cr_running = True
+        self.cr_begun = True
         going = False
         try:
             r = self.cr_gen.send(value)
@@ -35,6 +37,7 @@ class coroutine:
     def throw(self, typ: Any, val: Any = None, tb: Any = None) -> Any:
         self._end()
         self.cr_running = True
+        self.cr_begun = True
         going = False
         try:
             r = self.cr_gen.throw(typ if val is None else val)
@@ -157,6 +160,31 @@ class async_generator:
 
     def __repr__(self) -> str:
         return "<async_generator object " + self.__qualname__ + " at " + hex(id(self)) + ">"
+
+
+def aiter_(x: Any) -> Any:
+    if not hasattr(x, "__aiter__"):
+        raise TypeError("'" + type(x).__name__ + "' object is not an async iterable")
+    it: Any = x.__aiter__()
+    if not hasattr(it, "__anext__"):
+        raise TypeError("aiter() returned not an async iterator of type '" + type(it).__name__ + "'")
+    return it
+
+
+def _next_or(step: Any, default: Any) -> Any:
+    try:
+        return (yield from awaitable(step))
+    except StopAsyncIteration:
+        return default
+
+
+def anext_(it: Any, *default: Any) -> Any:
+    if not hasattr(it, "__anext__"):
+        raise TypeError("'" + type(it).__name__ + "' object is not an async iterator")
+    step: Any = it.__anext__()
+    if not default:
+        return step
+    return coroutine(_next_or(step, default[0]), "anext")
 
 
 class AsyncIter:

@@ -591,6 +591,8 @@ begin
   ann := False;
   for i := TokCount - 3 downto 2 do
     if (PyNcIs(i, '__annotations__') or PyNcIs(i, '__pxxsig__')) and (Tokens[i - 1].Kind = tkDot) then ann := True
+    else if (Tokens[i].Kind = tkString) and (Tokens[i - 1].Kind = tkComma) and (Tokens[i].SLen = 15) and
+            (PyLexTokText(i) = '__annotations__') then ann := True        { getattr(c, "__annotations__", {}) }
     else if PyNcIs(i, '__subclasses__') and (Tokens[i - 1].Kind = tkDot) and (Tokens[i - 2].Kind = tkIdent) and
        (Tokens[i + 1].Kind = tkLParen) and (Tokens[i + 2].Kind = tkRParen) then
     begin

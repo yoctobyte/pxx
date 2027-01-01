@@ -1,0 +1,8 @@
+True
+deco [1]
+bye 1 2 [1]
+end 5 ()
+end 4 (1, 2)
+xs [1, 3]
+plain
+bye 1 2 5

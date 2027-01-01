@@ -1,0 +1,30 @@
+# from queue import Queue, then import asyncio, which has a Queue too
+from queue import Empty, Queue
+import asyncio
+
+
+class W:
+    def __init__(self):
+        self.queue: Queue[int] = Queue(2)
+
+    def run(self):
+        try:
+            return self.queue.get(timeout=0.01)
+        except Empty:
+            return "empty"
+
+
+def f(q: Queue):
+    return q.get(timeout=1)
+
+
+async def g(q: asyncio.Queue):
+    await q.put(7)
+    return await q.get()
+
+
+w = W()
+w.queue.put_nowait(4)
+print(w.run(), w.run())
+w.queue.put_nowait(5)
+print(f(w.queue), asyncio.run(g(asyncio.Queue())))

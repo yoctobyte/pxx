@@ -1,0 +1,6 @@
+T ['a', 'b', 'c'] ['a', 'b']
+U ['a', 'b', 'c', 'd'] ['a', 'b', 'd']
+True 1
+V [] ['z']
+Attribute 'z' is missing its type annotation
+(['__name__', '__qualname__', '__module__', '__mro__', '__bases__', '__doc__', '__dict__'], 'T', '__main__')

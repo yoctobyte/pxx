@@ -1,0 +1,23 @@
+# inspect.getcoroutinestate
+import inspect
+from inspect import CORO_RUNNING, CORO_SUSPENDED, getcoroutinestate
+
+
+class Once:
+    def __await__(self):
+        yield 1
+        return 2
+
+
+async def work():
+    print("inside", getcoroutinestate(c))
+    return await Once()
+
+
+c = work()
+print(getcoroutinestate(c))
+print(c.send(None), getcoroutinestate(c), getcoroutinestate(c) in (CORO_RUNNING, CORO_SUSPENDED))
+try:
+    c.send(None)
+except StopIteration as e:
+    print(e.value, inspect.getcoroutinestate(c) == inspect.CORO_CLOSED)

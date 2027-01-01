@@ -9917,6 +9917,8 @@ begin
     begin
       if PyAbstractMeths = '' then PyAbstractMeths := ':';
       PyAbstractMeths := PyAbstractMeths + PyLexTokText(c + 1) + '.' + nm + ':';
+      if PyAbstractIn = '' then PyAbstractIn := ':';
+      PyAbstractIn := PyAbstractIn + PyLexTokText(c + 1) + '.' + nm + '|' + PasSrcOfTok(c) + ':';
     end;
     if (nUser = 0) and (nKeep > 0) and not isAbs then
     begin
@@ -31465,7 +31467,7 @@ var i, k, j, e: Integer; nm: AnsiString; own: Boolean;
 begin
   if lo < 0 then lo := 0;
   for i := TokCount - 3 downto lo + 1 do
-    if PyNcIs(i, 'del') and (Tokens[i + 1].Kind = tkIdent) and PyNcLineStart(i, lo) then
+    if PyNcIs(i, 'del') and (Tokens[i + 1].Kind = tkIdent) and (PyNcLineStart(i, lo) or (Tokens[i - 1].Kind = tkSemicolon)) then
     begin
       if not PySubTopLevelLine(i, lo) then Continue;
       e := i + 1;
@@ -31478,6 +31480,10 @@ begin
         own := False;
         for j := lo + 1 to i - 1 do
           if PyNcIs(j, nm) and (Tokens[j - 1].Kind in [tkFunction, tkClass]) then own := True;
+        { `import functools, sys` .. `del sys`: sys is no unit the parser knows }
+        if nm = 'sys' then
+          for j := lo to i - 1 do
+            if PyNcIs(j, nm) and (Tokens[PyNcLineOf(j)].Kind = tkUses) then own := True;
         if own then
           for j := e + 1 to TokCount - 2 do
             if PyNcIs(j, nm) and (Tokens[j - 1].Kind <> tkDot) then own := False
@@ -34938,6 +34944,60 @@ begin
   body := body + '    if name == "' + w + '":' + #10 + '        import ' + w + ' as _m' + #10 + '        return _m' + #10;
 end;
 
+{ `:a.b:c.d:`, the modules that are imported by a name worked out at run time }
+var PyByNames: AnsiString;
+    PyByNameOpen: Boolean = False;     { the main program can still be told of one }
+
+procedure PyByNameAsk(const w: AnsiString);
+begin
+  if PyByNames = '' then PyByNames := ':';
+  if Pos(':' + w + ':', PyByNames) = 0 then PyByNames := PyByNames + w + ':';
+end;
+
+{ The main program's `import a.b as _pxxby1` / `pymod_put("a.b", _pxxby1)` for
+  those from place `done` of PyByNames on, behind its leading imports. The range
+  of the imports is [a, z). }
+procedure PyByNameInsert(var done: Integer; out a, z: Integer);
+var i, e, n, was: Integer; b: TPyTokBuf; t1, t2, w: AnsiString;
+begin
+  i := 0;
+  while i < MainProgramTokCount do
+  begin
+    if Tokens[i].Kind in [tkNewline, tkString] then begin Inc(i); Continue; end;
+    if not ((Tokens[i].Kind = tkUses) or PyNcIs(i, 'from') and (Tokens[i + 1].Kind in [tkIdent, tkDot])) then Break;
+    while (i < MainProgramTokCount) and not (Tokens[i].Kind in [tkNewline, tkSemicolon]) do
+      if Tokens[i].Kind = tkLParen then i := PySubClose(i) + 1 else Inc(i);
+    Inc(i);
+  end;
+  t1 := '';
+  t2 := '';
+  while done < Length(PyByNames) do
+  begin
+    e := done + 1;
+    while PyByNames[e] <> ':' do Inc(e);
+    w := Copy(PyByNames, done + 1, e - done - 1);
+    done := e;
+    t1 := t1 + 'import ' + w + ' as _pxxby' + AIntToStr(e) + #10;
+    t2 := t2 + 'pymod_put("' + w + '", _pxxby' + AIntToStr(e) + ')' + #10;
+  end;
+  e := 1;
+  if i > 0 then e := Tokens[i - 1].Line;
+  PyLexSnippet(t1 + t2, e, b);
+  n := 0;
+  for was := 1 to Length(t1) do if t1[was] = #10 then Inc(n);
+  a := i;
+  z := 0;
+  while n > 0 do
+  begin
+    if b.T[z].Kind = tkNewline then Dec(n);
+    Inc(z);
+  end;
+  z := z + a;
+  was := PyLexedRangeEnd(0);
+  PyTbInsert(i, b);
+  Inc(MainProgramTokCount, PyLexedRangeEnd(0) - was);
+end;
+
 { `import_module(path)` and `__import__(path, None, None, [name])` with a path
   that is known only at run time, in a file whose strings name modules beside the
   program: "pkg.plugins.table", or "pkg.plugins.table.fn" with what is wanted of
@@ -35096,6 +35156,52 @@ begin
           end;
         end;
     end;
+  { import_module(f"pkg._backends._{name}"), the names among the strings of the file (anyio) }
+  for i := TokCount - 5 downto lo + 1 do
+    if PyNcIs(i, 'import_module') and (Tokens[i + 1].Kind = tkLParen) then
+      if Asks(i) then
+      begin
+        q := PySubClose(i + 1);
+        e := i + 2;
+        while (e < q) and (Tokens[e].Kind = tkLParen) do Inc(e);
+        if (Tokens[e].Kind <> tkString) or (Tokens[e + 1].Kind <> tkPlus) then Continue;
+        pre := GetTokenStr(e);
+        q := Length(pre);
+        while (q > 0) and (pre[q] <> '.') do Dec(q);
+        if q < 2 then Continue;
+        if not PySubBesideModule(Copy(pre, 1, q - 1)) then Continue;
+        for at := lo + 1 to TokCount - 2 do
+          if (Tokens[at].Kind = tkString) and (Tokens[at].SLen in [1..40]) then
+          begin
+            w := GetTokenStr(at);
+            fn := 0;
+            for e := 1 to Length(w) do if not (w[e] in ['a'..'z', 'A'..'Z', '0'..'9', '_']) then fn := e;
+            if fn = 0 then
+              if PySubBesideModule(pre + w) then
+              begin
+                f := PySubTextMisses;
+                if (f = '') and PyByNameOpen and (lo > 0) then
+                begin
+                  { the module imports this package in its turn: the main program
+                    reads it behind its own imports (PyLexImportClosure) }
+                  if Pos(':' + pre + w + ':', seen) = 0 then
+                  begin
+                    seen := seen + pre + w + ':';
+                    Inc(nMods);
+                    body := body + '    if name == "' + pre + w + '":' + #10 + '        return pymod_byname(name)' + #10;
+                    PyByNameAsk(pre + w);
+                  end;
+                end
+                else if f = '' then PySubImportRow(pre + w, seen, body, nMods)
+                else if Pos(':' + pre + w + ':', seen) = 0 then
+                begin
+                  { it cannot be had: trio is not installed }
+                  seen := seen + pre + w + ':';
+                  body := body + '    if name == "' + pre + w + '":' + #10 + '        name = "' + f + '"' + #10;
+                end;
+              end;
+          end;
+      end;
   if nMods = 0 then Exit;
   Inc(PySubSeqNo);
   t := PySubSeq('_pxx_import%');
@@ -35398,6 +35504,35 @@ begin
   PySubInsertTop(k, lo, b);
 end;
 
+{ `atexit.register(f, a, k=b)`: register(partial(f, a, k=b)) }
+procedure PySubAtexit(lo: Integer);
+var i, k, z: Integer; asks: Boolean; b: TPyTokBuf;
+begin
+  if Pos('lib/rtl', CurUnitDir) > 0 then Exit;
+  asks := False;
+  for i := TokCount - 6 downto lo + 1 do
+    if PyNcIs(i, 'atexit') and (Tokens[i + 1].Kind = tkDot) and PyNcIs(i + 2, 'register') and (Tokens[i + 3].Kind = tkLParen) then
+    begin
+      if Tokens[i - 1].Kind = tkDot then Continue;
+      z := PySubClose(i + 3);
+      k := PySubTop(i + 4, z, tkComma, '');
+      if k < 0 then Continue;
+      if k = z - 1 then Continue;      { `register(f,)` }
+      PyTbInit(b);
+      PyTbAdd(b, tkRParen, '', Tokens[z].Line);
+      PyTbInsert(z, b);
+      PyTbInit(b);
+      PyTbAdd(b, tkIdent, '_pxxpartial', Tokens[i].Line);
+      PyTbAdd(b, tkLParen, '', Tokens[i].Line);
+      PyTbInsert(i + 4, b);
+      asks := True;
+    end;
+  if not asks then Exit;
+  k := PySubImportSpot(lo);
+  PySubSnippet('from functools import partial as _pxxpartial' + #10, Tokens[k].Line, b);
+  PySubInsertTop(k, lo, b);
+end;
+
 { `for p in ("urllib3", "idna"): locals()[p] = __import__(p)` of a module
   (requests.packages): `import urllib3`, `import idna` ahead of the loop }
 procedure PySubImportLoop(lo: Integer);
@@ -35635,6 +35770,7 @@ begin
     PySubLibraryFiles(lo);
     PySubLazyPackage(lo);
     PySubSocketEnums(lo);
+    PySubAtexit(lo);
     PySubMovedNames('typing_extensions', ':sentinel:', '_pxxsent', lo);
     PySubMovedNames('contextlib', ':asynccontextmanager:aclosing:AsyncExitStack:AbstractAsyncContextManager:', '_pxxactx', lo);
   PySubImportLoop(lo);

@@ -8512,6 +8512,7 @@ var
   PyNotImplNames  : AnsiString;   { `:__add__:__eq__:`, the operator methods some class answers NotImplemented from }
   PySnippetDepth: Integer;   { > 0: a text of the compiler is lexed, no file }
   PyTypingPass: Boolean;   { a body is read to learn the types of its names; what it makes is thrown away }
+  PyAbstractIn: AnsiString;     { `:Shape.area|file:`, the same with the file they are in }
   PyAbstractMeths: AnsiString;  { `:Shape.area:Shape.name:`, the @abstractmethod defs by class (PySubDecos, pysub.inc) }
   PyCmpObjSeen    : Boolean;   { a NilPy comparison dunder returns something that is not a bool }
   PyNeSeen: Boolean;            { some class has a `__ne__`: `!=` on variants asks it }

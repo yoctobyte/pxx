@@ -4294,6 +4294,18 @@ begin
       if (Result < 0) or (r > bestRank) then begin Result := i; bestRank := r; end;
     end;
   if NilPyUserCode then Result := UClassOfTheCase(name, Result);
+  { `from queue import Queue` and then `import asyncio`, which has a Queue too:
+    the class this module's own import bound }
+  if NilPyUserCode and (Result >= 0) then
+    if UClsUnitIdx[Result] <> CurrentUnitIdx then
+      for i := UClsAliasCount - 1 downto 0 do
+        if (UClsAliasUnitIdx[i] = CurrentUnitIdx) and (UClsAliasOwnerCi[i] < 0) and (UClsAliasCi[i] >= 0) then
+          if not UClsIsRecord[UClsAliasCi[i]] and (UClsAliasNLen[i] = Length(name)) then
+            if GetTokenStrFromRaw(UClsAliasNOff[i], UClsAliasNLen[i]) = name then
+            begin
+              Result := UClsAliasCi[i];
+              Break;
+            end;
   if Result >= 0 then
   begin
     { ...and a nearer type that is no class hides it }

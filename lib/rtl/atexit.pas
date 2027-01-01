@@ -12,9 +12,8 @@ unit atexit;
   order — so the handlers live here and the exit chain carries them.
 
   Differences from CPython, both deliberate:
-  - `register` takes no arguments to forward (`register(fn, *args)`); the
-    handlers real programs write are closures over what they need, which is what
-    songformatter's `del_tmp_file` does.
+  - `register(fn, *args)` is written `register(partial(fn, *args))` by the
+    frontend (PySubAtexit), and returns that.
   - an exception escaping a handler is not caught and re-raised as CPython's
     is — it propagates, which is the honest behaviour until NilPy's exception
     surface is settled in this position.
@@ -89,7 +88,7 @@ begin
   while gCount > 0 do
   begin
     gCount := gCount - 1;
-    pycall_value(gFns[gCount], pynone, False);
+    pyvar_callv0(gFns[gCount]);     { a def, a partial, a method of a list }
   end;
 end;
 

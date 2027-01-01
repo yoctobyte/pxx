@@ -1,0 +1,39 @@
+# 
+async def count(n):
+    for i in range(n):
+        yield i
+
+
+class Up:
+    def __init__(self):
+        self.n = 0
+
+    def __aiter__(self):
+        return self
+
+    async def __anext__(self):
+        self.n += 1
+        if self.n > 2:
+            raise StopAsyncIteration
+        return self.n
+
+
+async def main():
+    it = aiter(count(2))
+    print(await anext(it), await anext(it, "d"), await anext(it, "d"), await anext(it, None))
+    u = Up()
+    print(await anext(u), await anext(aiter(u)))
+    try:
+        await anext(u)
+    except StopAsyncIteration:
+        print("stop")
+    for f in (anext, aiter):
+        try:
+            f(3)
+        except TypeError as e:
+            print(e)
+
+try:
+    main().send(None)
+except StopIteration:
+    print("done")

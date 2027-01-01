@@ -81,6 +81,7 @@ begin
   if (k < 1) or (Tokens[j - 1].Kind <> tkDot) or (Tokens[k].Kind <> tkIdent) then Exit;
   while (Tokens[k - 1].Kind = tkDot) and (Tokens[k - 2].Kind = tkIdent) do k := k - 2;
   if Tokens[k - 1].Kind = tkDot then Exit;
+  if PyNcIs(k, 'from') and (Tokens[k - 1].Kind in [tkNewline, tkIndent, tkDedent, tkColon, tkSemicolon]) then Exit;   { from ._x import y }
   Result := PyOwnRecv(j);
 end;
 

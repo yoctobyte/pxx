@@ -4059,6 +4059,8 @@ function pydynattr_get_n(const v: Variant; const name: AnsiString): Variant;   {
   than forward-declared in the implementation because all three attribute-miss
   sites sit above its body. bug-nilpy-getattr-dunder-not-supported }
 function pyobj_vars(o: TObject): Variant;
+procedure pymod_put(const nm: AnsiString; const m: Variant);   { a module that is imported by a name worked out at run time }
+function pymod_byname(const nm: AnsiString): Variant;
 procedure pysubclass_new(const c: Variant);
 function pytype_made(const nm, bases, ns: Variant): Variant;
 function pysubclasses(const c: Variant): TPyList;
@@ -7910,6 +7912,21 @@ function pybtype_make(code: Int64): Variant; forward;
 
 { X.__subclasses__(): the classes made so far whose base X is, in order. }
 var PySubclassSeen: TPyList;
+var PyModsByName: TPyDict = nil;
+
+procedure pymod_put(const nm: AnsiString; const m: Variant);
+begin
+  if PyModsByName = nil then PyModsByName := TPyDict.Create;
+  PyModsByName.store(nm, m);
+end;
+
+function pymod_byname(const nm: AnsiString): Variant;
+begin
+  if PyModsByName <> nil then
+    if PyModsByName.indexof(nm) >= 0 then begin Result := PyModsByName.fetch(nm); Exit; end;
+  raise ImportError.Create('the module ' + nm + ' is not loaded yet');
+end;
+
 procedure pysubclass_new(const c: Variant);
 begin
   if PySubclassSeen = nil then PySubclassSeen := TPyList.Create;
@@ -10303,7 +10320,9 @@ begin
     for i := 0 to PySubclassSeen.count - 1 do
     begin
       v := PySubclassSeen.at(i);
-      if PClassRTTI(pyvarobj(v))^.NamePtr^ = t then begin Result := v; Exit; end;
+      { a name that is no class any more }
+      if (pyvartag(v) = 11) and (pyvarobj(v) <> nil) then
+        if PClassRTTI(pyvarobj(v))^.NamePtr^ = t then begin Result := v; Exit; end;
     end;
 end;
 
@@ -11299,7 +11318,7 @@ begin
     { `__name__` must answer here too, or hasattr(cls, '__name__') says False
       about something the read above returns — the exact split this routine
       exists to close. }
-    Result := (name = '__name__') or
+    Result := (Copy(name, 1, 2) = '__') and (Pos(' ' + name + ' ', ' __name__ __qualname__ __module__ __mro__ __bases__ __annotations__ ') > 0) or
               (PyClsAttrSlotOf(Pointer(NativeInt(PPyVarRec(@v)^.Payload)), name, k) <> nil);
     if not Result then
     begin

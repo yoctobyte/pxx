@@ -14,6 +14,19 @@ CO_GENERATOR = 32
 CO_COROUTINE = 128
 CO_ASYNC_GENERATOR = 512
 
+CORO_CREATED = "CORO_CREATED"
+CORO_RUNNING = "CORO_RUNNING"
+CORO_SUSPENDED = "CORO_SUSPENDED"
+CORO_CLOSED = "CORO_CLOSED"
+
+
+def getcoroutinestate(coroutine: Any) -> str:
+    if coroutine.cr_running:
+        return CORO_RUNNING
+    if coroutine.cr_done:
+        return CORO_CLOSED
+    return CORO_SUSPENDED if coroutine.cr_begun else CORO_CREATED
+
 
 class _empty:
     pass

@@ -428,9 +428,36 @@ begin
   PyTbInsert(i + 3, AsyncPars);
 end;
 
+{ The builtins anext and aiter, unless the file has its own. }
+procedure PyAsyncBuiltins(lo: Integer);
+var i, k: Integer; asks: Boolean; b: TPyTokBuf;
+begin
+  asks := False;
+  for i := lo + 1 to TokCount - 2 do
+    if (i > 0) and (PyNcIs(i, 'anext') or PyNcIs(i, 'aiter')) then
+    begin
+      if (Tokens[i - 1].Kind in [tkFunction, tkClass, tkUses, tkFor]) or PyNcIs(i - 1, 'as') or PyNcIs(i - 1, 'for') or
+         PyNcIs(PyNcLineOf(i), 'from') or
+         (Tokens[i + 1].Kind = tkAssign) and PyNcLineStart(i, lo) then Exit;
+      if Tokens[i - 1].Kind <> tkDot then asks := True;
+    end;
+  if not asks then Exit;
+  for i := lo + 1 to TokCount - 2 do
+    if (i > 0) and (PyNcIs(i, 'anext') or PyNcIs(i, 'aiter')) then
+      if (Tokens[i - 1].Kind <> tkDot) and
+         not ((Tokens[i + 1].Kind = tkAssign) and (Tokens[i - 1].Kind in [tkLParen, tkComma])) then
+        PyNcSetName(i, '_pxxcr_' + PyLexTokText(i));
+  k := lo;
+  if k < 0 then k := 0;
+  PySubSnippet('from _pxxcoro import anext_ as _pxxcr_anext, aiter_ as _pxxcr_aiter' + #10, Tokens[k].Line, b);
+  while (b.N > 0) and (b.T[b.N - 1].Kind = tkEOF) do Dec(b.N);
+  PySubInsertTop(PySubImportSpot(k), k, b);
+end;
+
 procedure PySubAsync(lo: Integer);
 var i, k, c, e, line: Integer; b: TPyTokBuf; w: AnsiString; any: Boolean;
 begin
+  PyAsyncBuiltins(lo);
   any := False;
   for i := lo + 1 to TokCount - 3 do
     if PyNcIs(i, 'async') and (Tokens[i + 1].Kind = tkFunction) then begin any := True; Break; end;

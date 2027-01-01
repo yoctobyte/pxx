@@ -1,0 +1,40 @@
+# anyio's TypedAttributeSet
+from typing import Any
+
+
+def attr() -> Any:
+    return object()
+
+
+class Checked:
+    def __init_subclass__(cls) -> None:
+        known: set[str] = set()
+        for c in cls.__mro__:
+            known.update(getattr(c, "__annotations__", {}))
+        print(cls.__name__, sorted(known), [n for n in dir(cls) if not n.startswith("_")])
+        for n in dir(cls):
+            if not n.startswith("_") and n not in known:
+                raise TypeError(f"Attribute {n!r} is missing its type annotation")
+        super().__init_subclass__()
+
+
+class T(Checked):
+    """a doc"""
+    a: int = attr()
+    b: "str | None" = attr()
+    c: tuple[int, str]
+
+
+class U(T):
+    d: bytes = attr()
+
+
+print(hasattr(T, "__annotations__"), len(getattr(U, "__annotations__")))
+try:
+    class V(Checked):
+        z = 3
+except TypeError as e:
+    print(e)
+def has(c):
+    return [n for n in ("__name__", "__qualname__", "__module__", "__mro__", "__bases__", "__doc__", "__dict__", "nope") if hasattr(c, n)], getattr(c, "__qualname__", "?"), getattr(c, "__module__", "?")
+print(has(T))
