@@ -37,8 +37,8 @@ unit tls13_native;
       reactor needs a real state machine; that is a separate slice, and faking
       want-read/want-write here would be a lie the reactor would trip over.
     * Client role only. TlsServer returns tlsError.
-    * X25519 + AES-128-GCM / ChaCha20-Poly1305, matching what BuildClientHello
-      offers. No HelloRetryRequest, no session resumption.
+    * X25519 or P-256 + AES-128-GCM / ChaCha20-Poly1305, matching what
+      BuildClientHello offers. No session resumption.
     * kTLS TX offload is used when available (AES-GCM only), exactly as the
       devtest does; RX always runs the Pascal record layer, so the server's
       NewSessionTicket control records need no recvmsg. }
@@ -141,6 +141,7 @@ type
     OutBuf:   AnsiString;
     Host:     AnsiString;
     Priv, Random, Hello: AnsiString;   { this handshake's own, over its steps }
+    Priv2, Hello2: AnsiString;         { the same after a HelloRetryRequest }
     Tried:    Integer;        { the whole records there were at the last step }
     Ready:    Boolean;
   end;
@@ -367,8 +368,8 @@ function RunHandshake(conn: TNativeConn; const host: AnsiString): TTlsResult;
 var
   priv, pub, clientRandom, chMsg, transcript: AnsiString;
   ctype: Byte; payload, shBody: AnsiString;
-  cipher, suite, i: Integer;
-  serverKeyShare, ecdhe: AnsiString;
+  cipher, suite, i: Integer; got: TTlsResult;
+  ecdhe: AnsiString; sh: TServerHello; group: Integer;
   es, hsSec, ms, hsHash: AnsiString;
   sHs, cHs, sKey, sIv, cKey, cIv: AnsiString;
   srvBuf: AnsiString; parsePos: Integer;
@@ -396,6 +397,32 @@ var
   begin
     if suite = CS_CHACHA20_POLY1305 then AeadSuite := TLS_CHACHA20_POLY1305
     else AeadSuite := TLS_AES_128_GCM;
+  end;
+
+  { the next ServerHello or HelloRetryRequest, into sh (and payload) }
+  function NextHello: TTlsResult;
+  begin
+    NextHello := tlsError;
+    { a middlebox-compat change_cipher_spec may precede it }
+    repeat
+      if not ReadRecord(conn, ctype, payload) then
+      begin NextHello := Gone('no ServerHello (connection closed)'); Exit; end;
+    until ctype <> 20;
+    if (ctype = 21) and (Length(payload) >= 2) then
+    begin SetError('the peer sent an alert: ' + AlertName(Ord(payload[2]))); Exit; end;
+    if ctype <> 22 then
+    begin SetError('expected a handshake record, got type ' + IntToStr(ctype)); Exit; end;
+    if Length(payload) < 4 then begin SetError('malformed ServerHello'); Exit; end;
+    HsRead(payload, 1, mt, shBody, np);
+    if mt <> HS_SERVER_HELLO then
+    begin SetError('expected ServerHello, got handshake type ' + IntToStr(mt)); Exit; end;
+    { the keys change behind it: nothing else is in its record }
+    if (np <> Length(payload) + 1) or not ReadServerHello(shBody, sh) then
+    begin SetError('malformed ServerHello'); Exit; end;
+    if sh.Version <> $0304 then begin SetError('the server does not speak TLS 1.3'); Exit; end;
+    if (sh.Cipher <> CS_AES_128_GCM_SHA256) and (sh.Cipher <> CS_CHACHA20_POLY1305) then
+    begin SetError('the server chose a cipher suite that was not offered'); Exit; end;
+    NextHello := tlsOk;
   end;
 
   procedure DeriveTraffic(const secret: AnsiString; var key, iv: AnsiString);
@@ -432,32 +459,65 @@ begin
   chMsg := BuildClientHello(clientRandom, pub, host);
   SendBytes(conn, RecHdr(22, Length(chMsg)) + chMsg);
   conn.Priv := priv;
+  conn.Random := clientRandom;
   conn.Hello := chMsg;
   end;
   priv := conn.Priv;
   chMsg := conn.Hello;
   transcript := chMsg;
 
-  { ServerHello (a middlebox-compat change_cipher_spec may precede it) }
-  if not ReadRecord(conn, ctype, payload) then
-  begin RunHandshake := Gone('no ServerHello (connection closed)'); Exit; end;
-  while ctype = 20 do
-    if not ReadRecord(conn, ctype, payload) then
-    begin RunHandshake := Gone('no ServerHello after CCS'); Exit; end;
-  if (ctype = 21) and (Length(payload) >= 2) then
-  begin RunHandshake := Fail('the peer sent an alert: ' + AlertName(Ord(payload[2]))); Exit; end;
-  if ctype <> 22 then
-  begin RunHandshake := Fail('expected a handshake record, got type ' + IntToStr(ctype)); Exit; end;
-  HsRead(payload, 1, mt, shBody, np);
-  if mt <> HS_SERVER_HELLO then
-  begin RunHandshake := Fail('expected ServerHello, got handshake type ' + IntToStr(mt)); Exit; end;
-  if not ParseServerHello(shBody, cipher, serverKeyShare) then
-  begin RunHandshake := Fail('malformed ServerHello'); Exit; end;
-  suite := cipher;
+  got := NextHello;
+  if got <> tlsOk then begin RunHandshake := got; Exit; end;
+  group := GROUP_X25519;
+  if sh.Retry then
+  begin
+    { another group is wanted, or the cookie back (RFC 8446 4.1.4) }
+    if (sh.Group = GROUP_X25519) or (sh.Group = 0) and (sh.Cookie = '') or
+       (sh.Group <> 0) and (sh.Group <> GROUP_P256) then
+    begin RunHandshake := Fail('a HelloRetryRequest for a key exchange that was not offered'); Exit; end;
+    if sh.Group <> 0 then group := sh.Group;
+    if conn.Hello2 = '' then
+    begin
+      if group = GROUP_P256 then
+      begin
+        if not EcdsaP256GenKey(conn.Priv2, pub) then
+        begin RunHandshake := Fail('no OS entropy available for the ephemeral key'); Exit; end;
+        pub := Chr(4) + pub;
+      end
+      else
+      begin
+        conn.Priv2 := priv;
+        pub := X25519Base(priv);
+      end;
+      conn.Hello2 := BuildClientHelloFor(conn.Random, group, pub, sh.Cookie, host);
+      SendBytes(conn, RecHdr(22, Length(conn.Hello2)) + conn.Hello2);
+    end;
+    priv := conn.Priv2;
+    { 4.4.1: a hash stands for the first ClientHello }
+    transcript := HsWrap(254, TranscriptHash(chMsg)) + payload + conn.Hello2;
+    cipher := sh.Cipher;
+    got := NextHello;
+    if got <> tlsOk then begin RunHandshake := got; Exit; end;
+    if sh.Retry or (sh.Cipher <> cipher) then
+    begin RunHandshake := Fail('a second HelloRetryRequest, or another cipher suite than in the first'); Exit; end;
+  end;
+  suite := sh.Cipher;
   transcript := transcript + payload;
 
   { ECDHE + the handshake key schedule }
-  ecdhe := X25519(priv, serverKeyShare);
+  ecdhe := '';
+  if sh.Group = group then
+    if group = GROUP_P256 then ecdhe := EcdhP256(priv, sh.Share)
+    else if Length(sh.Share) = 32 then
+    begin
+      ecdhe := X25519(priv, sh.Share);
+      { all zeros: a point of small order, and a secret that anybody knows }
+      i := 1;
+      while (i <= 32) and (Ord(ecdhe[i]) = 0) do i := i + 1;
+      if i > 32 then ecdhe := '';
+    end;
+  if ecdhe = '' then
+  begin RunHandshake := Fail('the key share of the server is not valid'); Exit; end;
   es := EarlySecret('');
   hsSec := HandshakeSecret(es, ecdhe);
   hsHash := TranscriptHash(transcript);              { CH..SH }
@@ -622,6 +682,7 @@ begin
   conn.SeqC := 0; conn.SeqS := 0;
   conn.PeerCert := certList[0];
   conn.Priv := '';
+  conn.Priv2 := '';
 
   { kTLS TX offload: the kernel seals our application writes. AES-GCM only, and
     TX only -- RX stays on the Pascal record layer so the server's

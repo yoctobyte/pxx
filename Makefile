@@ -56658,7 +56658,7 @@ endif
 	tools/expect_same.sh lib_tls13_record.1 "$$($(TESTTMP)/lib_tls13_record | grep -c '=ok')" "6"
 	tools/expect_same.sh lib_tls13_record.2 "$$($(TESTTMP)/lib_tls13_record | grep -c 'FAIL')" "0"
 	$(PXX_STABLE) -Fulib/rtl test/lib_tls13_hs.pas $(TESTTMP)/lib_tls13_hs
-	tools/expect_same.sh lib_tls13_hs.1 "$$($(TESTTMP)/lib_tls13_hs | grep -c '=ok')" "6"
+	tools/expect_same.sh lib_tls13_hs.1 "$$($(TESTTMP)/lib_tls13_hs | grep -c '=ok')" "11"
 	tools/expect_same.sh lib_tls13_hs.2 "$$($(TESTTMP)/lib_tls13_hs | grep -c 'FAIL')" "0"
 	$(PXX_STABLE) -Fulib/rtl test/lib_chacha20poly1305.pas $(TESTTMP)/lib_chacha
 	tools/expect_same.sh lib_chacha.1 "$$($(TESTTMP)/lib_chacha | grep -c '=ok')" "7"
@@ -56688,7 +56688,7 @@ endif
 	tools/expect_same.sh lib_ed25519.1 "$$($(TESTTMP)/lib_ed25519 | grep -c '=ok')" "3"
 	tools/expect_same.sh lib_ed25519.2 "$$($(TESTTMP)/lib_ed25519 | grep -c 'FAIL')" "0"
 	$(PXX_STABLE) -Fulib/rtl test/lib_ecdsa_p256.pas $(TESTTMP)/lib_ecdsa
-	tools/expect_same.sh lib_ecdsa.1 "$$($(TESTTMP)/lib_ecdsa | grep -c '=ok')" "2"
+	tools/expect_same.sh lib_ecdsa.1 "$$($(TESTTMP)/lib_ecdsa | grep -c '=ok')" "7"
 	tools/expect_same.sh lib_ecdsa.2 "$$($(TESTTMP)/lib_ecdsa | grep -c 'FAIL')" "0"
 	$(PXX_STABLE) -Fulib/rtl test/lib_x509.pas $(TESTTMP)/lib_x509
 	tools/expect_same.sh lib_x509.1 "$$($(TESTTMP)/lib_x509 | grep -c '=ok')" "17"

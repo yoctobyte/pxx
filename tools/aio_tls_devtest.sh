@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: MPL-2.0
 #
 # aio_tls_devtest.sh -- TLS clients of NilPy programs: ssl.MemoryBIO and
-# SSLObject, asyncio's ssl= and start_tls, key updates, and contexts in several
-# threads. Against `openssl s_server` and an asyncio server under CPython. Every
+# SSLObject, asyncio's ssl= and start_tls, key updates, servers that want another
+# key exchange or a cookie (HelloRetryRequest), and contexts in several threads.
+# Against `openssl s_server` and an asyncio server under CPython. Every
 # program runs under CPython as well, and its output has to be the same.
 # Opt-in like the other TLS devtests (`make aio-tls-devtest`); skips without the
 # openssl CLI or python3. What it makes in /tmp (certificates for a day,
@@ -58,6 +59,17 @@ row() {     # $1 = what, $2 = program, then its arguments
 }
 build lib_tls_memory_bio && for step in 1 7 1000 70000; do
   row "MemoryBIO, $step bytes at a time" lib_tls_memory_bio localhost $WEB "$D/good.ca" $step
+done
+# servers that answer the first hello with a HelloRetryRequest
+i=2
+for how in "-groups P-256" "-stateless -groups X25519" "-stateless -groups P-256"; do
+  HRR=$((WEB + i)); i=$((i+1))
+  openssl s_server -accept $HRR -cert "$D/good.leaf" -key "$D/good.key" -tls1_3 -www -quiet $how >/dev/null 2>&1 </dev/null &
+  PIDS="$PIDS $!"
+  sleep 1
+  for step in 1 70000; do
+    row "s_server $how, $step bytes at a time" lib_tls_memory_bio localhost $HRR "$D/good.ca" $step
+  done
 done
 # a context that trusts nothing must not fall back on this one
 export SSL_CERT_FILE="$D/good.ca"

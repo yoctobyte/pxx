@@ -79,6 +79,10 @@ function EcdsaP256Sign(const priv, msg: AnsiString): AnsiString;
 { Generate a keypair: priv = 32 bytes, pub = 64 bytes (Qx||Qy). False on failure. }
 function EcdsaP256GenKey(var priv, pub: AnsiString): Boolean;
 
+{ ECDH: the x of priv * peer, 32 bytes. `peer` is the uncompressed point of a TLS
+  key share, 65 bytes (4 || X || Y). '' when that is no point of the curve. }
+function EcdhP256(const priv, peer: AnsiString): AnsiString;
+
 implementation
 
 uses bignum, p256field, sha256, sysutils, random;
@@ -315,6 +319,32 @@ begin
   end;
 end;
 
+{ The same for a k that is a secret: an addition for every bit, used or not, so
+  that the time does not tell how many bits of k are set. }
+procedure ScalarMulSecret(var rx, ry, rz: TFe; const kbytes: AnsiString;
+                          const px, py, pz: TFe);
+var i, bit, bytev, j: Integer; ax, ay, az: TFe; take, keep: UInt64;
+begin
+  SetInfinity(rx, ry, rz);
+  for i := 1 to Length(kbytes) do
+  begin
+    bytev := Ord(kbytes[i]);
+    for bit := 7 downto 0 do
+    begin
+      JacDouble(rx, ry, rz, rx, ry, rz);
+      JacAdd(ax, ay, az, rx, ry, rz, px, py, pz);
+      keep := UInt64((bytev shr bit) and 1) - 1;      { all ones for a 0 bit }
+      take := not keep;
+      for j := 0 to 3 do
+      begin
+        rx[j] := (rx[j] and keep) or (ax[j] and take);
+        ry[j] := (ry[j] and keep) or (ay[j] and take);
+        rz[j] := (rz[j] and keep) or (az[j] and take);
+      end;
+    end;
+  end;
+end;
+
 { Jacobian -> affine x, as 32 big-endian bytes. Caller must have checked z <> 0.
   The single field inversion of the whole operation lives here. }
 function AffineX(const x, z: TFe): AnsiString;
@@ -397,7 +427,7 @@ begin
   d := BytesToBig(priv); BigDivMod(d, N, q, rem); d := rem;   { d mod n }
   if BigIsZero(d) then Exit;
   FeSetOne(fone);
-  ScalarMul(qxj, qyj, qzj, BigToBytes(d, 32), GXf, GYf, fone);   { Q = d*G }
+  ScalarMulSecret(qxj, qyj, qzj, BigToBytes(d, 32), GXf, GYf, fone);   { Q = d*G }
   if FeIsZero(qzj) then Exit;
   { affine x = X/Z^2, y = Y/Z^3 — one inversion, shared }
   FeInv(zinv, qzj);
@@ -422,7 +452,7 @@ begin
   if BigIsZero(k) then Exit;
   { R = k*G ; r = R.x mod n }
   FeSetOne(fone);
-  ScalarMul(rx, ry, rz, BigToBytes(k, 32), GXf, GYf, fone);
+  ScalarMulSecret(rx, ry, rz, BigToBytes(k, 32), GXf, GYf, fone);
   if FeIsZero(rz) then Exit;
   affxb := AffineX(rx, rz);
   affx := BytesToBig(affxb);
@@ -467,6 +497,34 @@ begin
     pub := EcdsaP256PubFromPriv(priv);
     if pub <> '' then begin EcdsaP256GenKey := True; Exit; end;
   end;
+end;
+
+function EcdhP256(const priv, peer: AnsiString): AnsiString;
+var xb, yb: AnsiString; x, y, l, t, b, three, one, rx, ry, rz: TFe;
+begin
+  EcdhP256 := '';
+  if (Length(priv) <> 32) or (Length(peer) <> 65) then Exit;
+  if Ord(peer[1]) <> 4 then Exit;
+  InitCurve;
+  xb := Copy(peer, 2, 32);
+  yb := Copy(peer, 34, 32);
+  if not FeBytesInRange(xb) then Exit;
+  if not FeBytesInRange(yb) then Exit;
+  FeFromBytes(x, xb);
+  FeFromBytes(y, yb);
+  { y^2 = x^3 - 3x + b, or the answer would tell about priv on another curve }
+  FeFromBytes(b, HexToBytes32('5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604b'));
+  FeSetInt(three, 3);
+  FeSqr(t, x);
+  FeSub(t, t, three);
+  FeMul(t, t, x);
+  FeAdd(t, t, b);
+  FeSqr(l, y);
+  if not FeEqual(l, t) then Exit;
+  FeSetOne(one);
+  ScalarMulSecret(rx, ry, rz, priv, x, y, one);
+  if FeIsZero(rz) then Exit;
+  EcdhP256 := AffineX(rx, rz);
 end;
 
 end.
