@@ -7703,7 +7703,7 @@ function CharArrayAsPChar(node: Integer): Integer;
 begin
   Result := node;
   if (node < 0) or not (ASTKind[node] in [AN_FIELD, AN_INDEX, AN_DEREF]) then Exit;
-  if (ASTCharArrayCap(node) < 0) or (ASTCharArrayLow(node) <> 0) then Exit;
+  if ASTNodeIsCall(node) or (ASTCharArrayCap(node) < 0) or (ASTCharArrayLow(node) <> 0) then Exit;
   Result := AllocNode(AN_ADDR);
   ASTLeft[Result] := node;
   ASTTk[Result] := Ord(tyPointer);
@@ -13673,7 +13673,21 @@ begin
   { the backends' own in-place append }
   if (n = 1) and not runs and (ASTKind[lhs] = AN_IDENT) and
      not Syms[ASTIVal[lhs]].IsRef and (ASTKind[op[0]] in [AN_IDENT, AN_STR_LIT, AN_INT_LIT]) then Exit;
-  if n = 1 then rest := op[0]
+  if n = 1 then
+  begin
+    rest := op[0];
+    if ASTCharArrayCap(rest) >= 0 then
+    begin
+      { an array of Char has the kind of its elements: as `'' + a` it is text
+        bug-p-appending-an-array-of-char-adds-its-first-character }
+      r := AllocNode(AN_BINOP);
+      ASTIVal[r] := Ord(tkPlus); ASTTk[r] := Ord(tyAnsiString);
+      ASTLeft[r] := AllocNode(AN_STR_LIT);
+      ASTSOffset[ASTLeft[r]] := 0; ASTSLen[ASTLeft[r]] := 0; ASTTk[ASTLeft[r]] := Ord(tyString);
+      ASTRight[r] := rest;
+      rest := r;
+    end;
+  end
   else
   begin
     rest := op[n - 1];

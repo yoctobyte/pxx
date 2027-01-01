@@ -4864,7 +4864,10 @@ begin
   MatchArgArrayElemTk[i] := tyUnknown;
   if MatchArgArray[i] and (ASTKind[node] = AN_IDENT) and
      (ASTIVal[node] >= 0) and (ASTIVal[node] < SymCount) then
-    MatchArgArrayElemTk[i] := Syms[ASTIVal[node]].TypeKind;
+    MatchArgArrayElemTk[i] := Syms[ASTIVal[node]].TypeKind
+  else if PasSourceNow and MatchArgArray[i] and (ASTKind[node] = AN_CALL) and (argTk = tyChar) and
+          (ASTCharArrayCap(node) >= 0) then
+    MatchArgArrayElemTk[i] := tyChar;       { a function's array of Char is text }
 
   { ...and the EIGHTH: an array argument's DYN DEPTH, which separates a named
     dynamic array from an open one. Certainty discipline, so only a symbol that

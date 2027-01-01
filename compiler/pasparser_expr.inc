@@ -3063,7 +3063,9 @@ begin
       if PasSourceNow and TokHMinus[prevTok] then
         if PasStorageCast(tyShortString, 255) then Exit;
       if IntToTypeKind(ASTTk[CurASTNode]) = tyWideChar then CurASTNode := WrapWideCharToUTF8(CurASTNode);
-      if (IntToTypeKind(ASTTk[CurASTNode]) = tyString) or
+      if ((IntToTypeKind(ASTTk[CurASTNode]) = tyString) and
+          not (PasSourceNow and PasDefineExists('PXX_MANAGED_STRING') and
+               (ASTKind[CurASTNode] <> AN_STR_LIT) and not IsNodeArray(CurASTNode))) or
          (IntToTypeKind(ASTTk[CurASTNode]) = tyAnsiString) then
       begin
         node := AllocNode(AN_CALL); ASTIVal[node] := -Ord(tkString_T);
@@ -3072,15 +3074,22 @@ begin
         ASTLeft[node] := argSeq;
         CurASTNode := node;
       end
-      else if IntToTypeKind(ASTTk[CurASTNode]) = tyChar then
+      else if (IntToTypeKind(ASTTk[CurASTNode]) = tyChar) or
+              (PasSourceNow and TypeIsFrozenString(IntToTypeKind(ASTTk[CurASTNode])) and not IsNodeArray(CurASTNode)) then
       begin
+        { (a string[N] is an address here: as a
+          bare cast that was taken for the string's handle
+          bug-p-string-of-a-short-string-crashes) }
         { Build the desugar at parse time so it goes through the same AST passes
           as hand-written code: a hidden string temp, `__t := c` (char->string
           store), and a read of __t. AN_STR_FROM_CHAR.Left = the assign (side
           effect), .Right = the temp read (the yielded value). The temp is tyString
           to match the `String` keyword (always frozen tyString in this dialect,
           even under PXX_MANAGED_STRING where only `AnsiString` is managed). }
-        op := AllocVar('', tyString);
+        if (IntToTypeKind(ASTTk[CurASTNode]) <> tyChar) and PasDefineExists('PXX_MANAGED_STRING') then
+          op := AllocVar('', tyAnsiString)
+        else
+          op := AllocVar('', tyString);
         node := AllocNode(AN_STR_FROM_CHAR);
         argSeq := AllocNode(AN_IDENT);       { LHS of the store }
         ASTIVal[argSeq] := op; ASTTk[argSeq] := Ord(Syms[op].TypeKind);
@@ -3093,6 +3102,7 @@ begin
         ASTRight[node] := identNode;
         ASTTk[node] := Ord(Syms[op].TypeKind);
         CurASTNode := node;
+        LastExprTk := Syms[op].TypeKind;      { `PChar(string(c))` }
       end
       else
       begin
@@ -9248,7 +9258,7 @@ begin
               the one-character arm below and was refused as a Char variable.
               Any other low bound fpc refuses, and so does this.
               bug-p-pchar-of-a-zero-based-char-array-is-refused-as-a-char }
-            if ASTCharArrayCap(CurASTNode) >= 0 then
+            if (not ASTNodeIsCall(CurASTNode)) and (ASTCharArrayCap(CurASTNode) >= 0) then
             begin
               if ASTCharArrayLow(CurASTNode) <> 0 then
                 Error('Illegal type conversion: an array of Char to "' + name +

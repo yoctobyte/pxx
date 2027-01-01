@@ -31064,6 +31064,14 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_rtl_strings_and_dates_as_fpc | diff -u test/test_rtl_strings_and_dates_as_fpc.expected -
 	./$(COMPILER) test/test_hexstr_of_narrow_integers.pas $(TESTTMP)/test_hexstr_of_narrow_integers > /dev/null
 	$(TESTTMP)/test_hexstr_of_narrow_integers | diff -u test/test_hexstr_of_narrow_integers.expected -
+	./$(COMPILER) test/test_arrays_of_char_in_sums.pas $(TESTTMP)/test_arrays_of_char_in_sums > /dev/null
+	$(TESTTMP)/test_arrays_of_char_in_sums | diff -u test/test_arrays_of_char_in_sums.expected -
+	./$(COMPILER) test/test_string_cast_of_a_short_string.pas $(TESTTMP)/test_string_cast_of_a_short_string > /dev/null
+	$(TESTTMP)/test_string_cast_of_a_short_string | diff -u test/test_string_cast_of_a_short_string.expected -
+	./$(COMPILER) test/test_function_results_that_are_arrays_of_char.pas $(TESTTMP)/test_function_results_that_are_arrays_of_char > /dev/null
+	$(TESTTMP)/test_function_results_that_are_arrays_of_char | diff -u test/test_function_results_that_are_arrays_of_char.expected -
+	./$(COMPILER) test/test_pchar_of_a_string_cast.pas $(TESTTMP)/test_pchar_of_a_string_cast > /dev/null
+	$(TESTTMP)/test_pchar_of_a_string_cast | diff -u test/test_pchar_of_a_string_cast.expected -
 	./$(COMPILER) test/test_interfaces_generics_finally_and_variants_with_short_strings.pas $(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings > /dev/null
 	$(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings | diff -u test/test_interfaces_generics_finally_and_variants_with_short_strings.expected -
 	./$(COMPILER) test/test_enumerators_helpers_and_objects_with_short_strings.pas $(TESTTMP)/test_enumerators_helpers_and_objects_with_short_strings > /dev/null

@@ -9111,6 +9111,19 @@ var sym, rec, ec, lo, flat, rowCnt, rowRec: Integer; fld: AnsiString;
 begin
   Result := -1;
   if (node < 0) or (node >= ASTNodeCount) then Exit;
+  if PasSourceNow and ASTNodeIsCall(node) then
+  begin
+    { a function that gives an array of Char }
+    sym := NodeCallProcIdx(node);
+    if sym < 0 then Exit;
+    if (ProcRetFixedArrBytes[sym] <= 0) or ProcRetIsDynArray[sym] then Exit;
+    sym := ProcRetArrAi[sym];
+    if sym < 0 then Exit;
+    if ArrTypeIsDyn[sym] or (ArrTypeNDims[sym] >= 2) or (ArrTypeElemDynDepth[sym] <> 0) or
+       (ArrTypeElemTk[sym] <> Ord(tyChar)) then Exit;
+    Result := ArrTypeHi[sym] - ArrTypeLo[sym] + 1;
+    Exit;
+  end;
   if ASTKind[node] = AN_IDENT then
   begin
     sym := ASTIVal[node];
@@ -9287,6 +9300,23 @@ begin
   Result := node;
   cap := ASTCharArrayCap(node);
   if cap < 0 then Exit;
+  if ASTNodeIsCall(node) then
+  begin
+    { a function's array: (tmp := F, text of tmp) }
+    procIdx := ProcRetArrAi[Integer(ASTIVal[node])];
+    a0 := AllocNode(AN_IDENT);
+    ASTIVal[a0] := AllocArray('', tyChar, ArrTypeLo[procIdx], ArrTypeHi[procIdx]);
+    ASTTk[a0] := Ord(tyChar);
+    a1 := AllocNode(AN_ASSIGN);
+    ASTLeft[a1] := a0; ASTRight[a1] := node; ASTTk[a1] := Ord(tyChar);
+    addrNode := AllocNode(AN_IDENT);
+    ASTIVal[addrNode] := ASTIVal[a0]; ASTTk[addrNode] := Ord(tyChar);
+    Result := AllocNode(AN_COMMA);
+    ASTLeft[Result] := a1;
+    ASTRight[Result] := WrapCharArrayToStringExpr(addrNode);
+    ASTTk[Result] := ASTTk[ASTRight[Result]];
+    Exit;
+  end;
   if ASTCharArrayLow(node) <> 0 then cap := -cap;
   procIdx := FindProc('__pxxCharArrayToStr');
   if procIdx < 0 then
