@@ -5895,6 +5895,7 @@ begin
   until CurTok.Kind = tkEOF;
   DemoteDeclaredTypeNames(0);
   RecordArraysOfItself(0);
+  RecordNilSelfMethods(0);
   Lexing := False;
 end;
 

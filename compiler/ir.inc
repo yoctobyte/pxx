@@ -12931,6 +12931,32 @@ begin
   else Result := defaultOn;
 end;
 
+function MethodTestsSelfForNil(pi: Integer): Boolean;
+{ does the body of this method compare Self with nil? See RecordNilSelfMethods. }
+var nm, cls: AnsiString; i, d: Integer;
+begin
+  Result := False;
+  if NilSelfMethods = '' then Exit;
+  nm := LowerCase(Procs[pi].Name);
+  d := 0;
+  for i := 1 to Length(nm) do if nm[i] = '.' then d := i;
+  if d = 0 then Exit;
+  i := d - 1;
+  while (i > 0) and (nm[i] <> '.') do Dec(i);
+  cls := Copy(nm, i + 1, d - i - 1);
+  nm := Copy(nm, d, Length(nm)) + '|';
+  if Pos(nm, NilSelfMethods) = 0 then Exit;
+  Result := Pos('|' + cls + nm, NilSelfMethods) > 0;
+  if not Result then
+    for i := 0 to SpecializationCount - 1 do
+      if CaseEqual(Specializations[i].Name, cls) then   { the body is the generic's }
+        if Pos('|' + LowerCase(Specializations[i].TemplateName) + nm, NilSelfMethods) > 0 then
+        begin
+          Result := True;
+          Exit;
+        end;
+end;
+
 function IRWrapNilChk(ptrVal, astNode: Integer; defaultOn: Boolean): Integer;
 { Guard a pointer: returns it unchanged unless it is nil, in which case
   PXXNilRef reports (or, with sysutils in, raises a catchable
@@ -24132,7 +24158,8 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
         if (pathIdx = 0) and (cpi >= 0) and (Procs[cpi].ParamCount > 0) and
            (Procs[cpi].Params[0].TypeKind = tyClass) and
            (not Procs[cpi].Params[0].IsRef) and
-           CaseEqual(Procs[cpi].Params[0].Name, 'Self') then
+           CaseEqual(Procs[cpi].Params[0].Name, 'Self') and
+           not MethodTestsSelfForNil(cpi) then
           value := IRWrapNilChk(value, node, True);
 
         { A materialised managed-string argument (a literal, concat, char/string

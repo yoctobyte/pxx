@@ -1075,6 +1075,38 @@ end;
 
 procedure RemoveTokens(atPos, count: Integer); forward;
 
+procedure RecordNilSelfMethods(from: Integer);
+{ A non-virtual method may be called on nil, and `if Self = nil then` at its top
+  is how Pascal code handles that. The check emitted at the call would stop it
+  before it can. Note, as `class.method`, every method that compares Self with
+  nil; a nested routine has no dot in its header, so its method is the one noted.
+  bug-p-a-method-that-tests-self-for-nil-cannot-be-called-on-nil }
+var i, hdr: Integer; nm: AnsiString; hit: Boolean;
+begin
+  hdr := -1;
+  for i := from to TokCount - 1 do
+  begin
+    if (Tokens[i].Kind = tkDot) and (i >= from + 2) and (i + 1 < TokCount) and
+       ((Tokens[i - 2].Kind in [tkProcedure, tkFunction]) or
+        ((hdr = i - 1) and (Tokens[i - 2].Kind = tkDot))) then
+      hdr := i + 1;
+    if (hdr < 0) or (Tokens[i].SLen <> 4) then Continue;
+    if not CaseEqual(GetTokenStr(i), 'Self') then Continue;
+    hit := (i + 2 < TokCount) and (Tokens[i + 1].Kind in [tkEq, tkNeq]) and (Tokens[i + 2].Kind = tkNil);
+    if not hit then
+      hit := (Tokens[i - 1].Kind in [tkEq, tkNeq]) and (Tokens[i - 2].Kind = tkNil);
+    if not hit then
+      hit := (Tokens[i - 1].Kind = tkLParen) and (i + 1 < TokCount) and (Tokens[i + 1].Kind = tkRParen) and
+             CaseEqual(GetTokenStr(i - 2), 'Assigned');
+    if hit then
+    begin
+      nm := '|' + LowerCase(GetTokenStr(hdr - 2) + '.' + GetTokenStr(hdr)) + '|';
+      if Pos(nm, NilSelfMethods) = 0 then NilSelfMethods := NilSelfMethods + nm;
+      hdr := -1;
+    end;
+  end;
+end;
+
 procedure RecordArraysOfItself(fromIdx: Integer);
 { TNode = record Kids: TArray<TNode>: the specialization would need the record
   before it is there. TArray is an `array of`, which has no such need.
@@ -1225,6 +1257,7 @@ begin
   PasLexFileStart := savedFileStart;
   DemoteDeclaredTypeNames(unitStart);
   RecordArraysOfItself(unitStart);
+  RecordNilSelfMethods(unitStart);
 
   Source := SavedLexSource;
   PasMacroOn := savedMacroOn;
