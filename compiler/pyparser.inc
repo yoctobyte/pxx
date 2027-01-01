@@ -22792,14 +22792,24 @@ end;
   class the object has, so it needs no guess; it serves a Python setter whose
   parameter is a variant, an int, a float, a str or a bool. }
 function PyPropStoresAtRunTime(const pname: AnsiString): Boolean;
-var c, m, pi: Integer;
+var c, m, pi, exc: Integer;
 begin
   Result := False;
+  exc := -1;
+  if pname = 'args' then exc := PyLibBaseExceptionCi;
   for c := 0 to UClsCount - 1 do
   begin
     if UClsIsRecord[c] or UClsIsInterface[c] then Continue;
     if FindUProp(c, pname) < 0 then Continue;
     if PyIsPascalExcProp(c, pname) then Continue;
+    { an exception's `args`, which PyPropertySet knows by itself: a cast to the
+      exception wrote into the memory of any other object that came }
+    if exc >= 0 then
+      if (c = exc) or IsSubclassOf(c, exc) then
+      begin
+        Result := True;
+        Continue;
+      end;
     m := FindUMeth(c, '__prop_set_' + pname);
     if m < 0 then
     begin

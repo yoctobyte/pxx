@@ -1,0 +1,61 @@
+# `x.args = ...` where x may be an exception or any other object
+class P(Exception):
+    pass
+
+
+class Q:
+    def __init__(self):
+        self.a = "a"
+        self.b = [1]
+        self.c = 3.5
+
+
+class Job:
+    def __init__(self, *args):
+        self.args = args
+
+
+class Prop:
+    def __init__(self): self._v = 0
+    @property
+    def args(self): return self._v
+    @args.setter
+    def args(self, v): self._v = ("set", v)
+
+
+def s(e):
+    e.args = (1, 2)
+
+
+def more(e, extra):
+    e.args = e.args + (extra,)
+    return e.args
+
+
+for _ in range(2):
+    x, q, j, p = P(3), Q(), Job(7), Prop()
+    for o in (x, q, j, p): s(o)
+    print(x.args, x, q.args, q.a, q.b, q.c, j.args, p.args)
+    print(more(x, 3), more(j, "z"), more(q, None))
+    y = OSError(2, "gone")
+    s(y)
+    print(y.args, y.errno, y.strerror)
+e = P(1, 2)
+print(e.args)
+e = ValueError("x")
+e.args = ("y", 1)
+print(e, e.args, repr(e))
+
+
+def told(k):
+    try:
+        if k: raise ValueError("v")
+        raise TypeError("t")
+    except (ValueError, TypeError) as e:
+        e.args = (e.args[0] + "!",) + e.args[1:]
+        raise
+
+
+for k in (0, 1):
+    try: told(k)
+    except Exception as e: print(type(e).__name__, e.args, e)
