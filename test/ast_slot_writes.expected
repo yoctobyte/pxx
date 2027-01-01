@@ -1087,6 +1087,7 @@ AN_COMMA Left GenMakeAssign(GenMakeIdent(t, tk), node)
 AN_COMMA Left IRStrAssignTo(tOld, lhs)
 AN_COMMA Left ParseReallocMem(valNode)
 AN_COMMA Left PyOrdItem[i]
+AN_COMMA Left a
 AN_COMMA Left argNode2
 AN_COMMA Left arm
 AN_COMMA Left asg
@@ -1610,6 +1611,7 @@ AN_SEQ Left forcAssign
 AN_SEQ Left forcLoop
 AN_SEQ Left frAsn
 AN_SEQ Left gotoNode
+AN_SEQ Left i
 AN_SEQ Left ifn
 AN_SEQ Left initAssignNode
 AN_SEQ Left jump
@@ -1629,6 +1631,7 @@ AN_SEQ Left strLoop
 AN_SEQ Left wAssign
 AN_SEQ Right -1
 AN_SEQ Right ASTLeft[Result]
+AN_SEQ Right ASTRight[n]
 AN_SEQ Right AllocNode(AN_SEQ)
 AN_SEQ Right GenMakeSeq(ex, -1)
 AN_SEQ Right asmSeq
@@ -1636,8 +1639,10 @@ AN_SEQ Right bodyNode
 AN_SEQ Right clHead
 AN_SEQ Right forN
 AN_SEQ Right head
+AN_SEQ Right k
 AN_SEQ Right next
 AN_SEQ Right seq2
+AN_SEQ Right tail
 AN_SET_EXCL Left valNode
 AN_SET_EXCL Right CurASTNode
 AN_SET_LIT Left -1

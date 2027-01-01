@@ -1,0 +1,7 @@
+# The base comes from a module that is read later: under another name, and as module.Name
+import py_ev_back
+from py_ev_base import Event
+e = Event(); print(type(e).__name__, e.set(), e.v)
+x = py_ev_back.Event(); print(x.v)
+import py_ev_back2
+y = py_ev_back2.Event(); print(type(y).__name__, y.v, isinstance(y, Event))

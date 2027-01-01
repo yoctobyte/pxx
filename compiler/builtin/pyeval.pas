@@ -10394,9 +10394,14 @@ begin
 end;
 
 function sorted(l: TPyList; key: Pointer; reverse: Boolean): TPyList;
-var r, keys: TPyList; i, n: Integer; ev: Variant; idx: Pointer;
+var r, keys: TPyList; i, n: Integer; ev: Variant; idx: Pointer; {$ifdef PXX_THREADSAFE} own: TPyList; {$endif}
 begin
   if l = nil then PyNilIter('iterable');
+  {$ifdef PXX_THREADSAFE}
+  { in one step: another thread may make it shorter }
+  own := nil;
+  if PyThreadsOn then begin own := l.copy; l := own; end;
+  {$endif}
   r := TPyList.Create;
   Result := r;
   if l = nil then Exit;
@@ -10430,6 +10435,7 @@ begin
   finally
     if idx <> nil then FreeMem(idx);
     if keys <> nil then keys.Free;
+    {$ifdef PXX_THREADSAFE} if own <> nil then PXXObjRelease(Pointer(own)); {$endif}
   end;
 end;
 

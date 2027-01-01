@@ -1,0 +1,33 @@
+# list(d.items()), dict(d), str(d), sorted(s): each of one moment, as under CPython's lock
+import threading
+D = {str(i): ["x", i] for i in range(50)}
+S = set(str(i) for i in range(50))
+bad = []
+
+def wr():
+    for j in range(6000):
+        D[str(j % 97)] = ["x", j]
+        if j % 3 == 0: D.pop(str(j % 89), None)
+        S.add(str(j % 97))
+        S.discard(str(j % 89))
+def rd():
+    while T.is_alive():
+        for q in list(D.items()):
+            if len(q) != 2 or q[1][0] != "x": bad.append("items")
+        for q in list(D.values()):
+            if q[0] != "x": bad.append("values")
+        for q in list(D): 
+            if not q.isdigit(): bad.append("keys")
+        if len(dict(D)) < 2: bad.append("copy")
+        for q in D.copy().values():
+            if q[0] != "x": bad.append("copy2")
+        for q in list(S):
+            if not q.isdigit(): bad.append("set")
+        "5" in S; "5" in D; D == {}; str(D)[:3]; sorted(S)
+T = threading.Thread(target=wr)
+R = [threading.Thread(target=rd) for i in range(3)]
+T.start()
+for r in R: r.start()
+T.join()
+for r in R: r.join()
+print(len(bad), set(bad))

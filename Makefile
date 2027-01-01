@@ -6377,6 +6377,30 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_class_with_its_new_over_a_renamed_base.npy $(TESTTMP)/test_nilpy_b89_148_1_26
+	$(TESTTMP)/test_nilpy_b89_148_1_26 | diff -u test/test_nilpy_a_class_with_its_new_over_a_renamed_base.expected -
+	./$(COMPILER) --threadsafe test/test_nilpy_a_dict_and_a_set_copied_while_another_thread_changes_them.npy $(TESTTMP)/test_nilpy_b89_147_1_26
+	$(TESTTMP)/test_nilpy_b89_147_1_26 | diff -u test/test_nilpy_a_dict_and_a_set_copied_while_another_thread_changes_them.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_property_overridden_in_a_module_read_later.npy $(TESTTMP)/test_nilpy_b89_146_1_26
+	$(TESTTMP)/test_nilpy_b89_146_1_26 | diff -u test/test_nilpy_a_property_overridden_in_a_module_read_later.expected -
+	./$(COMPILER) test/test_nilpy_a_class_that_is_only_its_new.npy $(TESTTMP)/test_nilpy_b89_145_1_26
+	$(TESTTMP)/test_nilpy_b89_145_1_26 | diff -u test/test_nilpy_a_class_that_is_only_its_new.expected -
+	./$(COMPILER) test/test_nilpy_a_generator_called_with_two_stars.npy $(TESTTMP)/test_nilpy_b89_144_1_26
+	$(TESTTMP)/test_nilpy_b89_144_1_26 | diff -u test/test_nilpy_a_generator_called_with_two_stars.expected -
+	./$(COMPILER) --threadsafe test/test_nilpy_the_abstract_classes_of_async_iteration.npy $(TESTTMP)/test_nilpy_b89_143_1_26
+	$(TESTTMP)/test_nilpy_b89_143_1_26 | diff -u test/test_nilpy_the_abstract_classes_of_async_iteration.expected -
+	./$(COMPILER) --threadsafe test/test_nilpy_big_integers_in_four_threads.npy $(TESTTMP)/test_nilpy_b89_142_1_26
+	$(TESTTMP)/test_nilpy_b89_142_1_26 | diff -u test/test_nilpy_big_integers_in_four_threads.expected -
+	@if command -v qemu-i386 >/dev/null 2>&1; then \
+	  ./$(COMPILER) --threadsafe --target=i386 --platform=posix test/test_nilpy_big_integers_in_four_threads.npy $(TESTTMP)/test_nilpy_b89_142_i386 && \
+	  qemu-i386 $(TESTTMP)/test_nilpy_b89_142_i386 | diff -u test/test_nilpy_big_integers_in_four_threads.expected -; \
+	else echo "=== test_nilpy_b89_142: qemu-i386 absent, i386 NOT verified ==="; fi
+	./$(COMPILER) --threadsafe test/test_nilpy_shared_attributes_by_name_and_a_list_that_grows.npy $(TESTTMP)/test_nilpy_b89_141_1_26
+	$(TESTTMP)/test_nilpy_b89_141_1_26 | diff -u test/test_nilpy_shared_attributes_by_name_and_a_list_that_grows.expected -
+	./$(COMPILER) --threadsafe test/test_nilpy_objects_go_at_the_same_moment_under_threadsafe.npy $(TESTTMP)/test_nilpy_b89_140_1_26
+	$(TESTTMP)/test_nilpy_b89_140_1_26 | diff -u test/test_nilpy_objects_go_at_the_same_moment_under_threadsafe.expected -
+	./$(COMPILER) --threadsafe test/test_nilpy_a_name_one_thread_rebinds_while_another_reads_it.npy $(TESTTMP)/test_nilpy_b89_139_1_26
+	$(TESTTMP)/test_nilpy_b89_139_1_26 | diff -u test/test_nilpy_a_name_one_thread_rebinds_while_another_reads_it.expected -
 	./$(COMPILER) --threadsafe test/test_nilpy_queue_s_queue_beside_asyncio_s.npy $(TESTTMP)/test_nilpy_b89_138_1_26
 	$(TESTTMP)/test_nilpy_b89_138_1_26 | diff -u test/test_nilpy_queue_s_queue_beside_asyncio_s.expected -
 	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_modules_by_a_name_from_an_f_string.npy $(TESTTMP)/test_nilpy_b89_137_1_26

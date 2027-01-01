@@ -1,0 +1,15 @@
+# The base is named through another module; also a base that was imported under another name
+import sys
+import py_kind_core as core
+import py_kind_back as back
+from py_kind_back import Parent as P
+
+
+class Mine(P):
+    def n(self):
+        return len(self.a)
+
+
+print(core.show(core.Base()), core.show(back.Child()))
+print(Mine(1, 2).n(), Mine().a)
+print("asyncio" in sys.modules, "py_kind_core" in sys.modules, "py_nothing" in sys.modules)

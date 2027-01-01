@@ -18549,6 +18549,7 @@ begin
     `threadvar` reference becomes a dereference of its per-thread address here,
     so no consumer below ever meets a threadvar SYMBOL. See the routine. }
   ThreadVarRewriteRange;
+  PyShareRewrite(node);      { Nil Python --threadsafe: variables several threads have }
   IRReset;
   { ENTRY HALF OF OWNED VALUE PARAMS: take the callee's reference first thing,
     so copy-on-write sees the caller's reference as a second one and a rebind

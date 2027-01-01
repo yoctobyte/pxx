@@ -1,0 +1,88 @@
+# A global, a field, a class attribute, a captured variable: rebound in one thread, read in another
+import threading
+big = [0, "0"]
+class C: pass
+c = C()
+c.f = [0, "0"]
+class K:
+    a = [0, "0"]
+d = {"k": [0, "0"]}
+bad = []
+def glob(i):
+    global big
+    for j in range(8000):
+        big = [j, str(j)]
+        x = big
+        if len(x) != 2 or str(x[0]) != x[1]: bad.append("glob"); return
+def field(i):
+    for j in range(8000):
+        c.f = [j, str(j)]
+        x = c.f
+        if len(x) != 2 or str(x[0]) != x[1]: bad.append("field"); return
+def cattr(i):
+    for j in range(8000):
+        K.a = [j, str(j)]
+        x = K.a
+        if len(x) != 2 or str(x[0]) != x[1]: bad.append("cattr"); return
+def item(i):
+    for j in range(8000):
+        d["k"] = [j, str(j)]
+        x = d["k"]
+        if len(x) != 2 or str(x[0]) != x[1]: bad.append("item"); return
+def cap():
+    v = [0, "0"]
+    def w(i):
+        nonlocal v
+        for j in range(8000):
+            v = [j, str(j)]
+            x = v
+            if len(x) != 2 or str(x[0]) != x[1]: bad.append("cap"); return
+    return w
+for name, fn in {"glob": glob, "field": field, "cattr": cattr, "item": item, "cap": cap()}.items():
+    ts = [threading.Thread(target=fn, args=(i,)) for i in range(4)]
+    for t in ts: t.start()
+    for t in ts: t.join()
+    print(name, bad)
+
+
+class Node:
+    live = 0
+    def __init__(self, n: int):
+        self.n = n
+        self.s = str(n) * 3
+    def both(self):
+        return self.s == str(self.n) * 3
+class Box:
+    def __init__(self):
+        self.node: Node = Node(1)
+        self.text: str = "x" * 40
+        self.big = 2 ** 70
+        self.items = [1, 2, 3]
+box = Box()
+name = "a" * 50
+big = 3 ** 60
+node = Node(7)
+def one(i):
+    global name, big, node
+    for j in range(3000):
+        box.node = Node(j)
+        if not box.node.both(): bad.append("node")
+        box.text = str(j) + "-" * 40
+        if len(box.text) < 41 or not box.text.endswith("-"): bad.append("text")
+        box.big = 2 ** 70 + j
+        if box.big < 2 ** 70 or box.big > 2 ** 70 + 3000: bad.append("big")
+        box.items = [j] * 5
+        if sum(box.items) % 5: bad.append("items")
+        name = str(j) + "+" * 40
+        if name[-1] != "+" or len(name) < 41: bad.append("name")
+        big = 3 ** 60 + j
+        if big < 3 ** 60: bad.append("gbig")
+        node = Node(i)
+        if not node.both(): bad.append("gnode")
+        for q in box.items: pass
+        t = f"{name}{box.text}"
+        if "+" not in t: bad.append("f")
+ts = [threading.Thread(target=one, args=(i,)) for i in range(4)]
+for t in ts: t.start()
+for t in ts: t.join()
+print(sorted(set(bad)), len(bad))

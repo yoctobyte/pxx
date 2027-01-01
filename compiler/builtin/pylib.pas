@@ -4430,6 +4430,20 @@ var
   is in already }
 function PyCacheEnter: Boolean;
 procedure PyCacheLeave;
+{ a variable of several threads (pyshare.inc) }
+procedure PyShNewObj(tmp: Pointer);
+procedure PyShGetObj(tmp, slot: Pointer);
+procedure PyShPutObj(tmp, slot: Pointer);
+procedure PyShDropObj(tmp: Pointer);
+procedure PyShGetVar(tmp, slot: Pointer);
+procedure PyShPutVar(tmp, slot: Pointer);
+procedure PyShDropVar(tmp: Pointer);
+procedure PyShGetStr(tmp, slot: Pointer);
+procedure PyShPutStr(tmp, slot: Pointer);
+procedure PyShDropStr(tmp: Pointer);
+procedure PyShGetInt(tmp, slot: Pointer);
+procedure PyShPutInt(tmp, slot: Pointer);
+procedure PyShDropInt(tmp: Pointer);
 {$endif}
 procedure PyThreadsBegin;
 procedure PyThreadEnd;
@@ -6395,6 +6409,136 @@ begin
   if Integer(__pxxatomic_xchg(@PyCacheWord, 0)) = 0 then Exit;
 end;
 
+{ A variable that several threads read and store in (compiler/pyshare.inc):
+  Get takes a reference of its own, Put swaps the temp's value in. Nothing of
+  the program runs while the word is held: what goes away goes after it. }
+var
+  PyShWords: array[0..255] of Integer;      { four apart: one cache line for two }
+
+procedure PyShLock(slot: Pointer); inline;
+var w: PInteger; n: Integer;
+begin
+  w := @PyShWords[((NativeInt(slot) shr 3) and 63) * 4];
+  n := 0;
+  while Integer(__pxxatomic_xchg(w, 1)) <> 0 do
+  begin
+    Inc(n);
+    if n > 100 then begin PyThreadYieldHook(); n := 0; end;
+  end;
+end;
+
+procedure PyShUnlock(slot: Pointer); inline;
+begin
+  if Integer(__pxxatomic_xchg(@PyShWords[((NativeInt(slot) shr 3) and 63) * 4], 0)) = 0 then Exit;
+end;
+
+procedure PyShNewObj(tmp: Pointer);
+begin
+  PPointer(tmp)^ := nil;
+end;
+
+procedure PyShDropObj(tmp: Pointer);
+begin
+  if PPointer(tmp)^ = nil then Exit;
+  PXXObjRelease(PPointer(tmp)^);
+  PPointer(tmp)^ := nil;
+end;
+
+procedure PyShGetObj(tmp, slot: Pointer);
+begin
+  PyShDropObj(tmp);
+  if PyThreadsOn then PyShLock(slot);
+  PPointer(tmp)^ := PPointer(slot)^;
+  if PPointer(tmp)^ <> nil then PXXObjRetain(PPointer(tmp)^);
+  if PyThreadsOn then PyShUnlock(slot);
+end;
+
+procedure PyShPutObj(tmp, slot: Pointer);
+var v: Pointer;
+begin
+  if PyThreadsOn then PyShLock(slot);
+  v := PPointer(slot)^;
+  PPointer(slot)^ := PPointer(tmp)^;
+  PPointer(tmp)^ := v;
+  if PyThreadsOn then PyShUnlock(slot);
+  PyShDropObj(tmp);
+end;
+
+procedure PyShDropVar(tmp: Pointer);
+begin
+  PXXVarClear(tmp);
+end;
+
+procedure PyShGetVar(tmp, slot: Pointer);
+begin
+  PyShDropVar(tmp);
+  if PyThreadsOn then PyShLock(slot);
+  PVariant(tmp)^ := PVariant(slot)^;
+  if PyThreadsOn then PyShUnlock(slot);
+end;
+
+procedure PyShPutVar(tmp, slot: Pointer);
+var v: TPyVarRec;
+begin
+  if PyThreadsOn then PyShLock(slot);
+  v := PPyVarRec(slot)^;
+  PPyVarRec(slot)^ := PPyVarRec(tmp)^;
+  PPyVarRec(tmp)^ := v;
+  if PyThreadsOn then PyShUnlock(slot);
+  PyShDropVar(tmp);
+end;
+
+procedure PyShDropStr(tmp: Pointer);
+begin
+  PPyAnsiString(tmp)^ := '';
+end;
+
+procedure PyShGetStr(tmp, slot: Pointer);
+begin
+  PyShDropStr(tmp);
+  if PyThreadsOn then PyShLock(slot);
+  PPyAnsiString(tmp)^ := PPyAnsiString(slot)^;
+  if PyThreadsOn then PyShUnlock(slot);
+end;
+
+procedure PyShPutStr(tmp, slot: Pointer);
+var v: Pointer;
+begin
+  if PyThreadsOn then PyShLock(slot);
+  v := PPointer(slot)^;
+  PPointer(slot)^ := PPointer(tmp)^;
+  PPointer(tmp)^ := v;
+  if PyThreadsOn then PyShUnlock(slot);
+  PyShDropStr(tmp);
+end;
+
+procedure PyShDropInt(tmp: Pointer);
+begin
+  PXXPromoClear(tmp);
+end;
+
+procedure PyShGetInt(tmp, slot: Pointer);
+begin
+  PyShDropInt(tmp);
+  if PyThreadsOn then PyShLock(slot);
+  PXXPromoCopy(tmp, slot);
+  if PyThreadsOn then PyShUnlock(slot);
+end;
+
+procedure PyShPutInt(tmp, slot: Pointer);
+var v, w: Pointer;
+begin
+  if PyThreadsOn then PyShLock(slot);
+  v := PPointer(slot)^;
+  w := PPointer(NativeInt(slot) + SizeOf(Pointer))^;
+  PPointer(slot)^ := PPointer(tmp)^;
+  PPointer(NativeInt(slot) + SizeOf(Pointer))^ := PPointer(NativeInt(tmp) + SizeOf(Pointer))^;
+  PPointer(tmp)^ := v;
+  PPointer(NativeInt(tmp) + SizeOf(Pointer))^ := w;
+  if PyThreadsOn then PyShUnlock(slot);
+  PyShDropInt(tmp);
+end;
+
 { Two at once: always the lower address first, or `a |= b` beside `b |= a`
   would wait for each other. The bits say which were taken. }
 function PyListEnter2(a, b: TPyList): Integer;
@@ -8170,7 +8314,7 @@ end;
 function pyobj_vars(o: TObject): Variant;
 var d: TPyDict; chain: array[0..63] of PClassRTTI; n, i, j: Integer;
     c: PClassRTTI; flds: PFieldInfo; nm: AnsiString; dyn: TPyDict; v, cv: Variant; found, hide, isExc: Boolean;
-    slot: Pointer; kind: Int64;
+    slot: Pointer; kind: Int64; {$ifdef PXX_THREADSAFE} held: Boolean; {$endif}
 begin
   if (o = nil) or (PyBoxKind(o) <> 0) and not PyIsSubObj(o) then
     raise AttributeError.Create('''' + PyObjTypeName(o) + ''' object has no attribute ''__dict__''');
@@ -8225,6 +8369,7 @@ begin
     end;
   end;
   dyn := PyDynAttrs(Pointer(o));
+  {$ifdef PXX_THREADSAFE} held := PyThreadsOn and PyDictEnter(dyn); {$endif}
   if dyn <> nil then
     for i := 0 to dyn.FTop - 1 do
     begin
@@ -8245,6 +8390,7 @@ begin
       end;
       d.store(cv, PVariant(NativeInt(dyn.FVals) + i * 16)^);
     end;
+  {$ifdef PXX_THREADSAFE} if held then PyDictLeave(dyn); {$endif}
   d.FDefFactory := o;
   d.FIsVars := True;
   Result := d;
@@ -9105,6 +9251,58 @@ begin
   end;
 end;
 
+{$ifdef PXX_THREADSAFE}
+{ A slot that holds a reference, read and written while other threads run: the
+  by-name twins of what pyshare.inc makes of `o.x` }
+function PyKindShared(k: Int64): Boolean;
+begin
+  Result := PyThreadsOn and ((k = 6) or (k = 22) or (k = 23) or (k = 27) or (k = 28));
+end;
+
+function PyBoxShared(a: Pointer; k: Int64): Variant;
+var o: Pointer; s: AnsiString; n: array[0..1] of Int64;
+begin
+  if k = 22 then begin PyShGetVar(@Result, a); Exit; end;
+  if k = 23 then begin PyShGetStr(@s, a); Result := s; Exit; end;
+  if k = 6 then
+  begin
+    o := nil;
+    PyShGetObj(@o, a);
+    Result := TObject(o);
+    PyShDropObj(@o);
+    Exit;
+  end;
+  n[0] := 0; n[1] := 0;
+  PyShGetInt(@n[0], a);
+  Result := 0;
+  PXXPromoToVariant(@Result, @n[0]);
+  PyShDropInt(@n[0]);
+end;
+
+procedure PyStoreShared(a: Pointer; k: Int64; const v: Variant);
+var o: Pointer; s: AnsiString; n: array[0..1] of Int64; w: Variant;
+begin
+  if k = 22 then begin w := v; PyShPutVar(@w, a); end
+  else if k = 23 then
+  begin
+    if pyvartag(v) = 0 then s := pystr_none else s := pystr_of(v);
+    PyShPutStr(@s, a);
+  end
+  else if k = 6 then
+  begin
+    if pyvartag(v) = 0 then o := nil else o := pyvarobj(v);
+    if o <> nil then PXXObjRetain(o);
+    PyShPutObj(@o, a);
+  end
+  else
+  begin
+    n[0] := 0; n[1] := 0;
+    PXXPromoFromVariant(@n[0], @v);
+    PyShPutInt(@n[0], a);
+  end;
+end;
+{$endif}
+
 function PyBoxByKind(a: Pointer; k: Int64; var found: Boolean): Variant;
 { The value at `a`, read as the pxx TypeKind `k` and boxed into a Variant.
 
@@ -9115,6 +9313,9 @@ function PyBoxByKind(a: Pointer; k: Int64; var found: Boolean): Variant;
   supported on one route and silently wrong on the other. }
 begin
   found := True;
+  {$ifdef PXX_THREADSAFE}
+  if PyKindShared(k) then begin Result := PyBoxShared(a, k); Exit; end;
+  {$endif}
   if k = 23 then Result := PPyAnsiString(a)^          { AnsiString }
   else if k = 19 then Result := PPyFD(a)^             { Double }
   else if k = 18 then Result := PPyFS(a)^             { Single }
@@ -9158,6 +9359,9 @@ function PyStoreByKind(a: Pointer; k: Int64; const v: Variant): Boolean;
 var iv: Int64; dv: Double; bv: Boolean; cv: Char; old: Pointer;
 begin
   Result := True;
+  {$ifdef PXX_THREADSAFE}
+  if PyKindShared(k) then begin PyStoreShared(a, k, v); Exit; end;
+  {$endif}
   if k = 23 then PPyAnsiString(a)^ := pystr_of(v)
   else if k = 19 then begin dv := v; PPyFD(a)^ := dv; end
   else if k = 18 then begin dv := v; PPyFS(a)^ := dv; end
@@ -9187,7 +9391,7 @@ function PyDeclaredAttrSet(obj: Pointer; const name: AnsiString; const val: Vari
   type may be narrower than Python's (an int that nothing else ever stores a str
   into); a value it cannot hold raises, because a store that only getattr can
   see is a silent wrong answer to every other read. }
-var cls: PClassRTTI; fi: PFieldInfo; a, old: Pointer; k, t: Int64; ok: Boolean;
+var cls: PClassRTTI; fi: PFieldInfo; a, old, cur: Pointer; k, t: Int64; ok: Boolean;
 begin
   Result := False;
   if obj = nil then Exit;
@@ -9217,14 +9421,20 @@ begin
   else if k = 6 then ok := (t = 7) or (t = 0)
   else if (k = 27) or (k = 28) then ok := (t = 1) or (t = 2) or (t = 4) or (t = 8193)
   else ok := (t = 1) or (t = 2) or (t = 4);
-  if ok and (k = 6) and (t = 7) and (PPyFP(a)^ <> nil) and (pyvarobj(val) <> nil) and
-     (PPointer(PPyFP(a)^)^ <> PPointer(pyvarobj(val))^) then
+  cur := nil;
+  if ok and (k = 6) and (t = 7) then {$ifdef PXX_THREADSAFE} PyShGetObj(@cur, a) {$else} cur := PPyFP(a)^ {$endif};
+  if (cur <> nil) and (pyvarobj(val) <> nil) and (PPointer(cur)^ <> PPointer(pyvarobj(val))^) then
     { another class than the one held: only a descendant or an ancestor of it
       can be what the field was compiled for }
-    ok := TObject(pyvarobj(val)).InheritsFrom(TObject(PPyFP(a)^).ClassType) or
-          TObject(PPyFP(a)^).InheritsFrom(TObject(pyvarobj(val)).ClassType);
+    ok := TObject(pyvarobj(val)).InheritsFrom(TObject(cur).ClassType) or
+          TObject(cur).InheritsFrom(TObject(pyvarobj(val)).ClassType);
+  {$ifdef PXX_THREADSAFE} PyShDropObj(@cur); {$endif}
   if ok then
   begin
+    {$ifdef PXX_THREADSAFE}
+    if PyKindShared(k) then PyStoreShared(a, k, val)
+    else
+    {$endif}
     if k = 6 then
     begin
       old := PPyFP(a)^;
@@ -11958,7 +12168,8 @@ begin
     begin
       ki := PPyVarRec(@key)^.Payload;
       if ki < 0 then ki := ki + TPyList(o).FLen;
-      if (ki >= 0) and (ki < TPyList(o).FLen) and (TPyList(o).FKind <= PYSEQ_TUPLE) then
+      if (ki >= 0) and (ki < TPyList(o).FLen) and (TPyList(o).FKind <= PYSEQ_TUPLE)
+         {$ifdef PXX_THREADSAFE} and ((TPyList(o).FKind = PYSEQ_TUPLE) or not PyThreadsOn) {$endif} then
       begin
         { Set, not Init: the hidden destination is a valid slot whose old
           value is released }
@@ -13235,7 +13446,12 @@ begin
   if PyThreadsOn then
   begin
     ts := PyListEnter2(r, l);
-    if ts <> 0 then begin try PyListPushRange(r, l, lo, hi); finally PyListLeave2(r, l, ts); end; Exit; end;
+    if ts <> 0 then
+    begin
+      if hi > l.FLen then hi := l.FLen;      { another thread made it shorter since the caller looked }
+      try PyListPushRange(r, l, lo, hi); finally PyListLeave2(r, l, ts); end;
+      Exit;
+    end;
   end;
   {$endif}
   if hi <= lo then Exit;
@@ -17051,6 +17267,9 @@ begin
   lb := TPyList(Pointer(NativeInt(pb^.Payload)));
   if (PyBoxKind(TObject(la)) <> 1) or (PyBoxKind(TObject(lb)) <> 1) then Exit;
   if (la.FKind <> lb.FKind) or (la.FKind > PYSEQ_TUPLE) then Exit;
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if la.FKind <> PYSEQ_TUPLE then Exit;     { another thread may grow it }
+  {$endif}
   if PyIsSubObj(TObject(la)) or PyIsSubObj(TObject(lb)) then Exit;
   n := la.FLen;
   if lb.FLen < n then n := lb.FLen;
@@ -19807,7 +20026,7 @@ begin
 end;
 
 function pydc_set(const v: Variant; const name: AnsiString; const val: Variant): Variant;
-var obj, a, old: Pointer; fi: PFieldInfo;
+var obj, a: Pointer; fi: PFieldInfo;
 begin
   obj := pyvarobj(v);
   fi := PyFindFieldCI(GetInstanceRTTI(obj), name);
@@ -19815,14 +20034,7 @@ begin
   if fi = nil then
     raise TypeError.Create('replace() got an unexpected keyword argument ''' + name + '''');
   a := Pointer(NativeInt(obj) + NativeInt(fi^.Offset));
-  if fi^.TypeKind = 6 then
-  begin
-    old := PPyFP(a)^;
-    PPyFP(a)^ := pyvarobj(val);
-    if PPyFP(a)^ <> nil then PXXObjRetain(PPyFP(a)^);
-    if old <> nil then PXXObjRelease(old);
-  end
-  else if not PyStoreByKind(a, fi^.TypeKind, val) then
+  if not PyStoreByKind(a, fi^.TypeKind, val) then
     raise TypeError.Create('replace(): field ' + name + ' has a kind this runtime cannot assign');
   Result := v;
 end;
@@ -19936,7 +20148,8 @@ begin
   a := Pointer(NativeInt(pyvarobj(v)) + NativeInt(fi^.Offset));
   if fi^.TypeKind = 6 then
   begin
-    if PPyFP(a)^ = nil then Result := pynone else Result := TObject(PPyFP(a)^);
+    Result := PyBoxByKind(a, 6, found);
+    if (pyvartag(Result) = 7) and (pyvarobj(Result) = nil) then Result := pynone;
     Exit;
   end;
   Result := PyBoxByKind(a, fi^.TypeKind, found);
@@ -19946,18 +20159,11 @@ begin
 end;
 
 procedure pyobj_slot_set(const v: Variant; idx: Integer; const val: Variant);
-var fi: PFieldInfo; a, old: Pointer;
+var fi: PFieldInfo; a: Pointer;
 begin
   fi := PyObjSlot(pyvarobj(v), idx);
   a := Pointer(NativeInt(pyvarobj(v)) + NativeInt(fi^.Offset));
-  if fi^.TypeKind = 6 then
-  begin
-    old := PPyFP(a)^;
-    if pyvartag(val) = 0 then PPyFP(a)^ := nil else PPyFP(a)^ := pyvarobj(val);
-    if PPyFP(a)^ <> nil then PXXObjRetain(PPyFP(a)^);
-    if old <> nil then PXXObjRelease(old);
-  end
-  else if not PyStoreByKind(a, fi^.TypeKind, val) then
+  if not PyStoreByKind(a, fi^.TypeKind, val) then
     raise TypeError.Create('cannot copy field ' + fi^.NamePtr^);
 end;
 
@@ -20470,6 +20676,38 @@ begin
   pyv_eq_list := pylist_eq_v(a, v);
 end;
 
+{$ifdef PXX_THREADSAFE}
+{ l[i] in v, False when another thread has made l shorter }
+function PyListTakeAt(l: TPyList; i: Integer; var v: Variant): Boolean;
+var m: Boolean;
+begin
+  m := PyListEnter(l);
+  Result := i < l.FLen;
+  if Result then PyVarSlotSet(PPyVarRec(@v), PPyVarRec(NativeInt(l.FItems) + i * 16));
+  if m then PyListLeave(l);
+end;
+
+function PyListEqShared(a, b: TPyList; sets: Boolean): Boolean;
+var i: Integer; x, y: Variant;
+begin
+  Result := False;
+  for i := 0 to a.FLen - 1 do
+  begin
+    if not PyListTakeAt(a, i, x) then Exit;
+    if sets then
+    begin
+      if not pycontains(b, x) then Exit;
+    end
+    else
+    begin
+      if not PyListTakeAt(b, i, y) then Exit;
+      if not PyVarEq(PPyVarRec(@x), PPyVarRec(@y)) then Exit;
+    end;
+  end;
+  Result := True;
+end;
+{$endif}
+
 function pylist_eq(a: TPyList; b: TPyList): Boolean;
 var
   i: Integer;
@@ -20517,6 +20755,9 @@ begin
        (a.FKind = PYSEQ_TUPLE) or (b.FKind = PYSEQ_TUPLE) then Exit;
     { equal lengths and no duplicates on either side (add() dedups), so
       "every element of a is in b" is enough }
+    {$ifdef PXX_THREADSAFE}
+    if PyThreadsOn then begin Result := PyListEqShared(a, b, True); Exit; end;
+    {$endif}
     for i := 0 to a.FLen - 1 do
     begin
       if PySetFind(b, PPyVarRec(NativeInt(a.FItems) + i * 16)) < 0 then Exit;
@@ -20524,6 +20765,13 @@ begin
     Result := True;
     Exit;
   end;
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if (a.FKind <> PYSEQ_TUPLE) or (b.FKind <> PYSEQ_TUPLE) then
+  begin
+    Result := PyListEqShared(a, b, False);
+    Exit;
+  end;
+  {$endif}
   for i := 0 to a.FLen - 1 do
     if not PyVarEq(PPyVarRec(NativeInt(a.FItems) + i * 16),
                    PPyVarRec(NativeInt(b.FItems) + i * 16)) then Exit;
@@ -43018,6 +43266,12 @@ begin
   else if nm = 'KeysView' then Result := view and (TPyList(o).FKind = PYSEQ_KEYS)
   else if nm = 'ItemsView' then Result := view and (TPyList(o).FKind = PYSEQ_ITEMS)
   else if nm = 'ValuesView' then Result := view and (TPyList(o).FKind = PYSEQ_VALUES)
+  else if nm = 'Awaitable' then Result := Has('__await__')
+  else if nm = 'Coroutine' then Result := Has('__await__') and Has('send') and Has('throw') and Has('close')
+  else if nm = 'AsyncIterable' then Result := Has('__aiter__')
+  else if nm = 'AsyncIterator' then Result := Has('__anext__') and Has('__aiter__')
+  else if nm = 'AsyncGenerator' then
+    Result := Has('__anext__') and Has('__aiter__') and Has('asend') and Has('athrow') and Has('aclose')
   else if nm = 'Buffer' then Result := byt
   else Result := False;
 end;
@@ -43217,6 +43471,12 @@ begin
   else if nm = 'Container' then Result := Has('__contains__')
   else if nm = 'Collection' then Result := Has('__len__') and Has('__iter__') and Has('__contains__')
   else if nm = 'Reversible' then Result := Has('__reversed__') and Has('__iter__')
+  else if nm = 'Awaitable' then Result := Has('__await__')
+  else if nm = 'Coroutine' then Result := Has('__await__') and Has('send') and Has('throw') and Has('close')
+  else if nm = 'AsyncIterable' then Result := Has('__aiter__')
+  else if nm = 'AsyncIterator' then Result := Has('__anext__') and Has('__aiter__')
+  else if nm = 'AsyncGenerator' then
+    Result := Has('__anext__') and Has('__aiter__') and Has('asend') and Has('athrow') and Has('aclose')
   else Result := False;
 end;
 
@@ -45459,7 +45719,7 @@ begin
 end;
 
 function PyDictReprIn(d: TPyDict): AnsiString;
-var i: Integer; ks, mc, pair: TPyList; k: Variant; sb: TPyStrBuf;
+var i: Integer; ks, mc, pair: TPyList; k: Variant; sb: TPyStrBuf; {$ifdef PXX_THREADSAFE} vs: TPyList; held: Boolean; {$endif}
 begin
   if d = nil then begin Result := 'None'; Exit; end;
   { A COUNTER prints as CPython's does: `Counter({...})` in most_common order
@@ -45487,13 +45747,24 @@ begin
   end;
   PyBufInit(sb);
   PyBufChar(sb, '{');
+  {$ifdef PXX_THREADSAFE}
+  { keys and values of one moment: another thread may take a key out }
+  held := PyThreadsOn and PyDictEnter(d);
   ks := d.keylist;
+  vs := d.vallist;
+  if held then PyDictLeave(d);
+  {$else}
+  ks := d.keylist;
+  {$endif}
   for i := 0 to ks.count - 1 do
   begin
     if i > 0 then PyBufAdd(sb, ', ');
     k := ks.at(i);
-    begin PyBufAdd(sb, pyvar_repr(k)); PyBufAdd(sb, ': '); PyBufAdd(sb, pyvar_repr(d.fetch(k))); end;
+    PyBufAdd(sb, pyvar_repr(k));
+    PyBufAdd(sb, ': ');
+    PyBufAdd(sb, pyvar_repr({$ifdef PXX_THREADSAFE} vs.at(i) {$else} d.fetch(k) {$endif}));
   end;
+  {$ifdef PXX_THREADSAFE} PXXObjRelease(Pointer(vs)); {$endif}
   { see dict(): keylist constructs a fresh list that nothing else releases }
   PXXObjRelease(Pointer(ks));
   PyBufChar(sb, '}');

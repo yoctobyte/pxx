@@ -1,0 +1,42 @@
+# setattr, a property, __dict__, and a list one thread makes longer while another reads it
+import threading
+class H:
+    pass
+class T:
+    def __init__(self): self.v = ["0", 0]
+    @property
+    def p(self): return self.v
+h = H(); h.v = ["0", 0]
+t = T()
+d = {"v": ["0", 0]}
+any_h = [t, h]
+kind = ""
+bad = []
+def chk(x, i):
+    if x[0] != str(x[1]): bad.append(i)
+def run(i):
+    nm = "v"
+    for j in range(5000):
+        new = [str(j), j]
+        if kind == "byname":
+            setattr(t, nm, new); chk(getattr(t, nm), i)
+        elif kind == "dyn":
+            o = any_h[j % 2]; o.v = new; chk(o.v, i)
+        elif kind == "prop":
+            t.v = new; chk(t.p, i)
+        elif kind == "dict":
+            d["v"] = new; chk(d["v"], i); chk(d.get("v"), i)
+        elif kind == "slotd":
+            h.__dict__["v"] = new; chk(h.v, i)
+        elif kind == "swap":
+            t.v, h.v = new, t.v; chk(t.v, i); chk(h.v, i)
+        elif kind == "iter":
+            any_h[0].v = new
+            for q in t.v: str(q)
+        elif kind == "aug":
+            t.v += new; chk(t.v, i); t.v = new
+for kind in ["byname", "dyn", "prop", "dict", "slotd", "swap", "iter", "aug"]:
+    ts = [threading.Thread(target=run, args=(i,)) for i in range(4)]
+    for x in ts: x.start()
+    for x in ts: x.join()
+    print(kind, bad)

@@ -37,3 +37,29 @@ An `int` annotation is a 64-bit slot by decision
 
 The first is a cost question (a check on every typed operation), the second a
 question of what an annotation in a LIBRARY means; both are the owner's.
+
+## Measured 2027-01-01 (x86-64, on 1196a2cc34; nothing landed)
+
+The text above is wrong about where it wraps. `+ - * <<` on `int` names are
+already exact: inline 64-bit code that goes on to a big integer. The value is
+cut when it is STORED in an `int` slot (`PXXPromoToInt64Wrap`, and
+`pyvar_to_int` for a boxed one). Those raise `OverflowError` past 2**64 already.
+What is silent is the band 2**63 .. 2**64-1, which is kept as a bit pattern on
+purpose: `n & 0xFFFFFFFFFFFFFFFF` into an `int` name, then `if n >= 2**63`.
+
+| change | tight integer loop | uforth |
+| --- | --- | --- |
+| `jo` behind every native typed `+ - * <<` | +0.01% | +0.02% |
+| raise for the band as well | 0 (only the big-integer path changes) | stops in its first definition |
+
+Counts are instructions under callgrind; times on the busy machine were 10%
+apart for two identical programs. Hardly any typed operation of a program is a
+bare machine instruction, which is why the first line is so small.
+
+So the cost is no reason either way. The choice:
+
+- raise from 2**63 on: python-chess stops with a clear error, and so does
+  uforth, which relies on the band;
+- leave it: uforth runs, python-chess computes with negative bitboards silently;
+- let an `int` name hold more than 64 bits, as CPython does: both are right.
+  Cost not measured.

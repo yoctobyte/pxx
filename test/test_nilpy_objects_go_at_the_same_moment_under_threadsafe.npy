@@ -1,0 +1,63 @@
+# __del__ runs where CPython runs it, also where the reads of shared names hold a reference
+import threading
+class N:
+    alive = 0
+    def __init__(self, k):
+        self.k = k
+        N.alive += 1
+        self.pad = "p" * 200
+    def __del__(self):
+        N.alive -= 1
+cur = N(0)
+text = "a"
+class H:
+    def __init__(self): self.cur = N(1); self.t = "b"; self.it = [1]
+    def swap(self, i):
+        self.cur = N(i)
+        self.t = str(i) * 20
+        self.it = [i, i]
+        return self.cur.k + len(self.t) + self.it[0]
+h = H()
+def gen():
+    global cur
+    for i in range(3):
+        cur = N(i)
+        yield cur
+def rep(n):
+    global cur, text
+    s = 0
+    for i in range(n):
+        cur = N(i)
+        text = str(i) * 10
+        s += cur.k + len(text) + h.swap(i)
+        if cur.k != i: print("bad")
+        while text.startswith("zz"): pass
+        if cur: pass
+        for g in gen(): s += g.k
+        x = [cur, h.cur][0]
+        y = cur if i % 2 else h.cur
+        d = {"c": cur}
+        s += getattr(h, "cur").k
+        setattr(h, "cur", N(5))
+        try:
+            s += h.cur.k
+            if i % 7 == 0: raise ValueError(cur)
+        except ValueError as e:
+            s += 1
+        if i % 1000 == 999: cur = None
+    return s
+rep(10)
+print(rep(2000))
+cur = None
+print(N.alive)
+h.cur = None
+print(N.alive)
+cur = N(1); print(N.alive); cur = N(2); print(N.alive); cur = None; print(N.alive)
+def swapf():
+    global cur
+    cur = N(3)
+    k = cur.k
+    print("one", N.alive)
+    cur = None
+    print("none", N.alive)
+swapf()

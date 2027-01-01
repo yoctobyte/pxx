@@ -598,9 +598,12 @@ function PySubTypingHead(const w: AnsiString): Boolean; forward;
 function PySubOwnDef(c: Integer; const nm: AnsiString; lo: Integer): Integer; forward;
 function PySubDecorated(i, lo: Integer): Integer; forward;
 function PySubUnpacks(k: Integer; const nm: AnsiString): Boolean; forward;
+function PyIsBaseSomewhere(const nm: AnsiString): Boolean; forward;
+procedure PyShareRewrite(node: Integer); forward;
 function PyLateSource(const dotted: AnsiString): AnsiString; forward;
 procedure PyLateWaitFor(k: Integer); forward;
 const PY_ABC_NAMES = ':Sequence:MutableSequence:Mapping:MutableMapping:Set:MutableSet:Hashable:Iterable:Iterator:Container:Sized:' +
-             'Collection:Callable:Reversible:Generator:Number:Real:Integral:Complex:Rational:ByteString:Awaitable:Coroutine:';
+             'Collection:Callable:Reversible:Generator:Number:Real:Integral:Complex:Rational:ByteString:Awaitable:Coroutine:' +
+             'AsyncIterable:AsyncIterator:AsyncGenerator:';
 function PySubFindModule(const path: AnsiString; level: Integer): Boolean; forward;
 function PySubModuleNames(var vars: AnsiString): AnsiString; forward;

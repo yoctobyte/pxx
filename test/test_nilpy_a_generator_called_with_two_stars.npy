@@ -1,0 +1,47 @@
+# A generator function or method called with **kw
+def g(a, b=0):
+    yield a
+    yield b
+
+
+def h(**kw):
+    return g(5, **kw)
+
+
+class C:
+    def m(self, a, b=0):
+        yield a
+        yield b
+
+
+class D(C):
+    def r(self, **kw):
+        return list(self.m(**kw))
+
+    def s(self, *a, **kw):
+        return list(self.m(*a, **kw))
+
+
+def dyn(o, k):
+    for x in o.m(**k):
+        print("dyn", x)
+
+
+def typed(o: C, k):
+    for x in o.m(1, **k):
+        print("typed", x)
+
+
+k = {"a": 1}
+for x in g(**k):
+    print(x)
+print(list(g(**k)), list(h(b=2)), list(h()))
+print(D().r(a=4), D().s(1, 2), D().s(1, b=7))
+print(list(C().m(**k)))
+dyn(C(), k)
+typed(D(), {"b": 9})
+for bad in ({"z": 1}, {"a": 1, "b": 2, "c": 3}, {}):
+    try:
+        print(list(g(**bad)))
+    except TypeError as e:
+        print("TypeError")

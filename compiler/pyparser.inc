@@ -12837,6 +12837,7 @@ procedure PyStarFillFromMapping(procIdx, firstSlot, dictSym: Integer;
                                 var headArg, lastArg: Integer); forward;
 procedure PyParseKwTailIntoMapping(dictSym: Integer; const callee: AnsiString); forward;
 function PyDStarAheadInArgs: Boolean; forward;
+function PyDStarInArgsAt(i: Integer): Boolean; forward;
 
 { The lowest parameter slot claimed by the KEYWORD arguments that follow the
   starred element, or -1 when what follows is not an unbroken run of
@@ -25058,6 +25059,8 @@ begin
       Result := True;
       Exit;
     end;
+  { ..in a module that is read later than this one }
+  if UClsCaseSensFields[ci] then Result := PyIsBaseSomewhere(PyRawName(UClsNOff[ci], UClsNLen[ci]));
 end;
 
 { Find an overload of `nm` whose every parameter is ALREADY tyVariant --
@@ -27170,8 +27173,10 @@ begin
     end
     else
     begin
-      if (depth = 1) and atArgStart and (Tokens[k].Kind = tkIdent) and
-         (k + 1 < TokCount) and (Tokens[k + 1].Kind = tkAssign) then
+      { `name=`, or a `**mapping` of them }
+      if (depth = 1) and atArgStart and (k + 1 < TokCount) and
+         ((Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind = tkAssign) or
+          (Tokens[k].Kind = tkPow) or (Tokens[k].Kind = tkStar) and (Tokens[k + 1].Kind = tkStar)) then
       begin
         Result := True;
         Exit;
@@ -27845,11 +27850,17 @@ end;
   mapping when a mapping is actually coming, so every call without one keeps
   the loop it always had. }
 function PyDStarAheadInArgs: Boolean;
-var i, depth: Integer;
+begin
+  Result := PyDStarInArgsAt(TokPos - 1);
+end;
+
+{ ...with the first argument at token i }
+function PyDStarInArgsAt(i: Integer): Boolean;
+var first, depth: Integer;
 begin
   Result := False;
   depth := 0;
-  i := TokPos - 1;
+  first := i;
   while i < TokCount do
   begin
     if Tokens[i].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(depth)
@@ -27862,7 +27873,7 @@ begin
     else if Tokens[i].Kind in [tkNewline, tkEOF] then Exit
     else if (depth = 0) and (Tokens[i].Kind = tkStar) and (i + 1 < TokCount) and
             (Tokens[i + 1].Kind = tkStar) and
-            ((i = TokPos - 1) or (Tokens[i - 1].Kind = tkComma)) then
+            ((i = first) or (Tokens[i - 1].Kind = tkComma)) then
     begin
       Result := True;
       Exit;
@@ -29391,6 +29402,45 @@ begin
     end;
     Inc(j);
   end;
+end;
+
+var
+  PyRdBases: AnsiString;         { `:Shape:Base:`, every name a class of the program has for a base }
+  PyRdBasesAt: Integer = -1;     { for this many classes }
+
+{ Is a class nm the base of one, in whatever module, read or not? }
+function PyIsBaseSomewhere(const nm: AnsiString): Boolean;
+var c, j: Integer; w: AnsiString;
+
+  procedure Add(const w: AnsiString);
+  begin
+    if (w <> '') and (Pos(':' + w + ':', PyRdBases) = 0) then PyRdBases := PyRdBases + w + ':';
+  end;
+
+begin
+  PyClsAttrRedeclScan;
+  if PyRdBasesAt <> PyRdCount then
+  begin
+    PyRdBasesAt := PyRdCount;
+    PyRdBases := ':';
+    for c := 0 to PyRdCount - 1 do
+    begin
+      j := PyRdClsTok[c] + 1;
+      if Tokens[j].Kind <> tkLParen then Continue;
+      Inc(j);
+      while not (Tokens[j].Kind in [tkRParen, tkNewline, tkEOF]) do
+      begin
+        if (Tokens[j].Kind = tkIdent) and (Tokens[j + 1].Kind in [tkComma, tkRParen, tkLBrack]) then
+        begin
+          w := GetTokenStr(j);
+          Add(w);
+          Add(PyRdImportedAs(j));
+        end;
+        Inc(j);
+      end;
+    end;
+  end;
+  Result := Pos(':' + nm + ':', PyRdBases) > 0;
 end;
 
 var
@@ -43227,6 +43277,16 @@ begin
     Error('Nil Python: a generator value needs lib/rtl/slgen in scope');
   if FindProc('pygen_iter_new') < 0 then
     Error('Nil Python: pylib (pygen_iter_new) not loaded');
+  { `g(**kw)`: which parameter gets what shows at run time; g as a value binds them }
+  if (CurTok.Kind = tkLParen) and PyDStarInArgsAt(TokPos) then
+  begin
+    if PyCapCount[gpi] > 0 then
+      Error('Nil Python: `' + Procs[gpi].Name + '(**..)` is not supported for a generator that uses names ' +
+            'of the def around it -- write `f = ' + Procs[gpi].Name + '`, then `f(**..)`');
+    if recvNode < 0 then Result := PyMakeDynCall(PyMakeFuncValueFor(gpi, Procs[gpi].Name))
+    else Result := PyMakeDynCall(PyMakeBoundMethod(gpi, recvNode));
+    Exit;
+  end;
   Expect(tkLParen, '(');
   if ProcPyStarIdx[gpi] >= 0 then
     Error('Nil Python: a generator with *args is not supported yet (`'
@@ -71321,6 +71381,7 @@ end;
 {$I pyclsown.inc}
 {$I pyhasattr.inc}
 {$I pysub.inc}
+{$I pyshare.inc}
 
 procedure PyLexImportClosure;
 { The main program's closure: every module it imports, transitively. }
@@ -71335,7 +71396,7 @@ begin
     PyByNameInsert(done, a, z);
     PyLexImportClosureRange(a, z);
   end;
-  if done > 1 then PyRegisterClassShells;      { a module as a value is a class }
+  if PyModsAskedInsert or (done > 1) then PyRegisterClassShells;      { a module as a value is a class }
   PyByNameOpen := False;
 end;
 

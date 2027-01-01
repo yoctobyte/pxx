@@ -1,0 +1,30 @@
+# Each thread its own big integers (on i386 the sign of a division was shared)
+import threading
+kind = ""
+bad = []
+K = 2 ** 70
+def one(i):
+    mine = 3 ** 50 + i
+    for j in range(2000):
+        if kind == "make":
+            x = 2 ** 70
+        elif kind == "add":
+            x = mine + j
+            if x - j != mine: bad.append(x)
+        elif kind == "read":
+            x = mine
+            if x != mine: bad.append(x)
+        elif kind == "cmp":
+            if mine < 5: bad.append(1)
+        elif kind == "glob":
+            x = K
+            if x < 5: bad.append(x)
+        elif kind == "str":
+            if str(mine)[:4] != "7178": bad.append(str(mine))
+        elif kind == "mul":
+            if mine * 3 // 3 != mine: bad.append(1)
+for kind in ["make", "add", "read", "cmp", "glob", "str", "mul"]:
+    ts = [threading.Thread(target=one, args=(i,)) for i in range(4)]
+    for t in ts: t.start()
+    for t in ts: t.join()
+    print(kind, bad)

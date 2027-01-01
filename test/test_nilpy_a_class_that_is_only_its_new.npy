@@ -1,0 +1,52 @@
+# class make(tuple[A, B]) whose __new__ gives a plain tuple
+from typing import Generic, TypeVar
+
+T = TypeVar("T")
+
+
+class Sender(Generic[T]):
+    def __init__(self, box):
+        self.box = box
+
+    def send(self, v: T) -> None:
+        self.box.append(v)
+
+
+class Receiver(Generic[T]):
+    def __init__(self, box):
+        self.box = box
+
+    def receive(self) -> T:
+        return self.box.pop(0)
+
+
+class make_streams(tuple[Sender[T], Receiver[T]]):
+    """Make a stream, as a pair."""
+
+    def __new__(cls, size: float = 0, item: object = None) -> tuple[Sender[T], Receiver[T]]:
+        if size < 0:
+            raise ValueError("negative")
+        box = [size]
+        return (Sender(box), Receiver(box))
+
+
+s, r = make_streams(2)
+s.send("a")
+print(r.receive(), r.receive())
+a = make_streams[int]()
+print(type(a), len(a))
+a[0].send(4)
+print(a[1].receive(), a[1].receive())
+try:
+    make_streams(-1)
+except ValueError as e:
+    print(e)
+
+
+class Pair(tuple):
+    def __new__(cls, a, b):
+        return super().__new__(cls, (a, b))
+
+
+p = Pair(1, 2)
+print(p, isinstance(p, Pair), isinstance(p, tuple), p[1])

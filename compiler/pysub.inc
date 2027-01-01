@@ -8088,6 +8088,66 @@ begin
     end;
 end;
 
+{ Is there an `import m` (or `import x as m`) above token k? m: the module }
+function PySubImportsWhole(var m: AnsiString; k, lo: Integer): Boolean;
+var i: Integer;
+begin
+  Result := False;
+  for i := lo + 1 to k - 1 do
+    if PyNcIs(i, m) and (Tokens[i + 1].Kind in [tkNewline, tkComma]) and (Tokens[PyNcLineOf(i)].Kind = tkUses) then
+    begin
+      Result := (Tokens[i - 1].Kind in [tkUses, tkComma]) or PyNcIs(i - 1, 'as') and (Tokens[i - 3].Kind in [tkUses, tkComma]);
+      if PyNcIs(i - 1, 'as') then m := PyLexTokText(i - 2);
+      if Result then Exit;
+    end;
+end;
+
+{ Is the imported class at token k (`w`, or `m.w` of an `import m`) one that
+  PySubNew takes, by the text of its module, which may be lexed later? }
+function PySubExtPlain(k, lo: Integer; var hasNew: Boolean): Boolean;
+var path, t, todo, bases, h, w: AnsiString; level, p, n: Integer;
+begin
+  Result := False;
+  w := PyLexTokText(k);
+  if Tokens[k + 1].Kind = tkDot then
+  begin
+    path := w;
+    level := 0;
+    if not PySubFromOf(path, k, lo, h, level) then
+    begin
+      level := 0;
+      if not PySubImportsWhole(path, k, lo) then Exit;
+    end
+    else if h = '' then
+    else if h[Length(h)] = '/' then path := h + path
+    else path := h + '/' + path;
+    w := PyLexTokText(k + 2);
+  end
+  else if not PySubFromOf(w, k, lo, path, level) then Exit;
+  if not PySubFindModule(path, level) or PyMvPas or not PyMvOwn then Exit;
+  t := PyMvText;
+  todo := w + ':';
+  n := 0;
+  while (todo <> '') and (n < 40) do
+  begin
+    Inc(n);
+    p := Pos(':', todo);
+    h := Copy(todo, 1, p - 1);
+    todo := Copy(todo, p + 1, Length(todo));
+    if (h = '') or (h = 'object') or (h = 'ABC') or (h = 'Generic') or (h = 'Protocol') then Continue;
+    if not PySubBasesIn(t, h, bases) then Exit;
+    todo := todo + Copy(bases, 2, Length(bases));
+    { its own text, up to a line that starts at the margin }
+    p := Pos(#10 + 'class ' + h, #10 + t);
+    if p = 0 then Exit;
+    h := Copy(t, p, Length(t));
+    p := 1;
+    while (p < Length(h)) and not ((h[p] = #10) and not (h[p + 1] in [' ', #9, #10, #13, '#', ')'])) do Inc(p);
+    if Pos('    def __new__(', Copy(h, 1, p)) > 0 then hasNew := True;
+  end;
+  Result := True;
+end;
+
 { Is the imported class w one over str, int or float? The main file is lexed
   before its modules: their text says it. }
 function PySubExtValue(w: AnsiString; i, lo: Integer): Boolean;
@@ -8223,8 +8283,49 @@ begin
          not PyNcIs(i + 2, 'as') and PyNcIs(k - 2, 'datetime') then Result := True;
 end;
 
+{ The name at k as the module has it that it comes from: Scope for the S of
+  `from m import Scope as S`. }
+function PySubImportedAs(k, lo: Integer): AnsiString;
+var i: Integer;
+begin
+  Result := PyLexTokText(k);
+  if k > 0 then if Tokens[k - 1].Kind = tkDot then Exit;
+  for i := k - 2 downto lo + 3 do
+    if PyNcIs(i, Result) and (Tokens[i - 1].Kind = tkIdent) and PyNcIs(i - 1, 'as') and (Tokens[i - 2].Kind = tkIdent) then
+      if PyNcIs(PyNcLineOf(i), 'from') then begin Result := PyLexTokText(i - 2); Exit; end;
+end;
+
+{ `class make_streams(tuple[A, B]):` whose __new__ makes no instance of it, no
+  __new__ of a base is called in it: what it answers is all there is, and the
+  base is for a checker (anyio). }
+procedure PySubNewOnly(lo: Integer);
+var i, k, z, e, f: Integer; ok: Boolean;
+begin
+  for i := TokCount - 8 downto lo + 1 do
+    if (Tokens[i].Kind = tkClass) and (Tokens[i + 2].Kind = tkLParen) and PyNcIs(i + 3, 'tuple') and PyNcLineStart(i, lo) then
+    begin
+      z := PySubClose(i + 2);
+      k := i + 4;
+      if Tokens[k].Kind = tkLBrack then k := PySubClose(k) + 1;
+      if Tokens[k].Kind = tkComma then Inc(k);
+      if k <> z then Continue;
+      e := PyNcEnd(i);
+      if e < 0 then Continue;
+      f := -1;
+      ok := True;
+      for k := z to e - 1 do
+        if Tokens[k].Kind = tkFunction then
+          if PyNcIs(k + 1, '__new__') and (f < 0) then f := k
+          else if PySubInClassBody(k, lo) then ok := False;
+      if not ok or (f < 0) then Continue;
+      for k := f + 2 to PyNcEnd(f) - 1 do
+        if PyNcIs(k, '__new__') or PyNcIs(k, 'super') then ok := False;
+      if ok then RemoveTokens(i + 2, z - i - 1);
+    end;
+end;
+
 procedure PySubNew(lo: Integer);
-var i, j, k, e, d, z, own, line: Integer; plain, hasNew, dated, other, init, exc: Boolean; nm, base, w, callee: AnsiString; b: TPyTokBuf;
+var i, j, k, e, d, z, own, line: Integer; plain, hasNew, dated, other, init, exc, extNew: Boolean; nm, base, w, callee: AnsiString; b: TPyTokBuf;
 
   procedure Raw(at, open: Integer);
   { tokens at..open are the callee: keep the first argument only }
@@ -8265,6 +8366,8 @@ var i, j, k, e, d, z, own, line: Integer; plain, hasNew, dated, other, init, exc
 
 begin
   PySubPlainInit;
+  PySubNewOnly(lo);
+  extNew := False;
   i := lo;
   while i < TokCount - 5 do
   begin
@@ -8298,17 +8401,30 @@ begin
             if base = '' then base := PyLexTokText(k);
             dated := True;
           end
+          else if (Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind = tkDot) and (Tokens[k + 2].Kind = tkIdent) and
+                  (Tokens[k + 3].Kind in [tkComma, tkRParen]) and PySubExtPlain(k, lo, extNew) then
+          begin
+            other := True;
+            if extNew and (base = '') then begin base := PyLexTokText(k) + '.' + PyLexTokText(k + 2); hasNew := True; end;
+            extNew := False;
+            k := k + 2;
+          end
           else if Tokens[k].Kind = tkIdent then
           begin
             other := True;
             w := ':' + PyLexTokText(k) + ':';
+            if Pos(w, PyPlainNames) = 0 then w := ':' + PySubImportedAs(k, lo) + ':';   { PySubValues may know the other name }
             if (Tokens[k - 1].Kind <> tkDot) and (Pos(w, PyExcNames) > 0) then exc := True
             else if (Tokens[k - 1].Kind = tkDot) or (Pos(w, PyPlainNames) = 0) and (w <> ':ABC:') and
                (w <> ':dict:') and (w <> ':list:') and (w <> ':set:') and
                not ((Pos(w, ':Number:Complex:Real:Rational:Integral:') > 0) and PySubImports(lo, 'numbers', PyLexTokText(k))) and
                not ((Pos(w, ':Sequence:MutableSequence:Mapping:MutableMapping:Set:MutableSet:Collection:Container:Sized:Iterable:Hashable:') > 0) and
                     PySubImports(lo, 'collections.abc', PyLexTokText(k))) then
-              plain := False;
+            begin
+              if not PySubExtPlain(k, lo, extNew) then plain := False
+              else if extNew and (base = '') then begin base := PyLexTokText(k); hasNew := True; end;
+              extNew := False;
+            end;
             if ((w = ':_pxxstr:') or (w = ':_pxxint:') or (w = ':_pxxfloat:')) and (Pos(w, PyNewNames) = 0) then
               PyNewNames := PyNewNames + Copy(w, 2, Length(w) - 1);
             if (base = '') and (Pos(w, PyNewNames) > 0) then begin base := PyLexTokText(k); hasNew := True; end;
@@ -17796,7 +17912,7 @@ end;
 procedure PySubTypingAbc(lo: Integer);
 const ABCS = ':Hashable:Iterable:Iterator:Reversible:Generator:Sized:Container:Collection:Callable:Sequence:' +
              'MutableSequence:MutableSet:Mapping:MutableMapping:Awaitable:Coroutine:AsyncIterable:AsyncIterator:' +
-             'MappingView:KeysView:ItemsView:ValuesView:';
+             'AsyncGenerator:MappingView:KeysView:ItemsView:ValuesView:';
 var i, k, c, at: Integer; asked, own, nm: AnsiString; b: TPyTokBuf;
 begin
   asked := ':'; own := ':';
@@ -20490,7 +20606,8 @@ begin
       nm := PyLexTokText(i + 2);
       free := (nm <> 'NamedTuple') and (nm <> 'TYPE_CHECKING');
       if free and (Pos(':' + nm + ':', ':Hashable:Iterable:Iterator:Reversible:Generator:Sized:Container:Collection:' +
-         'Callable:Sequence:MutableSequence:AbstractSet:MutableSet:Mapping:MutableMapping:') > 0) then free := not PySubAbcAsked(i, lo);
+         'Callable:Sequence:MutableSequence:AbstractSet:MutableSet:Mapping:MutableMapping:Awaitable:Coroutine:' +
+         'AsyncIterable:AsyncIterator:AsyncGenerator:') > 0) then free := not PySubAbcAsked(i, lo);
       if free then
         for k := lo + 1 to TokCount - 2 do
           if PyNcIs(k, nm) and (Tokens[k - 1].Kind <> tkDot) and
@@ -20548,7 +20665,7 @@ begin
             (w = 'Iterable') or (w = 'Iterator') or (w = 'Sequence') or (w = 'MutableSequence') or
             (w = 'Mapping') or (w = 'MutableMapping') or (w = 'Collection') or (w = 'Generator') or
             (w = 'Literal') or (w = 'Annotated') or (w = 'DefaultDict') or (w = 'Awaitable') or
-            (w = 'Coroutine') or (w = 'AbstractSet') or (w = 'Container') or (w = 'Deque') or
+            (w = 'Coroutine') or (w = 'AsyncIterable') or (w = 'AsyncIterator') or (w = 'AsyncGenerator') or (w = 'AbstractSet') or (w = 'Container') or (w = 'Deque') or
             (w = 'Match') or (w = 'Pattern');
 end;
 
@@ -30364,7 +30481,8 @@ begin
       if (Tokens[k - 1].Kind = tkLBrack) and PyNcIs(k - 2, 'Callable') then Dec(k);
       if (Tokens[k - 1].Kind = tkIdent) and
          (Pos(':' + PyLexTokText(k - 1) + ':', ':Union:Optional:Callable:Dict:dict:Tuple:tuple:List:list:Mapping:MutableMapping:' +
-              'Set:FrozenSet:Type:Literal:Generator:Iterator:Iterable:Sequence:MutableSequence:Generic:Annotated:Awaitable:Coroutine:') > 0) then
+              'Set:FrozenSet:Type:Literal:Generator:Iterator:Iterable:Sequence:MutableSequence:Generic:Annotated:Awaitable:Coroutine:' +
+              'AsyncIterable:AsyncIterator:AsyncGenerator:') > 0) then
         RemoveTokens(i, 1);
     end;
 end;
@@ -34684,6 +34802,8 @@ end;
   known here. `__reduce__ = object.__reduce__` in a class: what it has anyway.
   `sys.modules[__name__]`, not stored into: a module object with the names this
   file has bound by then (PySubGlobals). }
+var PyModsAsked: AnsiString;           { `:asyncio:curio:`, what `"asyncio" in sys.modules` names }
+
 { `"readline" in sys.modules`, `sys.modules.get(n)`: a dict of its own
   (lib/rtl/mimic__pxxsysmod.py) with what this file imports at its top. }
 procedure PySubSysModules(lo: Integer);
@@ -34704,6 +34824,20 @@ begin
     begin
       PyNcSetName(i - 2, '_pxxsysmod');
       hit := True;
+      { "asyncio" in sys.modules, sys.modules.get("asyncio"), sys.modules["asyncio"] }
+      k := -1;
+      if i > lo + 4 then
+        if (Tokens[i - 3].Kind = tkIn) then
+          if Tokens[i - 4].Kind = tkString then k := i - 4
+          else if (Tokens[i - 4].Kind = tkNot) and (Tokens[i - 5].Kind = tkString) then k := i - 5;
+      if (Tokens[i + 1].Kind = tkLBrack) and (Tokens[i + 2].Kind = tkString) then k := i + 2;
+      if PyNcIs(i + 2, 'get') and (Tokens[i + 3].Kind = tkLParen) and (Tokens[i + 4].Kind = tkString) then k := i + 4;
+      if k >= 0 then
+      begin
+        w := GetTokenStr(k);
+        if PyModsAsked = '' then PyModsAsked := ':';
+        if (Pos(':' + w + ':', PyModsAsked) = 0) and PySubModuleThere(w) then PyModsAsked := PyModsAsked + w + ':';
+      end;
     end;
   if not hit then Exit;
   names := ' ';
@@ -34954,11 +35088,10 @@ begin
   if Pos(':' + w + ':', PyByNames) = 0 then PyByNames := PyByNames + w + ':';
 end;
 
-{ The main program's `import a.b as _pxxby1` / `pymod_put("a.b", _pxxby1)` for
-  those from place `done` of PyByNames on, behind its leading imports. The range
-  of the imports is [a, z). }
-procedure PyByNameInsert(var done: Integer; out a, z: Integer);
-var i, e, n, was: Integer; b: TPyTokBuf; t1, t2, w: AnsiString;
+{ Into the main program, behind its leading imports: the imports t1, whose range
+  becomes [a, z), and the statements t2. }
+procedure PyMainInsert(const t1, t2: AnsiString; out a, z: Integer);
+var i, e, n, was: Integer; b: TPyTokBuf;
 begin
   i := 0;
   while i < MainProgramTokCount do
@@ -34968,17 +35101,6 @@ begin
     while (i < MainProgramTokCount) and not (Tokens[i].Kind in [tkNewline, tkSemicolon]) do
       if Tokens[i].Kind = tkLParen then i := PySubClose(i) + 1 else Inc(i);
     Inc(i);
-  end;
-  t1 := '';
-  t2 := '';
-  while done < Length(PyByNames) do
-  begin
-    e := done + 1;
-    while PyByNames[e] <> ':' do Inc(e);
-    w := Copy(PyByNames, done + 1, e - done - 1);
-    done := e;
-    t1 := t1 + 'import ' + w + ' as _pxxby' + AIntToStr(e) + #10;
-    t2 := t2 + 'pymod_put("' + w + '", _pxxby' + AIntToStr(e) + ')' + #10;
   end;
   e := 1;
   if i > 0 then e := Tokens[i - 1].Line;
@@ -34996,6 +35118,67 @@ begin
   was := PyLexedRangeEnd(0);
   PyTbInsert(i, b);
   Inc(MainProgramTokCount, PyLexedRangeEnd(0) - was);
+end;
+
+{ The main program's `import a.b as _pxxby1` / `pymod_put("a.b", _pxxby1)` for
+  those from place `done` of PyByNames on. }
+procedure PyByNameInsert(var done: Integer; out a, z: Integer);
+var e: Integer; t1, t2, w: AnsiString;
+begin
+  t1 := '';
+  t2 := '';
+  while done < Length(PyByNames) do
+  begin
+    e := done + 1;
+    while PyByNames[e] <> ':' do Inc(e);
+    w := Copy(PyByNames, done + 1, e - done - 1);
+    done := e;
+    t1 := t1 + 'import ' + w + ' as _pxxby' + AIntToStr(e) + #10;
+    t2 := t2 + 'pymod_put("' + w + '", _pxxby' + AIntToStr(e) + ')' + #10;
+  end;
+  PyMainInsert(t1, t2, a, z);
+end;
+
+{ `"asyncio" in sys.modules` in a file that has no import of it at its top: some
+  other file of the program may have (sniffio). True: the main program notes it. }
+function PyModsAskedInsert: Boolean;
+var i, d, k, idx, lo, hi, e: Integer; w, found: AnsiString; a, z: Integer;
+begin
+  Result := False;
+  if Length(PyModsAsked) < 3 then Exit;
+  found := ' ';
+  idx := 0;
+  while PyPyRangeAt(idx, lo, hi) do
+  begin
+    Inc(idx);
+    d := 0;
+    for i := lo to hi - 2 do
+      if Tokens[i].Kind = tkIndent then Inc(d)
+      else if Tokens[i].Kind = tkDedent then Dec(d)
+      else if (d = 0) and ((Tokens[i].Kind = tkUses) or PyNcIs(i, 'from')) and PyNcLineStart(i, lo) then
+      begin
+        k := i + 1;
+        while Tokens[k].Kind = tkIdent do
+        begin
+          w := PyLexTokText(k);
+          while (Tokens[k + 1].Kind = tkDot) and (Tokens[k + 2].Kind = tkIdent) do
+          begin
+            if (Pos(':' + w + ':', PyModsAsked) > 0) and (Pos(' ' + w + ' ', found) = 0) then found := found + w + ' ';
+            k := k + 2;
+            w := w + '.' + PyLexTokText(k);
+          end;
+          if (Pos(':' + w + ':', PyModsAsked) > 0) and (Pos(' ' + w + ' ', found) = 0) then found := found + w + ' ';
+          if Tokens[i].Kind <> tkUses then Break;
+          Inc(k);
+          if PyNcIs(k, 'as') then k := k + 2;
+          if Tokens[k].Kind <> tkComma then Break;
+          Inc(k);
+        end;
+      end;
+  end;
+  if Length(found) < 2 then Exit;
+  PyMainInsert('import _pxxsysmod' + #10, '_pxxsysmod.note("' + Copy(found, 2, Length(found) - 2) + '", "__main__")' + #10, a, z);
+  Result := True;
 end;
 
 { `import_module(path)` and `__import__(path, None, None, [name])` with a path

@@ -1,0 +1,12 @@
+1
+0
+[1, 0] [5, 2] [5, 0]
+[4, 0] [1, 2] [1, 7]
+[1, 0]
+dyn 1
+dyn 0
+typed 1
+typed 9
+TypeError
+TypeError
+TypeError
