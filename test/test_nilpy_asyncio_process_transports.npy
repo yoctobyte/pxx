@@ -1,0 +1,129 @@
+# processes under asyncio: loop.subprocess_exec and _shell, protocols of one's own, and what anyio reads
+import asyncio
+import asyncio.subprocess
+from asyncio.base_events import _run_until_complete_cb
+
+
+class Mine(asyncio.subprocess.SubprocessStreamProtocol):
+    def __init__(self):
+        super().__init__(limit=2**16, loop=asyncio.get_running_loop())
+        self.exited = asyncio.Event()
+
+    def process_exited(self):
+        super().process_exited()
+        self.exited.set()
+
+
+class Log(asyncio.SubprocessProtocol):
+    def __init__(self, over):
+        self.over = over
+        self.log = []
+        self.data = {1: b"", 2: b""}
+
+    def connection_made(self, transport):
+        self.log.append("made")
+        self.transport = transport
+
+    def pipe_data_received(self, fd, data):
+        self.data[fd] += data
+
+    def pipe_connection_lost(self, fd, exc):
+        self.log.append(("pipe", fd, exc))
+
+    def process_exited(self):
+        self.log.append("exited %s" % self.transport.get_returncode())
+
+    def connection_lost(self, exc):
+        self.log.append("lost")
+        self.over.set_result(None)
+
+
+async def main():
+    loop = asyncio.get_running_loop()
+    me = asyncio.current_task()
+    print(any(cb is _run_until_complete_cb for cb, context in me._callbacks), me._fut_waiter, me._must_cancel)
+
+    async def sleeper():
+        await asyncio.sleep(30)
+    t = asyncio.create_task(sleeper())
+    await asyncio.sleep(0)
+    print(isinstance(t._fut_waiter, asyncio.Future), t._fut_waiter.cancelled())
+    t.cancel()
+    try:
+        await t
+    except asyncio.CancelledError:
+        print("cancelled", t._fut_waiter)
+
+    transport, protocol = await loop.subprocess_exec(Mine, "cat", stdin=asyncio.subprocess.PIPE,
+                                                     stdout=asyncio.subprocess.PIPE, stderr=None)
+    p = asyncio.subprocess.Process(transport, protocol, loop)
+    print(p.pid == transport.get_pid(), p.returncode, p.stderr, transport.get_pipe_transport(2), repr(p).split()[0])
+    p.stdin.write(b"one\ntwo\n")
+    await p.stdin.drain()
+    print(await p.stdout.readline())
+    p.stdin.close()
+    await p.stdin.wait_closed()
+    print(await p.stdout.read())
+    await protocol.exited.wait()
+    print(await p.wait(), p.returncode, transport.is_closing())
+    try:
+        p.kill()
+    except ProcessLookupError as e:
+        print("gone", e.args)
+
+    for how in range(3):
+        over = loop.create_future()
+        if how == 0:
+            transport, q = await loop.subprocess_shell(lambda: Log(over), "echo out; echo err >&2; exit 3", stdin=None)
+        elif how == 1:
+            transport, q = await loop.subprocess_exec(lambda: Log(over), "sleep", "30", stdin=None, stdout=None, stderr=None)
+            transport.terminate()
+        else:
+            transport, q = await loop.subprocess_exec(lambda: Log(over), "sleep", "30", stdin=None, stderr=None)
+            transport.close()
+        await over
+        print(sorted(map(str, q.log)), q.log[0], q.log[-1], q.data, transport.get_returncode())
+
+    p = await asyncio.create_subprocess_exec("cat", stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE)
+    big = b"0123456789" * 50000
+    out, err = await p.communicate(big)
+    print(out == big, err, p.returncode)
+    p = await asyncio.create_subprocess_shell("sleep 0.1; exit 7")
+    print(p.stdin, p.stdout, p.returncode, await asyncio.gather(p.wait(), p.wait()), await p.wait())
+    p = await asyncio.create_subprocess_exec("sleep", "30")
+    p.send_signal(2)
+    print(await p.wait())
+    for bad in ({"shell": True}, {"text": True}, {"bufsize": 5}, {"encoding": "utf-8"}, {"universal_newlines": True}, {"errors": "x"}):
+        try:
+            await loop.subprocess_exec(Mine, "true", **bad)
+        except ValueError as e:
+            print(e)
+    for cmd, kw in ((["true"], {}), ("true", {"shell": False})):
+        try:
+            await loop.subprocess_shell(Mine, cmd, **kw)
+        except ValueError as e:
+            print(e)
+    try:
+        await asyncio.create_subprocess_exec("/no/such/program")
+    except FileNotFoundError as e:
+        print(e)
+
+
+asyncio.run(main())
+
+
+async def leaves():
+    raise SystemExit(4)
+loop = asyncio.new_event_loop()
+try:
+    loop.run_until_complete(leaves())
+except SystemExit as e:
+    print("exit", e.code)
+print(loop.run_until_complete(asyncio.sleep(0.01, "still runs")))
+loop.close()
+
+import signal
+import subprocess
+q = subprocess.Popen(["sleep", "30"])
+q.send_signal(signal.SIGINT)
+print(q.wait(), q.send_signal(9))

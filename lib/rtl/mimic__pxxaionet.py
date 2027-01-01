@@ -108,7 +108,23 @@ class DatagramTransport(BaseTransport):
 
 
 class SubprocessTransport(BaseTransport):
-    pass
+    def get_pid(self) -> Any:
+        raise NotImplementedError
+
+    def get_returncode(self) -> Any:
+        raise NotImplementedError
+
+    def get_pipe_transport(self, fd: Any) -> Any:
+        raise NotImplementedError
+
+    def send_signal(self, signal: Any) -> None:
+        raise NotImplementedError
+
+    def terminate(self) -> None:
+        raise NotImplementedError
+
+    def kill(self) -> None:
+        raise NotImplementedError
 
 
 class BaseProtocol:
@@ -959,6 +975,34 @@ class _UnixSelectorEventLoop(BaseEventLoop):
     async def connect_write_pipe(self, protocol_factory: Any, pipe: Any) -> Any:
         return await self._piped(protocol_factory, pipe, False)
 
+    async def subprocess_exec(self, protocol_factory: Any, program: Any, *args: Any, stdin: Any = _sub.PIPE,
+                              stdout: Any = _sub.PIPE, stderr: Any = _sub.PIPE, universal_newlines: Any = False,
+                              shell: Any = False, bufsize: Any = 0, encoding: Any = None, errors: Any = None,
+                              text: Any = None, **kwargs: Any) -> Any:
+        if shell:
+            raise ValueError("shell must be False")
+        _only_bytes(universal_newlines, bufsize, text, encoding, errors)
+        return await self._process(protocol_factory, [program] + list(args), False, stdin, stdout, stderr, kwargs)
+
+    async def subprocess_shell(self, protocol_factory: Any, cmd: Any, *, stdin: Any = _sub.PIPE,
+                               stdout: Any = _sub.PIPE, stderr: Any = _sub.PIPE, universal_newlines: Any = False,
+                               shell: Any = True, bufsize: Any = 0, encoding: Any = None, errors: Any = None,
+                               text: Any = None, **kwargs: Any) -> Any:
+        if not isinstance(cmd, (bytes, str)):
+            raise ValueError("cmd must be a string")
+        if not shell:
+            raise ValueError("shell must be True")
+        _only_bytes(universal_newlines, bufsize, text, encoding, errors)
+        return await self._process(protocol_factory, cmd, True, stdin, stdout, stderr, kwargs)
+
+    async def _process(self, factory: Any, args: Any, shell: bool, stdin: Any, stdout: Any, stderr: Any,
+                       kwds: Any) -> Any:
+        p: Any = factory()
+        t: Any = _ProcessTransport(self, p, _sub.Popen(args, shell=shell, stdin=stdin, stdout=stdout, stderr=stderr,
+                                                       bufsize=0, **kwds))
+        await t._open()
+        return t, p
+
     async def _piped(self, factory: Any, pipe: Any, reads: bool) -> Any:
         p: Any = factory()
         t: Any = _PipeTransport(self, pipe, p, reads)
@@ -1064,7 +1108,39 @@ class _UnixSelectorEventLoop(BaseEventLoop):
 _LIMIT = 65536
 
 
-class StreamReaderProtocol(Protocol):
+class FlowControlMixin:
+    _paused = False
+    _gone = False
+
+    def pause_writing(self) -> None:
+        self._paused = True
+
+    def resume_writing(self) -> None:
+        self._paused = False
+        self._drained(None)
+
+    def _drained(self, exc: Any) -> None:
+        w: Any = self._drains
+        self._drains = []
+        for f in w:
+            if f.done():
+                continue
+            if exc is None:
+                f.set_result(None)
+            else:
+                f.set_exception(exc)
+
+    async def _drain(self) -> None:
+        if self._gone:
+            raise ConnectionResetError("Connection lost")
+        if not self._paused:
+            return
+        f: Any = self._loop.create_future()
+        self._drains.append(f)
+        await f
+
+
+class StreamReaderProtocol(FlowControlMixin, Protocol):
     def __init__(self, stream_reader: Any, client_connected_cb: Any = None, loop: Any = None) -> None:
         self._loop: Any = get_event_loop() if loop is None else loop
         self._reader: Any = stream_reader
@@ -1117,33 +1193,6 @@ class StreamReaderProtocol(Protocol):
                 self._closed.set_exception(exc)
                 self._closed.exception()
         self._drained(exc)
-
-    def pause_writing(self) -> None:
-        self._paused = True
-
-    def resume_writing(self) -> None:
-        self._paused = False
-        self._drained(None)
-
-    def _drained(self, exc: Any) -> None:
-        w: Any = self._drains
-        self._drains = []
-        for f in w:
-            if f.done():
-                continue
-            if exc is None:
-                f.set_result(None)
-            else:
-                f.set_exception(exc)
-
-    async def _drain(self) -> None:
-        if self._gone:
-            raise ConnectionResetError("Connection lost")
-        if not self._paused:
-            return
-        f: Any = self._loop.create_future()
-        self._drains.append(f)
-        await f
 
     def data_received(self, data: Any) -> None:
         if self._reader is not None:
@@ -1418,57 +1467,277 @@ async def start_unix_server(client_connected_cb: Any, path: Any = None, *, limit
 
 # ---- processes -------------------------------------------------------------
 
-class _Process:
-    """What create_subprocess_exec() gives."""
+def _only_bytes(universal_newlines: Any, bufsize: Any, text: Any, encoding: Any, errors: Any) -> None:
+    if universal_newlines:
+        raise ValueError("universal_newlines must be False")
+    if bufsize != 0:
+        raise ValueError("bufsize must be 0")
+    if text:
+        raise ValueError("text must be False")
+    if encoding is not None:
+        raise ValueError("encoding must be None")
+    if errors is not None:
+        raise ValueError("errors must be None")
 
-    def __init__(self, popen: Any, loop: Any) -> None:
-        self._popen: Any = popen
+
+class _PipeEnd(Protocol):
+    """The protocol of one pipe of a process: it tells the process's transport."""
+
+    def __init__(self, owner: Any, fd: int) -> None:
+        self._owner: Any = owner
+        self._fd = fd
+
+    def data_received(self, data: Any) -> None:
+        self._owner._tell("pipe_data_received", self._fd, data)
+
+    def connection_lost(self, exc: Any) -> None:
+        o: Any = self._owner
+        self._owner = None
+        o._pipe_over(self._fd, exc)
+
+    def pause_writing(self) -> None:
+        self._owner._protocol.pause_writing()
+
+    def resume_writing(self) -> None:
+        self._owner._protocol.resume_writing()
+
+
+class _ProcessTransport(SubprocessTransport):
+    def __init__(self, loop: Any, protocol: Any, popen: Any) -> None:
+        super().__init__({"subprocess": popen})
         self._loop: Any = loop
+        self._protocol: Any = protocol
+        self._popen: Any = popen
+        self._pid: Any = popen.pid
+        self._code: Any = None
+        self._pipes: Any = {}
+        self._left = 0          # pipes that are still open
+        self._held: Any = []    # what happened before connection_made()
         self._waiters: Any = []
-        self._over = False
-        self.pid: Any = popen.pid
+        self._closing = False
+        self._ended = False
+
+    def __repr__(self) -> str:
+        return "<_UnixSubprocessTransport%s pid=%s %s>" % (
+            " closed" if self._closing else "", self._pid,
+            "running" if self._code is None else "returncode=%s" % (self._code,))
+
+    async def _open(self) -> None:
+        loop: Any = self._loop
+        popen: Any = self._popen
+        try:
+            for fd, pipe in ((0, popen.stdin), (1, popen.stdout), (2, popen.stderr)):
+                if pipe is None:
+                    continue
+                end: Any = _PipeEnd(self, fd)
+                self._left += 1
+                t, q = await loop._piped(lambda: end, pipe, fd != 0)
+                self._pipes[fd] = t
+        except BaseException:
+            self._held = None
+            self.close()
+            raise
+        loop.call_soon(self._protocol.connection_made, self)
+        held: Any = self._held
+        self._held = None
+        for name, args in held:
+            self._tell(name, *args)
+        loop.call_later(0.001, self._look, 0.001)
+        f: Any = loop.create_future()
+        loop.call_soon(_set_unless_done, f, None)
+        await f
+
+    def _tell(self, name: str, *args: Any) -> None:
+        if self._held is not None:
+            self._held.append((name, args))
+        elif self._protocol is not None:
+            self._loop.call_soon(getattr(self._protocol, name), *args)
+
+    def _pipe_over(self, fd: int, exc: Any) -> None:
+        self._left -= 1
+        self._tell("pipe_connection_lost", fd, exc)
+        self._try_end()
+
+    def _look(self, pause: float) -> None:
+        code: Any = self._popen.poll()
+        if code is None:
+            self._loop.call_later(pause, self._look, min(pause * 1.5, 0.05))
+            return
+        self._code = code
+        self._tell("process_exited")
+        self._try_end()
+
+    def _try_end(self) -> None:
+        if self._code is not None and self._left == 0 and not self._ended:
+            self._ended = True
+            self._loop.call_soon(self._end)
+
+    def _end(self) -> None:
+        p: Any = self._protocol
+        w: Any = self._waiters
+        self._protocol = None
+        self._popen = None
+        self._waiters = []
+        try:
+            p.connection_lost(None)
+        finally:
+            for f in w:
+                _set_unless_done(f, self._code)
+
+    async def _wait(self) -> Any:
+        if self._code is None:
+            f: Any = self._loop.create_future()
+            self._waiters.append(f)
+            return await f
+        return self._code
+
+    def get_pid(self) -> Any:
+        return self._pid
+
+    def get_returncode(self) -> Any:
+        return self._code
+
+    def get_pipe_transport(self, fd: Any) -> Any:
+        return self._pipes.get(fd)
+
+    def set_protocol(self, protocol: Any) -> None:
+        self._protocol = protocol
+
+    def get_protocol(self) -> Any:
+        return self._protocol
+
+    def is_closing(self) -> Any:
+        return self._closing
+
+    def close(self) -> None:
+        if self._closing:
+            return
+        self._closing = True
+        for t in list(self._pipes.values()):
+            t.close()
+        if self._popen is not None and self._popen.poll() is None:
+            self._popen.kill()
+
+    def send_signal(self, signal: Any) -> None:
+        if self._popen is None:
+            raise ProcessLookupError()
+        self._popen.send_signal(signal)
+
+    def terminate(self) -> None:
+        self.send_signal(15)
+
+    def kill(self) -> None:
+        self.send_signal(9)
+
+
+class SubprocessStreamProtocol(FlowControlMixin, SubprocessProtocol):
+    """The pipes of a process as streams."""
+
+    def __init__(self, limit: Any, loop: Any) -> None:
+        self._limit: Any = limit
+        self._loop: Any = loop
+        self._paused = False
+        self._gone = False
+        self._drains: Any = []
+        self._closed: Any = loop.create_future()     # stdin's
+        self._transport: Any = None
+        self._reading = 0
+        self._exited = False
         self.stdin: Any = None
         self.stdout: Any = None
         self.stderr: Any = None
 
+    def _reader_of(self, t: Any) -> Any:
+        if t is None:
+            return None
+        r: Any = StreamReader(self._limit, self._loop)
+        r.set_transport(t)
+        self._reading += 1
+        return r
+
+    def connection_made(self, transport: Any) -> None:
+        self._transport = transport
+        self.stdout = self._reader_of(transport.get_pipe_transport(1))
+        self.stderr = self._reader_of(transport.get_pipe_transport(2))
+        t: Any = transport.get_pipe_transport(0)
+        if t is not None:
+            self.stdin = StreamWriter(t, self, None, self._loop)
+
+    def _stream(self, fd: Any) -> Any:
+        return self.stdout if fd == 1 else self.stderr if fd == 2 else None
+
+    def pipe_data_received(self, fd: Any, data: Any) -> None:
+        r: Any = self._stream(fd)
+        if r is not None:
+            r.feed_data(data)
+
+    def pipe_connection_lost(self, fd: Any, exc: Any) -> None:
+        if fd == 0:
+            self._gone = True
+            self._drained(exc)
+            if not self._closed.done():
+                if exc is None:
+                    self._closed.set_result(None)
+                else:
+                    self._closed.set_exception(exc)
+                    self._closed.exception()
+            return
+        r: Any = self._stream(fd)
+        if r is not None:
+            self._reading -= 1
+            if exc is None:
+                r.feed_eof()
+            else:
+                r.set_exception(exc)
+        self._perhaps_over()
+
+    def process_exited(self) -> None:
+        self._exited = True
+        self._perhaps_over()
+
+    def _perhaps_over(self) -> None:
+        if self._exited and self._reading == 0 and self._transport is not None:
+            t: Any = self._transport
+            self._transport = None
+            t.close()
+
+    def connection_lost(self, exc: Any) -> None:
+        self._gone = True
+        self._drained(exc)
+        # the writer knows this protocol: no circle is left behind
+        self.stdin = None
+
+
+class Process:
+    """What create_subprocess_exec() gives."""
+
+    def __init__(self, transport: Any, protocol: Any, loop: Any) -> None:
+        self._transport: Any = transport
+        self._protocol: Any = protocol
+        self._loop: Any = loop
+        self.stdin: Any = protocol.stdin
+        self.stdout: Any = protocol.stdout
+        self.stderr: Any = protocol.stderr
+        self.pid: Any = transport.get_pid()
+
     def __repr__(self) -> str:
-        return "<Process %s>" % (self.pid,)
+        return "<%s %s>" % (self.__class__.__name__, self.pid)
 
     @property
     def returncode(self) -> Any:
-        return self._popen.returncode if self._over else None
-
-    def _look(self, pause: float) -> None:
-        if self._popen.poll() is None:
-            self._loop.call_later(pause, self._look, min(pause * 1.5, 0.05))
-            return
-        self._over = True
-        for f in self._waiters:
-            _set_unless_done(f, None)
-        self._waiters = []
+        return self._transport.get_returncode()
 
     async def wait(self) -> Any:
-        if not self._over:
-            f: Any = self._loop.create_future()
-            self._waiters.append(f)
-            await f
-        return self._popen.returncode
-
-    def _alive(self) -> None:
-        if self._over:
-            raise ProcessLookupError()
+        return await self._transport._wait()
 
     def send_signal(self, signal: Any) -> None:
-        self._alive()
-        self._popen.send_signal(signal)
+        self._transport.send_signal(signal)
 
     def terminate(self) -> None:
-        self._alive()
-        self._popen.terminate()
+        self._transport.terminate()
 
     def kill(self) -> None:
-        self._alive()
-        self._popen.kill()
+        self._transport.kill()
 
     async def _feed(self, data: Any) -> None:
         try:
@@ -1494,40 +1763,20 @@ class _Process:
         return out, err
 
 
-async def _started(popen: Any, limit: Any) -> Any:
-    loop: Any = get_running_loop()
-    p: Any = _Process(popen, loop)
-    if popen.stdin is not None:
-        q: Any = StreamReaderProtocol(None, None, loop)
-        t, q2 = await loop.connect_write_pipe(lambda: q, popen.stdin)
-        p.stdin = StreamWriter(t, q, None, loop)
-    if popen.stdout is not None:
-        p.stdout = await _pipe_reader(loop, popen.stdout, limit)
-    if popen.stderr is not None:
-        p.stderr = await _pipe_reader(loop, popen.stderr, limit)
-    loop.call_later(0.001, p._look, 0.001)
-    return p
-
-
-async def _pipe_reader(loop: Any, pipe: Any, limit: Any) -> Any:
-    r: Any = StreamReader(limit, loop)
-    q: Any = StreamReaderProtocol(r, None, loop)
-    await loop.connect_read_pipe(lambda: q, pipe)
-    return r
-
-
 async def create_subprocess_exec(program: Any, *args: Any, stdin: Any = None, stdout: Any = None, stderr: Any = None,
                                  limit: Any = _LIMIT, **kwds: Any) -> Any:
-    return await _started(_sub.Popen([program] + list(args), stdin=stdin, stdout=stdout, stderr=stderr, bufsize=0,
-                                     **kwds), limit)
+    loop: Any = get_running_loop()
+    t, p = await loop.subprocess_exec(lambda: SubprocessStreamProtocol(limit, loop), program, *args, stdin=stdin,
+                                      stdout=stdout, stderr=stderr, **kwds)
+    return Process(t, p, loop)
 
 
 async def create_subprocess_shell(cmd: Any, stdin: Any = None, stdout: Any = None, stderr: Any = None,
                                   limit: Any = _LIMIT, **kwds: Any) -> Any:
-    if not isinstance(cmd, (bytes, str)):
-        raise ValueError("cmd must be a string")
-    return await _started(_sub.Popen(cmd, shell=True, stdin=stdin, stdout=stdout, stderr=stderr, bufsize=0, **kwds),
-                          limit)
+    loop: Any = get_running_loop()
+    t, p = await loop.subprocess_shell(lambda: SubprocessStreamProtocol(limit, loop), cmd, stdin=stdin,
+                                       stdout=stdout, stderr=stderr, **kwds)
+    return Process(t, p, loop)
 
 
 def _new_loop() -> Any:

@@ -120,6 +120,7 @@ type
     { SIGKILL / SIGTERM to the child; reaping it is still wait()'s job }
     procedure kill;
     procedure terminate;
+    procedure send_signal(sig: Integer);
     { Read stdout and stderr (whichever are pipes) to their end, then wait for
       the child: (out, err), each None where that stream is not a pipe. Both
       pipes are drained TOGETHER, so a child that fills one while we read the
@@ -563,16 +564,20 @@ begin
   r := wait(pynone);
 end;
 
-procedure Popen.kill;
+procedure Popen.send_signal(sig: Integer);
 var r: Integer;
 begin
-  if (pid > 0) and (returncode = -1) then r := PalKill(pid, 9);
+  if (pid > 0) and (returncode = -1) then r := PalKill(pid, sig);
+end;
+
+procedure Popen.kill;
+begin
+  send_signal(9);
 end;
 
 procedure Popen.terminate;
-var r: Integer;
 begin
-  if (pid > 0) and (returncode = -1) then r := PalKill(pid, 15);
+  send_signal(15);
 end;
 
 function Popen.wait(const timeout: Variant): Integer;

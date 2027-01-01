@@ -316,7 +316,7 @@ class Task(Future):
         self._name: Any = _next_name() if name is None else str(name)
         self._context: Any = context if context is not None else contextvars.copy_context()
         self._must_cancel = False
-        self._waiter: Any = None
+        self._fut_waiter: Any = None
         self._cancels = 0
         self._loop._tasks[id(self)] = self
         self._loop.call_soon(self._step, context=self._context)
@@ -344,8 +344,8 @@ class Task(Future):
         if self.done():
             return False
         self._cancels += 1
-        if self._waiter is not None:
-            if self._waiter.cancel(msg):
+        if self._fut_waiter is not None:
+            if self._fut_waiter.cancel(msg):
                 return True
         self._must_cancel = True
         self._cancel_message = msg
@@ -371,7 +371,7 @@ class Task(Future):
             if not isinstance(exc, CancelledError):
                 exc = self._cancelled_error()
             self._must_cancel = False
-        self._waiter = None
+        self._fut_waiter = None
         loop: Any = self._loop
         before: Any = loop._task
         loop._task = self
@@ -416,7 +416,7 @@ class Task(Future):
                 self._loop.call_soon(self._step, RuntimeError("Task %r got Future %r attached to a different loop"
                                                               % (self, got)), context=self._context)
             else:
-                self._waiter = got
+                self._fut_waiter = got
                 got.add_done_callback(self._wake, context=self._context)
                 if self._must_cancel:
                     if got.cancel(self._cancel_message):
@@ -465,6 +465,14 @@ def create_task(coro: Any, *, name: Any = None, context: Any = None) -> Any:
 
 class AbstractEventLoop:
     """The base of the loops."""
+
+
+def _run_until_complete_cb(fut: Any) -> None:
+    """What run_until_complete() hangs on its future; anyio knows the root task by it."""
+    if not fut.cancelled() and isinstance(fut.exception(), (SystemExit, KeyboardInterrupt)):
+        # it has left run_forever() by itself; a stop now would hit the next run
+        return
+    fut._loop.stop()
 
 
 class BaseEventLoop(AbstractEventLoop):
@@ -733,17 +741,14 @@ class BaseEventLoop(AbstractEventLoop):
         if _now.loop is not None:
             raise RuntimeError("Cannot run the event loop while another loop is running")
         fut: Any = ensure_future(future, loop=self)
-        fut.add_done_callback(self._stop_for)
+        fut.add_done_callback(_run_until_complete_cb)
         try:
             self.run_forever()
         finally:
-            fut.remove_done_callback(self._stop_for)
+            fut.remove_done_callback(_run_until_complete_cb)
         if not fut.done():
             raise RuntimeError("Event loop stopped before Future completed.")
         return fut.result()
-
-    def _stop_for(self, fut: Any) -> None:
-        self.stop()
 
 
 class _UnixSelectorEventLoop(BaseEventLoop):

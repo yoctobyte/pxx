@@ -220,7 +220,7 @@ const
   SYS_setsockopt=54; SYS_shutdown=48; SYS_fcntl=72; SYS_flock=73;
   SYS_getsockopt=55; SYS_getsockname=51; SYS_getpeername=52; SYS_ioctl=16;
   SYS_sendto=44; SYS_recvfrom=45; SYS_ppoll=271;
-  SYS_vfork = 58; SYS_fork = 57; SYS_execve = 59; SYS_pipe2 = 293; SYS_dup2 = 33; SYS_wait4 = 61; SYS_kill = 62;
+  SYS_vfork = 58; SYS_fork = 57; SYS_clone = 56; SYS_execve = 59; SYS_pipe2 = 293; SYS_dup2 = 33; SYS_wait4 = 61; SYS_kill = 62;
   SYS_clock_gettime = 228;
   SYS_mmap = 9; SYS_munmap = 11; SYS_mprotect = 10; SYS_fchmod = 91; SYS_getpid = 39; SYS_nanosleep = 35; SYS_utimensat = 280;
   SYS_fchmodat = 268; SYS_fchownat = 260; SYS_umask = 95;
@@ -251,7 +251,7 @@ const
   SC_GETSOCKNAME=6; SC_GETSOCKOPT=15; SC_GETPEERNAME=7;
   SYS_ioctl=54;
   SYS_ppoll=309;
-  SYS_vfork = 190; SYS_fork = 2; SYS_execve = 11; SYS_pipe2 = 331; SYS_dup2 = 63; SYS_wait4 = 114; SYS_kill = 37;
+  SYS_vfork = 190; SYS_fork = 2; SYS_clone = 120; SYS_execve = 11; SYS_pipe2 = 331; SYS_dup2 = 63; SYS_wait4 = 114; SYS_kill = 37;
   SYS_clock_gettime = 265;
   SYS_mmap = 192; SYS_munmap = 91; SYS_mprotect = 125; SYS_fchmod = 94; SYS_getpid = 20; SYS_nanosleep = 162; SYS_utimensat = 320;
   SYS_fchmodat = 306; SYS_fchownat = 298; SYS_umask = 60;
@@ -308,7 +308,7 @@ const
   SYS_setsockopt=294; SYS_shutdown=293; SYS_fcntl=55; SYS_flock=143;
   SYS_getsockopt=295; SYS_getsockname=286; SYS_getpeername=287; SYS_ioctl=54;
   SYS_sendto=290; SYS_recvfrom=292; SYS_ppoll=336;
-  SYS_vfork = 190; SYS_fork = 2; SYS_execve = 11; SYS_pipe2 = 359; SYS_dup2 = 63; SYS_wait4 = 114; SYS_kill = 37;
+  SYS_vfork = 190; SYS_fork = 2; SYS_clone = 120; SYS_execve = 11; SYS_pipe2 = 359; SYS_dup2 = 63; SYS_wait4 = 114; SYS_kill = 37;
   SYS_clock_gettime = 263;
   SYS_mmap = 192; SYS_munmap = 91; SYS_mprotect = 125; SYS_fchmod = 94; SYS_getpid = 20; SYS_nanosleep = 162; SYS_utimensat = 348;
   SYS_fchmodat = 333; SYS_fchownat = 325; SYS_umask = 60;
@@ -2227,12 +2227,11 @@ begin
 {$endif}
 { Real fork (not vfork): the child gets its own copy-on-write address space, so
   it can safely run this Pascal child path (dup2/close/execve) without clobbering
-  the parent's stack -- the shared-VM vfork hazard the ticket warned about. }
-{$ifdef PAL_GENERIC_SYSCALLS}
-  pid := Integer(__pxxrawsyscall(SYS_clone, $11, 0, 0, 0, 0, 0)); { SIGCHLD only -> fork }
-{$else}
-  pid := Integer(__pxxrawsyscall(SYS_fork, 0, 0, 0, 0, 0, 0));
-{$endif}
+  the parent's stack -- the shared-VM vfork hazard the ticket warned about.
+  CLONE_VFORK without CLONE_VM, and SIGCHLD: the parent goes on when the child
+  has become the program. Before that a signal sent to the child ran OUR handler
+  in it and was lost. }
+  pid := Integer(__pxxrawsyscall(SYS_clone, $4011, 0, 0, 0, 0, 0));
 
   if pid = 0 then
   begin

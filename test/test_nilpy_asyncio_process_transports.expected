@@ -1,0 +1,26 @@
+True None False
+True False
+cancelled None
+True None None None <Process
+b'one\n'
+b'two\n'
+0 0 True
+gone ()
+["('pipe', 1, None)", "('pipe', 2, None)", 'exited 3', 'lost', 'made'] made lost {1: b'out\n', 2: b'err\n'} 3
+['exited -15', 'lost', 'made'] made lost {1: b'', 2: b''} -15
+["('pipe', 1, None)", 'exited -9', 'lost', 'made'] made lost {1: b'', 2: b''} -9
+True None 0
+None None None [7, 7] 7
+-2
+shell must be False
+text must be False
+bufsize must be 0
+encoding must be None
+universal_newlines must be False
+errors must be None
+cmd must be a string
+shell must be True
+[Errno 2] No such file or directory: '/no/such/program'
+exit 4
+still runs
+-2 None

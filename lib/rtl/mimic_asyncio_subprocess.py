@@ -2,6 +2,4 @@
 """asyncio.subprocess"""
 from subprocess import DEVNULL, PIPE, STDOUT
 
-from _pxxaionet import _Process, create_subprocess_exec, create_subprocess_shell
-
-Process = _Process
+from _pxxaionet import Process, SubprocessStreamProtocol, create_subprocess_exec, create_subprocess_shell
