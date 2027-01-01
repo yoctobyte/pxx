@@ -31016,6 +31016,12 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_results_through_interfaces_properties_and_class_references | diff -u test/test_results_through_interfaces_properties_and_class_references.expected -
 	./$(COMPILER) test/test_published_short_string_properties.pas $(TESTTMP)/test_published_short_string_properties > /dev/null
 	$(TESTTMP)/test_published_short_string_properties | diff -u test/test_published_short_string_properties.expected -
+	./$(COMPILER) test/test_supports_of_classes_and_guids.pas $(TESTTMP)/test_supports_of_classes_and_guids > /dev/null
+	$(TESTTMP)/test_supports_of_classes_and_guids | diff -u test/test_supports_of_classes_and_guids.expected -
+	./$(COMPILER) test/test_interfaces_generics_finally_and_variants_with_short_strings.pas $(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings > /dev/null
+	$(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings | diff -u test/test_interfaces_generics_finally_and_variants_with_short_strings.expected -
+	./$(COMPILER) test/test_enumerators_helpers_and_objects_with_short_strings.pas $(TESTTMP)/test_enumerators_helpers_and_objects_with_short_strings > /dev/null
+	$(TESTTMP)/test_enumerators_helpers_and_objects_with_short_strings | diff -u test/test_enumerators_helpers_and_objects_with_short_strings.expected -
 	./$(COMPILER) test/test_values_at_odd_addresses_in_a_packed_record.pas $(TESTTMP)/test_values_at_odd_addresses_in_a_packed_record > /dev/null
 	$(TESTTMP)/test_values_at_odd_addresses_in_a_packed_record | diff -u test/test_values_at_odd_addresses_in_a_packed_record.expected -
 	./$(COMPILER) --target=arm32 test/test_values_at_odd_addresses_in_a_packed_record.pas $(TESTTMP)/test_values_at_odd_addresses_in_a_packed_record_arm > /dev/null

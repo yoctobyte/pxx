@@ -6624,7 +6624,8 @@ begin
         __pxxGetInterface(obj, @guid, @Intf) — rather than growing a second
         interface-lookup path beside the one that already exists.
         feature-a-supports-three-argument-form }
-      if CaseEqual(name, 'Supports') and (procIdx < 0) and (Tokens[TokPos].Kind = tkLParen) then
+      if CaseEqual(name, 'Supports') and (Tokens[TokPos].Kind = tkLParen) and (qUnit = -1) and
+         SupportsIsBuiltinHere(procIdx) then
       begin
         Next; Expect(tkLParen, '(');
         ParseExpr; exprNode := CurASTNode;
@@ -6668,6 +6669,28 @@ begin
           Exit;
         end;
         Expect(tkRParen, ')');
+        supPi := FindProc('__pxxClassHasInterface');
+        if ((ASTKind[exprNode] = AN_CLASSREF) or (IntToTypeKind(ASTTk[exprNode]) = tyPointer)) and UClsHasGuid[ci] and (supPi >= 0) then
+        begin
+          { the first argument is a class: `is` took it for an object }
+          node := AllocNode(AN_CALL);
+          ASTIVal[node] := supPi;
+          ASTTk[node] := Ord(tyBoolean);
+          argSeq := AllocNode(AN_ARG);
+          ASTLeft[argSeq] := exprNode;
+          ASTLeft[node] := argSeq;
+          valNode := AllocNode(AN_ADDR);
+          ASTLeft[valNode] := AllocNode(AN_GUIDCONST);
+          ASTIVal[ASTLeft[valNode]] := InternGuidBlob(ci);
+          ASTTk[ASTLeft[valNode]] := Ord(tyRecord);
+          ASTSLen[ASTLeft[valNode]] := REC_UCLASS_BASE + FindUClass('TGuid');
+          ASTTk[valNode] := Ord(tyPointer);
+          exprNode := AllocNode(AN_ARG);
+          ASTLeft[exprNode] := valNode;
+          ASTRight[argSeq] := exprNode;
+          CurASTNode := node; LastExprTk := tyBoolean;
+          Exit;
+        end;
         node := AllocNode(AN_IS_TEST);
         ASTLeft[node] := exprNode; ASTIVal[node] := ci; ASTTk[node] := Ord(tyBoolean);
         CurASTNode := node; LastExprTk := tyBoolean;

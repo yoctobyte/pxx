@@ -3971,6 +3971,30 @@ begin
   end;
 end;
 
+function SupportsIsBuiltinHere(pi: Integer): Boolean;
+{ `Supports(x, IFoo ...)`, TokPos at the '(', IFoo the name of an interface type;
+  SysUtils has routines for a GUID that is no such name.
+  bug-p-supports-of-a-class-answers-false }
+var i, d, ci: Integer;
+begin
+  SupportsIsBuiltinHere := pi < 0;
+  if pi < 0 then Exit;
+  if ProcUnitIdx[pi] < 0 then Exit;
+  if not CaseEqual(Strs[ProcUnitIdx[pi]].Text, 'sysutils') then Exit;
+  i := TokPos + 1; d := 0;
+  while (i < TokCount) and not ((d = 0) and (Tokens[i].Kind = tkComma)) do
+  begin
+    if Tokens[i].Kind in [tkLParen, tkLBrack] then Inc(d)
+    else if Tokens[i].Kind in [tkRParen, tkRBrack] then Dec(d);
+    if d < 0 then Exit;
+    Inc(i);
+  end;
+  if i + 2 >= TokCount then Exit;
+  if (Tokens[i + 1].Kind <> tkIdent) or not (Tokens[i + 2].Kind in [tkRParen, tkComma]) then Exit;
+  ci := FindUClass(GetTokenStr(i + 1));
+  if ci >= 0 then SupportsIsBuiltinHere := UClsIsInterface[ci];
+end;
+
 { The lookup that fills `target`: a variable of a COM interface type releases
   what it held, anything else (an untyped out parameter, a Pointer) may hold
   garbage. feature-a-getinterface-refcounting }

@@ -1792,6 +1792,14 @@ function StringToGUID(const s: AnsiString): TGUID;
 function TryStringToGUID(const s: AnsiString; out g: TGUID): Boolean;
 function IsEqualGUID(const a, b: TGUID): Boolean;
 function CreateGUID(out g: TGUID): Integer;
+{$ifndef PXX_ESP}
+{ bug-p-supports-of-a-class-answers-false }
+function Supports(const Instance: IInterface; const IID: TGUID; out Intf): Boolean; overload;
+function Supports(const Instance: TObject; const IID: TGUID; out Intf): Boolean; overload;
+function Supports(const Instance: IInterface; const IID: TGUID): Boolean; overload;
+function Supports(const Instance: TObject; const IID: TGUID): Boolean; overload;
+function Supports(const AClass: TClass; const IID: TGUID): Boolean; overload;
+{$endif}
 type
   TCreateGUIDFunc = function(out g: TGUID): Integer;
 var
@@ -6807,6 +6815,37 @@ begin
   for n := 0 to 7 do begin v := Part(17 + n * 2, 2); g.D4[n] := v; end;
   Result := True;
 end;
+
+{$ifndef PXX_ESP}
+function Supports(const Instance: IInterface; const IID: TGUID; out Intf): Boolean;
+begin
+  Pointer(Intf) := nil;
+  Result := (Instance <> nil) and (Instance.QueryInterface(IID, Intf) = 0);
+end;
+
+function Supports(const Instance: TObject; const IID: TGUID; out Intf): Boolean;
+begin
+  Pointer(Intf) := nil;
+  Result := (Instance <> nil) and Instance.GetInterface(IID, Intf);
+end;
+
+function Supports(const Instance: IInterface; const IID: TGUID): Boolean;
+var t: IInterface;
+begin
+  Result := Supports(Instance, IID, t);
+end;
+
+function Supports(const Instance: TObject; const IID: TGUID): Boolean;
+begin
+  Result := False;
+  if Instance <> nil then Result := __pxxClassHasInterface(Pointer(Instance.ClassType), @IID);
+end;
+
+function Supports(const AClass: TClass; const IID: TGUID): Boolean;
+begin
+  Result := __pxxClassHasInterface(Pointer(AClass), @IID);
+end;
+{$endif}
 
 function StringToGUID(const s: AnsiString): TGUID;
 begin

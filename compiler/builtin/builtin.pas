@@ -275,6 +275,8 @@ function __pxxGetInterface(Instance: Pointer; IID: Pointer; Obj: Pointer): Boole
 { ...into a variable of a counted interface type: its old value is released,
   after the lookup, which may be what keeps Instance alive. }
 function __pxxGetInterfaceVar(Instance: Pointer; IID: Pointer; Obj: Pointer): Boolean;
+{ does the class, or one it descends from, declare the interface? }
+function __pxxClassHasInterface(Rtti: Pointer; IID: Pointer): Boolean;
 
 { Bare `Abs(x)` / `Sqr(x)` lower to these (see ParseFactor) so the System
   intrinsics work with no `uses` and the argument is evaluated once (the naive
@@ -3280,6 +3282,21 @@ begin
         end;
       end;
     rtti := PPxxPtr_(PtrUInt(rtti) + PXX_RTTI_PARENT)^;
+  end;
+end;
+
+function __pxxClassHasInterface(Rtti: Pointer; IID: Pointer): Boolean;
+var ifaces: Pointer; cnt, i: Integer;
+begin
+  Result := False;
+  while (Rtti <> nil) and not Result do
+  begin
+    cnt := Integer(PPxxInt_(PtrUInt(Rtti) + PXX_RTTI_IFCOUNT)^);
+    ifaces := PPxxPtr_(PtrUInt(Rtti) + PXX_RTTI_IFACES)^;
+    if ifaces <> nil then
+      for i := 0 to cnt - 1 do
+        if __pxxGuidEq(Pointer(PtrUInt(ifaces) + PtrUInt(i * PXX_RTTI_IFSIZE)), IID) then Result := True;
+    Rtti := PPxxPtr_(PtrUInt(Rtti) + PXX_RTTI_PARENT)^;
   end;
 end;
 
