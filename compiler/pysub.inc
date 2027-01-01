@@ -13659,6 +13659,59 @@ begin
       end;
 end;
 
+{ `x.__class__ = C`, the object is of class C from here on: pyclass_store(x, C),
+  which refuses a C with other fields. A name takes the answer, so what it is
+  called with from there goes by the class it has then. }
+procedure PySubClassStore(lo: Integer);
+var i, k, e, f, line: Integer; nm: AnsiString; b: TPyTokBuf;
+begin
+  i := TokCount - 3;
+  while i > lo + 1 do
+  begin
+    Dec(i);
+    if (Tokens[i].Kind <> tkIdent) or (Tokens[i + 1].Kind <> tkAssign) or (Tokens[i - 1].Kind <> tkDot) then Continue;
+    if not PyNcIs(i, '__class__') then Continue;
+    k := PyNcLineOf(i);
+    if k < 0 then Continue;
+    { the statement: behind a `:` or a `;` of the line, up to a `;` }
+    repeat
+      e := PySubTop(k, i, tkColon, '');
+      if e < 0 then e := PySubTop(k, i, tkSemicolon, '');
+      if e >= 0 then k := e + 1;
+    until e < 0;
+    if (k >= i - 1) or (PySubTop(k, i, tkAssign, '') >= 0) then Continue;
+    e := PySubTop(i + 2, PySubLineEnd(i), tkSemicolon, '');
+    if e < 0 then e := PySubLineEnd(i);
+    if PySubTop(i + 2, e, tkAssign, '') >= 0 then Continue;
+    line := Tokens[i].Line;
+    nm := '';
+    if k = i - 2 then
+    begin
+      nm := PyLexTokText(k);
+      f := PySubDefAround(k, lo);
+      if (nm = 'self') or (nm = 'cls') then nm := ''
+      else if f >= 0 then
+        if not PySubHasParam(f, nm) and not PySubDefOwn(f, PyNcEnd(f), nm) then nm := '';
+    end;
+    PyTbInit(b);
+    PyTbAdd(b, tkRParen, '', line);
+    PyTbInsert(e, b);
+    PyTbInit(b);
+    PyTbAdd(b, tkComma, '', line);
+    RemoveTokens(i - 1, 3);
+    PyTbInsert(i - 1, b);
+    PyTbInit(b);
+    if nm <> '' then
+    begin
+      PyTbAdd(b, tkIdent, nm, line);
+      PyTbAdd(b, tkAssign, '', line);
+    end;
+    PyTbAdd(b, tkIdent, 'pyclass_store', line);
+    PyTbAdd(b, tkLParen, '', line);
+    PyTbInsert(k, b);
+  end;
+end;
+
 { `sys.modules[__name__].__class__ = Guarded`, Guarded a class over ModuleType: a
   module has no class here that could be changed, so its setters and
   __getattr__ would never be asked. The statement and the class go, said aloud. }
@@ -36209,6 +36262,7 @@ begin
     PySubPlainTargets(lo);
     PySubObjectMeths(lo);
     PySubModuleClass(lo);
+    PySubClassStore(lo);
     PySubOldDictNames(lo);
     PySubBareStars(lo);
     PySubLateOps(lo);

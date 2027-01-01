@@ -1,0 +1,11 @@
+R bad 500 R False more
+A
+B only B True False B
+A A B B
+hot 1
+cold 2 True
+hot 2 Hot
+B
+TypeError __class__ must be set to a class, not 'int' object
+TypeError __class__ must be set to a class, not 'str' object
+TypeError __class__ must be set to a class, not 'NoneType' object

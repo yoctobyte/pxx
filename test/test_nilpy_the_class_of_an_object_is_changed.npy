@@ -1,0 +1,59 @@
+# x.__class__ = C: methods, isinstance, except and type() go by the new class
+class P(Exception):
+    def __init__(self, m, h=400):
+        Exception.__init__(self, m)
+        self.h = h
+class L(P):
+    def again(self):
+        self.__class__ = R
+        if self.h == 400:
+            self.h = 500
+        raise self
+class R(P):
+    def more(self):
+        return "more"
+def f():
+    try:
+        raise L("bad")
+    except L as e:
+        e.again()
+try:
+    f()
+except R as e:
+    print("R", e, e.h, type(e).__name__, isinstance(e, L), e.more())
+
+class A:
+    def hi(self): return "A"
+class B:
+    def hi(self): return "B"
+    def only(self): return "only B"
+a = A()
+keep = [a]
+print(a.hi())
+a.__class__ = B
+print(a.hi(), a.only(), type(a) is B, isinstance(a, A), type(keep[0]).__name__)
+
+def change(o, c):
+    o.__class__ = c
+    return o.hi()
+print(change(a, A), a.hi(), change(a, B), a.hi())
+
+class Hot:
+    def __init__(self, n): self.n = n
+    def say(self): return "hot %d" % self.n
+    def cool(self): self.__class__ = Cold; self.n += 1
+class Cold(Hot):
+    def say(self): return "cold %d" % self.n
+    def heat(self): self.__class__ = Hot
+h = Hot(1)
+things = {"h": h}
+print(h.say()); h.cool(); print(h.say(), isinstance(h, Cold)); things["h"].heat(); print(things["h"].say(), type(h).__name__)
+class Box: pass
+b = Box(); b.item = A()
+b.item.__class__ = B
+print(b.item.hi())
+for bad in (3, "x", None):
+    try:
+        a.__class__ = bad
+    except TypeError as e:
+        print("TypeError", e)

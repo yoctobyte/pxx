@@ -3785,6 +3785,7 @@ function pydeque_new(const iterable: Variant = 0; const maxlen: Variant = 0): TP
 function pyobject_new: TPyObject;
 { dataclasses.replace(obj, a=x, b=y) is compiled as
   pydc_set(pydc_set(pydc_clone(obj), 'a', x), 'b', y). See pydc_clone. }
+function pyclass_store(const v, c: Variant): Variant;
 function pydc_clone(const v: Variant): Variant;
 function pydc_set(const v: Variant; const name: AnsiString; const val: Variant): Variant;
 function pydc_setall(const v, map: Variant): Variant;   { replace(o, **map) }
@@ -20041,6 +20042,55 @@ end;
 { ---- random.Random --------------------------------------------------------- }
 
 { ---- dataclasses.replace ---------------------------------------------------- }
+
+function pyclass_store(const v, c: Variant): Variant;
+{ `v.__class__ = c`. The fields of an object have their places for good, so c
+  must have the same ones above what both classes inherit. }
+var a, b, x, y, top: PClassRTTI; fx, fy: PFieldInfo; i: Integer; same: Boolean;
+begin
+  Result := v;
+  if pyvartag(v) = 11 then Exit;      { of a class: it has no metaclass here }
+  if pyvartag(c) <> 11 then
+    raise TypeError.Create('__class__ must be set to a class, not ''' + pytype_name_v(c) + ''' object');
+  b := PClassRTTI(Pointer(NativeInt(PPyVarRec(@c)^.Payload)));
+  a := nil;
+  if (pyvartag(v) = 7) and (pyvarobj(v) <> nil) then a := PClassRTTI(GetInstanceRTTI(pyvarobj(v)));
+  if a = nil then
+    raise TypeError.Create('__class__ assignment only supported for mutable types or ModuleType subclasses');
+  if a = b then Exit;
+  { the nearest class both are }
+  top := a;
+  while top <> nil do
+  begin
+    y := b;
+    while (y <> nil) and (y <> top) do y := PClassRTTI(y^.ParentRTTI);
+    if y <> nil then Break;
+    top := PClassRTTI(top^.ParentRTTI);
+  end;
+  same := a^.InstanceSize = b^.InstanceSize;
+  x := a;
+  y := b;
+  while same and ((x <> top) or (y <> top)) do
+  begin
+    while (x <> top) and (x^.FieldCount = 0) do x := PClassRTTI(x^.ParentRTTI);
+    while (y <> top) and (y^.FieldCount = 0) do y := PClassRTTI(y^.ParentRTTI);
+    if (x = top) or (y = top) then begin same := x = y; Break; end;
+    same := x^.FieldCount = y^.FieldCount;
+    if same then
+    begin
+      fx := x^.FieldsPtr;
+      fy := y^.FieldsPtr;
+      for i := 0 to Integer(x^.FieldCount) - 1 do
+        if (fx[i].Offset <> fy[i].Offset) or (fx[i].TypeKind <> fy[i].TypeKind) or (fx[i].NamePtr^ <> fy[i].NamePtr^) then
+          same := False;
+    end;
+    x := PClassRTTI(x^.ParentRTTI);
+    y := PClassRTTI(y^.ParentRTTI);
+  end;
+  if not same then
+    raise TypeError.Create('__class__ assignment: ''' + b^.NamePtr^ + ''' object layout differs from ''' + a^.NamePtr^ + '''');
+  PPointer(pyvarobj(v))^ := b^.VMTPtr;
+end;
 
 function pydc_clone(const v: Variant): Variant;
 { A shallow copy of a class instance, field by field through its RTTI: a fresh
