@@ -240,14 +240,13 @@ _none_
 | task-a-add-fu-to-the-compiler-usage-line | A | 40 | task | One line: `-FuDIR` is missing from the compiler's own `usage:` output, so the flag that makes a third-party Python package resolvable is undiscoverable from the compiler itself. The docs half is done (doc-n-fu-is-how-a-python-package-is-found); this is the code half that ticket split off. | — |
 | task-a-devdocs-developer-is-83-unowned-pages-and-73-are-two-months-stale | A | 40 | task | devdocs/developer/ is 83 .md files that CLAUDE.md and devdocs/dev/README.md both fail to name, so no lane owns it. 73 of 83 were last touched on 2026-06-26 by the commit that CREATED the tree, and that same commit broke citations inside it: 35 of 157 distinct cited paths do not resolve, including one that points at docs/historic/ for a file the split moved to devdocs/developer/historic/. Rationale is measured, not assumed: across the whole night's audit, doc accuracy tracked WHO IS ACCOUNTABLE for a page, not how many people read it -- docs/** (owned by D, fewer readers who could check it) was more accurate than devdocs/dev/** (heavily read, unowned). | — |
 
-## backlog-nilpy (41)
+## backlog-nilpy (40)
 
 | Ticket | Track | Prio | Type | Summary | Blocked-by |
 | --- | --- | --- | --- | --- | --- |
 | addendum-2026-09-16-value-parity-and-the-first-fully-restatable-toolchain | A | 50 | addendum | Addendum, 2026-09-16 — value parity on 7bf3860e0, and a toolchain that can be restated | — |
 | addendum-the-property-warning-fires-on-the-safe-pair-and-is-silent-on-the-lethal-one | A | 50 | addendum | Addendum: the property warning fires on the SAFE pair and is silent on the lethal one | — |
 | bug-n-a-class-attribute-bound-to-a-def-that-is-defined-twice-takes-the-first | N | 25 | bug | `def f` twice in a module, then `class K: z = f`: K().z() runs the first f, or raises a TypeError about a missing argument. | — |
-| bug-n-a-global-rebound-by-one-thread-while-another-reads-it-is-a-use-after-free | N | 45 | bug | --threadsafe: a global, class attribute or field that one thread rebinds while another reads it: the reader may retain an object that is already freed | — |
 | bug-n-a-method-that-setattr-put-over-one-of-the-class-is-passed-by | N | 40 | bug | `setattr(A, name, f)` with a computed name works for a new name and for a dunder asked at run time; `a.own()`, `str(a)` and `y.append(..)` with a receiver whose class is known still run the method the class was written with. | — |
 | bug-n-a-redeclared-dataclass-field-next-to-a-field-option-is-refused | N | 40 | bug | "duplicate dataclass field" at compile time when a base or the class itself uses repr=, compare= or init= | — |
 | bug-n-a-slice-or-sum-nobody-keeps-leaks-under-threads | N | 20 | bug | A slice or a sum that nobody keeps leaks under --threadsafe | — |
@@ -363,7 +362,7 @@ _none_
 | task-t-run-c-crtl-wait-on-borg-under-qemu-10-2-1 | T | 40→55 | task | ONE COMMAND ON borg DECIDES A p55 TRACK-A TICKET, AND NO SEAT CAN REACH THE BOX. Run `test/c_crtl_wait.c` for riscv32 on borg under a **qemu-riscv32 10.2.1** invoked from a path (NOT installed system-wide, NOT a package change, NO sudo) and diff against borg's own gcc oracle, then report the verdict on `bug-a-wait4-does-not-write-rusage-on-riscv32`. WHY IT IS WORTH A TICKET RATHER THAN A MESSAGE: that row has only ever failed under qemu 8.2.2, which across the 1,082 of 2,971 tstate reports recording a toolchain is PERFECTLY COLLINEAR with both the host and gcc — every row is `gcc=13.3.0 qemu=8.2.2` (700, borg, RED) or `gcc=15.2.0 qemu=10.2.1` (382, seven, GREEN), no other pair exists. Three variables move together, so the archive has ZERO rows that could separate them and no amount of further sampling will make one. On borg, gcc and the host and the kernel hold still and **qemu moves alone**, which is why this single run breaks a three-way collinearity that 2,971 reports cannot. GREEN indicts the emulator and the A ticket is not a syscall bug; RED leaves gcc and an unnamed host difference standing together and the A ticket keeps its current shape. WHY NOBODY HAS DONE IT: all ten interactive sessions are tmux panes on plexus, which was retired 2026-09-11T20:19:53Z to borg, so there is NO interactive seat on borg — this is a borg-side operation by construction, which is what makes it T's and not A's. Do NOT satisfy this by installing or upgrading a package: that is sudo, therefore the owner's, and it is not what the question needs. frankb-8e already ran the plexus arm (GREEN, qemu 10.2.1, gcc 15.2.0) and it REPLICATES seven's cell rather than adding one, so it does not answer this. | — |
 | task-t-two-standalone-checks-are-written-and-unwired-price-them-together | T | 35 | task | `tools/lowering_passthrough_census.py` (frankA, `c1961bc63`) is written, controlled and deliberately NOT wired into `gate.sh` -- a new fleet-wide gate step is Track T's to price, not a passing agent's to add. It finds AST kinds whose value arm is a pass-through but which have no arm in `IRLowerAddress`, the shape that made `v := Variant(y)` segfault, where a consumer asking for an address silently gets contents. It runs standalone, exits 1, carries two branched-on controls, and wiring it is one line. Its sibling landed (`ef96b48f8`, the HEAD-side lib/rtl sweep) so this is the remaining half. RECOMMENDED SHAPE, and the one `ef96b48f8` used: arm off the MERGE-BASE with origin/master, so committed-but-unpushed counts, and sort failures against the pin rather than keeping an exclusion list. | — |
 
-## backlog-pascal (18)
+## backlog-pascal (19)
 
 | Ticket | Track | Prio | Type | Summary | Blocked-by |
 | --- | --- | --- | --- | --- | --- |
@@ -371,6 +370,7 @@ _none_
 | bug-p-a-generic-function-and-a-generic-method-of-one-name-clash | P | 25 | bug | `generic function Conv<T>` beside a class with `generic function Conv<T>`: the call of the free one is `undefined variable (Conv_Integer)` | — |
 | bug-p-a-global-routine-for-a-nested-procedural-type | P | 50 | bug | f := @GlobalRoutine and Apply(@GlobalRoutine) crash or are refused when the type is `is nested`; fpc takes them | — |
 | bug-p-a-nested-routine-cannot-use-an-operators-named-result | P | 20 | bug | operator + (a, b: T) r: T; with a nested routine that writes r is refused: undefined variable (r) | — |
+| bug-p-a-plane-of-string-rows-is-refused-for-an-open-array | P | 35 | bug | om(c[1]), om(f) and oc(p^[0..1]) are refused for an open array of rows when the rows hold strings, or for a slice through a pointer | — |
 | bug-p-a-pointer-constant-counts-as-a-number | P | 25 | bug | `const T = Pointer(8)`: SizeOf(T) is 4 and an overload for Integer is chosen | — |
 | bug-p-a-program-that-redefines-integer-changes-a-units-generic | P | 25 | bug | A program with `type Integer = Byte` changes a unit generic body | — |
 | bug-p-a-units-class-named-as-a-nested-type-of-an-imported-generic | P | 30 | bug | unit with its own class TC that specializes an imported generic whose class nests a TC: unresolved forward TC.Push | — |
@@ -928,9 +928,9 @@ _none_
 | decide-x86-64-baseline-for-arch-level-dispatch | U | 40 | decide | What x86-64 baseline does pxx target? The ticket says outright that the baseline row is the user's call, not an engineering one — and the gate box constrains it hard: plexus is Ivy Bridge (AVX, no FMA) = x86-64-v2, so a v3 baseline would SIGILL on the machine that gates every push. Whoever claims the feature otherwise has to guess something the project cannot un-choose. | — |
 | decide-xml-etree-thin-tree-model-or-a-real-xml-library | U | 62 | decide | The last shim row on the corpus is xml.etree.ElementTree (4 files). MEASURED: html5lib uses it as a TREE MODEL, not as an XML library — 3 factories and 10 element members, no parse, no fromstring, no XPath, and html5lib writes its own tostring. So a ~60-line thin shim would serve every corpus caller. The fork is not effort, it is NAMING: may a module called xml.etree.ElementTree ship without the ability to parse XML? Recommendation: yes, thin, with the parser surface absent and loud. | — |
 
-## done (6453)
+## done (6484)
 
-6453 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
+6484 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
 
 ## rejected (90)
 
@@ -1163,7 +1163,6 @@ _none_
 - [p 45] [A] refactor-a-carve-the-nilpy-arms-out-of-the-shared-pascal-argument-loops (unblocks 1) [parked — re-claim, do not duplicate]
 - [p 45] [A] bug-a-the-compilers-own-source-means-two-different-things-to-fpc-and-to-pxx
 - [p 45] [D] bug-d-claude-md-still-prescribes-a-touch-the-stamp-fix-made-unnecessary
-- [p 45] [N] bug-n-a-global-rebound-by-one-thread-while-another-reads-it-is-a-use-after-free
 - [p 45] [N] bug-n-type-of-a-member-read-on-a-bare-receiver-jumps-through-a-null-pointer-in-the-lekkerzeilen-demo
 - [p 45] [T] bug-t-177-slug-citations-in-compiler-and-lib-comments-resolve-to-no-ticket [!! DO NOT CLAIM — the ticket says so; read it]
 - [p 45] [T] bug-t-25-of-56-make-test-targets-are-reachable-from-no-tier
@@ -1267,6 +1266,7 @@ _none_
 - [p 35] [B] bug-b-the-pascal-unit-dns-hides-behind-a-python-package-of-that-name
 - [p 35] [N] bug-n-arithmetic-on-int-annotated-names-wraps-silently-past-64-bits
 - [p 35] [N] bug-n-two-return-type-inference-passes-answer-different-kinds-for-one-def
+- [p 35] [P] bug-p-a-plane-of-string-rows-is-refused-for-an-open-array
 - [p 35] [T] bug-t-publishing-a-claim-requires-moving-the-tree-so-a-session-that-is-measuring-cannot-claim-anything
 - [p 35] [T] bug-t-stale-park-is-dominated-by-wall-ladder-tickets-that-can-never-stop-firing
 - [p 35] [A] chore-a-adopt-allocrecvar-at-the-twenty-remaining-record-temp-sites

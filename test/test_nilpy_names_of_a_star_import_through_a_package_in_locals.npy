@@ -1,0 +1,3 @@
+# locals() of a module has what a star import brings that its module has from star imports
+import py_starpk
+print(py_starpk.ASGI.v, py_starpk.ASGI.__module__, py_starpk.URL.__module__, type(py_starpk.make()).__name__, py_starpk.make.__module__)

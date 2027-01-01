@@ -5,7 +5,7 @@ _ranked queue head, live locks, and what not to claim. Full grid with_
 _summaries: [`BOARD.md`](./BOARD.md). Per-track queue:_
 _`tools/progress.sh ready --track X`; single pick: `next --track X`._
 
-`working:3 unfinished:43 blocked:9 backlog:14 backlog_new:2 backlog-umbrella:17 backlog-core:109 backlog-nilpy:41 backlog-tools:72 backlog-pascal:18 backlog-decide:48 backlog-libs:23 backlog-cfront:37 backlog-web:9 backlog-windows:2 backlog-docs:1 backlog-esp:4 experimental:20 rainy-day:53 low-prio:79 known-incompat:6 float:23 done-followup:3 decided:156 done:6453 rejected:90`
+`working:3 unfinished:43 blocked:9 backlog:14 backlog_new:2 backlog-umbrella:17 backlog-core:109 backlog-nilpy:40 backlog-tools:72 backlog-pascal:19 backlog-decide:48 backlog-libs:23 backlog-cfront:37 backlog-web:9 backlog-windows:2 backlog-docs:1 backlog-esp:4 experimental:20 rainy-day:53 low-prio:79 known-incompat:6 float:23 done-followup:3 decided:156 done:6484 rejected:90`
 
 ## Held now (working/ — do not touch these files)
 

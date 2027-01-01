@@ -6377,6 +6377,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_names_of_a_star_import_through_a_package_in_locals.npy $(TESTTMP)/test_nilpy_b89_149_1_26
+	$(TESTTMP)/test_nilpy_b89_149_1_26 | diff -u test/test_nilpy_names_of_a_star_import_through_a_package_in_locals.expected -
 	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_class_with_its_new_over_a_renamed_base.npy $(TESTTMP)/test_nilpy_b89_148_1_26
 	$(TESTTMP)/test_nilpy_b89_148_1_26 | diff -u test/test_nilpy_a_class_with_its_new_over_a_renamed_base.expected -
 	./$(COMPILER) --threadsafe test/test_nilpy_a_dict_and_a_set_copied_while_another_thread_changes_them.npy $(TESTTMP)/test_nilpy_b89_147_1_26

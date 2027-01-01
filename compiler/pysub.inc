@@ -34319,6 +34319,36 @@ end;
 
 { --- globals() ------------------------------------------------------------ }
 
+{ The names in `__all__ = [..]` of a module's text that are not in `have` and
+  are no modules beside it, `a:b:` }
+function PySubAllNames(const t, have, path: AnsiString; level: Integer): AnsiString;
+var p, q: Integer; w, sub: AnsiString; c: Char;
+begin
+  Result := '';
+  p := Pos(#10 + '__all__ = ', #10 + t);
+  if p = 0 then Exit;
+  p := p + 10;
+  if p > Length(t) then Exit;
+  if not (t[p] in ['[', '(']) then Exit;
+  while (p <= Length(t)) and not (t[p] in [']', ')']) do
+  begin
+    c := t[p];
+    if c = '#' then
+      while (p < Length(t)) and (t[p] <> #10) do Inc(p)
+    else if c in ['"', #39] then
+    begin
+      q := p + 1;
+      while (q <= Length(t)) and (t[q] <> c) and (t[q] <> #10) do Inc(q);
+      w := Copy(t, p + 1, q - p - 1);
+      if path = '' then sub := w else sub := path + '/' + w;
+      if (w <> '') and (Pos(':' + w + ':', have) = 0) then
+        if not PySubFindModule(sub, level) then Result := Result + w + ':';
+      p := q;
+    end;
+    Inc(p);
+  end;
+end;
+
 { `globals()`, and vars() or locals() at the top of a module, for reading: a def at
   the module's end builds a dict of what the module has bound by then.
 
@@ -34459,6 +34489,10 @@ var i, k, z, q, first, nn, ne, round, sureN, marked, depth, defs, st, line, hits
     if Tokens[z + 1].Kind = tkStar then
     begin
       if not mine then Exit;
+      { what it has from star imports of its own, its __all__ names }
+      if Pos(#10 + 'from ', #10 + src) > 0 then
+        if Pos(' import *', src) > 0 then all := all + PySubAllNames(src, all, path, level);
+      if not PySubFindModule(path, level) then Exit;
       while Length(all) > 1 do
       begin
         Delete(all, 1, 1);
