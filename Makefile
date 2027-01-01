@@ -31024,6 +31024,30 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_arrays_and_records_from_virtual_class_methods | diff -u test/test_arrays_and_records_from_virtual_class_methods.expected -
 	./$(COMPILER) test/test_default_properties_that_give_arrays.pas $(TESTTMP)/test_default_properties_that_give_arrays > /dev/null
 	$(TESTTMP)/test_default_properties_that_give_arrays | diff -u test/test_default_properties_that_give_arrays.expected -
+	./$(COMPILER) test/test_casts_of_record_results_to_numbers.pas $(TESTTMP)/test_casts_of_record_results_to_numbers > /dev/null
+	$(TESTTMP)/test_casts_of_record_results_to_numbers | diff -u test/test_casts_of_record_results_to_numbers.expected -
+	./$(COMPILER) test/test_explicit_operators_and_the_names_of_integer_types.pas $(TESTTMP)/test_explicit_operators_and_the_names_of_integer_types > /dev/null
+	$(TESTTMP)/test_explicit_operators_and_the_names_of_integer_types | diff -u test/test_explicit_operators_and_the_names_of_integer_types.expected -
+	./$(COMPILER) test/test_casts_of_record_results_to_ordinals_and_pointers.pas $(TESTTMP)/test_casts_of_record_results_to_ordinals_and_pointers > /dev/null
+	$(TESTTMP)/test_casts_of_record_results_to_ordinals_and_pointers | diff -u test/test_casts_of_record_results_to_ordinals_and_pointers.expected -
+	./$(COMPILER) test/test_casts_of_records_to_pointers_and_classes.pas $(TESTTMP)/test_casts_of_records_to_pointers_and_classes > /dev/null
+	$(TESTTMP)/test_casts_of_records_to_pointers_and_classes | diff -u test/test_casts_of_records_to_pointers_and_classes.expected -
+	./$(COMPILER) test/test_casts_of_records_to_sets.pas $(TESTTMP)/test_casts_of_records_to_sets > /dev/null
+	$(TESTTMP)/test_casts_of_records_to_sets | diff -u test/test_casts_of_records_to_sets.expected -
+	./$(COMPILER) test/test_rows_of_currency.pas $(TESTTMP)/test_rows_of_currency > /dev/null
+	$(TESTTMP)/test_rows_of_currency | diff -u test/test_rows_of_currency.expected -
+	./$(COMPILER) test/test_currency_rows_from_functions.pas $(TESTTMP)/test_currency_rows_from_functions > /dev/null
+	$(TESTTMP)/test_currency_rows_from_functions | diff -u test/test_currency_rows_from_functions.expected -
+	./$(COMPILER) test/test_a_generic_list_of_arrays_takes_its_own_elements.pas $(TESTTMP)/test_a_generic_list_of_arrays_takes_its_own_elements > /dev/null
+	$(TESTTMP)/test_a_generic_list_of_arrays_takes_its_own_elements | diff -u test/test_a_generic_list_of_arrays_takes_its_own_elements.expected -
+	./$(COMPILER) test/test_default_properties_that_give_dynamic_arrays.pas $(TESTTMP)/test_default_properties_that_give_dynamic_arrays > /dev/null
+	$(TESTTMP)/test_default_properties_that_give_dynamic_arrays | diff -u test/test_default_properties_that_give_dynamic_arrays.expected -
+	./$(COMPILER) test/test_planes_of_rows_to_open_arrays_in_nested_routines.pas $(TESTTMP)/test_planes_of_rows_to_open_arrays_in_nested_routines > /dev/null
+	$(TESTTMP)/test_planes_of_rows_to_open_arrays_in_nested_routines | diff -u test/test_planes_of_rows_to_open_arrays_in_nested_routines.expected -
+	./$(COMPILER) test/test_planes_of_managed_rows_to_open_arrays.pas $(TESTTMP)/test_planes_of_managed_rows_to_open_arrays > /dev/null
+	$(TESTTMP)/test_planes_of_managed_rows_to_open_arrays | diff -u test/test_planes_of_managed_rows_to_open_arrays.expected -
+	./$(COMPILER) test/test_array_results_to_open_arrays_of_rows.pas $(TESTTMP)/test_array_results_to_open_arrays_of_rows > /dev/null
+	$(TESTTMP)/test_array_results_to_open_arrays_of_rows | diff -u test/test_array_results_to_open_arrays_of_rows.expected -
 	./$(COMPILER) test/test_interfaces_generics_finally_and_variants_with_short_strings.pas $(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings > /dev/null
 	$(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings | diff -u test/test_interfaces_generics_finally_and_variants_with_short_strings.expected -
 	./$(COMPILER) test/test_enumerators_helpers_and_objects_with_short_strings.pas $(TESTTMP)/test_enumerators_helpers_and_objects_with_short_strings > /dev/null

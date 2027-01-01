@@ -1386,6 +1386,61 @@ end;
   k..n-1 and the count is the product over that range -- k is what
   ASTNDRowSubs stores so that generalisation is a loop bound, not a new column.
   bug-a-2d-array-row-as-a-const-array-param-still-segfaults }
+function NodePlaneShape(node: Integer; var elemDyn: Integer): Boolean;
+{ NodeArrShape, and also for a plane or row `c[1]` and a function's array; the
+  elements' dynamic depth in elemDyn
+  bug-p-a-plane-of-string-rows-is-refused-for-an-open-array }
+var k, d, ai: Integer;
+begin
+  Result := False;
+  elemDyn := 0;
+  if node < 0 then Exit;
+  if ASTNodeIsCall(node) then
+  begin
+    if (ASTIVal[node] < 0) or (ASTIVal[node] >= ProcCount) then Exit;
+    if (ProcRetFixedArrBytes[ASTIVal[node]] <= 0) or ProcRetIsDynArray[ASTIVal[node]] then Exit;
+    ai := ProcRetArrAi[ASTIVal[node]];
+    if ai < 0 then Exit;
+    if ArrTypeIsDyn[ai] then Exit;
+    if ArrTypeNDims[ai] >= 2 then
+    begin
+      NDInfoNDims := ArrTypeNDims[ai];
+      for d := 0 to NDInfoNDims - 1 do
+      begin NDInfoLo[d] := ArrTypeDimLo[ai * MAX_ARR_DIMS + d]; NDInfoSpan[d] := ArrTypeDimSpan[ai * MAX_ARR_DIMS + d]; end;
+    end
+    else
+    begin
+      NDInfoNDims := 1;
+      NDInfoLo[0] := ArrTypeLo[ai]; NDInfoSpan[0] := ArrTypeHi[ai] - ArrTypeLo[ai] + 1;
+    end;
+    NDInfoElemTk := ArrTypeElemTk[ai];
+    NDInfoElemRec := ArrTypeElemRec[ai];
+    elemDyn := ArrTypeElemDynDepth[ai];
+    Result := True;
+    Exit;
+  end;
+  if ASTKind[node] = AN_INDEX then
+  begin
+    k := ASTNDRowSubs[node];
+    if k > 0 then
+    begin
+      ai := ASTLeft[node];
+      if (ai < 0) or not (ASTKind[ai] in [AN_IDENT, AN_FIELD, AN_DEREF]) then Exit;
+      if not NodeArrShape(ai) then Exit;
+      if k >= NDInfoNDims then Exit;
+      NDInfoNDims := NDInfoNDims - k;
+      for d := 0 to NDInfoNDims - 1 do
+      begin NDInfoLo[d] := NDInfoLo[d + k]; NDInfoSpan[d] := NDInfoSpan[d + k]; end;
+      elemDyn := NodeArrElemDynDepth(ai);
+      Result := True;
+      Exit;
+    end;
+  end;
+  if not (ASTKind[node] in [AN_IDENT, AN_FIELD, AN_DEREF, AN_INDEX]) then Exit;
+  Result := NodeArrShape(node);
+  if Result then elemDyn := NodeArrElemDynDepth(node);
+end;
+
 function NDRowSourceInfo(node: Integer; var rowCount: Integer;
                          var rowElemTk: TTypeKind; var rowElemRec: Integer): Boolean;
 var nrBase, d: Integer;
@@ -4864,15 +4919,16 @@ begin
   MatchArgFlat[i] := 0;
   mElem := node;
   if (ASTKind[node] = AN_SLICE) and (ASTLeft[node] >= 0) then mElem := ASTLeft[ASTLeft[node]];
-  if (mElem >= 0) and (ASTKind[mElem] in [AN_IDENT, AN_FIELD, AN_DEREF]) then
-    if NodeArrShape(mElem) then
+  if (mElem >= 0) and ((ASTKind[mElem] in [AN_IDENT, AN_FIELD, AN_DEREF]) or
+     (PasSourceNow and ((ASTKind[mElem] = AN_INDEX) or ASTNodeIsCall(mElem)))) then
+    if NodePlaneShape(mElem, mDim) then
     begin
+      MatchArgFlatDyn[i] := mDim;
       MatchArgFlat[i] := 1;
       for mDim := 0 to NDInfoNDims - 1 do MatchArgFlat[i] := MatchArgFlat[i] * NDInfoSpan[mDim];
       MatchArgSpan[i] := NDInfoSpan[0];
       MatchArgFlatTk[i] := IntToTypeKind(NDInfoElemTk);
       MatchArgFlatRec[i] := NDInfoElemRec;
-      MatchArgFlatDyn[i] := NodeArrElemDynDepth(mElem);
     end;
   MatchArgRowTk[i] := tyUnknown;
   if PasSourceNow then

@@ -8283,7 +8283,7 @@ begin
         of one, as in fpc }
       base := argAST;
       if ASTKind[argAST] = AN_SLICE then base := ASTLeft[ASTLeft[argAST]];   { Left is a[lo] }
-      if not NodeArrShape(base) then Exit;
+      if not NodePlaneShape(base, d) then Exit;
       flat := 1;
       for d := 0 to NDInfoNDims - 1 do flat := flat * NDInfoSpan[d];
       d := UFldArrLen[UClsFBase[row - REC_UCLASS_BASE]];
@@ -9174,6 +9174,21 @@ begin
   ASTTk[Result] := Ord(tyVariant);
 end;
 
+function IRIsPlainRecResult(n: Integer): Boolean;
+{ a call that gives a record, no interface: its value is the result's address
+  bug-p-a-cast-of-a-record-result-to-a-number-gives-its-address }
+var rec: Integer;
+begin
+  IRIsPlainRecResult := False;
+  if (not CompilingPascalCode) or not ASTNodeIsCall(n) then Exit;
+  if (IntToTypeKind(ASTTk[n]) <> tyRecord) or IsNodeArray(n) then Exit;
+  rec := ResolveNodeRec(n);
+  if rec < 0 then Exit;
+  if rec >= REC_UCLASS_BASE then
+    if UClsIsInterface[rec - REC_UCLASS_BASE] then Exit;
+  IRIsPlainRecResult := True;
+end;
+
 function IRLowerCallArg(cpi: Integer; pathIdx: Integer; argAST: Integer; isRefArg: Boolean): Integer;
 var argTk: TTypeKind;
     pcNode: Integer;
@@ -9244,8 +9259,7 @@ begin
       caNone := ProcRetArrAi[Integer(ASTIVal[argAST])];
       if ((ArrTypeNDims[caNone] < 2) and
           (IntToTypeKind(ArrTypeElemTk[caNone]) = Procs[cpi].Params[pathIdx].TypeKind)) or
-         ((ArrTypeNDims[caNone] >= 2) and (ArrTypeElemDynDepth[caNone] = 0) and
-          ((ProcParamElemRowLen[cpi * MAX_PROC_PARAMS + pathIdx] > 0) or
+         (((ProcParamElemRowLen[cpi * MAX_PROC_PARAMS + pathIdx] > 0) or
            ((Procs[cpi].Params[pathIdx].TypeKind = tyRecord) and
             RecIsRowWrap(ProcParamRecId[cpi * MAX_PROC_PARAMS + pathIdx])))) then
       begin
@@ -9256,6 +9270,7 @@ begin
           bug-p-a-copy-of-a-row-of-short-strings-copies-eight-bytes-each }
         caIdent := LastTypeStrCap;
         LastTypeStrCap := ArrTypeElemStrCap[caNone];
+        LastTypeElemDynDepth := ArrTypeElemDynDepth[caNone];
         caSym := AllocArray('', IntToTypeKind(ArrTypeElemTk[caNone]), ArrTypeLo[caNone], ArrTypeHi[caNone]);
         LastTypeStrCap := caIdent;
         Syms[caSym].ElemRecName := ArrTypeElemRec[caNone];
@@ -17532,6 +17547,12 @@ begin
         the address — so the operand is not a procvar sink. }
       ASTLeft[node] := IRProcVarAutoCall(ASTLeft[node], False);
       castTk := IntToTypeKind(ASTTk[node]);
+      if castTk = tyPointer then
+        if IRIsPlainRecResult(ASTLeft[node]) then
+        begin
+          Result := IRAppend(IR_LOAD_MEM, IRLowerAST(ASTLeft[node]), -1, -1, 0, Ord(tyPointer));
+          Exit;
+        end;
       { `Pointer(s as IFoo)`: the interface, not the address of the temporary it is in
         bug-p-a-pointer-cast-of-an-interface-expression-is-its-temporary }
       if PasSourceNow and (ASTIVal[node] = -1) and (castTk in [tyPointer, tyInt64, tyUInt64, tyNativeInt, tyNativeUInt]) then
@@ -18330,6 +18351,7 @@ begin
         static type. Pass the value through; .field/[i] on it resolve their
         offsets against the cast's class via ResolveNodeRec(AN_CLASS_CAST). }
       Result := IRLowerAST(ASTLeft[node]);
+      if IRIsPlainRecResult(ASTLeft[node]) then Result := IRAppend(IR_LOAD_MEM, Result, -1, -1, 0, Ord(tyPointer));
     end;
 
     AN_ADDR:

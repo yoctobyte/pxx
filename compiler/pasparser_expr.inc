@@ -28,6 +28,8 @@
   recurrence frontend_forwards.inc's own header records twice. }
 function AtOperandIsBehindCall: Boolean; forward;
 function SingleBitsNode(n: Integer; castTk: TTypeKind): Integer; forward;
+function RecordToOrdNode(n: Integer; castTk: TTypeKind): Integer; forward;
+function RecordBitsForSet(n: Integer): Integer; forward;
 procedure NormalizeWideUnsignedLiteral(lit: Integer); forward;   { body sits with the
   other wide-literal normalisers, ~9500; ParseFactor is the CREATION site and calls it
   so one routine owns the "a decimal literal above High(Int64) is a QWord" rule. }
@@ -2839,6 +2841,7 @@ begin
         { demote a promotable operand first — see PromoDemoteToInt64 }
         CurASTNode := PromoDemoteToInt64(ArrayBitsNode(CurASTNode, tyUInt8));
         vcNode := VariantCastToTemp(CurASTNode, tyUInt8);   { Byte(v) converts }
+        if vcNode < 0 then vcNode := RecordToOrdNode(CurASTNode, tyUInt8);
         if vcNode >= 0 then
         begin
           CurASTNode := vcNode;
@@ -2860,6 +2863,7 @@ begin
         { demote a promotable operand first — see PromoDemoteToInt64 }
         CurASTNode := SingleBitsNode(PromoDemoteToInt64(ArrayBitsNode(CurASTNode, tyUInt32)), tyUInt32);
         vcNode := VariantCastToTemp(CurASTNode, tyUInt32);   { LongWord(v) converts }
+        if vcNode < 0 then vcNode := RecordToOrdNode(CurASTNode, tyUInt32);
         if vcNode >= 0 then
         begin
           CurASTNode := vcNode;
@@ -2892,6 +2896,7 @@ begin
           VariantCastToTemp. Same Exit shape as the Explicit-operator arm
           just below. }
         vcNode := VariantCastToTemp(CurASTNode, tyInteger);
+        if vcNode < 0 then vcNode := RecordToOrdNode(CurASTNode, tyInteger);
         if vcNode >= 0 then
         begin
           CurASTNode := vcNode;
@@ -8948,6 +8953,9 @@ begin
             door -- an indexed string alias, a pointer alias walking with
             AliasElemTk -- and TryScalarNamedCast declines those targets so they
             still reach their own code. }
+          { a record as a set: the set with those bits }
+          if (AliasTk[aliasIdx] = Ord(tySet)) and PasSourceNow and
+             (IntToTypeKind(ASTTk[CurASTNode]) = tyRecord) then CurASTNode := RecordBitsForSet(CurASTNode);
           { a set of one set type as another: one representation, so the operand }
           if (AliasTk[aliasIdx] = Ord(tySet)) and (ASTTk[CurASTNode] = Ord(tySet)) then
           begin
@@ -11823,6 +11831,62 @@ begin
   ASTSLen[Result] := Ord(castTk);
 end;
 
+function RecordResultBits(n: Integer; castTk: TTypeKind): Integer;
+{ `LongInt(F)`, F a function that gives a record: the record's bytes, out of a
+  temporary. The address of the result came out.
+  bug-p-a-cast-of-a-record-result-to-a-number-gives-its-address }
+var tmp, lhs, asg, rd, sq, a, rec: Integer;
+begin
+  Result := n;
+  if (not PasSourceNow) or PyExprMode or not ASTNodeIsCall(n) then Exit;
+  if (IntToTypeKind(ASTTk[n]) <> tyRecord) or IsNodeArray(n) then Exit;
+  rec := ResolveNodeRec(n);
+  if rec < 0 then Exit;
+  if rec >= REC_UCLASS_BASE then
+    if UClsIsInterface[rec - REC_UCLASS_BASE] then Exit;
+  tmp := AllocRecVar('', rec);
+  lhs := AllocNode(AN_IDENT); ASTIVal[lhs] := tmp; ASTTk[lhs] := Ord(tyRecord);
+  asg := AllocNode(AN_ASSIGN); ASTLeft[asg] := lhs; ASTRight[asg] := n; ASTTk[asg] := Ord(tyRecord);
+  rd := AllocNode(AN_IDENT); ASTIVal[rd] := tmp; ASTTk[rd] := Ord(tyRecord);
+  a := AllocNode(AN_ADDR); ASTLeft[a] := rd; ASTTk[a] := Ord(tyPointer);
+  sq := AllocNode(AN_STR_FROM_CHAR);
+  ASTLeft[sq] := asg; ASTRight[sq] := a; ASTTk[sq] := Ord(tyPointer);
+  Result := AllocNode(AN_DEREF);
+  ASTLeft[Result] := sq; ASTTk[Result] := Ord(castTk); ASTSLen[Result] := Ord(castTk);
+end;
+
+function RecordBitsForSet(n: Integer): Integer;
+{ a record of 1, 2, 4 or 8 bytes as the number with its bits }
+var a: Integer; tk: TTypeKind;
+begin
+  Result := n;
+  if IsNodeArray(n) then Exit;
+  case RecSize(ResolveNodeRec(n)) of
+    1: tk := tyUInt8;
+    2: tk := tyUInt16;
+    4: tk := tyUInt32;
+    8: tk := tyInt64;
+  else Exit;
+  end;
+  if ASTNodeIsCall(n) then begin Result := RecordResultBits(n, tk); Exit; end;
+  if not (ASTKind[n] in [AN_IDENT, AN_FIELD, AN_INDEX, AN_DEREF]) then Exit;
+  a := AllocNode(AN_ADDR); ASTLeft[a] := n; ASTTk[a] := Ord(tyPointer);
+  Result := AllocNode(AN_DEREF);
+  ASTLeft[Result] := a; ASTTk[Result] := Ord(tk); ASTSLen[Result] := Ord(tk);
+end;
+
+function RecordToOrdNode(n: Integer; castTk: TTypeKind): Integer;
+{ a record or a class cast to a number: its conversion operator, or the bytes of
+  a function's record; -1 for what the caller casts as it stands }
+var r: Integer;
+begin
+  Result := -1;
+  if (not PasSourceNow) or (n < 0) then Exit;
+  r := TryExplicitOpCast(n, castTk, 0);
+  if r < 0 then r := RecordResultBits(n, castTk);
+  if r <> n then Result := r;
+end;
+
 function PasTextKind(tk: TTypeKind): Boolean;
 begin
   PasTextKind := (tk = tyChar) or (tk = tyWideChar) or (tk = tyAnsiString) or TypeIsFrozenString(tk);
@@ -11959,7 +12023,7 @@ begin
   begin
     { demote a promotable operand BEFORE narrowing, or the cast truncates the
       SLOT ADDRESS -- see PromoDemoteToInt64. }
-    CurASTNode := PromoDemoteToInt64(CurASTNode);
+    CurASTNode := RecordResultBits(PromoDemoteToInt64(CurASTNode), castTk);
     { A VARIANT operand converts rather than reinterpreting its record — and
       the conversion ALREADY YIELDS A TEMP OF THE TARGET TYPE, so it returns
       here rather than falling through to be wrapped in an AN_PTR_CAST as well.
@@ -13448,6 +13512,9 @@ begin
   Result := n;
   tk := IntToTypeKind(ASTTk[n]);
   if not (tk in [tyDouble, tySingle]) or IsNodeArray(n) then Exit;
+  { `v[1] := F`, F giving an array of Currency: the array as it is
+    bug-p-a-row-of-currency-from-a-function-is-garbage }
+  if CallReturnsArray(n) then Exit;
   pi := n;
   while ASTKind[pi] = AN_NEG do pi := ASTLeft[pi];
   if (ASTKind[pi] <> AN_BINOP) and (NodeSemIdOf(n) = SEM_CURRENCY) then Exit;

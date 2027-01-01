@@ -21,6 +21,7 @@ AN_ADDR Left n
 AN_ADDR Left node
 AN_ADDR Left operand
 AN_ADDR Left policyNode
+AN_ADDR Left rd
 AN_ADDR Left val
 AN_ADDR Left valNode
 AN_ADDR Left wIdentNode
@@ -1218,6 +1219,7 @@ AN_DEREF Left p
 AN_DEREF Left ptrNode
 AN_DEREF Left scNode
 AN_DEREF Left slotAddr
+AN_DEREF Left sq
 AN_DEREF Left valNode
 AN_DYN_COPY Left ASTLeft[argsHead]
 AN_DYN_COPY Left exprNode
@@ -1653,8 +1655,10 @@ AN_SET_SIGNAL Left opNode
 AN_SET_SIGNAL Right valNode
 AN_SLICE Left indexNode
 AN_SLICE Right slicePair
+AN_STR_FROM_CHAR Left asg
 AN_STR_FROM_CHAR Left icAsg
 AN_STR_FROM_CHAR Left node
+AN_STR_FROM_CHAR Right a
 AN_STR_FROM_CHAR Right icRd
 AN_SWITCH Left CPromoteChar(selNode)
 AN_SWITCH Right bodyNode

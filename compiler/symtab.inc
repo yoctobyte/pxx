@@ -12150,6 +12150,22 @@ begin
   end;
 end;
 
+function OrdKindOneName(tk: TTypeKind): TTypeKind;
+{ LongInt and Integer, NativeInt and the kind it is here: one type, two kinds.
+  bug-p-a-cast-of-a-record-result-to-a-number-gives-its-address }
+begin
+  OrdKindOneName := tk;
+  if tk = tyInteger then OrdKindOneName := tyInt32
+  else if tk = tyNativeInt then
+  begin
+    if TARGET_PTR_SIZE = 8 then OrdKindOneName := tyInt64 else OrdKindOneName := tyInt32;
+  end
+  else if tk = tyNativeUInt then
+  begin
+    if TARGET_PTR_SIZE = 8 then OrdKindOneName := tyUInt64 else OrdKindOneName := tyUInt32;
+  end;
+end;
+
 function OpConvResultMatches(pi, dstTk, dstRec, dstCap: Integer): Boolean;
 { Does conversion operator `pi` produce the DESTINATION type?
 
@@ -12170,6 +12186,7 @@ begin
     Exit;
   end;
   if not ((Ord(Procs[pi].RetType) = dstTk) or
+          (OrdKindOneName(Procs[pi].RetType) = OrdKindOneName(IntToTypeKind(dstTk))) or
           (TypeIsFrozenString(Procs[pi].RetType) and
            TypeIsFrozenString(IntToTypeKind(dstTk)))) then Exit;
   { a record/class destination is only the same type when the ID matches too --

@@ -1,0 +1,13 @@
+program test_default_properties_that_give_dynamic_arrays; {$mode objfpc}{$H+}
+var kase: Integer;
+type R = record a: Integer; s: string; end; TR = array of R; TRF = array[0..1] of R; TS = array of Single; TSS = array of string; TC = class n: Integer; end; TCA = array of TC; TN = array of array of Word; TH = class function r(i: Integer): TR; function f(i: Integer): TRF; function s(i: Integer): TS; function t(i: Integer): TSS; function c(i: Integer): TCA; function nn(i: Integer): TN; end;
+ TA = class(TH) property p[i: Integer]: TR read r; default; end; TB = class(TH) property p[i: Integer]: TRF read f; default; end; TD = class(TH) property p[i: Integer]: TS read s; default; end; TE = class(TH) property p[i: Integer]: TSS read t; default; end; TF = class(TH) property p[i: Integer]: TCA read c; default; end; TG = class(TH) property p[i: Integer]: TN read nn; default; end;
+function TH.r(i: Integer): TR; begin setlength(result, 2); result[1].a := i; result[1].s := 'rr'; end; function TH.f(i: Integer): TRF; begin result[1].a := i; result[1].s := 'ff'; result[0] := result[1]; end; function TH.s(i: Integer): TS; begin setlength(result, 2); result[1] := i / 2; end; function TH.t(i: Integer): TSS; begin setlength(result, 2); result[1] := 'tt'; end; function TH.c(i: Integer): TCA; begin setlength(result, 2); result[1] := TC.Create; result[1].n := i; end; function TH.nn(i: Integer): TN; begin setlength(result, 2, 2); result[1][1] := i; end;
+procedure ps(const x: TS); overload; begin write('S', length(x)); end; procedure ps(const x: TSS); overload; begin write('T', length(x)); end; procedure ps(const x: TR); overload; begin write('R', x[1].a); end; procedure ps(const x: TRF); overload; begin write('F', x[1].a); end; procedure ps(const x: TCA); overload; begin write('C', x[1].n); end;
+var a: TA; b: TB; d: TD; e: TE; f: TF; g: TG; q: R; k: Integer; w: Word; xs: string;
+procedure main;
+begin case kase of 0: write(a[3][1].a, a[3][1].s, length(a[1])); 1: write(b[3][1].a, b[3][1].s, length(b[1])); 2: write(d[3][1]:0:1, high(d[1])); 3: write(e[3][1], e[3][1][2], length(e[1][1])); 4: write(f[3][1].n); 5: write(g[3][1][1], length(g[1]), length(g[1][0]), g[3][1, 1]); 6: begin ps(a[1]); ps(b[2]); ps(d[3]); ps(e[4]); ps(f[5]); end; 7: begin for q in a[4] do write(q.a); for q in b[4] do write(q.a); for xs in e[1] do write(xs); end; 8: begin for w in g[7][1] do write(w); q := a[2][1]; write(q.a); q := b[2][0]; write(q.s); end; 9: with b[5][1] do write(a, s); 10: with a[5][1] do write(a, s); end; writeln;
+end;
+begin a := TA.Create; b := TB.Create; d := TD.Create; e := TE.Create; f := TF.Create; g := TG.Create;
+  for kase := 0 to 10 do main;
+end.

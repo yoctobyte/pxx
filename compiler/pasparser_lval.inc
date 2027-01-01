@@ -2785,9 +2785,9 @@ begin
             mcallNode := MakeAccessorCall(mci, mmi, mpi, node, margIdx);
             node := mcallNode;
             tk := IntToTypeKind(UPropTk[pri]); recName := UPropRec[pri];
-            { a fixed array: the property's own columns say its element
+            { an array: the property's own columns say its element
               bug-p-a-small-record-from-a-virtual-call-passed-by-value-is-an-address }
-            if PasSourceNow and (ProcRetFixedArrBytes[mpi] > 0) then
+            if PasSourceNow and CallReturnsArray(node) then
             begin
               tk := Procs[mpi].RetType; recName := ProcRetRecId[mpi];
             end;

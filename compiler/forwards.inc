@@ -14,6 +14,7 @@ function ClassRttiName(ci: Integer): AnsiString; forward;
 function TypeSlotSize(tk: TTypeKind): Integer; forward;
 function TypeStorageSize(tk: TTypeKind; recId: Integer): Integer; forward;
 function NodeArrShape(node: Integer): Boolean; forward;
+function NodePlaneShape(node: Integer; var elemDyn: Integer): Boolean; forward;
 function ArrayElemByteSize(base: Integer): Integer; forward;
 procedure IREmitDynSetLenZero(sym: Integer); forward;
 function AppendDynWalkTail(last, depth, elemTk, elemRec: Integer): Integer; forward;
