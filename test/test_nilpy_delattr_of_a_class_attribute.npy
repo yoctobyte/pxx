@@ -1,0 +1,66 @@
+# pytz's lists that fill themselves
+class A:
+    kind = "a"
+    def own(self): return "own"
+
+
+class B(A):
+    pass
+
+
+for n in ("foo", "kind"):
+    setattr(A, n, lambda s: "set")
+a = A()
+b = B()
+print(a.foo(), b.own(), b.foo(), hasattr(A, "foo"))
+for n in ("foo",):
+    delattr(A, n)
+print(hasattr(a, "foo"), hasattr(B, "foo"), hasattr(A, "foo"))
+try:
+    delattr(A, "foo")
+except AttributeError as e:
+    print("no foo")
+try:
+    b.foo()
+except AttributeError as e:
+    print(e)
+setattr(B, "foo", 3)
+print(B.foo, getattr(b, "foo"), hasattr(A, "foo"))
+try:
+    delattr(A, "foo")
+except AttributeError as e:
+    print("not its own")
+
+
+class Lazy(list):
+    """fills itself the first time anybody looks (pytz)"""
+    _props = ["__str__", "append", "__len__", "__getitem__", "__contains__", "__iter__"]
+
+    def __new__(cls, fill=None):
+        if fill is None:
+            return list()
+
+        class Lazy(list):
+            pass
+        fill = [fill]
+
+        def lazy(name):
+            def _lazy(self, *args, **kw):
+                if len(fill) > 0:
+                    print("fill", name)
+                    list.extend(self, fill.pop())
+                    for m in cls._props:
+                        delattr(Lazy, m)
+                return getattr(list, name)(self, *args, **kw)
+            return _lazy
+        for name in cls._props:
+            setattr(Lazy, name, lazy(name))
+        return Lazy()
+
+
+x = Lazy([1, 2])
+print(len(x), len(x))
+print(x)
+x.append(4)
+print(x, x[2], 4 in x)
+print("b" in Lazy("ab"), Lazy("xyz")[1])

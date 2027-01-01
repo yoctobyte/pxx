@@ -4398,7 +4398,7 @@ var PyMetaV: Variant;
 type TPyTbFn = function(e: TObject; setIt: Boolean; const tb: Variant): Variant;
 var PyTbV: Variant;     { makes the traceback of an exception: pytb_set }
     PyTbHook: TPyTbFn;  { PyTbDo in a program with _pxxtb; nil keeps it out of the others }
-function pycls_hooked(const c: Variant): Boolean;
+function pycls_has(const c: Variant; const nm: AnsiString): Boolean;
 procedure pymeta_set(const f: Variant);
 procedure pytb_set(const f: Variant);
 function PyTbOf(e: TObject): Variant;
@@ -7840,11 +7840,18 @@ begin
   pydynattr_del_raw(v, name);
 end;
 
+function PyClsAttrRefDel(const v: Variant; const name: AnsiString): Boolean; forward;
+
 { `object.__delattr__(o, name)` }
 procedure pydynattr_del_raw(const v: Variant; const name: AnsiString);
 var o: Pointer; cls: PClassRTTI; args: TPyList; r: Variant;
 begin
   o := nil;
+  if pyvartag(v) = 11 then
+  begin
+    if PyClsAttrRefDel(v, name) then Exit;
+    raise AttributeError.Create('type object ''' + PyClsRefName(v) + ''' has no attribute ''' + name + '''');
+  end;
   if pyvartag(v) = 7 then o := pyvarobj(v)
   else if PyFnKey(v) <> nil then
   begin
@@ -9413,16 +9420,17 @@ begin
   end;
 end;
 
-{ Has the class c a __subclasshook__ that somebody wrote? Every class answers
-  hasattr for the one of object. }
-function pycls_hooked(const c: Variant): Boolean;
+{ Has the class c a method or an attribute nm that somebody wrote? hasattr
+  says yes to a __subclasshook__ for every class, and asks hooks that may be
+  what wants to know. }
+function pycls_has(const c: Variant; const nm: AnsiString): Boolean;
 var p: Pointer; k: Int64;
 begin
   Result := (PPyVarRec(@c)^.VType = 11) and (PPyVarRec(@c)^.Payload <> 0);
   if not Result then Exit;
   p := Pointer(NativeInt(PPyVarRec(@c)^.Payload));
-  Result := (PyFindMethByName(PClassRTTI(p), '__subclasshook__') <> nil) or
-            (PyClsAttrSlotOf(p, '__subclasshook__', k) <> nil);
+  Result := (PyFindMethByName(PClassRTTI(p), nm) <> nil) or
+            (PyClsAttrSlotOf(p, nm, k) <> nil);
 end;
 
 procedure pymeta_set(const f: Variant);
@@ -9811,6 +9819,26 @@ begin
     pyclsattr_bind(Pointer(NativeInt(PPyVarRec(@v)^.Payload)), name, a, k);
   end;
   Result := PyStoreByKind(a, k, val);
+end;
+
+{ `delattr(C, name)`: an attribute of that very class. A method it is written
+  with stays; what setattr put over one goes, and the method is back. }
+function PyClsAttrRefDel(const v: Variant; const name: AnsiString): Boolean;
+var key: AnsiString; av, kv: Variant; ai, k: Int64;
+begin
+  Result := False;
+  if (PyClsAttrAddrStore = nil) or (PPyVarRec(@v)^.Payload = 0) then Exit;
+  key := PyDynAttrKey(Pointer(NativeInt(PPyVarRec(@v)^.Payload)), name);
+  if PyClsAttrAddrStore.indexof(key) < 0 then Exit;
+  av := PyClsAttrAddrStore.fetch(key);
+  kv := PyClsAttrKindStore.fetch(key);
+  ai := av;
+  k := kv;
+  if (k = 22) and (ai <> 0) then PVariant(Pointer(NativeInt(ai)))^ := pynone;
+  PyClsAttrAddrStore.remove(key);
+  PyClsAttrKindStore.remove(key);
+  if PyClsLkUsed then PyClsLkAgain(name);
+  Result := True;
 end;
 
 { A METHOD of the object read as a VALUE, whatever static type the receiver

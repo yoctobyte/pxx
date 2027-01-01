@@ -1,0 +1,27 @@
+# packaging: a question about a class asked itself
+from abc import ABCMeta
+from ctypes import Structure, c_int
+
+
+class Pt(Structure):
+    _fields_ = [("x", c_int)]
+
+
+class Base(metaclass=ABCMeta):
+    def __lt__(self, other):
+        if not isinstance(other, Base):
+            return NotImplemented
+        return True
+
+
+class Inf:
+    def __lt__(self, other: object) -> bool:
+        return False
+
+    def __gt__(self, other: object) -> bool:
+        return True
+
+
+print(("a", 1) < Inf(), (1, ("a", 1)) < (1, Inf()), Base() < Base(), isinstance(Pt(3), Base), Pt(3).x)
+for c in (Base, Pt, int):
+    print(isinstance(Base(), c), issubclass(Pt, c))

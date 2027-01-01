@@ -1,0 +1,13 @@
+set own set True
+False False False
+no foo
+'B' object has no attribute 'foo'
+3 3 False
+not its own
+fill __len__
+2 2
+[1, 2]
+[1, 2, 4] 4 True
+fill __contains__
+fill __getitem__
+True y
