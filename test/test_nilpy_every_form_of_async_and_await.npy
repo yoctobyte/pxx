@@ -1,0 +1,110 @@
+# the forms of async def, await, async for, async with and async generators in one program
+import asyncio, sys, contextlib, functools, inspect
+
+class Ctx:
+    def __init__(self, n): self.n = n
+    async def __aenter__(self): print("in", self.n); return self.n
+    async def __aexit__(self, t, v, tb): print("out", self.n, t.__name__ if t else None); return self.n == "eat"
+
+async def gen(n):
+    try:
+        for i in range(n):
+            await asyncio.sleep(0)
+            got = yield i
+            if got: print("got", got)
+    finally:
+        print("gen closed")
+
+async def value(x):
+    await asyncio.sleep(0)
+    return x
+
+class It:
+    def __init__(self, n): self.n = n
+    def __aiter__(self): return self
+    async def __anext__(self):
+        if self.n == 0: raise StopAsyncIteration
+        self.n -= 1
+        return self.n
+
+class Aw:
+    def __await__(self):
+        yield from asyncio.sleep(0).__await__()
+        return "awaited"
+
+def deco(f):
+    @functools.wraps(f)
+    async def w(*a, **k):
+        print("call", f.__name__)
+        return await f(*a, **k)
+    return w
+
+@deco
+async def add(a, *, b=2): return a + b
+
+class S:
+    @staticmethod
+    async def st(x): return x * 2
+    @classmethod
+    async def cm(cls, x): return cls.__name__ + str(x)
+    async def m(self, *a, k=1, **kw): return a, k, kw
+    async def __call__(self, z): return z + 1
+
+@contextlib.asynccontextmanager
+async def acm(x):
+    print("acm in")
+    try:
+        yield x
+    finally:
+        print("acm out")
+
+async def main():
+    async with Ctx("a") as a, Ctx("b") as b: print(a, b)
+    async with (Ctx("c") as c, Ctx("eat")):
+        raise ValueError("x")
+    async for i in gen(2): print(i)
+    else: print("else")
+    print([x async for x in gen(2)], {x: 1 async for x in It(2)}, {x async for x in It(1)})
+    print([await value(i) for i in range(3) if await value(i) != 1])
+    print([x + await value(1) async for x in It(3) if x])
+    g = (x * 2 async for x in It(3)); print([y async for y in g])
+    print(await Aw(), await add(1, b=5), await S.st(4), await S.cm(5), await S().m(1, 2, k=3, q=4), await S()(1))
+    f = lambda q: value(q); print(await f(7), (await value(3)) + (await value(4)), -await value(2), await value(2) ** 2)
+    print(f"{await value('fs')}!", not await value(0), await value(1) if await value(0) else await value(9))
+    async with acm(5) as v: print(v)
+    ag = gen(5); print(await ag.__anext__(), await ag.asend("hey")); await ag.aclose()
+    try: await ag.__anext__()
+    except StopAsyncIteration: print("stop")
+    ag = gen(3); await anext(ag)
+    try: await ag.athrow(KeyError("k"))
+    except KeyError as e: print("thrown", e)
+    print(await anext(It(0), "dflt"))
+    try:
+        async with asyncio.timeout(0.01): await asyncio.sleep(5)
+    except TimeoutError: print("timeout")
+    def outer():
+        t = 10
+        async def inner(y):
+            nonlocal t
+            t += y; await asyncio.sleep(0); return t
+        return inner
+    inn = outer(); print(await inn(1), await inn(2))
+    if (w := await value(3)) > 2: print("walrus", w)
+    d = {"a": await value(1), **await value({"b": 2})}; print(d, [*await value([1, 2]), *(await value((3,)))])
+    while await value(False): pass
+    else: print("while else")
+    try: await value(1); raise KeyError("z")
+    except KeyError: print(await value("in except"))
+    finally: print(await value("in finally"))
+    match await value((1, 2)):
+        case (x, y): print("match", x, y)
+    print(inspect.iscoroutinefunction(value), inspect.isasyncgenfunction(gen), inspect.iscoroutine(c := value(1))); c.close()
+    res = await asyncio.gather(*(value(i) for i in range(3)), return_exceptions=True); print(res)
+    async def rec(n): return 1 if n == 0 else n * await rec(n - 1)
+    print(await rec(5))
+    for i in await value([1]): print("for", i)
+    with contextlib.suppress(KeyError): await value(1); raise KeyError
+    assert await value(1), await value("m")
+    x = y = await value(5); x += await value(1); print(x, y, (await value([7, 8]))[1], (await value("ab")).upper())
+    return "done"
+print(asyncio.run(main()))

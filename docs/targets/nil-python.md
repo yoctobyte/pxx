@@ -68,31 +68,13 @@ These give CPython's output:
 
 ## Known limits
 
-Each of these was reproduced with the compiler named above. On 2026-09-28
-every row was checked again with pin v447 (compiler sha256 `fad87004e4e8`),
-built for x86-64, i386 and arm32 (the last two run under QEMU), against
-CPython 3.14.4: each row behaves as written, and the three targets print the same.
-On 2026-09-29 every row was run again with pin v450 (compiler sha256
-`c19cc2d531e4`, called directly), on the same three targets: each behaves as
-written, including the last three rows.
+Checked on 2027-01-01 against CPython 3.14.4, on x86-64, i386, arm32 and riscv32.
 
 | What you write | CPython | Nil Python |
 | --- | --- | --- |
-| `def f(n: int) -> int: return n * n`, then `f(2 ** 40)` | `1208925819614629174706176` | `0` — an `-> int` result is a 64-bit machine integer and wraps silently. Leave the return type unannotated to keep arbitrary precision. |
-| inside a function, `b = len(sys.argv) - 1` (0 with no arguments), then `7 // b` inside `try/except ZeroDivisionError` | `caught` | `Runtime error 200`, exit code 200; the handler never runs. The same for a big int that reaches zero and for `divmod(7, b)`. Some shapes do raise and are caught (a literal `1 // 0`, a module-level `b = 0`, a zero divisor passed in as a parameter), so do not rely on the difference; test the divisor first. |
-| `for v in (x * 2 for x in src()):` | lazy | the generator expression is evaluated in full before the loop starts |
-| `a.nope()` where no class declares `nope` | `AttributeError` at run time | compile error: `A has no method nope` |
-| `A.f = g` (replacing a method) | allowed | compile error, because classes are fixed at compile time; the message, `cannot call non-static method on class type directly`, does not say so |
-| `match x:` / `async def` | supported | compile error (`undefined variable (match)`) |
-| `from math import *` (a star import, from any module) | imports the module's public names | compile error: `expected expression`, on line 1. Write `import math` and `math.sqrt`, or name what you use: `from math import sqrt, pi`. Measured on x86-64 with v441, v450 and v451 (2026-09-29); see [Known issues](../reference/known-issues.md#nil-python) |
-| `f"""a {v} b"""` | supported | compile error: triple-quoted f-strings are not supported |
+| a name, parameter or result annotated `int` that gets a value of 2\*\*63 or more at run time | keeps the value | the annotation declares a 64-bit integer: a value of 2\*\*64 or more raises `OverflowError`, and one from 2\*\*63 up to 2\*\*64 - 1 is stored as its 64-bit pattern and **reads back negative**. Where the compiler sees a large value coming, such as `f(2 ** 70)`, it uses an integer of any size by itself. Without the annotation the integer has any size. |
+| `a.nope()` where the class of `a` is known and no class declares `nope` | `AttributeError` at run time | compile error: `A has no method nope` |
 | `import threading` | works | needs the `--threadsafe` compiler flag; the error says so |
-| `def mk(): return gen(5)`, then `list(mk())`, where `gen` is a generator | `[5, 6]` | `[]` on every target: a generator returned from a def yields nothing, and `next(mk())` does not compile. Create the generator where it is consumed. |
-| on i386, arm32 or riscv32, `exec` calling a method whose parameters are annotated (`name: str`, `n: int`, `flag: bool`) | works | the call runs with wrong arguments: `p.greet('x', 3, True)` prints `hi  12884901888 True` on i386 and `hi x 12884901888 False` on arm32 and riscv32 (pin v450; pin v446 crashed on i386 and arm32). Annotating the parameters as `object` works, and so do unannotated parameters on a method the program never calls directly; see [Known issues](../reference/known-issues.md#nil-python) |
-| on arm32, `from time import sleep as pause`, then `pause(0)` | returns | never returns; `from time import sleep` and `sleep(0)` work |
-
-A generator abandoned before it is exhausted, for example by `break`, does not
-release the class instances held in its local variables.
 
 A Pascal `array of T` that a Pascal routine returns can be indexed straight
 off the call (`d.MakeArr(4)[3]`). Since v450 (`63c957f093` and
@@ -126,6 +108,10 @@ measured.
   expression, and a class derived from a compiled class that is not an
   exception. An `import` there finds only what the namespace holds; importing
   another standard module works, but using it raises `ImportError`.
+- **An `async for` left by `break` closes its generator at once.** CPython
+  hands that to the event loop, so there the generator's `finally` runs a
+  moment later. Close it yourself (`contextlib.aclosing`) where the order
+  matters. The other forms of `async` and `await` behave as in CPython.
 - **It accepts some things CPython rejects**, such as the quoted import below.
   Nil Python is compatible with CPython in one direction only.
 

@@ -93,6 +93,19 @@ class closing:
         self.thing.close()
 
 
+class aclosing:
+    """`async with aclosing(agen) as a:` -- awaits agen.aclose() at the end."""
+
+    def __init__(self, thing):
+        self.thing = thing
+
+    async def __aenter__(self):
+        return self.thing
+
+    async def __aexit__(self, *exc_info):
+        await self.thing.aclose()
+
+
 class nullcontext:
     """A context manager that does nothing; `as` binds enter_result."""
 

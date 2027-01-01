@@ -1,0 +1,46 @@
+in a
+in b
+a b
+out b None
+out a None
+in c
+in eat
+out eat ValueError
+out c None
+0
+1
+gen closed
+else
+gen closed
+[0, 1] {1: 1, 0: 1} {0}
+[0, 2]
+[3, 2]
+[4, 2, 0]
+call add
+awaited 6 8 S5 ((1, 2), 3, {'q': 4}) 2
+7 7 -2 4
+fs! True 9
+acm in
+5
+acm out
+got hey
+0 1
+gen closed
+stop
+gen closed
+thrown 'k'
+dflt
+timeout
+11 13
+walrus 3
+{'a': 1, 'b': 2} [1, 2, 3]
+while else
+in except
+in finally
+match 1 2
+True True True
+[0, 1, 2]
+120
+for 1
+6 5 8 AB
+done
