@@ -14131,8 +14131,14 @@ begin
          not PyRecIsPylibOwnClass(ResolveNodeRec(right)) then
         ordRCi := ResolveNodeRec(right) - REC_UCLASS_BASE;
       node := -1;
-      if (ordLCi >= 0) and (FindUMeth(ordLCi, ordDirect) >= 0) then
+      { a typed parameter (the methods of `@dataclass(order=True)`) takes an
+        object of that class: with a number the run time says what is wrong }
+      if (ordLCi >= 0) and (FindUMeth(ordLCi, ordDirect) >= 0) and not PyMethParamTakes(ordLCi, ordDirect, right) then
+        ordErr := 0
+      else if (ordLCi >= 0) and (FindUMeth(ordLCi, ordDirect) >= 0) then
         node := PyCallMeth1(ordLCi, ordDirect, left, right)
+      else if (ordRCi >= 0) and (FindUMeth(ordRCi, ordRefl) >= 0) and not PyMethParamTakes(ordRCi, ordRefl, left) then
+        ordErr := 0
       else if (ordRCi >= 0) and (FindUMeth(ordRCi, ordRefl) >= 0) then
         { reflected: the RIGHT operand is the receiver and the left the argument }
         node := PyCallMeth1(ordRCi, ordRefl, right, left);

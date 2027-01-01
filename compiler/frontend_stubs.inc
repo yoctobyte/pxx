@@ -871,6 +871,11 @@ begin
   Error('internal: PyMakeComplexBinop reached in a build without the NilPy frontend');
 end;
 
+function PyMethParamTakes(ci: Integer; const mname: AnsiString; arg: Integer): Boolean;
+begin
+  Result := True;
+end;
+
 function PyCallMeth1(ci: Integer; const mname: AnsiString; selfNode, argNode: Integer): Integer;
 begin
   Error('internal: PyCallMeth1 reached in a build without the NilPy frontend');

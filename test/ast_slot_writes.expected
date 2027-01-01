@@ -225,6 +225,7 @@ AN_ARG Left clsNameNode
 AN_ARG Left clsNode
 AN_ARG Left clsSelfCall
 AN_ARG Left clsUnboxC
+AN_ARG Left cmp
 AN_ARG Left cntN
 AN_ARG Left cntNode
 AN_ARG Left contNode
@@ -380,6 +381,7 @@ AN_ARG Right clArgA
 AN_ARG Right clsNameArg
 AN_ARG Right cpArgs
 AN_ARG Right dfIdxHead
+AN_ARG Right eqN
 AN_ARG Right excFoldA
 AN_ARG Right firstArg
 AN_ARG Right flArg2
@@ -1407,6 +1409,7 @@ AN_NEG Left left
 AN_NEG Left operand
 AN_NOT Left GParsePrimary()
 AN_NOT Left PyClsRefIsaNode(vtTmpSym, clsCarCi[clsCarK])
+AN_NOT Left PyDcFieldsEq(procIdx, k)
 AN_NOT Left PyMakeIdent(flagSym)
 AN_NOT Left RParseUnary()
 AN_NOT Left ZParseUnary()

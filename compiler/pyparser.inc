@@ -60,7 +60,7 @@ type
   end;
 
 const
-  PY_MAX_DC_FIELDS = 512;
+  PY_MAX_DC_FIELDS = 4096;
   { default kinds for dataclass fields }
   PYDC_NONE  = 0;
   PYDC_INT   = 1;
@@ -397,7 +397,7 @@ var
   PyDcSOff: array[0..PY_MAX_DC_FIELDS-1] of Integer;
   PyDcSLen: array[0..PY_MAX_DC_FIELDS-1] of Integer;
   PyDcCount: Integer;
-  PyDcClassIsDc: array[0..PY_MAX_DC_FIELDS-1] of Boolean;  { indexed by ci }
+  PyDcClassIsDc: array[0..MAX_UCLASS-1] of Boolean;  { indexed by ci }
   { Proc index of the SYNTHESIZED @dataclass __eq__, or -1 when the class has a
     hand-written one (which wins) or is not a dataclass. Indexed by ci; the
     body is emitted by PyEmitDataclassEq once the fields are known.
@@ -14032,7 +14032,7 @@ begin
   while ci >= 0 do
   begin
     if PyDcOwnInit[ci] then Exit;
-    if (ci < PY_MAX_DC_FIELDS) and PyDcClassIsDc[ci] then begin Result := ci; Exit; end;
+    if PyDcClassIsDc[ci] then begin Result := ci; Exit; end;
     { its rows are there before its class statement was compiled }
     for k := 0 to PyDcCount - 1 do
       if PyDcCi[k] = ci then begin Result := ci; Exit; end;
@@ -14175,7 +14175,7 @@ case PyDcKind[i] of
       k := FindSym(PyDcDefaultGlobalName(ci,
              PyRawName(UFldNOff[PyDcOwnUFld(ci, fidx)],
                        UFldNLen[PyDcOwnUFld(ci, fidx)])));
-      if (k < 0) and (ci < PY_MAX_DC_FIELDS) and not PyDcClassIsDc[ci] then
+      if (k < 0) and not PyDcClassIsDc[ci] then
         { the pass that types the globals, before any class statement: only the
           type of the call is taken from this node }
         valNode := PyMakeNone
@@ -27871,7 +27871,7 @@ var c, mi: Integer;
 begin
   Result := -1;
   for c := 0 to UClsCount - 1 do
-    if (c < PY_MAX_DC_FIELDS) and PyDcClassIsDc[c] and not PyDcOwnInit[c] then
+    if PyDcClassIsDc[c] and not PyDcOwnInit[c] then
     begin
       mi := FindUMeth(c, '__init__');
       if (mi >= 0) and (UMthProc_[mi] = procIdx) then
@@ -59460,6 +59460,22 @@ begin
   end;
 end;
 
+{ Can the operand `arg` be given to the one parameter of method mname of class
+  ci as it stands? Not a number where the parameter is an object. }
+function PyMethParamTakes(ci: Integer; const mname: AnsiString; arg: Integer): Boolean;
+var pi, want: Integer;
+begin
+  Result := True;
+  pi := FindUMeth(ci, mname);
+  if pi < 0 then Exit;
+  pi := UMthProc_[pi];
+  if (pi < 0) or (Procs[pi].ParamCount < 2) or (Procs[pi].Params[1].TypeKind <> tyClass) then Exit;
+  if IntToTypeKind(ASTTk[arg]) <> tyClass then begin Result := False; Exit; end;
+  want := ProcParamRecId[pi * MAX_PROC_PARAMS + 1];
+  if (want >= REC_UCLASS_BASE) and (ResolveNodeRec(arg) >= REC_UCLASS_BASE) then
+    Result := PyClsHasAncestor(ResolveNodeRec(arg) - REC_UCLASS_BASE, want - REC_UCLASS_BASE);
+end;
+
 { The ancestor `a` and `b` share, or -1. A shared ancestor is the DIAMOND: C3
   gives one copy of it and naive flattening would give two, after which the two
   copies' state diverges silently. Refused rather than guessed. }
@@ -67186,6 +67202,28 @@ begin
   SymRollbackTo(savedSC); FrameSize := savedFS; CurProc := -1; CurSelfClass := savedSelf;
 end;
 
+{ `self.f = other.f` for field k, inside a method the dataclass generates }
+function PyDcFieldsEq(procIdx, k: Integer): Integer;
+var selfNode, otherNode, lhs, rhs, eqN: Integer;
+begin
+  selfNode := PyMakeIdent(Procs[procIdx].Params[0].SymIdx);
+  otherNode := PyMakeIdent(Procs[procIdx].Params[1].SymIdx);
+  lhs := AllocNode(AN_FIELD);
+  ASTLeft[lhs] := selfNode;
+  ASTSOffset[lhs] := UFldNOff[k]; ASTSLen[lhs] := UFldNLen[k];
+  ASTTk[lhs] := UFldTk[k]; ASTRight[lhs] := UFldRec_[k];
+  rhs := AllocNode(AN_FIELD);
+  ASTLeft[rhs] := otherNode;
+  ASTSOffset[rhs] := UFldNOff[k]; ASTSLen[rhs] := UFldNLen[k];
+  ASTTk[rhs] := UFldTk[k]; ASTRight[rhs] := UFldRec_[k];
+  if IntToTypeKind(UFldTk[k]) = tyClass then begin lhs := PyForceVariant(lhs); rhs := PyForceVariant(rhs); end;
+  eqN := AllocNode(AN_BINOP);
+  ASTIVal[eqN] := Ord(tkEq);
+  ASTLeft[eqN] := lhs; ASTRight[eqN] := rhs;
+  ASTTk[eqN] := Ord(tyBoolean);
+  Result := eqN;
+end;
+
 procedure PyEmitDataclassOrder(ci: Integer; which: Integer);
 { Emit one of the four `@dataclass(order=True)` comparisons. CPython compares
   the FIELD TUPLES, so the body is tuple ordering written as an expression:
@@ -67250,34 +67288,49 @@ begin
     ASTIVal[cmp] := opTok;
     ASTLeft[cmp] := lhs; ASTRight[cmp] := rhs;
     ASTTk[cmp] := Ord(tyBoolean);
-    { the equality arm needs its OWN field nodes — a node used twice is emitted
-      twice, and reusing these would evaluate the field access again inside the
-      other operand }
-    selfNode := PyMakeIdent(Procs[procIdx].Params[0].SymIdx);
-    otherNode := PyMakeIdent(Procs[procIdx].Params[1].SymIdx);
-    lhs := AllocNode(AN_FIELD);
-    ASTLeft[lhs] := selfNode;
-    ASTSOffset[lhs] := UFldNOff[k]; ASTSLen[lhs] := UFldNLen[k];
-    ASTTk[lhs] := UFldTk[k]; ASTRight[lhs] := UFldRec_[k];
-    rhs := AllocNode(AN_FIELD);
-    ASTLeft[rhs] := otherNode;
-    ASTSOffset[rhs] := UFldNOff[k]; ASTSLen[rhs] := UFldNLen[k];
-    ASTTk[rhs] := UFldTk[k]; ASTRight[rhs] := UFldRec_[k];
-    if IntToTypeKind(UFldTk[k]) = tyClass then begin lhs := PyForceVariant(lhs); rhs := PyForceVariant(rhs); end;
-    eqN := AllocNode(AN_BINOP);
-    ASTIVal[eqN] := Ord(tkEq);
-    ASTLeft[eqN] := lhs; ASTRight[eqN] := rhs;
-    ASTTk[eqN] := Ord(tyBoolean);
+    { the equality arm needs its OWN field nodes: one used twice is emitted twice }
+    eqN := PyDcFieldsEq(procIdx, k);
     andN := AllocNode(AN_BINOP);
     ASTIVal[andN] := Ord(tkAnd);
     ASTLeft[andN] := eqN; ASTRight[andN] := acc;
     ASTTk[andN] := Ord(tyBoolean);
+    { only a field that differs is ordered: two None, two equal dicts have no
+      `<`, and the next field decides. A number or a text can do without. }
+    if IntToTypeKind(UFldTk[k]) in [tyClass, tyVariant] then
+    begin
+      eqN := AllocNode(AN_NOT);
+      ASTLeft[eqN] := PyDcFieldsEq(procIdx, k);
+      ASTTk[eqN] := Ord(tyBoolean);
+      orN := AllocNode(AN_BINOP);
+      ASTIVal[orN] := Ord(tkAnd);
+      ASTLeft[orN] := eqN; ASTRight[orN] := cmp;
+      ASTTk[orN] := Ord(tyBoolean);
+      cmp := andN; andN := orN;
+    end;
     orN := AllocNode(AN_BINOP);
     ASTIVal[orN] := Ord(tkOr);
     ASTLeft[orN] := cmp; ASTRight[orN] := andN;
     ASTTk[orN] := Ord(tyBoolean);
     acc := orN;
   end;
+  { ...of two objects of one class: anything else has other fields, or none }
+  cmp := AllocNode(AN_INT_LIT);
+  ASTIVal[cmp] := which; ASTTk[cmp] := Ord(tyInt64);
+  eqN := AllocNode(AN_ARG); ASTLeft[eqN] := cmp; ASTRight[eqN] := -1;
+  rhs := AllocNode(AN_ARG);
+  ASTLeft[rhs] := PyMakeObjPtr(PyMakeIdent(Procs[procIdx].Params[1].SymIdx)); ASTRight[rhs] := eqN;
+  lhs := AllocNode(AN_ARG);
+  ASTLeft[lhs] := PyMakeObjPtr(PyMakeIdent(Procs[procIdx].Params[0].SymIdx)); ASTRight[lhs] := rhs;
+  cmp := AllocNode(AN_CALL);
+  ASTIVal[cmp] := FindProc('pydc_ordered');
+  if ASTIVal[cmp] < 0 then Error('Nil Python: pylib (pydc_ordered) not loaded');
+  ASTTk[cmp] := Ord(tyBoolean);
+  ASTLeft[cmp] := lhs;
+  andN := AllocNode(AN_BINOP);
+  ASTIVal[andN] := Ord(tkAnd);
+  ASTLeft[andN] := cmp; ASTRight[andN] := acc;
+  ASTTk[andN] := Ord(tyBoolean);
+  acc := andN;
   retNode := AllocNode(AN_ASSIGN);
   ASTLeft[retNode] := PyMakeIdent(Procs[procIdx].RetSymIdx);
   ASTRight[retNode] := acc;
@@ -68990,7 +69043,7 @@ begin
     re-register every method proc. }
   if not PyMembersHoisted[ci] then
     PyRegisterClassMembers(ci, bodyStart, bodyEnd, isDC, False);
-  if isDC and (ci < PY_MAX_DC_FIELDS) then PyDcClassIsDc[ci] := True;
+  if isDC then PyDcClassIsDc[ci] := True;
   { DECLARE the non-constant method defaults here, before the body loop. The
     statement loop's own call still EVALUATES them, at the class statement.
 
@@ -73566,7 +73619,7 @@ begin
   PyExprHadOptionalMissing := False;
   PyAnyFrozen := PyNtFrozen;
   PyDcCount := 0;
-  for i := 0 to PY_MAX_DC_FIELDS - 1 do PyDcClassIsDc[i] := False;
+  for i := 0 to MAX_UCLASS - 1 do PyDcClassIsDc[i] := False;
   for i := 0 to MAX_UCLASS - 1 do PyMembersHoisted[i] := False;
   for i := 0 to MAX_UCLASS - 1 do PyDcOwnInit[i] := False;
   for i := 0 to MAX_UCLASS - 1 do PyLayoutDeferred[i] := False;

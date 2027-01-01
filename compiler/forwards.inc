@@ -69,6 +69,7 @@ function PyNodeIsComplex(n: Integer): Boolean; forward;
 function PyUnaryOperandIsNotANumber(n: Integer): Boolean; forward;
 function PyComplexCoerce(n: Integer): Integer; forward;
 function PyMakeComplexBinop(op: TTokenKind; a, b: Integer): Integer; forward;
+function PyMethParamTakes(ci: Integer; const mname: AnsiString; arg: Integer): Boolean; forward;
 function PyCallMeth1(ci: Integer; const mname: AnsiString;
                      selfNode, argNode: Integer): Integer; forward;
 procedure PyParseDefHeader; forward;

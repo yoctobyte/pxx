@@ -1,0 +1,20 @@
+True True True False True False
+'<' not supported between instances of 'NoneType' and 'tuple'
+'<' not supported between instances of 'dict' and 'dict'
+'<' not supported between instances of 'V' and 'int'
+True
+[V(epoch=0, pre=(1,), tags={}, name='', w=0.0), V(epoch=1, pre=None, tags={}, name='', w=0.0), V(epoch=1, pre=None, tags={}, name='a', w=2.5), V(epoch=1, pre=None, tags={}, name='b', w=0.0), V(epoch=2, pre=None, tags={}, name='', w=0.0)]
+b
+True True False
+'<' not supported between instances of 'V2' and 'int'
+'<' not supported between instances of 'V2' and 'W'
+'>=' not supported between instances of 'V2' and 'NoneType'
+'<' not supported between instances of 'V2' and 'X'
+'>' not supported between instances of 'V2' and 'str'
+'<' not supported between instances of 'int' and 'V2'
+'<' not supported between instances of 'V2' and 'float'
+'<' not supported between instances of 'V2' and 'int'
+'<' not supported between instances of 'V2' and 'W'
+'<' not supported between instances of 'V2' and 'X'
+True
+True

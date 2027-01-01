@@ -4113,6 +4113,7 @@ function pyprop_none(const v: Variant; const name: AnsiString): Pointer;
 procedure pyfrozen_set_v(const v: Variant; const name: AnsiString; const val: Variant);
 function pydc_who(o: Pointer): AnsiString;   { a dataclass's __repr__: the qualified name of its class }
 function pydc_same(a, b: Pointer): Boolean;   { a dataclass's __eq__: are both of one class? }
+function pydc_ordered(a, b: Pointer; which: Int64): Boolean;   { ...and its __lt__, __le__, __gt__, __ge__: True, or TypeError }
 function pysetattr_x(const v, name, val: Variant): Variant;
 procedure pyuser_setattr(obj: Pointer; const name: AnsiString; const val: Variant);
 procedure pyuser_setattr_v(const v: Variant; const name: AnsiString; const val: Variant);
@@ -7867,6 +7868,18 @@ end;
 function pydc_same(a, b: Pointer): Boolean;
 begin
   Result := (a <> nil) and (b <> nil) and (GetInstanceRTTI(a) = GetInstanceRTTI(b));
+end;
+
+function pydc_ordered(a, b: Pointer; which: Int64): Boolean;
+var w: AnsiString;
+begin
+  Result := pydc_same(a, b);
+  if Result then Exit;
+  if which = 0 then w := '<' else if which = 1 then w := '<=' else if which = 2 then w := '>' else w := '>=';
+  { a number or a text arrives here as nil }
+  if b = nil then
+    raise TypeError.Create('''' + w + ''' not supported between ''' + PyObjTypeName(a) + ''' and an object of another type');
+  raise TypeError.Create('''' + w + ''' not supported between instances of ''' + PyObjTypeName(a) + ''' and ''' + PyObjTypeName(b) + '''');
 end;
 
 function pysetattr_x(const v, name, val: Variant): Variant;

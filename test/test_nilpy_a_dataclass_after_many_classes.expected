@@ -1,0 +1,4 @@
+Req(path='x', headers={}, method='POST', tags=[], _exc=None) True
+Req(path='v', headers={}, method='GET', tags=[], _exc=None) Req(path='p', headers={1: 2}, method='GET', tags=[], _exc=None)
+Sub(path='s', headers={}, method='POST', tags=[], _exc=None, n=7) True Sub(path='q', headers={}, method='GET', tags=[], _exc=None, n=9)
+['path', 'headers', 'method', 'tags', '_exc', 'n'] C559
