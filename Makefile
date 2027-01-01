@@ -31018,6 +31018,12 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_published_short_string_properties | diff -u test/test_published_short_string_properties.expected -
 	./$(COMPILER) test/test_supports_of_classes_and_guids.pas $(TESTTMP)/test_supports_of_classes_and_guids > /dev/null
 	$(TESTTMP)/test_supports_of_classes_and_guids | diff -u test/test_supports_of_classes_and_guids.expected -
+	./$(COMPILER) test/test_small_records_from_every_kind_of_call_by_value.pas $(TESTTMP)/test_small_records_from_every_kind_of_call_by_value > /dev/null
+	$(TESTTMP)/test_small_records_from_every_kind_of_call_by_value | diff -u test/test_small_records_from_every_kind_of_call_by_value.expected -
+	./$(COMPILER) test/test_arrays_and_records_from_virtual_class_methods.pas $(TESTTMP)/test_arrays_and_records_from_virtual_class_methods > /dev/null
+	$(TESTTMP)/test_arrays_and_records_from_virtual_class_methods | diff -u test/test_arrays_and_records_from_virtual_class_methods.expected -
+	./$(COMPILER) test/test_default_properties_that_give_arrays.pas $(TESTTMP)/test_default_properties_that_give_arrays > /dev/null
+	$(TESTTMP)/test_default_properties_that_give_arrays | diff -u test/test_default_properties_that_give_arrays.expected -
 	./$(COMPILER) test/test_interfaces_generics_finally_and_variants_with_short_strings.pas $(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings > /dev/null
 	$(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings | diff -u test/test_interfaces_generics_finally_and_variants_with_short_strings.expected -
 	./$(COMPILER) test/test_enumerators_helpers_and_objects_with_short_strings.pas $(TESTTMP)/test_enumerators_helpers_and_objects_with_short_strings > /dev/null

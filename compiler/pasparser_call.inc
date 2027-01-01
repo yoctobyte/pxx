@@ -4835,7 +4835,7 @@ begin
     bug-p-an-array-field-or-row-binds-a-scalar-overload }
   if PasSourceNow and (not MatchArgArray[i]) and
      (ASTKind[node] in [AN_FIELD, AN_INDEX, AN_DEREF, AN_DYN_COPY, AN_DYN_INSERT,
-                        AN_VIRTUAL_CALL, AN_INTF_CALL, AN_CALL_IND]) and IsNodeArray(node) then
+                        AN_VIRTUAL_CALL, AN_CLASS_VIRTUAL_CALL, AN_INTF_CALL, AN_CALL_IND]) and IsNodeArray(node) then
   begin
     MatchArgArray[i] := True;
     if NodeDynDepth(node) > 0 then

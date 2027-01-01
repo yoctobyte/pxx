@@ -801,7 +801,7 @@ begin
     field, an element, what a pointer points at, a function's result
     bug-p-a-dynamic-array-in-a-field-passed-to-a-value-open-array-is-not-copied }
   if CompilingPascalCode then
-    if ASTKind[node] in [AN_IDENT, AN_FIELD, AN_INDEX, AN_DEREF, AN_CALL, AN_VIRTUAL_CALL, AN_INTF_CALL, AN_CALL_IND] then
+    if ASTKind[node] in [AN_IDENT, AN_FIELD, AN_INDEX, AN_DEREF, AN_CALL, AN_VIRTUAL_CALL, AN_CLASS_VIRTUAL_CALL, AN_INTF_CALL, AN_CALL_IND] then
       if NodeDynDepth(node) > 0 then begin Result := True; Exit; end;
   if ASTKind[node] <> AN_IDENT then Exit;   { a bare name is the censused shape }
   si := ASTIVal[node];
@@ -8746,7 +8746,7 @@ begin
           { `TArr(F)`, F a function that gives a dynamic array: the result itself,
             it has no storage to reinterpret.
             bug-p-a-dynamic-array-cast-of-a-function-result-is-unsupported }
-          if arrCast and (ASTKind[CurASTNode] in [AN_CALL, AN_VIRTUAL_CALL, AN_INTF_CALL, AN_CALL_IND]) and
+          if arrCast and (ASTKind[CurASTNode] in [AN_CALL, AN_VIRTUAL_CALL, AN_CLASS_VIRTUAL_CALL, AN_INTF_CALL, AN_CALL_IND]) and
              ArrTypeIsDyn[FindArrayType(name)] and (NodeDynDepth(CurASTNode) > 0) then
           begin
             LastExprTk := IntToTypeKind(ASTTk[CurASTNode]);
@@ -10540,7 +10540,7 @@ begin
             `array of TRec` were "no overload matches: (Pointer)".
             bug-p-a-call-result-is-refused-as-a-const-open-array-argument }
           if ((ASTKind[exprNode] = AN_CALL) or (ASTKind[exprNode] = AN_VIRTUAL_CALL) or
-              (ASTKind[exprNode] = AN_INTF_CALL) or (ASTKind[exprNode] = AN_CALL_IND) or
+              (ASTKind[exprNode] = AN_CLASS_VIRTUAL_CALL) or (ASTKind[exprNode] = AN_INTF_CALL) or (ASTKind[exprNode] = AN_CALL_IND) or
               (ASTKind[exprNode] = AN_DYN_COPY) or (ASTKind[exprNode] = AN_DYN_INSERT)) and
              (NodeDynDepth(exprNode) >= 1) and (NodeDynBaseTk(exprNode) <> tyUnknown) then
             argTypes[i] := NodeDynBaseTk(exprNode);

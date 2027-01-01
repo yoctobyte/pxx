@@ -24826,7 +24826,7 @@ begin
     if (ai < 0) and (ASTSLen[node] = Ord(tyShortString)) then Result := 255;
   end
   else if (ASTKind[node] = AN_CALL) or (ASTKind[node] = AN_VIRTUAL_CALL) or
-          (ASTKind[node] = AN_INTF_CALL) or (ASTKind[node] = AN_CALL_IND) then
+          (ASTKind[node] = AN_CLASS_VIRTUAL_CALL) or (ASTKind[node] = AN_INTF_CALL) or (ASTKind[node] = AN_CALL_IND) then
   begin
     if ASTIVal[node] >= 0 then
     begin
@@ -25076,7 +25076,7 @@ begin
     Exit;
   end;
   if not (ASTKind[node] in [AN_IDENT, AN_FIELD, AN_INDEX, AN_PTR_CAST, AN_DEREF, AN_CALL,
-                            AN_VIRTUAL_CALL, AN_INTF_CALL, AN_CALL_IND]) then Exit;
+                            AN_VIRTUAL_CALL, AN_CLASS_VIRTUAL_CALL, AN_INTF_CALL, AN_CALL_IND]) then Exit;
   if IsNodeArray(node) then Exit;
   d := AllocNode(AN_DEREF);
   ASTLeft[d] := node;
@@ -26241,7 +26241,7 @@ begin
     Result := UFldPtrAlias[npaFi];
   end
   else if (ASTKind[node] = AN_CALL) or (ASTKind[node] = AN_VIRTUAL_CALL) or
-          (ASTKind[node] = AN_INTF_CALL) or (ASTKind[node] = AN_CALL_IND) then
+          (ASTKind[node] = AN_CLASS_VIRTUAL_CALL) or (ASTKind[node] = AN_INTF_CALL) or (ASTKind[node] = AN_CALL_IND) then
   begin
     { `GetP^` -- a POINTER-returning routine. ProcRetPtrAlias is the result
       mirror of UFldPtrAlias and exists for this arm. }

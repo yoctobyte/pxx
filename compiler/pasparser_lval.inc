@@ -2785,6 +2785,12 @@ begin
             mcallNode := MakeAccessorCall(mci, mmi, mpi, node, margIdx);
             node := mcallNode;
             tk := IntToTypeKind(UPropTk[pri]); recName := UPropRec[pri];
+            { a fixed array: the property's own columns say its element
+              bug-p-a-small-record-from-a-virtual-call-passed-by-value-is-an-address }
+            if PasSourceNow and (ProcRetFixedArrBytes[mpi] > 0) then
+            begin
+              tk := Procs[mpi].RetType; recName := ProcRetRecId[mpi];
+            end;
             ASTTk[node] := StrValTk(tk);
             continue;   { allow further postfix on the getter result }
           end;
@@ -3202,7 +3208,7 @@ begin
       end
       else if (tk = tyPointer) and (not isNilPy) and
               ((ASTKind[node] = AN_CALL) or (ASTKind[node] = AN_VIRTUAL_CALL) or
-               (ASTKind[node] = AN_INTF_CALL)) and
+               (ASTKind[node] = AN_CLASS_VIRTUAL_CALL) or (ASTKind[node] = AN_INTF_CALL)) and
               (ASTIVal[node] >= 0) and (Procs[ASTIVal[node]].RetType = tyPointer) and
               (not ProcRetIsDynArray[ASTIVal[node]]) and (ProcRetFixedArrBytes[ASTIVal[node]] = 0) and
               (ProcRetPtrElemTk[ASTIVal[node]] <> Ord(tyUnknown)) then
@@ -7580,7 +7586,7 @@ begin
               (((ASTKind[node] = AN_DEREF) and (ASTSOffset[node] > 0)) or
                ((not PyExprMode) and
                 ((ASTKind[node] = AN_CALL) or (ASTKind[node] = AN_VIRTUAL_CALL) or
-                 (ASTKind[node] = AN_INTF_CALL)) and
+                 (ASTKind[node] = AN_CLASS_VIRTUAL_CALL) or (ASTKind[node] = AN_INTF_CALL)) and
                 (ASTIVal[node] >= 0) and (Procs[ASTIVal[node]].RetType = tyPointer) and
                 (ProcRetPtrElemTk[ASTIVal[node]] <> Ord(tyUnknown)))) then
       begin
@@ -8841,7 +8847,7 @@ begin
         end;
       end
       else if (DwDispatchKind(node) = AN_CALL) or (DwDispatchKind(node) = AN_VIRTUAL_CALL) or
-              (DwDispatchKind(node) = AN_INTF_CALL) or (DwDispatchKind(node) = AN_CALL_IND) then
+              (DwDispatchKind(node) = AN_CLASS_VIRTUAL_CALL) or (DwDispatchKind(node) = AN_INTF_CALL) or (DwDispatchKind(node) = AN_CALL_IND) then
       begin
         { `GetQ^` -- dereferencing a function RESULT. The callee's declaration
           records the returned pointer's whole triple (ProcRetPtrElemTk/Rec

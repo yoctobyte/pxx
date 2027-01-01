@@ -8317,7 +8317,7 @@ begin
     if PasSourceNow and (ASTKind[n] in [AN_FIELD, AN_DEREF, AN_INDEX]) then
     begin
       idx := ASTLeft[n];
-      if (idx >= 0) and (ASTKind[idx] in [AN_CALL, AN_VIRTUAL_CALL, AN_INTF_CALL]) and
+      if (idx >= 0) and (ASTKind[idx] in [AN_CALL, AN_VIRTUAL_CALL, AN_CLASS_VIRTUAL_CALL, AN_INTF_CALL]) and
          (not IsNodeArray(idx)) then
       begin
         itk := IntToTypeKind(ASTTk[idx]);

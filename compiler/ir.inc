@@ -278,7 +278,7 @@ begin
         tk := IntToTypeKind(ASTTk[node]);
         AssignSideKind := (tk <> tyUnknown);
       end;
-    AN_INDEX, AN_FIELD, AN_DEREF, AN_CALL, AN_VIRTUAL_CALL, AN_INTF_CALL:
+    AN_INDEX, AN_FIELD, AN_DEREF, AN_CALL, AN_VIRTUAL_CALL, AN_CLASS_VIRTUAL_CALL, AN_INTF_CALL:
       { An ELEMENT, a FIELD, a DEREF, or a CALL RESULT.
 
         THE CALL KINDS ARE THE FOURTH INSTANCE OF THIS FUNCTION'S ONE SHAPE,
@@ -2953,7 +2953,7 @@ begin
   else if (ASTKind[node] = AN_DEREF) and (ASTLeft[node] >= 0) and
           ((ASTKind[ASTLeft[node]] = AN_CALL) or
            (ASTKind[ASTLeft[node]] = AN_VIRTUAL_CALL) or
-           (ASTKind[ASTLeft[node]] = AN_INTF_CALL)) and
+           (ASTKind[ASTLeft[node]] = AN_CLASS_VIRTUAL_CALL) or (ASTKind[ASTLeft[node]] = AN_INTF_CALL)) and
           (ASTIVal[ASTLeft[node]] >= 0) and (ASTIVal[ASTLeft[node]] < ProcCount) then
     Result := ProcRetPtrElemStrTk[ASTIVal[ASTLeft[node]]]
   { The RESULT of a call. A call node has no symbol and no field to ask, so the
@@ -2964,7 +2964,7 @@ begin
     interface returns just as concrete a string as a direct call does, and an
     enumeration that lists only AN_CALL is wrong for every override. }
   else if (ASTKind[node] = AN_CALL) or (ASTKind[node] = AN_VIRTUAL_CALL) or
-          (ASTKind[node] = AN_INTF_CALL) then
+          (ASTKind[node] = AN_CLASS_VIRTUAL_CALL) or (ASTKind[node] = AN_INTF_CALL) then
   begin
     if (ASTIVal[node] >= 0) and (ASTIVal[node] < ProcCount) then
       Result := ProcRetStrElemTk[ASTIVal[node]];
@@ -5518,7 +5518,7 @@ begin
     Exit;
   end
   else if (ASTKind[node] = AN_CALL) or (ASTKind[node] = AN_VIRTUAL_CALL) or
-          (ASTKind[node] = AN_INTF_CALL) or (ASTKind[node] = AN_CALL_IND) then
+          (ASTKind[node] = AN_CLASS_VIRTUAL_CALL) or (ASTKind[node] = AN_INTF_CALL) or (ASTKind[node] = AN_CALL_IND) then
   begin
     { AN_CALL_IND (a call through a C function pointer) carries its SIGNATURE
       proc in IVal, which records the same result facts: without this arm
@@ -5620,7 +5620,7 @@ begin
       bug-c-pointer-difference-of-dereferenced-calls-is-in-bytes }
     else if (ASTLeft[node] >= 0) and
             ((ASTKind[ASTLeft[node]] = AN_CALL) or (ASTKind[ASTLeft[node]] = AN_CALL_IND) or
-             (ASTKind[ASTLeft[node]] = AN_VIRTUAL_CALL) or (ASTKind[ASTLeft[node]] = AN_INTF_CALL)) and
+             (ASTKind[ASTLeft[node]] = AN_VIRTUAL_CALL) or (ASTKind[ASTLeft[node]] = AN_CLASS_VIRTUAL_CALL) or (ASTKind[ASTLeft[node]] = AN_INTF_CALL)) and
             (ASTIVal[ASTLeft[node]] >= 0) and
             (ProcRetPtrDepth[ASTIVal[ASTLeft[node]]] >= 2) then
     begin
@@ -7375,7 +7375,7 @@ begin
        was not sufficient: the reader has to recognise the node shape too.
        refactor-centralize-managed-string-pchar-conversion }
   if (ASTKind[node] = AN_CALL) or (ASTKind[node] = AN_CALL_IND) or
-     (ASTKind[node] = AN_VIRTUAL_CALL) or (ASTKind[node] = AN_INTF_CALL) then
+     (ASTKind[node] = AN_VIRTUAL_CALL) or (ASTKind[node] = AN_CLASS_VIRTUAL_CALL) or (ASTKind[node] = AN_INTF_CALL) then
   begin
     procIdx := ASTIVal[node];
     if (procIdx >= 0) and (procIdx < ProcCount) then
@@ -11270,7 +11270,10 @@ begin
         Exit;
       end;
       value := IRLowerAST(argAST);
-      if (argTk = tyRecord) and ((ASTKind[argAST] = AN_CALL) or (ASTKind[argAST] = AN_BINOP)) then
+      { every kind of call answers the address of its result
+        bug-p-a-small-record-from-a-virtual-call-passed-by-value-is-an-address }
+      if (argTk = tyRecord) and ((ASTKind[argAST] = AN_CALL) or (ASTKind[argAST] = AN_BINOP) or
+         (CompilingPascalCode and ASTNodeIsCall(argAST))) then
         value := IRAppend(IR_LOAD_MEM, value, -1, -1, 0, ASTTk[argAST]);
       { Integer argument to a float parameter: convert. The call ABI carries a
         float as its IEEE bits; an integer value (raw bits in a GPR) would be

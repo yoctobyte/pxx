@@ -619,7 +619,7 @@ begin
       Result := DerefPtrArrayDynDepth(node);
     AN_FIELD:
       Result := RecFieldDynDepth(ResolveNodeRec(ASTLeft[node]), GetASTIdentName(node));
-    AN_CALL, AN_VIRTUAL_CALL, AN_INTF_CALL, AN_CALL_IND:
+    AN_CALL, AN_VIRTUAL_CALL, AN_CLASS_VIRTUAL_CALL, AN_INTF_CALL, AN_CALL_IND:
       { A dyn-array-returning CALL is a dyn-array VALUE, and the proc table has
         always said so (ProcRetIsDynArray + the element type). Only this reader
         was missing, so `SumI(MkI)` and `Copy(MkI)` saw a bare tyPointer where
@@ -720,7 +720,7 @@ begin
   Result := -1;
   if node < 0 then Exit;
   if (ASTKind[node] <> AN_CALL) and (ASTKind[node] <> AN_VIRTUAL_CALL) and
-     (ASTKind[node] <> AN_INTF_CALL) and (ASTKind[node] <> AN_CALL_IND) then Exit;
+     (ASTKind[node] <> AN_CLASS_VIRTUAL_CALL) and (ASTKind[node] <> AN_INTF_CALL) and (ASTKind[node] <> AN_CALL_IND) then Exit;
   if (Integer(ASTIVal[node]) < 0) or (Integer(ASTIVal[node]) >= ProcCount) then Exit;
   Result := Integer(ASTIVal[node]);
 end;
@@ -742,7 +742,7 @@ begin
       Result := Syms[ASTIVal[node]].ElemType;
   end
   else if (ASTKind[node] = AN_CALL) or (ASTKind[node] = AN_VIRTUAL_CALL) or
-          (ASTKind[node] = AN_INTF_CALL) or (ASTKind[node] = AN_CALL_IND) then
+          (ASTKind[node] = AN_CLASS_VIRTUAL_CALL) or (ASTKind[node] = AN_INTF_CALL) or (ASTKind[node] = AN_CALL_IND) then
   begin
     if (Integer(ASTIVal[node]) >= 0) and (Integer(ASTIVal[node]) < ProcCount) and
        ProcRetIsDynArray[ASTIVal[node]] then
@@ -827,7 +827,7 @@ begin
   if ASTKind[node] = AN_IDENT then
     Result := Syms[ASTIVal[node]].ElemRecName
   else if (ASTKind[node] = AN_CALL) or (ASTKind[node] = AN_VIRTUAL_CALL) or
-          (ASTKind[node] = AN_INTF_CALL) or (ASTKind[node] = AN_CALL_IND) then
+          (ASTKind[node] = AN_CLASS_VIRTUAL_CALL) or (ASTKind[node] = AN_INTF_CALL) or (ASTKind[node] = AN_CALL_IND) then
   begin
     if (Integer(ASTIVal[node]) >= 0) and (Integer(ASTIVal[node]) < ProcCount) and
        ProcRetIsDynArray[ASTIVal[node]] then
