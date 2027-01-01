@@ -31122,6 +31122,12 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_currency_in_expressions | diff -u test/test_currency_in_expressions.expected -
 	./$(COMPILER) test/test_quotients_of_integers_as_doubles.pas $(TESTTMP)/test_quotients_of_integers_as_doubles > /dev/null
 	$(TESTTMP)/test_quotients_of_integers_as_doubles | diff -u test/test_quotients_of_integers_as_doubles.expected -
+	./$(COMPILER) test/c_printf_argument_numbers.c $(TESTTMP)/c_printf_argument_numbers > /dev/null
+	$(TESTTMP)/c_printf_argument_numbers | diff -u test/c_printf_argument_numbers.expected -
+	./$(COMPILER) test/c_printf_long_precision.c $(TESTTMP)/c_printf_long_precision > /dev/null
+	$(TESTTMP)/c_printf_long_precision | diff -u test/c_printf_long_precision.expected -
+	./$(COMPILER) --threadsafe test/c_printf_floats_in_threads.c $(TESTTMP)/c_printf_floats_in_threads > /dev/null
+	$(TESTTMP)/c_printf_floats_in_threads | diff -u test/c_printf_floats_in_threads.expected -
 	./$(COMPILER) test/test_interfaces_generics_finally_and_variants_with_short_strings.pas $(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings > /dev/null
 	$(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings | diff -u test/test_interfaces_generics_finally_and_variants_with_short_strings.expected -
 	./$(COMPILER) test/test_enumerators_helpers_and_objects_with_short_strings.pas $(TESTTMP)/test_enumerators_helpers_and_objects_with_short_strings > /dev/null

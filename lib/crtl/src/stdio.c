@@ -324,6 +324,13 @@ static int __crtl_utoa(char *out, unsigned long long v, int base, int upper) {
    typical values are a few dozen halvings. */
 #define CRTL_DDI 340
 #define CRTL_DDF 1120
+/* the work area is on the stack, or two threads that print a float at the same
+   time mix their digits; tasks of an ESP have no 1.5 KB for it */
+#if (defined(__XTENSA__) || defined(__riscv)) && !defined(__linux__)
+#define CRTL_DEXP_AREA static
+#else
+#define CRTL_DEXP_AREA
+#endif
 struct __crtl_dexp {
   char di[CRTL_DDI]; int ni;   /* integer part, MSB first (ni >= 1) */
   char df[CRTL_DDF]; int nf;   /* fraction part, first digit after the point */
@@ -533,9 +540,8 @@ static int __crtl_atoa(char *out, double v, int prec, int upper, int alt) {
 }
 
 static int __crtl_ftoa(char *out, double v, int prec) {
-  static struct __crtl_dexp X;   /* ~1.5KB — keep off the stack */
+  CRTL_DEXP_AREA struct __crtl_dexp X;
   int n = 0, i, neg = 0, hi, p, d, carry;
-  if (prec > 200) prec = 200;    /* keep the caller's fbuf bound (309+1+prec) */
   /* glibc parity: negative-signed NaN prints "-nan"; -0.0 prints "-0" */
   if (v != v) {
     if (*(unsigned long long *)&v >> 63) { out[n++] = '-'; }
@@ -609,10 +615,10 @@ static double __crtl_p10(int k) {
    integer mantissa of `prec` digits (one correctly-rounded op for the whole
    normal range), and expand that integer. */
 static int __crtl_gtoa(char *out, double v, int prec, int upper, int force_exp) {
-  static struct __crtl_dexp GX;  /* ~1.5KB — keep off the stack */
+  CRTL_DEXP_AREA struct __crtl_dexp GX;
   int n = 0, i, e, neg = 0, dotpos;
   double a;
-  char digits[128];
+  char dbuf[128], *digits = dbuf;
   int nd;
   /* glibc parity: negative-signed NaN prints "-nan"; -0.0 prints "-0" */
   if (v != v) {
@@ -621,7 +627,7 @@ static int __crtl_gtoa(char *out, double v, int prec, int upper, int force_exp) 
     return n;
   }
   if (prec <= 0) prec = 1;
-  if (prec > 120) prec = 120;
+  if (prec > 120) digits = (char *)__builtin_alloca(prec + 8);
   if (v < 0.0 || (v == 0.0 && (*(unsigned long long *)&v >> 63))) { neg = 1; a = -v; } else a = v;
   if (a > 1.7976931348623157e308) {
     if (neg) out[n++] = '-';
@@ -817,6 +823,116 @@ static int __crtl_wput(char *b, unsigned int wc) {
   return 4;
 }
 
+/* `%2$s %1$d`, arguments by number (POSIX; translated messages use it). The
+   arguments can only be fetched in order, so a first pass over the format notes
+   the type of each and a second one prints them, each through snprintf with its
+   directive without the number. bug-c-printf-ignores-argument-numbers */
+#define __CRTL_ARGMAX 64
+static int __crtl_pformat(char *buf, size_t cap, const char *fmt, va_list ap) {
+  union { int i; long l; long long q; double d; long double ld; void *p; } v[__CRTL_ARGMAX + 1];
+  unsigned char ty[__CRTL_ARGMAX + 1];
+  char spec[64];
+  size_t o = 0;
+  int pass, i, n, top = 0;
+  for (n = 0; n <= __CRTL_ARGMAX; n++) ty[n] = 0;
+  for (pass = 0; pass < 2; pass++) {
+    i = 0;
+    while (fmt[i]) {
+      int sp = 1, star, arg = 0, t = 1, lng = 0, ldbl = 0, r;
+      char k;
+      char *at = o < cap ? buf + o : buf;
+      size_t room = o < cap ? cap - o : 0;
+      if (fmt[i] != '%') {
+        if (pass) { if (o + 1 < cap) buf[o] = fmt[i]; o++; }
+        i++;
+        continue;
+      }
+      i++;
+      if (fmt[i] == '%') {
+        if (pass) { if (o + 1 < cap) buf[o] = '%'; o++; }
+        i++;
+        continue;
+      }
+      spec[0] = '%';
+      while (fmt[i] >= '0' && fmt[i] <= '9') { arg = arg * 10 + (fmt[i] - '0'); if (arg > __CRTL_ARGMAX) return -1; i++; }
+      if (fmt[i] == '$') i++;
+      else if (arg) return -1;
+      while (fmt[i] && !(fmt[i] >= 'a' && fmt[i] <= 'z') && !(fmt[i] >= 'A' && fmt[i] <= 'Z')) {
+        if (fmt[i] == '*') {
+          star = 0;
+          i++;
+          while (fmt[i] >= '0' && fmt[i] <= '9') { star = star * 10 + (fmt[i] - '0'); if (star > __CRTL_ARGMAX) return -1; i++; }
+          if (fmt[i] != '$' || star == 0) return -1;
+          i++;
+          if (!pass) { ty[star] = 1; if (star > top) top = star; }
+          else if (sp < 40) {
+            if (v[star].i < 0 && spec[sp - 1] == '.') sp--;      /* as if omitted */
+            else sp += snprintf(spec + sp, 16, "%d", v[star].i);
+          }
+        } else {
+          if (sp < 50) spec[sp++] = fmt[i];
+          i++;
+        }
+      }
+      while (fmt[i] == 'l' || fmt[i] == 'h' || fmt[i] == 'z' || fmt[i] == 'j' || fmt[i] == 't' || fmt[i] == 'L') {
+        if (fmt[i] == 'l') lng++;
+        if (fmt[i] == 'L') ldbl = 1;
+        if (fmt[i] == 'z' || fmt[i] == 't') lng = 1;
+        if (fmt[i] == 'j') lng = 2;
+        if (sp < 60) spec[sp++] = fmt[i];
+        i++;
+      }
+      k = fmt[i];
+      if (k == 0) break;
+      i++;
+      spec[sp++] = k;
+      spec[sp] = 0;
+      if (k == 's' || k == 'S' || k == 'p' || k == 'n') t = 6;
+      else if (k == 'c' || k == 'C') t = 1;
+      else if ((k | 0x20) == 'a' || ((k | 0x20) >= 'e' && (k | 0x20) <= 'g')) t = ldbl ? 5 : 4;
+      else if (k == 'm') t = 0;
+      else t = lng >= 2 ? 3 : lng == 1 ? 2 : 1;
+      if (t && arg == 0) return -1;
+      if (!pass) {
+        if (t) ty[arg] = (unsigned char)t;
+        if (arg > top) top = arg;
+        continue;
+      }
+      if (k == 'n') {
+        if (lng >= 2) *(long long *)v[arg].p = (long long)o;
+        else if (lng == 1) *(long *)v[arg].p = (long)o;
+        else *(int *)v[arg].p = (int)o;
+        continue;
+      }
+      switch (t) {
+        case 0: r = snprintf(at, room, "%m"); break;
+        case 1: r = snprintf(at, room, spec, v[arg].i); break;
+        case 2: r = snprintf(at, room, spec, v[arg].l); break;
+        case 3: r = snprintf(at, room, spec, v[arg].q); break;
+        case 4: r = snprintf(at, room, spec, v[arg].d); break;
+        case 5: r = snprintf(at, room, spec, v[arg].ld); break;
+        default: r = snprintf(at, room, spec, v[arg].p); break;
+      }
+      if (r < 0) return -1;
+      o += r;
+    }
+    if (!pass)
+      for (n = 1; n <= top; n++)
+        switch (ty[n]) {
+          case 2: v[n].l = va_arg(ap, long); break;
+          case 3: v[n].q = va_arg(ap, long long); break;
+          case 4: v[n].d = va_arg(ap, double); break;
+          case 5: v[n].ld = va_arg(ap, long double); break;
+          case 6: v[n].p = va_arg(ap, void *); break;
+          default: v[n].i = va_arg(ap, int); break;
+        }
+  }
+  if (cap > 0) {
+    if (o < cap) buf[o] = 0; else buf[cap - 1] = 0;
+  }
+  return (int)o;
+}
+
 /* Core formatter. Writes into buf[0..cap-1] (always NUL-terminates when cap>0),
    and returns the number of chars that WOULD have been written (C99 snprintf
    semantics), so callers can detect truncation. */
@@ -859,6 +975,7 @@ static int __crtl_vformat(char *buf, size_t cap, const char *fmt, va_list ap) {
     int width = 0;
     if (fmt[i] == '*') { width = va_arg(ap, int); i++; if (width < 0) { left = 1; width = -width; } }
     else while (fmt[i] >= '0' && fmt[i] <= '9') { width = width * 10 + (fmt[i] - '0'); i++; }
+    if (fmt[i] == '$' && width > 0) return __crtl_pformat(buf, cap, fmt, ap);
 
     /* precision (number or '*') */
     int prec = -1;
@@ -901,7 +1018,11 @@ static int __crtl_vformat(char *buf, size_t cap, const char *fmt, va_list ap) {
 
     char num[32];
     char one[5];
-    char fbuf[560];   /* %f of DBL_MAX = 309 integer digits + '.' + prec (exact engine) */
+    char fshort[560], *fbuf = fshort;   /* %f of DBL_MAX: 309 digits, a point, prec */
+    /* a long precision: %a wrote past the 560, %f stopped at 200, %e and %g at
+       120 digits (bug-c-printf-of-a-float-with-a-long-precision) */
+    if (prec > 200 && ((k | 0x20) == 'a' || ((k | 0x20) >= 'e' && (k | 0x20) <= 'g')))
+      fbuf = (char *)__builtin_alloca(prec + 400);
     const char *s = 0;
     int nl = 0;          /* significant length of s */
     int neg = 0;
@@ -1079,6 +1200,10 @@ static int __crtl_vformat(char *buf, size_t cap, const char *fmt, va_list ap) {
           fbuf[di] = '.';
           nl++;
         }
+      }
+      if (k < 'a' && dv - dv != 0) {           /* INF, NAN */
+        int ui;
+        for (ui = 0; ui < nl; ui++) if (fbuf[ui] >= 'a') fbuf[ui] -= 32;
       }
       s = fbuf;
     } else {
