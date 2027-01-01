@@ -57,4 +57,4 @@ C too).
 The same goes for imported modules, those of pxx's own library written in Python included.
 
 ## Log
-- 2027-01-01 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2027-01-01 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit d49caa7b3b.
