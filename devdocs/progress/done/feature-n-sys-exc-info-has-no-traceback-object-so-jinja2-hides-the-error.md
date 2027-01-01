@@ -39,4 +39,4 @@ None there, and the ESP32 size does not change. All 14 jinja2 template cases
 print what CPython prints. Open, for the owner: real frames.
 
 ## Log
-- 2026-12-30 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-30 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 2e6aac449a.
