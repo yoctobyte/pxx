@@ -9776,11 +9776,19 @@ begin
   if pyvartag(e) = 7 then Result := PyTbOf(TObject(pyvarobj(e))) else Result := pynone;
 end;
 
+{ Ask the metaclass of the class c (lib/rtl/mimic__pxxmeta.py). Only when it
+  has something to say: the shim looks with hasattr, which asks hooks that may
+  be what wants to know. }
 function PyMetaAsk(const c: Variant; const op: AnsiString; const arg: Variant; var res: Variant): Boolean;
-var l: TPyList; r: Variant;
+var l: TPyList; r: Variant; has: Boolean;
 begin
   Result := False;
   if (pyvartag(PyMetaV) = 0) or (pyvartag(c) <> 11) then Exit;
+  has := pycls_has(c, '_pxxm_' + op);
+  if not has then
+    if op = 'repr' then has := pycls_has(c, '_pxxm_str')
+    else if (op = 'instancecheck') or (op = 'subclasscheck') then has := pycls_has(c, '__subclasshook__');
+  if not has then Exit;
   l := TPyList.Create;
   l.append(c);
   l.append(op);

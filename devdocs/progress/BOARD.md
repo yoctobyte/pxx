@@ -250,7 +250,7 @@ _none_
 | addendum-2026-09-16-value-parity-and-the-first-fully-restatable-toolchain | A | 50 | addendum | Addendum, 2026-09-16 — value parity on 7bf3860e0, and a toolchain that can be restated | — |
 | addendum-the-property-warning-fires-on-the-safe-pair-and-is-silent-on-the-lethal-one | A | 50 | addendum | Addendum: the property warning fires on the SAFE pair and is silent on the lethal one | — |
 | bug-n-a-class-attribute-bound-to-a-def-that-is-defined-twice-takes-the-first | N | 25 | bug | `def f` twice in a module, then `class K: z = f`: K().z() runs the first f, or raises a TypeError about a missing argument. | — |
-| bug-n-a-list-index-past-32-bits-is-cut-to-32-bits | N | 65 | bug | xs[b], xs[b] = v, xs.pop(b) and xs.insert(b, v) with b = 2**32 act on element 0 without an error; CPython raises IndexError (insert: appends). Slices, find and index are right. | — |
+| bug-n-a-descriptor-stored-over-a-class-attribute-is-read-as-itself | N | 20 | bug | `x = 1` in the class body, then `setattr(B, 'x', D())` with D a class with __get__: `b.x` gives the D object, not what its __get__ answers. | — |
 | bug-n-a-variant-argument-picks-the-class-overload-without-a-tag-test | N | 30 | bug | A variant argument to a typed receiver's overload set picks the CLASS overload by declaration order; ttk Notebook.select(idx) with idx from JSON raises TypeError | — |
 | bug-n-an-argument-object-dies-later-than-in-cpython | N | 25 | bug | f(C()) keeps the C in a hidden temp until its slot is reused or the scope ends; generators alone are released when the statement ends (PyHoldGenValue). | — |
 | bug-n-class-t-over-a-variable-t-inherits-from-itself | N | 25 | bug | the base name of a class line is matched without case, so t is the class T being declared | — |
@@ -467,7 +467,7 @@ _none_
 | task-b-five-system-names-still-in-sysutils-are-waiting-on-a-pin-not-on-a-decision | B | 30 | task | ELEVEN names, not five, and the number changed because the SIX THAT MOVED CAME BACK as a deliberate duplicate on 2026-09-11. LowerCase, StrLen, StrPas, SysBackTraceStr and StringOfChar are still declared only in lib/rtl/sysutils.pas; AllocMem, DynArraySize, SetString, sLineBreak, UTF8Decode and UTF8Encode are now declared in BOTH sysutils.pas and compiler/builtin/builtin.pas. Nothing here is undecided: lib/rtl and every external corpus build with $(PXX_STABLE) against a FROZEN copy of compiler/builtin, so a name that lives only in builtin/ is invisible to them. Measured three times -- `undefined variable (LowerCase)` from inside sysutils.pas, `undefined variable (StringOfChar)` at lib_strpchar.pas:49, and on seven `undefined variable (SetString)` in external/synapse/synautil.pas plus `undefined variable (UTF8Encode)` in testjsondata.pp, which took out four tstate rows for two days. THE TRIGGER IS A PIN whose stable_linux_amd64/default/builtin/builtin.pas carries these names; grep it there, that is the whole test. Then move the five and DELETE the six duplicates from sysutils.pas. Do NOT start before that pin exists. `Error` is a twelfth name and is NOT part of this row: it is compiler-internal here and needs sysutils' exception hierarchy first. | — |
 | task-b-four-fpc-build-artefacts-are-committed-under-lib-asmcore | B | 20 | task | `lib/asmcore/asmcore_base.{o,ppu}` and `lib/asmcore/asmcore_x64.{o,ppu}` are TRACKED IN GIT -- four FPC build artefacts committed at 3d3ed9ab3, in a directory `compiler/compiler.pas` uses and `make bootstrap` compiles with fpc. They are INERT TODAY and that is measured, not assumed: fpc records the source timestamp inside a ppu and rebuilds on any mismatch in either direction, so any checkout makes the .pas disagree with the recorded time and the unit is recompiled. What they are is two committed .ppu in a source tree that nobody knows are there, in the one directory where an fpc-side compile happens. The live version of the hazard is an OPTION change, which the source-time check cannot see: a ppu built with -dFOO is silently reused by a compile without it. Remove them and add the extensions to .gitignore; verify with `make bootstrap` plus the FPC seed canary, which is the consumer that would notice. | — |
 
-## backlog-cfront (38)
+## backlog-cfront (39)
 
 | Ticket | Track | Prio | Type | Summary | Blocked-by |
 | --- | --- | --- | --- | --- | --- |
@@ -488,6 +488,7 @@ _none_
 | bug-cxx17-llvm-openmpdecompositiontest-runs-out-of-memory | A | 50 | bug | C++ (llvm OpenMPDecompositionTest): sema grows past 8 GB | — |
 | bug-cxx17-pair-implicitly-convertible-value-undeclared-in-tablegen-globalisel | A | 50 | bug | C++: std::pair's _PCC::_ImplicitlyConvertiblePair finds no `value` (4 TableGen GlobalISel units) | — |
 | bug-cxx17-smallvector-set-size-unfolded-size-type-in-attributor-attributes | A | 50 | bug | C++17: SmallVector set_size has no viable function (Size_T an unfolded conditional_t), AttributorAttributes.cpp | — |
+| bug-testmgr-cpp17-row-job-times-out-in-the-full-tier | A | 50 | bug | testmgr: the cpp17 row job (test-core, src test/cpp17/parse_cases.cpp +70) always times out in the full tier | — |
 | feature-c-an-over-aligned-local-is-not-aligned | C | 15 | feature | A local declared `int l __attribute__((aligned(32)))`, or with an aligned typedef (`al_t l;`, aligned 16), is placed at its plain type's alignment: `&l % 32` is nonzero under pxx, 0 under gcc. Globals and struct members honour both. Up to 16 needs only slot alignment within the 16-aligned frame; above 16 needs gcc-style frame realignment (and rbp addressing that survives it). Matters for SIMD/FXSAVE buffers and DMA descriptors on the stack. | — |
 | feature-c-builtin-ia32-fxsave64 | A | 50 | feature | C: __builtin_ia32_fxsave64 (and fxrstor64) | — |
 | feature-c-builtin-thread-pointer | A | 50 | feature | C: `__builtin_thread_pointer` is not known | — |
@@ -930,9 +931,9 @@ _none_
 | decide-x86-64-baseline-for-arch-level-dispatch | U | 40 | decide | What x86-64 baseline does pxx target? The ticket says outright that the baseline row is the user's call, not an engineering one — and the gate box constrains it hard: plexus is Ivy Bridge (AVX, no FMA) = x86-64-v2, so a v3 baseline would SIGILL on the machine that gates every push. Whoever claims the feature otherwise has to guess something the project cannot un-choose. | — |
 | decide-xml-etree-thin-tree-model-or-a-real-xml-library | U | 62 | decide | The last shim row on the corpus is xml.etree.ElementTree (4 files). MEASURED: html5lib uses it as a TREE MODEL, not as an XML library — 3 factories and 10 element members, no parse, no fromstring, no XPath, and html5lib writes its own tostring. So a ~60-line thin shim would serve every corpus caller. The fork is not effort, it is NAMING: may a module called xml.etree.ElementTree ship without the ability to parse XML? Recommendation: yes, thin, with the parser surface absent and loud. | — |
 
-## done (6523)
+## done (6525)
 
-6523 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
+6525 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
 
 ## rejected (90)
 
@@ -1060,7 +1061,6 @@ _none_
 - [p 68] [E] feature-demo-songformatter-pxx-target
 - [p 65] [U] decide-t-the-full-suite-hook-refuses-prose-about-the-suite (unblocks 5)
 - [p 65] [A] bug-a-a-hand-built-com-interface-cannot-be-called (unblocks 1)
-- [p 65] [N] bug-n-a-list-index-past-32-bits-is-cut-to-32-bits
 - [p 65] [T] bug-t-run-target-sh-s-exit-code-is-discarded-at-1082-call-sites
 - [p 65] [T] bug-t-six-real-program-jobs-are-in-no-tier-so-they-never-run
 - [p 65] [T] bug-t-the-job-map-cannot-be-asked-whether-a-given-source-was-exercised
@@ -1142,6 +1142,7 @@ _none_
 - [p 50] [T] bug-t-a-stale-blocked-by-in-a-BACKLOG-folder-is-outside-every-aperture
 - [p 50] [T] bug-t-pinstatus-names-a-rollback-target-nobody-validated
 - [p 50] [T] bug-t-the-auto-filed-fallback-lane-routes-every-regression-to-the-one-lane-that-may-not-own-it
+- [p 50] [A] bug-testmgr-cpp17-row-job-times-out-in-the-full-tier
 - [p 50] [U] decide-what-a-static-python-program-on-a-microcontroller-needs-to-write-to
 - [p 50] [U] decide-what-should-a-shared-gate-do-when-its-watched-number-grows-from-normal-work
 - [p 50] [U] decide-whose-job-is-it-to-notice-a-ticket-has-gone-stale
@@ -1381,6 +1382,7 @@ _none_
 - [p 20] [A] bug-a-comp-renders-as-an-integer-because-it-aliases-int64
 - [p 20] [A] bug-a-irtoplevelstmt-parameter-is-a-node-index-named-k
 - [p 20] [B] bug-b-currheapused-does-not-return-to-its-prior-value-after-a-freed-block
+- [p 20] [N] bug-n-a-descriptor-stored-over-a-class-attribute-is-read-as-itself
 - [p 20] [N] bug-n-nltk-does-not-compile-spawn-trusted-of-an-open-module
 - [p 20] [N] bug-nilpy-except-tuple-binder-is-typed-by-the-first-arm-only [!! DO NOT CLAIM — the ticket says so; read it]
 - [p 20] [P] bug-p-a-generic-cannot-hold-a-parameter-swapped-specialization-of-itself [parked — re-claim, do not duplicate]

@@ -29,24 +29,26 @@ def meta_args(cls: Any):
 
 
 def _ask(c: Any, op: str, a: Any):
-    """len(c), iter(c), .. of a class c whose metaclass says what that is"""
+    """len(c), iter(c), .. of a class c whose metaclass says what that is
+
+    pylib's PyMetaAsk has looked already whether c says anything about op."""
     if op == 'repr':
-        if pycls_has(c, '_pxxm_repr'): return (c._pxxm_repr(),)
-        if pycls_has(c, '_pxxm_str'): return (c._pxxm_str(),)
+        if hasattr(c, '_pxxm_repr'): return (c._pxxm_repr(),)
+        if hasattr(c, '_pxxm_str'): return (c._pxxm_str(),)
     elif op == 'len':
-        if pycls_has(c, '_pxxm_len'): return (c._pxxm_len(),)
+        if hasattr(c, '_pxxm_len'): return (c._pxxm_len(),)
     elif op == 'iter':
-        if pycls_has(c, '_pxxm_iter'): return (list(c._pxxm_iter()),)
+        if hasattr(c, '_pxxm_iter'): return (list(c._pxxm_iter()),)
     elif op == 'getitem':
-        if pycls_has(c, '_pxxm_getitem'): return (c._pxxm_getitem(a),)
+        if hasattr(c, '_pxxm_getitem'): return (c._pxxm_getitem(a),)
     elif op == 'contains':
-        if pycls_has(c, '_pxxm_contains'): return (c._pxxm_contains(a),)
+        if hasattr(c, '_pxxm_contains'): return (c._pxxm_contains(a),)
     elif op == 'instancecheck':
-        if pycls_has(c, '_pxxm_instancecheck'): return (c._pxxm_instancecheck(a),)
-        if pycls_has(c, '__subclasshook__'): return (c.__subclasshook__(type(a)),)
+        if hasattr(c, '_pxxm_instancecheck'): return (c._pxxm_instancecheck(a),)
+        if hasattr(c, '__subclasshook__'): return (c.__subclasshook__(type(a)),)
     elif op == 'subclasscheck':
-        if pycls_has(c, '_pxxm_subclasscheck'): return (c._pxxm_subclasscheck(a),)
-        if pycls_has(c, '__subclasshook__'): return (c.__subclasshook__(a),)
+        if hasattr(c, '_pxxm_subclasscheck'): return (c._pxxm_subclasscheck(a),)
+        if hasattr(c, '__subclasshook__'): return (c.__subclasshook__(a),)
     return None
 
 
