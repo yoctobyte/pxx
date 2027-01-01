@@ -612,6 +612,7 @@ function IntToHex(value: LongWord; digits: Integer): AnsiString; overload;
 { FPC System.HexStr(Value, Digits): uppercase hex, exactly Digits of them, where
   IntToHex takes as many as the value needs; declared because FPC code calls it by this name (fpjson escapes a character
   as `'\u' + HexStr(Ord(S[I]), 4)`). }
+function HexStr(Value: LongInt; Digits: Integer): AnsiString;
 function HexStr(Value: Int64; Digits: Integer): AnsiString;
 function HexStr(Value: Pointer): AnsiString;
 
@@ -2427,6 +2428,11 @@ begin
     Result := Copy(Result, Length(Result) - Digits + 1, Digits);
 end;
 
+function HexStr(Value: LongInt; Digits: Integer): AnsiString;
+begin
+  Result := HexStr(Int64(Value) and $FFFFFFFF, Digits);
+end;
+
 function HexStr(Value: Pointer): AnsiString;
 begin
   Result := HexStr(Int64(PtrUInt(Value)), SizeOf(Pointer) * 2);
@@ -3728,7 +3734,8 @@ end;
 
 function ExcludeTrailingPathDelimiter(const path: AnsiString): AnsiString;
 begin
-  if (Length(path) > 1) and IsPathSep(path[Length(path)]) then
+  { '/' too, as in fpc: its callers put the separator back }
+  if (Length(path) > 0) and IsPathSep(path[Length(path)]) then
     Result := Copy(path, 1, Length(path) - 1)
   else
     Result := path;
@@ -4148,7 +4155,15 @@ begin
     ffCurrency: Result := FmtCurrency(value, Digits, fs);
     { the ONE format that reads Digits as an exponent width rather than as a
       decimal count — see the interface table }
-    ffExponent: Result := FmtSep(FmtExponentEx(value, Precision, Digits), fs);
+    ffExponent:
+      begin
+        if Digits > 4 then Digits := 4;
+        Result := FmtExponentEx(value, Precision, Digits);
+        { no digits asked for and a zero exponent: none is written }
+        if (Digits = 0) and (Copy(Result, Length(Result) - 2, 3) = 'E+0') then
+          SetLength(Result, Length(Result) - 3);
+        Result := FmtSep(Result, fs);
+      end;
   else
     Result := FmtSep(FmtGeneral(value, Precision), fs);   { ffGeneral }
   end;
@@ -5149,7 +5164,6 @@ var
   y, m, d: Word;
   total, ny, nm: Int64;
   maxDay: Word;
-  frac: TDateTime;
 begin
   DecodeDate(DateTime, y, m, d);
   { Months since year 0, so the arithmetic is one number and the year rolls out
@@ -5167,10 +5181,8 @@ begin
   nm := nm + 1;
   maxDay := MonthDays[IsLeapYear(Word(ny))][Integer(nm)];
   if d > maxDay then d := maxDay;
-  { Keep the time-of-day: Trunc/Frac split rather than re-encoding it, so no
-    rounding is introduced by a round trip through EncodeTime. }
-  frac := DateTime - Trunc(DateTime);
-  Result := EncodeDate(Word(ny), Word(nm), d) + frac;
+  { the time of day runs away from zero before 1900: 1899-09-30 12:00 is -91.5 }
+  Result := ComposeDateTime(EncodeDate(Word(ny), Word(nm), d), DateTime);
 end;
 
 procedure DateTimeToSystemTime(DateTime: TDateTime; out SystemTime: TSystemTime);

@@ -539,12 +539,16 @@ function DynArraySize(P: Pointer): Int64;
 
 { FPC System.HexStr(Val, cnt): Val as cnt hex digits, truncating on the left
   (HexStr($1234, 2) = '34'), zero-padding on the right ('0012'). }
+{ LongInt first: the first overload that fits is taken, for a SmallInt too }
+function HexStr(Val: LongInt; cnt: Integer): AnsiString;
 function HexStr(Val: Int64; cnt: Integer): AnsiString;
 function HexStr(Val: Pointer): AnsiString;
 
 { FPC System.OctStr/BinStr: the same shape as HexStr above, in base 8 and
   base 2 — truncating on the left, zero-padding on the right. Measured against
   FPC 3.2.2: OctStr(8,3)='010', OctStr(255,2)='77', BinStr(5,4)='0101'. }
+function OctStr(Val: LongInt; cnt: Integer): AnsiString;
+function BinStr(Val: LongInt; cnt: Integer): AnsiString;
 function OctStr(Val: Int64; cnt: Integer): AnsiString;
 function BinStr(Val: Int64; cnt: Integer): AnsiString;
 
@@ -791,6 +795,22 @@ end;
 function HexStr(Val: Pointer): AnsiString;
 begin
   Result := HexStr(Int64(PtrUInt(Val)), SizeOf(Pointer) * 2);
+end;
+
+{ a negative LongInt has 32 bits: HexStr(-1, 10) is 00FFFFFFFF }
+function HexStr(Val: LongInt; cnt: Integer): AnsiString;
+begin
+  Result := HexStr(Int64(Val) and $FFFFFFFF, cnt);
+end;
+
+function OctStr(Val: LongInt; cnt: Integer): AnsiString;
+begin
+  Result := OctStr(Int64(Val) and $FFFFFFFF, cnt);
+end;
+
+function BinStr(Val: LongInt; cnt: Integer): AnsiString;
+begin
+  Result := BinStr(Int64(Val) and $FFFFFFFF, cnt);
 end;
 
 { OctStr/BinStr: HexStr's loop with a different mask and shift. Kept as three

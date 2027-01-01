@@ -31060,6 +31060,10 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_products_of_two_literals | diff -u test/test_products_of_two_literals.expected -
 	./$(COMPILER) test/test_bit_operations_over_narrow_shifts.pas $(TESTTMP)/test_bit_operations_over_narrow_shifts > /dev/null
 	$(TESTTMP)/test_bit_operations_over_narrow_shifts | diff -u test/test_bit_operations_over_narrow_shifts.expected -
+	./$(COMPILER) test/test_rtl_strings_and_dates_as_fpc.pas $(TESTTMP)/test_rtl_strings_and_dates_as_fpc > /dev/null
+	$(TESTTMP)/test_rtl_strings_and_dates_as_fpc | diff -u test/test_rtl_strings_and_dates_as_fpc.expected -
+	./$(COMPILER) test/test_hexstr_of_narrow_integers.pas $(TESTTMP)/test_hexstr_of_narrow_integers > /dev/null
+	$(TESTTMP)/test_hexstr_of_narrow_integers | diff -u test/test_hexstr_of_narrow_integers.expected -
 	./$(COMPILER) test/test_interfaces_generics_finally_and_variants_with_short_strings.pas $(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings > /dev/null
 	$(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings | diff -u test/test_interfaces_generics_finally_and_variants_with_short_strings.expected -
 	./$(COMPILER) test/test_enumerators_helpers_and_objects_with_short_strings.pas $(TESTTMP)/test_enumerators_helpers_and_objects_with_short_strings > /dev/null

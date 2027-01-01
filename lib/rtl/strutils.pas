@@ -527,8 +527,9 @@ end;
 
 function StuffString(const AText: AnsiString; AStart, ALength: Cardinal; const ASubText: AnsiString): AnsiString;
 begin
-  Result := Copy(AText, 1, Int64(AStart) - 1) + ASubText +
-            Copy(AText, Int64(AStart) + ALength, Length(AText));
+  Result := Copy(AText, 1, Int64(AStart) - 1) + ASubText;
+  if Int64(AStart) + ALength <= Length(AText) then
+    Result := Result + Copy(AText, Int64(AStart) + ALength, Length(AText));
 end;
 
 function RandomFrom(const AValues: array of AnsiString): AnsiString;
@@ -944,8 +945,8 @@ begin
   { the match lies wholly before or at offs }
   Result := 0;
   if (Substr = '') or (Source = '') then Exit;
-  last := Length(Source);
-  if offs < last then last := offs;
+  if offs > Length(Source) then Exit;
+  last := offs;
   for i := last - Length(Substr) + 1 downto 1 do
     if SuMatchAt(@Source[i], Length(Substr), Substr, False) then
     begin
@@ -1004,7 +1005,8 @@ var i: Integer;
 begin
   Result := LowerCase(S);
   for i := 1 to Length(Result) do
-    if (i = 1) or (Result[i - 1] in WordDelims) then Result[i] := UpCase(Result[i]);
+    if ((i = 1) or (Result[i - 1] in WordDelims)) and not (Result[i] in WordDelims) then
+      Result[i] := UpCase(Result[i]);
 end;
 
 function IsWordPresent(const W, S: AnsiString; const WordDelims: TSysCharSet): Boolean;
