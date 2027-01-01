@@ -570,72 +570,72 @@ end;
 
 function YearSpan(const ANow, AThen: TDateTime): Double;
 begin
-  Result := (Abs(Linear(ANow) - Linear(AThen)) + HalfMilliSecond) / ApproxDaysPerYear;
+  Result := Abs(Linear(ANow) - Linear(AThen)) / ApproxDaysPerYear;
 end;
 
 function MonthSpan(const ANow, AThen: TDateTime): Double;
 begin
-  Result := (Abs(Linear(ANow) - Linear(AThen)) + HalfMilliSecond) / ApproxDaysPerMonth;
+  Result := Abs(Linear(ANow) - Linear(AThen)) / ApproxDaysPerMonth;
 end;
 
 function WeekSpan(const ANow, AThen: TDateTime): Double;
 begin
-  Result := (Abs(Linear(ANow) - Linear(AThen)) + HalfMilliSecond) / 7;
+  Result := Abs(Linear(ANow) - Linear(AThen)) / 7;
 end;
 
 function WeeksBetween(const ANow, AThen: TDateTime): Integer;
 begin
-  Result := Trunc(WeekSpan(ANow, AThen));
+  Result := Trunc((Abs(Linear(ANow) - Linear(AThen)) + HalfMilliSecond) / 7);
 end;
 
 function DaySpan(const ANow, AThen: TDateTime): Double;
 begin
-  Result := Abs(Linear(ANow) - Linear(AThen)) + HalfMilliSecond;
+  Result := Abs(Linear(ANow) - Linear(AThen));
 end;
 
 function DaysBetween(const ANow, AThen: TDateTime): Integer;
 begin
-  Result := Trunc(DaySpan(ANow, AThen));
+  Result := Trunc(Abs(Linear(ANow) - Linear(AThen)) + HalfMilliSecond);
 end;
 
 function HourSpan(const ANow, AThen: TDateTime): Double;
 begin
-  Result := (Abs(Linear(ANow) - Linear(AThen)) + HalfMilliSecond) * HoursPerDay;
+  Result := Abs(Linear(ANow) - Linear(AThen)) * HoursPerDay;
 end;
 
 function HoursBetween(const ANow, AThen: TDateTime): Int64;
 begin
-  Result := Trunc(HourSpan(ANow, AThen));
+  Result := Trunc((Abs(Linear(ANow) - Linear(AThen)) + HalfMilliSecond) * HoursPerDay);
 end;
 
 function MinuteSpan(const ANow, AThen: TDateTime): Double;
 begin
-  Result := (Abs(Linear(ANow) - Linear(AThen)) + HalfMilliSecond) * MinsPerDay;
+  Result := Abs(Linear(ANow) - Linear(AThen)) * MinsPerDay;
 end;
 
 function MinutesBetween(const ANow, AThen: TDateTime): Int64;
 begin
-  Result := Trunc(MinuteSpan(ANow, AThen));
+  Result := Trunc((Abs(Linear(ANow) - Linear(AThen)) + HalfMilliSecond) * MinsPerDay);
 end;
 
 function SecondSpan(const ANow, AThen: TDateTime): Double;
 begin
-  Result := (Abs(Linear(ANow) - Linear(AThen)) + HalfMilliSecond) * SecsPerDay;
+  Result := Abs(Linear(ANow) - Linear(AThen)) * SecsPerDay;
 end;
 
 function SecondsBetween(const ANow, AThen: TDateTime): Int64;
 begin
-  Result := Trunc(SecondSpan(ANow, AThen));
+  Result := Trunc((Abs(Linear(ANow) - Linear(AThen)) + HalfMilliSecond) * SecsPerDay);
 end;
 
 function MilliSecondSpan(const ANow, AThen: TDateTime): Double;
 begin
-  Result := (Abs(Linear(ANow) - Linear(AThen)) + HalfMilliSecond) * MSecsPerDay;
+  Result := Abs(Linear(ANow) - Linear(AThen)) * MSecsPerDay;
 end;
 
 function MilliSecondsBetween(const ANow, AThen: TDateTime): Int64;
 begin
-  Result := Trunc(MilliSecondSpan(ANow, AThen));
+  Result := Trunc((Abs(Linear(ANow) - Linear(AThen)) + HalfMilliSecond) * MSecsPerDay);
 end;
 
 { whole calendar years, months and days from the earlier to the later }
@@ -656,14 +656,14 @@ function YearsBetween(const ANow, AThen: TDateTime; AExact: Boolean = False): In
 var y, m, d: Word;
 begin
   if AExact then begin PeriodBetween(ANow, AThen, y, m, d); Result := y; end
-  else Result := Trunc(YearSpan(ANow, AThen));
+  else Result := Trunc((Abs(Linear(ANow) - Linear(AThen)) + HalfMilliSecond) / ApproxDaysPerYear);
 end;
 
 function MonthsBetween(const ANow, AThen: TDateTime; AExact: Boolean = False): Integer;
 var y, m, d: Word;
 begin
   if AExact then begin PeriodBetween(ANow, AThen, y, m, d); Result := y * 12 + m; end
-  else Result := Trunc(MonthSpan(ANow, AThen));
+  else Result := Trunc((Abs(Linear(ANow) - Linear(AThen)) + HalfMilliSecond) / ApproxDaysPerMonth);
 end;
 
 function WithinPastYears(const ANow, AThen: TDateTime; const AYears: Integer): Boolean;

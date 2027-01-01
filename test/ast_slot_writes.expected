@@ -509,6 +509,7 @@ AN_ASSIGN Left RMakeIdent(tmpSym)
 AN_ASSIGN Left Result
 AN_ASSIGN Left VecPtr(a[0])
 AN_ASSIGN Left a
+AN_ASSIGN Left a0
 AN_ASSIGN Left a3
 AN_ASSIGN Left actual
 AN_ASSIGN Left apNode
@@ -732,6 +733,7 @@ AN_AWAIT Left ParseStatementAST()
 AN_BINOP Left ASTLeft[node]
 AN_BINOP Left ASTLeft[nx]
 AN_BINOP Left ASTRight[node]
+AN_BINOP Left AllocNode(AN_STR_LIT)
 AN_BINOP Left CConvertAsIfAssigned(tyInt64, idx)
 AN_BINOP Left CVlaDimNode(si, k)
 AN_BINOP Left CloneAST(SetLenDimNode[0])
@@ -883,6 +885,7 @@ AN_BINOP Right oneNode
 AN_BINOP Right op[i]
 AN_BINOP Right pairNode
 AN_BINOP Right r
+AN_BINOP Right rest
 AN_BINOP Right rhs
 AN_BINOP Right right
 AN_BINOP Right rngStep
@@ -1091,6 +1094,7 @@ AN_COMMA Left IRStrAssignTo(tOld, lhs)
 AN_COMMA Left ParseReallocMem(valNode)
 AN_COMMA Left PyOrdItem[i]
 AN_COMMA Left a
+AN_COMMA Left a1
 AN_COMMA Left argNode2
 AN_COMMA Left arm
 AN_COMMA Left asg
@@ -1150,6 +1154,7 @@ AN_COMMA Right PyMakeIdent(wSym)
 AN_COMMA Right PyMakeNone
 AN_COMMA Right PyMakeTruthy(PyMakeIdent(aSym))
 AN_COMMA Right Result
+AN_COMMA Right WrapCharArrayToStringExpr(addrNode)
 AN_COMMA Right a2
 AN_COMMA Right acc
 AN_COMMA Right body

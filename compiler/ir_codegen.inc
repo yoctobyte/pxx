@@ -8196,7 +8196,9 @@ begin
     bug-p-variant-arithmetic-on-a-string-reads-the-payload-as-a-number }
   if (not isCompare) and (not PyProgramMode) then
   begin
-    vcProc := FindProc('PXXVarNumCoerce');
+    vcProc := -1;
+    if not (TTokenKind(opTk) in [tkPlus, tkMinus, tkStar, tkSlash]) then vcProc := FindProc('PXXVarIntCoerce');
+    if vcProc < 0 then vcProc := FindProc('PXXVarNumCoerce');
     if vcProc >= 0 then EmitVarNumCoercePair(vcProc);
   end;
 
@@ -8275,6 +8277,7 @@ begin
       EmitAsmX64(['cmp rax, %', VT_BOOL]);
       EmitAsmX64(['jnz short Lvbint']);
       EmitAsmX64(['mov qword [rdx],%', VT_BOOL]);
+      EmitAsmX64(['and rcx, 1']);           { True went in as -1 }
       EmitAsmX64(['jmp short Lvbset']);
       EmitAsmX64(['Lvbint:']);
       EmitAsmX64(['mov qword [rdx],%', VT_INT64]);

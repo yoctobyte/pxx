@@ -5918,8 +5918,23 @@ end;
   RAISES rather than truncating), and only after a full h:m:s ('13:05.5'
   raises).
   ([[bug-b-strtotime-raises-the-wrong-class-and-rejects-milliseconds]]) }
+function CutHalfDay(var s: string; const mark: string): Boolean;
+{ takes `pm` from the end or the start of s, in any case }
+begin
+  Result := False;
+  if (mark = '') or (Length(s) <= Length(mark)) then Exit;
+  if CompareText(Copy(s, Length(s) - Length(mark) + 1, Length(mark)), mark) = 0 then
+    s := TrimRight(Copy(s, 1, Length(s) - Length(mark)))
+  else if CompareText(Copy(s, 1, Length(mark)), mark) = 0 then
+    s := TrimLeft(Copy(s, Length(mark) + 1, Length(s)))
+  else Exit;
+  Result := True;
+end;
+
 function TryStrToTime(const S: string; var Value: TDateTime; const fs: TFormatSettings): Boolean;
 var
+  t: string;
+  half: Integer;
   part: array[0..2] of Integer;
   np, i, v, digits, ms, msDigits: Integer;
   c: Char;
@@ -5938,9 +5953,14 @@ begin
   v := 0;
   digits := 0;
   ms := 0; msDigits := 0; inFrac := False;
-  for i := 1 to Length(S) do
+  { `12:30 PM`  bug-p-strtotime-refuses-am-and-pm }
+  t := Trim(S);
+  half := 0;
+  if CutHalfDay(t, fs.TimePMString) then half := 2
+  else if CutHalfDay(t, fs.TimeAMString) then half := 1;
+  for i := 1 to Length(t) do
   begin
-    c := S[i];
+    c := t[i];
     if (c >= '0') and (c <= '9') then
     begin
       if inFrac then
@@ -5971,6 +5991,12 @@ begin
   if digits = 0 then Exit;
   if inFrac and (msDigits = 0) then Exit;
   part[np] := v;
+  if half > 0 then
+  begin
+    if (part[0] < 1) or (part[0] > 12) then Exit;
+    if part[0] = 12 then part[0] := 0;
+    if half = 2 then part[0] := part[0] + 12;
+  end;
   if (part[0] > 23) or (part[1] > 59) or (part[2] > 59) then Exit;
   Value := EncodeTime(part[0], part[1], part[2], ms);
   Result := True;
@@ -6126,6 +6152,13 @@ begin
   begin
     ds := Copy(S, st, sp - st);
     ts := Trim(Copy(S, sp, en - sp + 1));
+    { `1:02 pm` is all time }
+    if (Pos(fs.TimeSeparator, ds) > 0) and
+       (SameText(ts, fs.TimePMString) or SameText(ts, fs.TimeAMString)) then
+    begin
+      ts := ds + ' ' + ts;
+      ds := '';
+    end;
   end
   else if Pos(fs.TimeSeparator, Copy(S, st, en - st + 1)) > 0 then
     ts := Copy(S, st, en - st + 1)

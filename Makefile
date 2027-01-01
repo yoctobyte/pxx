@@ -31072,6 +31072,10 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_function_results_that_are_arrays_of_char | diff -u test/test_function_results_that_are_arrays_of_char.expected -
 	./$(COMPILER) test/test_pchar_of_a_string_cast.pas $(TESTTMP)/test_pchar_of_a_string_cast > /dev/null
 	$(TESTTMP)/test_pchar_of_a_string_cast | diff -u test/test_pchar_of_a_string_cast.expected -
+	./$(COMPILER) test/test_strtotime_with_am_and_pm_and_spans.pas $(TESTTMP)/test_strtotime_with_am_and_pm_and_spans > /dev/null
+	$(TESTTMP)/test_strtotime_with_am_and_pm_and_spans | diff -u test/test_strtotime_with_am_and_pm_and_spans.expected -
+	./$(COMPILER) test/test_variant_arithmetic_with_booleans_and_fractions.pas $(TESTTMP)/test_variant_arithmetic_with_booleans_and_fractions > /dev/null
+	$(TESTTMP)/test_variant_arithmetic_with_booleans_and_fractions | diff -u test/test_variant_arithmetic_with_booleans_and_fractions.expected -
 	./$(COMPILER) test/test_interfaces_generics_finally_and_variants_with_short_strings.pas $(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings > /dev/null
 	$(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings | diff -u test/test_interfaces_generics_finally_and_variants_with_short_strings.expected -
 	./$(COMPILER) test/test_enumerators_helpers_and_objects_with_short_strings.pas $(TESTTMP)/test_enumerators_helpers_and_objects_with_short_strings > /dev/null

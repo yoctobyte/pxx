@@ -179,6 +179,7 @@ function VariantToBool(const v: Variant): Boolean;
 function VariantToChar(const v: Variant): Char;
 { Pascal Variant ARITHMETIC operand coercion — see the implementation. }
 function PXXVarNumCoerce(src, dst: Pointer): Pointer;
+function PXXVarIntCoerce(src, dst: Pointer): Pointer;
 procedure PXXVarRecUse;
 { Pascal Variant binop: PXXVarBinOp with the Pascal string rule applied first. }
 function PXXVarBinOpPas(dest: Pointer; left: Pointer; right: Pointer; opTk: NativeInt; isCompare: NativeInt): Int64;
@@ -1585,13 +1586,29 @@ var
 begin
   Result := src;
   p := PVariantRecord(src);
+  if p^.VType = 4 then
+  begin
+    { VT_BOOL: True counts as -1, as in every conversion of a Variant. It stays
+      a Boolean, for `and`, `or` and `xor` of two of them.
+      bug-p-variant-arithmetic-with-booleans-fractions-and-hexadecimal-text }
+    d := PVariantRecord(dst);
+    d^.VType := 4;
+    d^.Payload := 0;
+    if p^.Payload <> 0 then d^.Payload := -1;
+    Result := dst;
+    Exit;
+  end;
   if (p^.VType <> 5) and (p^.VType <> 6) then Exit;   { not VT_CHAR / VT_STRING }
   if p^.VType = 5 then
     txt := Chr(Byte(p^.Payload))                      { VT_CHAR: its one character, as text }
   else
     txt := PAnsiString(@p^.Payload)^;                 { VT_STRING }
   d := PVariantRecord(dst);
-  Val(txt, iv, vcode);
+  { `1 + '$10'`: no number here, as in FPC; an integer operator takes it }
+  vcode := 1;
+  iv := 1;
+  while (iv <= Length(txt)) and (txt[iv] in [' ', #9, '+', '-', '0'..'9']) do Inc(iv);
+  if iv > Length(txt) then Val(txt, iv, vcode);
   if vcode = 0 then
   begin
     d^.VType := 2;                                    { VT_INT64 }
@@ -1608,6 +1625,36 @@ begin
     Exit;
   end;
   PXXVariantError('cannot convert string to a number');
+end;
+
+function PXXVarIntCoerce(src, dst: Pointer): Pointer;
+{ The same for an operator on integers (div, mod, and, or, xor, shl, shr): a
+  fraction is rounded, and text has to be an integer. }
+var
+  p, d: PVariantRecord;
+  txt: AnsiString;
+  iv: Int64;
+  vcode: Integer;
+begin
+  p := PVariantRecord(src);
+  d := PVariantRecord(dst);
+  if p^.VType = 3 then
+    iv := Round(PDouble(@p^.Payload)^)
+  else if (p^.VType = 5) or (p^.VType = 6) then
+  begin
+    if p^.VType = 5 then txt := Chr(Byte(p^.Payload))
+    else txt := PAnsiString(@p^.Payload)^;
+    Val(txt, iv, vcode);
+    if vcode <> 0 then PXXVariantError('cannot convert string to a number');
+  end
+  else
+  begin
+    Result := PXXVarNumCoerce(src, dst);
+    Exit;
+  end;
+  d^.VType := 2;
+  d^.Payload := iv;
+  Result := dst;
 end;
 
 procedure PXXVarRecConv(p: Pointer; what: Integer; var s: AnsiString; var i: Int64; var d: Double);
@@ -1713,8 +1760,16 @@ begin
       hand the raw dispatch the ORIGINAL operands so its string arm fires. }
     if not ((opTk = 70) and lStr and rStr) then
     begin
-      lp := PXXVarNumCoerce(left, @la);
-      rp := PXXVarNumCoerce(right, @ra);
+      if (opTk = 70) or (opTk = 71) or (opTk = 72) or (opTk = 73) then   { + - * / }
+      begin
+        lp := PXXVarNumCoerce(left, @la);
+        rp := PXXVarNumCoerce(right, @ra);
+      end
+      else
+      begin
+        lp := PXXVarIntCoerce(left, @la);
+        rp := PXXVarIntCoerce(right, @ra);
+      end;
     end;
   end
   else
@@ -1743,7 +1798,11 @@ begin
   bothBool := (isCompare = 0) and ((opTk = 30) or (opTk = 31) or (opTk = 117)) and
               (PVariantRecord(left)^.VType = 4) and (PVariantRecord(right)^.VType = 4);
   Result := PXXVarBinOp(dest, lp, rp, effOp, isCompare);
-  if bothBool then PVariantRecord(dest)^.VType := 4;
+  if bothBool then
+  begin
+    PVariantRecord(dest)^.VType := 4;
+    PVariantRecord(dest)^.Payload := Ord(PVariantRecord(dest)^.Payload <> 0);
+  end;
 end;
 
 function VariantToInt64(const v: Variant): Int64;
