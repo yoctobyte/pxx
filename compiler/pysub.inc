@@ -17905,9 +17905,7 @@ begin
     end;
 end;
 
-function PySubTypingHead(const w: AnsiString): Boolean; forward;
 function PySubBuiltinColl(const w: AnsiString): Boolean; forward;
-function PySubAnnColon(c, lo: Integer): Boolean; forward;
 
 { `DataLike = str | bytes | Mapping[str, int]`, `Key = Optional[Union[A, B]]` at
   the top of a file: a value, which isinstance() takes here or in a file that

@@ -55696,7 +55696,7 @@ end;
 procedure PyParseDef;
 var isGenDef: Boolean;
     savedGenerator, savedGenStackless, savedGenSeen, savedGenIsVariant: Boolean;
-    savedGenStateCtr, savedGenSlotNext, savedGenScopeBase, savedGenElemOff, savedGenLabels: Integer;
+    savedGenStateCtr, savedGenSlotNext, savedGenScopeBase, savedGenElemOff: Integer;
     name, savedPfx, savedPfx2: AnsiString;
     nparams, i, procIdx, idx, savedSC, savedFS, savedGLB, savedGLC, patchPos, bodyStart, bodyNode: Integer;
     pbInit, pbAsgn, pbOwn: Integer;
@@ -55721,7 +55721,6 @@ begin
   savedGenStackless  := CurProcIsStackless;
   savedGenSeen       := CurGenSeenYield;
   savedGenIsVariant  := CurGenElemIsVariant;
-  savedGenLabels     := GotoLabelCount;   { compiled when it is done: its labels are free again }
   savedGenStateCtr   := CurGenStateCtr;
   savedGenSlotNext   := CurGenSlotNext;
   savedGenScopeBase  := CurGenScopeBase;
@@ -56160,7 +56159,6 @@ begin
   CurProcIsStackless := savedGenStackless;
   CurGenSeenYield    := savedGenSeen;
   CurGenElemIsVariant := savedGenIsVariant;
-  GotoLabelCount     := savedGenLabels;
   CurGenStateCtr     := savedGenStateCtr;
   CurGenSlotNext     := savedGenSlotNext;
   CurGenScopeBase    := savedGenScopeBase;
@@ -66188,7 +66186,7 @@ end;
 procedure PyParseMethod(ci: Integer);
 var isGenDef: Boolean; textUnit: Integer;
     savedGenerator, savedGenStackless, savedGenSeen, savedGenIsVariant: Boolean;
-    savedGenStateCtr, savedGenSlotNext, savedGenScopeBase, savedGenElemOff, savedGenLabels: Integer;
+    savedGenStateCtr, savedGenSlotNext, savedGenScopeBase, savedGenElemOff: Integer;
     savedHoist: Integer; clsAttrSeq: Integer;
     origName, name, fullName: AnsiString; procIdx, i, idx, nparams, savedSC, savedFS, savedGLB, savedGLC,
     savedSelf, patchPos, bodyNode, bodyStart, annIdx: Integer;
@@ -66227,7 +66225,6 @@ begin
   savedGenStackless  := CurProcIsStackless;
   savedGenSeen       := CurGenSeenYield;
   savedGenIsVariant  := CurGenElemIsVariant;
-  savedGenLabels     := GotoLabelCount;   { compiled when it is done: its labels are free again }
   savedGenStateCtr   := CurGenStateCtr;
   savedGenSlotNext   := CurGenSlotNext;
   savedGenScopeBase  := CurGenScopeBase;
@@ -66726,7 +66723,6 @@ begin
   CurProcIsStackless := savedGenStackless;
   CurGenSeenYield    := savedGenSeen;
   CurGenElemIsVariant := savedGenIsVariant;
-  GotoLabelCount     := savedGenLabels;
   CurGenStateCtr     := savedGenStateCtr;
   CurGenSlotNext     := savedGenSlotNext;
   CurGenScopeBase    := savedGenScopeBase;
