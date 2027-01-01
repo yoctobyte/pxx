@@ -24,4 +24,4 @@ Measured on 2027-01-01, with and without `--threadsafe`, 3,000 rounds each.
 Test: nothing_left_behind_under_threads. commit PENDING-COMMIT.
 
 ## Log
-- 2027-01-01 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2027-01-01 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 1ed825639e.
