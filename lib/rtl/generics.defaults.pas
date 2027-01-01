@@ -326,6 +326,12 @@ begin
   if (TTypeKind(Result) = tkInteger) and (GetTypeData(p) <> nil) and
      (GetTypeData(p)^.OrdType in [otUByte, otUWord, otULong, otUQWord]) then
     Result := Ord(tkQWord);
+  {$ifdef PXX_CURRENCY64}
+  { a Currency is stored as an Int64 }
+  if (TTypeKind(Result) = tkFloat) and (GetTypeData(p) <> nil) and
+     (GetTypeData(p)^.FloatType = ftCurr) then
+    Result := Ord(tkInt64);
+  {$endif}
 end;
 
 { TComparer }

@@ -1160,9 +1160,9 @@ begin
     handle is a TARGET_PTR_SIZE scalar in the slot. Refcount bookkeeping for
     managed strings happens in the IR_STORE_MEM publish path, not here.
     Floats ride the 8-byte slot via xmm0; variants are addressed in place. }
-  if not (TypeIsOrdinal(Syms[symIdx].TypeKind) or
+  if not (KindIsWord(Syms[symIdx].TypeKind) or
           (Syms[symIdx].TypeKind in [tyString, tyAnsiString, tyPointer, tyClass,
-           tySingle, tyDouble, tyExtended, tyVariant, tyRecord])) then
+           tySingle, tyDouble, tyExtended, tyVariant, tyRecord, tyCurrency])) then
   begin
     { NAME the variable. Without it the message says only "some variable of some
       unsupported type", and the reported line belongs to the UNIT being parsed
@@ -1279,7 +1279,7 @@ end;
 
 function Is64Bit386(tk: TTypeKind): Boolean;
 begin
-  Result := (tk = tyInt64) or (tk = tyUInt64);
+  Result := KindIsInt64Like(tk);
 end;
 
 { Low-32 demand, as riscv32 (d236b0481d), xtensa (a433449a66) and arm32 have
@@ -1306,7 +1306,7 @@ begin
   Result := False;
   if IRIVal[node] = 1 then Exit;
   tk := IntToTypeKind(IRTk[node]);
-  if not ((tk = tyInt64) or (tk = tyUInt64) or
+  if not (KindIsInt64Like(tk) or
           (TypeIsMachineInt(tk) and (TypeSlotSize(tk) <= 4))) then Exit;
   op := IRC[node];
   if not ((op = Ord(tkPlus)) or (op = Ord(tkMinus)) or (op = Ord(tkStar)) or
@@ -1883,7 +1883,7 @@ procedure EmitIntToXmm386(dst: Integer; srcTk: TTypeKind);
   sequence runs). Unsigned 32-bit sources get the +2^32 fixup (cvtsi2sd is
   signed). xmm7 is scratch (unused elsewhere in this backend). }
 begin
-  if (srcTk = tyInt64) or (srcTk = tyUInt64) then
+  if KindIsInt64Like(srcTk) then
   begin
     EmitAsm386([
       'push 0x41f00000',                 { 2^32 hi }
@@ -2343,7 +2343,7 @@ begin
   if (n < 0) or (IRKind[n] <> IR_LOAD_SYM) or (IRA[n] < 0) then Exit;
   si := IRA[n];
   if not ((Syms[si].Kind = skLocal) or ((Syms[si].Kind = skParam) and not Syms[si].IsRef)) then Exit;
-  if Syms[si].IsArray or TypeIsFloat(Syms[si].TypeKind) or (not TypeIsOrdinal(Syms[si].TypeKind)) then Exit;
+  if Syms[si].IsArray or TypeIsFloat(Syms[si].TypeKind) or (not KindIsWord(Syms[si].TypeKind)) then Exit;
   if not ((TypeSlotSize(Syms[si].TypeKind) = 1) or (TypeSlotSize(Syms[si].TypeKind) = 2)) then Exit;
   if TypeIsFloat(IntToTypeKind(IRTk[n])) or Is64Bit386(IntToTypeKind(IRTk[n])) then Exit;
   Result := True;
@@ -2359,7 +2359,7 @@ begin
   tk := IntToTypeKind(IRTk[n]);
   sz := TypeSlotSize(tk);
   if not ((sz = 1) or (sz = 2) or (sz = 4)) then Exit;
-  if not (TypeIsOrdinal(tk) or (tk = tyBoolean) or (tk = tyPointer) or (tk = tyChar)) then Exit;
+  if not (KindIsWord(tk) or (tk = tyBoolean) or (tk = tyPointer) or (tk = tyChar)) then Exit;
   if TypeIsFloat(tk) or Is64Bit386(tk) then Exit;
   Result := I386PtrDisp(IRA[n], sym, disp, 0);
 end;
@@ -2489,7 +2489,7 @@ begin
     if not ((Syms[si].Kind = skLocal) or ((Syms[si].Kind = skParam) and not Syms[si].IsRef)) then Exit;
     tk := Syms[si].TypeKind;
     if TypeIsFloat(tk) or Is64Bit386(tk) then Exit;
-    if not (TypeIsOrdinal(tk) or (tk = tyPointer)) then Exit;
+    if not (KindIsWord(tk) or (tk = tyPointer)) then Exit;
     if (tk <> tyPointer) and (TypeSlotSize(tk) > 4) then Exit;
     Result := True;
   end;
@@ -3374,7 +3374,7 @@ begin
           (no widening) is exact in eax; only sub-32 destinations need the
           low-width re-check then. }
         if (IRB[node] >= 0) and (IRKind[IRB[node]] = IR_BINOP) and
-           (IRIVal[IRB[node]] = 1) and TypeIsOrdinal(tk) and
+           (IRIVal[IRB[node]] = 1) and KindIsWord(tk) and
            (not Syms[si].IsArray) and (TypeSlotSize(tk) < 8) and
            (Is64Bit386(IntToTypeKind(IRTk[IRB[node]])) or (TypeSlotSize(tk) < 4)) then
         begin
@@ -3578,7 +3578,7 @@ begin
           EmitCallProc(procIdx);
           EmitB($81); EmitB($C4); EmitI32(4);
         end
-        else if TypeIsOrdinal(tk) then
+        else if KindIsWord(tk) then
         begin
           IREmitNode386(IRA[node]);    { eax = target address }
           EmitAsm386([
@@ -4249,7 +4249,7 @@ begin
           three invented one, and it walled off the ENTIRE NilPy runtime on i386
           and arm32 — every .npy program, on every 32-bit cross target.
           bug-a-a-string-tagged-address-binop-walls-off-nilpy-on-three-targets }
-        if not (TypeIsOrdinal(tk) or (tk = tyBoolean) or (tk = tyUnknown) or
+        if not (KindIsWord(tk) or (tk = tyBoolean) or (tk = tyUnknown) or
                 (BinopOperandIsMachineWord(lhsTk) and
                  BinopOperandIsMachineWord(rhsTk))) then
           Error('target i386: non-integer binop not yet supported: ' +
@@ -6528,7 +6528,7 @@ begin
         tk := IntToTypeKind(IRTk[node]);
         sz := TypeSlotSize(tk);
         if ((sz = 1) or (sz = 2) or (sz = 4)) and
-           (TypeIsOrdinal(tk) or (tk = tyBoolean) or (tk = tyPointer) or (tk = tyChar)) and
+           (KindIsWord(tk) or (tk = tyBoolean) or (tk = tyPointer) or (tk = tyChar)) and
            (not TypeIsFloat(tk)) and (not Is64Bit386(tk)) and
            I386PtrDisp(IRA[node], si, pd386, 0) and (pd386 <> 0) then
         begin
@@ -6574,7 +6574,7 @@ begin
           EmitAsm386('mov eax, [eax]');  { pointer width }
           Exit;
         end;
-        if not (TypeIsOrdinal(tk) or (tk = tyBoolean) or (tk = tyPointer) or
+        if not (KindIsWord(tk) or (tk = tyBoolean) or (tk = tyPointer) or
                 (tk = tyChar) or (tk = tyUnknown) or
                 (tk = tyAnsiString) or (tk = tyClass) or (tk = tyRecord)) then
           Error('target i386: load through pointer of this type not yet supported');
@@ -6874,7 +6874,7 @@ begin
             begin EmitB($F2); EmitB($0F); EmitB($11); EmitB($00); end;   { movsd [eax], xmm0 }
           Exit;
         end;
-        if not (TypeIsOrdinal(tk) or (tk = tyBoolean) or (tk = tyPointer) or
+        if not (KindIsWord(tk) or (tk = tyBoolean) or (tk = tyPointer) or
                 (tk = tyChar) or (tk = tyClass) or (tk = tyUnknown)) then
           Error('target i386: store through pointer of this type not yet supported');
         if Is64Bit386(tk) then
@@ -7382,7 +7382,7 @@ begin
             'not edx'
           ]);
         end
-        else if TypeIsOrdinal(IntToTypeKind(IRTk[node])) and
+        else if KindIsWord(IntToTypeKind(IRTk[node])) and
            (IntToTypeKind(IRTk[node]) <> tyBoolean) then
         begin
           EmitAsm386('not eax');
@@ -7499,7 +7499,7 @@ begin
             else if tk = tyUInt64 then EmitwriteUInt64_386
             else EmitwriteInt64_386;
           end
-          else if TypeIsOrdinal(tk) or (tk = tyUnknown) then
+          else if KindIsWord(tk) or (tk = tyUnknown) then
           begin
             IREmitNode386(valNode);
             if (tk <> tyUnknown) and not TypeSigned(tk) then
@@ -8018,7 +8018,7 @@ begin
       if not ((Syms[si].Kind = skLocal) or ((Syms[si].Kind = skParam) and not Syms[si].IsRef)) then Continue;
       if Syms[si].Offset >= 0 then Continue;
       if TypeIsFloat(Syms[si].TypeKind) then Continue;
-      if not (TypeIsOrdinal(Syms[si].TypeKind) or (Syms[si].TypeKind = tyPointer)) then Continue;
+      if not (KindIsWord(Syms[si].TypeKind) or (Syms[si].TypeKind = tyPointer)) then Continue;
       if Syms[si].TypeKind = tyPointer then sz := 4 else sz := TypeSlotSize(Syms[si].TypeKind);
       if (sz < 1) or (sz > 4) then Continue;
       dup := False;
@@ -8197,8 +8197,8 @@ begin
              (IRA[IRB[i]] >= 0) and (IRB[IRB[i]] >= 0) and
              (not Is64Bit386(IntToTypeKind(IRTk[IRA[IRB[i]]]))) and
              (not Is64Bit386(IntToTypeKind(IRTk[IRB[IRB[i]]]))) and
-             TypeIsOrdinal(IntToTypeKind(IRTk[IRA[IRB[i]]])) and
-             TypeIsOrdinal(IntToTypeKind(IRTk[IRB[IRB[i]]])) and
+             KindIsWord(IntToTypeKind(IRTk[IRA[IRB[i]]])) and
+             KindIsWord(IntToTypeKind(IRTk[IRB[IRB[i]]])) and
              (not Is64Bit386(IntToTypeKind(IRTk[IRB[i]]))) and
              (CodeLen >= 6) and (Code[CodeLen - 6] = $0F) and
              ((Code[CodeLen - 5] and $F0) = $90) and (Code[CodeLen - 4] = $C0) and

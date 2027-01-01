@@ -2782,7 +2782,7 @@ begin
          (Syms[idx].TypeKind = tyRecord) and (RecSize(Syms[idx].RecName) <= 0) then
         Error('target i386: by-value record parameter of unknown size');
       if (not Syms[idx].IsRef) and (not Syms[idx].IsArray) and
-         not (TypeIsOrdinal(Syms[idx].TypeKind) or
+         not (KindIsWord(Syms[idx].TypeKind) or
               TypeIsFloat(Syms[idx].TypeKind) or
               TypeIsFrozenString(Syms[idx].TypeKind) or
               (Syms[idx].TypeKind = tyRecord) or
@@ -2843,7 +2843,7 @@ begin
           Inc(sz, 8)
         else if Procs[procIdx].Params[j].TypeKind = tySingle then
           Inc(sz, 4)
-        else if (Procs[procIdx].Params[j].TypeKind = tyInt64) or (Procs[procIdx].Params[j].TypeKind = tyUInt64) then
+        else if KindIsInt64Like(Procs[procIdx].Params[j].TypeKind) then
           Inc(sz, 8)                                 { 64-bit by-value param }
         else if Procs[procIdx].Params[j].TypeKind = tySet then
           Inc(sz, TypeSlotSize(tySet))                    { 32-byte by-value set }
@@ -2902,7 +2902,7 @@ begin
         EmitB($89); EmitFrameDisp386($85, Syms[idx].Offset + 4);
       end
       else if (not Syms[idx].IsRef) and (not Syms[idx].IsArray) and
-              ((Syms[idx].TypeKind = tyInt64) or (Syms[idx].TypeKind = tyUInt64)) then
+              (KindIsInt64Like(Syms[idx].TypeKind)) then
       begin
         { Int64/UInt64 by-value param: the caller pushes both dwords (8-byte arg
           slot), so copy the full 64-bit value into the frame slot. }
@@ -2913,7 +2913,7 @@ begin
       end
       else if CProgramMode and ProcCdecl[procIdx] and (not ProcVariadic[procIdx]) and
               (not Syms[idx].IsRef) and (not Syms[idx].IsArray) and
-              (TypeIsOrdinal(Syms[idx].TypeKind) or (Syms[idx].TypeKind = tyPointer)) and
+              (KindIsWord(Syms[idx].TypeKind) or (Syms[idx].TypeKind = tyPointer)) and
               (TypeSlotSize(Syms[idx].TypeKind) = 4) then
         { A C int or pointer LIVES in its argument slot, as gcc's does: the
           callee owns the cdecl argument area, so the parameter is [ebp+8+sz]
@@ -3205,8 +3205,7 @@ begin
       pnWords := 0;
       for i := 0 to nparams-1 do
       begin
-        isEight := ((Procs[procIdx].Params[i].TypeKind = tyInt64) or
-                    (Procs[procIdx].Params[i].TypeKind = tyUInt64) or
+        isEight := (KindIsInt64Like(Procs[procIdx].Params[i].TypeKind) or
                     (Procs[procIdx].Params[i].TypeKind = tyDouble) or
                     (Procs[procIdx].Params[i].TypeKind = tyExtended)) and
                    (not ABIParamSlotIsPointer(Procs[procIdx].Params[i].TypeKind,
@@ -3245,7 +3244,7 @@ begin
           Continue;
         end;
         sz := ParamSlotWordSize(idx);
-        isEight := ((Syms[idx].TypeKind = tyInt64) or (Syms[idx].TypeKind = tyUInt64) or
+        isEight := (KindIsInt64Like(Syms[idx].TypeKind) or
                     (Syms[idx].TypeKind = tyDouble) or (Syms[idx].TypeKind = tyExtended)) and
                    (not ABIParamSlotIsPointer(Syms[idx].TypeKind, Syms[idx].IsRef,
                                               Syms[idx].IsArray));
@@ -3298,8 +3297,7 @@ begin
       two, desyncing every later param's stack offset. }
     pnWords := 0;
     for i := 0 to nparams-1 do
-      if ((Procs[procIdx].Params[i].TypeKind = tyInt64) or
-          (Procs[procIdx].Params[i].TypeKind = tyUInt64) or
+      if (KindIsInt64Like(Procs[procIdx].Params[i].TypeKind) or
           (Procs[procIdx].Params[i].TypeKind = tyDouble) or
           (Procs[procIdx].Params[i].TypeKind = tyExtended)) and
          (not Procs[procIdx].Params[i].IsRef) and (not Procs[procIdx].Params[i].IsArray) then
@@ -3318,7 +3316,7 @@ begin
       sz := ParamSlotWordSize(idx);
       EmitLoadImmArm32(9, Syms[idx].Offset);
       EmitI32($E08B9009);   { add r9, fp, r9 (slot addr) }
-      if (((Syms[idx].TypeKind = tyInt64) or (Syms[idx].TypeKind = tyUInt64) or
+      if ((KindIsInt64Like(Syms[idx].TypeKind) or
            (Syms[idx].TypeKind = tyDouble) or (Syms[idx].TypeKind = tyExtended)) and
           (not Syms[idx].IsRef) and (not Syms[idx].IsArray)) or
          ((Syms[idx].TypeKind = tyRecord) and not Syms[idx].IsRef and not Syms[idx].IsArray and
@@ -3370,8 +3368,7 @@ begin
       bug-a-riscv32-passes-stack-arguments-in-reverse-psabi-order }
     pnWords := 0;
     for i := 0 to nparams-1 do
-      if ((Procs[procIdx].Params[i].TypeKind = tyInt64) or
-          (Procs[procIdx].Params[i].TypeKind = tyUInt64) or
+      if (KindIsInt64Like(Procs[procIdx].Params[i].TypeKind) or
           (Procs[procIdx].Params[i].TypeKind = tyDouble)) and
          (not Procs[procIdx].Params[i].IsRef) and (not Procs[procIdx].Params[i].IsArray) then
         Inc(pnWords, 2)
@@ -3425,7 +3422,7 @@ begin
         end;
         Inc(pw, 8);
       end
-      else if (((Syms[idx].TypeKind = tyInt64) or (Syms[idx].TypeKind = tyUInt64) or
+      else if ((KindIsInt64Like(Syms[idx].TypeKind) or
           (Syms[idx].TypeKind = tyDouble)) and
          (not Syms[idx].IsRef) and (not Syms[idx].IsArray)) or
          { by-value 5-8 byte record: two words inline in the slot, same as
@@ -3611,7 +3608,7 @@ begin
         end;
         Inc(pw, xtSetWords);
       end
-      else if ((Syms[idx].TypeKind = tyInt64) or (Syms[idx].TypeKind = tyUInt64) or
+      else if (KindIsInt64Like(Syms[idx].TypeKind) or
           (Syms[idx].TypeKind = tyDouble) or
           ((Syms[idx].TypeKind = tyRecord) and
            (RecSize(Syms[idx].RecName) > 4) and
@@ -8590,7 +8587,7 @@ begin
           CallArgDirectLoadable := Syms[si].ArrLen = -1
         else
           CallArgDirectLoadable :=
-            TypeIsOrdinal(tk) or TypeIsFloat(tk) or
+            KindIsWord(tk) or TypeIsFloat(tk) or
             (tk = tyPointer) or (tk = tyClass) or
             (tk = tyAnsiString) or (tk = tyString);
       end;
@@ -8668,7 +8665,7 @@ begin
         if not ((Syms[si].Kind = skLocal) or
                 ((Syms[si].Kind = skParam) and not Syms[si].IsRef)) then Exit;
         tk := Syms[si].TypeKind;
-        if not (TypeIsOrdinal(tk) or (tk = tyPointer)) or TypeIsFloat(tk) or
+        if not (KindIsWord(tk) or (tk = tyPointer)) or TypeIsFloat(tk) or
            TypeIsInt128(tk) then Exit;
         sz := TypeSlotSize(tk);
         if not ((sz = 1) or (sz = 2) or (sz = 4) or (sz = 8)) then Exit;
@@ -11133,7 +11130,7 @@ begin
             (bug-a-qplus-misses-32bit-overflow). }
           if (IRB[node] >= 0) and (IRKind[IRB[node]] = IR_BINOP) and
              (IRIVal[IRB[node]] = 1) and
-             TypeIsOrdinal(Syms[symIdx].TypeKind) and
+             KindIsWord(Syms[symIdx].TypeKind) and
              (not Syms[symIdx].IsArray) and
              (TypeSlotSize(Syms[symIdx].TypeKind) < 8) then
             EmitOvfCheckNarrowX64(Syms[symIdx].TypeKind);
@@ -13332,7 +13329,7 @@ begin
     IR_NOT:
       begin
         IREmitNode(IRA[node]);
-        if TypeIsOrdinal(IntToTypeKind(IRTk[node])) and (IntToTypeKind(IRTk[node]) <> tyBoolean) then
+        if KindIsWord(IntToTypeKind(IRTk[node])) and (IntToTypeKind(IRTk[node]) <> tyBoolean) then
         begin
           EmitAsmX64(['not rax']);
         end
@@ -13824,7 +13821,7 @@ begin
                 else
                   tk := IntToTypeKind(IRTk[argNodeArr[i]]);
                 if (IntToTypeKind(IRTk[argNodeArr[i]]) = tyVariant) and
-                   (TypeIsOrdinal(tk) or TypeIsFloat(tk)) then
+                   (KindIsWord(tk) or TypeIsFloat(tk)) then
                 begin
                   EmitLoadVariantAddress(argNodeArr[i]);
                   EmitAsmX64(['mov rax, [rax+8]']);
@@ -13898,7 +13895,7 @@ begin
                 else
                   tk := IntToTypeKind(IRTk[argNodeArr[i]]);
                 if (IntToTypeKind(IRTk[argNodeArr[i]]) = tyVariant) and
-                   (TypeIsOrdinal(tk) or TypeIsFloat(tk)) then
+                   (KindIsWord(tk) or TypeIsFloat(tk)) then
                 begin
                   EmitLoadVariantAddress(argNodeArr[i]);
                   EmitAsmX64(['mov rax, [rax+8]']);
@@ -15597,7 +15594,7 @@ begin
           if procIdx < 0 then Error('compiler error: PXXReadVarChar not found in builtin unit');
           EmitCallProc(procIdx);
         end
-        else if TypeIsOrdinal(tk) then
+        else if KindIsWord(tk) then
         begin
           IREmitNode(IRA[node]);   { rax = target address }
           EmitAsmX64(['mov rdi, rax', 'mov rsi, %', TypeSlotSize(tk)]);
@@ -16632,7 +16629,7 @@ begin
   if TypeIsFloat(tk) then Exit;
   if (tk = tyString) or (tk = tyAnsiString) then Exit;
   if TypeIsFrozenString(tk) then Exit;
-  if not (TypeIsOrdinal(tk) or (tk = tyPointer)) then Exit;
+  if not (KindIsWord(tk) or (tk = tyPointer)) then Exit;
   if (Syms[idx].Kind = skParam) and Syms[idx].IsRef then Exit;
   if not ((Syms[idx].Kind = skLocal) or (Syms[idx].Kind = skParam) or
           (Syms[idx].Kind = skGlobal)) then Exit;
@@ -16728,7 +16725,7 @@ begin
           both run retain/release machinery of their own. }
         stk := IntToTypeKind(IRTk[stmt]);
         if (stk <> tyString) and (stk <> tyAnsiString) and
-           (TypeIsOrdinal(stk) or (stk = tyPointer)) then
+           (KindIsWord(stk) or (stk = tyPointer)) then
           IRStmtFirstEvaluated := IRFirstEvaluated(IRB[stmt]);
       end;
     IR_JUMP_IF_FALSE:

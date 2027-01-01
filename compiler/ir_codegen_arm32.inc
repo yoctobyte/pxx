@@ -597,7 +597,7 @@ end;
 
 function Is64BitArm32(tk: TTypeKind): Boolean;
 begin
-  Result := (tk = tyInt64) or (tk = tyUInt64);
+  Result := KindIsInt64Like(tk);
 end;
 
 function Arm32AddrIsRagged(addrNode: Integer): Boolean;
@@ -662,7 +662,7 @@ begin
   Result := False;
   if IRIVal[node] = 1 then Exit;
   tk := IntToTypeKind(IRTk[node]);
-  if not ((tk = tyInt64) or (tk = tyUInt64)) then Exit;
+  if not (KindIsInt64Like(tk)) then Exit;
   op := IRC[node];
   if not ((op = Ord(tkPlus)) or (op = Ord(tkMinus)) or (op = Ord(tkStar)) or
           (op = Ord(tkAnd)) or (op = Ord(tkOr)) or (op = Ord(tkXor))) then Exit;
@@ -1215,7 +1215,7 @@ procedure EmitIntToD0Arm32Tk(srcTk: TTypeKind);
   signed path when softfloat is absent (minimal no-builtin programs). }
 var procIdx: Integer;
 begin
-  if (srcTk = tyInt64) or (srcTk = tyUInt64) then
+  if KindIsInt64Like(srcTk) then
   begin
     if srcTk = tyUInt64 then procIdx := FindProc('__pxx_ul2d')
     else procIdx := FindProc('__pxx_l2d');
@@ -1552,7 +1552,7 @@ begin
   begin
     Result := IntToTypeKind(IRTk[IRA[argNode]]);
     if TypeIsFloat(Result) then Result := tyDouble
-    else if not ((Result = tyInt64) or (Result = tyUInt64)) then Result := tyInteger;
+    else if not (KindIsInt64Like(Result)) then Result := tyInteger;
   end;
 end;
 
@@ -2112,7 +2112,7 @@ begin
           it differs from the full pair (ILP32 leg of the x86-64 narrow-store
           check; bug-qplus-narrow-32bit-backends). }
         if (IRB[node] >= 0) and (IRKind[IRB[node]] = IR_BINOP) and
-           (IRIVal[IRB[node]] = 1) and TypeIsOrdinal(tk) and
+           (IRIVal[IRB[node]] = 1) and KindIsWord(tk) and
            (not Syms[IRA[node]].IsArray) and (TypeSlotSize(tk) < 8) and
            (Is64BitArm32(IntToTypeKind(IRTk[IRB[node]])) or (TypeSlotSize(tk) < 4)) then
         begin
@@ -2268,7 +2268,7 @@ begin
           if procIdx < 0 then Error('compiler error: PXXReadVarChar not found');
           EmitCallProc(procIdx);
         end
-        else if TypeIsOrdinal(tk) then
+        else if KindIsWord(tk) then
         begin
           IREmitNodeArm32(IRA[node]);  { r0 = target address }
           EmitLoadImmArm32(1, TypeSlotSize(tk));   { r1 = size }
@@ -2573,7 +2573,7 @@ begin
           three invented one, and it walled off the ENTIRE NilPy runtime on i386
           and arm32 — every .npy program, on every 32-bit cross target.
           bug-a-a-string-tagged-address-binop-walls-off-nilpy-on-three-targets }
-        if not (TypeIsOrdinal(tk) or (tk = tyBoolean) or (tk = tyUnknown) or
+        if not (KindIsWord(tk) or (tk = tyBoolean) or (tk = tyUnknown) or
                 (BinopOperandIsMachineWord(lhsTk) and
                  BinopOperandIsMachineWord(rhsTk))) then
           Error('target arm32: non-integer binop not yet supported: ' +
@@ -3048,7 +3048,7 @@ begin
                   at 2^31, so `(unsigned)3.0e9` was 2147483647 where C gives
                   3000000000 (in range for unsigned, so defined behaviour). }
                 if (not Is64BitArm32(IntToTypeKind(IRTk[node]))) and
-                   TypeIsOrdinal(IntToTypeKind(IRTk[node])) and
+                   KindIsWord(IntToTypeKind(IRTk[node])) and
                    (not TypeSigned(IntToTypeKind(IRTk[node]))) then
                   EmitI32($EEBC0BC0)                { vcvt.u32.f64 s0, d0 (round-zero) }
                 else
@@ -3400,7 +3400,7 @@ begin
               Continue;
             end;
             tk := Arm32CdeclArgKind(procIdx, i, argNode);
-            if (tk = tyDouble) or (tk = tyExtended) or (tk = tyInt64) or (tk = tyUInt64) then
+            if (tk = tyDouble) or (tk = tyExtended) or KindIsInt64Like(tk) then
             begin
               if (sz and 4) <> 0 then Inc(sz, 4);   { 8-byte align }
               Inc(sz, 8);
@@ -3467,7 +3467,7 @@ begin
               end;
               Inc(j, 8);
             end
-            else if (tk = tyInt64) or (tk = tyUInt64) then
+            else if KindIsInt64Like(tk) then
             begin
               if (j and 4) <> 0 then Inc(j, 4);
               EmitNode64Arm32(IRA[argNode]);        { r0=lo, r1=hi }
@@ -3618,8 +3618,7 @@ begin
             Inc(j, 1);
           end
           else if (procIdx >= 0) and (nArgs < Procs[procIdx].ParamCount) and
-                  ((Procs[procIdx].Params[nArgs].TypeKind = tyInt64) or
-                   (Procs[procIdx].Params[nArgs].TypeKind = tyUInt64)) and
+                  (KindIsInt64Like(Procs[procIdx].Params[nArgs].TypeKind)) and
                   (not Procs[procIdx].Params[nArgs].IsRef) and
                   (not Procs[procIdx].Params[nArgs].IsArray) then
           begin
@@ -3835,7 +3834,7 @@ begin
               Continue;
             end;
             tk := Arm32CdeclArgKind(procIdx, i, argNode);
-            if (tk = tyDouble) or (tk = tyExtended) or (tk = tyInt64) or (tk = tyUInt64) then
+            if (tk = tyDouble) or (tk = tyExtended) or KindIsInt64Like(tk) then
             begin
               if (sz and 4) <> 0 then Inc(sz, 4);
               Inc(sz, 8);
@@ -3918,7 +3917,7 @@ begin
               end;
               Inc(j, 8);
             end
-            else if (tk = tyInt64) or (tk = tyUInt64) then
+            else if KindIsInt64Like(tk) then
             begin
               if (j and 4) <> 0 then Inc(j, 4);
               EmitNode64Arm32(IRA[argNode]);        { r0=lo, r1=hi }
@@ -4446,7 +4445,7 @@ begin
           EmitI32($E5900000);          { ldr r0, [r0] (pointer width) }
           Exit;
         end;
-        if not (TypeIsOrdinal(tk) or (tk = tyBoolean) or (tk = tyPointer) or
+        if not (KindIsWord(tk) or (tk = tyBoolean) or (tk = tyPointer) or
                 (tk = tyChar) or (tk = tyUnknown) or
                 (tk = tyAnsiString) or (tk = tyClass) or (tk = tyRecord)) then
           Error('target arm32: load through pointer of this type not yet supported');
@@ -4622,7 +4621,7 @@ begin
             EmitI32($ED800B00);                     { vstr d0, [r0] }
           Exit;
         end;
-        if not (TypeIsOrdinal(tk) or (tk = tyBoolean) or (tk = tyPointer) or
+        if not (KindIsWord(tk) or (tk = tyBoolean) or (tk = tyPointer) or
                 (tk = tyChar) or (tk = tyClass) or (tk = tyUnknown)) then
           Error('target arm32: store through pointer of this type not yet supported');
         if Is64BitArm32(tk) then
@@ -5012,7 +5011,7 @@ begin
         else
         begin
           IREmitNodeArm32(IRA[node]);
-          if TypeIsOrdinal(IntToTypeKind(IRTk[node])) and
+          if KindIsWord(IntToTypeKind(IRTk[node])) and
              (IntToTypeKind(IRTk[node]) <> tyBoolean) then
             EmitI32($E1E00000)   { mvn r0, r0 }
           else
@@ -5102,7 +5101,7 @@ begin
             else if tk = tyUInt64 then EmitwriteUInt64Arm32
             else EmitwriteInt64Arm32;
           end
-          else if TypeIsOrdinal(tk) or (tk = tyUnknown) then
+          else if KindIsWord(tk) or (tk = tyUnknown) then
           begin
             IREmitNodeArm32(valNode);
             if (tk <> tyUnknown) and not TypeSigned(tk) then

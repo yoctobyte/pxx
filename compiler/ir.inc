@@ -583,9 +583,27 @@ begin
     end;
 end;
 
+procedure IRCurStoreCheck(dst, src: TTypeKind);
+var at: AnsiString;
+{ a Currency and a real are both eight bytes, and the one is never the other's
+  value: a store that has not converted is a fault here, not in the program }
+begin
+  at := '';
+  if CurProc >= 0 then at := ' in ' + Procs[CurProc].Name;
+  if (dst = tyCurrency) and (TypeIsFloat(src) or (TypeIsMachineInt(src) and (TypeSlotSize(src) < 8))) then
+    Error('internal: a ' + TypeKindSpelling(src) + ' stored as a Currency' + at)
+  else if (src = tyCurrency) and (TypeIsFloat(dst) or (TypeIsMachineInt(dst) and (TypeSlotSize(dst) < 8))) then
+    Error('internal: a Currency stored as a ' + TypeKindSpelling(dst) + at);
+end;
+
 function IRAppend(kind, a, b, c: Integer; ival: Int64; tk: Integer): Integer;
 var tlsBase: Integer;
 begin
+  if (kind = IR_WRITE) and (tk = Ord(tyCurrency)) then Error('internal: a Currency written as it is stored');
+  if (b >= 0) and ((kind = IR_STORE_SYM) or (kind = IR_STORE_MEM)) then
+    if ((tk = Ord(tyCurrency)) or (IRTk[b] = Ord(tyCurrency))) and
+       ((kind = IR_STORE_MEM) or not Syms[a].IsArray) then   { an array's kind is its element's }
+      IRCurStoreCheck(IntToTypeKind(tk), IntToTypeKind(IRTk[b]));
   if (ExtVarCount > 0) and (a >= 0) and
      ((kind = IR_LEA) or (kind = IR_LOAD_SYM) or (kind = IR_STORE_SYM) or
       (kind = IR_SLOTADDR) or (kind = IR_ZERO_SYM)) then
@@ -9590,12 +9608,11 @@ begin
      (Procs[cpi].Params[pathIdx].TypeKind = tyDouble) and
      (not Procs[cpi].Params[pathIdx].IsArray) then
     IRWidenOrdinalFloatBinop(argAST, tyDouble);
-  if IsPascalFrontend and (not isRefArg) and (cpi >= 0) and (cpi < ProcCount) and
+  if (not isRefArg) and (cpi >= 0) and (cpi < ProcCount) and
      (pathIdx >= 0) and (pathIdx < Procs[cpi].ParamCount) and
-     (Procs[cpi].Params[pathIdx].TypeKind = tyDouble) and
-     (ProcParamSemId[cpi * MAX_PROC_PARAMS + pathIdx] = SEM_CURRENCY) and
+     ((Procs[cpi].Params[pathIdx].TypeKind = tyCurrency) or (ASTTk[argAST] = Ord(tyCurrency))) and
      (not Procs[cpi].Params[pathIdx].IsArray) then
-    argAST := PasCurRound(argAST);
+    argAST := PasCurFor(Procs[cpi].Params[pathIdx].TypeKind, argAST);
   { ...and the other way round, a sized boolean's truth value is what a Boolean
     takes. }
   if IsPascalFrontend and (not isRefArg) and (cpi >= 0) and (cpi < ProcCount) and
@@ -12478,6 +12495,11 @@ begin
     if (Procs[cpi].Params[n].TypeKind = tyPointer) and
        (IntToTypeKind(ASTTk[rawArg[n]]) in [tyChar, tyWideChar]) then
       argBoxed := True;
+    { a Currency for another type or the other way round is converted, and a sum
+      or a quotient of Currency is rounded once, as it is passed }
+    if ((Procs[cpi].Params[n].TypeKind = tyCurrency) <>
+        (IntToTypeKind(ASTTk[rawArg[n]]) = tyCurrency)) or CurIsTree(rawArg[n]) then
+      argBoxed := True;
     { An integer LITERAL is substituted even when another argument is impure
       or the body calls: it reads nothing, so no side effect before or after it
       can change its value, and the body never writes a parameter (retention
@@ -12603,6 +12625,8 @@ begin
     end
     else
     begin
+      if (Procs[cpi].RetType = tyCurrency) <> (IntToTypeKind(ASTTk[clonedRoot]) = tyCurrency) then
+        clonedRoot := PasCurFor(Procs[cpi].RetType, clonedRoot);
       ptk := IntToTypeKind(ASTTk[clonedRoot]);
       aval := IRLowerAST(clonedRoot);
       { the function's result is a variable of ITS type }
@@ -14733,7 +14757,7 @@ begin
     (tk = tyInt8) or (tk = tyUInt8) or (tk = tyInt16) or (tk = tyUInt16) or
     (tk = tyInt32) or (tk = tyUInt32) or (tk = tyInt64) or (tk = tyUInt64) or
     (tk = tyNativeInt) or (tk = tyNativeUInt) or (tk = tyPointer) or
-    (tk = tySingle) or (tk = tyDouble) or (tk = tyAnsiString);
+    (tk = tySingle) or (tk = tyDouble) or (tk = tyAnsiString) or (tk = tyCurrency);
 end;
 
 function RecFieldCmpElemSize(fi: Integer): Integer;
@@ -16032,6 +16056,13 @@ var parkedRagged: Boolean;
     caseIsStr, caseWide: Boolean;
 begin
   IRIndexUnbox(node);
+  if node >= 0 then
+    if CurIsTree(node) then
+    begin
+      { an operator on a Currency: see CurCall in pasparser_expr.inc }
+      Result := IRLowerAST(PasCurRound(node));
+      Exit;
+    end;
   if PyHasDel and (node >= 0) then
     if (ASTKind[node] = AN_CALL) and (ASTIVal[node] <= PY_MARK_START) and (ASTIVal[node] >= PY_MARK_POP) then
     begin
@@ -16483,6 +16514,8 @@ begin
           vrTag := 16             { vtInt64 (boxed) }
         else if (vrElemTk = tySingle) or (vrElemTk = tyDouble) or (vrElemTk = tyExtended) then
           vrTag := 3             { vtExtended (boxed) }
+        else if vrElemTk = tyCurrency then
+          vrTag := 12            { vtCurrency (boxed) }
         else
           vrTag := 0;            { vtInteger }
 
@@ -16497,7 +16530,7 @@ begin
         elemAddr := IRAppend(IR_BINOP, elemAddr,
           IRAppend(IR_CONST_INT, -1, -1, -1, TARGET_PTR_SIZE, Ord(tyInteger)),
           Ord(tkPlus), 0, Ord(tyPointer));
-        if (vrTag = 16) or (vrTag = 17) or (vrTag = 3) then
+        if (vrTag = 16) or (vrTag = 17) or (vrTag = 3) or (vrTag = 12) then
         begin
           { Boxed value (Int64/QWord/float): a pointer-sized union slot can't hold a
             64-bit value on 32-bit targets, so store the element in a hidden local
@@ -17186,7 +17219,7 @@ begin
               { ...or converted by it: a Variant into an array of strings, an
                 integer into one of Double }
               (PasSourceNow and (IntToTypeKind(ASTTk[dcCntAst]) <> dcElemTk) and
-               ((IntToTypeKind(ASTTk[dcCntAst]) = tyVariant) or TypeIsFloat(dcElemTk))) then
+               ((IntToTypeKind(ASTTk[dcCntAst]) = tyVariant) or TypeIsFloat(dcElemTk) or (dcElemTk = tyCurrency))) then
       begin
         { boxed and counted by an ordinary assignment, moved into the gap below
           bug-p-insert-of-a-variant-element-frees-its-string }
@@ -17839,8 +17872,7 @@ begin
         if ((castTk = tyInt64) or (castTk = tyUInt64) or
             (((castTk = tyNativeInt) or (castTk = tyNativeUInt)) and
              (TypeSlotSize(castTk) = 8)))
-           and not ((IRValueKind(Result) = tyInt64) or
-                    (IRValueKind(Result) = tyUInt64) or
+           and not (KindIsInt64Like(IRValueKind(Result)) or
                     (((IRValueKind(Result) = tyNativeInt) or
                       (IRValueKind(Result) = tyNativeUInt)) and
                      (TypeSlotSize(IRValueKind(Result)) = 8))) then
@@ -19283,41 +19315,14 @@ begin
 
     AN_BINOP:
     begin
-      { a literal beside a Currency becomes one; a real variable takes part as
-        it is, and the result keeps its digits until it is stored or written
-        (fpc 3.2.2) }
-      if IsPascalFrontend and (not PyExprMode) and
-         ((ASTTk[ASTLeft[node]] = Ord(tyDouble)) or (ASTTk[ASTRight[node]] = Ord(tyDouble))) and
-         ((NodeSemIdOf(ASTLeft[node]) = SEM_CURRENCY) or (NodeSemIdOf(ASTRight[node]) = SEM_CURRENCY)) then
-      begin
-        if ASTKind[ASTLeft[node]] = AN_FLOAT_LIT then ASTLeft[node] := PasCurRound(ASTLeft[node]);
-        if ASTKind[ASTRight[node]] = AN_FLOAT_LIT then ASTRight[node] := PasCurRound(ASTRight[node]);
-        { a sum, a difference and a product of them are exact in fpc, which
-          counts in ten-thousandths: 0.1 + 0.2 = 0.3, Trunc(4.35 * 100) = 435
-          bug-p-sums-and-products-of-currency-are-not-exact }
-        if (ASTSemId[node] = SEM_NONE) and (ASTTk[node] = Ord(tyDouble)) then
+      if (ASTLeft[node] >= 0) and (ASTRight[node] >= 0) and (ASTTk[node] = Ord(tyBoolean)) then
+        if ((ASTTk[ASTLeft[node]] = Ord(tyCurrency)) or (ASTTk[ASTRight[node]] = Ord(tyCurrency))) and
+           (not IsNodeArray(ASTLeft[node])) and (not IsNodeArray(ASTRight[node])) and
+           (ASTTk[ASTLeft[node]] <> Ord(tyVariant)) and (ASTTk[ASTRight[node]] <> Ord(tyVariant)) then
         begin
-          cpi := PasCurDecimals(node);
-          if cpi = 8 then
-            slFldRec := FindProc('PXXCurRound8')
-          else if cpi = 4 then
-            slFldRec := FindProc('PXXCurRound')
-          else
-            slFldRec := -1;
-          if slFldRec >= 0 then
-          begin
-            ASTSemId[node] := SEM_CURRENCY;       { once }
-            leftAddr := AllocNode(AN_ARG);
-            ASTLeft[leftAddr] := node;
-            first := AllocNode(AN_CALL);
-            ASTIVal[first] := slFldRec;
-            ASTLeft[first] := leftAddr;
-            ASTTk[first] := Ord(tyDouble);
-            Result := IRLowerAST(first);
-            Exit;
-          end;
+          Result := IRLowerAST(PasCurCompare(node));
+          Exit;
         end;
-      end;
       if (ASTTk[node] = Ord(tyVariant)) and NilPyUserCode and
          (Integer(ASTIVal[node]) in [Ord(tkEq), Ord(tkNeq), Ord(tkLt), Ord(tkLe), Ord(tkGt), Ord(tkGe)]) then
       begin
@@ -21033,12 +21038,12 @@ begin
         ASTRight[node] := SemBoolMaterialiseSem(ASTRight[node],
                             NodeSemIdOf(ASTLeft[node]));
 
-      if IsPascalFrontend and (ASTTk[ASTLeft[node]] = Ord(tyDouble)) and
-         (NodeSemIdOf(ASTLeft[node]) = SEM_CURRENCY) and not IsNodeArray(ASTLeft[node]) then
+      if ((ASTTk[ASTLeft[node]] = Ord(tyCurrency)) or (ASTTk[ASTRight[node]] = Ord(tyCurrency))) and
+         not IsNodeArray(ASTLeft[node]) then
       begin
         { n / 100 as a Double, also where a real is a Single by default }
-        IRWidenOrdinalFloatBinop(ASTRight[node], tyDouble);
-        ASTRight[node] := PasCurRound(ASTRight[node]);
+        if ASTTk[ASTLeft[node]] = Ord(tyCurrency) then IRWidenOrdinalFloatBinop(ASTRight[node], tyDouble);
+        ASTRight[node] := PasCurFor(IntToTypeKind(ASTTk[ASTLeft[node]]), ASTRight[node]);
       end;
 
       { ...and so does one of another WIDTH: fpc takes the truth value, a copy
@@ -23075,11 +23080,10 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
             Exit;
           end;
         if IsPascalFrontend and (not PyExprMode) and (ASTLeft[node] <> -1) and (CurProc >= 0) and
-           (Procs[CurProc].RetType = tyDouble) then
+           (Procs[CurProc].RetType in [tyDouble, tyCurrency]) then
           IRWidenOrdinalFloatBinop(ASTLeft[node], tyDouble);
-        if IsPascalFrontend and (ASTLeft[node] <> -1) and (CurProc >= 0) and
-           (ProcRetSemId[CurProc] = SEM_CURRENCY) then
-          ASTLeft[node] := PasCurRound(ASTLeft[node]);
+        if (ASTLeft[node] <> -1) and (CurProc >= 0) then
+          ASTLeft[node] := PasCurFor(Procs[CurProc].RetType, ASTLeft[node]);
         if ASTLeft[node] <> -1 then
         begin
           { `return <variant>` from a function with a SCALAR result: unbox
@@ -25058,6 +25062,8 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
       if not IsASTLValue(left) then Error('assignment target is not an lvalue');
       argTk := IntToTypeKind(ASTTk[left]);
       if argTk = tyUnknown then argTk := tyInteger;
+      if ASTTk[ASTRight[node]] = Ord(tyCurrency) then
+        ASTRight[node] := PasCurFor(argTk, ASTRight[node]);
       { `self.s += t`, a statement in Python: appended to the field's own string }
       if PyExprMode and (argTk = tyAnsiString) and (ASTIVal[node] = Ord(tkPlus)) then
       begin
@@ -25133,6 +25139,26 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
       parkedRagged := IRAddrRagged(cpi);
       IRAppend(IR_STORE_SYM, varIdx, IRAddressAsPointer(cpi), -1, 0, Ord(tyPointer));
       BitUnitWanted := False;
+      { a Currency: its sum is not one of its bits }
+      if (argTk = tyCurrency) and (ASTIVal[node] <> Ord(tkAssign)) then
+      begin
+        slot := AllocVar('', tyCurrency);
+        IRAppend(IR_STORE_SYM, slot,
+          IRAppend(IR_LOAD_MEM, IRParkedAddr(varIdx, parkedRagged), -1, -1, 0, Ord(tyCurrency)),
+          -1, 0, Ord(tyCurrency));
+        cpi := AllocNode(AN_BINOP);
+        ASTLeft[cpi] := GenMakeIdent(slot, tyCurrency);
+        ASTRight[cpi] := ASTRight[node];
+        ASTIVal[cpi] := ASTIVal[node];
+        ASTTk[cpi] := Ord(tyCurrency);
+        value := IRLowerAST(cpi);
+        IRAppend(IR_STORE_SYM, slot, value, -1, 0, Ord(tyCurrency));
+        IRAppend(IR_STORE_MEM, IRParkedAddr(varIdx, parkedRagged),
+                 IRAppend(IR_LOAD_SYM, slot, -1, -1, 0, Ord(tyCurrency)), -1, 0, Ord(tyCurrency));
+        Result := IRAppend(IR_LOAD_SYM, slot, -1, -1, 0, Ord(tyCurrency));
+        Exit;
+      end;
+      if argTk = tyCurrency then ASTRight[node] := PasCurFor(tyCurrency, ASTRight[node]);
       right := IRLowerAST(ASTRight[node]);
       { `s += 0.25` on a Single: the sum at the operand's depth, rounded by the
         store, as `s := s + 0.25`. Typed Single, a target with native single
@@ -26216,16 +26242,6 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
            NodeIsWideCharVal(ASTLeft[item]) then
           ASTLeft[item] := WrapWideCharToUTF8(ASTLeft[item]);
         wValNode := WriteArgValueNode(item);
-        if IsPascalFrontend and (wValNode >= 0) and (ASTKind[wValNode] in [AN_NEG, AN_BINOP]) and
-           (ASTTk[wValNode] = Ord(tyDouble)) and (NodeSemIdOf(wValNode) = SEM_CURRENCY) then
-        begin
-          if (ASTKind[item] = AN_ARG) or (ASTKind[item] = AN_PAIR) then
-          begin
-            if ASTLeft[item] = wValNode then ASTLeft[item] := PasCurRound(wValNode)
-            else if ASTLeft[ASTLeft[item]] = wValNode then ASTLeft[ASTLeft[item]] := PasCurRound(wValNode);
-            wValNode := WriteArgValueNode(item);
-          end;
-        end;
         wEnumId := -1;
         if (not CProgramMode) and (not isNilPy) and
            (IntToTypeKind(ASTTk[wValNode]) <> tyBoolean) then
@@ -26244,6 +26260,16 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
           value := IRLowerAST(wValNode);
           outNode := IRLowerEnumWrite(value, WriteArgWidth(item), wEnumId,
                                       bLastNode, writeFd);
+        end
+        else if (ASTTk[wValNode] = Ord(tyCurrency)) and not IsNodeArray(wValNode) then
+        begin
+          if ASTKind[item] <> AN_ARG then
+            value := PasCurText(wValNode, -1, -1)
+          else if ASTSOffset[item] >= 0 then
+            value := PasCurText(wValNode, CurIntLit(ASTIVal[item], tyInteger), CurIntLit(ASTSOffset[item], tyInteger))
+          else
+            value := PasCurText(wValNode, CurIntLit(ASTIVal[item], tyInteger), -1);
+          outNode := IRAppend(IR_WRITE, IRParkManagedStr(IRLowerAST(value)), -1, -1, writeFd, Ord(tyAnsiString));
         end
         else if ASTKind[item] = AN_ARG then
         begin
@@ -26360,6 +26386,16 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
       while item <> -1 do
       begin
         value := IRLowerAddress(ASTLeft[item]);   { target address }
+        if ASTTk[ASTLeft[item]] = Ord(tyCurrency) then
+        begin
+          { by way of a Double, and an error where that has not all its digits }
+          varIdx := AllocVar('', tyDouble);
+          IRAppend(IR_READ_VAR, IRAppend(IR_SLOTADDR, varIdx, -1, -1, 0, Ord(tyPointer)), -1, -1, 0, Ord(tyDouble));
+          outNode := AllocNode(AN_IDENT); ASTIVal[outNode] := varIdx; ASTTk[outNode] := Ord(tyDouble);
+          last := IRAppend(IR_STORE_MEM, value, IRLowerAST(CurCall('PXXCurRead', tyInt64, outNode, -1)), -1, 0, Ord(tyInt64));
+          item := ASTRight[item];
+          continue;
+        end;
         outNode := IRAppend(IR_READ_VAR, value, -1, -1, 0,
                             Ord(IntToTypeKind(ASTTk[ASTLeft[item]])));
         last := outNode;

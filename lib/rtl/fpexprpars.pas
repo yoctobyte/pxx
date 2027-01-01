@@ -902,7 +902,10 @@ begin
       rtInteger: if Result.ResInteger < r.ResInteger then c := -1
                  else if Result.ResInteger > r.ResInteger then c := 1;
       rtFloat: c := Order(Result.ResFloat, r.ResFloat);
-      rtCurrency: c := Order(Result.ResCurrency, r.ResCurrency);
+      rtCurrency:
+        if Result.ResCurrency < r.ResCurrency then c := -1
+        else if Result.ResCurrency > r.ResCurrency then c := 1
+        else c := 0;
       rtDateTime: c := Order(Result.ResDateTime, r.ResDateTime);
       rtString: c := CompareStr(Result.ResString, r.ResString);
     end;
@@ -999,7 +1002,7 @@ begin
   f := ArgToFloat(Result);
   case FTo of
     rtFloat: Result.ResFloat := f;
-    rtCurrency: Result.ResCurrency := f;
+    rtCurrency: if Result.ResultType = rtInteger then Result.ResCurrency := Result.ResInteger else Result.ResCurrency := f;
     rtDateTime: Result.ResDateTime := f;
   end;
   Result.ResultType := FTo;

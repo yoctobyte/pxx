@@ -147,6 +147,10 @@ function StrFloat(v: Double; width: Integer; decimals: Integer): AnsiString;
 function StrFloatSciW(v: Double; width: Integer; isSingle: Integer): AnsiString;
 procedure Val(const s: AnsiString; var v: Int64; var code: Integer);
 procedure ValQWord(const s: AnsiString; var v: QWord; var code: Integer);
+{ v is the Int64 of a Currency }
+procedure ValCurr(const s: AnsiString; var v: Currency; var code: Integer);
+function PXXCurRead(d: Double): Int64;
+function PXXCurBoxed(c: Int64): Double;
 procedure ValFloat(const s: AnsiString; var v: Double; var code: Integer);
 { the text of an object that is a str (NilPy's `class T(str)`), or '' }
 type TVarObjText = function(o: Pointer): AnsiString;
@@ -163,10 +167,36 @@ function VariantToStrPas(const v: Variant): AnsiString;
 { A Double as Pascal writes it, at most sigDigits (1..15) of them: 20, 2.5,
   0.00001, 1E15. FloatToStr of SysUtils is this with 15. }
 function PXXFloatText(value: Double; sigDigits: Integer): AnsiString;
-{ value in whole ten-thousandths, what a Currency holds }
-function PXXCurRound(value: Double): Double;
-{ the same for the product of two: eight decimals }
-function PXXCurRound8(value: Double): Double;
+{ Currency: an Int64 of ten-thousandths; see PXXCurXNorm }
+type TPXXCurX = record hi, lo: Double; end;
+function PXXCurXNorm(a, b: Double): TPXXCurX;
+function PXXCurXProd(a, b: Double): TPXXCurX;
+function PXXCurX(c: Int64): TPXXCurX;
+function PXXCurXAdd(const a, b: TPXXCurX): TPXXCurX;
+function PXXCurXNeg(const a: TPXXCurX): TPXXCurX;
+function PXXCurXSub(const a, b: TPXXCurX): TPXXCurX;
+function PXXCurXTimes(const a, b: TPXXCurX): TPXXCurX;
+function PXXCurXOver(const a, b: TPXXCurX): TPXXCurX;
+function PXXCurXInt(i: Int64): TPXXCurX;
+function PXXCurXReal(d: Double): TPXXCurX;
+function PXXCurXMul(const a, b: TPXXCurX): TPXXCurX;
+function PXXCurXDiv(const a, b: TPXXCurX): TPXXCurX;
+function PXXCurXTruncTo(const a: TPXXCurX; var rest: TPXXCurX): Int64;
+function PXXCurXRound(const a: TPXXCurX): Int64;
+function PXXCurXUnits(const a: TPXXCurX): TPXXCurX;
+function PXXCurXToReal(const a: TPXXCurX): Double;
+function PXXCurXTrunc(const a: TPXXCurX): Int64;
+function PXXCurXRoundInt(const a: TPXXCurX): Int64;
+function PXXCurXCmp(const a, b: TPXXCurX): Integer;
+function PXXCurToReal(c: Int64): Double;
+function PXXCurFromReal(d: Double): Int64;
+function PXXCurText(c: Int64; decs: Integer): AnsiString;
+function PXXCurFixed(c: Int64; width, decs: Integer): AnsiString;
+function PXXCurXFrac(const a: TPXXCurX): Double;
+function PXXCurXWhole(const a: TPXXCurX): Double;
+function PXXCurXSqr(const a: TPXXCurX): Double;
+function PXXCurXAbs(const a: TPXXCurX): Double;
+function PXXCurSci(c: Int64; width: Integer): AnsiString;
 function VariantTagName(t: Int64): AnsiString;
 { Variant -> SCALAR unboxing, the counterpart of IR_VAR_STORE/IR_VAR_BOX.
   Without these a variant reaching a scalar context (assignment, return,
@@ -1425,17 +1455,287 @@ begin
 end;
 
 
-function PXXCurRound(value: Double): Double;
+procedure PXXCurOverflow;
 begin
-  { beyond this a Double has no four decimals (and NaN fails both) }
-  if (value > -9.0E11) and (value < 9.0E11) then Result := Round(value * 10000.0) / 10000.0
-  else Result := value;
+  PXXOverflow;
 end;
 
-function PXXCurRound8(value: Double): Double;
+{ A Currency is an Int64 that counts ten-thousandths. An expression with one
+  keeps more digits than that until it is stored or written, as in fpc, which
+  has 64 bits for them: here the unevaluated sum of two Doubles, in
+  ten-thousandths, the same on every target.
+  bug-p-a-currency-beyond-9e11-is-not-exact }
+function PXXCurXNorm(a, b: Double): TPXXCurX;
+var s: Double;
 begin
-  if (value > -9.0E7) and (value < 9.0E7) then Result := Round(value * 100000000.0) / 100000000.0
-  else Result := value;
+  s := a + b;
+  Result.lo := b - (s - a);
+  Result.hi := s;
+end;
+
+function PXXCurXProd(a, b: Double): TPXXCurX;
+{ a * b without an error }
+var p, t, ah, al, bh, bl: Double;
+begin
+  p := a * b;
+  t := 134217729.0 * a; ah := t - (t - a); al := a - ah;
+  t := 134217729.0 * b; bh := t - (t - b); bl := b - bh;
+  Result.hi := p;
+  Result.lo := ((ah * bh - p) + ah * bl + al * bh) + al * bl;
+end;
+
+function PXXCurX(c: Int64): TPXXCurX;
+var q: Int64; a, b: Double;
+begin
+  q := c div 4294967296;
+  a := q; a := a * 4294967296.0;
+  b := c - q * 4294967296;
+  Result := PXXCurXNorm(a, b);
+end;
+
+function PXXCurXAdd(const a, b: TPXXCurX): TPXXCurX;
+var s, v, e: Double;
+begin
+  s := a.hi + b.hi;
+  v := s - a.hi;
+  e := (a.hi - (s - v)) + (b.hi - v);
+  Result := PXXCurXNorm(s, e + a.lo + b.lo);
+end;
+
+function PXXCurXNeg(const a: TPXXCurX): TPXXCurX;
+begin
+  Result.hi := -a.hi; Result.lo := -a.lo;
+end;
+
+function PXXCurXSub(const a, b: TPXXCurX): TPXXCurX;
+begin
+  Result := PXXCurXAdd(a, PXXCurXNeg(b));
+end;
+
+function PXXCurXTimes(const a, b: TPXXCurX): TPXXCurX;
+var p: TPXXCurX;
+begin
+  p := PXXCurXProd(a.hi, b.hi);
+  Result := PXXCurXNorm(p.hi, p.lo + (a.hi * b.lo + a.lo * b.hi));
+end;
+
+function PXXCurXOver(const a, b: TPXXCurX): TPXXCurX;
+var q1, q2, q3: Double; r, q: TPXXCurX;
+begin
+  q.lo := 0;
+  q1 := a.hi / b.hi;
+  q.hi := q1; r := PXXCurXSub(a, PXXCurXTimes(b, q));
+  q2 := r.hi / b.hi;
+  q.hi := q2; r := PXXCurXSub(r, PXXCurXTimes(b, q));
+  q3 := r.hi / b.hi;
+  q := PXXCurXNorm(q1, q2);
+  Result := PXXCurXNorm(q.hi, q.lo + q3);
+end;
+
+function PXXCurXInt(i: Int64): TPXXCurX;
+var t: TPXXCurX;
+begin
+  t.hi := 10000.0; t.lo := 0;
+  Result := PXXCurXTimes(PXXCurX(i), t);
+end;
+
+function PXXCurXReal(d: Double): TPXXCurX;
+begin
+  Result := PXXCurXProd(d, 10000.0);
+end;
+
+function PXXCurXMul(const a, b: TPXXCurX): TPXXCurX;
+var t: TPXXCurX;
+begin
+  t.hi := 10000.0; t.lo := 0;
+  Result := PXXCurXOver(PXXCurXTimes(a, b), t);
+end;
+
+function PXXCurXDiv(const a, b: TPXXCurX): TPXXCurX;
+var t: TPXXCurX; z: Int64;
+begin
+  if b.hi = 0 then begin z := 0; z := 1 div z; end;
+  t.hi := 10000.0; t.lo := 0;
+  Result := PXXCurXOver(PXXCurXTimes(a, t), b);
+end;
+
+function PXXCurXTruncTo(const a: TPXXCurX; var rest: TPXXCurX): Int64;
+{ the whole part, towards zero; what is left goes to rest, with a's sign }
+var q, r: Int64;
+begin
+  if not ((a.hi > -9223372036854775809.0) and (a.hi < 9223372036854775808.0)) then
+    PXXCurOverflow;
+  if a.hi = -9223372036854775808.0 then
+  begin
+    { only the smallest one fits; a.lo is then 0 or above }
+    q := Low(Int64);
+  end
+  else
+    q := Trunc(a.hi);
+  r := Trunc(a.lo);
+  q := q + r;
+  rest := PXXCurXSub(a, PXXCurX(q));
+  { both halves were cut towards zero, in their own directions }
+  while (a.hi > 0) and (rest.hi < 0) do begin q := q - 1; rest := PXXCurXSub(a, PXXCurX(q)); end;
+  while (a.hi < 0) and (rest.hi > 0) do begin q := q + 1; rest := PXXCurXSub(a, PXXCurX(q)); end;
+  PXXCurXTruncTo := q;
+end;
+
+function PXXCurXRound(const a: TPXXCurX): Int64;
+{ to the nearest, a half to the even one }
+var r, h: TPXXCurX; q: Int64;
+begin
+  q := PXXCurXTruncTo(a, r);
+  h.lo := 0;
+  if r.hi >= 0 then h.hi := -0.5 else h.hi := 0.5;
+  h := PXXCurXAdd(r, h);
+  if r.hi >= 0 then
+  begin
+    if (h.hi > 0) or ((h.hi = 0) and Odd(q)) then
+    begin
+      if q = High(Int64) then PXXCurOverflow;
+      q := q + 1;
+    end;
+  end
+  else if (h.hi < 0) or ((h.hi = 0) and Odd(q)) then
+  begin
+    if q = Low(Int64) then PXXCurOverflow;
+    q := q - 1;
+  end;
+  PXXCurXRound := q;
+end;
+
+function PXXCurXUnits(const a: TPXXCurX): TPXXCurX;
+var t: TPXXCurX;
+begin
+  t.hi := 10000.0; t.lo := 0;
+  Result := PXXCurXOver(a, t);
+end;
+
+function PXXCurXToReal(const a: TPXXCurX): Double;
+var u: TPXXCurX;
+begin
+  u := PXXCurXUnits(a);
+  PXXCurXToReal := u.hi;
+end;
+
+function PXXCurXTrunc(const a: TPXXCurX): Int64;
+var r: TPXXCurX;
+begin
+  PXXCurXTrunc := PXXCurXTruncTo(PXXCurXUnits(a), r);
+end;
+
+function PXXCurXRoundInt(const a: TPXXCurX): Int64;
+begin
+  PXXCurXRoundInt := PXXCurXRound(PXXCurXUnits(a));
+end;
+
+function PXXCurXCmp(const a, b: TPXXCurX): Integer;
+begin
+  if a.hi < b.hi then PXXCurXCmp := -1
+  else if a.hi > b.hi then PXXCurXCmp := 1
+  else if a.lo < b.lo then PXXCurXCmp := -1
+  else if a.lo > b.lo then PXXCurXCmp := 1
+  else PXXCurXCmp := 0;
+end;
+
+function PXXCurToReal(c: Int64): Double;
+begin
+  PXXCurToReal := PXXCurXToReal(PXXCurX(c));
+end;
+
+function PXXCurFromReal(d: Double): Int64;
+begin
+  PXXCurFromReal := PXXCurXRound(PXXCurXReal(d));
+end;
+
+function PXXCurText(c: Int64; decs: Integer): AnsiString;
+{ with decs decimals, a half away from zero; more than four are zeros }
+var u, p: QWord; s: AnsiString; i: Integer; neg: Boolean;
+begin
+  neg := c < 0;
+  if neg then u := QWord(0) - QWord(c) else u := QWord(c);
+  if decs < 0 then decs := 0;
+  p := 1;
+  for i := decs to 3 do p := p * 10;
+  if p > 1 then u := (u + p div 2) div p;
+  s := '';
+  for i := 1 to decs - 4 do s := s + '0';
+  i := decs; if i > 4 then i := 4;
+  while i > 0 do
+  begin
+    s := Chr(48 + Integer(u mod 10)) + s; u := u div 10; i := i - 1;
+  end;
+  if decs > 0 then s := '.' + s;
+  if u = 0 then s := '0' + s;
+  while u > 0 do begin s := Chr(48 + Integer(u mod 10)) + s; u := u div 10; end;
+  if neg then s := '-' + s;
+  PXXCurText := s;
+end;
+
+function PXXCurFixed(c: Int64; width, decs: Integer): AnsiString;
+var s: AnsiString;
+begin
+  s := PXXCurText(c, decs);
+  while Length(s) < width do s := ' ' + s;
+  PXXCurFixed := s;
+end;
+
+function PXXCurXFrac(const a: TPXXCurX): Double;
+var r: TPXXCurX; q: Int64;
+begin
+  q := PXXCurXTruncTo(PXXCurXUnits(a), r);
+  PXXCurXFrac := r.hi;
+end;
+
+function PXXCurXWhole(const a: TPXXCurX): Double;
+begin
+  PXXCurXWhole := PXXCurXTrunc(a);
+end;
+
+function PXXCurXSqr(const a: TPXXCurX): Double;
+begin
+  PXXCurXSqr := PXXCurXToReal(PXXCurXMul(a, a));
+end;
+
+function PXXCurXAbs(const a: TPXXCurX): Double;
+begin
+  if a.hi < 0 then PXXCurXAbs := -PXXCurXToReal(a) else PXXCurXAbs := PXXCurXToReal(a);
+end;
+
+function PXXCurSci(c: Int64; width: Integer): AnsiString;
+{ as Write gives it without decimals: 19 digits, fewer in a narrower field }
+var u, p: QWord; s, d: AnsiString; n, e, i: Integer; neg: Boolean;
+begin
+  neg := c < 0;
+  if neg then u := QWord(0) - QWord(c) else u := QWord(c);
+  d := '';
+  p := u;
+  while p > 0 do begin d := Chr(48 + Integer(p mod 10)) + d; p := p div 10; end;
+  e := Length(d) - 5;
+  n := width - 7;                    { the digits after the point }
+  if (width <= 0) or (n > 18) then n := 18;
+  if n < 1 then n := 1;
+  if u = 0 then begin d := '0'; e := 0; end;
+  if Length(d) > n + 1 then
+  begin
+    p := 1;
+    for i := n + 2 to Length(d) do p := p * 10;
+    u := (u + p div 2) div p;
+    i := Length(d);
+    d := '';
+    while u > 0 do begin d := Chr(48 + Integer(u mod 10)) + d; u := u div 10; end;
+    if Length(d) > n + 1 then e := e + 1;
+  end;
+  while Length(d) < n + 1 do d := d + '0';
+  if neg then s := '-' else s := ' ';
+  s := s + d[1] + '.';
+  for i := 2 to n + 1 do s := s + d[i];
+  s := s + 'E';
+  if e < 0 then begin s := s + '-'; e := -e; end else s := s + '+';
+  s := s + Chr(48 + e div 10) + Chr(48 + e mod 10);
+  while Length(s) < width do s := ' ' + s;
+  PXXCurSci := s;
 end;
 
 function PXXFloatText(value: Double; sigDigits: Integer): AnsiString;
@@ -2785,6 +3085,84 @@ var n: QWord;
 begin
   ValScan(s, True, n, code);
   v := n;
+end;
+
+function PXXCurBoxed(c: Int64): Double;
+{ for a Variant, which holds a Double: an error where that is another amount }
+var d: Double;
+begin
+  d := PXXCurToReal(c);
+  if (c > 9000000000000000) or (c < -9000000000000000) then
+    if (c > 9223372036854770000) or (c < -9223372036854770000) then PXXCurOverflow
+    else if PXXCurFromReal(d) <> c then PXXCurOverflow;
+  PXXCurBoxed := d;
+end;
+
+function PXXCurRead(d: Double): Int64;
+begin
+  if not ((d > -9.0E11) and (d < 9.0E11)) then RunError(106);
+  PXXCurRead := PXXCurFromReal(d);
+end;
+
+procedure ValCurr(const s: AnsiString; var v: Currency; var code: Integer);
+{ digits and a point in ten-thousandths, anything else as a real }
+var i, n, decs, cut: Integer; u, m: QWord; neg, dot, some: Boolean; d: Double;
+begin
+  code := 0; v := 0;
+  i := 1; n := Length(s);
+  while (i <= n) and (s[i] in [' ', #9]) do i := i + 1;
+  neg := False;
+  if i <= n then
+  begin
+    neg := s[i] = '-';
+    if s[i] in ['-', '+'] then i := i + 1;
+  end;
+  m := 9223372036854775807;
+  if neg then m := m + 1;
+  u := 0; decs := 0; cut := 0; dot := False; some := False;
+  while i <= n do
+  begin
+    if s[i] in ['0'..'9'] then
+    begin
+      some := True;
+      if decs < 4 then
+      begin
+        if u > (m - QWord(Ord(s[i]) - 48)) div 10 then begin code := i; Exit; end;
+        u := u * 10 + QWord(Ord(s[i]) - 48);
+        if dot then decs := decs + 1;
+      end
+      else if cut = 0 then
+      begin
+        cut := 1;
+        if s[i] = '5' then cut := 2 else if s[i] > '5' then cut := 3;
+      end
+      else if (cut = 2) and (s[i] > '0') then cut := 3;
+    end
+    else if (s[i] = '.') and not dot then dot := True
+    else
+    begin
+      some := False; break;
+    end;
+    i := i + 1;
+  end;
+  if not some then
+  begin
+    ValFloat(s, d, code);
+    if code = 0 then
+    begin
+      if (d > -9.2233720368547E14) and (d < 9.2233720368547E14) then v := d else code := Length(s);
+    end;
+    Exit;
+  end;
+  while decs < 4 do
+  begin
+    if u > m div 10 then begin code := n; Exit; end;
+    u := u * 10; decs := decs + 1;
+  end;
+  if (cut = 3) or ((cut = 2) and ((u and 1) = 1)) then
+    if u < m then u := u + 1;
+  if neg then u := QWord(0) - u;
+  PInt64(@v)^ := Int64(u);
 end;
 
 procedure ValFloat(const s: AnsiString; var v: Double; var code: Integer);

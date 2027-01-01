@@ -754,7 +754,7 @@ begin
   { Double occupies an a0:a1 register pair / 8-byte slot, same storage shape as
     Int64 — so the value-model paths (const/load/store) treat it as 64-bit.
     Arithmetic is dispatched separately (IsFloatRISCV32, checked first). }
-  Result := (tk = tyInt64) or (tk = tyUInt64) or (tk = tyDouble) or (tk = tyExtended);
+  Result := KindIsInt64Like(tk) or (tk = tyDouble) or (tk = tyExtended);
 end;
 
 { A C long double (tyExtended) is IEEE binary128 in memory and a double in the
@@ -903,7 +903,7 @@ begin
   Result := 0;
   if IRIVal[node] = 1 then Exit;
   tk := IntToTypeKind(IRTk[node]);
-  if not ((tk = tyInt64) or (tk = tyUInt64)) then Exit;
+  if not (KindIsInt64Like(tk)) then Exit;
   lk := IRValueKind(IRA[node]);
   rk := IRValueKind(IRB[node]);
   if IsFloatRISCV32(lk) or IsFloatRISCV32(rk) then Exit;
@@ -3489,7 +3489,7 @@ begin
             narrow-store check; bug-qplus-narrow-32bit-backends). }
           if (IRB[node] >= 0) and (IRKind[IRB[node]] = IR_BINOP) and
              (IRIVal[IRB[node]] = 1) and
-             TypeIsOrdinal(Syms[IRA[node]].TypeKind) and
+             KindIsWord(Syms[IRA[node]].TypeKind) and
              (not Syms[IRA[node]].IsArray) and
              (TypeSlotSize(Syms[IRA[node]].TypeKind) < 8) and
              (Is64BitRISCV32(IntToTypeKind(IRTk[IRB[node]])) or
@@ -5231,8 +5231,7 @@ begin
           end
           else if (procIdx >= 0) and
              (i < Procs[procIdx].ParamCount) and
-             ((Procs[procIdx].Params[i].TypeKind = tyInt64) or
-              (Procs[procIdx].Params[i].TypeKind = tyUInt64)) and
+             (KindIsInt64Like(Procs[procIdx].Params[i].TypeKind)) and
              (not Procs[procIdx].Params[i].IsRef) and
              (not Procs[procIdx].Params[i].IsArray) then
           begin
@@ -5708,7 +5707,7 @@ begin
               if procIdx < 0 then Error('compiler error: PXXWriteFrozen[B]W not found');
               EmitCallProc(procIdx);
             end
-            else if Is64BitRISCV32(tk) or TypeIsOrdinal(tk) or (tk = tyUnknown) then
+            else if Is64BitRISCV32(tk) or KindIsWord(tk) or (tk = tyUnknown) then
             begin
               { PXXWriteDecW(v: Int64; uns, wid) — v = a0:a1 (2 words) }
               if Is64BitRISCV32(tk) then
@@ -5987,7 +5986,7 @@ begin
           rv32_xori(reg_a0, reg_a0, -1);
           rv32_xori(reg_a1, reg_a1, -1);
         end
-        else if TypeIsOrdinal(IntToTypeKind(IRTk[node])) and
+        else if KindIsWord(IntToTypeKind(IRTk[node])) and
                 (IntToTypeKind(IRTk[node]) <> tyBoolean) then
         begin
           IREmitNodeRISCV32(IRA[node]);
@@ -6250,7 +6249,7 @@ begin
           if procIdx < 0 then Error('compiler error: PXXReadVarChar not found');
           EmitCallProc(procIdx);
         end
-        else if TypeIsOrdinal(tk) then
+        else if KindIsWord(tk) then
         begin
           IREmitNodeRISCV32(IRA[node]);    { a0 = target address }
           EmitLoadImmRISCV32(reg_a1, TypeSlotSize(tk));

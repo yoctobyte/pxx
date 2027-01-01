@@ -312,6 +312,7 @@ begin
     tyInt32:   WasmTypeKindName := 'LongInt';
     tyUInt32:  WasmTypeKindName := 'LongWord';
     tyInt64:   WasmTypeKindName := 'Int64';
+    tyCurrency: WasmTypeKindName := 'Currency';
     tyUInt64:  WasmTypeKindName := 'QWord';
     tyNativeInt:  WasmTypeKindName := 'NativeInt';
     tyNativeUInt: WasmTypeKindName := 'NativeUInt';
@@ -382,7 +383,7 @@ begin
     else if (tk = tyDouble) or (tk = tyExtended) then vt := WT_F64
     else WasmScalarType := False;
   end
-  else if TypeIsOrdinal(tk) or TypeIsPointerSized(tk) then
+  else if KindIsWord(tk) or TypeIsPointerSized(tk) then
   begin
     { Both predicates are the symbol table's own, so tyNativeInt follows
       TARGET_PTR_SIZE (4 here) without this file restating the rule, and the
@@ -1904,7 +1905,7 @@ begin
     if (not TypeSigned(tkB)) and (TypeSlotSize(tkB) = wantSz) then sgn := False;
     tkN := IntToTypeKind(IRTk[node]);
     if (not WasmIsCompare(WasmBinopOp(node)))
-       and (TypeIsOrdinal(tkN) or TypeIsPointerSized(tkN))
+       and (KindIsWord(tkN) or TypeIsPointerSized(tkN))
        and (TypeSlotSize(tkN) = wantSz) then
       sgn := TypeSigned(tkN);
   end;
@@ -5504,7 +5505,7 @@ begin
     else
       hp := WasmWriteHelper('PXXWriteFrozenW');
   end
-  else if TypeIsOrdinal(tk) or (tk = tyUnknown) then
+  else if KindIsWord(tk) or (tk = tyUnknown) then
     hp := WasmWriteHelper('PXXWriteDecW')
   else
   begin

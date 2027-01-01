@@ -3471,6 +3471,8 @@ end;
 
 function PyWiden(a, b: TTypeKind): TTypeKind;
 begin
+  if a = tyCurrency then a := tyDouble;   { a Pascal unit's: a float here }
+  if b = tyCurrency then b := tyDouble;
   PyWidenA := a; PyWidenB := b;
   if a = tyUnknown then begin Result := b; Exit; end;
   if b = tyUnknown then begin Result := a; Exit; end;
@@ -8270,6 +8272,8 @@ function PyJoinInferTk(ta: TTypeKind; ca: Integer;
                        tb: TTypeKind; cb: Integer;
                        var ciOut: Integer): TTypeKind;
 begin
+  if ta = tyCurrency then ta := tyDouble;   { a Pascal unit's: a float here }
+  if tb = tyCurrency then tb := tyDouble;
   ciOut := ca;
   Result := ta;
   { The unknown arms, and they must be SYMMETRIC — this read
@@ -8878,7 +8882,15 @@ begin
   end;
 end;
 
+function PyInferExprTypeOf(startIdx, endIdx: Integer): TTypeKind; forward;
+
 function PyInferExprType(startIdx, endIdx: Integer): TTypeKind;
+begin
+  Result := PyInferExprTypeOf(startIdx, endIdx);
+  if Result = tyCurrency then Result := tyDouble;   { a Pascal unit's: a float here }
+end;
+
+function PyInferExprTypeOf(startIdx, endIdx: Integer): TTypeKind;
 var ownPi: Integer;
 var i, ci, si, procIdx, depth, smArgs, fci, fi, k2, rcvCi: Integer; tk: TTypeKind;
     fldCi, fldAt: Integer; fldTk: TTypeKind;

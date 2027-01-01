@@ -10403,7 +10403,8 @@ begin
        or CaseEqual(nm, 'psizeuint') then Result := tyNativeUInt
   else if CaseEqual(nm, 'psingle') then Result := tySingle
   else if CaseEqual(nm, 'pdouble') or CaseEqual(nm, 'pextended') or
-          CaseEqual(nm, 'pdatetime') or CaseEqual(nm, 'pdate') or CaseEqual(nm, 'pcurrency') then Result := tyDouble
+          CaseEqual(nm, 'pdatetime') or CaseEqual(nm, 'pdate') then Result := tyDouble
+  else if CaseEqual(nm, 'pcurrency') then Result := tyCurrency
   else if CaseEqual(nm, 'pboolean') then Result := tyBoolean
   else if CaseEqual(nm, 'pvariant') or CaseEqual(nm, 'polevariant') then Result := tyVariant
   else if CaseEqual(nm, 'ppointer') or CaseEqual(nm, 'pcodepointer') or
@@ -10501,8 +10502,8 @@ begin
   else if CaseEqual(nm, 'single') then Result := tySingle
   else if CaseEqual(nm, 'double') or CaseEqual(nm, 'extended') or
           CaseEqual(nm, 'valreal') or CaseEqual(nm, 'tdatetime') or
-          CaseEqual(nm, 'tdate') or CaseEqual(nm, 'ttime') or
-          CaseEqual(nm, 'currency') then Result := tyDouble
+          CaseEqual(nm, 'tdate') or CaseEqual(nm, 'ttime') then Result := tyDouble
+  else if CaseEqual(nm, 'currency') then Result := tyCurrency
   { FPC's sized booleans are C-ABI booleans — a fixed-width integer where
     nonzero means true. They must keep their WIDTH (LongBool 4, WordBool 2,
     ByteBool 1); mapping them onto tyBoolean would silently resize any struct
@@ -10630,7 +10631,6 @@ begin
   else if CaseEqual(nm, 'wordbool') then Result := SemBool(2)
   else if CaseEqual(nm, 'longbool') then Result := SemBool(4)
   else if CaseEqual(nm, 'qwordbool') then Result := SemBool(8)
-  else if CaseEqual(nm, 'currency') then Result := SEM_CURRENCY
   else if CaseEqual(nm, 'boolean16') then Result := SemPBool(2)
   else if CaseEqual(nm, 'boolean32') then Result := SemPBool(4)
   else if CaseEqual(nm, 'boolean64') then Result := SemPBool(8)

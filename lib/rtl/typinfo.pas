@@ -454,6 +454,7 @@ const
   pxxTkPointer      = 17;
   pxxTkSingle       = 18;
   pxxTkDouble       = 19;
+  pxxTkCurrency     = 34;
   pxxTkExtended     = 20;
   pxxTkSet          = 21;
   pxxTkVariant      = 22;
@@ -783,7 +784,7 @@ begin
      (tk = pxxTkUInt32) or (tk = pxxTkNativeInt) or (tk = pxxTkNativeUInt) then
     PxxKindToTypeKind := Ord(tkInteger)
   else if tk = pxxTkChar then PxxKindToTypeKind := Ord(tkChar)
-  else if (tk = pxxTkSingle) or (tk = pxxTkDouble) or (tk = pxxTkExtended) then
+  else if (tk = pxxTkSingle) or (tk = pxxTkDouble) or (tk = pxxTkExtended) or (tk = pxxTkCurrency) then
     PxxKindToTypeKind := Ord(tkFloat)
   else if tk = pxxTkSet then PxxKindToTypeKind := Ord(tkSet)
   else if (tk = pxxTkShortString) or (tk = pxxTkFixedString) or
@@ -992,6 +993,10 @@ type
   TIdxShortSetter = procedure(Self: Pointer; i: LongInt; const v: ShortString);
   TSingleGetter = function(Self: Pointer): Single;
   TDoubleGetter = function(Self: Pointer): Double;
+  TCurrencyGetter = function(Self: Pointer): Currency;
+  TCurrencySetter = procedure(Self: Pointer; v: Currency);
+  TIdxCurrencyGetter = function(Self: Pointer; i: LongInt): Currency;
+  TIdxCurrencySetter = procedure(Self: Pointer; i: LongInt; v: Currency);
   TSingleSetter = procedure(Self: Pointer; v: Single);
   TDoubleSetter = procedure(Self: Pointer; v: Double);
   TObjGetter    = function(Self: Pointer): Pointer;
@@ -1714,6 +1719,7 @@ begin
   begin
     addr := @PUInt8(instance)[p^.GetRef];
     if p^.OrdType = pxxTkSingle then GetFloatProp := PSingle(addr)^
+    else if p^.OrdType = pxxTkCurrency then GetFloatProp := PCurrency(addr)^
     else GetFloatProp := PDouble(addr)^;
   end
   else
@@ -1723,11 +1729,13 @@ begin
     if HasIndex(p) then
     begin
       if p^.OrdType = pxxTkSingle then GetFloatProp := TIdxSingleGetter(code)(instance, p^.Index)
+      else if p^.OrdType = pxxTkCurrency then GetFloatProp := TIdxCurrencyGetter(code)(instance, p^.Index)
       else GetFloatProp := TIdxDoubleGetter(code)(instance, p^.Index);
       Exit;
     end;
 {$endif}
     if p^.OrdType = pxxTkSingle then GetFloatProp := TSingleGetter(code)(instance)
+    else if p^.OrdType = pxxTkCurrency then GetFloatProp := TCurrencyGetter(code)(instance)
     else GetFloatProp := TDoubleGetter(code)(instance);
   end;
 end;
@@ -1742,6 +1750,7 @@ begin
   begin
     addr := @PUInt8(instance)[p^.SetRef];
     if p^.OrdType = pxxTkSingle then PSingle(addr)^ := v
+    else if p^.OrdType = pxxTkCurrency then PCurrency(addr)^ := v
     else PDouble(addr)^ := v;
   end
   else
@@ -1751,11 +1760,13 @@ begin
     if HasIndex(p) then
     begin
       if p^.OrdType = pxxTkSingle then TIdxSingleSetter(code)(instance, p^.Index, v)
+      else if p^.OrdType = pxxTkCurrency then TIdxCurrencySetter(code)(instance, p^.Index, v)
       else TIdxDoubleSetter(code)(instance, p^.Index, v);
       Exit;
     end;
 {$endif}
     if p^.OrdType = pxxTkSingle then TSingleSetter(code)(instance, v)
+    else if p^.OrdType = pxxTkCurrency then TCurrencySetter(code)(instance, v)
     else TDoubleSetter(code)(instance, v);
   end;
 end;

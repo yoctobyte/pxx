@@ -5524,6 +5524,11 @@ function TextStrArg(exprNode, widthNode, decNode: Integer; const ctx: AnsiString
 var tk: TTypeKind; pi, eid, tblNode: Integer;
 begin
   tk := IntToTypeKind(ASTTk[exprNode]);
+  if (tk = tyCurrency) and not IsNodeArray(exprNode) then
+  begin
+    Result := PasCurText(exprNode, widthNode, decNode);
+    Exit;
+  end;
   if widthNode < 0 then widthNode := GenMakeIntLit(0);
   eid := -1;
   if (not CProgramMode) and (not PyExprMode) and (tk <> tyBoolean) then
@@ -5774,7 +5779,7 @@ begin
       newSeq := GenMakeSeq(trAsn, -1);
       ASTRight[tailSeq] := newSeq; tailSeq := newSeq;
     end
-    else if TypeIsFloat(trTk) or (TypeIsOrdinal(trTk) and (trTk <> tyChar)) then
+    else if TypeIsFloat(trTk) or (trTk = tyCurrency) or (TypeIsOrdinal(trTk) and (trTk <> tyChar)) then
     begin
       { read(f, number): the RTL reads STRINGS — the dest slot used to be
         handed over AS an AnsiString handle, silently corrupting it (tint642's
@@ -5786,7 +5791,8 @@ begin
         8-byte var write cannot overrun). A whole-LINE read here was the bug:
         Val wants the string to be the number and nothing else, so '42 3' and
         '42  ' both failed and left the destination at 0. }
-      if TypeIsFloat(trTk) then procVal := FindProc('ValFloat')
+      if trTk = tyCurrency then procVal := FindProc('ValCurr')
+      else if TypeIsFloat(trTk) then procVal := FindProc('ValFloat')
       else if trTk = tyUInt64 then procVal := FindProc('ValQWord')
       else procVal := FindSystemProc('Val');
       if procVal < 0 then Error('read(Text): Val builtin not loaded');
@@ -6054,8 +6060,8 @@ begin
       still refused below by the width check, which is what rejects
       `Write(f, someAnsiString)` to a `file of Integer`. }
     if isWrite and (declSz > 0) and (SymFileElemTk[fileSym] > 0) and
-       (TypeIsOrdinal(elemTk) or TypeIsFloat(elemTk)) and
-       (TypeIsOrdinal(argTk) or TypeIsFloat(argTk)) then
+       (TypeIsOrdinal(elemTk) or TypeIsFloat(elemTk) or (elemTk = tyCurrency)) and
+       (TypeIsOrdinal(argTk) or TypeIsFloat(argTk) or (argTk = tyCurrency)) then
     begin
       tmpSym := AllocVar('', elemTk);
       tmpIdent := AllocNode(AN_IDENT);
@@ -8708,16 +8714,16 @@ begin
   ltk := IntToTypeKind(ASTTk[valNode]);
   rtk := IntToTypeKind(ASTTk[rhs]);
   if ((TypeIsOrdinal(ltk) and not TypeIsFloat(rtk) and (opTok <> tkSlashEq)) or
-      TypeIsFloat(ltk) or (ltk = tyPointer)) and (NodeDynDepth(valNode) = 0) and
+      TypeIsFloat(ltk) or (ltk = tyPointer) or (ltk = tyCurrency)) and (NodeDynDepth(valNode) = 0) and
      (not NodeIsArrValue(valNode)) and
-     (TypeIsOrdinal(rtk) or TypeIsFloat(rtk) or (rtk = tyPointer)) then
+     (TypeIsOrdinal(rtk) or TypeIsFloat(rtk) or (rtk = tyPointer) or (rtk = tyCurrency)) then
   begin
     { under R+ or Q+ the long way, where that can be: only `a := a OP e` has
       the checks. bug-p-compound-assignments-are-not-range-checked }
     pre := -1;
     chk := PasSourceNow and TypeIsOrdinal(ltk) and (StmtRChecks or TokQChecks[TokPos - 1]);
     { ...and a Currency, whose sum is rounded }
-    if PasSourceNow and (ltk = tyDouble) and (NodeSemIdOf(valNode) = SEM_CURRENCY) then chk := True;
+    if PasSourceNow and (ltk = tyCurrency) then chk := True;
     if chk then chk := SpillRunningIndices(valNode, pre);
     if not chk then
     begin
@@ -10912,7 +10918,8 @@ begin
 
         { the destination's own type, not its root variable's: `r.D`, `p^`, a field
           of Self  bug-p-val-into-a-real-field-stores-an-integer }
-        if TypeIsFloat(IntToTypeKind(ASTTk[valNode])) then procIdx := FindProc('ValFloat')
+        if ASTTk[valNode] = Ord(tyCurrency) then procIdx := FindProc('ValCurr')
+        else if TypeIsFloat(IntToTypeKind(ASTTk[valNode])) then procIdx := FindProc('ValFloat')
         else if IntToTypeKind(ASTTk[valNode]) in [tyUInt64, tyUInt32, tyUInt16, tyUInt8] then
           { QWord destination: the unsigned, RANGE-CHECKED variant — the Int64
             Val cannot know its caller's signedness (tint642 testqwordstr). }

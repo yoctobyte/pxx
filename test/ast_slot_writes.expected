@@ -236,6 +236,7 @@ AN_ARG Left dNode
 AN_ARG Left dcCountIdent
 AN_ARG Left dcTempIdent
 AN_ARG Left dcast
+AN_ARG Left decNode
 AN_ARG Left dest
 AN_ARG Left dynFbName
 AN_ARG Left e
@@ -740,6 +741,7 @@ AN_BINOP Left CloneAST(SetLenDimNode[0])
 AN_BINOP Left CloneAST(SetLenDimNode[k])
 AN_BINOP Left CurASTNode
 AN_BINOP Left DRef
+AN_BINOP Left GenMakeIdent(slot, tyCurrency)
 AN_BINOP Left PyClsAttrOvrGet(node, fieldName, cvIdx)
 AN_BINOP Left PyForceVariant(left)
 AN_BINOP Left PyMakeDynAttrGet(node, fieldName)
@@ -1028,6 +1030,7 @@ AN_CALL Left vtGuardArg
 AN_CALL Left wArg
 AN_CALL Left wArgSeq
 AN_CALL Left wrapperArg
+AN_CALL Left x
 AN_CALL Right -1
 AN_CALL Right ASTRight[Result]
 AN_CALL Right ProcRetRecId[ASTIVal[Result]]
@@ -1574,6 +1577,7 @@ AN_PTR_CAST Left e
 AN_PTR_CAST Left l
 AN_PTR_CAST Left left
 AN_PTR_CAST Left lit
+AN_PTR_CAST Left n
 AN_PTR_CAST Left node
 AN_PTR_CAST Left op
 AN_PTR_CAST Left operand

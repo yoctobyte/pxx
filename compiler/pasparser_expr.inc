@@ -2024,6 +2024,11 @@ begin
     tkFloat:
     begin
       node := AllocNode(AN_FLOAT_LIT); ASTIVal[node] := CurTok.IVal; ASTTk[node] := Ord(tyDouble);
+      { the text, for a Currency: a Double has not all its digits }
+      if PasSourceNow and (TokPos > 0) and (Tokens[TokPos - 1].SLen > 0) then
+      begin
+        ASTSOffset[node] := Tokens[TokPos - 1].SOffset; ASTSLen[node] := Tokens[TokPos - 1].SLen;
+      end;
       CurASTNode := node; LastExprTk := tyDouble; Next;
     end;
     tkTrue:
@@ -4224,6 +4229,12 @@ begin
           ASTTk[node] := Ord(tyVariant);
           CurASTNode := node;
           LastExprTk := tyVariant;
+          Exit;
+        end;
+        if ASTTk[CurASTNode] = Ord(tyCurrency) then
+        begin
+          CurASTNode := PasCurWhole(CurASTNode, prevTok);
+          LastExprTk := IntToTypeKind(ASTTk[CurASTNode]);
           Exit;
         end;
         node := AllocNode(AN_CALL); ASTIVal[node] := prevTok;
@@ -8168,6 +8179,12 @@ begin
         Next; Expect(tkLParen, '(');
         ParseExpr; node := VariantToTk(CurASTNode, tyDouble);
         Expect(tkRParen, ')');
+        if ASTTk[node] = Ord(tyCurrency) then
+        begin
+          CurASTNode := PasCurWhole(node, 1 + Ord(CaseEqual(name, 'Abs')));
+          LastExprTk := IntToTypeKind(ASTTk[CurASTNode]);
+          Exit;
+        end;
         if TypeIsFloat(IntToTypeKind(ASTTk[node])) then
         begin
           if CaseEqual(name, 'Abs') then helperPi := FindProc('__pxxAbsDbl')
@@ -11205,6 +11222,14 @@ begin
   end;
   ParseFactorInner;
   QualTypeOwnerCi := pfSavedQTO;
+  { a Pascal unit's Currency is a float to Python, except as a target }
+  if PyExprMode and (CurASTNode >= 0) then
+    if (ASTTk[CurASTNode] = Ord(tyCurrency)) and not CurIsArray(CurASTNode) and
+       not (CurTok.Kind in [tkAssign, tkPlusEq, tkMinusEq, tkStarEq, tkSlashEq]) then
+    begin
+      CurASTNode := PasCurToReal(CurASTNode);
+      LastExprTk := tyDouble;
+    end;
   if (CurTok.Kind = tkLParen) and PasSourceNow and not PyExprMode then
     CurASTNode := InvokeSuffix(CurASTNode, False);
 end;
@@ -11639,7 +11664,9 @@ function FloatBinopResultTk(ltk, rtk: TTypeKind): TTypeKind;
   the result to soft-Double. Ordinal operands count as "not Double" so int/int
   under '/' yields the native depth (Single on ESP). }
 begin
-  if (ltk = tyExtended) or (rtk = tyExtended) then
+  if (ltk = tyCurrency) or (rtk = tyCurrency) then
+    FloatBinopResultTk := tyCurrency      { whatever the other one is, as fpc }
+  else if (ltk = tyExtended) or (rtk = tyExtended) then
     FloatBinopResultTk := tyExtended
   { A NilPy expression: Python's float is Double on every target, and NilPy's
     `/` always lowers to a Double call (pytruediv_f), so the Single answer
@@ -12082,7 +12109,7 @@ begin
     TryScalarNamedCast1 := True;
     Exit;
   end;
-  if TypeIsFloat(castTk) then
+  if TypeIsFloat(castTk) or (castTk = tyCurrency) then
   begin
     scTmp := FloatCastToTemp(CurASTNode, castTk);
     if scTmp >= 0 then CurASTNode := scTmp;
@@ -12095,7 +12122,6 @@ end;
 function TryScalarNamedCast(castTk: TTypeKind; semId, castCap: Integer): Boolean;
 begin
   Result := TryScalarNamedCast1(castTk, semId, castCap);
-  if Result and (semId = SEM_CURRENCY) then CurASTNode := PasCurRound(CurASTNode);
 end;
 
 function TryExplicitOpCast(n: Integer; castTk: TTypeKind; castCap: Integer): Integer;
@@ -13034,7 +13060,8 @@ begin
       else
         ASTTk[node] := ASTTk[left];
     end
-    else if (ASTTk[left] = Ord(tySingle)) or (ASTTk[left] = Ord(tyDouble)) or (ASTTk[left] = Ord(tyExtended)) or
+    else if (ASTTk[left] = Ord(tyCurrency)) or (ASTTk[right] = Ord(tyCurrency)) or
+            (ASTTk[left] = Ord(tySingle)) or (ASTTk[left] = Ord(tyDouble)) or (ASTTk[left] = Ord(tyExtended)) or
             (ASTTk[right] = Ord(tySingle)) or (ASTTk[right] = Ord(tyDouble)) or (ASTTk[right] = Ord(tyExtended)) then
     begin
       ASTTk[node] := Ord(FloatBinopResultTk(IntToTypeKind(ASTTk[left]), IntToTypeKind(ASTTk[right])));
@@ -13514,7 +13541,8 @@ begin
       ASTTk[node] := Ord(tyBoolean);
       ASTQChk[node] := bothSides and (op = tkOr);
     end
-    else if (ASTTk[left] = Ord(tySingle)) or (ASTTk[left] = Ord(tyDouble)) or (ASTTk[left] = Ord(tyExtended)) or
+    else if (ASTTk[left] = Ord(tyCurrency)) or (ASTTk[right] = Ord(tyCurrency)) or
+            (ASTTk[left] = Ord(tySingle)) or (ASTTk[left] = Ord(tyDouble)) or (ASTTk[left] = Ord(tyExtended)) or
             (ASTTk[right] = Ord(tySingle)) or (ASTTk[right] = Ord(tyDouble)) or (ASTTk[right] = Ord(tyExtended)) then
     begin
       ASTTk[node] := Ord(FloatBinopResultTk(IntToTypeKind(ASTTk[left]), IntToTypeKind(ASTTk[right])));
@@ -13605,86 +13633,349 @@ end;
   ([[feature-a-typeref-migrate-consumers]]) should absorb all five; until then a
   shape that is missing here prints the ORDINAL where FPC prints the name, which
   is the whole of bug-p-an-enum-reached-through-a-field-or-index-still-writes-its-ordinal. }
-function CurRoundBits(bits: Int64): Int64;
-{ a constant as PXXCurRound rounds it }
-var d: Double;
+{ ---- Currency: an Int64 of ten-thousandths (tyCurrency) ----
+
+  An expression with one is a Currency whatever the other operand is, and keeps
+  its digits until it is stored, passed or written. So an operator node is never
+  lowered as it stands: PasCurRound makes the Int64 of it, PasCurToReal the
+  Double, PasCurCompare the truth value. Sums, and products with an integer, are
+  integer arithmetic; the rest goes through PXXCurX* of the builtin unit.
+  bug-p-a-currency-beyond-9e11-is-not-exact }
+function CurCall(const nm: AnsiString; retTk: TTypeKind; a, b: Integer): Integer;
+var pi, x, y: Integer;
 begin
-  d := ExDecBitsToDouble(bits);
-  if (d > -9.0E11) and (d < 9.0E11) then d := Round(d * 10000.0) / 10000.0;
-  Result := ExDecDoubleToBits(d);
+  pi := FindProc(nm);
+  if pi < 0 then Error('a Currency needs the builtin unit (' + nm + '), which this target or build has not');
+  x := AllocNode(AN_ARG); ASTLeft[x] := a;
+  if b >= 0 then
+  begin
+    y := AllocNode(AN_ARG); ASTLeft[y] := b; ASTRight[x] := y;
+  end;
+  Result := AllocNode(AN_CALL);
+  ASTIVal[Result] := pi; ASTLeft[Result] := x; ASTTk[Result] := Ord(retTk);
 end;
 
-function PasCurDecimals(n: Integer): Integer;
-{ How many decimals the value of a Currency expression can have: 4 for a
-  Currency, 8 for the product of two, 0 for an integer. -1: any number, as after
-  a division or with a real variable, whose digits fpc keeps too. }
-var r: Integer; tk: TTypeKind;
+function CurRetag(n: Integer; tk: TTypeKind): Integer;
 begin
-  Result := -1;
-  tk := IntToTypeKind(ASTTk[n]);
-  if ASTKind[n] = AN_NEG then
-    Result := PasCurDecimals(ASTLeft[n])
-  else if tk in [tyInteger, tyInt64, tyUInt64, tyInt8, tyInt16, tyUInt8, tyUInt16, tyUInt32] then
+  if ASTKind[n] = AN_INT_LIT then
   begin
-    if not IsNodeArray(n) then Result := 0;
+    Result := AllocNode(AN_INT_LIT); ASTIVal[Result] := ASTIVal[n];
   end
-  else if tk <> tyDouble then
-    Exit
-  else if ASTKind[n] = AN_FLOAT_LIT then
-    Result := 4                          { beside a Currency it becomes one }
-  else if ASTKind[n] <> AN_BINOP then
+  else
   begin
-    if (NodeSemIdOf(n) = SEM_CURRENCY) and (not IsNodeArray(n)) then Result := 4;
-  end
-  else if (Integer(ASTIVal[n]) in [Ord(tkPlus), Ord(tkMinus), Ord(tkStar)]) and
-          ((NodeSemIdOf(ASTLeft[n]) = SEM_CURRENCY) or (NodeSemIdOf(ASTRight[n]) = SEM_CURRENCY)) then
-  begin
-    Result := PasCurDecimals(ASTLeft[n]);
-    r := PasCurDecimals(ASTRight[n]);
-    if (Result < 0) or (r < 0) then
-      Result := -1
-    else if Integer(ASTIVal[n]) = Ord(tkStar) then
-    begin
-      Result := Result + r;
-      if Result > 8 then Result := -1;
-    end
-    else if r > Result then
-      Result := r;
+    Result := AllocNode(AN_PTR_CAST); ASTLeft[Result] := n; ASTIVal[Result] := -1;
   end;
+  ASTTk[Result] := Ord(tk);
+end;
+
+function CurBinop(op: TTokenKind; a, b: Integer): Integer;
+begin
+  Result := AllocNode(AN_BINOP);
+  ASTLeft[Result] := a; ASTRight[Result] := b;
+  ASTIVal[Result] := Ord(op); ASTTk[Result] := Ord(tyInt64);
+end;
+
+function CurIntLit(v: Int64; tk: TTypeKind): Integer;
+begin
+  Result := AllocNode(AN_INT_LIT); ASTIVal[Result] := v; ASTTk[Result] := Ord(tk);
+end;
+
+function CurLitValue(bits: Int64; off, len: Integer): Int64;
+{ a real literal in ten-thousandths, a half to the even one: by its digits when
+  its text is known, else by its Double }
+var i, point, e: Integer; v: Int64; ds: AnsiString; ch: AnsiChar; neg: Boolean;
+begin
+  if len <= 0 then
+  begin
+    if Abs(ExDecBitsToDouble(bits)) > 9.2233720368547758E14 then Error('a Currency constant out of range');
+    CurLitValue := Round(ExDecBitsToDouble(bits) * 10000.0);
+    Exit;
+  end;
+  ds := ''; point := -1; i := 0;
+  while i < len do
+  begin
+    ch := TokChars[off + i];
+    if ch = '.' then point := Length(ds)
+    else if ch in ['0'..'9'] then ds := ds + ch
+    else break;
+    i := i + 1;
+  end;
+  if point < 0 then point := Length(ds);
+  if i < len then
+  begin
+    i := i + 1; e := 0; neg := False;            { past the E }
+    while i < len do
+    begin
+      ch := TokChars[off + i];
+      if ch = '-' then neg := True
+      else if (ch <> '+') and (e < 10000) then e := e * 10 + (Ord(ch) - 48);
+      i := i + 1;
+    end;
+    if neg then point := point - e else point := point + e;
+  end;
+  v := 0;
+  for i := 1 to point + 4 do
+  begin
+    ch := '0';
+    if i <= Length(ds) then ch := ds[i];
+    if (v > 922337203685477580) or ((v = 922337203685477580) and (ch > '7')) then Error('a Currency constant out of range');
+    v := v * 10 + (Ord(ch) - 48);
+  end;
+  i := point + 5;
+  if (i >= 1) and (i <= Length(ds)) then
+    if ds[i] >= '5' then
+    begin
+      neg := (ds[i] > '5') or Odd(v);
+      while (not neg) and (i < Length(ds)) do
+      begin
+        i := i + 1; if ds[i] > '0' then neg := True;
+      end;
+      if neg and (v < High(Int64)) then v := v + 1;
+    end;
+  CurLitValue := v;
+end;
+
+function CurIsInt(n: Integer): Boolean;
+begin
+  CurIsInt := (IntToTypeKind(ASTTk[n]) in [tyInteger, tyInt64, tyUInt64, tyInt8, tyInt16, tyInt32, tyUInt8, tyUInt16,
+                                           tyUInt32, tyNativeInt, tyNativeUInt]) and not IsNodeArray(n);
+end;
+
+function CurRealConst(n: Integer; var d: Double): Boolean;
+{ an expression of constants only: a literal beside a Currency is one, and fpc
+  has folded `33 + 7.77777` into a literal by then }
+var l, r: Double;
+begin
+  Result := False;
+  d := 0;
+  if ASTKind[n] = AN_FLOAT_LIT then d := ExDecBitsToDouble(ASTIVal[n])
+  else if (ASTKind[n] = AN_INT_LIT) and CurIsInt(n) then d := ASTIVal[n]
+  else if ASTKind[n] = AN_NEG then
+  begin
+    if not CurRealConst(ASTLeft[n], l) then Exit;
+    d := -l;
+  end
+  else if (ASTKind[n] = AN_BINOP) and (TypeIsFloat(IntToTypeKind(ASTTk[n])) or CurIsInt(n)) then
+  begin
+    if not (CurRealConst(ASTLeft[n], l) and CurRealConst(ASTRight[n], r)) then Exit;
+    case Integer(ASTIVal[n]) of
+      Ord(tkPlus): d := l + r;
+      Ord(tkMinus): d := l - r;
+      Ord(tkStar): d := l * r;
+      Ord(tkSlash): begin if r = 0 then Exit; d := l / r; end;
+    else
+      Exit;
+    end;
+  end
+  else
+    Exit;
+  Result := Abs(d) < 9.0E14;
+end;
+
+function CurFold(n: Integer): Integer;
+{ a real constant expression as one literal }
+var d: Double;
+begin
+  Result := n;
+  if (ASTKind[n] in [AN_BINOP, AN_NEG]) and TypeIsFloat(IntToTypeKind(ASTTk[n])) then
+    if (ASTKind[n] = AN_BINOP) or (ASTKind[ASTLeft[n]] <> AN_FLOAT_LIT) then
+      if CurRealConst(n, d) then
+      begin
+        Result := AllocNode(AN_FLOAT_LIT);
+        ASTIVal[Result] := ExDecDoubleToBits(d); ASTTk[Result] := Ord(tyDouble);
+      end;
+end;
+
+function CurIsExact(n: Integer): Boolean;
+{ whole ten-thousandths, by integer arithmetic }
+begin
+  Result := False;
+  if CurIsInt(n) then Result := True
+  else if ASTKind[n] = AN_FLOAT_LIT then Result := True
+  else if TypeIsFloat(IntToTypeKind(ASTTk[n])) and (CurFold(n) <> n) then Result := True
+  else if ASTKind[n] = AN_NEG then Result := CurIsExact(ASTLeft[n])
+  else if ASTTk[n] <> Ord(tyCurrency) then Exit
+  else if ASTKind[n] <> AN_BINOP then Result := True
+  else if Integer(ASTIVal[n]) in [Ord(tkPlus), Ord(tkMinus)] then
+    Result := CurIsExact(ASTLeft[n]) and CurIsExact(ASTRight[n])
+  else if Integer(ASTIVal[n]) = Ord(tkStar) then
+    Result := (CurIsInt(ASTLeft[n]) or CurIsInt(ASTRight[n])) and CurIsExact(ASTLeft[n]) and CurIsExact(ASTRight[n]);
+end;
+
+function CurInt(n: Integer): Integer;
+{ the Int64 of an exact one }
+begin
+  n := CurFold(n);
+  if CurIsInt(n) then
+  begin
+    if ASTKind[n] = AN_INT_LIT then
+    begin
+      if (ASTIVal[n] > 922337203685477) or (ASTIVal[n] < -922337203685477) then
+        Error('a Currency constant out of range');
+      Result := CurIntLit(ASTIVal[n] * 10000, tyInt64);
+    end
+    else
+      Result := CurBinop(tkStar, CurRetag(n, tyInt64), CurIntLit(10000, tyInt64));
+  end
+  else if ASTKind[n] = AN_FLOAT_LIT then
+    Result := CurIntLit(CurLitValue(ASTIVal[n], ASTSOffset[n], ASTSLen[n]), tyInt64)
+  else if ASTKind[n] = AN_NEG then
+  begin
+    Result := CurInt(ASTLeft[n]);
+    if ASTKind[Result] = AN_INT_LIT then ASTIVal[Result] := -ASTIVal[Result]
+    else Result := CurBinop(tkMinus, CurIntLit(0, tyInt64), Result);
+  end
+  else if ASTKind[n] <> AN_BINOP then
+    Result := CurRetag(n, tyInt64)
+  else if Integer(ASTIVal[n]) <> Ord(tkStar) then
+    Result := CurBinop(TTokenKind(Integer(ASTIVal[n])), CurInt(ASTLeft[n]), CurInt(ASTRight[n]))
+  else if CurIsInt(ASTLeft[n]) then
+    Result := CurBinop(tkStar, CurRetag(ASTLeft[n], tyInt64), CurInt(ASTRight[n]))
+  else
+    Result := CurBinop(tkStar, CurInt(ASTLeft[n]), CurRetag(ASTRight[n], tyInt64));
+end;
+
+function CurX(n: Integer): Integer;
+{ any number as a TPXXCurX }
+var nm: AnsiString;
+begin
+  if (not CurIsInt(n)) and CurIsExact(n) then
+    Result := CurCall('PXXCurX', tyRecord, CurInt(n), -1)
+  else if CurIsInt(n) then
+    Result := CurCall('PXXCurXInt', tyRecord, CurRetag(n, tyInt64), -1)
+  else if ASTKind[n] = AN_NEG then
+    Result := CurCall('PXXCurXNeg', tyRecord, CurX(ASTLeft[n]), -1)
+  else if (ASTKind[n] = AN_BINOP) and (ASTTk[n] = Ord(tyCurrency)) then
+  begin
+    case Integer(ASTIVal[n]) of
+      Ord(tkPlus): nm := 'PXXCurXAdd';
+      Ord(tkMinus): nm := 'PXXCurXSub';
+      Ord(tkStar): nm := 'PXXCurXMul';
+      Ord(tkSlash): nm := 'PXXCurXDiv';
+    else
+      Error('this operator does not take a Currency');
+    end;
+    Result := CurCall(nm, tyRecord, CurX(ASTLeft[n]), CurX(ASTRight[n]));
+  end
+  else
+    Result := CurCall('PXXCurXReal', tyRecord, VariantToTk(n, tyDouble), -1);
+end;
+
+function CurIsArray(n: Integer): Boolean;
+begin
+  CurIsArray := IsNodeArray(n) or CallReturnsArray(n);
+end;
+
+function CurIsTree(n: Integer): Boolean;
+begin
+  CurIsTree := (ASTTk[n] = Ord(tyCurrency)) and (ASTKind[n] in [AN_BINOP, AN_NEG]);
 end;
 
 function PasCurRound(n: Integer): Integer;
 { The number n as a Currency: itself when it is one. }
-var pi, arg: Integer; tk: TTypeKind;
+var tk: TTypeKind;
 begin
   Result := n;
+  if CurIsArray(n) then Exit;
   tk := IntToTypeKind(ASTTk[n]);
-  if not (tk in [tyDouble, tySingle]) or IsNodeArray(n) then Exit;
-  { `v[1] := F`, F giving an array of Currency: the array as it is
-    bug-p-a-row-of-currency-from-a-function-is-garbage }
-  if CallReturnsArray(n) then Exit;
-  pi := n;
-  while ASTKind[pi] = AN_NEG do pi := ASTLeft[pi];
-  if (ASTKind[pi] <> AN_BINOP) and (NodeSemIdOf(n) = SEM_CURRENCY) then Exit;
-  if ASTKind[n] = AN_FLOAT_LIT then
+  if (tk = tyCurrency) and not CurIsTree(n) then Exit;
+  if not ((tk in [tyCurrency, tyDouble, tySingle, tyExtended, tyVariant]) or CurIsInt(n)) then Exit;
+  if CurIsExact(n) then
+    Result := CurRetag(CurInt(n), tyCurrency)
+  else if (tk in [tyDouble, tySingle, tyExtended]) then
+    Result := CurRetag(CurCall('PXXCurFromReal', tyInt64, n, -1), tyCurrency)
+  else
+    Result := CurRetag(CurCall('PXXCurXRound', tyInt64, CurX(n), -1), tyCurrency);
+end;
+
+function PasCurToReal(n: Integer): Integer;
+{ A Currency as a Double, with the digits an expression still has; anything else
+  as it is. }
+begin
+  Result := n;
+  if (ASTTk[n] <> Ord(tyCurrency)) or CurIsArray(n) then Exit;
+  if CurIsTree(n) then
+    Result := CurCall('PXXCurXToReal', tyDouble, CurX(n), -1)
+  else
+    Result := CurCall('PXXCurToReal', tyDouble, CurRetag(n, tyInt64), -1);
+end;
+
+function PasCurFor(tk: TTypeKind; n: Integer): Integer;
+{ n for a variable, a parameter or a result of kind tk }
+var i: Integer;
+begin
+  Result := n;
+  if n < 0 then Exit;
+  if tk = tyCurrency then
+    Result := PasCurRound(n)
+  else if (ASTTk[n] <> Ord(tyCurrency)) or CurIsArray(n) then
   begin
-    Result := CloneAST(n);
-    ASTIVal[Result] := CurRoundBits(ASTIVal[n]);
-    ASTSemId[Result] := SEM_CURRENCY;
+    { a conditional or a sequence hands its last value on }
     Exit;
+  end
+  else if tk = tyVariant then
+    Result := CurCall('PXXCurBoxed', tyDouble, CurRetag(PasCurRound(n), tyInt64), -1)
+  else if TypeIsFloat(tk) then
+    Result := PasCurToReal(n)
+  else if TypeIsOrdinal(tk) and (tk <> tyPointer) then
+    Error('a Currency is not assignment compatible with ' + TypeKindSpelling(tk) + '; use Trunc or Round');
+end;
+
+function PasCurWhole(n: Integer; which: Integer): Integer;
+{ Trunc (-203), Round (-204), Frac (-205), Int (-206), Sqr (1) and Abs (2) of a
+  Currency }
+begin
+  case which of
+    -203: Result := CurCall('PXXCurXTrunc', tyInt64, CurX(n), -1);
+    -204: Result := CurCall('PXXCurXRoundInt', tyInt64, CurX(n), -1);
+    -205: Result := CurCall('PXXCurXFrac', tyDouble, CurX(n), -1);
+    -206: Result := CurCall('PXXCurXWhole', tyDouble, CurX(n), -1);
+    1: Result := CurCall('PXXCurXSqr', tyDouble, CurX(n), -1);
+  else
+    if CurIsExact(n) then
+      Result := CurRetag(CurCall('__pxxAbsInt', tyInt64, CurInt(n), -1), tyCurrency)
+    else
+      Result := CurCall('PXXCurXAbs', tyDouble, CurX(n), -1);
   end;
-  pi := FindProc('PXXCurRound');
-  if pi < 0 then Exit;      { a build without the builtin unit }
-  { rounded here, so not when it is computed as well }
-  if (ASTKind[n] = AN_BINOP) and (ASTSemId[n] = SEM_NONE) and (PasCurDecimals(n) = 4) then
-    ASTSemId[n] := SEM_CURRENCY;
-  arg := AllocNode(AN_ARG);
-  ASTLeft[arg] := n;
-  Result := AllocNode(AN_CALL);
-  ASTIVal[Result] := pi;
-  ASTLeft[Result] := arg;
-  ASTTk[Result] := Ord(tyDouble);
-  ASTSemId[Result] := SEM_CURRENCY;
+end;
+
+function PasCurText(n, widthNode, decNode: Integer): Integer;
+{ a Currency as Write and Str give it }
+begin
+  n := CurRetag(PasCurRound(n), tyInt64);
+  if widthNode < 0 then widthNode := CurIntLit(0, tyInteger);
+  Result := CurCall('PXXCurSci', tyAnsiString, n, widthNode);
+  if decNode >= 0 then
+  begin
+    ASTIVal[Result] := FindProc('PXXCurFixed');
+    n := AllocNode(AN_ARG); ASTLeft[n] := decNode;
+    ASTRight[ASTRight[ASTLeft[Result]]] := n;
+  end;
+end;
+
+function PasCurCompare(node: Integer): Integer;
+{ A comparison with a Currency: in ten-thousandths, and with a real variable in
+  the variable's own type, as fpc. }
+var l, r: Integer; lt, rt: TTypeKind;
+begin
+  l := ASTLeft[node]; r := ASTRight[node];
+  lt := IntToTypeKind(ASTTk[l]); rt := IntToTypeKind(ASTTk[r]);
+  if CurIsExact(l) and CurIsExact(r) then
+  begin
+    l := CurInt(l); r := CurInt(r);
+  end
+  else if (TypeIsFloat(lt) and (ASTKind[l] <> AN_FLOAT_LIT)) or (TypeIsFloat(rt) and (ASTKind[r] <> AN_FLOAT_LIT)) then
+  begin
+    l := PasCurToReal(l); r := PasCurToReal(r);
+    if lt = tySingle then r := FloatCastToTemp(r, tySingle)
+    else if rt = tySingle then l := FloatCastToTemp(l, tySingle);
+  end
+  else
+  begin
+    l := CurCall('PXXCurXCmp', tyInteger, CurX(l), CurX(r)); r := CurIntLit(0, tyInteger);
+  end;
+  Result := CurBinop(TTokenKind(Integer(ASTIVal[node])), l, r);
+  ASTTk[Result] := Ord(tyBoolean);
 end;
 
 function NodeSemIdOf(node: Integer): Integer;
@@ -13692,14 +13983,6 @@ var neBase, neRec, neFld: Integer;
 begin
   Result := SEM_NONE;
   if node < 0 then Exit;
-  if (ASTTk[node] = Ord(tyDouble)) and PasSourceNow and
-     (ASTKind[node] in [AN_NEG, AN_BINOP]) and (ASTSemId[node] = SEM_NONE) then
-  begin
-    Result := NodeSemIdOf(ASTLeft[node]);
-    if (Result <> SEM_CURRENCY) and (ASTKind[node] = AN_BINOP) then Result := NodeSemIdOf(ASTRight[node]);
-    if Result <> SEM_CURRENCY then Result := SEM_NONE;
-    Exit;
-  end;
   if (ASTKind[node] = AN_IDENT) and (ASTIVal[node] >= 0) then
   begin
     { An ARRAY ident is not an enum VALUE even when its elements are: SymSemId
@@ -16146,12 +16429,37 @@ begin
   else Result := ConstEval;
 end;
 
+function ConstEvalCur: Int64;
+{ a constant as a Currency. A literal by itself has its digits from its text }
+var neg: Boolean; t: Integer;
+begin
+  neg := CurTok.Kind = tkMinus;
+  t := TokPos - 1;
+  if neg then t := t + 1;
+  if (Tokens[t].Kind in [tkFloat, tkInteger]) and not (Tokens[t + 1].Kind in [tkPlus, tkMinus, tkStar, tkSlash, tkDiv, tkMod, tkShl, tkShr, tkAnd, tkOr, tkXor]) then
+  begin
+    if neg then Next;
+    if CurTok.Kind = tkFloat then
+      Result := CurLitValue(Tokens[t].IVal, Tokens[t].SOffset, Tokens[t].SLen)
+    else
+    begin
+      if CurTok.IVal > 922337203685477 then Error('a Currency constant out of range');
+      Result := CurTok.IVal * 10000;
+    end;
+    Next;
+    if neg then Result := -Result;
+  end
+  else
+    Result := CurLitValue(ExDecDoubleToBits(ConstEvalF()), 0, 0);
+end;
+
 function ParseInitValTk(tk: TTypeKind): Int64;
 { ParseInitVal where the DESTINATION type is known. A real destination always
   yields IEEE bits, so `const A: Double = 3` stores 3.0 rather than the integer
   3 -- which read back as 0.00, and as Nan for `= -3`. }
 begin
-  if TypeIsFloat(tk) then ParseInitValTk := ExDecDoubleToBits(ConstEvalF())
+  if tk = tyCurrency then ParseInitValTk := ConstEvalCur
+  else if TypeIsFloat(tk) then ParseInitValTk := ExDecDoubleToBits(ConstEvalF())
   else ParseInitValTk := ParseInitVal;
 end;
 

@@ -3209,7 +3209,13 @@ type
       high half. Ask TypeIsInt128 by name.
       feature-c-int128-and-attribute-mode }
     tyInt128,      { 32: __int128 — 16 bytes signed }
-    tyUInt128      { 33: unsigned __int128 — 16 bytes unsigned }
+    tyUInt128,     { 33: unsigned __int128 — 16 bytes unsigned }
+    { Pascal's Currency: an Int64 that counts ten-thousandths. Neither an ordinal
+      nor a float to the predicates, so a place that does not know it refuses it
+      instead of reading 10000 times the amount; to the back ends, whose nodes
+      and symbols it reaches, it is an Int64.
+      bug-p-a-currency-beyond-9e11-is-not-exact }
+    tyCurrency     { 34: Currency — 8 bytes signed, scaled by 10000 }
   );
 
   TSymKind  = (skLocal, skGlobal, skParam, skConst);
@@ -3389,9 +3395,6 @@ const
     ByteBool is -17, WordBool -18, LongBool -20 and QWordBool -24. The gap
     -2..-16 is deliberate headroom for the next family; do not close it. }
   SEM_BOOL_BASE = -16;
-  { Currency: a Double that holds whole ten-thousandths. Every store into one
-    rounds (PasCurRound), and arithmetic with one is done in Currency. }
-  SEM_CURRENCY = -2;
   { THE SECOND BOOLEAN FAMILY, and it is deliberately BELOW the first rather
     than beside it: `Boolean16`/`Boolean32`/`Boolean64` are Pascal booleans of
     a larger size, so `SemIsBool` -- which asks `< SEM_BOOL_BASE` -- is TRUE

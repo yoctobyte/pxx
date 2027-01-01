@@ -798,8 +798,8 @@ begin
     bug-a-an-absolute-overlay-of-a-by-value-parameter-is-lost }
   for i := Procs[procIdx].ScopeBase to SymCount - 1 do
     { a Currency rounds what it takes, and the slots here carry no identity }
-    if SymAbsAliased[i] or (SymSemId[i] = SEM_CURRENCY) then Exit;
-  if ProcRetSemId[procIdx] = SEM_CURRENCY then Exit;
+    if SymAbsAliased[i] or (Syms[i].TypeKind = tyCurrency) then Exit;
+  if Procs[procIdx].RetType = tyCurrency then Exit;
   { Body shape: ParseBlockAST returns an AN_SEQ chain. Shapes 1 & 2a are a single
     statement (Right=-1); shape 3 (slice 2b, -O3) is a straight-line multi-
     statement chain. The Ret* context defaults to neutral so shapes 1/2a never

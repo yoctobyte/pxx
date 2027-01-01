@@ -1135,6 +1135,8 @@ begin
   name := 'PXX_FLOAT_TEXT';
   name := 'PXX_CURRENCY';
   PasDefine(name);
+  name := 'PXX_CURRENCY64';      { an Int64 of ten-thousandths, no Double }
+  PasDefine(name);
   name := 'CPU64';
   PasDefine(name);
   name := 'CPUX86_64';
@@ -5600,7 +5602,7 @@ begin
       end;
       s := ''; fpos := floatStart;
       while fpos < SrcPos do begin AppendChar(s, Source[fpos]); Inc(fpos); end;
-      CurTok.Kind := tkFloat; CurTok.IVal := StrToDoubleBits(s); Exit;
+      CurTok.Kind := tkFloat; CurTok.IVal := StrToDoubleBits(s); CurTok.SVal := s; Exit;
     end;
     { A decimal literal too wide for Int64 used to wrap SILENTLY — a wrong value
       baked in at lex time, from a constant the programmer wrote out in full,

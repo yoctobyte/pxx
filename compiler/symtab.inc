@@ -5766,6 +5766,7 @@ begin
     29: Result := 1;  { tyBool8 — C99 _Bool, one unsigned byte (same storage as tyUInt8) }
     30: Result := 4;  { tyUCS4Char — a Unicode code point (same storage as tyUInt32) }
     31: Result := 2;  { tyWideChar — a UTF-16 code unit (same storage as tyUInt16) }
+    34: Result := 8;  { tyCurrency }
     32, 33: Result := 16;  { tyInt128/tyUInt128 — __int128, two 64-bit halves }
     27: Result := 8;  { tyPromoInt32 — two 32-bit NATIVE words: tag + inline payload }
     28: Result := 16; { tyPromoInt64 — two 64-bit NATIVE words: tag + inline payload }
@@ -5777,6 +5778,8 @@ end;
   struct, not a machine word, so letting the existing integer codegen recognise
   it would silently operate on the tag. Anything that must handle it asks for it
   by name — an unhandled site errors instead of miscompiling. }
+function TypeKindSpelling(tk: TTypeKind): AnsiString; forward;
+
 function TypeIsPromoInt(tk: TTypeKind): Boolean;
 begin
   TypeIsPromoInt := (tk = tyPromoInt32) or (tk = tyPromoInt64);
@@ -6046,6 +6049,21 @@ end;
 { GCC's 128-bit integers. Not ordinal and not TypeSigned on purpose (see the
   enum): every site that handles one asks for it here.
   feature-c-int128-and-attribute-mode }
+function TypeIsOrdinal(tk: TTypeKind): Boolean; forward;
+
+function KindIsWord(tk: TTypeKind): Boolean;
+{ an integer register (or a pair) holds it: TypeIsOrdinal for the back ends, to
+  which a Currency is its Int64 }
+begin
+  Result := TypeIsOrdinal(tk) or (tk = tyCurrency);
+end;
+
+function KindIsInt64Like(tk: TTypeKind): Boolean;
+{ eight bytes in an integer register (or a pair): what the back ends ask }
+begin
+  Result := (tk = tyInt64) or (tk = tyUInt64) or (tk = tyCurrency);
+end;
+
 function TypeIsInt128(tk: TTypeKind): Boolean;
 begin
   Result := (Ord(tk) = 32) or (Ord(tk) = 33);
@@ -6107,6 +6125,7 @@ begin
     11: Result := True;  { tyInt32 }
     13: Result := True;  { tyInt64 }
     15: Result := True;  { tyNativeInt }
+    34: Result := True;  { tyCurrency }
   end;
 end;
 
@@ -6152,7 +6171,7 @@ begin
                                                     tyShortString, tyFixedString,
                                                     tyUCS4Char, tyWideChar }
     17: OpndFamily := 5;                          { tyPointer }
-    18, 19, 20: OpndFamily := 2;                  { tySingle, tyDouble, tyExtended }
+    18, 19, 20, 34: OpndFamily := 2;              { tySingle, tyDouble, tyExtended, tyCurrency }
     21: OpndFamily := 6;                          { tySet }
     1, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16: OpndFamily := 1;   { the integer kinds }
   end;
@@ -6781,7 +6800,7 @@ begin
   if paramIdx < 0 then Exit;
   if (procIdx < 0) or (paramIdx >= Procs[procIdx].ParamCount) then
   begin
-    if (argTk = tyInt64) or (argTk = tyUInt64) then Arg32Class := A32_PAIR64
+    if KindIsInt64Like(argTk) then Arg32Class := A32_PAIR64
     else if argTk = tyDouble then Arg32Class := A32_DOUBLE
     else if argTk = tyExtended then
     begin
@@ -6828,7 +6847,7 @@ begin
     Arg32Class := A32_RECORD
   else if (ptk = tySet) and (not Procs[procIdx].Params[paramIdx].IsArray) then
     Arg32Class := A32_SET
-  else if (ptk = tyInt64) or (ptk = tyUInt64) then
+  else if KindIsInt64Like(ptk) then
     Arg32Class := A32_PAIR64
   else if ptk = tyDouble then
     Arg32Class := A32_DOUBLE
@@ -8793,7 +8812,7 @@ function TypedConstBakeable(tk: TTypeKind): Boolean;
   existing per-element init path and gets it, because promotion is all-or-
   nothing per array. }
 begin
-  Result := TypeIsOrdinal(tk) or (tk = tyDouble) or (tk = tySingle);
+  Result := TypeIsOrdinal(tk) or (tk = tyDouble) or (tk = tySingle) or (tk = tyCurrency);
   if Result and (TypeSlotSize(tk) <> 1) and (TypeSlotSize(tk) <> 2) and
      (TypeSlotSize(tk) <> 4) and (TypeSlotSize(tk) <> 8) then
     Result := False;
@@ -12159,10 +12178,11 @@ begin
         OpConvSourceRank := 2;
       Exit;
     end;
-    if TypeIsFloat(IntToTypeKind(paramTk)) then OpConvSourceRank := 3;
+    if TypeIsFloat(IntToTypeKind(paramTk)) or (paramTk = Ord(tyCurrency)) then OpConvSourceRank := 3;
     Exit;
   end;
-  if TypeIsFloat(IntToTypeKind(srcTk)) and TypeIsFloat(IntToTypeKind(paramTk)) then
+  if (TypeIsFloat(IntToTypeKind(srcTk)) or (srcTk = Ord(tyCurrency))) and
+     (TypeIsFloat(IntToTypeKind(paramTk)) or (paramTk = Ord(tyCurrency))) then
     OpConvSourceRank := 1;
   { a character is a string to `operator :=(const s: string): T` }
   if IsPascalFrontend and (not PyExprMode) and
@@ -12734,8 +12754,8 @@ begin
   begin
     if TypeSlotSize(b) < TypeSlotSize(a) then Result := 2 else Result := 1;
   end
-  else if TypeIsMachineInt(a) and TypeIsFloat(b) then Result := 3
-  else if TypeIsFloat(a) and TypeIsFloat(b) then Result := 1
+  else if TypeIsMachineInt(a) and (TypeIsFloat(b) or (b = tyCurrency)) then Result := 3
+  else if (TypeIsFloat(a) or (a = tyCurrency)) and (TypeIsFloat(b) or (b = tyCurrency)) then Result := 1
   else if (b = tyAnsiString) and (TypeIsFrozenString(a) or (a = tyChar)) then Result := 1
   else if TypeIsFrozenString(b) and (TypeIsFrozenString(a) or (a = tyAnsiString) or (a = tyChar)) then Result := 2;
 end;
@@ -14236,8 +14256,14 @@ begin
     receive 0.0, which is why this clause depends on the ABI fix. }
   { ...and a promo actual likewise: `math.sqrt(n - 1)` narrows then converts,
     the same two steps an Int64 actual already takes. }
+  if (pType = tyCurrency) and
+     (TypeIsFloat(aType) or TypeIsMachineInt(aType) or (aType = tyCurrency)) then
+  begin
+    Result := True;
+    Exit;
+  end;
   if TypeIsFloat(pType) and
-     (TypeIsFloat(aType) or TypeIsOrdinal(aType) or TypeIsPromoInt(aType)) then
+     (TypeIsFloat(aType) or TypeIsOrdinal(aType) or TypeIsPromoInt(aType) or (aType = tyCurrency)) then
   begin
     Result := True;
     Exit;
@@ -14401,6 +14427,10 @@ begin
      (ASTIVal[exprNode] < SymCount) and Syms[ASTIVal[exprNode]].IsArray then Exit;
   pt := Procs[procIdx].Params[argNo].TypeKind;
   at := TTypeKind(ASTTk[exprNode]);
+  if (pt <> at) and ((pt = tyCurrency) or (at = tyCurrency)) and
+     (TypeIsOrdinal(pt) or TypeIsFloat(pt) or TypeIsOrdinal(at) or TypeIsFloat(at)) then
+    ErrorAt(ASTLine[exprNode], 'var parameter ' + Procs[procIdx].Params[argNo].Name + ' of ' + Procs[procIdx].Name +
+            ' needs a variable of type ' + TypeKindSpelling(pt) + '; this one is ' + TypeKindSpelling(at));
   if not (TypeIsOrdinal(pt) or TypeIsFloat(pt)) then Exit;
   if not (TypeIsOrdinal(at) or TypeIsFloat(at)) then Exit;
   pw := TypeStorageSize(pt, -1);
@@ -16448,6 +16478,7 @@ begin
     tyPromoInt64:  Result := 'PromoInt64';
     tyUCS4Char:    Result := 'UCS4Char';
     tyWideChar:    Result := 'WideChar';
+    tyCurrency:    Result := 'Currency';
     { No `else` that swallows a kind silently: every member of TTypeKind is
       spelled above, so a kind APPENDED to the enum and forgotten here shows up
       as the obviously-wrong '<unspelled type>' in a diagnostic instead of the
@@ -17062,6 +17093,13 @@ begin
     else PasConvLevel := 4;
     Exit;
   end;
+  if ((p = tyCurrency) and TypeIsFloat(aTk)) or (TypeIsFloat(p) and (aTk = tyCurrency)) then
+  begin
+    { a Double rather than a Single for a Currency; a Currency last for a real }
+    PasConvLevel := 1;
+    if p = tyCurrency then dist := dist + 64 else dist := dist + 3 - PasFloatScore(p);
+    Exit;
+  end;
   if TypeIsFloat(p) and TypeIsFloat(aTk) then
   begin
     PasConvLevel := 1;
@@ -17070,7 +17108,7 @@ begin
     dist := dist + c;
     Exit;
   end;
-  if TypeIsFloat(p) and TypeIsMachineInt(aTk) then
+  if (TypeIsFloat(p) or (p = tyCurrency)) and TypeIsMachineInt(aTk) then
   begin
     if MatchArgElemValid and (MatchArgEnum[j] >= 0) then PasConvLevel := 9
     else if p = tySingle then PasConvLevel := 4 else PasConvLevel := 5;
@@ -17141,7 +17179,7 @@ begin
     if ArgNarrowsInt(p, aTk) then Inc(RankKey[10]);
     if TypeSigned(p) <> TypeSigned(aTk) then Inc(RankKey[11]);
   end
-  else if TypeIsFloat(p) and TypeIsMachineInt(aTk) then
+  else if (TypeIsFloat(p) or (p = tyCurrency)) and TypeIsMachineInt(aTk) then
     Inc(RankKey[10]);   { an integer stays one, narrowed or not }
 end;
 
@@ -19395,7 +19433,7 @@ begin
     else if tk = tyExtended then begin w := 3; tkI := 1; end
     else if tk = tyDouble then begin w := 2; tkI := 1; end
     else if tk = tySingle then begin w := 1; tkI := 1; end
-    else if (tk = tyInt64) or (tk = tyUInt64) then w := 2
+    else if KindIsInt64Like(tk) then w := 2
     else w := 1;
     if tkI = 1 then
       sawFloat := True
@@ -19437,7 +19475,7 @@ begin
     tk := Procs[p].Params[i].TypeKind;
     si := Procs[p].Params[i].SymIdx;
     if (si < 0) or Procs[p].Params[i].IsRef or Procs[p].Params[i].IsArray then Exit;
-    if (tk = tyRecord) or TypeIsFloat(tk) or (tk = tyInt64) or (tk = tyUInt64) then Exit;
+    if (tk = tyRecord) or TypeIsFloat(tk) or KindIsInt64Like(tk) then Exit;
     if not (TypeIsOrdinal(tk) or (tk = tyPointer)) then Exit;
     if Syms[si].Offset >= 0 then Exit;   { the spill's frame slot }
   end;
@@ -21419,7 +21457,7 @@ begin
       else
       begin
         if Syms[retSymIdx].IsArray or (Syms[retSymIdx].Kind <> skLocal) or
-           not (TypeIsOrdinal(Syms[retSymIdx].TypeKind) or TypeIsFloat(Syms[retSymIdx].TypeKind) or
+           not (KindIsWord(Syms[retSymIdx].TypeKind) or TypeIsFloat(Syms[retSymIdx].TypeKind) or
                 (Syms[retSymIdx].TypeKind in [tyAnsiString, tyPointer, tyClass])) then
           Error('target i386: only ordinal/pointer/string function results supported yet');
         { Float result: the 8-byte Double slot loads into eax:edx (the sz=8 path
@@ -21607,11 +21645,10 @@ begin
       else
       begin
         if Syms[retSymIdx].IsArray or (Syms[retSymIdx].Kind <> skLocal) or
-           not (TypeIsOrdinal(Syms[retSymIdx].TypeKind) or TypeIsFloat(Syms[retSymIdx].TypeKind) or
+           not (KindIsWord(Syms[retSymIdx].TypeKind) or TypeIsFloat(Syms[retSymIdx].TypeKind) or
                 (Syms[retSymIdx].TypeKind in [tyAnsiString, tyPointer, tyClass])) then
           Error('target arm32: only ordinal/pointer/string function results supported yet');
-        if (Syms[retSymIdx].TypeKind = tyInt64) or
-           (Syms[retSymIdx].TypeKind = tyUInt64) or
+        if KindIsInt64Like(Syms[retSymIdx].TypeKind) or
            (Syms[retSymIdx].TypeKind = tyDouble) or (Syms[retSymIdx].TypeKind = tyExtended) then
           { Int64 / Double result: raw 8 bytes in r0:r1 (lo:hi). The caller moves
             r0:r1 -> d0 for the float value model. See feature-cross-float-returns. }
@@ -21757,7 +21794,7 @@ begin
       else
       begin
         if Syms[retSymIdx].IsArray or (Syms[retSymIdx].Kind <> skLocal) or
-           not (TypeIsOrdinal(Syms[retSymIdx].TypeKind) or TypeIsFloat(Syms[retSymIdx].TypeKind) or
+           not (KindIsWord(Syms[retSymIdx].TypeKind) or TypeIsFloat(Syms[retSymIdx].TypeKind) or
                 (Syms[retSymIdx].TypeKind in [tyAnsiString, tyPointer, tyClass])) then
           Error('target aarch64: only ordinal/pointer/string function results supported yet');
         { Float result: the value model carries it as double-bits in x0 (the
@@ -21973,12 +22010,12 @@ begin
       else
       begin
         if Syms[retSymIdx].IsArray or (Syms[retSymIdx].Kind <> skLocal) or
-           not (TypeIsOrdinal(Syms[retSymIdx].TypeKind) or TypeIsFloat(Syms[retSymIdx].TypeKind) or
+           not (KindIsWord(Syms[retSymIdx].TypeKind) or TypeIsFloat(Syms[retSymIdx].TypeKind) or
                 (Syms[retSymIdx].TypeKind in [tyAnsiString, tyPointer, tyClass])) then
           Error('target xtensa: only ordinal/float/pointer/string function results supported yet');
         { Float result carried as raw bits in the return reg(s): Double = a2:a3
           (8-byte slot), Single = a2 (4-byte slot) — same shape as Int64/ordinal. }
-        if (Syms[retSymIdx].TypeKind = tyInt64) or (Syms[retSymIdx].TypeKind = tyUInt64) or
+        if KindIsInt64Like(Syms[retSymIdx].TypeKind) or
            (Syms[retSymIdx].TypeKind = tyDouble) then
           EmitLoadVar64Xtensa(retSymIdx)   { 64-bit result in a2:a3 }
         else
@@ -22122,7 +22159,7 @@ begin
       else
       begin
         if Syms[retSymIdx].IsArray or (Syms[retSymIdx].Kind <> skLocal) or
-           not (TypeIsOrdinal(Syms[retSymIdx].TypeKind) or TypeIsFloat(Syms[retSymIdx].TypeKind) or
+           not (KindIsWord(Syms[retSymIdx].TypeKind) or TypeIsFloat(Syms[retSymIdx].TypeKind) or
                 (Syms[retSymIdx].TypeKind in [tyAnsiString, tyPointer, tyClass])) then
           Error('target riscv32: only ordinal/float/pointer/string function results supported yet');
         { Float result carried as raw bits in the return reg(s): Double = a0:a1
@@ -22141,7 +22178,7 @@ begin
             rv32_sw(reg_t1, reg_a0, sz * 4);
           end;
         end
-        else if (Syms[retSymIdx].TypeKind = tyInt64) or (Syms[retSymIdx].TypeKind = tyUInt64) or
+        else if KindIsInt64Like(Syms[retSymIdx].TypeKind) or
            (Syms[retSymIdx].TypeKind = tyDouble) then
           EmitLoadVar64RISCV32(retSymIdx)   { 64-bit result in a0:a1 }
         else

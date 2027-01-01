@@ -888,8 +888,15 @@ function ParseSetLiteralAST: Integer; forward;
 function ParseDynArrayInitElemsAST(nest: Integer): Integer; forward;
 function NodeSemIdOf(node: Integer): Integer; forward;
 function PasCurRound(n: Integer): Integer; forward;
-function PasCurDecimals(n: Integer): Integer; forward;
-function CurRoundBits(bits: Int64): Int64; forward;
+function PasCurToReal(n: Integer): Integer; forward;
+function CurIsArray(n: Integer): Boolean; forward;
+function PasCurCompare(node: Integer): Integer; forward;
+function PasCurFor(tk: TTypeKind; n: Integer): Integer; forward;
+function PasCurWhole(n: Integer; which: Integer): Integer; forward;
+function PasCurText(n, widthNode, decNode: Integer): Integer; forward;
+function CurIsTree(n: Integer): Boolean; forward;
+function ConstEvalCur: Int64; forward;
+function CurLitValue(bits: Int64; off, len: Integer): Int64; forward;
 { An enum's STORAGE WIDTH as a kind, and "is this declaration of that enum" --
   bodies in pasparser_decl.inc, which compiler.pas includes AFTER the expression
   and statement parsers that call them. Forwarded for FPC's single pass; pxx

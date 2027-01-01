@@ -2092,6 +2092,7 @@ begin
       Result := 1;                                        { tkInteger }
     Ord(tyChar): Result := 2;                              { tkChar }
     Ord(tySingle), Ord(tyDouble), Ord(tyExtended),
+    Ord(tyCurrency),
     TYPEINFO_KEY_DATETIME, TYPEINFO_KEY_DATE, TYPEINFO_KEY_TIME: Result := 4; { tkFloat }
     Ord(tySet): Result := 5;                               { tkSet }
     Ord(tyShortString), Ord(tyFixedString), Ord(tyString): Result := 7; { tkSString }
@@ -2140,6 +2141,7 @@ begin
     Ord(tySingle):      Result := 'Single';
     Ord(tyDouble):      Result := 'Double';
     Ord(tyExtended):    Result := 'Extended';
+    Ord(tyCurrency):    Result := 'Currency';
     Ord(tySet):         Result := 'Set';
     Ord(tyVariant):     Result := 'Variant';
     Ord(tyAnsiString):  Result := 'AnsiString';
@@ -2192,6 +2194,7 @@ begin
     Ord(tyDouble), TYPEINFO_KEY_DATETIME, TYPEINFO_KEY_DATE, TYPEINFO_KEY_TIME:
                      begin fltTy := 1; Result := True; Exit; end;  { ftDouble }
     Ord(tyExtended): begin fltTy := 2; Result := True; Exit; end;  { ftExtended }
+    Ord(tyCurrency): begin fltTy := 4; Result := True; Exit; end;  { ftCurr }
     { MaxLength. bug-p-a-published-short-string-property-is-read-as-an-ansistring }
     Ord(tyShortString), Ord(tyFixedString), Ord(tyString):
                      begin hiV := 255; Result := True; Exit; end;

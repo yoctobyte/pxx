@@ -2792,7 +2792,7 @@ begin
           EmitOvfCheckNarrowX64; bug-a-qplus-misses-32bit-overflow). }
         if (IRB[node] >= 0) and (IRKind[IRB[node]] = IR_BINOP) and
            (IRIVal[IRB[node]] = 1) and
-           TypeIsOrdinal(Syms[IRA[node]].TypeKind) and
+           KindIsWord(Syms[IRA[node]].TypeKind) and
            (not Syms[IRA[node]].IsArray) and
            (TypeSlotSize(Syms[IRA[node]].TypeKind) < 8) then
         begin
@@ -2940,7 +2940,7 @@ begin
           if procIdx < 0 then Error('compiler error: PXXReadVarChar not found');
           EmitCallProc(procIdx);
         end
-        else if TypeIsOrdinal(tk) then
+        else if KindIsWord(tk) then
         begin
           IREmitNodeAarch64(IRA[node]);   { x0 = target address }
           EmitLoadImmA64(1, TypeSlotSize(tk));      { x1 = size }
@@ -3334,7 +3334,7 @@ begin
           three invented one, and it walled off the ENTIRE NilPy runtime on i386
           and arm32 — every .npy program, on every 32-bit cross target.
           bug-a-a-string-tagged-address-binop-walls-off-nilpy-on-three-targets }
-        if not (TypeIsOrdinal(tk) or (tk = tyBoolean) or (tk = tyUnknown) or
+        if not (KindIsWord(tk) or (tk = tyBoolean) or (tk = tyUnknown) or
                 (BinopOperandIsMachineWord(lhsTk) and
                  BinopOperandIsMachineWord(rhsTk))) then
           Error('target aarch64: non-integer binop not yet supported: ' +
@@ -5138,7 +5138,7 @@ begin
           EmitI32($F9400000);          { ldr x0, [x0] (pointer width) }
           Exit;
         end;
-        if not (TypeIsOrdinal(tk) or (tk = tyBoolean) or (tk = tyPointer) or
+        if not (KindIsWord(tk) or (tk = tyBoolean) or (tk = tyPointer) or
                 (tk = tyChar) or (tk = tyUnknown) or
                 (tk = tyAnsiString) or (tk = tyClass) or (tk = tyRecord)) then
           Error('target aarch64: load through pointer of this type not yet supported');
@@ -5345,7 +5345,7 @@ begin
             EmitI32($F9000001);         { str x1, [x0] }
           Exit;
         end;
-        if not (TypeIsOrdinal(tk) or (tk = tyBoolean) or (tk = tyPointer) or
+        if not (KindIsWord(tk) or (tk = tyBoolean) or (tk = tyPointer) or
                 (tk = tyChar) or (tk = tyClass) or (tk = tyUnknown)) then
           Error('target aarch64: store through pointer of this type not yet supported');
         IREmitNodeAarch64(IRB[node]); { value -> x0 }
@@ -5700,7 +5700,7 @@ begin
     IR_NOT:
       begin
         IREmitNodeAarch64(IRA[node]);
-        if TypeIsOrdinal(IntToTypeKind(IRTk[node])) and
+        if KindIsWord(IntToTypeKind(IRTk[node])) and
            (IntToTypeKind(IRTk[node]) <> tyBoolean) then
         begin
           EmitI32($AA2003E0); { mvn x0, x0 }
@@ -5768,7 +5768,7 @@ begin
             end;
             EmitwriteCharA64;
           end
-          else if TypeIsOrdinal(tk) or (tk = tyUnknown) then
+          else if KindIsWord(tk) or (tk = tyUnknown) then
           begin
             IREmitNodeAarch64(valNode);
             if (tk <> tyUnknown) and not TypeSigned(tk) then

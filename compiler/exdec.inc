@@ -494,7 +494,7 @@ begin
   begin
     sig := 0;
     for k := 1 to nd do sig := sig * 10 + Int64(Ord(ds[k]) - Ord('0'));
-    w := sig * 1.0;
+    w := sig;      { not sig * 1.0, which fpc multiplies as Singles }
     p := 1.0;
     if expo >= 0 then
     begin

@@ -31392,6 +31392,32 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_minus_of_a_variant | diff -u test/test_minus_of_a_variant.expected -
 	./$(COMPILER) test/test_nilpy_true_is_one_in_the_runtime.npy $(TESTTMP)/test_nilpy_true_is_one_in_the_runtime > /dev/null
 	$(TESTTMP)/test_nilpy_true_is_one_in_the_runtime | diff -u test/test_nilpy_true_is_one_in_the_runtime.expected -
+	./$(COMPILER) test/test_currency_is_exact_to_15_digits.pas $(TESTTMP)/test_currency_is_exact_to_15_digits > /dev/null
+	$(TESTTMP)/test_currency_is_exact_to_15_digits | diff -u test/test_currency_is_exact_to_15_digits.expected -
+	./$(COMPILER) test/test_currency_operators_by_type.pas $(TESTTMP)/test_currency_operators_by_type > /dev/null
+	$(TESTTMP)/test_currency_operators_by_type | diff -u test/test_currency_operators_by_type.expected -
+	./$(COMPILER) test/test_currency_overloads_and_rtti.pas $(TESTTMP)/test_currency_overloads_and_rtti > /dev/null
+	$(TESTTMP)/test_currency_overloads_and_rtti | diff -u test/test_currency_overloads_and_rtti.expected -
+	./$(COMPILER) test/test_currency_text_and_rounding.pas $(TESTTMP)/test_currency_text_and_rounding > /dev/null
+	$(TESTTMP)/test_currency_text_and_rounding | diff -u test/test_currency_text_and_rounding.expected -
+	./$(COMPILER) test/test_currency_open_arrays_and_exponents.pas $(TESTTMP)/test_currency_open_arrays_and_exponents > /dev/null
+	$(TESTTMP)/test_currency_open_arrays_and_exponents | diff -u test/test_currency_open_arrays_and_exponents.expected -
+	./$(COMPILER) test/test_currency_read_and_val.pas $(TESTTMP)/test_currency_read_and_val > /dev/null
+	$(TESTTMP)/test_currency_read_and_val | diff -u test/test_currency_read_and_val.expected -
+	./$(COMPILER) test/test_currency_in_records_and_files.pas $(TESTTMP)/test_currency_in_records_and_files > /dev/null
+	$(TESTTMP)/test_currency_in_records_and_files | diff -u test/test_currency_in_records_and_files.expected -
+	./$(COMPILER) test/test_currency_through_procedural_variables.pas $(TESTTMP)/test_currency_through_procedural_variables > /dev/null
+	$(TESTTMP)/test_currency_through_procedural_variables | diff -u test/test_currency_through_procedural_variables.expected -
+	./$(COMPILER) test/test_currency_properties_and_statements.pas $(TESTTMP)/test_currency_properties_and_statements > /dev/null
+	$(TESTTMP)/test_currency_properties_and_statements | diff -u test/test_currency_properties_and_statements.expected -
+	./$(COMPILER) test/test_currency_in_generic_lists.pas $(TESTTMP)/test_currency_in_generic_lists > /dev/null
+	$(TESTTMP)/test_currency_in_generic_lists | diff -u test/test_currency_in_generic_lists.expected -
+	./$(COMPILER) test/test_currency_compound_assignments.pas $(TESTTMP)/test_currency_compound_assignments > /dev/null
+	$(TESTTMP)/test_currency_compound_assignments | diff -u test/test_currency_compound_assignments.expected -
+	./$(COMPILER) test/test_currency_random_expressions.pas $(TESTTMP)/test_currency_random_expressions > /dev/null
+	$(TESTTMP)/test_currency_random_expressions | diff -u test/test_currency_random_expressions.expected -
+	./$(COMPILER) test/test_nilpy_currency_of_a_pascal_unit.npy $(TESTTMP)/test_nilpy_currency_of_a_pascal_unit > /dev/null
+	$(TESTTMP)/test_nilpy_currency_of_a_pascal_unit | diff -u test/test_nilpy_currency_of_a_pascal_unit.expected -
 	./$(COMPILER) test/test_interfaces_generics_finally_and_variants_with_short_strings.pas $(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings > /dev/null
 	$(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings | diff -u test/test_interfaces_generics_finally_and_variants_with_short_strings.expected -
 	./$(COMPILER) test/test_enumerators_helpers_and_objects_with_short_strings.pas $(TESTTMP)/test_enumerators_helpers_and_objects_with_short_strings > /dev/null

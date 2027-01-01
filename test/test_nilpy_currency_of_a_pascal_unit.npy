@@ -1,0 +1,27 @@
+import 'nilpy_currency_unit.pas' as curu
+print(curu.Tax(100.0))
+print(curu.Tax(100))
+print(curu.Half(5.0))
+x = curu.Half(3)
+print(x + 1)
+print(curu.Base)
+a = curu.TAcc()
+a.Dep(2.5)
+a.Dep(1)
+print(a.Bal)
+l = [curu.Tax(10.0), x]
+print(l)
+a.Bal = 5.0
+a.Bal += 1.25
+print(a.Bal)
+curu.Base = 3
+curu.Base = curu.Base * 2
+print(curu.Base)
+def f(v):
+    return v * 2
+print(f(curu.Tax(10.0)))
+def g() -> float:
+    return curu.Base
+print(g(), str(a.Bal), a.Bal == 6.25, "%.2f" % a.Bal, f"{a.Bal:.1f}")
+a.Dep(a.Bal)
+print(a.Bal, int(a.Bal), round(a.Bal, 1), -a.Bal)

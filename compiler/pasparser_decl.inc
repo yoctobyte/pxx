@@ -261,7 +261,6 @@ end;
 function SemKindMatches(tk: TTypeKind; sem: Integer): Boolean;
 begin
   if SemIsBool(sem) then Result := tk = BoolStorageKindOf(sem)
-  else if sem = SEM_CURRENCY then Result := tk = tyDouble
   else Result := EnumKindMatches(tk, SemEnumOf(sem));
 end;
 
@@ -3364,7 +3363,7 @@ begin
     reason := TLSREFUSE_ARRAY;
     Exit;
   end;
-  if not (TypeIsOrdinal(tk) or TypeIsFloat(tk) or (CProgramMode and (tk = tyRecord))) then
+  if not (TypeIsOrdinal(tk) or TypeIsFloat(tk) or (tk = tyCurrency) or (CProgramMode and (tk = tyRecord))) then
   begin
     why := spelling + ' ' + Syms[idx].Name + ': only ordinal, pointer and floating-point '
          + 'thread-local variables are supported. A managed type (string, interface, '
@@ -3989,7 +3988,7 @@ begin
 	        element path gives, and the refusal below still names everything else.
 	        bug-a-a-static-array-assigned-to-a-dynamic-array-stores-its-address }
 	      if isDyn and (SymDynElemRowLen[idx] > 0) and (CurTok.Kind = tkLParen) and
-	         (TypeIsOrdinal(elemTk) or TypeIsFloat(elemTk)) then
+	         (TypeIsOrdinal(elemTk) or TypeIsFloat(elemTk) or (elemTk = tyCurrency)) then
 	      begin
 	        drRows := 1; drDepth := 1; drK := TokPos;
 	        while (drK < TokCount) and (drDepth > 0) do
@@ -4756,6 +4755,8 @@ begin
   { `d: Char = ','` goes to ConstEval below: a character is an ordinal, and as
     text the call passed a byte of the literal's address
     bug-p-a-character-parameters-default-is-a-byte-of-an-address }
+  else if (paramTk = tyCurrency) and (CurTok.Kind <> tkLBrack) and (CurTok.Kind <> tkString) then
+    val := ConstEvalCur
   else if CurTok.Kind = tkFloat then
   begin
     val := CurTok.IVal;   { StrToDoubleBits — already the IEEE bits }
@@ -5260,7 +5261,6 @@ begin
         AllocStaticLocal := constIsStatic;
         cBssBefore := BSSSize;
         cIdx := AllocArray(name, cElemTk, cLo, cHi);
-        if (cElemSem = SEM_CURRENCY) and (cElemTk = tyDouble) then SymElemEnumId[cIdx] := cElemSem;
         cBssAfter := BSSSize;
         AllocStaticLocal := False;
         if (cElemTk = tyPointer) or (cElemTk = tyRecord) then
@@ -5542,9 +5542,6 @@ begin
         end;
         end;
         if cElem <> cFlatLen then Error('wrong number of array constant elements');
-        if (cElemSem = SEM_CURRENCY) and (cElemTk = tyDouble) and not isLocalConst then
-          for cElem := cFirstPI to PendingInitCount - 1 do
-            PendingInitVal[cElem] := CurRoundBits(PendingInitVal[cElem]);
         { The whole extent is now recorded as one pending store per element. If
           every one of them is a plain ordinal/float literal, bake the bytes
           into .data instead and drop the stores -- see

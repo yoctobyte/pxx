@@ -3266,22 +3266,30 @@ begin
   Result := FloatToStr(d);
 end;
 
-function CurrText(v: Double): AnsiString;
-{ A Currency, which here is a Double: its four decimals, fewer where a Double
-  holds fewer (beyond 9E11), no zeros at the end. FloatToStr stops at 15
-  digits and cut 123456789012.3456. }
-var d, n: Integer; a: Double;
+function CurrText(c: Currency): AnsiString;
+{ its four decimals, without the zeros at the end }
+var n: Integer;
 begin
-  d := 4;
-  a := Abs(v);
-  while (d > 0) and (a >= 9e11) do begin a := a / 10; Dec(d); end;
-  Result := FmtFixed(v, d);
+  Str(c: 0: 4, Result);
   n := Length(Result);
-  if d > 0 then
+  while Result[n] = '0' do Dec(n);
+  if Result[n] = '.' then Dec(n);
+  SetLength(Result, n);
+end;
+
+function CurrParse(const s: AnsiString; const fs: TFormatSettings; out value: Currency): Boolean;
+var t: AnsiString; i, code: Integer;
+begin
+  t := Trim(s);
+  Result := t <> '';
+  for i := 1 to Length(t) do
+    if t[i] = fs.DecimalSeparator then t[i] := '.'
+    else if not (t[i] in ['0'..'9', '+', '-', 'e', 'E']) then Result := False;
+  value := 0;
+  if Result then
   begin
-    while Result[n] = '0' do Dec(n);
-    if Result[n] = '.' then Dec(n);
-    SetLength(Result, n);
+    Val(t, value, code);
+    Result := code = 0;
   end;
 end;
 
@@ -3292,12 +3300,12 @@ end;
 
 function StrToCurr(const s: AnsiString; const fs: TFormatSettings): Currency;
 begin
-  Result := StrToFloat(s, fs);
+  if not CurrParse(s, fs, Result) then Result := StrToFloat(s, fs);
 end;
 
 function StrToCurrDef(const s: AnsiString; def: Currency; const fs: TFormatSettings): Currency;
 begin
-  Result := StrToFloatDef(s, def, fs);
+  if not CurrParse(s, fs, Result) then Result := def;
 end;
 
 function CurrToStr(C: Currency): AnsiString;
@@ -3307,14 +3315,14 @@ end;
 
 function StrToCurrDef(const s: AnsiString; def: Currency): Currency;
 begin
-  Result := StrToFloatDef(s, def);
+  if not CurrParse(s, DefaultFormatSettings, Result) then Result := def;
 end;
 
 function StrToCurr(const s: AnsiString): Currency;
 begin
   { raises through StrToFloat, and FPC's message for a bad currency is the
     same '"%s" is an invalid float' — verified, not assumed }
-  Result := StrToFloat(s);
+  if not CurrParse(s, DefaultFormatSettings, Result) then Result := StrToFloat(s);
 end;
 
 function FloatToStrF(value: Double; precision: Integer): AnsiString;
@@ -3794,7 +3802,7 @@ begin
     'd', 'u', 'x': ok := (t = vtInteger) or (t = vtInt64) or (t = vtQWord) or
                          (t = vtBoolean) or (t = vtChar) or (t = vtVariant);
     'f', 'g', 'e', 'n', 'm': ok := (t = vtExtended) or (t = vtInteger) or
-                         (t = vtInt64) or (t = vtQWord) or (t = vtVariant);
+                         (t = vtInt64) or (t = vtQWord) or (t = vtVariant) or (t = vtCurrency);
     'p': ok := t = vtPointer;
     's': ok := t <> vtPointer;
   else
@@ -3820,6 +3828,7 @@ begin
     vtBoolean: Result := Ord(v.VBoolean);
     vtChar:    Result := Ord(v.VChar);
     vtExtended: Result := Trunc(PDoubleRec(v.VExtended)^);
+    vtCurrency: Result := Trunc(v.VCurrency^);
     {$ifdef PXX_VARREC_VARIANT}
     vtVariant: if PXXVarRecHook <> nil then PXXVarRecHook(v.VVariant, 1, sv, Result, dv) else Result := 0;
     {$endif}
@@ -3840,6 +3849,7 @@ begin
     vtQWord:      Result := UIntToStr(PQWordRec(v.VInt64)^);
     vtBoolean:    if v.VBoolean then Result := 'TRUE' else Result := 'FALSE';
     vtExtended:   Result := FloatToStr(PDoubleRec(v.VExtended)^);
+    vtCurrency:   Result := CurrToStr(v.VCurrency^);
     {$ifdef PXX_VARREC_VARIANT}
     vtVariant:    begin Result := ''; if PXXVarRecHook <> nil then PXXVarRecHook(v.VVariant, 0, Result, iv, dv); end;
     vtWideChar:   Result := v.VWideChar;
@@ -3854,6 +3864,7 @@ var sv: AnsiString; iv: Int64;
 begin
   case v.VType of
     vtExtended: Result := PDoubleRec(v.VExtended)^;
+    vtCurrency: Result := v.VCurrency^;
     vtInteger:  Result := v.VInteger;
     vtInt64:    Result := PInt64Rec(v.VInt64)^;
     vtQWord:    Result := PQWordRec(v.VInt64)^;
@@ -3863,6 +3874,13 @@ begin
   else
     Result := 0;
   end;
+end;
+
+function FmtArgFixed(const v: TVarRec; prec: Integer): AnsiString;
+{ with prec decimals; a Currency has more digits than a Double }
+begin
+  if v.VType = vtCurrency then Str(v.VCurrency^: 0: prec, Result)
+  else Result := FmtFixed(FmtArgFloat(v), prec);
 end;
 
 { Keep the first `keep` digits of an EXACT digit string, rounding
@@ -4127,10 +4145,10 @@ end;
   CurrencyFormat / NegCurrFormat layout codes. Only the layouts FPC's defaults
   select (1 and 5) plus their obvious siblings are laid out; anything else
   falls back to value-then-symbol rather than dropping the symbol. }
-function FmtCurrency(v: Double; prec: Integer; const fs: TFormatSettings): AnsiString;
-var body: AnsiString; neg: Boolean;
+function FmtCurrency(body: AnsiString; const fs: TFormatSettings): AnsiString;
+{ body: the amount with its decimals }
+var neg: Boolean;
 begin
-  body := FmtFixed(v, prec);
   neg := (body <> '') and (body[1] = '-');     { -0.001 is 0.00 }
   if neg then Delete(body, 1, 1);
   body := FmtGroup(body, fs);
@@ -4169,7 +4187,7 @@ begin
   case format of
     ffFixed:    Result := FmtSep(FmtFixed(value, Digits), fs);
     ffNumber:   Result := FmtGroup(FmtFixed(value, Digits), fs);
-    ffCurrency: Result := FmtCurrency(value, Digits, fs);
+    ffCurrency: Result := FmtCurrency(FmtFixed(value, Digits), fs);
     { the ONE format that reads Digits as an exponent width rather than as a
       decimal count — see the interface table }
     ffExponent:
@@ -4192,14 +4210,26 @@ begin
   Result := FloatToStrF(value, format, Precision, Digits, DefaultFormatSettings);
 end;
 
+function CurrFixed(value: Currency; decs: Integer): AnsiString;
+begin
+  Str(value: 0: decs, Result);
+end;
+
 function CurrToStrF(value: Currency; format: TFloatFormat; Digits: Integer; const fs: TFormatSettings): AnsiString;
 begin
-  Result := FloatToStrF(value, format, 19, Digits, fs);
+  case format of
+    ffFixed:    Result := FmtSep(CurrFixed(value, Digits), fs);
+    ffNumber:   Result := FmtGroup(CurrFixed(value, Digits), fs);
+    ffCurrency: Result := FmtCurrency(CurrFixed(value, Digits), fs);
+    ffGeneral:  Result := FmtSep(CurrText(value), fs);
+  else
+    Result := FloatToStrF(value, format, 19, Digits, fs);
+  end;
 end;
 
 function CurrToStrF(value: Currency; format: TFloatFormat; Digits: Integer): AnsiString;
 begin
-  Result := FloatToStrF(value, format, 19, Digits, DefaultFormatSettings);
+  Result := CurrToStrF(value, format, Digits, DefaultFormatSettings);
 end;
 
 { The end of the quoted text that starts at fmt[i], or the last character }
@@ -4235,7 +4265,7 @@ end;
 
 { One picture section applied to value >= 0. A first pass counts places, a
   second one writes. }
-function PicApply(const f: AnsiString; value: Double; const fs: TFormatSettings): AnsiString;
+function PicApply(const f: AnsiString; value: Double; const cur: Currency; isCur: Boolean; const fs: TFormatSettings): AnsiString;
 var
   i, k, r, pass, intPl, intMin, decPl, decMin, expMin, e10, exponent, p, q: Integer;
   grouped, afterDot, scientific, plus: Boolean;
@@ -4358,7 +4388,7 @@ begin
       end
       else
       begin
-        ds := FmtFixed(value, decPl);
+        if isCur then Str(cur: 0: decPl, ds) else ds := FmtFixed(value, decPl);
         k := Pos('.', ds);
         if k = 0 then ip := ds
         else
@@ -4400,7 +4430,7 @@ begin
   if sect = '' then sect := PicSection(fmt, 0);
   if value < 0 then value := -value;
   if sect = '' then Result := neg + FloatToStr(value, fs)
-  else Result := neg + PicApply(sect, value, fs);
+  else Result := neg + PicApply(sect, value, 0, False, fs);
 end;
 
 function FormatFloat(const fmt: AnsiString; value: Double): AnsiString;
@@ -4409,13 +4439,27 @@ begin
 end;
 
 function FormatCurr(const fmt: AnsiString; value: Currency; const fs: TFormatSettings): AnsiString;
+var sect, neg: AnsiString; d: Double;
 begin
-  Result := FormatFloat(fmt, value, fs);
+  neg := '';
+  sect := '';
+  if value < 0 then
+  begin
+    sect := PicSection(fmt, 1);
+    if sect = '' then neg := '-';
+  end
+  else if value = 0 then
+    sect := PicSection(fmt, 2);
+  if sect = '' then sect := PicSection(fmt, 0);
+  if value < 0 then value := -value;
+  d := value;
+  if sect = '' then Result := neg + CurrToStr(value, fs)
+  else Result := neg + PicApply(sect, d, value, True, fs);
 end;
 
 function FormatCurr(const fmt: AnsiString; value: Currency): AnsiString;
 begin
-  Result := FormatFloat(fmt, value, DefaultFormatSettings);
+  Result := FormatCurr(fmt, value, DefaultFormatSettings);
 end;
 
 function Format(const fmt: AnsiString; const args: array of const; const fs: TFormatSettings): AnsiString;
@@ -4550,8 +4594,8 @@ begin
         begin
           if argIdx < Length(args) then
           begin
-            if hasPrec then piece := FmtSep(FmtFixed(FmtArgFloat(args[argIdx]), prec), fs)
-            else piece := FmtSep(FmtFixed(FmtArgFloat(args[argIdx]), 2), fs);
+            if hasPrec then piece := FmtSep(FmtArgFixed(args[argIdx], prec), fs)
+            else piece := FmtSep(FmtArgFixed(args[argIdx], 2), fs);
           end;
           Inc(argIdx);
         end;
@@ -4586,8 +4630,8 @@ begin
             precision says otherwise }
           if argIdx < Length(args) then
           begin
-            if hasPrec then piece := FmtGroup(FmtFixed(FmtArgFloat(args[argIdx]), prec), fs)
-            else piece := FmtGroup(FmtFixed(FmtArgFloat(args[argIdx]), 2), fs);
+            if hasPrec then piece := FmtGroup(FmtArgFixed(args[argIdx], prec), fs)
+            else piece := FmtGroup(FmtArgFixed(args[argIdx], 2), fs);
           end;
           Inc(argIdx);
         end;
@@ -4595,8 +4639,8 @@ begin
         begin
           if argIdx < Length(args) then
           begin
-            if hasPrec then piece := FmtCurrency(FmtArgFloat(args[argIdx]), prec, fs)
-            else piece := FmtCurrency(FmtArgFloat(args[argIdx]), fs.CurrencyDecimals, fs);
+            if not hasPrec then prec := fs.CurrencyDecimals;
+            piece := FmtCurrency(FmtArgFixed(args[argIdx], prec), fs);
           end;
           Inc(argIdx);
         end;
@@ -7363,10 +7407,8 @@ begin
 end;
 
 function TryStrToCurr(const s: AnsiString; out value: Currency): Boolean;
-var d: Double;
 begin
-  Result := TryStrToFloat(s, d);
-  value := d;
+  Result := CurrParse(s, DefaultFormatSettings, value);
 end;
 
 function FloatToCurr(const value: Double): Currency;

@@ -50,6 +50,7 @@ type
   PVarRecInt64  = ^Int64;
   PVarRecQWord  = ^QWord;
   PVarRecDouble = ^Double;
+  PVarRecCurr   = ^Currency;
   PVarRecVariant = ^Variant;
   TPXXVarRecProc = procedure(p: Pointer; what: Integer; var s: AnsiString; var i: Int64; var d: Double);
   PVarRecStr    = ^string;
@@ -97,7 +98,7 @@ type
     VObject: TObject;
     VClass: TClass;
     VString: PVarRecStr;       { FPC's PShortString; a string pointer here }
-    VCurrency: PVarRecDouble;  { FPC's PCurrency; this RTL models Currency as Double }
+    VCurrency: PVarRecCurr;
     VVariant: PVarRecVariant;
     VInterface: Pointer;
     VWideChar: WideChar;

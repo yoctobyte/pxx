@@ -1524,7 +1524,7 @@ begin
   { Double occupies an a2:a3 pair / 8-byte slot, same shape as Int64 — the
     value-model paths (const/load/store) treat it as 64-bit. Float arithmetic is
     dispatched separately (IsFloatXtensa, checked first). }
-  Result := (tk = tyInt64) or (tk = tyUInt64) or (tk = tyDouble);
+  Result := KindIsInt64Like(tk) or (tk = tyDouble);
 end;
 
 function IsFloatXtensa(tk: TTypeKind): Boolean;
@@ -1691,7 +1691,7 @@ begin
   Result := 0;
   if IRIVal[node] = 1 then Exit;
   tk := IntToTypeKind(IRTk[node]);
-  if not ((tk = tyInt64) or (tk = tyUInt64)) then Exit;
+  if not (KindIsInt64Like(tk)) then Exit;
   lk := IRValueKind(IRA[node]);
   rk := IRValueKind(IRB[node]);
   if IsFloatXtensa(lk) or IsFloatXtensa(rk) then Exit;
@@ -3153,7 +3153,7 @@ begin
             riscv32's. bug-a-xtensa-has-no-q-plus-overflow-check-emitter-so-it-wraps-silently }
           if (IRB[node] >= 0) and (IRKind[IRB[node]] = IR_BINOP) and
              (IRIVal[IRB[node]] = 1) and
-             TypeIsOrdinal(Syms[IRA[node]].TypeKind) and
+             KindIsWord(Syms[IRA[node]].TypeKind) and
              (not Syms[IRA[node]].IsArray) and
              (TypeSlotSize(Syms[IRA[node]].TypeKind) < 8) and
              (Is64BitXtensa(IntToTypeKind(IRTk[IRB[node]])) or
@@ -5095,8 +5095,7 @@ begin
           end
           else if (procIdx >= 0) and
              (i < Procs[procIdx].ParamCount) and
-             ((Procs[procIdx].Params[i].TypeKind = tyInt64) or
-              (Procs[procIdx].Params[i].TypeKind = tyUInt64)) and
+             (KindIsInt64Like(Procs[procIdx].Params[i].TypeKind)) and
              (not Procs[procIdx].Params[i].IsRef) and
              (not Procs[procIdx].Params[i].IsArray) then
           begin
@@ -5349,7 +5348,7 @@ begin
               else
                 EmitXtensaHelperCall(XtensaHelperProc('PXXWriteFrozenW'), 2);
             end
-            else if Is64BitXtensa(tk) or TypeIsOrdinal(tk) or (tk = tyUnknown) then
+            else if Is64BitXtensa(tk) or KindIsWord(tk) or (tk = tyUnknown) then
             begin
               { PXXWriteDecW(v: Int64; uns, wid) -- v in a2:a3, so uns/wid land
                 in a4/a5 and the call takes four argument words. }
@@ -5503,7 +5502,7 @@ begin
             xtensa_mov(XtensaArgRegN(0), reg_xtensa_a2);
           EmitCallProc(procIdx);
         end
-        else if TypeIsOrdinal(tk) then
+        else if KindIsWord(tk) then
         begin
           IREmitNodeXtensa(IRA[node]);           { a2 = target address }
           procIdx := FindProc('PXXReadVarInt');
@@ -5825,7 +5824,7 @@ begin
         EmitNode64Xtensa(IRA[node]);             { value -> a2:a3 }
         EmitAsmXtensa(['movi a8, -1', 'xor a2, a2, a8', 'xor a3, a3, a8']);
       end
-      else if TypeIsOrdinal(IntToTypeKind(IRTk[node])) and
+      else if KindIsWord(IntToTypeKind(IRTk[node])) and
               (IntToTypeKind(IRTk[node]) <> tyBoolean) then
       begin
         { 32-bit integer/ordinal: bitwise complement (mirror i386/aarch64), not a
