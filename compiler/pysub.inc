@@ -13995,6 +13995,60 @@ begin
     end;
 end;
 
+{ Library classes that take type parameters, and hand back themselves }
+const PY_LIB_GENERICS =
+  ' logging.LoggerAdapter logging.StreamHandler queue.Queue queue.LifoQueue queue.PriorityQueue' +
+  ' queue.SimpleQueue asyncio.Queue asyncio.LifoQueue asyncio.PriorityQueue asyncio.Future asyncio.Task' +
+  ' concurrent.futures.Future contextvars.ContextVar contextvars.Token weakref.ref weakref.ReferenceType' +
+  ' weakref.WeakSet weakref.WeakKeyDictionary weakref.WeakValueDictionary functools.partial' +
+  ' functools.partialmethod functools.cached_property subprocess.Popen subprocess.CompletedProcess' +
+  ' tempfile.TemporaryDirectory tempfile.SpooledTemporaryFile itertools.chain graphlib.TopologicalSorter ';
+
+{ `logging.LoggerAdapter[Any]`, and `Queue[int]` after `from queue import
+  Queue`: the subscript goes. }
+procedure PySubLibGenerics(lo: Integer);
+var i, k, z, st: Integer; path, own: AnsiString;
+begin
+  own := '';
+  for i := lo + 1 to TokCount - 4 do
+    if (Tokens[i].Kind = tkIdent) and PyNcIs(i, 'from') and PyNcLineStart(i, lo) then
+    begin
+      path := '';
+      k := i + 1;
+      while (k < TokCount - 2) and (Tokens[k].Kind in [tkIdent, tkDot]) do
+      begin
+        if Tokens[k].Kind = tkDot then path := path + '.' else path := path + PyLexTokText(k);
+        Inc(k);
+      end;
+      if (path = '') or (Pos(' ' + path + '.', PY_LIB_GENERICS) = 0) then Continue;
+      z := PyNcEnd(i);
+      if z > TokCount - 2 then z := TokCount - 2;
+      for k := k to z do
+        if (Tokens[k].Kind = tkIdent) and not PyNcIs(k + 1, 'as') and not PyNcIs(k - 1, 'as') and
+           (Pos(' ' + path + '.' + PyLexTokText(k) + ' ', PY_LIB_GENERICS) > 0) then
+          own := own + ' ' + PyLexTokText(k) + ' ';
+    end;
+  for i := TokCount - 3 downto lo + 1 do
+    if (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkLBrack) then
+    begin
+      st := i;
+      path := PyLexTokText(i);
+      while (st - 2 > lo) and (Tokens[st - 1].Kind = tkDot) and (Tokens[st - 2].Kind = tkIdent) do
+      begin
+        st := st - 2;
+        path := PyLexTokText(st) + '.' + path;
+      end;
+      if Tokens[st - 1].Kind = tkDot then Continue;
+      if st = i then
+      begin
+        if Pos(' ' + path + ' ', own) = 0 then Continue;
+      end
+      else if Pos(' ' + path + ' ', PY_LIB_GENERICS) = 0 then Continue;
+      z := PySubClose(i + 1);
+      if z > 0 then RemoveTokens(i + 1, z - i);
+    end;
+end;
+
 { `class Stack(Generic[T])`, `class Stack[T]`, `def f[T](x: T)`: the type
   parameters say nothing at run time. `Stack[int]` is Stack wherever it stands. }
 procedure PySubGenerics(lo: Integer);
@@ -32942,6 +32996,7 @@ begin
   PySubStarAnns(lo);
   PySubGenerics(lo);
   PySubImportedGenerics(lo);
+  PySubLibGenerics(lo);
   PySubClassItems(lo);
   PySubBareTuples(lo);
   PySubTupleKeys(lo);

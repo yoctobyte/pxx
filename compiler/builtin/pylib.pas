@@ -3190,6 +3190,10 @@ function pybtype_of_value(const x: Variant): Int64;
   shape (`type(x) == int`, `print(type(x))`, `type(x) is str`) comes here.
   bug-n-a-type-name-is-not-a-first-class-value }
 function pytype_of_v(const x: Variant): Variant;
+{ What open() gives is a TPyFile whatever it is for. io, where a program has
+  it, names its classes: TextIOWrapper, BufferedReader, BufferedWriter,
+  BufferedRandom, FileIO. type() then answers with the one the file is. }
+procedure PySetFileClasses(text, reader, writer, random, raw: Pointer);
 { `t = str` then `t(5)` — calling a builtin type held as a VALUE, which in
   Python is the CONVERSION. The dynamic-call sites route here for a VT_BTYPE
   callee exactly as they route a VT_CLASSREF one to PyClassRefNew. }
@@ -42294,6 +42298,26 @@ begin
   end;
 end;
 
+var PyFileClasses: array[0..4] of Pointer;
+
+procedure PySetFileClasses(text, reader, writer, random, raw: Pointer);
+begin
+  PyFileClasses[0] := text;
+  PyFileClasses[1] := reader;
+  PyFileClasses[2] := writer;
+  PyFileClasses[3] := random;
+  PyFileClasses[4] := raw;
+end;
+
+function PyFileClass(f: TPyFile): Pointer;
+begin
+  if not f.FBinary then Result := PyFileClasses[0]
+  else if f.FRaw then Result := PyFileClasses[4]
+  else if f.FNoWrite then Result := PyFileClasses[1]
+  else if f.FNoRead then Result := PyFileClasses[2]
+  else Result := PyFileClasses[3];
+end;
+
 function pytype_look(const x: Variant): Variant;
 { A FUNCTION, unlike pybtype_call0/1 beside it: this one is called straight from
   generated user code into an ordinary temp, which is the shape every other
@@ -42317,6 +42341,9 @@ begin
   o := Pointer(NativeInt(PPyVarRec(@x)^.Payload));
   PPyVarRec(@Result)^.VType := 11;
   PPyVarRec(@Result)^.Payload := Int64(NativeInt(GetInstanceRTTI(o)));
+  if (PyFileClasses[0] <> nil) and (TObject(o) is TPyFile) then
+    if PClassRTTI(GetInstanceRTTI(o))^.NamePtr^ = 'TPyFile' then
+      PPyVarRec(@Result)^.Payload := Int64(NativeInt(PyFileClass(TPyFile(o))));
 end;
 
 function pytype_of_v(const x: Variant): Variant;
@@ -42551,6 +42578,20 @@ var curr, up: PClassRTTI; v: Variant; code: Int64;
 begin
   code := 0;
   curr := nil;
+  if (nm = 'IOBase') or (nm = 'RawIOBase') or (nm = 'BufferedIOBase') or (nm = 'TextIOBase') then
+  begin
+    { the classes over a descriptor, which share TPyFile and not these bases }
+    Result := False;
+    if pyvartag(c) = 11 then curr := PClassRTTI(Pointer(NativeInt(PPyVarRec(@c)^.Payload)));
+    while (curr <> nil) and (Pos(' ' + curr^.NamePtr^ + ' ', PYFILE_CLASSES) = 0) do
+      curr := PClassRTTI(curr^.ParentRTTI);
+    if curr <> nil then
+      Result := (nm = 'IOBase') or
+                (nm = 'RawIOBase') and (curr^.NamePtr^ = 'FileIO') or
+                (nm = 'BufferedIOBase') and (Pos('Buffered', curr^.NamePtr^) = 1) or
+                (nm = 'TextIOBase') and ((curr^.NamePtr^ = 'TextIOWrapper') or (curr^.NamePtr^ = 'TPyFile'));
+    Exit;
+  end;
   if pyvartag(c) = 13 then
   begin
     code := pybtype_code(c);

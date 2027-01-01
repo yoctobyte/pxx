@@ -1,0 +1,19 @@
+wb+ -1 <class '_io.BufferedRandom'> BufferedRandom reader
+   ['BufferedRandom', 'IOBase', 'BufferedIOBase'] 1
+wb -1 <class '_io.BufferedWriter'> BufferedWriter writer
+   ['BufferedWriter', 'IOBase', 'BufferedIOBase'] 1
+rb -1 <class '_io.BufferedReader'> BufferedReader reader
+   ['BufferedReader', 'IOBase', 'BufferedIOBase'] 1
+rb 0 <class '_io.FileIO'> FileIO raw
+   ['FileIO', 'IOBase', 'RawIOBase'] 1
+r -1 <class '_io.TextIOWrapper'> TextIOWrapper text
+   ['TextIOBase', 'TextIOWrapper', 'IOBase'] 1
+[[1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0], [0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0], [0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0], [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 0], [0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0], [0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0], [0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0], [0, 0, 0, 0, 1, 0, 1, 0, 0, 1, 0], [0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 1]]
+something else
+opener a 1 True
+3 True
+abc
+1 True
+a
+3
+8

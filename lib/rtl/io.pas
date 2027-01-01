@@ -1044,4 +1044,9 @@ begin
   Result := pyfile_open_text(path, mode, buffering, encoding, errors, newline);
 end;
 
+initialization
+{$if declared(PySetFileClasses)}
+  PySetFileClasses(Pointer(TextIOWrapper), Pointer(BufferedReader), Pointer(BufferedWriter),
+                   Pointer(BufferedRandom), Pointer(FileIO));
+{$endif}
 end.

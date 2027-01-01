@@ -1,0 +1,87 @@
+# type() of a file is its class of io; library classes take type parameters
+import functools
+import io
+import os
+import queue
+import tempfile
+from builtins import open as file_of
+from contextvars import ContextVar
+from io import BufferedRandom, BufferedReader, BufferedWriter, FileIO, TextIOBase, TextIOWrapper
+from queue import Queue
+from typing import Any
+
+
+def open(path, mode, size):       # a name of its own, as aiofiles has one
+    return file_of(path, mode, size)
+
+
+@functools.singledispatch
+def kind(f, *, loop=None):
+    return "something else"
+
+
+@kind.register(TextIOBase)
+def _(f, *, loop=None):
+    return "text"
+
+
+@kind.register(BufferedWriter)
+def _(f, *, loop=None):
+    return "writer"
+
+
+@kind.register(BufferedReader)
+@kind.register(BufferedRandom)
+def _(f, *, loop=None):
+    return "reader"
+
+
+@kind.register(FileIO)
+def _(f, *, loop=None):
+    return "raw"
+
+
+classes = [BufferedRandom, BufferedReader, BufferedWriter, FileIO, TextIOBase, TextIOWrapper, io.IOBase, io.RawIOBase,
+           io.BufferedIOBase, io.StringIO, io.BytesIO]
+folder = tempfile.mkdtemp()
+path = os.path.join(folder, "a")
+for mode, size in (("wb+", -1), ("wb", -1), ("rb", -1), ("rb", 0), ("r", -1)):
+    with open(path, mode, size) as f:
+        t = type(f)
+        print(mode, size, t, t.__name__, kind(f, loop=1))
+        print("  ", [c.__name__ for c in classes if issubclass(t, c)], [t is c for c in classes].count(True))
+print([[int(issubclass(a, b)) for b in classes] for a in classes])
+print(kind(5))
+
+
+def look(name, flags):
+    print("opener", os.path.basename(name), flags & os.O_ACCMODE, bool(flags & os.O_CREAT))
+    return os.open(name, flags, 0o600)
+
+
+f = functools.partial(file_of, path, mode="w", buffering=-1, encoding=None, errors=None, closefd=True, opener=look)()
+print(f.write("abc"), f.name == path)
+f.close()
+print(functools.partial(file_of, path, opener=None)().read())
+
+Numbers = queue.Queue[int]
+q = Numbers()
+q.put(1)
+print(q.get(), isinstance(q, queue.Queue))
+r = Queue[str](2)
+r.put("a")
+print(r.get())
+v: ContextVar[int] = ContextVar("v", default=3)
+print(v.get())
+
+
+class Twice(queue.Queue[Any]):
+    def twice(self):
+        return 2 * self.get()
+
+
+w = Twice()
+w.put(4)
+print(w.twice())
+os.remove(path)
+os.rmdir(folder)

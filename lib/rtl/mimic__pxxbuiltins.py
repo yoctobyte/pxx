@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: 0BSD
 # `builtins.print` in a module with a print of its own (PySubBuiltinsMod): the
 # builtin under a name nobody has.
+import os
 from typing import Any
 
 
@@ -9,8 +10,28 @@ def b_print(*a: Any, sep: Any = " ", end: Any = "\n", file: Any = None, flush: A
 
 
 def b_open(file: Any, mode: Any = "r", buffering: Any = -1, encoding: Any = None, errors: Any = None,
-           newline: Any = None, closefd: Any = True) -> Any:
-    return open(file, mode, buffering, encoding, errors, newline, closefd)
+           newline: Any = None, closefd: Any = True, opener: Any = None) -> Any:
+    if opener is None or isinstance(file, int):
+        return open(file, mode, buffering, encoding, errors, newline, closefd)
+    flags = os.O_CLOEXEC
+    if "+" in mode:
+        flags |= os.O_RDWR
+    elif "r" not in mode:
+        flags |= os.O_WRONLY
+    if "w" in mode:
+        flags |= os.O_CREAT | os.O_TRUNC
+    elif "a" in mode:
+        flags |= os.O_CREAT | os.O_APPEND
+    elif "x" in mode:
+        flags |= os.O_CREAT | os.O_EXCL
+    fd: Any = opener(file, flags)
+    if not isinstance(fd, int):
+        raise TypeError("expected integer from opener")
+    if fd < 0:
+        raise ValueError("opener returned %d" % fd)
+    f = open(fd, mode, buffering, encoding, errors, newline)
+    f.name = file
+    return f
 
 
 def b_input(prompt: Any = "") -> str:
