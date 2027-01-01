@@ -3256,6 +3256,33 @@ begin
           end;
           Exit;
         end;
+        { A record LARGER than a pair is held in its slot (the load arm hands
+          out the slot's ADDRESS), so a store of an aggregate-returning call
+          into one copies the bytes the callee filled. The IR does this for the
+          temp that holds a call's result while an open-array argument is
+          copied back (`y := F(v)` with `var a: array of T`): the store wrote
+          the destination's address as one word, the load then handed out the
+          slot, and `y` got that pointer's bytes -- F(v).n read 0. A move: the
+          call's own destination is not finalized twice, and the copy into the
+          real variable that follows retains.
+          bug-a-wasm32-drops-a-body-that-passes-a-static-array-to-a-function-returning-a-record }
+        if (tk = tyRecord) and (not Syms[si].IsArray) and (IRB[node] >= 0) then
+          if RecSize(SymTR[si].RecId) > 8 then
+            if (IRKind[IRB[node]] = IR_CALL) and (IRA[IRB[node]] >= 0) and (IRA[IRB[node]] < ProcCount) then
+              if ABIRetViaHiddenDestProc(IRA[IRB[node]]) then
+              begin
+                IREmitNode386(IRB[node]);                        { eax = the filled destination }
+                EmitB($89); EmitB($C6);                          { mov esi, eax }
+                if Syms[si].Kind = skGlobal then
+                  begin EmitB($BF); EmitGlobRef(Syms[si].Offset); end           { mov edi, slot }
+                else if (Syms[si].Kind = skParam) and Syms[si].IsRef then
+                  begin EmitB($8B); EmitFrameDisp386($BD, Syms[si].Offset); end { mov edi, [ebp+off] }
+                else
+                  begin EmitB($8D); EmitFrameDisp386($BD, Syms[si].Offset); end; { lea edi, [ebp+off] }
+                EmitB($B9); EmitI32(RecSize(SymTR[si].RecId));  { mov ecx, size }
+                EmitB($F3); EmitB($A4);                          { rep movsb }
+                Exit;
+              end;
         if Is64Bit386(tk) then
         begin
           EmitNode64_386(IRB[node]);                  { value -> edx:eax }

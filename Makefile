@@ -32168,6 +32168,14 @@ test-core: $(COMPILER)
 	  ./$(COMPILER) --target=$$t -Ilib/crtl/include test/c_call_with_hundreds_of_arguments.c $(TESTTMP)/c_callmany_$$t > /dev/null || exit 1; \
 	  tools/run_target.sh $$t $(TESTTMP)/c_callmany_$$t | diff -u test/c_call_with_hundreds_of_arguments.expected - || exit 1; \
 	done
+	@./$(COMPILER) test/test_a_a_record_result_survives_an_open_array_copy_back.pas $(TESTTMP)/recback_x64 > /dev/null && \
+	  $(TESTTMP)/recback_x64 | diff -u test/test_a_a_record_result_survives_an_open_array_copy_back.expected - || exit 1; \
+	for t in i386 aarch64 arm32 riscv32 wasm32; do \
+	  case $$t in i386) q=qemu-i386;; aarch64) q=qemu-aarch64;; arm32) q=qemu-arm;; riscv32) q=qemu-riscv32;; wasm32) q=wasmtime;; esac; \
+	  command -v $$q >/dev/null 2>&1 || continue; \
+	  ./$(COMPILER) --target=$$t test/test_a_a_record_result_survives_an_open_array_copy_back.pas $(TESTTMP)/recback_$$t > /dev/null || exit 1; \
+	  { tools/run_target.sh $$t $(TESTTMP)/recback_$$t 2>&1; true; } | grep -vE '^( |Error|Caused|$$)' | diff -u test/test_a_a_record_result_survives_an_open_array_copy_back.expected - || exit 1; \
+	done
 	./$(COMPILER) -Ilib/crtl/include -Ilib/crtl/src test/crange_designator_b210.c $(TESTTMP)/crange_designator_b21026
 	$(TESTTMP)/crange_designator_b21026; tools/expect_same.sh crange_designator_b21026-rc "$$?" "42"
 	./$(COMPILER) -Ilib/crtl/include -Ilib/crtl/src test/carray_designated_init_b211.c $(TESTTMP)/carray_designated_init_b21126

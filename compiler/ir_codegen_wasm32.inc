@@ -892,6 +892,39 @@ begin
     WasmLValueAddr(si);
 end;
 
+{ A record-typed slot that holds a POINTER: the temp the IR parks an
+  aggregate-returning call's result in while other statements run between
+  the call and its use (`J := K(n, pw)` with an open-array argument copied
+  back after the call: store_sym tmp := call; ...; load_sym tmp). The call's
+  value is the address of its hidden destination (WasmNodeIsAggRetCall), and
+  every register backend stores and loads that word as it is. Recorded at the
+  store, per body, so a load of a record slot nothing stored a call result
+  into is still refused rather than read as an address.
+  bug-a-wasm32-drops-a-body-that-passes-a-static-array-to-a-function-returning-a-record }
+var
+  WasmAggTmpSym, WasmAggTmpProc: array of Integer;
+  WasmAggTmpCount: Integer;
+
+procedure WasmNoteAggTmp(si: Integer);
+begin
+  if WasmAggTmpCount >= Length(WasmAggTmpSym) then
+  begin
+    SetLength(WasmAggTmpSym, 2 * WasmAggTmpCount + 16);
+    SetLength(WasmAggTmpProc, 2 * WasmAggTmpCount + 16);
+  end;
+  WasmAggTmpSym[WasmAggTmpCount] := si;
+  WasmAggTmpProc[WasmAggTmpCount] := CurProc;
+  Inc(WasmAggTmpCount);
+end;
+
+function WasmIsAggTmp(si: Integer): Boolean;
+var i: Integer;
+begin
+  Result := False;
+  for i := 0 to WasmAggTmpCount - 1 do
+    if (WasmAggTmpSym[i] = si) and (WasmAggTmpProc[i] = CurProc) then Result := True;
+end;
+
 { Classify a frame slot, recording the body as unlowered if its type has no
   wasm value type at all (a record, a set, a variant). }
 function WasmSlotType(si: Integer; var vt: Byte): Boolean;
@@ -913,6 +946,12 @@ begin
      or (Syms[si].TypeKind = tySet) then
   begin
     WasmLValueAddr(si);
+    Exit;
+  end;
+  if (Syms[si].TypeKind = tyRecord) and (not Syms[si].IsArray) and WasmIsAggTmp(si) then
+  begin
+    WasmLValueAddr(si);
+    WasmTypeLoad(tyPointer, WT_I32);
     Exit;
   end;
   if not WasmSlotType(si, vt) then
@@ -1085,6 +1124,11 @@ begin
     answering True here would have handed a consumer whatever was on the
     stack. WasmNodeIsAggRetCall carries the field-per-kind detail. }
   if WasmNodeIsAggRetCall(node) and (want = WT_I32) then Exit;
+  { ...and the record temp such a call's address was parked in
+    (WasmIsAggTmp): its load is that same address }
+  if (node >= 0) and (IRKind[node] = IR_LOAD_SYM) and (want = WT_I32) then
+    if (IRA[node] >= 0) and (Syms[IRA[node]].TypeKind = tyRecord) then
+      if WasmIsAggTmp(IRA[node]) then Exit;
   { IR_DYNUNIQUE is the third of the same family, and the most clear-cut: the
     node's whole content is "a dynamic-array level", its value is that level's
     DATA POINTER, and its type kind describes the ELEMENT — so an
@@ -6971,6 +7015,18 @@ begin
           go through IRFrozenKindOfAddr's "tyString when undeterminable". }
         WasmEmitFrozenStore(True, IRA[node], IRB[node], SymStrCap[IRA[node]],
                             Syms[IRA[node]].TypeKind)
+      else if (Syms[IRA[node]].TypeKind = tyRecord) and (not Syms[IRA[node]].IsArray) and
+              (Syms[IRA[node]].Name = '') and WasmNodeIsAggRetCall(IRB[node]) then
+      begin
+        { the address of the call's filled destination, parked (see WasmIsAggTmp) }
+        WasmLValueAddr(IRA[node]);
+        WasmEmitValueAs(IRB[node], WT_I32, 'assignment to ' + WasmSymLabel(IRA[node]));
+        if not WasmBodyBroken then
+        begin
+          WasmTypeStore(tyPointer, WT_I32);
+          WasmNoteAggTmp(IRA[node]);
+        end;
+      end
       else if WasmSlotType(IRA[node], pvt) then
       begin
         WasmLValueAddr(IRA[node]);
