@@ -1484,8 +1484,9 @@ procedure EmitIDivMod64Core_386(wantMod: Boolean);
 { Signed 64-bit divide/mod with the same calling convention as the unsigned
   core. Truncated division: quotient sign = dividend xor divisor; remainder
   takes the dividend's sign. Operands are made non-negative in place, the
-  unsigned core runs, then the result sign is applied. The 1-byte sign-flag
-  state is stashed in INTBUF (free during arithmetic, single-threaded). }
+  unsigned core runs, then the result sign is applied. The sign flags wait on
+  the stack, under the dividend the core pops: a fixed byte was shared by the
+  threads, and one's sign went into another's quotient. }
 var dpos, npos, doneOff: Integer;
 begin
   EmitAsm386([
@@ -1510,15 +1511,17 @@ begin
     'neg esi',
     'adc edi, 0',
     'neg edi',                         { abs dividend }
-    'mov [esp], esi',
-    'mov [esp+4], edi',
     'or ebx, 2',                       { remainder negate }
     'xor ebx, 1'                       { flip quotient negate }
   ]);
   PatchRel8(npos);         { .npos: }
-  EmitB($88); EmitB($1D); EmitDataRef(INTBUF_OFFSET); { mov [INTBUF], bl (stash flags) }
+  EmitAsm386([
+    'mov [esp+4], ebx',                { flags, N.hi, N.lo }
+    'mov [esp], edi',
+    'push esi'
+  ]);
   EmitUDivMod64Core_386(wantMod);                  { result in edx:eax }
-  EmitB($8A); EmitB($1D); EmitDataRef(INTBUF_OFFSET); { mov bl, [INTBUF] }
+  EmitAsm386('pop ebx');
   if wantMod then
     begin EmitB($F6); EmitB($C3); EmitB($02); end  { test bl, 2 }
   else
