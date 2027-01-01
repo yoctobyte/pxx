@@ -60,3 +60,18 @@ class Holder:
 print(Holder().ok(3), Holder().ok(3.5))
 for name, typ in {"opt": Opt, "two": Two}.items(): print(name, isinstance(None, typ))
 print(hash(int | str) == hash(str | int), (int | str) in [str | int], {A | B: 1}[B | A], (1, 2) == (A | B))
+
+# a union with a type variable in it
+import typing as t
+from typing import TypeVar, Union
+K = t.TypeVar("K")
+V = TypeVar("V", bound=int)
+class MT: pass
+AK = K | MT
+BK = Union[V, MT]
+CK: t.TypeAlias = MT | V
+def ftv(a: AK, b: BK[int], c: "CK" = None) -> AK[str]: return (a, b, c)
+print(ftv(1, 2), ftv(MT, 3)[1])
+class Box(t.Generic[K]):
+    def get(self, d: K | MT) -> K | MT: return d
+print(Box[int]().get(4))

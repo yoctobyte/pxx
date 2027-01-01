@@ -17916,7 +17916,19 @@ const
          'MutableSequence:MutableSet:Mapping:MutableMapping:Awaitable:Coroutine:AsyncIterable:AsyncIterator:' +
          'MappingView:KeysView:ItemsView:ValuesView:';
   OWN = ':List=list:Dict=dict:Set=set:FrozenSet=frozenset:Tuple=tuple:Type=type:Text=str:';
-var i, r, e, n: Integer; b: TPyTokBuf; ok, union, call: Boolean; typs: AnsiString;
+var i, r, e, n: Integer; b: TPyTokBuf; ok, union, call, tvar: Boolean; typs: AnsiString;
+
+  { `KT = TypeVar("KT")`: any type will do }
+  function IsTypeVar(const w: AnsiString): Boolean;
+  var k: Integer;
+  begin
+    Result := True;
+    for k := lo to TokCount - 6 do
+      if PyNcIs(k, w) and (Tokens[k + 1].Kind = tkAssign) then
+        if PyNcIs(k + 2, 'TypeVar') and (Tokens[k + 3].Kind = tkLParen) or
+           (Tokens[k + 3].Kind = tkDot) and PyNcIs(k + 4, 'TypeVar') and (Tokens[k + 5].Kind = tkLParen) then Exit;
+    Result := False;
+  end;
 
   procedure Word_(const w: AnsiString);
   begin
@@ -18009,7 +18021,12 @@ var i, r, e, n: Integer; b: TPyTokBuf; ok, union, call: Boolean; typs: AnsiStrin
           if (d = 0) or not (w[1] in ['A'..'Z', '_']) or (Tokens[c + 1].Kind = tkInteger) then
           begin ok := False; Exit; end;
         end;
-        for k := f to c - 1 do PyTbTok(b, Tokens[k]);
+        if (head = '') and IsTypeVar(w) then
+        begin
+          tvar := True;
+          Word_('object');
+        end
+        else for k := f to c - 1 do PyTbTok(b, Tokens[k]);
       end;
       PyTbAdd(b, tkComma, '', Tokens[f].Line);
     end;
@@ -18062,6 +18079,7 @@ begin
       if (Tokens[n].Kind = tkPipe) or PyNcIs(n, 'Union') or PyNcIs(n, 'Optional') then begin ok := True; Break; end;
     if not ok or not (call or PySubAtTop(i, lo) or PySubInClassBody(i, lo)) then Continue;
     union := False;
+    tvar := False;
     PyTbInit(b);
     Word_('pyunion');
     PyTbAdd(b, tkLParen, '', Tokens[i].Line);
@@ -18071,7 +18089,7 @@ begin
     PyTbAdd(b, tkRParen, '', Tokens[i].Line);
     PyTbAdd(b, tkRParen, '', Tokens[i].Line);
     { plain names alone may be flags: `A | B` stays, and is told at run time }
-    ok := False;
+    ok := tvar;
     for n := r to e - 1 do
       if Tokens[n].Kind in [tkLBrack, tkNil, tkString] then ok := True;
     if not ok then Continue;
