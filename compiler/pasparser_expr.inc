@@ -14220,13 +14220,15 @@ begin
   if (CurTok.Kind = tkIdent) and (not PyExprMode) and
      (CaseEqual(CurTok.SVal, 'is') or CaseEqual(CurTok.SVal, 'as')) and
      (TokPos < TokCount) and (Tokens[TokPos].Kind = tkIdent) and
-     ((FindUClass(GetTokenStr(TokPos)) >= 0) or (UnitQualifierAhead(TokPos) >= 0)) then
+     ((FindUClass(GetTokenStr(TokPos)) >= 0) or (UnitQualifierAhead(TokPos) >= 0) or
+      TokenCaseEqual(TokPos, 'System') and (Tokens[TokPos + 1].Kind = tkDot)) then
   begin
     isIsTest := CaseEqual(CurTok.SVal, 'is');
     isci := -1;
     node := UnitQualifierAhead(TokPos);
+    spI := TokPos;
     Next;
-    if node >= 0 then
+    if (node >= 0) and (TokPos = spI + 1) then   { else TakeQualifiedType has it }
     begin
       Next; Next;   { the unit and its dot }
       isci := FindUClassInUnit(CurTok.SVal, node);
@@ -14239,7 +14241,7 @@ begin
       expression parser, so a legal test answered `expected ')' before '.'`.
       Same function as the ancestor list now asks; it consumes nothing unless
       the run resolves. }
-    if node < 0 then
+    if isci < 0 then
     begin
       isci := EatQualifiedNestedClassRef;
       if isci < 0 then isci := FindUClass(CurTok.SVal);

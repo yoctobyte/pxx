@@ -1343,6 +1343,8 @@ begin
   if atPos < CMainTokEnd then Dec(CMainTokEnd, count);
 end;
 
+procedure TakeQualifiedType; forward;   { symtab.inc }
+
 procedure Next;
 var i, off, len, j: Integer;
 begin
@@ -1363,6 +1365,9 @@ begin
     Inc(i);
   end;
   Inc(TokPos);
+  if (CurTok.Kind = tkIdent) and (TokPos + 1 < TokCount) then
+    if (Tokens[TokPos].Kind = tkDot) and (Tokens[TokPos + 1].Kind = tkIdent) and (TokPos >= 2) then
+      TakeQualifiedType;
 end;
 
 function Eat(k: TTokenKind): Boolean;

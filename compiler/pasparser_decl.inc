@@ -8105,6 +8105,8 @@ begin
   u := PyFindUnitDotted(qn);
   if u < 0 then Exit;
   Result := FindUClassInUnit(mem, u);
+  { an instance of that unit's generic is a row of the unit that made it }
+  if (Result < 0) and (Pos('$', mem) > 1) then Result := FindUClass(mem);
 end;
 
 procedure ParseFuncReturnTypeShape(var retType: TTypeKind;
@@ -9480,6 +9482,7 @@ var
   hadParens: Boolean;
   clsSealed, clsAbstract: Boolean;
   savedPCB: Integer;   { nested-type scoping — see AddClassLikeType }
+  sysNm: AnsiString;
   baseQualCi: Integer;   { `class(TOuter.TInner)` — see the ancestor list }
   gmKw: Integer;       { first token of a generic METHOD header — see ExpandGenericMethod }
   msgK, msgI: Integer;   { a message method, see ClassMsgNth }
@@ -10243,9 +10246,20 @@ begin
               third one missing it; both now ask the same function.
               EatQualifiedNestedClassRef (pasparser_class.inc) consumes nothing
               unless the run resolves to a class-like row. }
+            if PasSourceNow and CaseEqual(CurTok.SVal, 'System') then
+            begin
+              sysNm := CurTok.SVal;
+              if EatSystemQualifier(sysNm) then;
+            end;
             baseQualCi := EatQualifiedNestedClassRef;
             if baseQualCi >= 0 then tmpCi := baseQualCi
             else tmpCi := FindUClass(CurTok.SVal);
+            if (tmpCi < 0) and PasSourceNow and (TokPos < TokCount) and (Tokens[TokPos].Kind = tkDot) then
+            begin
+              { a dotted unit: `class(Generics.Collections.TList<string>)` }
+              sysNm := CurTok.SVal;
+              if ConsumeUnitQualifier(sysNm) >= 0 then tmpCi := FindUClass(sysNm);
+            end;
             { TObject is a registered builtin class row now, so exclude it from
               the parent lookup by name — a real-parent link would relocate
               every `class(TObject)` VMT and break the implicit-root model

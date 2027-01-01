@@ -31438,6 +31438,14 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_generic_class_named_as_a_used_units_class | diff -u test/test_generic_class_named_as_a_used_units_class.expected -
 	./$(COMPILER) test/test_class_named_as_a_nested_class_of_an_instance.pas $(TESTTMP)/test_class_named_as_a_nested_class_of_an_instance > /dev/null
 	$(TESTTMP)/test_class_named_as_a_nested_class_of_an_instance | diff -u test/test_class_named_as_a_nested_class_of_an_instance.expected -
+	./$(COMPILER) test/test_unit_qualified_types.pas $(TESTTMP)/test_unit_qualified_types > /dev/null
+	$(TESTTMP)/test_unit_qualified_types | diff -u test/test_unit_qualified_types.expected -
+	./$(COMPILER) test/test_same_names_in_two_units.pas $(TESTTMP)/test_same_names_in_two_units > /dev/null
+	$(TESTTMP)/test_same_names_in_two_units | diff -u test/test_same_names_in_two_units.expected -
+	./$(COMPILER) test/test_unit_qualified_classes.pas $(TESTTMP)/test_unit_qualified_classes > /dev/null
+	$(TESTTMP)/test_unit_qualified_classes | diff -u test/test_unit_qualified_classes.expected -
+	./$(COMPILER) test/test_dotted_unit_qualified_generics.pas $(TESTTMP)/test_dotted_unit_qualified_generics > /dev/null
+	$(TESTTMP)/test_dotted_unit_qualified_generics | diff -u test/test_dotted_unit_qualified_generics.expected -
 	./$(COMPILER) test/test_interfaces_generics_finally_and_variants_with_short_strings.pas $(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings > /dev/null
 	$(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings | diff -u test/test_interfaces_generics_finally_and_variants_with_short_strings.expected -
 	./$(COMPILER) test/test_enumerators_helpers_and_objects_with_short_strings.pas $(TESTTMP)/test_enumerators_helpers_and_objects_with_short_strings > /dev/null

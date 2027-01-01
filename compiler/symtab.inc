@@ -37,6 +37,42 @@ begin
   while PyUnitMods[p] <> '|' do begin AppendChar(Result, PyUnitMods[p]); Inc(p); end;
 end;
 
+type
+  TQualCtx = record unitIdx, implCi, bodyCi: Integer; end;
+var
+  QualTypeSeen: Boolean;   { a name `unit&Type` was made, see TakeQualifiedType }
+  QualLookup: Boolean;     { such a name is being looked up: no routine's own types }
+
+function FindUnitOrAlias(const name: AnsiString): Integer; forward;
+
+function EnterQualName(const name: AnsiString; var base: AnsiString; var ctx: TQualCtx): Boolean;
+{ `sa&TRec` is the type TRec of unit sa: look for TRec as that unit sees it }
+var p, u: Integer;
+begin
+  EnterQualName := False;
+  p := Pos('&', name);
+  if p <= 1 then Exit;
+  u := FindUnitOrAlias(Copy(name, 1, p - 1));
+  if u < 0 then Exit;
+  base := Copy(name, p + 1, Length(name));
+  ctx.unitIdx := CurrentUnitIdx;
+  ctx.implCi := MethImplOwnerCi;
+  ctx.bodyCi := ParsingClassBodyCi;
+  CurrentUnitIdx := u;
+  MethImplOwnerCi := -1;
+  ParsingClassBodyCi := -1;
+  QualLookup := True;
+  EnterQualName := True;
+end;
+
+procedure LeaveQualName(const ctx: TQualCtx);
+begin
+  CurrentUnitIdx := ctx.unitIdx;
+  MethImplOwnerCi := ctx.implCi;
+  ParsingClassBodyCi := ctx.bodyCi;
+  QualLookup := False;
+end;
+
 function PasSourceNow: Boolean;
 { Pascal is being compiled: a Pascal program and its units, or a Pascal unit in
   a NilPy program, which IsPascalFrontend does not cover. }
@@ -520,6 +556,7 @@ function ScopeHopsToProc(ownerProc: Integer): Integer;
 var p, guard: Integer;
 begin
   if ownerProc < 0 then begin ScopeHopsToProc := MaxInt; Exit; end;
+  if QualLookup then begin ScopeHopsToProc := -1; Exit; end;
   p := ScopeStartProc;
   guard := 0;
   while (p >= 0) and (guard <= ProcCount) do
@@ -537,7 +574,7 @@ function NearestLocalType(const nm: AnsiString): Integer;
 var i, h, hop, best: Integer;
 begin
   best := MaxInt;
-  if (LTyCount > 0) and (ScopeStartProc >= 0) then
+  if (LTyCount > 0) and not QualLookup and (ScopeStartProc >= 0) then
   begin
     h := LTyHashOf(nm);
     for i := LTyCount - 1 downto 0 do
@@ -598,8 +635,15 @@ begin
 end;
 
 function FindTypeAlias(const name: AnsiString): Integer;
-var i, bestRank, r, hop, bestHop, near: Integer; lo, name2: AnsiString; owned, bestOwned: Boolean;
+var i, bestRank, r, hop, bestHop, near: Integer; lo, name2: AnsiString; owned, bestOwned: Boolean; qBase: AnsiString; qCtx: TQualCtx;
 begin
+  if QualTypeSeen then
+    if EnterQualName(name, qBase, qCtx) then
+    begin
+      Result := FindTypeAlias(qBase);
+      LeaveQualName(qCtx);
+      Exit;
+    end;
   near := NearestLocalType(name);
   Result := -1;
   bestRank := -2;
@@ -1007,8 +1051,15 @@ function FindArrayType(const name: AnsiString): Integer;
   is not visible here answers only when nothing else does.
   bug-p-scope-hiding-covers-routines-but-not-types-and-classes
   bug-p-an-array-type-inside-a-generic-class-is-shared-by-its-specializations }
-var i, bestRank, r, guard, near, cls, bestCls: Integer;
+var i, bestRank, r, guard, near, cls, bestCls: Integer; qBase: AnsiString; qCtx: TQualCtx;
 begin
+  if QualTypeSeen then
+    if EnterQualName(name, qBase, qCtx) then
+    begin
+      Result := FindArrayType(qBase);
+      LeaveQualName(qCtx);
+      Exit;
+    end;
   Result := -1;
   bestRank := -2;
   bestCls := -1;
@@ -1201,8 +1252,15 @@ end;
 function FindEnumType(const name: AnsiString): Integer;
 { Latest-named unit wins among the visible rows — see FindUClass.
   bug-p-scope-hiding-covers-routines-but-not-types-and-classes }
-var i, bestRank, r, near: Integer; lo, name2: AnsiString;
+var i, bestRank, r, near: Integer; lo, name2: AnsiString; qBase: AnsiString; qCtx: TQualCtx;
 begin
+  if QualTypeSeen then
+    if EnterQualName(name, qBase, qCtx) then
+    begin
+      Result := FindEnumType(qBase);
+      LeaveQualName(qCtx);
+      Exit;
+    end;
   Result := -1;
   bestRank := -2;
   name2 := name;
@@ -2362,8 +2420,15 @@ function FindUClassImpl(const name: AnsiString; useIdx: Boolean): Integer;
   arms; only which rows are visited differs, and the index visits exactly the
   rows a full scan would have name-matched, in the same ascending order -- which
   is what preserves the documented tie-break (a tie keeps the FIRST row). }
-var i, k, bestRank, r, hop, bestHop, hsh, near: Integer; lo, name2: AnsiString;
+var i, k, bestRank, r, hop, bestHop, hsh, near: Integer; lo, name2: AnsiString; qBase: AnsiString; qCtx: TQualCtx;
 begin
+  if QualTypeSeen then
+    if EnterQualName(name, qBase, qCtx) then
+    begin
+      Result := FindUClassImpl(qBase, useIdx);
+      LeaveQualName(qCtx);
+      Exit;
+    end;
 {$IFDEF PXX_UCLS_STATS}
   PxxFUCCalls := PxxFUCCalls + 1;
   PxxFUCIters := PxxFUCIters + UClsCount;   { one full scan; there are several }
@@ -2638,7 +2703,7 @@ begin
 {$ENDIF}
 {$ENDIF}
   if NilPyUserCode then FindUClass := UClassOfTheCase(name, Result);
-  if PasSourceNow and (Result >= 0) then
+  if PasSourceNow and (Result >= 0) and (Pos('&', name) <= 1) then
     if OtherTypeNearer(name, Result) then FindUClass := -1
     { `class Single` of a Python module: not what pylib means by ^Single }
     else if (UClsUnitIdx[Result] >= 0) and (UClsUnitIdx[Result] <> CurrentUnitIdx) then
@@ -4281,8 +4346,15 @@ function FindUClassNonRecord(const name: AnsiString): Integer;
   answered for scopes that cannot see the class at all — so the fix is the
   visibility rule, not a fourth mechanism on top of the three lib/pcl already
   carries for the flat namespace. }
-var i, bestRank, r: Integer; lo, name2: AnsiString;
+var i, bestRank, r: Integer; lo, name2: AnsiString; qBase: AnsiString; qCtx: TQualCtx;
 begin
+  if QualTypeSeen then
+    if EnterQualName(name, qBase, qCtx) then
+    begin
+      Result := FindUClassNonRecord(qBase);
+      LeaveQualName(qCtx);
+      Exit;
+    end;
   Result := -1;
   bestRank := -2;
   name2 := name;
@@ -26844,3 +26916,97 @@ begin
 end;
 
 { ===== Expression parser ===== }
+
+procedure TakeQualifiedType;
+{ CurTok is the U of `U.T` where a type may stand. If U is a unit and T a type it
+  declares, CurTok becomes T and the qualifier is behind it. With more than one T
+  around it is named `U&T`, which the type lookups take as the one of that unit.
+  Only classes knew their unit before: a record, an enumeration, an array or an
+  alias was the nearest one of the name.
+  bug-p-a-unit-qualified-type-is-the-nearest-one-of-its-name }
+var u, i, n, hits: Integer; nm, lo: AnsiString; after, before: TTokenKind;
+begin
+  if not PasSourceNow then Exit;
+  before := Tokens[TokPos - 2].Kind;
+  after := tkEOF;
+  if TokPos + 2 < TokCount then after := Tokens[TokPos + 2].Kind;
+  if before = tkDot then Exit;
+  if after = tkAssign then Exit;
+  u := FindUnitOrAlias(CurTok.SVal);
+  if (u < 0) and CaseEqual(CurTok.SVal, 'System') and (after <> tkLParen) and (after <> tkDot) then
+  begin
+    nm := GetTokenStr(TokPos + 1);
+    if CaseEqual(nm, 'TObject') and (FindSym('System') < 0) then
+    begin
+      CurTok.SVal := nm;
+      TokPos := TokPos + 2;
+    end;
+    Exit;
+  end;
+  if u < 0 then Exit;
+  if (FindSym(CurTok.SVal) >= 0) or (FindUClass(CurTok.SVal) >= 0) then Exit;
+  nm := GetTokenStr(TokPos + 1);
+  if Pos('&', nm) > 1 then   { a second reading }
+  begin
+    CurTok.SVal := nm;
+    CurTok.Line := Tokens[TokPos + 1].Line;
+    TokPos := TokPos + 2;
+    Exit;
+  end;
+  { `TFoo = U.TFoo` of a class or record has its own way (QualClassAliasCi) }
+  i := FindUClassInUnit(nm, u);
+  if (i >= 0) and not (before in [tkColon, tkOf]) then
+  begin
+    if (before = tkEq) and (TokPos >= 4) then
+      if Tokens[TokPos - 4].Kind in [tkSemicolon, tkType] then Exit;
+    if after = tkDot then
+      if FindNestedType(i, GetTokenStr(TokPos + 3)) < 0 then Exit;
+    if (after = tkLParen) and not UClsIsRecord[i] then Exit;
+  end;
+  lo := ULower(nm);
+  n := 0; hits := 0;
+  for i := 0 to UClsCount - 1 do
+    if UNameMatch(UClsNOff[i], UClsNLen[i], lo) then
+    begin
+      Inc(n);
+      if (UClsUnitIdx[i] = u) and (UClsEnclosingCi[i] < 0) then Inc(hits);
+    end;
+  for i := 0 to UClsAliasCount - 1 do
+    if UNameMatch(UClsAliasNOff[i], UClsAliasNLen[i], lo) then
+    begin
+      Inc(n);
+      if (UClsAliasUnitIdx[i] = u) and (UClsAliasOwnerCi[i] < 0) then Inc(hits);
+    end;
+  for i := 0 to AliasCount - 1 do
+    if UNameMatch(AliasNOff[i], AliasNLen[i], lo) then
+    begin
+      Inc(n);
+      if AliasUnitIdx[i] = u then Inc(hits);
+    end;
+  for i := 0 to EnumTypeCount - 1 do
+    if UNameMatch(EnumTypeNOff[i], EnumTypeNLen[i], lo) then
+    begin
+      Inc(n);
+      if EnumTypeUnitIdx[i] = u then Inc(hits);
+    end;
+  for i := 0 to ArrTypeCount - 1 do
+    if CaseEqual(ArrTypeName[i], nm) then
+    begin
+      Inc(n);
+      if ArrTypeUnitIdx[i] = u then Inc(hits);
+    end;
+  if hits = 0 then Exit;
+  { `TPoint = types.TPoint` keeps its unit }
+  if (n > hits) or (before = tkEq) or (FindSym(nm) >= 0) then
+  begin
+    nm := CurTok.SVal + '&' + nm;
+    QualTypeSeen := True;
+    { in the token as well: the name is read from there in places }
+    Tokens[TokPos + 1].SOffset := TokCharsAppend(nm);
+    Tokens[TokPos + 1].SLen := Length(nm);
+  end;
+  CurTok.SVal := nm;
+  CurTok.Line := Tokens[TokPos + 1].Line;
+  TokPos := TokPos + 2;
+end;
+

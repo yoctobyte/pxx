@@ -735,10 +735,29 @@ function EatQualifiedNestedClassRef: Integer;
   the save/restore belongs here rather than copied into each of them; leaking it
   leaves a class's private alias visible to the next unqualified name in the
   file. bug-p-a-qualified-nested-type-cannot-be-a-base-class-or-an-is-operand }
-var eqnName: AnsiString; eqnSaved: Integer;
+var eqnName: AnsiString; eqnSaved, u, r: Integer;
 begin
   Result := -1;
   if CurTok.Kind <> tkIdent then Exit;
+  u := UnitQualifierAhead(TokPos - 1);
+  if u >= 0 then
+  begin
+    { `Unit.TFoo`, `Unit.TFoo.TInner`: that unit's class, not the nearest one
+      bug-p-a-unit-qualified-base-class-is-refused }
+    eqnName := GetTokenStr(TokPos + 1);
+    r := FindUClassInUnit(eqnName, u);
+    if r < 0 then r := FindUClass(eqnName);      { an alias in that unit }
+    if r < 0 then Exit;
+    Next; Next;
+    while (TokPos + 1 < TokCount) and (Tokens[TokPos].Kind = tkDot) and
+          (Tokens[TokPos + 1].Kind = tkIdent) and (FindNestedType(r, GetTokenStr(TokPos + 1)) >= 0) do
+    begin
+      r := FindNestedType(r, GetTokenStr(TokPos + 1));
+      Next; Next;
+    end;
+    Result := r;
+    Exit;
+  end;
   if not ((TokPos + 1 < TokCount) and (Tokens[TokPos].Kind = tkDot) and
           (Tokens[TokPos + 1].Kind = tkIdent)) then Exit;
   if NestedOwnerCi(CurTok.SVal) < 0 then Exit;
