@@ -4379,6 +4379,7 @@ begin
         else
         begin
           ExDecDigits(value, ds, e10);
+          if Length(ds) > r then ds := ds + '1';   { a tie goes up }
           ExDecRound(ds, e10, r);
         end;
         while Length(ds) < r do ds := ds + '0';

@@ -31424,6 +31424,10 @@ test-core: $(COMPILER)
 	$(TESTTMP)/c_getsubopt_lockf_quick_exit_and_kin | diff -u test/c_getsubopt_lockf_quick_exit_and_kin.expected -
 	./$(COMPILER) --threadsafe test/c_pthread_barriers.c $(TESTTMP)/c_pthread_barriers > /dev/null
 	$(TESTTMP)/c_pthread_barriers | diff -u test/c_pthread_barriers.expected -
+	./$(COMPILER) test/test_formatfloat_exponent_ties.pas $(TESTTMP)/test_formatfloat_exponent_ties > /dev/null
+	$(TESTTMP)/test_formatfloat_exponent_ties | diff -u test/test_formatfloat_exponent_ties.expected -
+	./$(COMPILER) test/test_bitpacked_records_files_and_typed_consts.pas $(TESTTMP)/test_bitpacked_records_files_and_typed_consts > /dev/null
+	$(TESTTMP)/test_bitpacked_records_files_and_typed_consts | diff -u test/test_bitpacked_records_files_and_typed_consts.expected -
 	./$(COMPILER) test/test_interfaces_generics_finally_and_variants_with_short_strings.pas $(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings > /dev/null
 	$(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings | diff -u test/test_interfaces_generics_finally_and_variants_with_short_strings.expected -
 	./$(COMPILER) test/test_enumerators_helpers_and_objects_with_short_strings.pas $(TESTTMP)/test_enumerators_helpers_and_objects_with_short_strings > /dev/null
