@@ -9191,7 +9191,7 @@ begin
 end;
 
 { TPyList.at(i) -- what `xs[i]` on a list-typed name lowers to -- inline at
-  the call: rdi = Self, esi = i, r10 = the Result slot. An in-range index to
+  the call: rdi = Self, rsi = i, r10 = the Result slot. An in-range index to
   a scalar element (tag <= 4) copies the 16 bytes exactly as the method's own
   first arm does; a nil Self, an index needing PyListFix (negative or out of
   range) or an element holding a reference calls the method. No class check:
@@ -9215,7 +9215,7 @@ begin
   AsmScopeBegin;
   EmitAsmX64(['test rdi, rdi']);
   EmitAsmX64(['jz short slow']);
-  EmitAsmX64(['movsxd rax, esi']);
+  EmitAsmX64(['mov rax, rsi']);
   EmitAsmX64(['movsxd rdx, dword [rdi+%]', Byte(UFldOff_[fLen])]);
   EmitAsmX64(['cmp rax, rdx']);
   EmitAsmX64(['jae short slow']); { (negative too) }

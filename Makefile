@@ -6383,6 +6383,18 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_b89_165_1_26 | diff -u test/test_nilpy_a_range_past_64_bits_is_refused.expected -
 	./$(COMPILER) test/test_nilpy_int_annotations_can_be_read_back.npy $(TESTTMP)/test_nilpy_b89_166_1_26
 	$(TESTTMP)/test_nilpy_b89_166_1_26 | diff -u test/test_nilpy_int_annotations_can_be_read_back.expected -
+	./$(COMPILER) test/test_nilpy_an_index_past_32_bits_is_out_of_range.npy $(TESTTMP)/test_nilpy_b89_167_1_26
+	$(TESTTMP)/test_nilpy_b89_167_1_26 | diff -u test/test_nilpy_an_index_past_32_bits_is_out_of_range.expected -
+	./$(COMPILER) --target=i386 test/test_nilpy_an_index_past_32_bits_is_out_of_range.npy $(TESTTMP)/index32_i386
+	tools/run_target.sh i386 $(TESTTMP)/index32_i386 | diff -u test/test_nilpy_an_index_past_32_bits_is_out_of_range.expected -
+	./$(COMPILER) --target=riscv32 --platform=posix test/test_nilpy_an_index_past_32_bits_is_out_of_range.npy $(TESTTMP)/index32_rv
+	tools/run_target.sh riscv32 $(TESTTMP)/index32_rv | diff -u test/test_nilpy_an_index_past_32_bits_is_out_of_range.expected -
+	./$(COMPILER) test/test_nilpy_sumprod_past_64_bits.npy $(TESTTMP)/test_nilpy_b89_168_1_26
+	$(TESTTMP)/test_nilpy_b89_168_1_26 | diff -u test/test_nilpy_sumprod_past_64_bits.expected -
+	./$(COMPILER) test/test_nilpy_an_index_for_a_method_by_name.npy $(TESTTMP)/test_nilpy_b89_169_1_26
+	$(TESTTMP)/test_nilpy_b89_169_1_26 | diff -u test/test_nilpy_an_index_for_a_method_by_name.expected -
+	./$(COMPILER) --target=riscv32 --platform=posix test/test_nilpy_an_index_for_a_method_by_name.npy $(TESTTMP)/index_by_name_rv
+	tools/run_target.sh riscv32 $(TESTTMP)/index_by_name_rv | diff -u test/test_nilpy_an_index_for_a_method_by_name.expected -
 	./$(COMPILER) --native-int test/test_nilpy_native_int_option.npy $(TESTTMP)/test_nilpy_b89_164_1_26
 	$(TESTTMP)/test_nilpy_b89_164_1_26 | diff -u test/test_nilpy_native_int_option.expected -
 	./$(COMPILER) --native-int --target=wasm32 -Futest/nilpy_units test/test_nilpy_native_int_option.npy $(TESTTMP)/native_int.wasm > /dev/null

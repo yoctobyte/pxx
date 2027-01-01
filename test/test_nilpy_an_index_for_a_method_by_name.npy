@@ -1,0 +1,10 @@
+# an index given to pop or insert by the method's name: clamped or refused like a direct call, on every target
+def t(nm, f):
+    try: print(nm, f())
+    except (OverflowError, IndexError, TypeError) as e: print(nm, type(e).__name__)
+def call(o, n, *a): return getattr(o, n)(*a), o
+for b in (2 ** 32, -2 ** 32 - 1, 2 ** 70, 1, -1, True):
+    for n in ("pop", "insert"):
+        for o in ([1, 2, 3], bytearray(b"abc")): t(n, lambda: call(o, n, b) if n == "pop" else call(o, n, b, 9))
+t("float", lambda: call([1, 2], "pop", 1.0)); t("str", lambda: call([1, 2], "pop", "a"))
+print(list(map([5, 6, 7].pop, [0, 0])), [4, 5, 6].__getitem__(1))

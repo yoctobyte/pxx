@@ -1,0 +1,27 @@
+pop IndexError
+pop IndexError
+insert (None, [1, 2, 3, 9])
+insert (None, bytearray(b'abc\t'))
+pop IndexError
+pop IndexError
+insert (None, [9, 1, 2, 3])
+insert (None, bytearray(b'\tabc'))
+pop OverflowError
+pop OverflowError
+insert OverflowError
+insert OverflowError
+pop (2, [1, 3])
+pop (98, bytearray(b'ac'))
+insert (None, [1, 9, 2, 3])
+insert (None, bytearray(b'a\tbc'))
+pop (3, [1, 2])
+pop (99, bytearray(b'ab'))
+insert (None, [1, 2, 9, 3])
+insert (None, bytearray(b'ab\tc'))
+pop (2, [1, 3])
+pop (98, bytearray(b'ac'))
+insert (None, [1, 9, 2, 3])
+insert (None, bytearray(b'a\tbc'))
+float TypeError
+str TypeError
+[5, 6] 5

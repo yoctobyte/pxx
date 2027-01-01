@@ -1445,6 +1445,7 @@ var
 procedure IREmitCaughtExcFree(ownTmp, clsTmp: Integer; onUnwind: Boolean); forward;   { declared further down; IRLowerCleanupToDepth needs it to free a caught exception on an early exit OUT of its handler }
 function IRLowerVariantAsScalar(argAST: Integer; target: TTypeKind): Integer; forward;
 var PyStrictIndex: Boolean;   { the next unboxing to an integer takes integers only }
+    PyBracketIndex: Boolean;  { ..and it stands between `[` and `]` }
 var PyParamInt: Boolean;      { ..for an int parameter of a Python def: 2.5 is refused }
 function IRLowerVariantAsStr(argAST: Integer): Integer; forward;
 function IRLowerBoxOperand(argAST: Integer): Integer; forward;
@@ -9108,6 +9109,16 @@ begin
 end;
 
 { Is cpi a def or a method of a Python source, the program or a module? }
+{ A routine of pylib whose second parameter is what stands in `x[i]` }
+function IRCalleeIndexes(pi: Integer): Boolean;
+var n: AnsiString;
+begin
+  n := Procs[pi].Name;
+  Result := (n = 'pyidx_at') or (n = 'TPyList.at') or (n = 'TPyList.put') or (n = 'TPyBytes.at') or (n = 'TPyBytes.put') or
+            (n = 'TPyDeque.at') or (n = 'TPyDeque.put') or (n = 'pystr_at') or (n = 'pystr_charat') or
+            (n = 'pylist_del_at') or (n = 'pybytes_del_at');
+end;
+
 function IRCalleeIsPyDef(cpi: Integer): Boolean;
 var k: Integer;
 begin
@@ -9198,6 +9209,31 @@ begin
   IRIsPlainRecResult := True;
 end;
 
+{ Where an address has 32 bits an index arrives in 32: one that needs more is
+  out of range, it must not be cut (`xs[2**32]` was xs[0]). }
+function IRPyIndexArg(cpi, pathIdx, argAST: Integer): Integer;
+var n: AnsiString; h, a: Integer;
+begin
+  Result := argAST;
+  if (pathIdx <> 1) or (cpi < 0) then Exit;
+  if not (IntToTypeKind(ASTTk[argAST]) in [tyInt64, tyVariant]) and not TypeIsPromoInt(IntToTypeKind(ASTTk[argAST])) then Exit;
+  if ASTKind[argAST] = AN_INT_LIT then
+    if (ASTIVal[argAST] >= -$7FFFFFFF) and (ASTIVal[argAST] <= $7FFFFFFF) then Exit;
+  if Procs[cpi].Params[1].TypeKind <> tyNativeInt then Exit;
+  n := Procs[cpi].Name;
+  if IRCalleeIndexes(cpi) then h := FindProc('pyidx_at')
+  else if (n = 'TPyList.pop') or (n = 'TPyList.pop_at') or (n = 'TPyList.insert') then h := FindProc('pyidx_of')
+  else Exit;
+  if h < 0 then Exit;
+  a := AllocNode(AN_ARG);
+  ASTLeft[a] := argAST;
+  ASTRight[a] := -1;
+  Result := AllocNode(AN_CALL);
+  ASTIVal[Result] := h;
+  ASTTk[Result] := Ord(tyNativeInt);
+  ASTLeft[Result] := a;
+end;
+
 function IRLowerCallArg(cpi: Integer; pathIdx: Integer; argAST: Integer; isRefArg: Boolean): Integer;
 var argTk: TTypeKind;
     pcNode: Integer;
@@ -9225,7 +9261,11 @@ var argTk: TTypeKind;
 begin
   behind := IRArgsBehindP1 - 1;
   IRArgsBehindP1 := 0;
-  if PyProgramMode and NilPyUserCode then argAST := IRPyMisfitArg(cpi, pathIdx, argAST);
+  if PyProgramMode and NilPyUserCode then
+  begin
+    argAST := IRPyMisfitArg(cpi, pathIdx, argAST);
+    if TARGET_PTR_SIZE = 4 then argAST := IRPyIndexArg(cpi, pathIdx, argAST);
+  end;
   if isNilPy then argAST := IRHoldArg(cpi, pathIdx, argAST);
   if DelphiMode and (cpi >= 0) and (pathIdx >= 0) and (argAST >= 0) then
     if RoutineFitsParam(BareCallRoutine(argAST), cpi, pathIdx) then
@@ -10292,13 +10332,15 @@ begin
     { an integer parameter of the library's: `L.pop(1.5)`, `hex("a")` are
       refused, not cut to an integer }
     PyStrictIndex := PyProgramMode and NilPyUserCode and
-      (Procs[cpi].Params[pathIdx].TypeKind in [tyInteger, tyInt64]) and (ProcUnitIdx[cpi] >= 0) and
+      (Procs[cpi].Params[pathIdx].TypeKind in [tyInteger, tyInt64, tyNativeInt]) and (ProcUnitIdx[cpi] >= 0) and
       ((ProcUnitIdx[cpi] = InternStr('pylib')) or (ProcUnitIdx[cpi] = InternStr('re')));
+    PyBracketIndex := PyStrictIndex and IRCalleeIndexes(cpi) and (pathIdx = Ord(Procs[cpi].Name <> 'pyidx_at'));
     if PyProgramMode and NilPyUserCode and not PyStrictIndex and (Procs[cpi].Params[pathIdx].TypeKind = tyInt64) then
       PyParamInt := IRCalleeIsPyDef(cpi);
     Result := IRLowerVariantAsScalar(argAST, Procs[cpi].Params[pathIdx].TypeKind);
     PyParamInt := False;
     PyStrictIndex := False;
+    PyBracketIndex := False;
     Exit;
   end;
   { NilPy: a VARIANT argument to a CLASS-typed parameter unboxes via pyvarobj
@@ -14022,9 +14064,11 @@ begin
       if PyAnyIndexDunder then vuName := 'pyvar_to_index' else vuName := 'pyvar_to_int';
       if PyStrictIndex then
         if PyAnyIndexDunder then vuName := 'pyvar_as_index' else vuName := 'pyvar_as_int';
+      if PyStrictIndex and PyBracketIndex and (FindProc('pyvar_at_index') >= 0) then vuName := 'pyvar_at_index';
       if PyParamInt and not PyAnyIndexDunder and (FindProc('pyvar_param_int') >= 0) then vuName := 'pyvar_param_int';
       PyParamInt := False;
       PyStrictIndex := False;
+      PyBracketIndex := False;
       vuRet := tyInt64;
     end;
   end

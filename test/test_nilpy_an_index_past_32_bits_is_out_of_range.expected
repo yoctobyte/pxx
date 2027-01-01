@@ -1,0 +1,407 @@
+== 4294967296
+list IndexError
+tuple IndexError
+str IndexError
+bytes IndexError
+bytearray IndexError
+deque IndexError
+range IndexError
+put IndexError
+aug IndexError
+pop IndexError
+del IndexError
+ins [1, 2, 3, 8]
+put IndexError
+aug IndexError
+pop IndexError
+del IndexError
+ins bytearray(b'abc\x08')
+put IndexError
+aug IndexError
+pop 0
+del IndexError
+ins deque([1, 2, 3, 8])
+ l IndexError
+ t IndexError
+ s IndexError
+ b IndexError
+ d IndexError
+IE list index out of range
+IE tuple index out of range
+IE string index out of range
+IE index out of range
+IE IndexError
+IE list assignment index out of range
+IE list assignment index out of range
+[1, 2, 3, 7]
+IndexError
+== 4294967297
+list IndexError
+tuple IndexError
+str IndexError
+bytes IndexError
+bytearray IndexError
+deque IndexError
+range IndexError
+put IndexError
+aug IndexError
+pop IndexError
+del IndexError
+ins [1, 2, 3, 8]
+put IndexError
+aug IndexError
+pop IndexError
+del IndexError
+ins bytearray(b'abc\x08')
+put IndexError
+aug IndexError
+pop 0
+del IndexError
+ins deque([1, 2, 3, 8])
+ l IndexError
+ t IndexError
+ s IndexError
+ b IndexError
+ d IndexError
+IE list index out of range
+IE tuple index out of range
+IE string index out of range
+IE index out of range
+IE IndexError
+IE list assignment index out of range
+IE list assignment index out of range
+[1, 2, 3, 7]
+IndexError
+== -4294967296
+list IndexError
+tuple IndexError
+str IndexError
+bytes IndexError
+bytearray IndexError
+deque IndexError
+range IndexError
+put IndexError
+aug IndexError
+pop IndexError
+del IndexError
+ins [8, 1, 2, 3]
+put IndexError
+aug IndexError
+pop IndexError
+del IndexError
+ins bytearray(b'\x08abc')
+put IndexError
+aug IndexError
+pop 0
+del IndexError
+ins deque([8, 1, 2, 3])
+ l IndexError
+ t IndexError
+ s IndexError
+ b IndexError
+ d IndexError
+IE list index out of range
+IE tuple index out of range
+IE string index out of range
+IE index out of range
+IE IndexError
+IE list assignment index out of range
+IE list assignment index out of range
+[7, 1, 2, 3]
+IndexError
+== -4294967297
+list IndexError
+tuple IndexError
+str IndexError
+bytes IndexError
+bytearray IndexError
+deque IndexError
+range IndexError
+put IndexError
+aug IndexError
+pop IndexError
+del IndexError
+ins [8, 1, 2, 3]
+put IndexError
+aug IndexError
+pop IndexError
+del IndexError
+ins bytearray(b'\x08abc')
+put IndexError
+aug IndexError
+pop 0
+del IndexError
+ins deque([8, 1, 2, 3])
+ l IndexError
+ t IndexError
+ s IndexError
+ b IndexError
+ d IndexError
+IE list index out of range
+IE tuple index out of range
+IE string index out of range
+IE index out of range
+IE IndexError
+IE list assignment index out of range
+IE list assignment index out of range
+[7, 1, 2, 3]
+IndexError
+== 2147483648
+list IndexError
+tuple IndexError
+str IndexError
+bytes IndexError
+bytearray IndexError
+deque IndexError
+range IndexError
+put IndexError
+aug IndexError
+pop IndexError
+del IndexError
+ins [1, 2, 3, 8]
+put IndexError
+aug IndexError
+pop IndexError
+del IndexError
+ins bytearray(b'abc\x08')
+put IndexError
+aug IndexError
+pop 0
+del IndexError
+ins deque([1, 2, 3, 8])
+ l IndexError
+ t IndexError
+ s IndexError
+ b IndexError
+ d IndexError
+IE list index out of range
+IE tuple index out of range
+IE string index out of range
+IE index out of range
+IE IndexError
+IE list assignment index out of range
+IE list assignment index out of range
+[1, 2, 3, 7]
+IndexError
+== -2147483649
+list IndexError
+tuple IndexError
+str IndexError
+bytes IndexError
+bytearray IndexError
+deque IndexError
+range IndexError
+put IndexError
+aug IndexError
+pop IndexError
+del IndexError
+ins [8, 1, 2, 3]
+put IndexError
+aug IndexError
+pop IndexError
+del IndexError
+ins bytearray(b'\x08abc')
+put IndexError
+aug IndexError
+pop 0
+del IndexError
+ins deque([8, 1, 2, 3])
+ l IndexError
+ t IndexError
+ s IndexError
+ b IndexError
+ d IndexError
+IE list index out of range
+IE tuple index out of range
+IE string index out of range
+IE index out of range
+IE IndexError
+IE list assignment index out of range
+IE list assignment index out of range
+[7, 1, 2, 3]
+IndexError
+== 9223372036854775808
+list IndexError
+tuple IndexError
+str IndexError
+bytes IndexError
+bytearray IndexError
+deque IndexError
+range IndexError
+put IndexError
+aug IndexError
+pop OverflowError
+del IndexError
+ins OverflowError
+put IndexError
+aug IndexError
+pop OverflowError
+del IndexError
+ins OverflowError
+put IndexError
+aug IndexError
+pop 0
+del IndexError
+ins OverflowError
+ l IndexError
+ t IndexError
+ s IndexError
+ b IndexError
+ d IndexError
+IE cannot fit 'int' into an index-sized integer
+IE cannot fit 'int' into an index-sized integer
+IE cannot fit 'int' into an index-sized integer
+IE cannot fit 'int' into an index-sized integer
+IE IndexError
+IE cannot fit 'int' into an index-sized integer
+IE cannot fit 'int' into an index-sized integer
+OE
+OverflowError
+== -1180591620717411303424
+list IndexError
+tuple IndexError
+str IndexError
+bytes IndexError
+bytearray IndexError
+deque IndexError
+range IndexError
+put IndexError
+aug IndexError
+pop OverflowError
+del IndexError
+ins OverflowError
+put IndexError
+aug IndexError
+pop OverflowError
+del IndexError
+ins OverflowError
+put IndexError
+aug IndexError
+pop 0
+del IndexError
+ins OverflowError
+ l IndexError
+ t IndexError
+ s IndexError
+ b IndexError
+ d IndexError
+IE cannot fit 'int' into an index-sized integer
+IE cannot fit 'int' into an index-sized integer
+IE cannot fit 'int' into an index-sized integer
+IE cannot fit 'int' into an index-sized integer
+IE IndexError
+IE cannot fit 'int' into an index-sized integer
+IE cannot fit 'int' into an index-sized integer
+OE
+OverflowError
+== 1180591620717411303424
+list IndexError
+tuple IndexError
+str IndexError
+bytes IndexError
+bytearray IndexError
+deque IndexError
+range IndexError
+put IndexError
+aug IndexError
+pop OverflowError
+del IndexError
+ins OverflowError
+put IndexError
+aug IndexError
+pop OverflowError
+del IndexError
+ins OverflowError
+put IndexError
+aug IndexError
+pop 0
+del IndexError
+ins OverflowError
+ l IndexError
+ t IndexError
+ s IndexError
+ b IndexError
+ d IndexError
+IE cannot fit 'int' into an index-sized integer
+IE cannot fit 'int' into an index-sized integer
+IE cannot fit 'int' into an index-sized integer
+IE cannot fit 'int' into an index-sized integer
+IE IndexError
+IE cannot fit 'int' into an index-sized integer
+IE cannot fit 'int' into an index-sized integer
+OE
+OverflowError
+== 1
+list 2
+tuple 2
+str b
+bytes 98
+bytearray 98
+deque 2
+range 1
+put [1, 9, 3]
+aug [1, 10, 3]
+pop (10, [1, 3])
+del [1]
+ins [1, 8]
+put bytearray(b'a\tc')
+aug bytearray(b'a\nc')
+pop (10, bytearray(b'ac'))
+del bytearray(b'a')
+ins bytearray(b'a\x08')
+put deque([1, 9, 3])
+aug deque([1, 10, 3])
+pop 0
+del deque([1, 3])
+ins deque([1, 8, 3])
+ l 2
+ t 5
+ s b
+ b 98
+ d 2
+2
+5
+b
+98
+2
+[1, 1, 3]
+[1, 3]
+[1, 7, 3]
+7
+== -1
+list 3
+tuple 3
+str c
+bytes 99
+bytearray 99
+deque 3
+range 4
+put [1, 2, 9]
+aug [1, 2, 10]
+pop (10, [1, 2])
+del [1]
+ins [8, 1]
+put bytearray(b'ab\t')
+aug bytearray(b'ab\n')
+pop (10, bytearray(b'ab'))
+del bytearray(b'a')
+ins bytearray(b'\x08a')
+put deque([1, 2, 9])
+aug deque([1, 2, 10])
+pop 0
+del deque([1, 2])
+ins deque([1, 8, 2])
+ l 3
+ t 5
+ s c
+ b 99
+ d 2
+3
+5
+c
+99
+2
+[1, 2, 1]
+[1, 2]
+[1, 7, 2]
+2

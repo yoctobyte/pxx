@@ -346,8 +346,8 @@ type
       ambiguous across classes. Internal accessor only — indexing goes through
       the default property below. }
     function __dcontains(const v: Variant): Boolean;    { list.__contains__ }
-    function at(i: Integer): Variant;
-    procedure put(i: Integer; const v: Variant);
+    function at(i: NativeInt): Variant;
+    procedure put(i: NativeInt; const v: Variant);
     { list.__getitem__ and its siblings: an int, an object with __index__, a slice }
     function key_at(const k: Variant): Variant;
     procedure key_put(const k: Variant; const v: Variant);
@@ -372,9 +372,9 @@ type
       mutable ELEMENT stays shared. }
     function copy: TPyList;
     function pop: Variant; overload;
-    function pop(i: Integer): Variant; overload;   { list.pop(index) — Python removes at i }
-    function pop_at(i: Integer): Variant;
-    function insert(i: Integer; const v: Variant): Variant;   { None, see remove }
+    function pop(i: NativeInt): Variant; overload;   { list.pop(index) — Python removes at i }
+    function pop_at(i: NativeInt): Variant;
+    function insert(i: NativeInt; const v: Variant): Variant;   { None, see remove }
     { Python's `xs += ys` / xs.extend(ys): IN-PLACE, appending ys's elements.
       `+` on two lists would add the two class HANDLES
       (bug-a-nilpy-list-augmented-add-segfaults). }
@@ -974,8 +974,8 @@ type
     function count(const v, start: Variant): Integer; overload;
     function count(const v, start, stop: Variant): Integer; overload;
     { see TPyList.at — bytearrays have no Python .get either }
-    function at(i: Integer): Integer;
-    procedure put(i: Integer; v: Integer);
+    function at(i: NativeInt): Integer;
+    procedure put(i: NativeInt; v: Integer);
     { bytearray.extend / .append — uforth builds output buffers byte by byte.
       TWO OVERLOADS, because bytearray.extend takes any iterable of ints and
       TPyList (list/tuple/set) is NOT a TPyBytes -- both are root classes here,
@@ -1496,8 +1496,8 @@ type
       (bug-nilpy-dunder-protocols-ignored-fall-back-to-handle-arithmetic). }
     function __len__: Integer;
     procedure DqCompact(frontSlack: Integer);
-    function at(i: Integer): Variant;
-    procedure put(i: Integer; const v: Variant);
+    function at(i: NativeInt): Variant;
+    procedure put(i: NativeInt; const v: Variant);
     property PxxItems[i: Integer]: Variant read at write put; default;
     { The rest of CPython's deque. Each answers None where CPython's does.
       `maxlen` bounds the deque: an append past it drops from the OPPOSITE
@@ -2115,11 +2115,11 @@ function pystr_slice_step(const s: AnsiString; lo, hi, step: Integer): AnsiStrin
 function pybytes_slice_step(b: TPyBytes; lo, hi, step: Integer): TPyBytes;
 function pylist_slice_step(l: TPyList; lo, hi, step: Integer): TPyList;
 function pylist_del_slice(l: TPyList; lo, hi: Integer): TPyList;   { del l[lo:hi] in place }
-function pylist_del_at(l: TPyList; i: Integer): TPyList;           { del l[i] in place }
+function pylist_del_at(l: TPyList; i: NativeInt): TPyList;           { del l[i] in place }
 function pylist_del_slice_step(l: TPyList; lo, hi, step: Integer): TPyList;
 function pybytes_del_slice(b: TPyBytes; lo, hi: Integer): TPyBytes;
 function pybytes_del_slice_step(b: TPyBytes; lo, hi, step: Integer): TPyBytes;
-function pybytes_del_at(b: TPyBytes; i: Integer): TPyBytes;
+function pybytes_del_at(b: TPyBytes; i: NativeInt): TPyBytes;
 procedure pylist_setslice(l: TPyList; lo, hi: Integer; src: TPyList);   { l[lo:hi] = src in place }
 { `b[lo:hi] = src`. A length CHANGE RESIZES, which is CPython's answer for a
   contiguous bytearray slice and what uforth's 2VARIABLE leans on; the body says
@@ -3059,6 +3059,10 @@ function pyparam_misfit(const v: Variant): Int64;
 function pyvar_param_int(const v: Variant): Int64;   { an int parameter: 2.0 is 2, 2.5 is refused }
 function pyvar_as_int(const v: Variant): Int64;
 function pyvar_as_index(const v: Variant): Int64;
+function pyvar_at_index(const v: Variant): Int64;     { ..between `[` and `]` }
+{ an index where an address has 32 bits: what needs more stays out of range }
+function pyidx_at(i: Int64): NativeInt;
+function pyidx_of(i: Int64): NativeInt;
 function pydck_str(const v: Variant; rep: Integer): AnsiString;
 function pydck_len(const v: Variant): Int64;
 function pydck_leni(n: Int64): Int64;
@@ -3098,7 +3102,7 @@ function pyaugpow_v(const a: Variant; const b: Variant): Variant;
   already correct on negative operands via pyfloordiv_v/pyfloormod_v. }
 function pydivmod_v(const a: Variant; const b: Variant): TPyList;
 function pyvar_to_float(const v: Variant): Double;
-function pylist_getf(l: TPyList; i: Integer): Double;
+function pylist_getf(l: TPyList; i: NativeInt): Double;
 procedure pylist_reserve(l: TPyList; n: Integer);
 procedure pylist_pushf(l: TPyList; d: Double);
 function pyvar_to_bool(const v: Variant): Boolean;
@@ -4253,13 +4257,13 @@ function pystr_isalpha(const s: AnsiString): Boolean;
 function pystr_isupper(const s: AnsiString): Boolean;
 function pystr_islower(const s: AnsiString): Boolean;
 function pystr_ofchar(c: Char): AnsiString;
-function pystr_at(const s: AnsiString; i: Integer): Char;
+function pystr_at(const s: AnsiString; i: NativeInt): Char;
 { `s[i]` as Python means it: a whole CHARACTER, as a 1-character str. Python has
   no char type, so this — not pystr_at — is what a subscript, an iteration
   variable and list(s) all lower to. Keeping pystr_at (a lead BYTE) beside it
   would be two mechanisms for one concept; it survives only for callers that
   genuinely want a byte. }
-function pystr_charat(const s: AnsiString; i: Integer): AnsiString;
+function pystr_charat(const s: AnsiString; i: NativeInt): AnsiString;
 { Length() as a real Proc. The for-in desugar builds its AST directly and so
   needs a callable, not the shared parser's intrinsic path. }
 function pystr_len(const s: AnsiString): Integer;
@@ -5390,7 +5394,7 @@ begin
   end;
 end;
 
-function pystr_at(const s: AnsiString; i: Integer): Char;
+function pystr_at(const s: AnsiString; i: NativeInt): Char;
 var n: Integer;
 begin
   { i is a CHARACTER offset now, so `s[i]` agrees with len(s), s.find(...) and
@@ -5409,7 +5413,7 @@ begin
   Result := s[PyStrByteOfChar(s, i)];
 end;
 
-function pystr_charat(const s: AnsiString; i: Integer): AnsiString;
+function pystr_charat(const s: AnsiString; i: NativeInt): AnsiString;
 var n, b0, b1: Integer;
 begin
   n := PyStrCharLen(s);
@@ -12141,7 +12145,7 @@ begin
       `s: str` path has used pystr_charat since text strings landed; this was
       the variant arm of the same question left behind.
       bug-nilpy-len-of-a-str-parameter-counts-bytes-not-characters }
-    res := pystr_charat(pystr_of(v), ki);
+    res := pystr_charat(pystr_of(v), pyidx_at(ki));
     Exit;
   end;
   if tg <> 7 then
@@ -12176,7 +12180,7 @@ begin
   if bk = 1 then
   begin
     ki := PPyVarRec(@key)^.Payload;      { list index is an integer key }
-    res := TPyList(o).at(ki);
+    res := TPyList(o).at(pyidx_at(ki));
   end
   else if bk = 2 then
     res := TPyDict(o).fetch(key)
@@ -12186,7 +12190,7 @@ begin
   else if bk = 4 then
     { a deque that came back through a tuple or a container: `d[0]` raised
       "not subscriptable" while the typed receiver indexed it fine }
-    res := TPyDeque(o).at(PPyVarRec(@key)^.Payload)
+    res := TPyDeque(o).at(pyidx_at(PPyVarRec(@key)^.Payload))
   else if bk = 5 then
   begin
     { bytes/bytearray index -> the integer byte value. Missing this case made
@@ -12194,7 +12198,7 @@ begin
       raise 'not subscriptable' even though len(x) worked. }
     ki := PPyVarRec(@key)^.Payload;
     if ki < 0 then ki := ki + TPyBytes(o).count;
-    res := pyvar_of_int(TPyBytes(o).at(ki));
+    res := pyvar_of_int(TPyBytes(o).at(pyidx_at(ki)));
   end
   { A USER class arriving as a bare variant handle. A statically-typed receiver
     dispatches __getitem__ in the frontend; this one has no static class, so
@@ -12293,6 +12297,12 @@ begin
 end;
 
 { A list index out of a variant: an int, a bool, an object with __index__ }
+{ An int past 64 bits between `[` and `]` }
+procedure PyIndexTooWide;
+begin
+  raise IndexError.Create('cannot fit ''int'' into an index-sized integer');
+end;
+
 function PyListKeyInt(const key: Variant): Int64;
 var kt: Int64; uv: Variant;
 begin
@@ -12308,7 +12318,11 @@ begin
       PyListKeyInt := pyvar_to_int(uv);
       Exit;
     end;
-  if kt = 8193 then PyListKeyInt := pyvar_to_int(key)
+  if kt = 8193 then
+  begin
+    PyListKeyInt := 0;
+    PyIndexTooWide;
+  end
   else raise TypeError.Create('list indices must be integers or slices, not ' + pytype_name_v(key));
 end;
 
@@ -12504,7 +12518,7 @@ function TPyList.key_at(const k: Variant): Variant;
 var lo, hi, st: Integer;
 begin
   if PyListSliceKey(Self, k, lo, hi, st) then Result := pylist_slice_step(Self, lo, hi, st)
-  else Result := at(PyListKeyInt(k));
+  else Result := at(pyidx_at(PyListKeyInt(k)));
 end;
 
 procedure TPyList.key_put(const k: Variant; const v: Variant);
@@ -12512,7 +12526,7 @@ var lo, hi, st: Integer; l: TPyList;
 begin
   if not PyListSliceKey(Self, k, lo, hi, st) then
   begin
-    put(PyListKeyInt(k), v);
+    put(pyidx_at(PyListKeyInt(k)), v);
     Exit;
   end;
   l := pystar_as_list(v);
@@ -12527,7 +12541,7 @@ end;
 procedure TPyList.key_del(const k: Variant);
 var lo, hi, st: Integer;
 begin
-  if not PyListSliceKey(Self, k, lo, hi, st) then pylist_del_at(Self, PyListKeyInt(k))
+  if not PyListSliceKey(Self, k, lo, hi, st) then pylist_del_at(Self, pyidx_at(PyListKeyInt(k)))
   else if st = 1 then pylist_del_slice(Self, lo, hi)
   else PyDelSliceStep(Self, lo, hi, st);
 end;
@@ -12555,7 +12569,7 @@ begin
   end;
   if o is TPyList then
   begin
-    ki := PyListKeyInt(key);
+    ki := pyidx_at(PyListKeyInt(key));
     pylist_del_at(TPyList(o), ki);
     Exit;
   end;
@@ -12566,7 +12580,7 @@ begin
   end;
   if (o is TPyBytes) and TPyBytes(o).FIsByteArray then
   begin
-    pybytes_del_at(TPyBytes(o), PyListKeyInt(key));
+    pybytes_del_at(TPyBytes(o), pyidx_at(PyListKeyInt(key)));
     Exit;
   end;
   if PyUserArithCall1(o, nilo, key, '__delitem__', uv) then Exit;
@@ -12807,7 +12821,7 @@ begin
   else if o is TPyList then
   begin
     if TPyList(o).FKind <> PYSEQ_LIST then PyVarItemError(v, 1);
-    ki := PyListKeyInt(key);
+    ki := pyidx_at(PyListKeyInt(key));
     TPyList(o).put(ki, val);
   end
   { bytes/bytearray — the WRITE side of the TPyBytes arm pyvar_getitem has
@@ -12828,10 +12842,10 @@ begin
   else if o is TPyBytes then
   begin
     if not PyBytesMayChange(TPyBytes(o)) then PyVarItemError(v, 1);
-    TPyBytes(o).put(PyListKeyInt(key), Integer(pyvar_as_int(val)));
+    TPyBytes(o).put(pyidx_at(PyListKeyInt(key)), Integer(pyvar_as_int(val)));
   end
   else if o is TPyDeque then
-    TPyDeque(o).put(Integer(PPyVarRec(@key)^.Payload), val)
+    TPyDeque(o).put(pyidx_at(PyListKeyInt(key)), val)
   { A USER class arriving as a bare variant handle — the write side of the
     __getitem__ arm pyvar_getitem already carries. A statically-typed receiver
     dispatches __setitem__ in the frontend; this one has no static class, so a
@@ -13316,7 +13330,7 @@ begin
 end;
 
 { Translate a possibly-negative Python index; halt when out of range. }
-function PyListFix(l: TPyList; i: Integer): Integer;
+function PyListFix(l: TPyList; i: NativeInt): NativeInt;
 begin
   if i < 0 then i := i + l.FLen;
   if (i < 0) or (i >= l.FLen) then PySeqIndexError(l);
@@ -13839,7 +13853,7 @@ end;
   Result holds anything, so the frame -- a setjmp and a chain link on every
   element read -- could never release a thing. }
 {$IMPLICITEXCEPTIONS OFF}
-function TPyList.at(i: Integer): Variant;
+function TPyList.at(i: NativeInt): Variant;
 var
   src, dst: PPyVarRec;
 begin
@@ -13877,7 +13891,7 @@ end;
   element converts (or raises TypeError) through pyvar_to_float, and a None
   receiver stops at PXXNilRef as the method call's own check did. }
 {$IMPLICITEXCEPTIONS OFF}
-function pylist_getf(l: TPyList; i: Integer): Double;
+function pylist_getf(l: TPyList; i: NativeInt): Double;
 var p: PPyVarRec;
 begin
   {$ifdef PXX_THREADSAFE}
@@ -13907,7 +13921,7 @@ begin
   raise IndexError.Create('list assignment index out of range');
 end;
 
-procedure TPyList.put(i: Integer; const v: Variant);
+procedure TPyList.put(i: NativeInt; const v: Variant);
 var
   src, dst: PPyVarRec;
 begin
@@ -13958,7 +13972,7 @@ begin
   FLen := FLen - 1;
 end;
 
-function TPyList.pop(i: Integer): Variant;
+function TPyList.pop(i: NativeInt): Variant;
 begin
   {$ifdef PXX_THREADSAFE}
   if PyThreadsOn then if PyListEnter(Self) then begin try Result := Self.pop(i); finally PyListLeave(Self); end; Exit; end;
@@ -13966,7 +13980,7 @@ begin
   Result := pop_at(i);
 end;
 
-function TPyList.pop_at(i: Integer): Variant;
+function TPyList.pop_at(i: NativeInt): Variant;
 begin
   {$ifdef PXX_THREADSAFE}
   if PyThreadsOn then if PyListEnter(Self) then begin try Result := Self.pop_at(i); finally PyListLeave(Self); end; Exit; end;
@@ -14007,7 +14021,7 @@ begin
   if n > 0 then Move(PByte(p)^, PByte(p + 16)^, n);
 end;
 
-function TPyList.insert(i: Integer; const v: Variant): Variant;
+function TPyList.insert(i: NativeInt; const v: Variant): Variant;
 var
   src, dst: PPyVarRec;
 begin
@@ -18212,7 +18226,12 @@ begin
           used := True; done := True;
         end;
       end;
-      if not done then total := total + a * b;
+      { Python's operators: Pascal's round to a Double past 64 bits }
+      if not done then
+      begin
+        a := pymul_v(a, b);
+        total := pyadd_v(total, a);
+      end;
     end;
   finally
     if lp <> nil then PXXObjRelease(Pointer(lp));
@@ -18221,7 +18240,8 @@ begin
   if used then
   begin
     sh := PyTwoSum(lo, hi, @sl);
-    total := total + (tiny + sl + sh);
+    a := tiny + sl + sh;
+    total := pyadd_v(total, a);
   end;
   Result := total;
 end;
@@ -19658,7 +19678,7 @@ begin
   Result := pynone;
 end;
 
-function TPyDeque.at(i: Integer): Variant;
+function TPyDeque.at(i: NativeInt): Variant;
 begin
   {$ifdef PXX_THREADSAFE}
   if PyThreadsOn then if PyDequeEnter(Self) then begin try Result := Self.at(i); finally PyDequeLeave(Self); end; Exit; end;
@@ -19671,7 +19691,7 @@ begin
   Result := FBuf.at(FHead + i);
 end;
 
-procedure TPyDeque.put(i: Integer; const v: Variant);
+procedure TPyDeque.put(i: NativeInt; const v: Variant);
 begin
   {$ifdef PXX_THREADSAFE}
   if PyThreadsOn then if PyDequeEnter(Self) then begin try Self.put(i, v); finally PyDequeLeave(Self); end; Exit; end;
@@ -19832,7 +19852,7 @@ begin
   if PyThreadsOn then if PyDequeEnter(Self) then begin try Result := Self.__delitem__(k); finally PyDequeLeave(Self); end; Exit; end;
   {$endif}
   Result := pynone;
-  i := pyvar_as_int(k);
+  i := pyvar_at_index(k);
   n := FBuf.FLen - FHead;
   if i < 0 then i := i + n;
   if (i < 0) or (i >= n) then raise IndexError.Create('deque index out of range');
@@ -20836,7 +20856,7 @@ end;
 
 {$ifdef PXX_THREADSAFE}
 { l[i] in v, False when another thread has made l shorter }
-function PyListTakeAt(l: TPyList; i: Integer; var v: Variant): Boolean;
+function PyListTakeAt(l: TPyList; i: NativeInt; var v: Variant): Boolean;
 var m: Boolean;
 begin
   m := PyListEnter(l);
@@ -21551,6 +21571,26 @@ begin
       Exit;
     end;
   pyvar_as_index := pyvar_as_int(v);
+end;
+
+function pyidx_at(i: Int64): NativeInt;
+begin
+  Result := NativeInt(i);
+  {$ifdef CPU32}
+  if Int64(Result) <> i then
+    if i < 0 then Result := -2147483647 else Result := 2147483647;
+  {$endif}
+end;
+
+function pyidx_of(i: Int64): NativeInt;      { an argument: pop, insert }
+begin
+  Result := pyidx_at(i);
+end;
+
+function pyvar_at_index(const v: Variant): Int64;
+begin
+  if PPyVarRec(@v)^.VType = 8193 then PyIndexTooWide;
+  pyvar_at_index := pyvar_as_index(v);
 end;
 
 function pyslice_idx(i: Int64): Integer;
@@ -24993,14 +25033,14 @@ begin
 end;
 
 { Python's negative index counts from the end, as for str and list. }
-function PyBytesFix(b: TPyBytes; i: Integer): Integer;
+function PyBytesFix(b: TPyBytes; i: NativeInt): NativeInt;
 begin
   if i < 0 then i := i + b.FLen;
   if (i < 0) or (i >= b.FLen) then PyBytesIndexError(b);
   Result := i;
 end;
 
-function TPyBytes.at(i: Integer): Integer;
+function TPyBytes.at(i: NativeInt): Integer;
 var p: PByte;
 begin
   i := PyBytesFix(Self, i);
@@ -25008,7 +25048,7 @@ begin
   Result := p^;
 end;
 
-procedure TPyBytes.put(i: Integer; v: Integer);
+procedure TPyBytes.put(i: NativeInt; v: Integer);
 var p: PByte;
 begin
   i := PyBytesFix(Self, i);
@@ -39876,7 +39916,7 @@ begin
   end;
 end;
 
-function pybytes_del_at(b: TPyBytes; i: Integer): TPyBytes;
+function pybytes_del_at(b: TPyBytes; i: NativeInt): TPyBytes;
 begin
   PyBytesDelCheck(b);
   Result := b;
@@ -39895,8 +39935,8 @@ end;
   IndexError — unlike a SLICE, which clamps. That asymmetry is Python's:
   `del l[99]` raises, `del l[99:]` does not
   (bug-nilpy-del-of-a-list-index-is-unsupported). }
-function pylist_del_at(l: TPyList; i: Integer): TPyList;
-var k: Integer;
+function pylist_del_at(l: TPyList; i: NativeInt): TPyList;
+var k: NativeInt;
 begin
   if l = nil then PyNilSet(True);
   if (l <> nil) and (l.FKind <> PYSEQ_LIST) then PySeqFixed(l, True);

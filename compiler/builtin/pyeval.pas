@@ -1790,7 +1790,7 @@ begin
   begin
     kind := TK_VARIANT;
     if pk <> nil then kind := pk[i];
-    if (nw >= PY_HOST_MAXW) or not (kind in [1, 2, 3, 6, 13, 17, 23, TK_VARIANT, TK_DOUBLE]) then
+    if (nw >= PY_HOST_MAXW) or not (kind in [1, 2, 3, 6, 13, 15, 17, 23, TK_VARIANT, TK_DOUBLE]) then
     begin
       why := ' is refused: its parameter shape is not one this bridge can pass (arity ' + pystr_of(Int64(n)) + '), kinds:';
       if pk <> nil then
@@ -1847,6 +1847,7 @@ begin
                                    ' must not be ''' + pytype_name_v(a) + '''');
           w[nw] := NativeInt(pyvar_to_int(a));
         end
+      else if kind = 15 then w[nw] := pyidx_of(pyvar_as_int(a))       { an index }
       else w[nw] := NativeInt(pyvar_to_int(a));       { int/bool/char }
       Inc(nw);
     end;
@@ -2199,7 +2200,7 @@ begin
     if ptrFamily then
       for i := 1 to n do
         if pk[i] = TK_DOUBLE then hasDouble := True
-        else if not ((pk[i] = 1) or (pk[i] = 2) or (pk[i] = 3) or (pk[i] = 13) or
+        else if not ((pk[i] = 1) or (pk[i] = 2) or (pk[i] = 3) or (pk[i] = 13) or (pk[i] = 15) or
                 (pk[i] = 17) or (pk[i] = 6) or (pk[i] = 23) or
                 (pk[i] = TK_VARIANT)) then ptrFamily := False;
     if not ptrFamily then
@@ -2389,6 +2390,8 @@ begin
           pa[mc] := pyvar_to_int(a0);
         end;
       end
+      else if pk[i] = 15 then
+        pa[mc] := pyidx_of(pyvar_as_int(args.at(i-1)))       { an index }
       else
         pa[mc] := pyvar_to_int(args.at(i-1));   { int/int64/bool/char }
       Inc(mc);
@@ -2965,7 +2968,7 @@ begin
     paths (a static receiver, a variant receiver, the interpreter) are now one
     mechanism rather than three copies of one rule. }
   else if o is TPyBytes then
-    TPyBytes(o).put(Integer(pyvar_to_int(index)), Integer(pyvar_to_int(val)))
+    TPyBytes(o).put(pyidx_at(pyvar_at_index(index)), Integer(pyvar_to_int(val)))
   else if o is TPyDict then
   begin
     di := TPyDict(o);
@@ -7184,11 +7187,11 @@ begin
         li := TPyList(o);
         if mname = 'append' then begin li.append(args.at(0)); res := MakeNone; end
         else if mname = 'insert' then
-          begin li.insert(pyvar_to_int(args.at(0)), args.at(1)); res := MakeNone; end
+          begin li.insert(pyidx_of(pyvar_as_int(args.at(0))), args.at(1)); res := MakeNone; end
         else if mname = 'pop' then
         begin
           if args.count = 0 then res := li.pop
-          else res := li.pop(pyvar_to_int(args.at(0)));
+          else res := li.pop(pyidx_of(pyvar_as_int(args.at(0))));
         end
         else if mname = 'clear' then begin li.clear; res := MakeNone; end
         { any iterable, as the static call takes it (TPyList.extend's Variant
@@ -8143,7 +8146,7 @@ begin
         done := True;
         if (nm = 'pop') and (args.count = 0) then res := TPyList(pyvarobj(brecv)).pop
         else if (nm = 'pop') and (args.count = 1) then
-          res := TPyList(pyvarobj(brecv)).pop(pyvar_to_int(args.at(0)))
+          res := TPyList(pyvarobj(brecv)).pop(pyidx_of(pyvar_as_int(args.at(0))))
         else if (nm = 'count') and (args.count = 1) then      { the first of its pair is the length }
           res := Int64(TPyList(pyvarobj(brecv)).count(args.at(0)))
         else if (nm = 'index') and (args.count in [1..3]) then
