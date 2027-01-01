@@ -274,6 +274,8 @@ long a64l(const char *s);
 char *l64a(long n);
 int getsubopt(char **optionp, char *const *tokens, char **valuep);
 char *gcvt(double x, int ndigit, char *buf);
+char *ecvt(double x, int ndigit, int *decpt, int *sign);
+char *fcvt(double x, int ndigit, int *decpt, int *sign);
 char *canonicalize_file_name(const char *path);
 
 #endif

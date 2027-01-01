@@ -196,6 +196,7 @@ int link(const char *oldpath, const char *newpath);
 int dup2(int oldfd, int newfd);
 int getpid(void);
 char *getcwd(char *buf, size_t size);
+char *getwd(char *buf);   /* buf holds PATH_MAX bytes */
 int unlink(const char *path);
 int rmdir(const char *path);
 int ftruncate(int fd, off_t length);
@@ -229,6 +230,7 @@ long fpathconf(int fd, int name);
 size_t confstr(int name, char *buf, size_t len);
 int execve(const char *path, char *const argv[], char *const envp[]);
 int execvp(const char *file, char *const argv[]);
+int execvpe(const char *file, char *const argv[], char *const envp[]);
 
 /* THE LIST FORMS. Each takes the arguments as a NULL-terminated variadic list
    rather than an array, and the NULL is load-bearing: without it the wrapper

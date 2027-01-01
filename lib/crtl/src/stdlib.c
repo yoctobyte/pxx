@@ -2155,3 +2155,53 @@ char *gcvt(double x, int ndigit, char *buf)
 }
 
 char *canonicalize_file_name(const char *path) { return realpath(path, NULL); }
+
+/* ecvt(3), fcvt(3): digits only, in one buffer for both; at most 17 */
+static char __crtl_cvtbuf[360];
+
+char *ecvt(double x, int ndigit, int *decpt, int *sign)
+{
+  char t[40];
+  int i, n = ndigit;
+  *sign = signbit(x) != 0;
+  if (x != x || x - x != 0) {
+    *decpt = 0;
+    strcpy(__crtl_cvtbuf, x != x ? "nan" : "inf");
+    return __crtl_cvtbuf;
+  }
+  if (*sign) x = -x;
+  if (n > 17) n = 17;
+  if (n <= 0) {
+    __crtl_cvtbuf[0] = 0;
+    *decpt = x == 0 ? 1 : 0;
+    if (x != 0) { sprintf(t, "%.0e", x); *decpt = atoi(strchr(t, 'e') + 1) + 1; }
+    return __crtl_cvtbuf;
+  }
+  sprintf(t, "%.*e", n - 1, x);
+  __crtl_cvtbuf[0] = t[0];
+  for (i = 1; i < n; i++) __crtl_cvtbuf[i] = t[i + 1];
+  __crtl_cvtbuf[n] = 0;
+  *decpt = atoi(strchr(t, 'e') + 1) + 1;
+  return __crtl_cvtbuf;
+}
+
+char *fcvt(double x, int ndigit, int *decpt, int *sign)
+{
+  char t[360];
+  char *p = t;
+  int n = ndigit, w, i;
+  if (x != x || x - x != 0) return ecvt(x, ndigit, decpt, sign);
+  *sign = signbit(x) != 0;
+  if (*sign) x = -x;
+  if (n > 17) n = 17;
+  if (n < 0) n = 0;
+  sprintf(t, "%.*f", n, x);
+  w = (int)strcspn(t, ".");
+  memmove(t + w, t + w + (t[w] == '.'), strlen(t + w + (t[w] == '.')) + 1);
+  /* below 1: the zeros after the point are counted, not written */
+  i = w;
+  if (x != 0) while (*p == '0') { p++; i--; }
+  *decpt = i;
+  strcpy(__crtl_cvtbuf, p);
+  return __crtl_cvtbuf;
+}

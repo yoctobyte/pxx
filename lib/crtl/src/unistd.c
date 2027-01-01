@@ -611,7 +611,7 @@ int execve(const char *path, char *const argv[], char *const envp[]) {
  */
 extern char **environ;
 
-int execvp(const char *file, char *const argv[]) {
+int execvpe(const char *file, char *const argv[], char *const envp[]) {
   const char *path;
   char buf[PATH_MAX];
   int sawEaccess = 0;
@@ -620,7 +620,7 @@ int execvp(const char *file, char *const argv[]) {
   if (!file || !*file) { errno = ENOENT; return -1; }
 
   if (strchr(file, '/')) {
-    execve(file, argv, environ);
+    execve(file, argv, envp);
     return -1;                      /* errno already set by execve */
   }
 
@@ -644,7 +644,7 @@ int execvp(const char *file, char *const argv[]) {
     memcpy(buf + seglen + 1, file, flen);
     buf[seglen + 1 + flen] = '\0';
 
-    execve(buf, argv, environ);
+    execve(buf, argv, envp);
     if (errno == EACCES) sawEaccess = 1;
     else if (errno != ENOENT) return -1;   /* a real error: stop here */
   }
@@ -652,6 +652,8 @@ int execvp(const char *file, char *const argv[]) {
   errno = sawEaccess ? EACCES : ENOENT;
   return -1;
 }
+
+int execvp(const char *file, char *const argv[]) { return execvpe(file, argv, environ); }
 
 /* unlink(2) on a file == the PAL's remove (unlinkat, no REMOVEDIR). */
 int unlink(const char *path) {
@@ -2287,3 +2289,5 @@ int lockf(int fd, int cmd, off_t len)
   errno = EINVAL;
   return -1;
 }
+
+char *getwd(char *buf) { return getcwd(buf, PATH_MAX); }

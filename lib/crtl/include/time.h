@@ -146,6 +146,8 @@ struct tm *localtime_r(const time_t *timer, struct tm *result);
 size_t strftime(char *s, size_t max, const char *fmt, const struct tm *tm);
 char *strptime(const char *s, const char *fmt, struct tm *tm);
 time_t timegm(struct tm *tm);
+time_t timelocal(struct tm *tm);
+int dysize(int year);
 char *asctime(const struct tm *tm);
 char *asctime_r(const struct tm *tm, char *buf);
 char *ctime(const time_t *timer);

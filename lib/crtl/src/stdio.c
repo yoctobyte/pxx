@@ -2642,3 +2642,25 @@ int __fsetlocking(FILE *fp, int type) {
 }
 
 void _flushlbf(void) { }
+
+void setbuffer(FILE *stream, char *buf, size_t size)
+{
+  setvbuf(stream, buf, buf ? _IOFBF : _IONBF, buf ? size : 0);
+}
+
+int getw(FILE *stream)
+{
+  int w;
+  return fread(&w, sizeof w, 1, stream) == 1 ? w : EOF;
+}
+
+int putw(int w, FILE *stream) { return fwrite(&w, sizeof w, 1, stream) == 1 ? 0 : EOF; }
+
+int fcloseall(void) { return fflush(0); }
+
+char *ctermid(char *s)
+{
+  static char own[16];
+  if (!s) s = own;
+  return strcpy(s, "/dev/tty");
+}

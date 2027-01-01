@@ -415,6 +415,7 @@ static const union { unsigned long long __crtl_i; double __crtl_d; }
 /* BSD and SVID names */
 extern double significand(double x);
 extern double drem(double x, double y);
+extern double scalb(double x, double e);
 extern double gamma(double x);
 extern double nextup(double x);
 extern double nextdown(double x);

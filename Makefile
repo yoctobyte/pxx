@@ -31422,6 +31422,8 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_delphi_mode_uses_objfpc_generics | diff -u test/test_delphi_mode_uses_objfpc_generics.expected -
 	./$(COMPILER) test/c_getsubopt_lockf_quick_exit_and_kin.c $(TESTTMP)/c_getsubopt_lockf_quick_exit_and_kin > /dev/null
 	$(TESTTMP)/c_getsubopt_lockf_quick_exit_and_kin | diff -u test/c_getsubopt_lockf_quick_exit_and_kin.expected -
+	./$(COMPILER) test/c_ecvt_getw_execvpe_and_kin.c $(TESTTMP)/c_ecvt_getw_execvpe_and_kin > /dev/null
+	$(TESTTMP)/c_ecvt_getw_execvpe_and_kin | diff -u test/c_ecvt_getw_execvpe_and_kin.expected -
 	./$(COMPILER) --threadsafe test/c_pthread_barriers.c $(TESTTMP)/c_pthread_barriers > /dev/null
 	$(TESTTMP)/c_pthread_barriers | diff -u test/c_pthread_barriers.expected -
 	./$(COMPILER) test/test_formatfloat_exponent_ties.pas $(TESTTMP)/test_formatfloat_exponent_ties > /dev/null

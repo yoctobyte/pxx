@@ -1965,3 +1965,13 @@ double gamma(double x) { return lgamma(x); }
 
 double nextup(double x) { return nextafter(x, HUGE_VAL); }
 double nextdown(double x) { return nextafter(x, -HUGE_VAL); }
+
+double scalb(double x, double e)
+{
+  if (x != x || e != e) return x * e;
+  if (e - e != 0) return e > 0 ? x * e : (x == 0 ? x : x / -e);
+  if (rint(e) != e) return (x - x) / (x - x);
+  if (e > 65000) return scalbn(x, 65000);
+  if (e < -65000) return scalbn(x, -65000);
+  return scalbn(x, (int)e);
+}

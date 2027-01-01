@@ -1356,3 +1356,7 @@ int clock_getcpuclockid(int pid, clockid_t *clk)
   *clk = c;
   return 0;
 }
+
+time_t timelocal(struct tm *tm) { return mktime(tm); }
+
+int dysize(int year) { return year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) ? 366 : 365; }
