@@ -9537,6 +9537,8 @@ var
   UClsNLen   : array[0..MAX_UCLASS-1] of Integer;
   UClsSize_  : array[0..MAX_UCLASS-1] of Integer;
   UClsAlign  : array[0..MAX_UCLASS-1] of Integer;
+  UClsPlacedAlign : array[0..MAX_UCLASS-1] of Integer;   { a Pascal record as a FIELD of another: what its own fields' places ask for, above UClsAlign in a packed one }
+  RecPlacedAlign  : Integer;   { the same, of the record being laid out }
   UClsFBase  : array[0..MAX_UCLASS-1] of Integer;
   UClsFCount : array[0..MAX_UCLASS-1] of Integer;
   UClsMBase  : array[0..MAX_UCLASS-1] of Integer;
@@ -10227,6 +10229,7 @@ var
     stale global, order-dependent and invisible until the declarations move.
     bug-a-p-caret-index-is-only-correct-when-the-pointer-is-a-plain-identifier }
   ArrTypePtrElemArrAi : array[0..MAX_TYPEALIAS-1] of Integer;
+  ArrTypePtrElemAlias : array[0..MAX_TYPEALIAS-1] of Integer; { as SymPtrElemAlias, for elements that are pointers }
   ArrTypePtrDepth   : array[0..MAX_TYPEALIAS-1] of Integer;
   ArrTypePtrBaseTk  : array[0..MAX_TYPEALIAS-1] of Integer;
   ArrTypePtrBaseRec : array[0..MAX_TYPEALIAS-1] of Integer;
@@ -10410,6 +10413,7 @@ var
     only tolerable HERE; everywhere else it is the silent-Integer trap
     (bug-pascal-unknown-type-silently-integer). }
   PtrElemDepth : Integer;
+  PtrTargetPending : Boolean;   { the pointee ParseTypeKind just read is not declared yet }
 
   { Owning class of the method body being parsed, set even for a STATIC method
     (`class procedure`), which has no Self and so leaves CurSelfClass unset.

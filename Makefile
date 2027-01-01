@@ -30830,6 +30830,12 @@ test-core: $(COMPILER)
 	./$(COMPILER) test/c_packed_bit_field_of_nine_bytes_warns.c $(TESTTMP)/c_bf9 > $(TESTTMP)/c_bf9.log 2>&1
 	grep -q "packed bit-field 'c' would span nine bytes" $(TESTTMP)/c_bf9.log
 	$(TESTTMP)/c_bf9
+	./$(COMPILER) test/test_packed_records_inside_records.pas $(TESTTMP)/test_packed_records_inside_records > /dev/null
+	$(TESTTMP)/test_packed_records_inside_records | diff -u test/test_packed_records_inside_records.expected -
+	./$(COMPILER) test/test_short_strings_and_rows_behind_pointers.pas $(TESTTMP)/test_short_strings_and_rows_behind_pointers > /dev/null
+	$(TESTTMP)/test_short_strings_and_rows_behind_pointers | diff -u test/test_short_strings_and_rows_behind_pointers.expected -
+	./$(COMPILER) test/test_pointers_in_nested_arrays.pas $(TESTTMP)/test_pointers_in_nested_arrays > /dev/null
+	$(TESTTMP)/test_pointers_in_nested_arrays | diff -u test/test_pointers_in_nested_arrays.expected -
 	./$(COMPILER) test/test_matrix_of_dynamic_arrays_behind_a_pointer.pas $(TESTTMP)/test_matrix_of_dynamic_arrays_behind_a_pointer > /dev/null
 	$(TESTTMP)/test_matrix_of_dynamic_arrays_behind_a_pointer | diff -u test/test_matrix_of_dynamic_arrays_behind_a_pointer.expected -
 	./$(COMPILER) -O2 --target=i386 test/c_i386_many_register_local_accesses.c $(TESTTMP)/c_i386_many_register_local_accesses > /dev/null

@@ -4527,7 +4527,8 @@ begin
                     or records; an element that is an array itself, a second
                     bracket or a field after the bracket is an expression }
                   else if (SymElemDynDepth[szRec] > 0) or (SymDynDepth[szRec] > 1) or
-                          (SymDynElemRowLen[szRec] > 0) then szIsExpr := True;
+                          (SymDynElemRowLen[szRec] > 0) or
+                          (PasSourceNow and ((SymArrNDims[szRec] > 2) or RecIsRowWrap(Syms[szRec].ElemRecName))) then szIsExpr := True;
                 end;
                 Inc(szBd);
               end
@@ -7493,7 +7494,7 @@ begin
           test_dynarray_insert_delete has four of them, and they are what caught
           the first version of this check.
           bug-p-length-low-and-high-of-a-set-answer-the-bitmask }
-        if (not IsNodeArray(valNode)) and
+        if (not IsNodeArray(valNode)) and (NodeArrayByteSize(valNode) = 0) and
            (not ((ASTKind[valNode] = AN_IDENT) and (ASTIVal[valNode] >= 0) and
                  (ASTIVal[valNode] < SymCount) and Syms[ASTIVal[valNode]].IsArray)) and
            ((IntToTypeKind(ASTTk[valNode]) = tySet) or
@@ -7515,6 +7516,7 @@ begin
         end;
         if (IntToTypeKind(ASTTk[valNode]) = tyChar) and (ASTCharArrayCap(valNode) < 0) and
            (not IsNodeArray(valNode)) and   { `g[0]`, `r.a`, `p^`: arrays of Char too }
+           (NodeArrayByteSize(valNode) = 0) and   { a row of arrays of Char }
            not ((ASTKind[valNode] = AN_IDENT) and (ASTIVal[valNode] >= 0) and
                 (ASTIVal[valNode] < SymCount) and Syms[ASTIVal[valNode]].IsArray) then
         begin

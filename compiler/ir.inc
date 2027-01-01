@@ -2703,6 +2703,7 @@ end;
   devdocs/dev/normalise-dont-special-case.md: a second arm of a double case is
   the arm that stays broken. }
 function FrozenStrElemCapOf(base: Integer): Integer;
+var fsTk, fsRec, fsCap: Integer;
 begin
   Result := 0;
   if base < 0 then Exit;
@@ -2724,6 +2725,12 @@ begin
     bug-a-a-store-through-a-pointer-loses-the-shortstring-capacity-clamp }
   else if DerefPtrArraySym(base) >= 0 then
     Result := SymPtrElemStrCap[DerefPtrArraySym(base)];
+  { ...and with p a field or an array element itself: `r.p^[1]`, `a[1]^[1]`
+    stepped by the default 264 bytes
+    bug-p-an-array-of-short-strings-behind-a-pointer-in-a-record-is-read-at-the-wrong-place }
+  if (Result = 0) and PasSourceNow and (ASTKind[base] = AN_DEREF) then
+    if DerefPtrArrayElem(base, fsTk, fsRec, fsCap) then
+      if TypeIsFrozenString(IntToTypeKind(fsTk)) then Result := fsCap;
   { an element of a dynamic array inside another array, or behind a pointer:
     `l[1][0] := s` was not cut to N and ran over the next element, and
     `l[1][0][2]` read the wrong byte
@@ -3959,6 +3966,8 @@ begin
           elemSize := FrozenStrSlotSize(tyFixedString,
                         RecFieldStrCap(ResolveNodeRec(ASTLeft[baseNode]),
                                        GetASTIdentName(baseNode)))
+        else if PasSourceNow and (ASTKind[baseNode] = AN_DEREF) and (FrozenStrElemCapOf(baseNode) > 0) then
+          elemSize := FrozenStrSlotSize(tyFixedString, FrozenStrElemCapOf(baseNode))
         else if (ASTKind[baseNode] = AN_IDENT) and (Syms[ASTIVal[baseNode]].Kind = skGlobal) then
           elemSize := STRING_CAP + 8
         else

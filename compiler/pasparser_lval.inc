@@ -502,11 +502,11 @@ function DelphiArrPtrSubscript(var node: Integer; tk: TTypeKind): Boolean;
 { Mode delphi: `p[i]` with p a pointer to an array is `p^[i]`. True = the caret
   now stands before the `[` CurTok was on.
   bug-p-a-subscript-of-a-pointer-to-an-array-in-mode-delphi-reads-other-memory }
-var der: Integer; one: array[0..0] of TRawToken;
+var der, l, lo: Integer; one: array[0..0] of TRawToken;
 begin
   Result := False;
   if (not PasSourceNow) or (tk <> tyPointer) or (CurTok.Kind <> tkLBrack) then Exit;
-  if IsNodeArray(node) or (NodeDynDepth(node) > 0) then Exit;
+  if IsNodeArray(node) or (NodeDynDepth(node) > 0) or NodeFixedRowInfo(node, l, lo) then Exit;
   if not DelphiMode then
   begin
     Result := PtrToArrElement(node, tk);
@@ -782,7 +782,7 @@ var ci, fi: Integer;
 begin
   Result := node;
   if (ASTKind[node] <> AN_INDEX) or (IntToTypeKind(ASTTk[node]) <> tyRecord) then Exit;
-  if NodeDynDepth(node) > 0 then Exit;
+  if (NodeDynDepth(node) > 0) or NDRowIsPartial(node) then Exit;
   ci := ResolveNodeRec(node) - REC_UCLASS_BASE;
   if (ci < 0) or (ci >= UClsCount) then Exit;
   if not UClsIsRowWrap[ci] then Exit;
@@ -880,7 +880,12 @@ begin
         Next;                   { '[' or ',' }
         if nIdx >= ndims then Error('too many subscripts for array');
         ParseExpr; idxSave[nIdx] := CurASTNode; Inc(nIdx);
-      until CurTok.Kind <> tkComma;
+      until (CurTok.Kind <> tkComma) or ((nIdx >= ndims) and (NodeArrElemDynDepth(base) > 0));
+      if CurTok.Kind = tkComma then
+      begin
+        CurTok.Kind := tkLBrack;   { `z[1, 3][6, 0]` }
+        Break;
+      end;
       Expect(tkRBrack, ']');
     end;
     NDRePrime(base);
@@ -3142,6 +3147,12 @@ begin
         { pointer indexing: p[i] yields the pointed-at element type }
         tk := Syms[ASTIVal[node]].PtrElemTk;
         recName := Syms[ASTIVal[node]].PtrElemRec;
+      end
+      else if (tk = tyPointer) and PasSourceNow and NodeFixedRowInfo(node, frLen, frLo) then
+      begin
+        { `v[1][0]`, v an array of rows of pointers: still a pointer
+          bug-p-an-element-of-a-row-of-pointers-is-typed-as-what-it-points-at }
+        recName := REC_NONE;
       end
       else if (tk = tyPointer) and (ASTKind[node] = AN_INDEX) and
               (not IsNodeArray(node)) and (NodeDynDepth(node) = 0) and
@@ -7516,7 +7527,9 @@ begin
           that row's first-element flat index, exactly as ParseLValueAST does. }
         if ndIsND then BuildPartialNDRowIndex(sub, CurASTNode)
         else ASTRight[sub] := CurASTNode;
-        Expect(tkRBrack, ']');
+        { `f().a[1, 5]` is `f().a[1][5]` }
+        if (CurTok.Kind = tkComma) and PasSourceNow and IsNodeArray(node) then CurTok.Kind := tkLBrack
+        else Expect(tkRBrack, ']');
       end;
       { The STORE face of the low bound. This walker minted an AN_INDEX over a
         deref and never subtracted, so `PLo(@lo)^[2] := 55` wrote into lo[4]. }
@@ -7535,8 +7548,8 @@ begin
       { ...and an ARRAY of strings gives a string: `F()[1].names[2]` was typed as
         the Char at 2 and printed one byte of the handle.
         bug-p-an-element-of-a-string-array-field-of-an-indexed-call-result-is-a-char }
-      else if ((tk = tyString) or (tk = tyAnsiString)) and (not IsNodeArray(node)) and
-              (NodeDynDepth(node) = 0) then tk := tyChar
+      else if ((tk = tyString) or (tk = tyAnsiString) or (PasSourceNow and TypeIsFrozenString(tk))) and (not IsNodeArray(node)) and
+              (NodeDynDepth(node) = 0) and not NDRowIsPartial(node) then tk := tyChar
       { `Obj.Prop[i]`, `Obj.Prop^[i]`, a getter that returns a pointer (to a
         pointer): what the pointer points at, as `^` would give
         bug-p-a-subscript-of-a-dereferenced-pointer-to-pointer-cast }
@@ -7663,7 +7676,8 @@ begin
     else Expect(tkRBrack, ']');
     ASTTk[sub] := StrValTk(tk);
   end;
-  if (CurTok.Kind = tkLBrack) and (tk = tyAnsiString) and (NodeDynDepth(sub) = 0) then
+  if (CurTok.Kind = tkLBrack) and ((tk = tyAnsiString) or (PasSourceNow and TypeIsFrozenString(tk))) and
+     (NodeDynDepth(sub) = 0) and not NDRowIsPartial(sub) then
   begin
     tmpN := sub;
     sub := AllocNode(AN_INDEX);
@@ -7702,8 +7716,15 @@ begin
     LastTypeRecId := elemRec;
     ndD := dynDepth;
     if ndD < 1 then ndD := 1;
+    { `f()[2]` of an array of string[N] took the N of whatever came before }
+    if PasSourceNow and TypeIsFrozenString(tk) then LastTypeStrCap := NodeDynBaseStrCap(node);
     tmpSym := AllocDynArray('', tk, ndD);
     Syms[tmpSym].ElemRecName := elemRec;
+    { the element's enumeration, for `writeln(f()[1][0])` }
+    if PasSourceNow and ASTNodeIsCall(node) and (ASTIVal[node] >= 0) and (ASTIVal[node] < ProcCount) then
+      if ProcRetArrAi[ASTIVal[node]] >= 0 then
+        if SemKindMatches(tk, ArrTypeElemEnumId[ProcRetArrAi[ASTIVal[node]]]) then
+          SymElemEnumId[tmpSym] := ArrTypeElemEnumId[ProcRetArrAi[ASTIVal[node]]];
     SymSyncTypeRef(tmpSym);
     { the side-effect leg: tmp := call }
     tmpN := AllocNode(AN_IDENT);
@@ -7760,6 +7781,8 @@ begin
     if ((tk = tyRecord) or (tk = tyClass) or (ASTKind[sub] = AN_FIELD)) and (CurTok.Kind in [tkDot, tkLBrack]) then
     begin
       sub := ParseClassRecordSelectors(sub, tailRec, tk);
+      if (tk = tyPointer) and (CurTok.Kind = tkCaret) and PasSourceNow then
+        ParseCastPostfixSuffix(sub, tk, tailRec, -2, tyUnknown, REC_NONE, 0, Ord(tyUnknown), REC_NONE);
     end;
     prevTok := AllocNode(AN_COMMA);
     ASTLeft[prevTok] := node;
@@ -7982,7 +8005,15 @@ begin
       token`. What decides the arm is whether the RESULT is an array, not what
       its elements happen to be; the element kind is then just the tail the
       shared arm hands back to these same selectors. }
-    node := ParseClassRecordSelectors(node, ProcRetRecId[procIdx], tk)
+  begin
+    node := ParseClassRecordSelectors(node, ProcRetRecId[procIdx], tk);
+    { `f().p^` bug-p-a-pointer-field-of-a-call-result-cannot-be-dereferenced }
+    if (tk = tyPointer) and (CurTok.Kind = tkCaret) and PasSourceNow then
+    begin
+      recId := ResolveNodeRec(node);
+      ParseCastPostfixSuffix(node, tk, recId, -2, tyUnknown, REC_NONE, 0, Ord(tyUnknown), REC_NONE);
+    end;
+  end
   else if ((ProcRetFixedArrBytes[procIdx] > 0) or ProcRetIsDynArray[procIdx]) and
           (CurTok.Kind = tkLBrack) then
     { Indexing an ARRAY-returning call directly, `MkArr[1]`, when the element is
@@ -8153,18 +8184,22 @@ begin
       strictly worse than the refusal this arm replaced. }
     ASTTk[sub] := StrValTk(tk);
     sub := ValueElemSubscripts(sub, tk);
+    recId := ArrTypeElemRec[arrAi];
+    if PasSourceNow then sub := RowElemNode(sub, tk, recId);   { `f()[6][1][1]`, elements that are arrays of rows }
     { A RECORD/CLASS element continues into the ordinary selector walk --
       `MkR[1].a`, `MkR2[i,j].a.b`. On `sub` and not on the AN_COMMA below,
       because a field selector needs an ADDRESSABLE base and `tmp[i]` is one
       while the comma's yielded value is not. This is the whole reason the
       record spelling gets no arm of its own any more. }
-    if ((tk = tyRecord) or (tk = tyClass)) and (CurTok.Kind in [tkDot, tkLBrack]) then
+    if ((tk = tyRecord) or (tk = tyClass) or (ASTKind[sub] = AN_FIELD)) and (CurTok.Kind in [tkDot, tkLBrack]) then
     begin
-      nIdx := ArrTypeElemRec[arrAi];
-      if nIdx = REC_NONE then nIdx := ProcRetRecId[procIdx];
+      nIdx := recId;
+      if (nIdx = REC_NONE) and (ASTKind[sub] <> AN_FIELD) then nIdx := ProcRetRecId[procIdx];
       sub := ParseClassRecordSelectors(sub, nIdx, tk);
-    end;
-    if (tk = tyPointer) and (CurTok.Kind in [tkCaret, tkDot, tkLBrack]) and
+      if (tk = tyPointer) and (CurTok.Kind = tkCaret) and PasSourceNow then
+        ParseCastPostfixSuffix(sub, tk, recId, -2, tyUnknown, REC_NONE, 0, Ord(tyUnknown), REC_NONE);
+    end
+    else if (tk = tyPointer) and (CurTok.Kind in [tkCaret, tkDot, tkLBrack]) and
        (Syms[tmpSym].PtrElemTk <> tyUnknown) then
       ParseCastPostfixSuffix(sub, tk, recId, -1, Syms[tmpSym].PtrElemTk, Syms[tmpSym].PtrElemRec,
                              SymPtrDepth[tmpSym], SymPtrBaseTk[tmpSym], SymPtrBaseRec[tmpSym]);
@@ -12089,7 +12124,8 @@ begin
       begin
         if ndIsND then BuildPartialNDRowIndex(indexNode, CurASTNode)
         else ASTRight[indexNode] := CurASTNode;
-        Expect(tkRBrack, ']');
+        if (CurTok.Kind = tkComma) and PasSourceNow and IsNodeArray(node) then CurTok.Kind := tkLBrack
+        else Expect(tkRBrack, ']');
       end;
       { ...and the pointee's LOW BOUND, asked through the same
         DerefPtrArrayInfo the SHARED loop (pasparser_lval.inc) folds

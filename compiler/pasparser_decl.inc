@@ -827,6 +827,7 @@ var lo: AnsiString; elemTk: TTypeKind; aliasIdx, ci, tkQUnit: Integer;
     ptrArrAi: Integer;   { `^TFixed`: the pointee's ArrType index, else -1 }
     fileElemTk: TTypeKind;             { `file of T`: T's kind }
     fileElemRec, fileElemCap: Integer; { …its record id, and its `string[N]` capacity }
+    ptrPending: Boolean;
     childPtrAlias: Integer;   { `^TP`: the pointee's own pointer-alias index, else -1 }
     wasPacked: Boolean;
 begin
@@ -960,9 +961,12 @@ begin
       else
       begin
         Inc(PtrElemDepth);          { a forward element name is legal here — see PtrElemDepth }
+        PtrTargetPending := False;
         elemTk := ParseTypeKind();
         Dec(PtrElemDepth);
       end;
+      ptrPending := PtrTargetPending and (ptrArrAi < 0);
+      PtrTargetPending := False;
       childDepth := LastTypePointerDepth;
       childBaseTk := LastTypePointerBaseTk;
       childBaseRec := LastTypePointerBaseRec;
@@ -1041,6 +1045,18 @@ begin
           end;
           LastTypePointerAlias := ptrArrAi;
         end;
+      { `r: ^TRec` in a record, TRec declared below: as a named `^TRec`, which
+        ResolvePendingPointerAliases completes
+        bug-p-a-field-that-points-to-a-later-record-cannot-be-dereferenced-twice }
+      if PasSourceNow and ptrPending and (Tokens[TokPos - 2].Kind = tkIdent) then
+      begin
+        ptrArrAi := AliasCount;
+        RegisterPtrAlias(NestStrOff('^' + GetTokenStr(TokPos - 2)), Tokens[TokPos - 2].SLen + 1,
+                         Ord(elemTk), REC_NONE, Tokens[TokPos - 2].SOffset, Tokens[TokPos - 2].SLen);
+        AliasPtrDepth[ptrArrAi] := 1;
+        AliasPtrBaseTk[ptrArrAi] := Ord(elemTk);
+        LastTypePointerAlias := ptrArrAi;
+      end;
       Result := tyPointer;
       Exit;
     end;
@@ -1731,6 +1747,7 @@ begin
                   question was asked in.
                   bug-p-an-unspecialized-generic-name-used-as-a-type-is-accepted-and-sized-as-nothing }
                 RecordPendingPtrTarget(lo);
+                PtrTargetPending := True;
                 Result := tyInteger;
               end
               else if FindCTypedef(lo) >= 0 then
@@ -1879,6 +1896,22 @@ begin
   if tk = tyAnsiString then LastTypeStrElemTk := IntToTypeKind(ArrTypeStrElemTk[ai]);
 end;
 
+procedure NotePlacedField(off, natAlign: Integer);
+{ A field whose type wants natAlign stands at off in the record being laid out:
+  raise RecPlacedAlign to what its place keeps of that.
+  bug-p-a-packed-record-inside-a-record-is-not-aligned-as-in-fpc }
+begin
+  while (natAlign > 1) and ((off mod natAlign) <> 0) do natAlign := natAlign div 2;
+  if natAlign > RecPlacedAlign then RecPlacedAlign := natAlign;
+end;
+
+function RecordFieldAlign(rec: Integer): Integer;
+{ The alignment a field of record type `rec` wants inside another record }
+begin
+  Result := UClsAlign[rec - REC_UCLASS_BASE];
+  if UClsPlacedAlign[rec - REC_UCLASS_BASE] > Result then Result := UClsPlacedAlign[rec - REC_UCLASS_BASE];
+end;
+
 function AnonRowArrType(nd: Integer): Integer; forward;
 function RowWrapRec(ai: Integer): Integer;
 var ci, nd, d, n, sz, al, fi: Integer; tk: TTypeKind;
@@ -1909,6 +1942,8 @@ begin
   UClsIsRowWrap[ci] := True;
   UClsSize_[ci] := sz * n;
   UClsAlign[ci] := al;
+  if (tk = tyRecord) and (ArrTypeElemDynDepth[ai] = 0) and (ArrTypeElemRec[ai] >= REC_UCLASS_BASE) then
+    UClsPlacedAlign[ci] := RecordFieldAlign(ArrTypeElemRec[ai]);
   if tk = tyFixedString then
     AddUField(ci, UClsNOff[ci], 4, 0, Ord(tyString), ArrTypeElemRec[ai])
   else
@@ -6161,8 +6196,10 @@ begin
     fTk := ParseTypeKind; fRec := LastTypeRecId;
     fSize := TypeStorageSize(fTk, fRec);
     fAlign := TypeFieldAlign(fTk);
+    vfi := fAlign;
     if isPackedRecord then fAlign := 1;
     curOff := AlignTo(curOff, fAlign);
+    NotePlacedField(curOff, vfi);
     bitW := -1;
     if BitPackOn then bitW := PackedBitsOf(fTk, LastTypeSemId, bitZext);
     if (bitW > 0) and ((BitPackSpare > 0) or (bitW <> fSize * 8)) then
@@ -7514,7 +7551,7 @@ begin
   begin
     fSize := RecSize(fRec);
     if inRecordBody and (fRec >= REC_UCLASS_BASE) then
-      fAlign := UClsAlign[fRec - REC_UCLASS_BASE]
+      fAlign := RecordFieldAlign(fRec)
     else
       fAlign := TARGET_PTR_SIZE;
   end
@@ -7562,6 +7599,7 @@ begin
   for fni := 0 to nFldNames - 1 do
   begin
     curFieldOff := AlignTo(curFieldOff, fAlign);
+    if inRecordBody then NotePlacedField(curFieldOff, natAlign);
     bitFld := False;
     if BitPackOn and inRecordBody then
     begin
@@ -7646,9 +7684,11 @@ var
   fTk: TTypeKind;
   fldNOffs: array[0..255] of Integer;   { comma-separated field-name spans }
   fldNLens: array[0..255] of Integer;
+  savedPlaced: Integer;
   tdDimLo, tdDimSpan: array[0..MAX_ARR_DIMS-1] of Integer;
 begin
   savedBitOn := BitPackOn; savedBitSpare := BitPackSpare;
+  savedPlaced := RecPlacedAlign; RecPlacedAlign := 1;
   BitPackOn := BitPackNext; BitPackNext := False; BitPackSpare := 0;
   curFieldOff := 0;
   classAlign := 1;
@@ -8008,6 +8048,8 @@ begin
   end;
   BitPackOn := savedBitOn; BitPackSpare := savedBitSpare;
   UClsAlign[ci] := classAlign;
+  UClsPlacedAlign[ci] := RecPlacedAlign;
+  RecPlacedAlign := savedPlaced;
   Expect(tkEnd, 'end');
 end;
 

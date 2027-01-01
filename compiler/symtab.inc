@@ -3467,6 +3467,7 @@ begin
   UClsNLen[UClsCount]   := len;
   UClsSize_[UClsCount]  := 0;
   UClsAlign[UClsCount]  := 1;
+  UClsPlacedAlign[UClsCount] := 0;
   UClsFBase[UClsCount]  := UFldCount;
   UClsFCount[UClsCount] := 0;
   UClsBodyTok[UClsCount] := 0;   { no C body laid out yet (CCheckStructRedef) }
@@ -9194,6 +9195,9 @@ begin
   LastTypePointerBaseTk    := ArrTypePtrBaseTk[ai];
   LastTypePointerBaseRec   := ArrTypePtrBaseRec[ai];
   LastTypePointerElemArrAi := ArrTypePtrElemArrAi[ai];
+  { left out, `v: T3` after a record with a T3 field took another type's
+    bug-p-what-an-arrays-pointers-point-at-depends-on-the-declaration-before }
+  LastTypePointerElemAlias := ArrTypePtrElemAlias[ai];
   { left out, a field `D: TD` after `L: PA` kept PA for its elements
     bug-p-an-array-field-takes-the-pointer-type-of-the-field-before-it }
   LastTypePointerAlias     := ArrTypePtrAlias[ai];
@@ -9216,6 +9220,7 @@ begin
   ArrTypePtrBaseTk[row]    := LastTypePointerBaseTk;
   ArrTypePtrBaseRec[row]   := LastTypePointerBaseRec;
   ArrTypePtrElemArrAi[row] := LastTypePointerElemArrAi;
+  ArrTypePtrElemAlias[row] := LastTypePointerElemAlias;
   { ...and WHICH alias answered, so an element whose pointee is still an
     unresolved forward can be repaired by the pass. Nothing else records it, and
     without it the row keeps REC_NONE for good. }
@@ -24899,6 +24904,25 @@ begin
   Result := SizeOfSlot(Syms[sym].PtrElemTk, SymPtrElemStrCap[sym]);
 end;
 
+function NodeFixedRowInfo(node: Integer; var rowLen, rowLo: Integer): Boolean; forward;
+
+function ArrayBaseOfElem(node: Integer): Integer;
+{ The array an element (AN_INDEX) was taken from, past the levels that are
+  dynamic arrays themselves: `v` of `v[1][0]`.
+  bug-p-pointers-to-arrays-in-nested-dynamic-arrays-read-the-wrong-memory }
+var b, l, lo: Integer;
+begin
+  b := ASTLeft[node];
+  if PasSourceNow then
+    while b >= 0 do
+    begin
+      if ASTKind[b] <> AN_INDEX then Break;
+      if (NodeDynDepth(b) <= 0) and not NodeFixedRowInfo(b, l, lo) then Break;
+      b := ASTLeft[b];
+    end;
+  ArrayBaseOfElem := b;
+end;
+
 function DerefPtrArraySymAny(node: Integer): Integer;
 var dpaB: Integer;
 begin
@@ -24924,7 +24948,7 @@ begin
       that ignored that would answer a confident wrong low bound rather than
       -1, which is the failure mode this whole family is made of.
       bug-a-p-caret-index-is-only-correct-when-the-pointer-is-a-plain-identifier }
-    dpaB := ASTLeft[dpaB];
+    dpaB := ArrayBaseOfElem(dpaB);
     if dpaB < 0 then Exit;
     if ASTKind[dpaB] <> AN_IDENT then Exit;
     Result := ASTIVal[dpaB];
@@ -25010,7 +25034,7 @@ begin
     { `x.F[1]^`, F an array of pointers to arrays: the field's row; `q^[1]^`:
       the array type's
       bug-p-an-element-of-an-array-field-of-pointers-to-arrays-steps-as-a-pointer }
-    node := ASTLeft[ASTLeft[node]];
+    node := ArrayBaseOfElem(ASTLeft[node]);
     if (node < 0) or (ASTTk[node] < 0) then Exit;
     if ASTKind[node] = AN_FIELD then
     begin
@@ -26174,6 +26198,14 @@ begin
     ci := ASTIVal[b];
     if (b <> node) and (ci >= 0) and (ci < SymCount) then
       if Syms[ci].IsArray and (Syms[ci].ElemType = tyPointer) then Result := SymPtrElemAlias[ci];
+  end
+  else if ASTKind[b] = AN_DEREF then
+  begin
+    { `pv^[0]^`, pv a pointer to an array of pointers }
+    if b = node then Exit;
+    ci := DerefPtrElemArrAi(b);
+    if ci >= 0 then
+      if ArrTypeElemTk[ci] = Ord(tyPointer) then Result := ArrTypePtrElemAlias[ci];
   end
   else if ASTKind[b] = AN_FIELD then
   begin

@@ -1470,7 +1470,8 @@ function NodeArrayByteSize(node: Integer): Integer;
 var cnt, rec, d, sym: Integer; tk: TTypeKind;
 begin
   Result := 0;
-  if (node < 0) or (ASTKind[node] = AN_DEREF) then Exit;
+  if node < 0 then Exit;
+  if (ASTKind[node] = AN_DEREF) and ((not PasSourceNow) or (DerefPtrArrayDynDepth(node) = 0)) then Exit;
   if NodeDynDepth(node) > 0 then begin Result := TARGET_PTR_SIZE; Exit; end;
   if ASTKind[node] = AN_INDEX then
   begin
@@ -4669,7 +4670,15 @@ begin
     bug-overload-resolution-record-identity }
   if ASTKind[node] = AN_METHODREF then MatchArgRec[i] := REC_NONE
   else if (argTk = tyRecord) or (argTk = tyClass) then
-    MatchArgRec[i] := ResolveNodeRec(node)
+  begin
+    MatchArgRec[i] := ResolveNodeRec(node);
+    { `p^`, p a pointer to an array of rows: a parameter names the row's record
+      bug-p-a-pointer-to-an-array-of-rows-of-records-is-refused-as-an-argument }
+    if PasSourceNow and (ASTKind[node] = AN_DEREF) and (argTk = tyRecord) then
+      if NodeDynDepth(node) > 0 then
+        if RowWrapIsPlain(MatchArgRec[i]) then
+          MatchArgRec[i] := UFldRec_[UClsFBase[MatchArgRec[i] - REC_UCLASS_BASE]];
+  end
   else MatchArgRec[i] := REC_NONE;
 
   { ...and which arguments are the literal `nil`. Its own channel rather than

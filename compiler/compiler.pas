@@ -66,6 +66,7 @@ procedure PasMarkTokFile(startTok: Integer; const path: AnsiString); forward;   
 procedure AdjustSrcRanges(atPos, delta: Integer); forward;   { real body in dbg_filetable.inc; lexer.inc's token-stream edits must move the file ranges with the tokens }
 function GetTokenStr(idx: Integer): AnsiString; forward;   { real body in ast_syminfer.inc; lexer.inc's PXXDBG=a.srcmap dump names the tokens on each file boundary (bug-a-fpc-seed-drift-emitasmx64-forward) }
 function TokenCaseEqual(idx: Integer; const nm: AnsiString): Boolean; forward;   { non-allocating CaseEqual(GetTokenStr(idx), nm); body beside GetTokenStr in ast_syminfer.inc }
+function RowWrapIsPlain(rec: Integer): Boolean; forward;
 function PasSrcIdOfTok(t: Integer): Integer; forward;   { real body in dbg_filetable.inc; the nested-routine lift records its file (pasparser_decl/_stmt) }
 function DbgFileOfTok(t: Integer): Integer; forward;     { ditto }
 function PasSrcOfTok(t: Integer): AnsiString; forward;                          { ditto }
