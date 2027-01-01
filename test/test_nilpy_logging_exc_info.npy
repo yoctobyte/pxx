@@ -1,0 +1,21 @@
+import logging, io, sys
+s = io.StringIO()
+h = logging.StreamHandler(s); h.setFormatter(logging.Formatter("%(levelname)s:%(message)s"))
+log = logging.getLogger("x"); log.addHandler(h); log.setLevel(10); log.propagate = False
+class Keep(logging.Handler):
+    def emit(self, r): print(r.levelname, r.exc_info if r.exc_info is None or r.exc_info[0] is None else (r.exc_info[0], r.exc_info[1]))
+k = Keep(); log.addHandler(k)
+log.error("none", exc_info=True)
+log.exception("nothing")
+def f():
+    raise ValueError("in f")
+try: f()
+except ValueError as e:
+    log.error("one", exc_info=True)
+    log.warning("two", exc_info=e)
+    log.exception("three")
+    log.info("four", exc_info=sys.exc_info())
+    log.debug("five", exc_info=(type(e), e, None))
+for l in s.getvalue().splitlines():
+    if not l.startswith("  ") and not l.startswith("Traceback"): print(l)
+for l in s.getvalue().splitlines(): assert l.startswith(" ") or l.startswith("Traceback") or ":" in l

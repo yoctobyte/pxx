@@ -1,0 +1,21 @@
+ERROR (None, None, None)
+ERROR (None, None, None)
+ERROR (<class 'ValueError'>, ValueError('in f'))
+WARNING (<class 'ValueError'>, ValueError('in f'))
+ERROR (<class 'ValueError'>, ValueError('in f'))
+INFO (<class 'ValueError'>, ValueError('in f'))
+DEBUG (<class 'ValueError'>, ValueError('in f'))
+ERROR:none
+NoneType: None
+ERROR:nothing
+NoneType: None
+ERROR:one
+ValueError: in f
+WARNING:two
+ValueError: in f
+ERROR:three
+ValueError: in f
+INFO:four
+ValueError: in f
+DEBUG:five
+ValueError: in f

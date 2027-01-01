@@ -203,6 +203,8 @@ def makeLogRecord(dict):
 
 
 def _exc_line(e):
+    if e is None:
+        return "NoneType: None"
     text = str(e)
     name = type(e).__name__
     if text:
@@ -646,8 +648,6 @@ class Logger(Filterer):
                 exc_info = (type(exc_info), exc_info, None)
             elif not isinstance(exc_info, tuple):
                 exc_info = sys.exc_info()
-            if exc_info[1] is None:
-                exc_info = None
         fn, line, func = _taken()
         self.handle(self.makeRecord(self.name, level, fn, line, msg, args, exc_info, func, extra, None))
 
