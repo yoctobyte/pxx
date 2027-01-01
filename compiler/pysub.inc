@@ -12856,7 +12856,10 @@ begin
       end;
     end
     else if PyNcIs(i, 'property') then
-      if Asked(i) or (Tokens[i - 1].Kind = tkExit) and (Tokens[i + 1].Kind = tkLParen) then
+      if Asked(i) or (Tokens[i - 1].Kind = tkExit) and (Tokens[i + 1].Kind = tkLParen) or
+         { a call anywhere but behind `name =` of a class body, which makes one of the class }
+         (Tokens[i - 1].Kind in [tkAssign, tkComma, tkLParen, tkLBrack, tkColon]) and (Tokens[i + 1].Kind = tkLParen) and
+         not ((Tokens[i - 1].Kind = tkAssign) and PySubInClassBody(PyNcLineOf(i), lo)) and not PySubFileRebinds(lo, 'property') then
       begin
         k := PySubDefOf(i, lo);
         if k >= 0 then

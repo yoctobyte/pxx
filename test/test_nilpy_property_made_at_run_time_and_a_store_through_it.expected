@@ -1,0 +1,11 @@
+r x.txt
+property
+5
+8
+10 10
+set 5
+set 7
+set 9
+got got
+AttributeError
+3

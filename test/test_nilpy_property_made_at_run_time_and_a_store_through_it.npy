@@ -1,0 +1,57 @@
+# property(..) as a value, put on a class with setattr; a store on the instance asks __set__
+def getter(name):
+    def g(self):
+        return getattr(self._f, name)
+    return property(g)
+
+def delegate(*names):
+    def deco(cls):
+        for n in names:
+            setattr(cls, n, getter(n))
+        return cls
+    return deco
+
+class F:
+    mode = "r"
+    name = "x.txt"
+
+@delegate("mode", "name")
+class W:
+    def __init__(self, f): self._f = f
+
+w = W(F())
+print(w.mode, w.name)
+p = property(lambda self: 5)
+print(type(p).__name__)
+class K: pass
+K.five = p
+print(K().five)
+class V:
+    def __init__(self): self._v = 1
+    def _get(self): return self._v
+    def _set(self, v): self._v = v * 2
+    v = property(_get, _set)
+x = V(); x.v = 4; print(x.v)
+q = property(V._get, V._set)
+V.w = q
+x.w = 5
+print(x.w, x.v)
+
+class D:
+    def __get__(self, o, t=None): return "got"
+    def __set__(self, o, v): print("set", v)
+class A: pass
+A.x = D()
+a = A()
+a.x = 5
+setattr(a, "x", 7)
+def store(o): o.x = 9
+store(a)
+print(a.x, getattr(a, "x"))
+ro = property(lambda self: 3)
+A.r = ro
+try:
+    a.r = 4
+except AttributeError as e:
+    print("AttributeError")
+print(a.r)

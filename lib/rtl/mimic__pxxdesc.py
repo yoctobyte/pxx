@@ -74,3 +74,8 @@ class _pxxdc_property:
 
     def deleter(self, f: Any):
         return _pxxdc_property(self.fget, self.fset, f, self.__doc__)
+
+
+_pxxdc_staticmethod.__name__ = "staticmethod"
+_pxxdc_classmethod.__name__ = "classmethod"
+_pxxdc_property.__name__ = "property"

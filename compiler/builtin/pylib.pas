@@ -7925,8 +7925,34 @@ begin
   PXXObjRelease(o);
 end;
 
+var PySlotDescrs: Boolean = False;   { some class was given an object with a __set__ at run time }
+
+{ ...and the class of obj has one of these under that name: its answer }
+function PySlotDescrSet(obj: Pointer; const name: AnsiString; const val: Variant): Boolean;
+var k: Int64; a, d: Pointer; args: TPyList; me, r: Variant;
+begin
+  Result := False;
+  if not Assigned(PyMethCallHook) then Exit;
+  a := PyClsAttrSlotOf(GetInstanceRTTI(obj), name, k);
+  if (a = nil) or (k <> 22) then Exit;
+  if PPyVarRec(a)^.VType <> 7 then Exit;
+  d := Pointer(NativeInt(PPyVarRec(a)^.Payload));
+  if d = nil then Exit;
+  if not PXXObjIsInstance(d) then Exit;
+  if PyFindDunder(GetInstanceRTTI(d), '__set__') = nil then Exit;
+  args := TPyList.Create;
+  me := TObject(obj);
+  args.append(me);
+  args.append(val);
+  r := PyMethCallHook(d, '__set__', Pointer(args));
+  PXXObjRelease(Pointer(args));
+  Result := True;
+end;
+
 procedure pydynattr_set(obj: Pointer; const name: AnsiString; const val: Variant);
 begin
+  if PySlotDescrs and (obj <> nil) then
+    if PySlotDescrSet(obj, name, val) then Exit;
   { THE WRITE TWIN OF pydynattr_get'S nil ARM, which has raised here all along.
     Without this the store keyed the write on the NIL pointer and reported
     success, so `n = None; n.foo = 1` silently did nothing while `n.foo` READ
@@ -10075,6 +10101,9 @@ begin
     pyclsattr_bind(Pointer(NativeInt(PPyVarRec(@v)^.Payload)), name, a, k);
   end;
   Result := PyStoreByKind(a, k, val);
+  { a data descriptor: a store on an instance asks it from now on }
+  if (pyvartag(val) = 7) and (pyvarobj(val) <> nil) and not PySlotDescrs then
+    PySlotDescrs := PyFindDunder(GetInstanceRTTI(pyvarobj(val)), '__set__') <> nil;
 end;
 
 { `delattr(C, name)`: an attribute of that very class. A method it is written
