@@ -126,7 +126,7 @@ _none_
 | umbrella-track-p-and-a-have-no-open-bugs | A | 80 | umbrella | GOAL, not a unit of work. Owner, 2026-09-07: 'i want bug report on track P and A to be empty.' Census AT CREATION, by folder rather than by a glob: 111 open bug tickets -- P 37 (backlog-pascal 32, working 5), A 74 (backlog-core 72, unfinished 1, working 1). The number is the deliverable and it is also the thing most easily faked, because a ticket moved to low-prio/ or rejected/ leaves the count exactly as a fixed one does. So this umbrella carries the census method and demands the SPLIT -- fixed vs correctly re-filed -- in every report against it. Two thematic clusters carry the bulk and are where the leverage is: managed types (27 across both tracks) and cross-target/backend (19, all A). | — |
 | umbrella-wasm-is-a-real-platform | A | 25 | umbrella | GOAL, not a unit of work. wasm is named in the goal's platform list and is the non-Unix platform with the most work already landed -- the wasm branch is merged into master. Two halves: emit correct wasm32, and HOST the compiler under a wasm runtime. The hosted half already has a live crash (node, not wasmtime). | bug-a-emitzeroframeslot-has-no-wasm32-arm, bug-a-wasm32-has-no-variant-ir-arms-so-any-variant-assignment-traps, bug-c-no-c-program-entry-stub-for-wasm32-so-no-c-program-can-target-it, bug-wasm-hosted-compiler-crashes-node-but-not-wasmtime-on-a-full-compile, feature-t-run-the-wasi-slices-under-wasmtime-as-a-strict-second-host, feature-target-wasm |
 
-## backlog-core (107)
+## backlog-core (106)
 
 | Ticket | Track | Prio | Type | Summary | Blocked-by |
 | --- | --- | --- | --- | --- | --- |
@@ -137,7 +137,6 @@ _none_
 | bug-a-address-of-an-open-array-element-points-at-the-marshalling-temp | A | 55 | bug | TWO CONDITIONS BEFORE ANYONE TOUCHES 633 SITES, AND THEY ARE THE FIRST THING TO READ. (1) SEQUENCING: the decision says not to start this while the phase-4 flip is unreleased -- both serialise the backends. That hold names no event anybody can check and no ticket to point at; establish its state with whoever owns phase-4 before starting, and write the answer here. (2) MEASURE FIRST: the 633-site figure assumes arm A is a wire-format change because `[ptr-8]` is SHARED with dyn arrays and AnsiString handles -- but passing an open-array PARAMETER as two words AT THE CALL BOUNDARY may not require changing the storage convention those two rely on. Nobody has measured that, and it decides weeks vs days. UNBLOCKED 2026-09-03: `decide-should-an-open-array-parameter-become-a-two-word-descriptor` is DECIDED -- the owner chose ARM A, *\"if we need more meta info, use more data fields. hardly a decision.\"* Carry the metadata; do not spend correctness to keep one word. The ticket's own recommendation was arm C and was heard and overruled. THE DEFECT: `@a[0]` inside a callee does NOT equal the caller's `@arr[0]` for a `var` or `const` open-array parameter whose argument is a STATIC array -- every element type, and for a global, a local and a record field alike; FPC answers TRUE for all of them. Cause is representational: a pxx open-array param is a pointer with its length at `[ptr-8]`, so only an argument already carrying that header can be passed by reference, and FPC passes (ptr, high) as two words and therefore aliases everything. NOT a wrong value -- the temp is a faithful, writable, correctly-strided view whose writes are copied back -- it bites only when an address ESCAPES the call. CORRECTED 2026-09-03 by its own author: a DYNAMIC array argument already aliases correctly (1/1, matching FPC), and a VALUE parameter answers FALSE in FPC TOO, so neither row was ever a divergence. | decide-should-an-open-array-parameter-become-a-two-word-descriptor |
 | bug-a-comp-renders-as-an-integer-because-it-aliases-int64 | A | 20 | bug | pxx maps `comp` to `tyInt64` (pasparser_lval.inc:8114), so a Comp variable renders through the INTEGER writer: `WriteLn(Co)` prints `5` where fpc 3.2.2 prints `5.000000000000000000E+0000`, because Comp is a real-valued type there (a 64-bit integer-encoded float). The VALUE is correct and now matches fpc on every row — that was bug-a-a-float-assigned-to-an-integer-lvalue-moves-the-bits-instead-of-converting, fixed in 3e2bca576. Only the rendering differs, and it differs on source someone meant to write. NOT settled which way this should go: see the fork below. | — |
 | bug-a-compiler-emitted-runtime-stubs-are-invisible-to-every-gate-we-run | A | 55 | bug | A compiler-emitted runtime stub that compiler.pas never causes to be emitted is invisible to the self-host fixedpoint AND to gate.sh quick, and the blindness is structural rather than a coverage gap to be topped up: the fixedpoint's discriminating power is exactly the set of constructs the compiler writes about itself, and --threadsafe is not one of them. Demonstrated with a dated casualty rather than argued -- 12d6c86f0 fixed a p70 heap-corruption regression (a signal handler granted the heap lock on a bare tid match, then allocating inside a half-updated heap) that had shipped for three days while the BROKEN and the FIXED compiler both printed 'converged after 1 round(s)'. The condition that springs it is any codegen whose output compiler.pas does not itself contain: the heap-lock stubs, the signal runtime, the div0 stub, the float-error hook, anything behind --threadsafe / --fpc-float-errors / --no-signals. THIS IS THE PROBE RULE, NOT A CASE FOR A WIDER GATE -- a valid pin is the fixedpoint and nothing else may block one; CLAUDE.md's existing remedy, 'carry a one-line probe in the affected shape', was simply never applied here, and a --threadsafe canary is a PROBE that blocks nothing. Wants a deterministic BYTES-level assertion rather than another race-dependent runtime test -- the existing test_threadsafe_heap_lock_deadlock_diag does catch this defect but only by winning a race, which is what made it read as a flake for three days. | — |
-| bug-a-exceptions-in-two-threads-crash-on-i386-aarch64-and-arm32 | A | 45 | bug | The exception chain (BSS_EXC_TOP and its siblings) is per thread on x86-64 only; on i386, aarch64 and arm32 two threads that raise crash | — |
 | bug-a-int64-to-single-rounds-twice | A | 10 | bug | A 64-bit integer converted to Single / float goes through Double and is rounded twice, so a value just above a tie comes out one unit low. | — |
 | bug-a-irtoplevelstmt-parameter-is-a-node-index-named-k | A | 20 | bug | ir_codegen.inc:8813 declares IRTopLevelStmt(k: Integer) and its body is `case IRKind[k] of`, so the parameter is a node index. The name reads as a kind, and passing IRKind[i] compiles cleanly and indexes the IR array with an opcode number — a silently-wrong-value trap with no diagnostic, in a function every backend author will call. Rename plus a one-line comment closes the class. | — |
 | bug-a-list-of-a-nilpy-generator-traps-with-an-indirect-call-type-mismatch-on-wasm32 | A | 40 | bug | `def g(n): yield 1` then `print(list(g(2)))` traps on wasm32 with `wasm trap: indirect call type mismatch`. x86-64 prints [1]. A `for x in g(n)` loop over the same generator works on wasm32, so the fault is in how list() drives the generator. | — |
@@ -249,7 +248,7 @@ _none_
 | bug-n-a-slice-or-sum-nobody-keeps-leaks-under-threads | N | 20 | bug | A slice or a sum that nobody keeps leaks under --threadsafe | — |
 | bug-n-a-variant-argument-picks-the-class-overload-without-a-tag-test | N | 30 | bug | A variant argument to a typed receiver's overload set picks the CLASS overload by declaration order; ttk Notebook.select(idx) with idx from JSON raises TypeError | — |
 | bug-n-an-argument-object-dies-later-than-in-cpython | N | 25 | bug | f(C()) keeps the C in a hidden temp until its slot is reused or the scope ends; generators alone are released when the statement ends (PyHoldGenValue). | — |
-| bug-n-async-def-and-await-are-not-implemented | N | 60 | bug | `async def` is refused -- `undefined variable (async)`, so the keyword is not in the grammar at all. Python 3.5. Distinct from yield-from in that a correct implementation needs an event loop and not just a parser arm, so the honest first step may be deciding how far to go rather than typing. Found by the same probe suite as the sys.version_info ruling. | — |
+| bug-n-class-t-over-a-variable-t-inherits-from-itself | N | 25 | bug | the base name of a class line is matched without case, so t is the class T being declared | — |
 | bug-n-pyparser-property-accessor-sites-do-not-know-an-interface-receiver | N | 30 | bug | `pyparser.inc` has ~9 hand-written copies of the property-accessor call decision, and each knows exactly two answers (AN_VIRTUAL_CALL / AN_CALL, Self at argument 0). The choice is three-way: an interface receiver needs AN_INTF_CALL, slot in ASTSOffset, Self from the fat pointer. The Pascal-side twins had the identical defect and were fixed by extracting one MakeAccessorCall (0f0fd6642); pyparser.inc was deliberately NOT touched because it is Track N's file and N is parked. NOT KNOWN TO BE REACHABLE from NilPy today -- this is the sibling half of a fixed double case, filed so it is not rediscovered, not a measured failure. | — |
 | bug-n-the-dunder-subscript-arm-is-duplicated-verbatim-in-two-lvalue-parsers | N | 40 | bug | The ~60-line __getitem__/__setitem__ subscript arm exists TWICE, character for character: compiler/pyparser.inc ~38087 and compiler/pasparser_lval.inc ~1290. Which one a NilPy statement reaches depends on which lvalue parser its statement path entered, so a fix applied to one and not the other silently leaves a shape behind. Both copies had to be edited to close the augmented-subscript ticket. | — |
 | bug-n-two-return-type-inference-passes-answer-different-kinds-for-one-def | N | 35 | bug | > | — |
@@ -356,7 +355,7 @@ _none_
 | task-t-run-c-crtl-wait-on-borg-under-qemu-10-2-1 | T | 40→55 | task | ONE COMMAND ON borg DECIDES A p55 TRACK-A TICKET, AND NO SEAT CAN REACH THE BOX. Run `test/c_crtl_wait.c` for riscv32 on borg under a **qemu-riscv32 10.2.1** invoked from a path (NOT installed system-wide, NOT a package change, NO sudo) and diff against borg's own gcc oracle, then report the verdict on `bug-a-wait4-does-not-write-rusage-on-riscv32`. WHY IT IS WORTH A TICKET RATHER THAN A MESSAGE: that row has only ever failed under qemu 8.2.2, which across the 1,082 of 2,971 tstate reports recording a toolchain is PERFECTLY COLLINEAR with both the host and gcc — every row is `gcc=13.3.0 qemu=8.2.2` (700, borg, RED) or `gcc=15.2.0 qemu=10.2.1` (382, seven, GREEN), no other pair exists. Three variables move together, so the archive has ZERO rows that could separate them and no amount of further sampling will make one. On borg, gcc and the host and the kernel hold still and **qemu moves alone**, which is why this single run breaks a three-way collinearity that 2,971 reports cannot. GREEN indicts the emulator and the A ticket is not a syscall bug; RED leaves gcc and an unnamed host difference standing together and the A ticket keeps its current shape. WHY NOBODY HAS DONE IT: all ten interactive sessions are tmux panes on plexus, which was retired 2026-09-11T20:19:53Z to borg, so there is NO interactive seat on borg — this is a borg-side operation by construction, which is what makes it T's and not A's. Do NOT satisfy this by installing or upgrading a package: that is sudo, therefore the owner's, and it is not what the question needs. frankb-8e already ran the plexus arm (GREEN, qemu 10.2.1, gcc 15.2.0) and it REPLICATES seven's cell rather than adding one, so it does not answer this. | — |
 | task-t-two-standalone-checks-are-written-and-unwired-price-them-together | T | 35 | task | `tools/lowering_passthrough_census.py` (frankA, `c1961bc63`) is written, controlled and deliberately NOT wired into `gate.sh` -- a new fleet-wide gate step is Track T's to price, not a passing agent's to add. It finds AST kinds whose value arm is a pass-through but which have no arm in `IRLowerAddress`, the shape that made `v := Variant(y)` segfault, where a consumer asking for an address silently gets contents. It runs standalone, exits 1, carries two branched-on controls, and wiring it is one line. Its sibling landed (`ef96b48f8`, the HEAD-side lib/rtl sweep) so this is the remaining half. RECOMMENDED SHAPE, and the one `ef96b48f8` used: arm off the MERGE-BASE with origin/master, so committed-but-unpushed counts, and sort failures against the pin rather than keeping an exclusion list. | — |
 
-## backlog-pascal (22)
+## backlog-pascal (21)
 
 | Ticket | Track | Prio | Type | Summary | Blocked-by |
 | --- | --- | --- | --- | --- | --- |
@@ -368,10 +367,9 @@ _none_
 | bug-p-a-program-that-redefines-integer-changes-a-units-generic | P | 25 | bug | A program with `type Integer = Byte` changes a unit generic body | — |
 | bug-p-a-units-class-named-as-a-nested-type-of-an-imported-generic | P | 30 | bug | unit with its own class TC that specializes an imported generic whose class nests a TC: unresolved forward TC.Push | — |
 | bug-p-an-enumeration-behind-some-pointers-prints-its-number | P | 25 | bug | WriteLn(r.p^) with p: ^TE without a name of its own, a[0]^ with an array of PTE and pa^[0] with a pointer to an array of TE print the number | — |
-| bug-p-cdecl-methods-and-const-records-are-not-c | P | 45 | bug | A cdecl METHOD is called with pxx's convention above its body, crashes with a record parameter, and @TObj.StaticMethod is refused for a cdecl type; a `const` record of a cdecl routine goes by address where fpc passes the value. | — |
 | bug-p-conditionals-scan-all-tokens-for-each-name | P | 20 | bug | A unit with thousands of {$if} is slow: each name scans every token | — |
 | bug-p-declared-answers-yes-for-a-routine-in-another-units-implementation | P | 25 | bug | {$if declared(X)} is true for a routine another unit has only in its implementation part; fpc says no | — |
-| bug-p-pointers-to-arrays-of-dynamic-arrays-are-refused-in-some-spellings | P | 40 | bug | p a pointer to a fixed array of dynamic arrays, or to an array of an array of string[N]: SetLength(p^[i], n), p^[i][j].f and p^[i][j] := 'text' are compile errors; so is a set expression stored in such an element. fpc accepts them. | — |
+| bug-p-rows-of-arrays-of-dynamic-arrays-are-refused-in-some-spellings | P | 35 | bug | Two compile errors fpc does not give, both on a multi-dimensional fixed array whose elements are dynamic arrays: p^[1][5][0].f through a pointer, and a row of one as a value argument. | — |
 | compat-p-get-pc-addr-is-the-return-address-not-the-pc | P | 20 | compat | pxx's get_pc_addr returns the CURRENT FUNCTION'S return address (the same node as C's __builtin_return_address(0); feature-system-stack-frame-intrinsics). FPC 3.2.2 returns the PC at the call to get_pc_addr, a point inside the current function. In `function Where: Pointer; begin Where := get_pc_addr end;` called twice, FPC gives the same value both times and pxx two different ones. | — |
 | compat-pascal-consider-strict-fpc-free-keeps-the-variable | P | 8 | compat | x.Free nils the variable in pxx; FPC leaves it dangling and has FreeAndNil for that. The owner decided 2026-12-10 to keep pxx's behaviour, and asked for a ticket to CONSIDER whether a strict-FPC mode should cover deviations like this one. Not to build now. Measured: after x.Free with y := x, pxx prints Assigned(x)=FALSE, Assigned(y)=TRUE; FPC 3.2.2 prints TRUE TRUE. | — |
 | compat-pascal-the-strict-fpc-flag-family-is-incomplete | P | 15 | compat | RE-SCOPED 2026-09-05 (frankS) after measuring all three named gaps at e6aea92825d0 -- the umbrella WORKS and two of the three items are gone. --strict-fpc and --strict-visibility both refuse cross-UNIT private access where the default accepts, which is the positive control, and it must be CROSS-UNIT: FPC private is unit-scoped, so a same-file probe is accepted under every flag AND under FPC and cannot discriminate. Abs/Sqr WIDTHS is OUT OF SCOPE, not unimplemented -- SizeOf reporting 8 for a double-width intermediate is the operator working, per the settled rule; drop the item. Pointer difference did NOT reproduce: 16 bytes over four Integers, which is what FPC gives for typed pointers -- whoever wants it must name the spelling that diverges. WHAT IS LEFT is ONE item: TypeInfo name, established here only as non-nil and genuinely unmeasured. --strict-fpc/--strict-visibility were missing from --help and are listed now. | — |
@@ -463,7 +461,7 @@ _none_
 | task-b-five-system-names-still-in-sysutils-are-waiting-on-a-pin-not-on-a-decision | B | 30 | task | ELEVEN names, not five, and the number changed because the SIX THAT MOVED CAME BACK as a deliberate duplicate on 2026-09-11. LowerCase, StrLen, StrPas, SysBackTraceStr and StringOfChar are still declared only in lib/rtl/sysutils.pas; AllocMem, DynArraySize, SetString, sLineBreak, UTF8Decode and UTF8Encode are now declared in BOTH sysutils.pas and compiler/builtin/builtin.pas. Nothing here is undecided: lib/rtl and every external corpus build with $(PXX_STABLE) against a FROZEN copy of compiler/builtin, so a name that lives only in builtin/ is invisible to them. Measured three times -- `undefined variable (LowerCase)` from inside sysutils.pas, `undefined variable (StringOfChar)` at lib_strpchar.pas:49, and on seven `undefined variable (SetString)` in external/synapse/synautil.pas plus `undefined variable (UTF8Encode)` in testjsondata.pp, which took out four tstate rows for two days. THE TRIGGER IS A PIN whose stable_linux_amd64/default/builtin/builtin.pas carries these names; grep it there, that is the whole test. Then move the five and DELETE the six duplicates from sysutils.pas. Do NOT start before that pin exists. `Error` is a twelfth name and is NOT part of this row: it is compiler-internal here and needs sysutils' exception hierarchy first. | — |
 | task-b-four-fpc-build-artefacts-are-committed-under-lib-asmcore | B | 20 | task | `lib/asmcore/asmcore_base.{o,ppu}` and `lib/asmcore/asmcore_x64.{o,ppu}` are TRACKED IN GIT -- four FPC build artefacts committed at 3d3ed9ab3, in a directory `compiler/compiler.pas` uses and `make bootstrap` compiles with fpc. They are INERT TODAY and that is measured, not assumed: fpc records the source timestamp inside a ppu and rebuilds on any mismatch in either direction, so any checkout makes the .pas disagree with the recorded time and the unit is recompiled. What they are is two committed .ppu in a source tree that nobody knows are there, in the one directory where an fpc-side compile happens. The live version of the hazard is an OPTION change, which the source-time check cannot see: a ppu built with -dFOO is silently reused by a compile without it. Remove them and add the extensions to .gitignore; verify with `make bootstrap` plus the FPC seed canary, which is the consumer that would notice. | — |
 
-## backlog-cfront (49)
+## backlog-cfront (42)
 
 | Ticket | Track | Prio | Type | Summary | Blocked-by |
 | --- | --- | --- | --- | --- | --- |
@@ -472,29 +470,22 @@ _none_
 | bug-c-an-array-of-pointers-to-pointers-behind-a-pointer-loses-its-base-type | A | 30 | bug | C: `****(r + 1)` on `short **(*r)[2]` loads four bytes | — |
 | bug-c-constraint-violations-are-accepted | A | 40 | bug | C: constraint violations that gcc refuses compile without a message | — |
 | bug-c-crtl-weak-libc-definitions-preempt-glibc-in-a-mixed-link | C | 40 | bug | A C object pxx builds without --system-libs carries crtl's libc as WEAK definitions (malloc, free, realloc, fopen, fread, fclose, getc, fileno, ...). Linked into a program that also uses glibc (g++ objects, libstdc++), those weak definitions preempt libc.so's for every caller in the executable and for libstdc++ (the executable exports them), while glibc's own internals keep glibc's: a crtl FILE reaches glibc (`Fatal error: glibc detected an invalid stdio handle`) and memory one allocator made is freed by the other. cmake built by pxx with its C units in this mode aborted at configure. | — |
-| bug-c-cxx17-a-throw-leaks-the-temporaries-of-its-full-expression | C | 40 | bug | `f(R(1), R(-1))`: the second argument's constructor throws, and the first temporary is never destroyed (g++ destroys it: [except.ctor]/2). The same for by-value, const-ref and forwarded arguments and for temporaries anywhere in an expression. Exception paths only: a leak, plus destructor side effects that never happen. nlohmann json's allocator test 'parse() survives a failing allocation at every point' fails on it (std::map::emplace(S(...), S(...)) under a failing allocator). In v457. | — |
-| bug-c-cxx17-json-pointer-unit-takes-53-minutes-to-compile | C | 30 | bug | unit.cpp + unit-json_pointer.cpp compiles in 3202 s on plexus (master 19e449a23d, busy box), RSS climbing past 1.8 GB at a steady rate; the binary is right (10/10 test cases, as g++). The other json units take 90-500 s. Something in this unit is superlinear: not located yet. | — |
 | bug-c-generic-on-a-call-through-a-pointer-to-a-function-returning-a-double-pointer | A | 15 | bug | C: `_Generic` on a call through a function pointer that returns `T **` finds no association | — |
 | bug-c-gnu-vectors-by-value-are-not-the-aapcs64-abi | C | 20 | bug | aarch64: a GNU vector (or a struct of them) passed or returned by value between a pxx and a clang or gcc object arrives wrong; pxx objects agree with each other. | — |
 | bug-c-inline-asm-leaq-symbol-tpoff-operand | A | 50 | bug | C inline asm: `leaq SYM@tpoff, %0` is rejected | — |
 | bug-c-pointer-to-array-shapes-that-are-still-lost | A | 45 | bug | C: pointer-to-array shapes that are still lost | — |
 | bug-c-signed-int-overflow-does-not-wrap-when-widened-on-64-bit-targets | C | 40 | bug | C: `long long r = a * b` of two ints keeps the 64-bit product on x86-64 and aarch64 | — |
-| bug-c-structs-by-value-are-not-the-platform-abi-on-arm32-riscv32-and-xtensa | C | 40 | bug | On arm32, riscv32 and xtensa a named struct parameter or a struct result does not follow the platform ABI; only pxx objects agree with each other. | — |
 | bug-c-thread-local-storage-still-shares-one-copy-off-x86-64-and-a-warning-is-all-that-stands-there | C | 40 | bug | UPDATE 2026-11-22 (claude-pxx): thrd_create is routed too (crtl has its own C11 <threads.h> over its pthreads; --system-libs renames glibc's thrd_create to palhostthread's wrapper; test c_c11thr). Item (2) for an x86-64 --emit-obj PROGRAM object is fixed since 2026-11-21 (real ELF TLS without --system-libs, c_ltlo); --shared still shares. FIXED 2026-11-20 (claude-dupwt) for item (1), the --system-libs executable on x86-64 and i386: pthread_create is routed through palhostthread (see the bottom section); (2) and (3) below stay open. RE-MEASURED 2026-11-19 (rd): the silent half below is FIXED. Statically linked, an initialised scalar, an array, a struct and a function-scope static `__thread` are per-thread and initialised from the image on x86-64, i386, aarch64 and arm32 (gcc's output; test/c_tls_threads_libc_warns.c). What still shares one copy: (1) a DYNAMIC binary (--system-libs) whose threads the loaded libc starts. A C program there calls the host pthread_create directly and its threads inherit the creator's block. On x86-64 this was SILENT until 2026-11-19 and now warns; aarch64/arm32 warned already. Fix: route those threads through PxxPthreadStart, or emit real ELF TLS (PT_TLS + fs-relative local-exec) in pxx's own dynamic link. (2) --emit-obj/--shared without --system-libs (warns; with --system-libs objects carry real ELF TLS since 877d42f8b5). (3) targets with no block install (riscv32, xtensa: no threads). The old text below is the history. | — |
 | bug-c-types-compatible-p-says-long-and-long-long-are-the-same | A | 30 | bug | C: `__builtin_types_compatible_p(long, long long)` is 1 on x86-64 | — |
 | bug-c-volatile-is-dropped-by-the-lexer | C | 60 | bug | The C lexer drops `volatile` before it becomes a token, so no symbol or type records it. Today every pass that could reuse a load either excludes C globals or declines a whole function whose tokens mention volatile (CAttrFlags $8000, CBodyMentionsVolatile). Gap: a volatile scalar local declared through a typedef (`typedef volatile int vint; vint x;`) is not seen, and any future pass that caches loads must remember the rule. Fix: record volatile on the symbol (and pointee) like const. | — |
 | bug-cxx17-a-throw-leaves-temporaries-and-listed-elements-undestroyed | A | 45 | bug | C++17: a throw leaves temporaries and listed elements undestroyed | — |
 | bug-cxx17-async-and-call-once-need-tls-variables-of-libstdcxx | A | 40 | bug | C++: `std::async` and `std::call_once` need thread-local variables from libstdc++ | — |
 | bug-cxx17-clang-astcontext-densemapinfo-explicit-specialization-not-seen | A | 50 | bug | clang ASTContext.cpp: DenseMap<FoldingSetNodeID, ...> uses the primary DenseMapInfo | — |
-| bug-cxx17-clang-astreaderstmt-trailingobjects-using-chain-overload-missing | A | 50 | bug | clang ASTReaderStmt.cpp: TrailingObjects' inherited getTrailingObjectsImpl overload not found | — |
-| bug-cxx17-clang-dynamicrecursiveastvisitor-exceeds-40-minutes | A | 50 | bug | clang DynamicRecursiveASTVisitor.cpp: compile exceeds 40 minutes | — |
 | bug-cxx17-clang-modulemap-variant-storage-bool-never-folds | A | 50 | bug | clang ModuleMap.cpp: std::variant's _Variant_storage<_S_trivial_dtor, ...> stays undefined | — |
-| bug-cxx17-clang-registry-polymorphic-matcher-function-name-no-viable-marshall | A | 50 | bug | clang Registry.cpp: a function returning PolymorphicMatcher, passed by name, fits no makeMatcherAutoMarshall | — |
-| bug-cxx17-clang-semadecl-smallvector-mallocforgrow-size-t-unresolved | A | 50 | bug | clang SemaDecl.cpp: SmallVectorBase<Size_T>::mallocForGrow not viable, Size_T left a conditional_t | — |
 | bug-cxx17-detection-on-incomplete-class-sees-later-definition | A | 50 | bug | bug: a detection trait on a class still incomplete sees its later definition | — |
+| bug-cxx17-dump-pp-output-does-not-recompile-the-same | A | 50 | bug | --dump-pp output of a C++ unit does not recompile the same | — |
 | bug-cxx17-llvm-attributor-pair-member-type-stays-a-template-id | C | 30 | bug | sizeof (PotentialLLVMValuesState): SmallVectorTemplateCommon<std::pair<AA::ValueAndContext, AA::ValueScope>> cannot be laid out, its T a template-id never resolved | — |
 | bug-cxx17-llvm-openmpdecompositiontest-runs-out-of-memory | A | 50 | bug | C++ (llvm OpenMPDecompositionTest): sema grows past 8 GB | — |
-| bug-cxx17-llvm-sizeof-largestsdnode-has-no-size-in-three-codegen-units | C | 40 | bug | MachineLICM, MachineScheduler, WindowScheduler: SelectionDAG.h:275 sizeof(LargestSDNode) (AlignedCharArrayUnion<...>) not a constant; the other ~316 CodeGen units are fine | — |
 | feature-c-an-over-aligned-local-is-not-aligned | C | 15 | feature | A local declared `int l __attribute__((aligned(32)))`, or with an aligned typedef (`al_t l;`, aligned 16), is placed at its plain type's alignment: `&l % 32` is nonzero under pxx, 0 under gcc. Globals and struct members honour both. Up to 16 needs only slot alignment within the 16-aligned frame; above 16 needs gcc-style frame realignment (and rbp addressing that survives it). Matters for SIMD/FXSAVE buffers and DMA descriptors on the stack. | — |
 | feature-c-builtin-ia32-fxsave64 | A | 50 | feature | C: __builtin_ia32_fxsave64 (and fxrstor64) | — |
 | feature-c-builtin-thread-pointer | A | 50 | feature | C: `__builtin_thread_pointer` is not known | — |
@@ -936,9 +927,9 @@ _none_
 | decide-x86-64-baseline-for-arch-level-dispatch | U | 40 | decide | What x86-64 baseline does pxx target? The ticket says outright that the baseline row is the user's call, not an engineering one — and the gate box constrains it hard: plexus is Ivy Bridge (AVX, no FMA) = x86-64-v2, so a v3 baseline would SIGILL on the machine that gates every push. Whoever claims the feature otherwise has to guess something the project cannot un-choose. | — |
 | decide-xml-etree-thin-tree-model-or-a-real-xml-library | U | 62 | decide | The last shim row on the corpus is xml.etree.ElementTree (4 files). MEASURED: html5lib uses it as a TREE MODEL, not as an XML library — 3 factories and 10 element members, no parse, no fromstring, no XPath, and html5lib writes its own tostring. So a ~60-line thin shim would serve every corpus caller. The fork is not effort, it is NAMING: may a module called xml.etree.ElementTree ship without the ability to parse XML? Recommendation: yes, thin, with the parser surface absent and loud. | — |
 
-## done (6422)
+## done (6436)
 
-6422 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
+6436 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
 
 ## rejected (90)
 
@@ -1073,7 +1064,6 @@ _none_
 - [p 65] [P] feature-pascal-corpus-fpc-testsuite [parked — re-claim, do not duplicate]
 - [p 60] [C] bug-c-volatile-is-dropped-by-the-lexer
 - [p 60] [E] bug-e-every-world-reports-meta-name-rijn-so-a-banner-cannot-name-the-scene
-- [p 60] [N] bug-n-async-def-and-await-are-not-implemented
 - [p 60] [T] bug-t-the-bench-tier-published-red-twice-with-zero-bench-rows-and-no-report
 - [p 60] [T] bug-t-the-full-matrix-switches-itself-off-when-the-fleet-is-busy
 - [p 60] [T] bug-t-tools-devtest-is-a-growing-sequential-sweep-behind-one-budget
@@ -1133,12 +1123,9 @@ _none_
 - [p 50] [A] bug-c-typeof-of-a-pointer-to-array-type-name-is-a-pointer-to-its-element
 - [p 50] [A] bug-c-types-compatible-p-on-typeof-of-a-pointer-array-member
 - [p 50] [A] bug-cxx17-clang-astcontext-densemapinfo-explicit-specialization-not-seen
-- [p 50] [A] bug-cxx17-clang-astreaderstmt-trailingobjects-using-chain-overload-missing
-- [p 50] [A] bug-cxx17-clang-dynamicrecursiveastvisitor-exceeds-40-minutes
 - [p 50] [A] bug-cxx17-clang-modulemap-variant-storage-bool-never-folds
-- [p 50] [A] bug-cxx17-clang-registry-polymorphic-matcher-function-name-no-viable-marshall
-- [p 50] [A] bug-cxx17-clang-semadecl-smallvector-mallocforgrow-size-t-unresolved
 - [p 50] [A] bug-cxx17-detection-on-incomplete-class-sees-later-definition
+- [p 50] [A] bug-cxx17-dump-pp-output-does-not-recompile-the-same
 - [p 50] [A] bug-cxx17-llvm-openmpdecompositiontest-runs-out-of-memory
 - [p 50] [A] bug-i386-two-test-i386-rows-fail-at-2088373c9f
 - [p 50] [P] bug-p-a-global-routine-for-a-nested-procedural-type
@@ -1172,14 +1159,12 @@ _none_
 - [p 45] [U] decide-a-what-is-a-plain-frozen-strings-capacity-255-or-eight-megabytes (unblocks 2)
 - [p 45] [W] feature-web-track-w-bootstrap (unblocks 2)
 - [p 45] [A] refactor-a-carve-the-nilpy-arms-out-of-the-shared-pascal-argument-loops (unblocks 1) [parked — re-claim, do not duplicate]
-- [p 45] [A] bug-a-exceptions-in-two-threads-crash-on-i386-aarch64-and-arm32
 - [p 45] [A] bug-a-the-compilers-own-source-means-two-different-things-to-fpc-and-to-pxx
 - [p 45] [A] bug-c-pointer-to-array-shapes-that-are-still-lost
 - [p 45] [A] bug-cxx17-a-throw-leaves-temporaries-and-listed-elements-undestroyed
 - [p 45] [D] bug-d-claude-md-still-prescribes-a-touch-the-stamp-fix-made-unnecessary
 - [p 45] [N] bug-n-a-global-rebound-by-one-thread-while-another-reads-it-is-a-use-after-free
 - [p 45] [N] bug-n-type-of-a-member-read-on-a-bare-receiver-jumps-through-a-null-pointer-in-the-lekkerzeilen-demo
-- [p 45] [P] bug-p-cdecl-methods-and-const-records-are-not-c
 - [p 45] [T] bug-t-177-slug-citations-in-compiler-and-lib-comments-resolve-to-no-ticket [!! DO NOT CLAIM — the ticket says so; read it]
 - [p 45] [T] bug-t-25-of-56-make-test-targets-are-reachable-from-no-tier
 - [p 45] [T] bug-t-a-gate-red-does-not-say-whether-it-is-yours-or-the-trees
@@ -1228,15 +1213,11 @@ _none_
 - [p 40] [B] bug-b-the-from-scratch-crypto-has-no-side-channel-claim-and-the-vectors-cannot-find-one
 - [p 40] [A] bug-c-constraint-violations-are-accepted
 - [p 40] [C] bug-c-crtl-weak-libc-definitions-preempt-glibc-in-a-mixed-link
-- [p 40] [C] bug-c-cxx17-a-throw-leaks-the-temporaries-of-its-full-expression
 - [p 40] [C] bug-c-signed-int-overflow-does-not-wrap-when-widened-on-64-bit-targets
-- [p 40] [C] bug-c-structs-by-value-are-not-the-platform-abi-on-arm32-riscv32-and-xtensa
 - [p 40] [C] bug-c-thread-local-storage-still-shares-one-copy-off-x86-64-and-a-warning-is-all-that-stands-there
 - [p 40] [A] bug-cxx17-async-and-call-once-need-tls-variables-of-libstdcxx
-- [p 40] [C] bug-cxx17-llvm-sizeof-largestsdnode-has-no-size-in-three-codegen-units
 - [p 40] [N] bug-n-the-dunder-subscript-arm-is-duplicated-verbatim-in-two-lvalue-parsers
 - [p 40] [P] bug-p-a-conditional-sizeof-of-a-record-a-used-unit-declares-is-refused
-- [p 40] [P] bug-p-pointers-to-arrays-of-dynamic-arrays-are-refused-in-some-spellings
 - [p 40] [T] bug-t-a-restart-converts-owned-scratch-into-unowned-scratch-and-nothing-observes-it
 - [p 40] [T] bug-t-check-has-no-aperture-for-a-ticket-slug-cited-in-source-and-195-of-them-resolve-to-nothing
 - [p 40] [T] bug-t-pasmith-returns-only-integer-kinds-so-optfuzz-is-blind-to-the-return-type-axis
@@ -1281,6 +1262,7 @@ _none_
 - [p 35] [A] bug-a-the-cross-self-host-proof-runs-a-different-configuration-than-the-native-one
 - [p 35] [A+S] bug-a-xtensa-cpu-lx6-is-a-no-op-and-its-premise-is-wrong
 - [p 35] [N] bug-n-two-return-type-inference-passes-answer-different-kinds-for-one-def
+- [p 35] [P] bug-p-rows-of-arrays-of-dynamic-arrays-are-refused-in-some-spellings
 - [p 35] [T] bug-t-publishing-a-claim-requires-moving-the-tree-so-a-session-that-is-measuring-cannot-claim-anything
 - [p 35] [T] bug-t-stale-park-is-dominated-by-wall-ladder-tickets-that-can-never-stop-firing
 - [p 35] [A] chore-a-adopt-allocrecvar-at-the-twenty-remaining-record-temp-sites
@@ -1307,7 +1289,6 @@ _none_
 - [p 30] [A] bug-a-a-managed-field-of-a-packed-record-at-an-odd-address-faults-on-xtensa
 - [p 30] [A] bug-c-a-packed-bit-field-that-needs-nine-bytes-is-moved
 - [p 30] [A] bug-c-an-array-of-pointers-to-pointers-behind-a-pointer-loses-its-base-type
-- [p 30] [C] bug-c-cxx17-json-pointer-unit-takes-53-minutes-to-compile
 - [p 30] [A] bug-c-types-compatible-p-says-long-and-long-long-are-the-same
 - [p 30] [C] bug-cxx17-llvm-attributor-pair-member-type-stays-a-template-id
 - [p 30] [N] bug-n-a-variant-argument-picks-the-class-overload-without-a-tag-test
@@ -1365,6 +1346,7 @@ _none_
 - [p 25] [C] bug-c-a-shared-library-cannot-create-threads-with-crtl
 - [p 25] [N] bug-n-a-class-attribute-bound-to-a-def-that-is-defined-twice-takes-the-first
 - [p 25] [N] bug-n-an-argument-object-dies-later-than-in-cpython
+- [p 25] [N] bug-n-class-t-over-a-variable-t-inherits-from-itself
 - [p 25] [O] bug-o-uforth-blocktest-runs-slower-under-pxx-than-under-cpython [parked — re-claim, do not duplicate] [!! DO NOT CLAIM — the ticket says so; read it] [umbrella — a GOAL, not a unit of work; take something it blocks]
 - [p 25] [P] bug-p-a-generic-function-and-a-generic-method-of-one-name-clash
 - [p 25] [P] bug-p-a-pointer-constant-counts-as-a-number

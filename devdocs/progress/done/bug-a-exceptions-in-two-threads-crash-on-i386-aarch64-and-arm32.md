@@ -4,6 +4,7 @@ prio: 45
 type: bug
 blocked-by: []
 summary: "The exception chain (BSS_EXC_TOP and its siblings) is per thread on x86-64 only; on i386, aarch64 and arm32 two threads that raise crash"
+status: done
 ---
 
 # Exceptions in two threads crash on i386, aarch64 and arm32
@@ -46,3 +47,6 @@ the kernel's thread id on those targets.
 
 The program above on all four targets, and
 test/test_nilpy_containers_shared_by_threads.npy on i386, aarch64 and arm32.
+
+## Log
+- 2027-01-01 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
