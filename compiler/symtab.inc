@@ -1513,6 +1513,7 @@ begin
   if UsesEdgeCount >= MAX_USES_EDGES then Exit;
   UsesEdgeFrom[UsesEdgeCount] := fromUnit;
   UsesEdgeTo[UsesEdgeCount] := toUnit;
+  HideRankValid := False;
   UsesEdgeIface[UsesEdgeCount] := iface;
   UsesEdgePrev[UsesEdgeCount] := UsesEdgeHead[fromUnit and 1023];
   UsesEdgeHead[fromUnit and 1023] := UsesEdgeCount;
@@ -13277,6 +13278,14 @@ begin
                        ProcParamHasDefault[pi * MAX_PROC_PARAMS + 0]));
 end;
 
+function ProcOfNearerUnit(cand, cur: Integer): Boolean;
+{ Pascal: of two units with a routine of the name, the one later in the uses
+  clause has it; between routines of one unit the first declared stays }
+begin
+  ProcOfNearerUnit := PasSourceNow and (ProcUnitIdx[cand] <> ProcUnitIdx[cur]) and
+    (UsesRankOf(CurrentUnitIdx, ProcUnitIdx[cand]) > UsesRankOf(CurrentUnitIdx, ProcUnitIdx[cur]));
+end;
+
 function FindProcParenless(const name: AnsiString; rep: Integer;
                            needFunc: Boolean): Integer;
 var i, own, last: Integer; lo: AnsiString;
@@ -13301,7 +13310,8 @@ begin
         if own < 0 then own := i
         else if PyDefPosBeats(i, own) then own := i;
       end;
-      if last < 0 then last := i;
+      if last < 0 then last := i
+      else if ProcOfNearerUnit(i, last) then last := i;
     end;
     i := ProcHashNext[i];
   end;
@@ -13323,7 +13333,8 @@ begin
         if own < 0 then own := i
         else if PyDefPosBeats(i, own) then own := i;
       end;
-      if last < 0 then last := i;
+      if last < 0 then last := i
+      else if ProcOfNearerUnit(i, last) then last := i;
     end;
     i := ProcHashNext[i];
   end;
@@ -13374,7 +13385,8 @@ begin
           if own < 0 then own := i
           else if PyDefPosBeats(i, own) then own := i;
         end;
-        if last < 0 then last := i;
+        if last < 0 then last := i
+      else if ProcOfNearerUnit(i, last) then last := i;
       end;
     i := ProcHashNext[i];
   end;
@@ -13405,7 +13417,8 @@ begin
         if own < 0 then own := i
         else if PyDefPosBeats(i, own) then own := i;
       end;
-      if last < 0 then last := i;
+      if last < 0 then last := i
+      else if ProcOfNearerUnit(i, last) then last := i;
     end;
     i := ProcHashNext[i];
   end;
@@ -16314,6 +16327,13 @@ begin
   if u = CurrentUnitIdx then begin ProcScopeRank := HIDE_RANK_SELF; Exit; end;
   if (bIdx >= 0) and (u = bIdx) then begin ProcScopeRank := 0; Exit; end;
   ProcScopeRank := 1;
+  if PasSourceNow then
+  begin
+    { by the uses clause, not by which was compiled first: an earlier unit may
+      itself use a later one }
+    k := UsesRankOf(CurrentUnitIdx, u);
+    if k >= 0 then begin ProcScopeRank := MAX_UNITS + 2 + k; Exit; end;
+  end;
   for k := 0 to CompiledUnitCount - 1 do
     if CompiledUnits[k] = u then begin ProcScopeRank := k + 2; Exit; end;
 end;

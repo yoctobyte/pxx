@@ -31446,6 +31446,10 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_unit_qualified_classes | diff -u test/test_unit_qualified_classes.expected -
 	./$(COMPILER) test/test_dotted_unit_qualified_generics.pas $(TESTTMP)/test_dotted_unit_qualified_generics > /dev/null
 	$(TESTTMP)/test_dotted_unit_qualified_generics | diff -u test/test_dotted_unit_qualified_generics.expected -
+	./$(COMPILER) test/test_last_unit_in_uses_has_the_name.pas $(TESTTMP)/test_last_unit_in_uses_has_the_name > /dev/null
+	$(TESTTMP)/test_last_unit_in_uses_has_the_name | diff -u test/test_last_unit_in_uses_has_the_name.expected -
+	./$(COMPILER) test/test_last_unit_in_uses_has_the_name_2.pas $(TESTTMP)/test_last_unit_in_uses_has_the_name_2 > /dev/null
+	$(TESTTMP)/test_last_unit_in_uses_has_the_name_2 | diff -u test/test_last_unit_in_uses_has_the_name_2.expected -
 	./$(COMPILER) test/test_interfaces_generics_finally_and_variants_with_short_strings.pas $(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings > /dev/null
 	$(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings | diff -u test/test_interfaces_generics_finally_and_variants_with_short_strings.expected -
 	./$(COMPILER) test/test_enumerators_helpers_and_objects_with_short_strings.pas $(TESTTMP)/test_enumerators_helpers_and_objects_with_short_strings > /dev/null
