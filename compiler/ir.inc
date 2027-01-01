@@ -15870,6 +15870,7 @@ var parkedRagged: Boolean;
     startLabel, elseLabel, endLabel, startLabelNode, endLabelNode: Integer;
     lhsNode, pair3, pair1, pair2, initNode, limitNode, isDownNode, bodyNode: Integer;
     foldOff, foldK, foldSym: Integer;
+    foldV: Int64;   { in an Integer `86400000 * 200` was cut before the range test }
     bLastNode: Integer;
     rndCall, rndArg: Integer;   { float -> integer lvalue, via the Round intrinsic }
     writeFd: Integer;
@@ -19275,14 +19276,14 @@ begin
          (ASTIVal[ASTRight[node]] >= 0) and (ASTIVal[ASTRight[node]] <= 2147483647) then
       begin
         case Integer(ASTIVal[node]) of
-          Ord(tkPlus):  foldK := ASTIVal[ASTLeft[node]] + ASTIVal[ASTRight[node]];
-          Ord(tkMinus): foldK := ASTIVal[ASTLeft[node]] - ASTIVal[ASTRight[node]];
+          Ord(tkPlus):  foldV := ASTIVal[ASTLeft[node]] + ASTIVal[ASTRight[node]];
+          Ord(tkMinus): foldV := ASTIVal[ASTLeft[node]] - ASTIVal[ASTRight[node]];
         else
-          foldK := ASTIVal[ASTLeft[node]] * ASTIVal[ASTRight[node]];
+          foldV := ASTIVal[ASTLeft[node]] * ASTIVal[ASTRight[node]];
         end;
-        if (foldK >= 0) and (foldK <= 2147483647) then
+        if (foldV >= 0) and (foldV <= 2147483647) then
         begin
-          Result := IRAppend(IR_CONST_INT, -1, -1, -1, foldK, ASTTk[node]);
+          Result := IRAppend(IR_CONST_INT, -1, -1, -1, foldV, ASTTk[node]);
           Exit;
         end;
       end;

@@ -2764,6 +2764,12 @@ begin
         sets False cannot see it.
         bug-p-a-sized-boolean-is-true-and-not-true-at-the-same-time }
       left := SemBoolAsBoolean(left);
+      if PasNarrowShift(left) then
+      begin
+        node := AllocNode(AN_PTR_CAST);
+        ASTLeft[node] := left; ASTIVal[node] := -1; ASTTk[node] := Ord(tyUInt32);
+        left := node;
+      end;
       node := AllocNode(AN_NOT); ASTLeft[node] := left;
       bitNot := (ASTTk[left] = 1) or ((ASTTk[left] >= 7) and (ASTTk[left] <= 16));
       if bitNot then
@@ -12321,6 +12327,62 @@ begin
       NodeIsNonNegSubrange := lo >= 0;
 end;
 
+function PasNarrowShift(node: Integer): Boolean;
+{ `w shr 1`, `b shl 2`: shifted at 64 bits here, but a LongWord as an operand;
+  and so is `(l shl 24) or (l shr 24)`, which may have more than 32 bits }
+var l, r: Integer;
+begin
+  Result := False;
+  if CProgramMode or PyExprMode or (node < 0) then Exit;
+  if ASTKind[node] <> AN_BINOP then Exit;
+  if (ASTIVal[node] = Ord(tkAnd)) or (ASTIVal[node] = Ord(tkOr)) or (ASTIVal[node] = Ord(tkXor)) then
+  begin
+    l := ASTLeft[node]; r := ASTRight[node];
+    if (IntToTypeKind(ASTTk[node]) <> tyNativeUInt) or (l < 0) or (r < 0) then Exit;
+    if PasNarrowShift(l) then
+      Result := (TypeSlotSize(IntToTypeKind(ASTTk[r])) <= 4) or PasNarrowShift(r)
+    else
+      Result := (TypeSlotSize(IntToTypeKind(ASTTk[l])) <= 4) and PasNarrowShift(r);
+    Exit;
+  end;
+  if (ASTIVal[node] <> Ord(tkShrLogical)) and (ASTIVal[node] <> Ord(tkShl)) then Exit;
+  if (IntToTypeKind(ASTTk[node]) <> tyNativeUInt) or (ASTLeft[node] < 0) then Exit;
+  Result := PasNarrowShift(ASTLeft[node]) or
+            (TypeIsMachineInt(IntToTypeKind(ASTTk[ASTLeft[node]])) and
+             (TypeSlotSize(IntToTypeKind(ASTTk[ASTLeft[node]])) <= 4));
+end;
+
+function PasSignedShift(node: Integer): Boolean;
+begin
+  Result := False;
+  if CProgramMode or PyExprMode or (node < 0) then Exit;
+  if (ASTKind[node] <> AN_BINOP) or (TARGET_PTR_SIZE <> 8) then Exit;
+  if (ASTIVal[node] <> Ord(tkShrLogical)) and (ASTIVal[node] <> Ord(tkShl)) then Exit;
+  if (IntToTypeKind(ASTTk[node]) <> tyNativeInt) or (ASTLeft[node] < 0) then Exit;
+  Result := TypeIsMachineInt(IntToTypeKind(ASTTk[ASTLeft[node]])) and
+            (TypeSlotSize(IntToTypeKind(ASTTk[ASTLeft[node]])) <= 4);
+end;
+
+function PasConstNotNegative(node: Integer): Boolean;
+var v: Int64;
+begin
+  Result := False;
+  if PyExprMode or (node < 0) then Exit;
+  if (ASTKind[node] = AN_PTR_CAST) and (ASTIVal[node] = -1) and
+     TypeIsMachineInt(IntToTypeKind(ASTTk[node])) and (TypeSlotSize(IntToTypeKind(ASTTk[node])) = 8) then
+    Result := PasConstNotNegative(ASTLeft[node])
+  else if ASTKind[node] in [AN_INT_LIT, AN_BINOP, AN_NEG] then
+    if TypeIsMachineInt(IntToTypeKind(ASTTk[node])) and ASTConstIntValue(node, v, 0) then Result := v >= 0;
+end;
+
+function PasIsQWordOperand(node: Integer): Boolean;
+var tk: TTypeKind;
+begin
+  tk := IntToTypeKind(ASTTk[node]);
+  Result := TypeIsOrdinal(tk) and not TypeSigned(tk) and (TypeSlotSize(tk) = 8) and
+            not PasNarrowShift(node);
+end;
+
 function PasOperandTk(node: Integer): TTypeKind;
 { The kind an operand brings to the type of the result. A literal has the
   smallest type that holds it: 4294967295 is a LongWord, and
@@ -12337,8 +12399,26 @@ begin
     else if (v > 127) and (v <= 255) then PasOperandTk := tyUInt8
     else if (v > 32767) and (v <= 65535) then PasOperandTk := tyUInt16;
   end
+  else if (ASTKind[node] in [AN_BINOP, AN_NEG]) and TypeIsMachineInt(IntToTypeKind(ASTTk[node])) and
+          ASTConstIntValue(node, v, 0) then
+  begin
+    { a constant expression, typed by its value as a literal is }
+    if (v >= -2147483648) and (v <= 2147483647) then PasOperandTk := tyInteger;
+    if (v > 2147483647) and (v <= 4294967295) then PasOperandTk := tyUInt32
+    else if (v > 127) and (v <= 255) then PasOperandTk := tyUInt8
+    else if (v > 32767) and (v <= 65535) then PasOperandTk := tyUInt16;
+  end
+  else if PasNarrowShift(node) then
+    PasOperandTk := tyUInt32
   else if NodeIsNonNegSubrange(node) then
     PasOperandTk := tyUInt32;
+end;
+
+function PasBinopTk(left, right: Integer; op: TTokenKind): TTypeKind;
+begin
+  Result := TypeArithmeticResultOp(PasOperandTk(left), PasOperandTk(right), op);
+  if (Result = tyUInt32) and (TARGET_PTR_SIZE = 8) then
+    if PasNarrowShift(left) or PasNarrowShift(right) then Result := tyNativeUInt;
 end;
 
 procedure NormalizeUnsignedLiteralOperand(typed, lit: Integer);
@@ -12349,6 +12429,12 @@ begin
   if TypeSigned(IntToTypeKind(ASTTk[typed])) then Exit;
   if ASTKind[lit] <> AN_INT_LIT then
   begin
+    { `q > 3 + 4` and `q > Int64(7)` are constants in fpc as 7 is }
+    if PasIsQWordOperand(typed) and PasConstNotNegative(lit) then
+    begin
+      ASTTk[lit] := Ord(tyUInt64);
+      Exit;
+    end;
     { a variable whose TYPE is never negative, `1..10`, is unsigned beside a
       QWord too: `q div a` divided signed }
     if (IntToTypeKind(ASTTk[typed]) = tyUInt64) and NodeIsNonNegSubrange(lit) then
@@ -12536,6 +12622,7 @@ var op: TTokenKind; left, right, node, opSOffset, opSLen, opci: Integer;
     blv: Boolean;                 { a constant left operand of `and` }
     bothSides: Boolean;           { the operator stands under B+ }
     shiftLitLeft: Boolean;        { shift over an operand with no DECLARED width }
+    divQ: Boolean;                { a QWord among the operands of div or mod }
     shiftPromoS, shiftPromoU: TTypeKind;
 begin
   ParsePowTerm;   { the `**` level sits between here and ParseFactor -- see ParsePowTerm }
@@ -12850,10 +12937,16 @@ begin
         `9223372036854775808 div 2` divided signed }
       NormalizeWideUnsignedLiteral(left);
       NormalizeWideUnsignedLiteral(right);
+      divQ := PasIsQWordOperand(left) or PasIsQWordOperand(right);
       NormalizeUnsignedLiteralOperand(left, right);
       NormalizeUnsignedLiteralOperand(right, left);
       ASTTk[node] := Ord(TypeDivideResultPair(IntToTypeKind(ASTTk[left]),
                                               IntToTypeKind(ASTTk[right])));
+      { the quotient of two Words is an Int64: as a QWord `i * (w div 2)` was
+        never negative and `(w mod 7) > -3` False
+        bug-p-div-mod-and-shr-of-unsigned-operands-stay-unsigned }
+      if not divQ and (ASTTk[node] = Ord(tyUInt64)) and not CProgramMode and not PyExprMode then
+        ASTTk[node] := Ord(tyInt64);
     end
     else if (op = tkShrLogical) or (op = tkShl) then
     begin
@@ -12952,7 +13045,7 @@ begin
         case) and above the ordinal one, which would type it tyInteger. }
       ASTTk[node] := Ord(tyPromoInt64)
     else if TypeIsOrdinal(IntToTypeKind(ASTTk[left])) and TypeIsOrdinal(IntToTypeKind(ASTTk[right])) then
-      ASTTk[node] := Ord(TypeArithmeticResultOp(PasOperandTk(left), PasOperandTk(right), op))
+      ASTTk[node] := Ord(PasBinopTk(left, right, op))
     else
       ASTTk[node] := Ord(tyInteger);
     CheckArithOperandsHaveAMeaning(op, left, right);
@@ -13452,7 +13545,7 @@ begin
       else if ConstAddOverflowsIntoSignBit(op, left, right) then
         ASTTk[node] := Ord(TypeArithmeticResultOp(tyUInt64, tyUInt64, op))
       else
-        ASTTk[node] := Ord(TypeArithmeticResultOp(PasOperandTk(left), PasOperandTk(right), op));
+        ASTTk[node] := Ord(PasBinopTk(left, right, op));
     end
     else
       ASTTk[node] := Ord(tyInteger);
@@ -13982,6 +14075,13 @@ begin
       were literals and neither could tell the pair rule anything. }
     NormalizeWideUnsignedLiteral(left);
     NormalizeWideUnsignedLiteral(right);
+    if PasNarrowShift(left) and TypeIsOrdinal(IntToTypeKind(ASTTk[right])) and TypeSigned(IntToTypeKind(ASTTk[right])) then
+      ASTTk[left] := Ord(tyNativeInt)
+    else if PasNarrowShift(right) and TypeIsOrdinal(IntToTypeKind(ASTTk[left])) and TypeSigned(IntToTypeKind(ASTTk[left])) then
+      ASTTk[right] := Ord(tyNativeInt);
+    { and `i shl 2` is an Integer: unsigned beside a QWord, as i is }
+    if PasIsQWordOperand(left) and PasSignedShift(right) then ASTTk[right] := Ord(tyUInt64)
+    else if PasIsQWordOperand(right) and PasSignedShift(left) then ASTTk[left] := Ord(tyUInt64);
     NormalizeUnsignedLiteralOperand(left, right);
     NormalizeUnsignedLiteralOperand(right, left);
     { A PChar compared against a string or a char compares CONTENTS, as in FPC.

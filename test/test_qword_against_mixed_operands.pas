@@ -1,0 +1,7 @@
+program test_qword_against_mixed_operands; var q: QWord; i: Integer; s: SmallInt; w: Word; l: LongWord; n: Int64; b: Byte; sh: ShortInt;
+procedure p(x: Boolean); begin write(ord(x), ' '); end;
+begin q := QWord(-5); i := 3; s := 7; w := 9; l := 4; n := 5; b := 6; sh := 2;
+p(q > (s and w)); p(q > (s + w)); p(q > (i and w)); p(q > (i and l)); p(q > (n and q)); p(q > (s or w)); p(q > (b and s)); p(q > (i and 7)); p(q > (w and l)); p(q > (i + 1)); p(q > (n + 1)); p(q > (i * i)); p(q > (sh and b)); p(q > (i xor w)); p(q > (i div 2)); p(q > (i shl 2)); p(q > (not i)); p(q > -i); p(q > i); p(q > n); p(q > s); writeln;
+p((q + 0) > (s and w)); p((q + 0) > (s + w)); p((q + 0) > (i and w)); p((q + 0) > (i and l)); p((q + 0) > (n and q)); p((q + 0) > (s or w)); p((q + 0) > (b and s)); p((q + 0) > (i and 7)); p((q + 0) > (w and l)); p((q + 0) > (i + 1)); p((q + 0) > (n + 1)); p((q + 0) > (i * i)); p((q + 0) > (sh and b)); p((q + 0) > (i xor w)); p((q + 0) > (i div 2)); p((q + 0) > (i shl 2)); p((q + 0) > (not i)); p((q + 0) > -i); p((q + 0) > i); p((q + 0) > n); p((q + 0) > s); writeln;
+p((i + 1) < (q + 0)); p((i + 1) < (q + i)); p((i + 1) < (q + n)); p((i + 1) < (q - 1)); p((i + 1) < (q * 1)); p((i + 1) < (q or 1)); p((i + 1) < (q and q)); p((i + 1) < (q div 1)); p((i + 1) < (q shr 1)); p(n < (q + 0)); p(n < (q + 1)); p(n + 1 < q + 1); p(i < q + 1); p(i < q + i); p(i < q or n); p(i < q and n); p(i < q xor n); p(i < q xor i); p(i < n xor q); writeln;
+end.

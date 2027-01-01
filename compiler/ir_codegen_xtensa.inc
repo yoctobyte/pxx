@@ -4041,7 +4041,7 @@ begin
             Is64BitXtensa(IntToTypeKind(IRTk[right]))) then
         begin
           EmitBinop64Xtensa(left, right, op,
-            not ((IntToTypeKind(IRTk[left]) = tyUInt64) or (IntToTypeKind(IRTk[right]) = tyUInt64)));
+            not TypeBinop64Unsigned(op, IntToTypeKind(IRTk[left]), IntToTypeKind(IRTk[right])));
           Exit;
         end;
 

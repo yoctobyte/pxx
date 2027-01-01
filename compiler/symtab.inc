@@ -6874,7 +6874,24 @@ begin
   if TypeSigned(lhs) and TypeSigned(rhs) and (TypeSlotSize(lhs) <= 4) and (TypeSlotSize(rhs) <= 4) then
     TypeBitwiseResult := tyInteger
   else if (op = tkAnd) and ((lhs = tyUInt64) or (rhs = tyUInt64)) then
-    TypeBitwiseResult := tyUInt64;
+    TypeBitwiseResult := tyUInt64
+  else if not TypeSigned(lhs) and not TypeSigned(rhs) and (TypeSlotSize(lhs) <= 4) and (TypeSlotSize(rhs) <= 4) then
+  begin
+    { the wider of the two: `not (w or v)` has 16 bits }
+    if TypeSlotSize(lhs) >= TypeSlotSize(rhs) then TypeBitwiseResult := lhs else TypeBitwiseResult := rhs;
+  end
+  else if (op = tkAnd) and (TypeSigned(lhs) <> TypeSigned(rhs)) and
+          (TypeSlotSize(lhs) <= 4) and (TypeSlotSize(rhs) <= 4) then
+  begin
+    { the signed side adds no bits, so 32 are enough. As an Int64 it made the
+      comparison with a QWord signed
+      bug-p-div-mod-and-shr-of-unsigned-operands-stay-unsigned }
+    if (not TypeSigned(lhs) and (TypeSlotSize(lhs) = 4)) or
+       (not TypeSigned(rhs) and (TypeSlotSize(rhs) = 4)) then
+      TypeBitwiseResult := tyUInt32
+    else
+      TypeBitwiseResult := tyInteger;
+  end;
 end;
 
 function TypeArithmeticResultOp(lhs, rhs: TTypeKind; op: TTokenKind): TTypeKind;

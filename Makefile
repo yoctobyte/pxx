@@ -31048,6 +31048,18 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_planes_of_managed_rows_to_open_arrays | diff -u test/test_planes_of_managed_rows_to_open_arrays.expected -
 	./$(COMPILER) test/test_array_results_to_open_arrays_of_rows.pas $(TESTTMP)/test_array_results_to_open_arrays_of_rows > /dev/null
 	$(TESTTMP)/test_array_results_to_open_arrays_of_rows | diff -u test/test_array_results_to_open_arrays_of_rows.expected -
+	./$(COMPILER) test/test_qword_against_mixed_operands.pas $(TESTTMP)/test_qword_against_mixed_operands > /dev/null
+	$(TESTTMP)/test_qword_against_mixed_operands | diff -u test/test_qword_against_mixed_operands.expected -
+	./$(COMPILER) test/test_signs_of_div_mod_and_shr.pas $(TESTTMP)/test_signs_of_div_mod_and_shr > /dev/null
+	$(TESTTMP)/test_signs_of_div_mod_and_shr | diff -u test/test_signs_of_div_mod_and_shr.expected -
+	./$(COMPILER) test/test_signs_of_narrow_bit_operations.pas $(TESTTMP)/test_signs_of_narrow_bit_operations > /dev/null
+	$(TESTTMP)/test_signs_of_narrow_bit_operations | diff -u test/test_signs_of_narrow_bit_operations.expected -
+	./$(COMPILER) test/test_not_of_narrow_expressions.pas $(TESTTMP)/test_not_of_narrow_expressions > /dev/null
+	$(TESTTMP)/test_not_of_narrow_expressions | diff -u test/test_not_of_narrow_expressions.expected -
+	./$(COMPILER) test/test_products_of_two_literals.pas $(TESTTMP)/test_products_of_two_literals > /dev/null
+	$(TESTTMP)/test_products_of_two_literals | diff -u test/test_products_of_two_literals.expected -
+	./$(COMPILER) test/test_bit_operations_over_narrow_shifts.pas $(TESTTMP)/test_bit_operations_over_narrow_shifts > /dev/null
+	$(TESTTMP)/test_bit_operations_over_narrow_shifts | diff -u test/test_bit_operations_over_narrow_shifts.expected -
 	./$(COMPILER) test/test_interfaces_generics_finally_and_variants_with_short_strings.pas $(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings > /dev/null
 	$(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings | diff -u test/test_interfaces_generics_finally_and_variants_with_short_strings.expected -
 	./$(COMPILER) test/test_enumerators_helpers_and_objects_with_short_strings.pas $(TESTTMP)/test_enumerators_helpers_and_objects_with_short_strings > /dev/null
