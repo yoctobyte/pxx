@@ -31112,6 +31112,10 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_for_in_while_its_container_changes | diff -u test/test_for_in_while_its_container_changes.expected -
 	./$(COMPILER) test/test_variant_integers_that_overflow.pas $(TESTTMP)/test_variant_integers_that_overflow > /dev/null
 	$(TESTTMP)/test_variant_integers_that_overflow | diff -u test/test_variant_integers_that_overflow.expected -
+	./$(COMPILER) test/test_implicit_operator_on_a_call.pas $(TESTTMP)/test_implicit_operator_on_a_call > /dev/null
+	$(TESTTMP)/test_implicit_operator_on_a_call | diff -u test/test_implicit_operator_on_a_call.expected -
+	./$(COMPILER) test/test_str_of_large_reals_with_decimals.pas $(TESTTMP)/test_str_of_large_reals_with_decimals > /dev/null
+	$(TESTTMP)/test_str_of_large_reals_with_decimals | diff -u test/test_str_of_large_reals_with_decimals.expected -
 	./$(COMPILER) test/test_interfaces_generics_finally_and_variants_with_short_strings.pas $(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings > /dev/null
 	$(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings | diff -u test/test_interfaces_generics_finally_and_variants_with_short_strings.expected -
 	./$(COMPILER) test/test_enumerators_helpers_and_objects_with_short_strings.pas $(TESTTMP)/test_enumerators_helpers_and_objects_with_short_strings > /dev/null

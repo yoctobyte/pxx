@@ -2482,6 +2482,43 @@ begin
   while Length(Result) < width do Result := ' ' + Result;
 end;
 
+function StrLargeInteger(v: Double): AnsiString;
+{ Every digit of a positive Double of 2^62 or more, as the console writes it
+  (PXXWriteFloatFixed). Such a value is an integer: halve it, which is exact,
+  until it fits 62 bits, and double the decimal digits as often. }
+var limb: array[0..39] of Int64; n, i, k: Integer; t, c: Int64; s: AnsiString;
+begin
+  k := 0;
+  while v >= 4611686018427387904.0 do begin v := v * 0.5; k := k + 1; end;
+  t := Trunc(v);
+  n := 0;
+  while t > 0 do
+  begin
+    limb[n] := t mod 1000000000;
+    t := t div 1000000000;
+    n := n + 1;
+  end;
+  while k > 0 do
+  begin
+    c := 0;
+    for i := 0 to n - 1 do
+    begin
+      t := limb[i] * 2 + c;
+      c := t div 1000000000;
+      limb[i] := t mod 1000000000;
+    end;
+    if c > 0 then begin limb[n] := c; n := n + 1; end;
+    k := k - 1;
+  end;
+  Result := StrInt(limb[n - 1], 0);
+  for i := n - 2 downto 0 do
+  begin
+    s := StrInt(limb[i], 0);
+    while Length(s) < 9 do s := '0' + s;
+    Result := Result + s;
+  end;
+end;
+
 function StrFloat(v: Double; width: Integer; decimals: Integer): AnsiString;
 { Format a Double like write(v:width:decimals). decimals < 0 -> natural form
   (FloatToStr); decimals >= 0 -> fixed, round-to-nearest, exactly `decimals`
@@ -2558,7 +2595,9 @@ begin
     pw := 1; capped := False;
     for i := 1 to decimals do
       if pw <= 922337203685477580 then pw := pw * 10 else capped := True;
-    if (not capped) and (v * pw < 9.2e18) then
+    { from 2^52 on the product and its half are rounded: 13690094999999998:0:2 gave
+      13690094999999997.44 }
+    if (not capped) and (v * pw < 4503599627370496.0) then
     begin
       { The single-scaled-multiply path, kept EXACTLY as it was for every case
         it can represent — one multiply, one rounding, and every value that
@@ -2575,15 +2614,17 @@ begin
       end;
     end
     else if v >= 9.2e18 then
-      { The integer part alone does not fit Int64, so there is no fixed form to
-        build. FPC keeps going here for a while (it prints 1e60 in full) and
-        then falls back to an exponent form whose exponent width depends on
-        whether the value was typed Extended — chasing that exactly is not
-        worth it, so pxx uses its own exponent spelling and the residual is
-        recorded as compat-pascal-write-fixed-huge-magnitude-differs-from-fpc.
-        Whatever it prints, it is a number rather than the overflow debris the
-        single-multiply path produced. }
-      Result := FloatToExpStr(v)
+    begin
+      { all its digits, as a console write gives them: Str and a write to a
+        Text file gave 1.5e+22 for 1.5e22:0:2
+        bug-p-str-of-a-large-real-with-decimals-gives-an-exponent }
+      Result := StrLargeInteger(v);
+      if decimals > 0 then
+      begin
+        Result := Result + '.';
+        for i := 1 to decimals do Result := Result + '0';
+      end;
+    end
     else
     begin
       { SPLIT, because `v * 10^decimals` overflowed Int64 — `WriteLn(1e16:0:5)`

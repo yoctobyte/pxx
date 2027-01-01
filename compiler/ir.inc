@@ -78,6 +78,15 @@ begin
     AssignSideRecOf := ResolveNodeRec(node);
     Exit;
   end;
+  { `s := F`, `s := a + b`: a function or an operator that gives a record
+    bug-p-an-implicit-operator-is-not-found-for-a-call }
+  if IsPascalFrontend and (not PyExprMode) and
+     (ASTNodeIsCall(node) or
+      ((ASTKind[node] = AN_BINOP) and (ASTTk[node] = Ord(tyRecord)))) then
+  begin
+    AssignSideRecOf := ResolveNodeRec(node);
+    Exit;
+  end;
   if ASTKind[node] <> AN_IDENT then Exit;
   si := Integer(ASTIVal[node]);
   if (si < 0) or (si >= SymCount) then Exit;
