@@ -5763,7 +5763,7 @@ end;
 { void cximpl_actor_T(T *p, long i, long n): default-construct p[i..n-1];
   mem: cximpl_nactor_T, with the memory to free if one throws }
 function CxgArrCtorFn(cls: Integer; mem: Boolean): AnsiString;
-var init, saveTemps, saveBody, temps, arg, part: AnsiString; saveN: Integer;
+var init, saveTemps, saveBody, temps, arg, part: AnsiString; saveN, ftMark, j: Integer;
 begin
   if mem then begin Result := 'cximpl_nactor_' + CxgTag(cls); arg := ', void *m'; end
   else begin Result := 'cximpl_actor_' + CxgTag(cls); arg := ''; end;
@@ -5775,7 +5775,16 @@ begin
     part := CxgArrPart(cls);
   saveTemps := CxgTemps; saveBody := CxgBody; saveN := CxgTempN;
   CxgTemps := ''; CxgTempN := 0;
+  ftMark := CxgFTN;
   init := CxgDefaultInit(cls, 'p + i');
+  { the default constructor's default arguments' temporaries (`E (P off =
+    P ())`) belong to each element's construction: destroyed in the loop,
+    as CxgImplCtor does for member initializers. Left on the list, the
+    new[]'s statement destroyed them, naming a t0 and eht1 it does not
+    have (llvm InterleavedLoadCombinePass's `new ElementInfo[n]`) }
+  for j := CxgFTN - 1 downto ftMark do
+    init := init + ', ' + CxgFTDtor(j);
+  if CxgFTN > ftMark then CxgFTN := ftMark;
   temps := CxgTemps;
   CxgTemps := saveTemps; CxgBody := saveBody; CxgTempN := saveN;
   AppendString(CxgFuncs, 'static void ' + Result + '(' + CxgClassPtrT(cls) + 'p, long i, long n' + arg + ')' + #10 +
