@@ -65,6 +65,7 @@ var
   CxgNrvo: Integer = -1;             { the local that IS *cxret (NRVO) }
   CxgNrvoEh: Boolean = False;        { it has an unwind record, ehc_cxnrvo }
   CxgSretDst: AnsiString = '';       { CxgCallInto: where the call's result goes }
+  CxgConstInitNow: Boolean = False;  { emitting a global's constant initializer }
   { full-expression temporaries with destructors: names and classes }
   CxgFT: array of AnsiString;
   CxgFTC: array of Integer;
@@ -3538,6 +3539,12 @@ begin
               CxgNeedProto(d, '');
               Result := 'cxmfp_make((long)' + CxgFnName(d, '') + ', 0)';
             end;
+            { in a global's constant initializer C takes no call: the two
+              words as an aggregate (`int (S::*g) (int) = &S::get;`, llvm
+              ScalarEvolution's ExtendOpTraits<...>::GetExtendExpr, "expected
+              ';'") }
+            if CxgConstInitNow then
+              Result := '{ ' + Copy(Result, 12, Length(Result) - 12) + ' }';
           end;
         end
         else if CtNOp[n] = '&' then Result := CxgAddr(CtNA[n])
@@ -7377,7 +7384,9 @@ begin
   else if i >= 0 then
   begin
     { the initializer first: emitting it may append to CxgGlobals }
+    CxgConstInitNow := True;
     ini := CxgExpr(i);
+    CxgConstInitNow := False;
     if CtNKind[i] = cnkInitList then
       AppendString(CxgGlobals, st + CxgDeclarator(t, nm) + ' = ' + Copy(ini, Pos('{', ini), Length(ini) - Pos('{', ini)) + ';' + #10)
     else
