@@ -1,0 +1,65 @@
+# an exception class with class attributes keeps its arguments apart;
+# a method called on the exception where it is made
+class E(Exception):
+    def who(self): return self.args
+    def me(self): return self
+
+
+class Http(Exception):
+    code = 400
+    tags = ["a"]
+
+    def who(self): return self.code, self.args
+
+
+class NotFound(Http):
+    code = 404
+
+
+class Own(Http):
+    def __init__(self, *args):
+        super().__init__(*args)
+        self.n = len(args)
+
+
+class Disk(OSError):
+    kind = "disk"
+
+
+def caught(c, *args):
+    try: raise c(*args)
+    except Exception as e: return type(e).__name__, e.args, str(e)
+
+
+def one():
+    try: raise NotFound("a", 5)
+    except Http as e: return e.args, len(e.args), e.args[1] + 1, str(e), repr(e), e.code
+
+
+for _ in range(2): print(one())
+x = Http(1, 2)
+print(x.args, x.tags, Http().args, Http("one").args, str(Http("one")), Http((1, 2)).args)
+print(Own(1, 2, 3).args, Own(1, 2).n, Own().args, caught(Http, 1, 2), caught(NotFound, "m"), caught(Own, 7, 8))
+d = Disk(2, "gone")
+print(d.errno, d.strerror, d.args, d, d.kind)
+
+print(E(1, 2).who(), E(1).who(), E().who(), E(1, 2).me().who(), (E(1, 2)).who())
+print(Http(1, 2).who(), NotFound("a", [2]).who(), Own(1, 2).who(), NotFound(1, 2).code)
+print(E(1, 2).with_traceback(None).args, ValueError("a", 5).args, f"{E(1, 2).who()}", len(E(1, 2).who()))
+E(1, 2).who()
+if E(1, 2).who(): print("yes")
+for q in E(3, 4).who(): print(q)
+l = []
+E(l.append(1), l.append(2)).who()
+Http(l.append(3), l.append(4)).who()
+print(l)
+
+
+def chained():
+    try:
+        try: raise Http("in", 1)
+        except Http as e: raise NotFound("out", 2) from e
+    except NotFound as e: return e.args, e.__cause__.args
+
+
+print(chained())

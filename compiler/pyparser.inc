@@ -15324,7 +15324,9 @@ begin
     SymSyncTypeRef(attrSym);
     attrAsgn := AllocNode(AN_ASSIGN);
     ASTLeft[attrAsgn] := PyMakeIdent(attrSym);
-    ASTRight[attrAsgn] := node;
+    { Result, not node: `E("a", 5)` has its arguments put in around the
+      construction (pyexc_setargs) }
+    ASTRight[attrAsgn] := Result;
     PyHoistStmt(attrAsgn);
     { ROOT FIRST, so a subclass that redeclares an attribute stores last and its
       value is the one the instance keeps. }

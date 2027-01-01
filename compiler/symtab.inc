@@ -25676,6 +25676,11 @@ begin
       bug-p-member-access-on-a-procedural-variable-call-result-is-rejected }
   begin
     Result := ProcRetRecId[Integer(ASTIVal[node])];
+    { Nil Python's `E(1, 2)` of an exception class: pyexc_setargs answers a
+      TObject, and the node has the class that was made (PyCallResultRecId) }
+    if (ASTKind[node] = AN_CALL) and (ASTRight[node] >= REC_UCLASS_BASE) then
+      if Procs[Integer(ASTIVal[node])].Name = 'pyexc_setargs' then
+        Result := ASTRight[node];
     { A RECORD-FACTORY call (TPt.Create(...) — a record CONSTRUCTOR) has no
       return-rec on the proc (ctors return nothing); its record is the hidden
       LIFTED TEMP's. Without this, `TPt.Create(1,2) + TPt.Create(3,4)` could
