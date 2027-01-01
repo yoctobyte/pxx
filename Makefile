@@ -9103,6 +9103,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n138_11 | diff -u test/test_nilpy_zlib_flush_again.expected -
 	./$(COMPILER) test/test_nilpy_names_of_generator_methods.npy $(TESTTMP)/test_nilpy_n138_12
 	$(TESTTMP)/test_nilpy_n138_12 | diff -u test/test_nilpy_names_of_generator_methods.expected -
+	./$(COMPILER) --threadsafe test/test_nilpy_asyncio_process_transports.npy $(TESTTMP)/test_nilpy_n138_13
+	$(TESTTMP)/test_nilpy_n138_13 | diff -u test/test_nilpy_asyncio_process_transports.expected -
 	./$(COMPILER) test/test_nilpy_division_by_a_zero_known_at_run_time.npy $(TESTTMP)/test_nilpy_n127_z0
 	$(TESTTMP)/test_nilpy_n127_z0 | diff -u test/test_nilpy_division_by_a_zero_known_at_run_time.expected -
 	# a program's own logging.py
