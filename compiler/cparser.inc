@@ -11611,6 +11611,95 @@ begin
   end;
 end;
 
+{ Typedefs have block scope. One that a block declares gets a row of its own and
+  takes the hash slot of the outer row, if there is one; the block's end puts
+  the slot back. A name new in the block keeps its slot, for the probing, and
+  its row loses the name.
+  bug-c-a-typedef-in-a-block-has-no-scope }
+var CTypedefUndoSlot, CTypedefUndoVal, CTypedefUndoDepth: array of Integer;
+    CTypedefUndoCount: Integer;
+
+procedure CTypedefNoteBlock(slot, oldVal: Integer);
+begin
+  if CTypedefUndoCount >= Length(CTypedefUndoSlot) then
+  begin
+    SetLength(CTypedefUndoSlot, 2 * CTypedefUndoCount + 16);
+    SetLength(CTypedefUndoVal, 2 * CTypedefUndoCount + 16);
+    SetLength(CTypedefUndoDepth, 2 * CTypedefUndoCount + 16);
+  end;
+  CTypedefUndoSlot[CTypedefUndoCount] := slot;
+  CTypedefUndoVal[CTypedefUndoCount] := oldVal;
+  CTypedefUndoDepth[CTypedefUndoCount] := CBlockDepth;
+  Inc(CTypedefUndoCount);
+end;
+
+{ is the typedef the slot holds one of the block being parsed? }
+function CTypedefSlotIsOfBlock(slot: Integer): Boolean;
+var i: Integer;
+begin
+  CTypedefSlotIsOfBlock := False;
+  i := CTypedefUndoCount - 1;
+  while (i >= 0) and (CTypedefUndoDepth[i] = CBlockDepth) do
+  begin
+    if CTypedefUndoSlot[i] = slot then begin CTypedefSlotIsOfBlock := True; Exit; end;
+    Dec(i);
+  end;
+end;
+
+{ `extern int x;` in a block, under a local x: the name is the file's until the
+  block ends, so the local leaves its hash chain until then.
+  bug-c-a-block-scope-extern-under-a-local-is-the-local }
+var CExtHidSym, CExtHidDepth: array of Integer;
+    CExtHidCount: Integer;
+
+procedure CHideLocalForExtern(const name: AnsiString);
+var si, hh, hj: Integer;
+begin
+  si := FindSym(name);
+  while (si >= 0) and ((Syms[si].Kind = skLocal) or (Syms[si].Kind = skParam)) do
+  begin
+    hh := SymNameFoldHash(Syms[si].Name);
+    if SymHashHead[hh] = si then SymHashHead[hh] := SymHashPrev[si]
+    else
+    begin
+      hj := SymHashHead[hh];
+      while (hj >= 0) and (SymHashPrev[hj] <> si) do hj := SymHashPrev[hj];
+      if hj < 0 then Exit;
+      SymHashPrev[hj] := SymHashPrev[si];
+    end;
+    if CExtHidCount >= Length(CExtHidSym) then
+    begin
+      SetLength(CExtHidSym, 2 * CExtHidCount + 8);
+      SetLength(CExtHidDepth, 2 * CExtHidCount + 8);
+    end;
+    CExtHidSym[CExtHidCount] := si;
+    CExtHidDepth[CExtHidCount] := CBlockDepth;
+    Inc(CExtHidCount);
+    si := FindSym(name);
+  end;
+end;
+
+procedure CTypedefLeaveBlock;
+var slot: Integer;
+begin
+  while (CExtHidCount > 0) and (CExtHidDepth[CExtHidCount - 1] >= CBlockDepth) do
+  begin
+    Dec(CExtHidCount);
+    slot := SymNameFoldHash(Syms[CExtHidSym[CExtHidCount]].Name);
+    SymHashPrev[CExtHidSym[CExtHidCount]] := SymHashHead[slot];
+    SymHashHead[slot] := CExtHidSym[CExtHidCount];
+  end;
+  while (CTypedefUndoCount > 0) and (CTypedefUndoDepth[CTypedefUndoCount - 1] >= CBlockDepth) do
+  begin
+    Dec(CTypedefUndoCount);
+    slot := CTypedefUndoSlot[CTypedefUndoCount];
+    if CTypedefUndoVal[CTypedefUndoCount] = 0 then
+      CTypedefNameLen[CTypedefHash[slot] - 1] := 0
+    else
+      CTypedefHash[slot] := CTypedefUndoVal[CTypedefUndoCount];
+  end;
+end;
+
 function FindCTypedef(const name: AnsiString): Integer;
 begin
   if (CTypedefSplitCount > 0) and (TokPos > 0) and CTypedefIsSplit(name) and
@@ -11859,6 +11948,7 @@ begin
     CTagRec[CTagUndoIdx[CTagUndoCount]] := CTagUndoRec[CTagUndoCount];
     CTagDepth[CTagUndoIdx[CTagUndoCount]] := CTagUndoDepth[CTagUndoCount];
   end;
+  CTypedefLeaveBlock;
   Dec(CBlockDepth);
 end;
 
@@ -11940,12 +12030,15 @@ end;
 
 procedure AddCTypedefEx(const name: AnsiString; tk: TTypeKind; elemTk, rec: Integer);
 var idx, i, newRank: Integer;
-    armed, newVol, fromCrtl: Boolean;
+    armed, newVol, fromCrtl, inBlock: Boolean;
+    slot: Integer;
     key: AnsiString;
 begin
   { Consume the arming flag FIRST and unconditionally, so a source typedef that
     takes an early Exit cannot leave it set for the next builtin registration. }
   armed := CTypedefRedefArmed;
+  inBlock := armed and (CBlockDepth > 0);
+  slot := -1;
   newRank := CTypedefPendingRank;
   newVol := CTypedefPendingVolatile;
   CTypedefRedefArmed := False;
@@ -11982,7 +12075,7 @@ begin
     separate translation units. (A crtl header the program includes itself
     is crtl's tokens too, so that genuine conflict is no longer refused here;
     the leniency is the price of not telling the two apart.) }
-  if (not fromCrtl) and (TokPos > 0) then
+  if (not fromCrtl) and (not inBlock) and (TokPos > 0) then
   begin
     idx := FindCTypedefRaw(name);
     if (idx >= 0) and CTypedefFromCrtl[idx] and (not CTypedefIsSplit(name)) and
@@ -11995,6 +12088,17 @@ begin
   end;
 
   idx := FindCTypedefRaw(key);
+  if inBlock then
+  begin
+    slot := CTypedefHashKey(key);
+    while (CTypedefHash[slot] <> 0) and (CTypedefHash[slot] <> idx + 1) do slot := (slot + 1) and 16383;
+    if (idx >= 0) and CTypedefSlotIsOfBlock(slot) then inBlock := False
+    else
+    begin
+      CTypedefNoteBlock(slot, CTypedefHash[slot]);
+      idx := -1;
+    end;
+  end;
   if idx >= 0 then
   begin
     { C11 6.7p3 permits a repeated typedef ONLY when it names the same type, and
@@ -12100,7 +12204,8 @@ begin
   CTypedefFromProg[CTypedefCount] := (TokPos > 0) and not fromCrtl;
   CTypedefFromCrtl[CTypedefCount] := fromCrtl;
   CTypedefDefTok[CTypedefCount] := TokPos - 1;
-  CTypedefHashInsert(CTypedefCount, key);
+  if inBlock then CTypedefHash[slot] := CTypedefCount + 1
+  else CTypedefHashInsert(CTypedefCount, key);
   Inc(CTypedefCount);
 end;
 
@@ -16748,10 +16853,31 @@ end;
   the slot it reads is whatever the previous call left there rather than a fixed
   frame offset. AN_REPEAT carries no flag, so there is no state a jump can
   bypass. }
+procedure CUnhookSyms(scopeMark: Integer);
+{ the names declared since scopeMark end here }
+var si, hh, hj: Integer;
+begin
+  for si := SymCount - 1 downto scopeMark do
+    if (Syms[si].Name <> '') and
+       ((Syms[si].Kind = skLocal) or (Syms[si].Kind = skConst) or
+        ((Syms[si].Kind = skGlobal) and CIsBlockStaticHere(si))) then
+    begin
+      hh := SymNameFoldHash(Syms[si].Name);
+      if SymHashHead[hh] = si then
+        SymHashHead[hh] := SymHashPrev[si]
+      else
+      begin
+        hj := SymHashHead[hh];
+        while (hj >= 0) and (SymHashPrev[hj] <> si) do hj := SymHashPrev[hj];
+        if hj >= 0 then SymHashPrev[hj] := SymHashPrev[si];
+      end;
+    end;
+end;
+
 function ParseCForAST: Integer;
 var initNode, cond, post, body, loop, whileBody, outer: Integer;
     oHead, oTail, bHead, bTail, ifBrk, brk, postComma: Integer;
-    forTok, forMark, forCleanN, cHead, cTail, cBlk: Integer;
+    forTok, forMark, forCleanN, forTag, forEnum, cHead, cTail, cBlk: Integer;
     forScoped: Boolean;
 begin
   Next; { for }
@@ -16773,7 +16899,8 @@ begin
     forTok := TokPos - 1;
     forMark := SymCount;
     forCleanN := CCleanN;
-    Inc(CBlockDepth);
+    forTag := CTagEnterBlock;
+    forEnum := CEnumFixedCount;
     forScoped := True;
     if CLoopDepthN > 0 then CLoopDepthStk[CLoopDepthN - 1] := CBlockDepth;
     initNode := ParseCLocalDeclAST;
@@ -16848,6 +16975,8 @@ begin
 
   if forScoped then
   begin
+    { bug-c-a-for-loops-variable-outlives-the-loop }
+    CUnhookSyms(forMark);
     if CCleanN > forCleanN then
     begin
       CCleanCalls(CBlockDepth - 1, cHead, cTail);
@@ -16859,7 +16988,8 @@ begin
       end;
     end;
     CCleanPop(CBlockDepth - 1);
-    Dec(CBlockDepth);
+    CTagLeaveBlock(forTag);
+    CEnumLeaveBlock(forEnum);
   end;
 
   outer := AllocNode(AN_BLOCK);
@@ -20744,6 +20874,9 @@ begin
           libiberty's xmalloc_failed, before the file-scope declaration a
           later include gives it, was refused by the use-before-declaration
           check (CUseBeforeDecl) at its `&environ` }
+        if (externDepth = 0) and (TokPos < TokCount) and
+           (Tokens[TokPos].Kind in [tkSemicolon, tkComma, tkLBrack]) then
+          CHideLocalForExtern(CurTok.SVal);
         externIdx := FindSym(CurTok.SVal);
         if (externIdx >= 0) and (externIdx < Length(CSymFirstTok)) and
            (CSymFirstTok[externIdx] > TokPos) then
@@ -21344,19 +21477,7 @@ begin
     syms are near the chain head (just allocated), so the walk is short.
     A block's ENUMERATORS (skConst, ParseCEnumBody) are block-scoped too: an
     inner `enum { A = 40 }` must stop shadowing the outer A at the brace. }
-  for si := SymCount - 1 downto scopeMark do
-    if ((Syms[si].Kind = skLocal) or (Syms[si].Kind = skConst)) and (Syms[si].Name <> '') then
-    begin
-      hh := SymNameFoldHash(Syms[si].Name);
-      if SymHashHead[hh] = si then
-        SymHashHead[hh] := SymHashPrev[si]
-      else
-      begin
-        hj := SymHashHead[hh];
-        while (hj >= 0) and (SymHashPrev[hj] <> si) do hj := SymHashPrev[hj];
-        if hj >= 0 then SymHashPrev[hj] := SymHashPrev[si];
-      end;
-    end;
+  CUnhookSyms(scopeMark);
   if FrameSize > CFramePeak then CFramePeak := FrameSize;
   FrameSize := fsMark;
   Result := blockNode;
@@ -21499,19 +21620,7 @@ begin
   { End of block scope: unhook this block's locals from their hash chains (same
     teardown as ParseCBlockAST). AST nodes hold sym INDICES, which stay valid, so
     a value expression referencing a block local still lowers correctly. }
-  for si := SymCount - 1 downto scopeMark do
-    if ((Syms[si].Kind = skLocal) or (Syms[si].Kind = skConst)) and (Syms[si].Name <> '') then
-    begin
-      hh := SymNameFoldHash(Syms[si].Name);
-      if SymHashHead[hh] = si then
-        SymHashHead[hh] := SymHashPrev[si]
-      else
-      begin
-        hj := SymHashHead[hh];
-        while (hj >= 0) and (SymHashPrev[hj] <> si) do hj := SymHashPrev[hj];
-        if hj >= 0 then SymHashPrev[hj] := SymHashPrev[si];
-      end;
-    end;
+  CUnhookSyms(scopeMark);
   comma := AllocNode(AN_COMMA);
   ASTLeft[comma] := blockNode;
   ASTRight[comma] := valNode;
@@ -40013,6 +40122,15 @@ begin
             begin
               CSplitDeclarators(False);
               Exit;
+            end;
+            { `int c, (*b) = &c;`: the pair says nothing }
+            if (Tokens[j].Kind = tkIdent) and (Tokens[j + 1].Kind = tkRParen) and
+               (Tokens[j + 2].Kind in [tkComma, tkSemicolon, tkAssign, tkEq]) then
+            begin
+              RemoveTokens(j + 1, 1);
+              j := k + 1;
+              while Tokens[j].Kind = tkStar do Inc(j);
+              RemoveTokens(j, 1);
             end;
           end;
         end;

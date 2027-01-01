@@ -31424,6 +31424,18 @@ test-core: $(COMPILER)
 	$(TESTTMP)/c_getsubopt_lockf_quick_exit_and_kin | diff -u test/c_getsubopt_lockf_quick_exit_and_kin.expected -
 	./$(COMPILER) test/c_ecvt_getw_execvpe_and_kin.c $(TESTTMP)/c_ecvt_getw_execvpe_and_kin > /dev/null
 	$(TESTTMP)/c_ecvt_getw_execvpe_and_kin | diff -u test/c_ecvt_getw_execvpe_and_kin.expected -
+	./$(COMPILER) test/c_a_for_loops_variable_ends_with_the_loop.c $(TESTTMP)/c_a_for_loops_variable_ends_with_the_loop > /dev/null
+	$(TESTTMP)/c_a_for_loops_variable_ends_with_the_loop | diff -u test/c_a_for_loops_variable_ends_with_the_loop.expected -
+	./$(COMPILER) test/c_typedefs_have_block_scope.c $(TESTTMP)/c_typedefs_have_block_scope > /dev/null
+	$(TESTTMP)/c_typedefs_have_block_scope | diff -u test/c_typedefs_have_block_scope.expected -
+	./$(COMPILER) test/c_block_scope_extern_under_a_local.c $(TESTTMP)/c_block_scope_extern_under_a_local > /dev/null
+	$(TESTTMP)/c_block_scope_extern_under_a_local | diff -u test/c_block_scope_extern_under_a_local.expected -
+	./$(COMPILER) test/c_names_and_tags_by_scope.c $(TESTTMP)/c_names_and_tags_by_scope > /dev/null
+	$(TESTTMP)/c_names_and_tags_by_scope | diff -u test/c_names_and_tags_by_scope.expected -
+	./$(COMPILER) test/c_block_statics_end_with_their_block.c $(TESTTMP)/c_block_statics_end_with_their_block > /dev/null
+	$(TESTTMP)/c_block_statics_end_with_their_block | diff -u test/c_block_statics_end_with_their_block.expected -
+	./$(COMPILER) test/c_a_later_declarator_in_parentheses.c $(TESTTMP)/c_a_later_declarator_in_parentheses > /dev/null
+	$(TESTTMP)/c_a_later_declarator_in_parentheses | diff -u test/c_a_later_declarator_in_parentheses.expected -
 	./$(COMPILER) --threadsafe test/c_pthread_barriers.c $(TESTTMP)/c_pthread_barriers > /dev/null
 	$(TESTTMP)/c_pthread_barriers | diff -u test/c_pthread_barriers.expected -
 	./$(COMPILER) test/test_formatfloat_exponent_ties.pas $(TESTTMP)/test_formatfloat_exponent_ties > /dev/null

@@ -2163,7 +2163,7 @@ char *ecvt(double x, int ndigit, int *decpt, int *sign)
 {
   char t[40];
   int i, n = ndigit;
-  *sign = signbit(x) != 0;
+  *sign = (int)(*(unsigned long long *)&x >> 63);
   if (x != x || x - x != 0) {
     *decpt = 0;
     strcpy(__crtl_cvtbuf, x != x ? "nan" : "inf");
@@ -2191,7 +2191,7 @@ char *fcvt(double x, int ndigit, int *decpt, int *sign)
   char *p = t;
   int n = ndigit, w, i;
   if (x != x || x - x != 0) return ecvt(x, ndigit, decpt, sign);
-  *sign = signbit(x) != 0;
+  *sign = (int)(*(unsigned long long *)&x >> 63);
   if (*sign) x = -x;
   if (n > 17) n = 17;
   if (n < 0) n = 0;
