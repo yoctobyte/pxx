@@ -2273,6 +2273,213 @@ begin
 end;
 
 
+function PasCondDeclVisible(const qname: AnsiString; arity: Integer;
+                            lo, hi: Integer; unitNames: Boolean): Boolean;
+{ `declared(qname)` at the end of the tokens lo..hi-1, as a scope sees it: not
+  the members of a class or a record, nor a parameter or a local of a routine
+  that is finished; the members of an enumeration, and (unitNames) the units
+  used. Within a class body, or a method's, the members may be meant, and the
+  loose walk above answers.
+  bug-p-declared-answers-yes-for-members-and-finished-locals }
+const MAXSC = 32;
+var i, dotPos, k, sc, nest, par, sect, body: Integer;
+    nm: AnsiString;
+    found, qual: array[0..MAXSC] of Boolean;
+    want, noBodies, hdr, hdrName: Boolean;
+    tk, prev: TTokenKind;
+
+  { the directives after a routine's heading at j: is a body to follow? }
+  function HasBody(j: Integer): Boolean;
+  begin
+    HasBody := True;
+    while (j < hi) and (Tokens[j].Kind = tkIdent) do
+    begin
+      if TokenCaseEqual(j, 'forward') or TokenCaseEqual(j, 'external') then begin HasBody := False; Exit; end;
+      if TokenCaseEqual(j, 'label') or TokenCaseEqual(j, 'resourcestring') or TokenCaseEqual(j, 'threadvar') or
+         TokenCaseEqual(j, 'constructor') or TokenCaseEqual(j, 'destructor') or TokenCaseEqual(j, 'operator') then Exit;
+      while (j < hi) and (Tokens[j].Kind <> tkSemicolon) do Inc(j);
+      Inc(j);
+    end;
+  end;
+
+  function IsNm(j: Integer): Boolean;
+  begin
+    IsNm := False;
+    if Tokens[j].Kind = tkIdent then
+      if TokenCaseEqual(j, nm) then IsNm := PasCondDeclArityAt(j, hi) = arity;
+  end;
+
+begin
+  dotPos := 0;
+  for i := 1 to Length(qname) do
+    if qname[i] = '.' then dotPos := i;
+  nm := '';
+  for i := dotPos + 1 to Length(qname) do AppendChar(nm, qname[i]);
+  Result := False;
+  if nm = '' then Exit;
+  sc := 0; found[0] := False; qual[0] := False;
+  nest := 0;          { open begin/case/try/asm of the routine at sc }
+  body := 0;          { open class and record bodies }
+  par := 0;
+  sect := 0;          { 1 = var, 2 = const, 3 = type, 4 = uses }
+  want := False;      { the next identifier is declared }
+  noBodies := False;  { the interface of a unit }
+  hdr := False;       { in a routine's heading }
+  hdrName := False;
+  prev := tkSemicolon;
+  k := lo;
+  while k < hi do
+  begin
+    tk := Tokens[k].Kind;
+    if body > 0 then
+    begin
+      { a class or a record: to its end }
+      if tk = tkRecord then Inc(body)
+      else if (tk = tkClass) and (prev = tkEq) then
+      begin
+        if (k + 1 < hi) and (Tokens[k + 1].Kind <> tkSemicolon) and (Tokens[k + 1].Kind <> tkOf) then Inc(body);
+      end
+      else if tk = tkEnd then Dec(body);
+    end
+    else if nest > 0 then
+    begin
+      if (tk = tkBegin) or (tk = tkCase) or (tk = tkTry) or (tk = tkAsm) then Inc(nest)
+      else if (tk = tkEnd) and (prev <> tkDot) then
+      begin
+        Dec(nest);
+        if (nest = 0) and (sc > 0) then begin Dec(sc); sect := 0; want := False; end;
+      end;
+    end
+    else if (tk = tkLParen) or (tk = tkLBrack) then
+    begin
+      Inc(par);
+      if (tk = tkLParen) and ((prev = tkOf) or ((prev = tkEq) and (sect = 3)) or ((prev = tkColon) and (sect in [1, 2]))) and not hdr then
+      begin
+        { an enumeration: its members }
+        i := k + 1;
+        while (i < hi) and (Tokens[i].Kind <> tkRParen) do
+        begin
+          if (Tokens[i].Kind = tkIdent) and ((i = k + 1) or (Tokens[i - 1].Kind = tkComma)) then
+            if TokenCaseEqual(i, nm) and (arity = 0) then found[sc] := True;
+          Inc(i);
+        end;
+      end
+    end
+    else if (tk = tkRParen) or (tk = tkRBrack) then begin if par > 0 then Dec(par); end
+    else if (par > 0) then
+    begin
+      if hdr and (sc > 0) and (tk = tkIdent) and
+         ((prev = tkLParen) or (prev = tkComma) or (prev = tkSemicolon) or (prev = tkVar) or (prev = tkConst) or
+          ((prev = tkIdent) and TokenCaseEqual(k - 1, 'out'))) then
+        if IsNm(k) then found[sc] := True;
+    end
+    else if hdr then
+    begin
+      if tk = tkSemicolon then
+      begin
+        hdr := False;
+        if not noBodies then
+          if not HasBody(k + 1) then Dec(sc);
+      end
+      else if hdrName and (prev = tkDot) then
+      begin
+        { a method: what it names before the dot is no declaration }
+        if not noBodies then qual[sc] := True;
+      end;
+    end
+    else if (tk = tkProcedure) or (tk = tkFunction) or
+            ((tk = tkIdent) and ((prev = tkSemicolon) or (prev = tkClass) or (prev = tkEnd)) and
+             (TokenCaseEqual(k, 'constructor') or TokenCaseEqual(k, 'destructor') or TokenCaseEqual(k, 'operator'))) then
+    begin
+      { a procedural type is none }
+      if (prev <> tkEq) and (prev <> tkColon) and (prev <> tkOf) and
+         not ((prev = tkIdent) and (TokenCaseEqual(k - 1, 'to') or TokenCaseEqual(k - 1, 'is'))) then
+      begin
+        if (k + 2 < hi) and (Tokens[k + 2].Kind <> tkDot) then
+          if IsNm(k + 1) then found[sc] := True;
+        hdr := True; hdrName := True; want := False; sect := 0;
+        if not noBodies then
+        begin
+          if sc >= MAXSC then begin Result := PasCondNameDeclaredIn(qname, arity, lo, hi); Exit; end;
+          Inc(sc); found[sc] := False; qual[sc] := qual[sc - 1];
+        end;
+      end;
+    end
+    else case tk of
+      tkVar: begin sect := 1; want := True; end;
+      tkConst: begin sect := 2; want := True; end;
+      tkType: begin if prev <> tkEq then begin sect := 3; want := True; end; end;
+      tkUses: begin sect := 4; want := unitNames; end;
+      tkBegin, tkAsm: begin nest := 1; sect := 0; want := False; end;
+      tkSemicolon:
+        begin
+          want := sect in [1, 2, 3];
+          if sect = 4 then sect := 0;
+        end;
+      tkComma:
+        if (sect = 1) and (prev = tkIdent) then
+        begin
+          { `a, b: T`, and not `var x: T = y, ...` }
+          i := k - 1;
+          while (i > lo) and ((Tokens[i].Kind = tkIdent) or (Tokens[i].Kind = tkComma)) do Dec(i);
+          want := (Tokens[i].Kind = tkVar) or (Tokens[i].Kind = tkSemicolon);
+        end
+        else if sect = 4 then want := unitNames;
+      tkRecord: Inc(body);
+      tkClass:
+        if (k + 1 < hi) and (Tokens[k + 1].Kind <> tkSemicolon) and (Tokens[k + 1].Kind <> tkOf) and
+           (Tokens[k + 1].Kind <> tkProcedure) and (Tokens[k + 1].Kind <> tkFunction) and (sect = 3) then
+        begin
+          { `class(TBase);` has no body }
+          i := k + 1;
+          if Tokens[i].Kind = tkLParen then
+          begin
+            while (i < hi) and (Tokens[i].Kind <> tkRParen) do Inc(i);
+            Inc(i);
+          end;
+          if (i >= hi) or (Tokens[i].Kind <> tkSemicolon) then Inc(body);
+        end;
+      tkIdent:
+        if (sect = 3) and ((prev = tkEq) or (prev = tkPacked)) and (TokenCaseEqual(k, 'object') or TokenCaseEqual(k, 'interface') or
+           TokenCaseEqual(k, 'dispinterface') or TokenCaseEqual(k, 'objcclass')) then
+        begin
+          if (k + 1 < hi) and (Tokens[k + 1].Kind <> tkSemicolon) then Inc(body);
+        end
+        else if TokenCaseEqual(k, 'implementation') then
+        begin sect := 0; want := False; noBodies := False; end
+        else if TokenCaseEqual(k, 'interface') and (prev = tkSemicolon) then
+        begin sect := 0; want := False; noBodies := True; end
+        else if (prev = tkSemicolon) and (TokenCaseEqual(k, 'initialization') or TokenCaseEqual(k, 'finalization')) then
+        begin sect := 0; want := False; end
+        else if ((prev = tkSemicolon) or (prev = tkEnd)) and (TokenCaseEqual(k, 'threadvar') or TokenCaseEqual(k, 'label')) then
+        begin sect := 1; want := True; end
+        else if ((prev = tkSemicolon) or (prev = tkEnd)) and TokenCaseEqual(k, 'resourcestring') then
+        begin sect := 2; want := True; end
+        else if want then
+        begin
+          if (sect = 3) and TokenCaseEqual(k, 'generic') and (k + 2 < hi) and
+             (Tokens[k + 1].Kind = tkIdent) and (Tokens[k + 2].Kind = tkLt) then
+            { the next identifier is the declaration }
+          else
+          begin
+            want := False;
+            if sect = 4 then
+            begin
+              if (k + 1 < hi) and (Tokens[k + 1].Kind <> tkDot) and TokenCaseEqual(k, nm) and (arity = 0) then
+                found[sc] := True;
+            end
+            else if IsNm(k) then found[sc] := True;
+          end;
+        end;
+    end;
+    prev := tk;
+    Inc(k);
+  end;
+  for i := 0 to sc do
+    if found[i] then begin Result := True; Exit; end;
+  if (body > 0) or qual[sc] then Result := PasCondNameDeclaredIn(qname, arity, lo, hi);
+end;
+
 { ---- Two more questions over the SAME token range, for the same reason ----
 
   `{$if MAXOPS > 2}` where MAXOPS is a source `const`, and `{$if sizeof(TBig)}`
@@ -2966,7 +3173,7 @@ function PasCondNameDeclared(const qname: AnsiString; arity: Integer): Boolean;
   silently different program.
   bug-p-declared-cannot-see-a-used-units-declarations }
 begin
-  Result := PasCondNameDeclaredIn(qname, arity, PasLexFileStart, TokCount);
+  Result := PasCondDeclVisible(qname, arity, PasLexFileStart, TokCount, True);
   if Result then Exit;
   if (arity = 0) and PasCondSystemName(qname) then begin Result := True; Exit; end;
   if PasCondQuiet then begin Result := PasCondNameDeclaredIn(qname, arity, 0, TokCount); Exit; end;   { ditto -- and this one is a latent fix, not a

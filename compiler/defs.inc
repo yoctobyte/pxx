@@ -7944,6 +7944,7 @@ var
   ExceptionRegionId: array[0..MAX_LOOP_FIXUPS-1] of Integer;
   ExceptionRegionNext: Integer;
   ExceptionHandlerParseDepth: Integer;
+  BareRaiseDepth: Integer;   { the handler depth of a bare `raise` in the try part being parsed, plus one; 0 = none }
   { The symbol index an open `on E: T do` handler's scope starts at, PLUS ONE,
     so a Pascal global's zero means "no handler scope is open" and nothing has
     to initialise it. Saved and restored around each handler, so nesting works.

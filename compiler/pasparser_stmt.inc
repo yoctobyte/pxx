@@ -6340,9 +6340,11 @@ var
   trySeq, tryLast, actionSeq, stmtNode, node: Integer;
   handlerHead, lastHandler, handlerNode, handlerVar, ci, recId: Integer;
   savedHandlerScope: Integer;
-  handlerSymMark, hk: Integer;
+  handlerSymMark, hk, savedBare: Integer;
   handlerName, className: AnsiString;
 begin
+  savedBare := BareRaiseDepth;
+  BareRaiseDepth := 0;
   { yield inside try/except/finally is rejected in v1 — track nesting so a yield
     anywhere within (body, handler, or finally) is caught. }
   Inc(GenTryDepth);
@@ -6367,10 +6369,17 @@ begin
     Next;
     actionSeq := ParseBlockAST;
     Expect(tkEnd, 'end');
+    if (savedBare <> 0) and ((BareRaiseDepth = 0) or (savedBare < BareRaiseDepth)) then BareRaiseDepth := savedBare;
     node := AllocNode(AN_TRY_FINALLY);
   end
   else
   begin
+    { the exception a handler is at work on, raised again under an inner
+      try..except: both handlers would free it
+      bug-p-a-bare-raise-in-a-try-part-within-a-handler-crashes }
+    if (ExceptionHandlerParseDepth > 0) and (BareRaiseDepth = ExceptionHandlerParseDepth + 1) then
+      Error('a raise without an expression is not possible in the try part of another try..except');
+    BareRaiseDepth := savedBare;
     Expect(tkExcept, 'except');
     handlerHead := -1;
     lastHandler := -1;
@@ -8869,6 +8878,8 @@ begin
       begin
         if ExceptionHandlerParseDepth = 0 then
           Error('raise without expression requires an exception handler');
+        if (BareRaiseDepth = 0) or (ExceptionHandlerParseDepth + 1 < BareRaiseDepth) then
+          BareRaiseDepth := ExceptionHandlerParseDepth + 1;
       end
       else
       begin

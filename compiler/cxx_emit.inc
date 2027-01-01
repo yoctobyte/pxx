@@ -187,6 +187,9 @@ var
   CxgSubOn: Boolean = False;      { the constructor being emitted has the cleanup }
   CxgSubInTry: Boolean = False;   { its prologue goes into its function try block }
   CxgSubCase: Boolean = False;    { CxgDtorEpilogue: with case labels }
+  CxgSubVars: AnsiString = '';    { set by CxgCtorPrologue, taken by CxgSubFinish: the variant
+                                    members it initializes, a line "field:destructor call" each }
+  CxgSubVarN: Integer = 0;
   CxgDtorTail: Boolean = False;   { the destructor being emitted has an epilogue }
   CxgDtorGoto: Boolean = False;   { and a return jumps to it }
 function CxgArrDtor(cls: Integer): AnsiString; forward;
@@ -5634,8 +5637,10 @@ end;
   cxeh_sub<mode>_T, or register the destructor. The function's exits pop
   the cleanup ehkc. bug-cxx17-a-throwing-constructor-... }
 function CxgSubFinish(const s: AnsiString; cls, mode: Integer; on_: Boolean): AnsiString;
-var i, j: Integer; fn, push: AnsiString; pushed: Boolean;
+var i, j: Integer; fn, push, vars: AnsiString; pushed: Boolean;
 begin
+  vars := CxgSubVars;
+  CxgSubVars := '';
   if Pos(#1, s) = 0 then
   begin
     Result := s;
@@ -5649,6 +5654,7 @@ begin
     Result := '  struct cxehsub ehk; pxx_cxx_cleanup ehkc;' + #10;
     if Pos(#1 + 'D', s) = 0 then
     begin
+      CxgSubVars := vars;
       fn := CxgSubUnwind(cls, mode);
       if mode = 2 then push := '  ehk.v = vtt;' + #10;
       push := '  ehk.p = this;' + #10 + push;
@@ -6252,8 +6258,32 @@ end;
   UniqueFunctionBase (CallableT Callable, ...) by value, leaked a
   destruction (UniqueFunctionTest.MovedFromStateIsDestroyedCorrectly) }
 function CxgCtorPrologue(f, body: Integer): AnsiString;
-var cls, l, i, mi, bl, b, bt, d, t, found, mode, c, vk, vd, off, sThis, sCv, mk: Integer; s, line: AnsiString; cnt: Int64;
-    kd: Integer; sub, need: Boolean;
+var cls, l, i, mi, bl, b, bt, d, t, found, mode, c, vk, vd, off, sThis, sCv, mk: Integer; s, line, path: AnsiString; cnt: Int64;
+    kd: Integer; sub, need: Boolean; vars: AnsiString;
+
+  { the variant member m, at this->path, is built: a throw from here on
+    destroys it, though the class's destructor does not
+    ([except.ctor]/3; the field of cls it is in or is: fd) }
+  procedure SubVariant(m, fd: Integer; const path: AnsiString);
+  var vt, ve: Integer; vn: Int64; call: AnsiString;
+  begin
+    vt := CtUnqual(CtDType[m]);
+    if CxsIsClassT(vt) then
+    begin
+      if not CxgNeedsDtor(CtTDecl[vt], 0) then Exit;
+      call := CxgDtorCall(CtTDecl[vt], '&this->' + path);
+    end
+    else
+    begin
+      ve := CxgArrElem(vt, vn);
+      if ve < 0 then Exit;
+      if not CxgNeedsDtor(ve, 0) then Exit;
+      call := CxgArrDtor(ve) + '((' + CxgClassPtrT(ve) + ')this->' + path + ', ' + CtIntS(vn) + ')';
+    end;
+    vars := vars + CtIntS(fd) + ':' + call + #10;
+    Inc(kd);
+    s := s + #1 + 'M' + CtIntS(kd) + #10;
+  end;
 
   { a base (from initializer node n, else default-constructed) is built }
   procedure SubBase(bc, n: Integer);
@@ -6274,12 +6304,12 @@ begin
   mode := CxgCtorMode;
   CxgCtorMode := 0;   { consumed: a class constructed meanwhile has its own }
   s := '';
-  kd := 0; need := False;
-  CxgSubNeed := False; CxgSubMode := 0;
+  kd := 0; need := False; vars := '';
+  CxgSubNeed := False; CxgSubMode := 0; CxgSubVars := '';
   if f >= 0 then cls := CxsMemberScopeClass(f) else cls := -f - 2;
-  { a union's constructor destroys no member, and one that cannot throw
-    (or may not: terminate) needs no cleanup }
-  sub := CxgEhEnabled and (CtDKind[cls] <> cdkUnion) and ((f < 0) or not CxgEhNothrowFn(f));
+  { a constructor that cannot throw (or may not: terminate) needs no
+    cleanup }
+  sub := CxgEhEnabled and ((f < 0) or not CxgEhNothrowFn(f));
   l := -1;
   if (body >= 0) and (CtNKind[body] = cnkCompound) and (CtNList[body] >= 0) then l := CxsKids(CtNList[body]);
   { a delegating constructor (P(int a) : P(a, 1)): the target constructs
@@ -6422,7 +6452,11 @@ begin
             else if CxsIsClassT(t) then need := not CxgEhDefaultNoThrow(CtTDecl[t], 0)
             else need := not CxgEhDefaultNoThrow(CxgArrElem(t, cnt), 0);
           end;
-          if (CxsIsClassT(t) and CxgNeedsDtor(CtTDecl[t], 0)) or
+          if CtDKind[cls] = cdkUnion then
+          begin
+            if line <> '' then SubVariant(d, d, CtDName[d]);
+          end
+          else if (CxsIsClassT(t) and CxgNeedsDtor(CtTDecl[t], 0)) or
              ((CxgArrElem(t, cnt) >= 0) and CxgNeedsDtor(CxgArrElem(t, cnt), 0)) then
           begin
             Inc(kd);
@@ -6437,12 +6471,14 @@ begin
           if (CtNType2[mi] >= 0) or (CtNDecl[mi] < 0) or (CtNA[mi] < 0) or (CtNDecl[mi] = d) then Continue;
           line := CxgAnonPath(CtNDecl[mi], d, 0);
           if line = '' then Continue;
+          path := line;
           mk := CxgFTN;
           if CtNKind[CtNA[mi]] = cnkConstruct then line := CxgConstructInto(CtNA[mi], '&this->' + line)
           else line := 'this->' + line + ' = ' + CxgExpr(CtNA[mi]);
           s := s + '  ' + line + ';' + #10;
           s := s + CxgTakeTemps(mk);
           if sub and (kd > 0) and not need then need := not CxgEhNoThrow(CtNA[mi], 0);
+          if sub then SubVariant(CtNDecl[mi], d, path);
         end;
       end;
       d := CtDNextInScope[d];
@@ -6451,13 +6487,14 @@ begin
   if sub and (kd > 0) and not need and (body >= 0) then need := not CxgEhNoThrow(body, 0);
   CxgSubNeed := need;   { last: the constructions above emit others }
   CxgSubMode := mode;
+  CxgSubVars := vars;
   Result := s;
 end;
 
 { a destructor's epilogue: members in reverse, then bases }
 function CxgDtorEpilogue(cls: Integer): AnsiString;
 var items: array of Integer; c, i, d, t, bl, mode, vk, vd, off: Integer; s: AnsiString; cnt: Int64;
-    parts: array of AnsiString; np: Integer; cs: Boolean;
+    parts: array of AnsiString; np: Integer; cs: Boolean; vars: AnsiString;
 
   procedure Part(const x: AnsiString);
   begin
@@ -6466,9 +6503,27 @@ var items: array of Integer; c, i, d, t, bl, mode, vk, vd, off: Integer; s: Ansi
     Inc(np);
   end;
 
+  { the variant members in field fd, last built first }
+  procedure Variants(fd: Integer);
+  var e, b, c2: Integer; pre: AnsiString;
+  begin
+    pre := CtIntS(fd) + ':';
+    e := Length(vars);
+    while e > 0 do
+    begin
+      b := e - 1;
+      while (b > 0) and (vars[b] <> #10) do Dec(b);
+      c2 := Length(pre);
+      if Copy(vars, b + 1, c2) = pre then Part(Copy(vars, b + 1 + c2, e - b - 1 - c2));
+      e := b;
+    end;
+  end;
+
 begin
   cs := CxgSubCase;
   CxgSubCase := False;
+  vars := '';
+  if cs then begin vars := CxgSubVars; CxgSubVars := ''; end;
   np := 0;
   mode := CxgCtorMode;
   CxgCtorMode := 0;
@@ -6480,7 +6535,7 @@ begin
     active one itself (gcc's value_range::buffer_type has an empty
     ~buffer_type () and destroys m_vrange by hand; destroying every
     member freed the storage of the inactive ones) }
-  if (CtDInner[cls] >= 0) and (CtDKind[cls] <> cdkUnion) then
+  if (CtDInner[cls] >= 0) and ((CtDKind[cls] <> cdkUnion) or (vars <> '')) then
   begin
     d := CtSFirst[CtDInner[cls]];
     while d >= 0 do
@@ -6496,6 +6551,8 @@ begin
   end;
   for i := c - 1 downto 0 do
   begin
+    if vars <> '' then Variants(items[i]);
+    if CtDKind[cls] = cdkUnion then Continue;
     t := CtUnqual(CtDType[items[i]]);
     if CxsIsClassT(t) and CxgNeedsDtor(CtTDecl[t], 0) then
       Part(CxgDtorCall(CtTDecl[t], '&this->' + CtDName[items[i]]))
@@ -6540,6 +6597,12 @@ function CxgSubUnwind(cls, mode: Integer): AnsiString;
 var epi, saveBody, vtt: AnsiString;
 begin
   Result := 'cxeh_sub' + CtIntS(mode) + '_' + CxgTag(cls);
+  if CxgSubVars <> '' then
+  begin
+    { this constructor's own }
+    Inc(CxgSubVarN);
+    Result := Result + '_v' + CtIntS(CxgSubVarN);
+  end;
   if not CxgProtoSeen('struct cxehsub') then
     AppendString(CxgProtos, 'struct cxehsub { void *p; void **v; int i; };' + #10);
   if CxgProtoSeen(Result) then Exit;
@@ -6643,7 +6706,7 @@ end;
 
 procedure CxgFunction(f: Integer);
 var body, saveTempN, saveCleanN, cls, saveNrvo, saveFTN: Integer; saveNrvoEh: Boolean; saveBody, saveTemps, saveIndent, head, pro, epi, nm, tail: AnsiString;
-    pro1, epi1, sig, eh, body1: AnsiString; hv, saveOn, saveTry, saveTail, saveGoto, need: Boolean; m1, i: Integer;
+    pro1, epi1, sig, eh, body1, vars: AnsiString; hv, saveOn, saveTry, saveTail, saveGoto, need: Boolean; m1, i: Integer;
     saveFn: Integer; saveSret, ok, inTry: Boolean; ehl: Integer;
 begin
   inTry := False;
@@ -6704,9 +6767,11 @@ begin
     pro1 := CxgCtorPrologue(f, body);
     need := need or CxgSubNeed;
     m1 := CxgSubMode;
+    vars := CxgSubVars;
     pro1 := CxgSubFinish(pro1, cls, m1, need);
     { (both flavours have the cleanup or neither: they share the body) }
-    if hv then pro := CxgSubFinish(pro, cls, 2, need) else pro := pro1;
+    CxgSubVars := '';
+    if hv then begin CxgSubVars := vars; pro := CxgSubFinish(pro, cls, 2, need); end else pro := pro1;
     CxgSubOn := need;
     CxgSubInTry := (CtNKind[body] = cnkCompound) and (CtNKid[body] >= 0) and
                    (CtNKind[CtNKid[body]] = cnkTry) and (CtNIVal[CtNKid[body]] = 1);

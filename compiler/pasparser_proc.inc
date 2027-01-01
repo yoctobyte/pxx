@@ -7961,7 +7961,7 @@ begin
                     Result := True;
                 end;
               end
-              else if PasCondNameDeclaredIn(nm, arity, savedTC, hi) then
+              else if PasCondDeclVisible(nm, arity, savedTC, hi, False) then
                 Result := True;
               TokCount := savedTC;
               if Result then
