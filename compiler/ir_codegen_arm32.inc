@@ -611,6 +611,39 @@ begin
                        (IRC[addrNode] = 1);
 end;
 
+function Arm32FloatAddrUnknown(addrNode: Integer): Boolean;
+{ vldr and vstr fault at an address that is no multiple of four. What a pointer
+  or a by-reference parameter points at may be a part of a packed record: a
+  Variant in one faulted in every routine that got it. Variables, elements of
+  dynamic arrays and fields of objects are aligned. C is not asked: a pointer
+  of its own is aligned by the language.
+  bug-a-a-double-at-an-odd-address-behind-a-pointer-faults-on-arm32 }
+var n, si: Integer;
+begin
+  Arm32FloatAddrUnknown := Arm32AddrIsRagged(addrNode);
+  if CProgramMode or (addrNode < 0) then Exit;
+  n := addrNode;
+  while (IRKind[n] = IR_FIELD) or (IRKind[n] = IR_INDEX) or (IRKind[n] = IR_BINOP) do
+  begin
+    if Arm32AddrIsRagged(n) then begin Arm32FloatAddrUnknown := True; Exit; end;
+    n := IRA[n];
+    if n < 0 then Exit;
+  end;
+  if (IRKind[n] = IR_LEA) or (IRKind[n] = IR_LOAD_SYM) then
+  begin
+    si := IRA[n];
+    if (si < 0) or (si >= SymCount) then Exit;
+    if Syms[si].Kind = skParam then
+      Arm32FloatAddrUnknown := Syms[si].IsRef or ABIParamSlotHoldsValueAddr(si) or
+                               (Syms[si].TypeKind = tyPointer)
+    else
+      Arm32FloatAddrUnknown := (IRKind[n] = IR_LOAD_SYM) and not Syms[si].IsArray and
+                               (Syms[si].TypeKind <> tyClass);
+  end
+  else
+    Arm32FloatAddrUnknown := IntToTypeKind(IRTk[n]) <> tyClass;
+end;
+
 { Low-32 demand, riscv32's (d236b0481d) and xtensa's (a433449a66) ported.
   Pascal integer arithmetic is typed Int64, so `q := i * j` over Integers ran
   the r0:r1 pair path -- umull plus two cross multiplies and two adds -- and
@@ -1283,7 +1316,9 @@ begin
   if TypeIsFloat(payloadTk) then
   begin
     EmitI32($ECBD0B02);                { vpop {d0} }
-    EmitI32($ED800B02);                { vstr d0, [r0, #8] }
+    EmitI32($EC521B10);                { vmov r1, r2, d0; the slot may lie in a packed record }
+    EmitI32($E5801008);                { str r1, [r0, #8] }
+    EmitI32($E580200C);                { str r2, [r0, #12] }
   end
   else if Is64BitArm32(payloadTk) then
   begin
@@ -1786,6 +1821,23 @@ begin
             if (Syms[si].Kind = skParam) and Syms[si].IsRef then
               EmitI32($E5911000); { ldr r1, [r1] }
           end;
+          if (Syms[si].Kind = skParam) and Syms[si].IsRef and not CProgramMode then
+          begin
+            { see Arm32FloatAddrUnknown }
+            if tk = tySingle then
+            begin
+              EmitI32($E5911000);  { ldr r1, [r1] }
+              EmitI32($EE001A10);  { vmov s0, r1 }
+              EmitI32($EEB70AC0);  { vcvt.f64.f32 d0, s0 }
+            end
+            else
+            begin
+              EmitI32($E5910000);  { ldr r0, [r1] }
+              EmitI32($E5911004);  { ldr r1, [r1, #4] }
+              EmitI32($EC410B10);  { vmov d0, r0, r1 }
+            end;
+            Exit;
+          end;
           if tk = tySingle then
           begin
             EmitI32($ED910A00);  { vldr s0, [r1] }
@@ -1987,6 +2039,22 @@ begin
             EmitI32($E08B1009);  { add r1, fp, r9 }
             if (Syms[si].Kind = skParam) and Syms[si].IsRef then
               EmitI32($E5911000); { ldr r1, [r1] }
+          end;
+          if (Syms[si].Kind = skParam) and Syms[si].IsRef and not CProgramMode then
+          begin
+            { see Arm32FloatAddrUnknown }
+            if tk = tySingle then
+            begin
+              EmitI32($EE102A10);  { vmov r2, s0 }
+              EmitI32($E5812000);  { str r2, [r1] }
+            end
+            else
+            begin
+              EmitI32($EC532B10);  { vmov r2, r3, d0 }
+              EmitI32($E5812000);  { str r2, [r1] }
+              EmitI32($E5813004);  { str r3, [r1, #4] }
+            end;
+            Exit;
           end;
           if tk = tySingle then
             EmitI32($ED810A00)   { vstr s0, [r1] }
@@ -2931,7 +2999,9 @@ begin
               EmitI32($E3510003);                   { cmp r1, #3 (VT_DOUBLE) }
               i := CodeLen;
               EmitI32($1A000000);                   { bne .not_double }
-              EmitI32($ED900B02);                   { vldr d0, [r0, #8] }
+              EmitI32($E5901008);                   { ldr r1, [r0, #8] }
+              EmitI32($E590000C);                   { ldr r0, [r0, #12] }
+              EmitI32($EC401B10);                   { vmov d0, r1, r0 }
               EmitI32($EEBD0BC0);                   { vcvt.s32.f64 s0, d0 }
               EmitI32($EE100A10);                   { vmov r0, s0 }
               lo := CodeLen;
@@ -3491,12 +3561,16 @@ begin
             if C32RecRet(procIdx) = 2 then
             begin
               EmitI32($E8BD0006);                   { pop  r1, r2 }
-              EmitI32($E8800006);                   { stm  r0, r1, r2 }
+              EmitI32($E5801000);                   { str  r1, [r0]; stm needs alignment }
+              EmitI32($E5802004);                   { str  r2, [r0, #4] }
             end
             else if C32RecRet(procIdx) = 4 then
             begin
               EmitI32($E8BD100E);                   { pop  r1, r2, r3, r12 }
-              EmitI32($E880100E);                   { stm  r0, r1, r2, r3, r12 }
+              EmitI32($E5801000);                   { str  r1, [r0]; stm needs alignment }
+              EmitI32($E5802004);                   { str  r2, [r0, #4] }
+              EmitI32($E5803008);                   { str  r3, [r0, #8] }
+              EmitI32($E580C00C);                   { str  r12, [r0, #12] }
             end
             else if C32RecRet(procIdx) > 0 then
             begin
@@ -4338,7 +4412,7 @@ begin
             is a wider alignment claim -- it is the SAME two loads that were
             already correct one arm over.
             bug-a-xtensa-unaligned-packed-record-field-access-faults }
-          if Arm32AddrIsRagged(IRA[node]) then
+          if Arm32FloatAddrUnknown(IRA[node]) then
           begin
             if tk = tySingle then
             begin
@@ -4521,7 +4595,7 @@ begin
           IREmitNodeArm32(IRA[node]);               { address -> r0 }
           InLValueWrite := savedLValueWrite;
           EmitI32($ECBD0B02);                       { vpop {d0} }
-          if Arm32AddrIsRagged(IRA[node]) then
+          if Arm32FloatAddrUnknown(IRA[node]) then
           begin
             { the store twin of the ragged float LOAD above; vstr has the same
               alignment requirement vldr does }

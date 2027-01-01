@@ -2176,6 +2176,9 @@ begin
     Ord(tyDouble), TYPEINFO_KEY_DATETIME, TYPEINFO_KEY_DATE, TYPEINFO_KEY_TIME:
                      begin fltTy := 1; Result := True; Exit; end;  { ftDouble }
     Ord(tyExtended): begin fltTy := 2; Result := True; Exit; end;  { ftExtended }
+    { MaxLength. bug-p-a-published-short-string-property-is-read-as-an-ansistring }
+    Ord(tyShortString), Ord(tyFixedString), Ord(tyString):
+                     begin hiV := 255; Result := True; Exit; end;
     { Boolean is not "an unsigned byte 0..255": FPC reports 0..1 and so do we. }
     Ord(tyBoolean), Ord(tyBool8):
       begin ordTy := 1; loV := 0; hiV := 1; Result := True; Exit; end;

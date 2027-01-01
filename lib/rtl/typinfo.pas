@@ -707,6 +707,15 @@ function GetInt64Prop(instance: TObject; const name: string): Int64; overload;
 procedure SetInt64Prop(instance: TObject; const name: string; v: Int64); overload;
 function GetStrProp(instance: TObject; const name: string): string; overload;
 procedure SetStrProp(instance: TObject; const name: string; const v: string); overload;
+{ a WideString is a string here }
+function GetWideStrProp(instance: TObject; p: PPropInfo): WideString; overload;
+function GetWideStrProp(instance: TObject; const name: string): WideString; overload;
+procedure SetWideStrProp(instance: TObject; p: PPropInfo; const v: WideString); overload;
+procedure SetWideStrProp(instance: TObject; const name: string; const v: WideString); overload;
+function GetUnicodeStrProp(instance: TObject; p: PPropInfo): UnicodeString; overload;
+function GetUnicodeStrProp(instance: TObject; const name: string): UnicodeString; overload;
+procedure SetUnicodeStrProp(instance: TObject; p: PPropInfo; const v: UnicodeString); overload;
+procedure SetUnicodeStrProp(instance: TObject; const name: string; const v: UnicodeString); overload;
 function GetFloatProp(instance: TObject; const name: string): Double; overload;
 procedure SetFloatProp(instance: TObject; const name: string; v: Double); overload;
 function GetObjectProp(instance: TObject; const name: string): TObject; overload;
@@ -976,6 +985,11 @@ type
   TOrdSetter64  = procedure(Self: Pointer; v: Int64);
   TStrGetter    = function(Self: Pointer): string;
   TStrSetter    = procedure(Self: Pointer; const v: string);
+  PShortStr     = ^ShortString;
+  TShortGetter    = function(Self: Pointer): ShortString;
+  TShortSetter    = procedure(Self: Pointer; const v: ShortString);
+  TIdxShortGetter = function(Self: Pointer; i: LongInt): ShortString;
+  TIdxShortSetter = procedure(Self: Pointer; i: LongInt; const v: ShortString);
   TSingleGetter = function(Self: Pointer): Single;
   TDoubleGetter = function(Self: Pointer): Double;
   TSingleSetter = procedure(Self: Pointer; v: Single);
@@ -1184,12 +1198,35 @@ begin
   end;
 end;
 
+{ N of a string[N] property, 0 for any other: its text lies in the object, and
+  an accessor takes the address of one.
+  bug-p-a-published-short-string-property-is-read-as-an-ansistring }
+function ShortPropMax(p: PPropInfo): Integer;
+begin
+  ShortPropMax := 0;
+  if p^.PropType = nil then Exit;
+  if p^.PropType^.Kind = tkSString then
+    ShortPropMax := GetTypeData(p^.PropType)^.MaxLength;
+end;
+
 function GetStrProp(instance: Pointer; p: PPropInfo): string;
 var
   addr: Pointer;
 begin
   GetStrProp := '';
   if NoGetter(p) then Exit;
+  if ShortPropMax(p) > 0 then
+  begin
+    if p^.GetKind = 0 then
+      GetStrProp := PShortStr(@PUInt8(instance)[p^.GetRef])^
+{$ifdef PXX_PROPINFO_STORED}
+    else if HasIndex(p) then
+      GetStrProp := TIdxShortGetter(GetterCode(instance, p))(instance, p^.Index)
+{$endif}
+    else
+      GetStrProp := TShortGetter(GetterCode(instance, p))(instance);
+    Exit;
+  end;
   if p^.GetKind = 0 then
   begin
     addr := @PUInt8(instance)[p^.GetRef];
@@ -1209,11 +1246,28 @@ procedure SetStrProp(instance: Pointer; p: PPropInfo; const v: string);
 var
   addr: Pointer;
   setter: TStrSetter;
+  sh: ShortString;
+  n: Integer;
 begin
   { Every sibling accessor guards this and this one did not, which was
     unreachable while a PPropInfo could only come from a lookup the caller
     checked. The by-name arm below makes a nil p reachable from a typo. }
   if NoSetter(p) then Exit;
+  n := ShortPropMax(p);
+  if n > 0 then
+  begin
+    sh := v;
+    if Length(sh) > n then SetLength(sh, n);
+    if p^.SetKind = 0 then
+      PShortStr(@PUInt8(instance)[p^.SetRef])^ := sh
+{$ifdef PXX_PROPINFO_STORED}
+    else if HasIndex(p) then
+      TIdxShortSetter(SetterCode(instance, p))(instance, p^.Index, sh)
+{$endif}
+    else
+      TShortSetter(SetterCode(instance, p))(instance, sh);
+    Exit;
+  end;
   if p^.SetKind = 0 then
   begin
     addr := @PUInt8(instance)[p^.SetRef];
@@ -2248,6 +2302,46 @@ end;
 procedure SetVariantProp(instance: TObject; const name: string; const v: Variant);
 begin
   SetVariantProp(instance, GetPropInfo(instance, name), v);
+end;
+
+function GetWideStrProp(instance: TObject; p: PPropInfo): WideString;
+begin
+  Result := GetStrProp(Pointer(instance), p);
+end;
+
+procedure SetWideStrProp(instance: TObject; p: PPropInfo; const v: WideString);
+begin
+  SetStrProp(Pointer(instance), p, v);
+end;
+
+function GetWideStrProp(instance: TObject; const name: string): WideString;
+begin
+  Result := GetStrProp(Pointer(instance), GetPropInfo(instance, name));
+end;
+
+procedure SetWideStrProp(instance: TObject; const name: string; const v: WideString);
+begin
+  SetStrProp(Pointer(instance), GetPropInfo(instance, name), v);
+end;
+
+function GetUnicodeStrProp(instance: TObject; p: PPropInfo): UnicodeString;
+begin
+  Result := GetStrProp(Pointer(instance), p);
+end;
+
+procedure SetUnicodeStrProp(instance: TObject; p: PPropInfo; const v: UnicodeString);
+begin
+  SetStrProp(Pointer(instance), p, v);
+end;
+
+function GetUnicodeStrProp(instance: TObject; const name: string): UnicodeString;
+begin
+  Result := GetStrProp(Pointer(instance), GetPropInfo(instance, name));
+end;
+
+procedure SetUnicodeStrProp(instance: TObject; const name: string; const v: UnicodeString);
+begin
+  SetStrProp(Pointer(instance), GetPropInfo(instance, name), v);
 end;
 
 function GetPropValue(instance: TObject; p: PPropInfo; PreferStrings: Boolean = True): Variant;

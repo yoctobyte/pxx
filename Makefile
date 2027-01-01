@@ -30960,6 +30960,16 @@ test-core: $(COMPILER)
 	tools/run_target.sh riscv32 $(TESTTMP)/test_stores_to_short_string_parameters_risc | diff -u test/test_stores_to_short_string_parameters.expected -
 	./$(COMPILER) test/test_results_through_interfaces_properties_and_class_references.pas $(TESTTMP)/test_results_through_interfaces_properties_and_class_references > /dev/null
 	$(TESTTMP)/test_results_through_interfaces_properties_and_class_references | diff -u test/test_results_through_interfaces_properties_and_class_references.expected -
+	./$(COMPILER) test/test_published_short_string_properties.pas $(TESTTMP)/test_published_short_string_properties > /dev/null
+	$(TESTTMP)/test_published_short_string_properties | diff -u test/test_published_short_string_properties.expected -
+	./$(COMPILER) test/test_values_at_odd_addresses_in_a_packed_record.pas $(TESTTMP)/test_values_at_odd_addresses_in_a_packed_record > /dev/null
+	$(TESTTMP)/test_values_at_odd_addresses_in_a_packed_record | diff -u test/test_values_at_odd_addresses_in_a_packed_record.expected -
+	./$(COMPILER) --target=arm32 test/test_values_at_odd_addresses_in_a_packed_record.pas $(TESTTMP)/test_values_at_odd_addresses_in_a_packed_record_arm > /dev/null
+	tools/run_target.sh arm32 $(TESTTMP)/test_values_at_odd_addresses_in_a_packed_record_arm | diff -u test/test_values_at_odd_addresses_in_a_packed_record.expected -
+	./$(COMPILER) test/test_floats_at_odd_addresses_by_reference.pas $(TESTTMP)/test_floats_at_odd_addresses_by_reference > /dev/null
+	$(TESTTMP)/test_floats_at_odd_addresses_by_reference | diff -u test/test_floats_at_odd_addresses_by_reference.expected -
+	./$(COMPILER) --target=arm32 test/test_floats_at_odd_addresses_by_reference.pas $(TESTTMP)/test_floats_at_odd_addresses_by_reference_arm > /dev/null
+	tools/run_target.sh arm32 $(TESTTMP)/test_floats_at_odd_addresses_by_reference_arm | diff -u test/test_floats_at_odd_addresses_by_reference.expected -
 	./$(COMPILER) test/test_matrix_of_dynamic_arrays_behind_a_pointer.pas $(TESTTMP)/test_matrix_of_dynamic_arrays_behind_a_pointer > /dev/null
 	$(TESTTMP)/test_matrix_of_dynamic_arrays_behind_a_pointer | diff -u test/test_matrix_of_dynamic_arrays_behind_a_pointer.expected -
 	./$(COMPILER) -O2 --target=i386 test/c_i386_many_register_local_accesses.c $(TESTTMP)/c_i386_many_register_local_accesses > /dev/null
