@@ -530,6 +530,16 @@ begin
   ASTTk[Result] := Ord(tyInteger);
 end;
 
+function CallReturnsArray(node: Integer): Boolean;
+{ a call whose result is an array: `o.F[2]` indexes that, whatever its elements
+  are  bug-p-an-index-on-a-method-result-that-is-an-array-of-records-is-refused }
+begin
+  Result := False;
+  if PyExprMode or not ASTNodeIsCall(node) then Exit;
+  if (ASTIVal[node] < 0) or (ASTIVal[node] >= ProcCount) then Exit;
+  Result := ProcRetIsDynArray[ASTIVal[node]] or (ProcRetFixedArrBytes[ASTIVal[node]] > 0);
+end;
+
 function PasVariantSubscript(var node: Integer; tk: TTypeKind): Boolean;
 { `v[i]`, `v[i, j]` with v a Variant: a variant array's element,
   __VarArrayElem(v, n, i, j, 0, 0)^. It indexed the slot's bytes.
@@ -2710,7 +2720,7 @@ begin
         mci := recName - REC_UCLASS_BASE;
         pri := FindDefaultProp(mci);
         { an array of such a class is indexed first }
-        if (pri >= 0) and (IsNodeArray(node) or NodeFixedRowInfo(node, i, w)) then pri := -1;
+        if (pri >= 0) and (IsNodeArray(node) or NodeFixedRowInfo(node, i, w) or CallReturnsArray(node)) then pri := -1;
         if pri >= 0 then
         begin
           { peek past the [...] group for a trailing := (assignment context) }
@@ -2887,7 +2897,8 @@ begin
             continue;   { allow further postfix on the getter result }
           end;
         end
-        else if (not PyExprMode) and (not IsNodeArray(node)) and (not NodeFixedRowInfo(node, frLen, frLo)) then
+        else if (not PyExprMode) and (not IsNodeArray(node)) and (not NodeFixedRowInfo(node, frLen, frLo)) and
+                not CallReturnsArray(node) then
           { A CLASS INSTANCE WITH NO DEFAULT PROPERTY IS NOT SUBSCRIPTABLE, and
             saying so is the whole point. Both arms above decline when the class
             has neither a default indexed property nor a Python dunder, and the
@@ -4985,6 +4996,9 @@ begin
     end;
     ExpectCallRParen(mpi, mlastArg);
   end
+  else if PasSourceNow and ParamsDefaultedFrom(mpi, 1) then
+    { `c.Create;`  bug-p-a-constructor-through-a-class-reference-without-parentheses-gets-no-defaults }
+    FillDefaultArgs(mpi, 1, mcallNode, mlastArg)
   else CheckMethodCallArity(mpi);
   Result := mcallNode;
 end;
@@ -7187,6 +7201,10 @@ begin
           end;
           ExpectCallRParen(mpi, lastA);
         end
+        else if PasSourceNow and (ASTKind[callN] = AN_VIRTUAL_CALL) and ParamsDefaultedFrom(mpi, 1) then
+          { only a direct call gets its defaults while lowering
+            bug-p-a-virtual-method-called-without-parentheses-in-a-with-gets-no-defaults }
+          FillDefaultArgs(mpi, 1, callN, lastA)
         else CheckMethodCallArity(mpi);
         tk := Procs[mpi].RetType;
         if (tk = tyClass) or (tk = tyRecord) then recId := ProcRetRecId[mpi]
@@ -7403,6 +7421,7 @@ begin
         arm. bug-p-a-record-property-cannot-be-indexed-or-default }
       if ((tk = tyClass) or (tk = tyRecord)) and (recId >= REC_UCLASS_BASE) then
         dfCi := recId - REC_UCLASS_BASE;
+      if CallReturnsArray(node) then dfCi := -1;
       dfPri := -1;
       { an array of such a class is indexed first: tk is its element's
         bug-p-an-array-field-of-a-class-with-a-default-property-calls-the-property }

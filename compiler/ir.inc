@@ -19299,9 +19299,9 @@ begin
         chArrCap := ASTCharArrayCap(ASTLeft[node]);
         chArrCap2 := ASTCharArrayCap(ASTRight[node]);
         if ((chArrCap >= 0) and ((chArrCap2 >= 0) or
-              (IntToTypeKind(ASTTk[ASTRight[node]]) in [tyString, tyAnsiString, tyChar]))) or
+              (TypeIsAnyString(IntToTypeKind(ASTTk[ASTRight[node]])) or (IntToTypeKind(ASTTk[ASTRight[node]]) = tyChar)))) or
            ((chArrCap2 >= 0) and
-              (IntToTypeKind(ASTTk[ASTLeft[node]]) in [tyString, tyAnsiString, tyChar])) then
+              (TypeIsAnyString(IntToTypeKind(ASTTk[ASTLeft[node]])) or (IntToTypeKind(ASTTk[ASTLeft[node]]) = tyChar))) then
         begin
           if chArrCap >= 0 then
             ASTLeft[node] := WrapCharArrayToStringExpr(ASTLeft[node]);
@@ -19326,10 +19326,10 @@ begin
           (IntToTypeKind(ASTTk[ASTRight[node]]) = tyUCS4Char)) then
       begin
         if (IntToTypeKind(ASTTk[ASTLeft[node]]) = tyUCS4Char) and
-           (IntToTypeKind(ASTTk[ASTRight[node]]) in [tyString, tyAnsiString]) then
+           TypeIsAnyString(IntToTypeKind(ASTTk[ASTRight[node]])) then
           ASTLeft[node] := WrapUCS4ToUTF8(ASTLeft[node])
         else if (IntToTypeKind(ASTTk[ASTRight[node]]) = tyUCS4Char) and
-                (IntToTypeKind(ASTTk[ASTLeft[node]]) in [tyString, tyAnsiString]) then
+                TypeIsAnyString(IntToTypeKind(ASTTk[ASTLeft[node]])) then
           ASTRight[node] := WrapUCS4ToUTF8(ASTRight[node])
         { …and the CHAR pair, which is the one that bites: a ONE-character
           literal is spelled tyChar, so `'h' + c` has two ordinals and took the
@@ -19362,14 +19362,16 @@ begin
           ASTTk[node] := Ord(tyAnsiString);
       end;
 
+      { a function's string[N] result keeps its own kind: `f < 'v'` compared its address
+        bug-p-a-short-string-function-result-orders-wrongly-against-a-char }
       if (TTokenKind(ASTIVal[node]) in [tkLt, tkLe, tkGt, tkGe]) and
          not CProgramMode and not NilPyUserCode then
       begin
         if (IntToTypeKind(ASTTk[ASTLeft[node]]) = tyChar) and
-           (IntToTypeKind(ASTTk[ASTRight[node]]) in [tyString, tyAnsiString]) then
+           TypeIsAnyString(IntToTypeKind(ASTTk[ASTRight[node]])) then
           ASTLeft[node] := WrapCharToStringExpr(ASTLeft[node])
         else if (IntToTypeKind(ASTTk[ASTRight[node]]) = tyChar) and
-                (IntToTypeKind(ASTTk[ASTLeft[node]]) in [tyString, tyAnsiString]) then
+                TypeIsAnyString(IntToTypeKind(ASTTk[ASTLeft[node]])) then
           ASTRight[node] := WrapCharToStringExpr(ASTRight[node]);
       end;
 
@@ -20773,7 +20775,7 @@ begin
           Exit;
         end;
         if (ASTCharArrayCap(ASTRight[node]) >= 0) and
-           (IntToTypeKind(ASTTk[ASTLeft[node]]) in [tyString, tyAnsiString]) then
+           TypeIsAnyString(IntToTypeKind(ASTTk[ASTLeft[node]])) then
           ASTRight[node] := WrapCharArrayToStringExpr(ASTRight[node]);
         if (IntToTypeKind(ASTTk[ASTLeft[node]]) = tyPointer) and
            ((ASTKind[ASTLeft[node]] in [AN_FIELD, AN_INDEX, AN_DEREF]) or
@@ -24194,6 +24196,19 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
             end;
             argNode := IRAppend(IR_ARG, value, -1, -1, 0, Ord(tyVariant));
           end
+          else if ProcParamDefaultIsStr[cpi * MAX_PROC_PARAMS + pathIdx] and PasSourceNow and
+                  TypeIsFrozenString(Procs[cpi].Params[pathIdx].TypeKind) then
+          begin
+            { a string[N] or ShortString parameter: the literal as if written in
+              the call. Its own layout is another one, so it arrived empty
+              bug-p-the-default-value-of-a-short-string-parameter-arrives-empty }
+            dfltAST := AllocNode(AN_STR_LIT);
+            ASTSOffset[dfltAST] := ProcParamDefaultSOff[cpi * MAX_PROC_PARAMS + pathIdx];
+            ASTSLen[dfltAST] := ProcParamDefaultSLen[cpi * MAX_PROC_PARAMS + pathIdx];
+            ASTTk[dfltAST] := Ord(tyString);
+            value := IRLowerCallArg(cpi, pathIdx, dfltAST, False);
+            argNode := IRAppend(IR_ARG, value, -1, -1, 0, IRArgTk(value, dfltAST));
+          end
           else if ProcParamDefaultIsStr[cpi * MAX_PROC_PARAMS + pathIdx] and
                   (Procs[cpi].Params[pathIdx].TypeKind = tyPointer) then
           begin
@@ -27609,6 +27624,12 @@ begin
           (IRIVal[node] >= 0) and (IRIVal[node] < ProcCount) and
           TypeIsFrozenString(Procs[IRIVal[node]].RetType) then
     Result := Procs[IRIVal[node]].RetType
+  { a virtual call keeps it in IRC
+    bug-p-a-short-string-a-virtual-method-returns-cannot-be-concatenated }
+  else if (IRKind[node] = IR_VIRTUAL_CALL) and
+          (IRC[node] >= 0) and (IRC[node] < ProcCount) and
+          TypeIsFrozenString(Procs[IRC[node]].RetType) then
+    Result := Procs[IRC[node]].RetType
   else if TypeIsFrozenString(IntToTypeKind(IRTk[node])) then
     Result := IntToTypeKind(IRTk[node]);
 end;

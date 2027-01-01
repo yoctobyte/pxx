@@ -1418,8 +1418,10 @@ begin
   EmitSlotAddrXtensa(reg_xtensa_a4, si);        { a4 = dst buffer }
   { a `var` parameter's slot holds the address of the caller's string: the
     store went over that pointer (riscv32 had the same).
-    bug-a-xtensa-a-short-string-store-to-a-var-parameter-misses-the-caller }
-  if (Syms[si].Kind = skParam) and Syms[si].IsRef then
+    bug-a-xtensa-a-short-string-store-to-a-var-parameter-misses-the-caller
+    A by-value one holds the address of the caller's copy just the same.
+    bug-a-a-store-to-a-by-value-short-string-parameter-crashes-on-riscv32 }
+  if ABIParamSlotHoldsValueAddr(si) then
     xtensa_l32i(reg_xtensa_a4, reg_xtensa_a4, 0);
   { IRStrTkOf for the source (see EmitFrozenCopyXtensa's header); the symbol's
     own kind for the destination, which is the only thing that knows its width. }

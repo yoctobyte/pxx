@@ -689,8 +689,10 @@ begin
     over the pointer in the callee's own frame, so the caller kept 'orig' and
     the next read of s went through a clobbered pointer (riscv32 only; the
     other backends' by-ref arms already follow the cell).
-    bug-a-riscv32-a-frozen-string-store-to-a-var-parameter-misses-the-caller }
-  if (Syms[si].Kind = skParam) and Syms[si].IsRef then
+    bug-a-riscv32-a-frozen-string-store-to-a-var-parameter-misses-the-caller
+    A by-value one holds the address of the caller's copy just the same.
+    bug-a-a-store-to-a-by-value-short-string-parameter-crashes-on-riscv32 }
+  if ABIParamSlotHoldsValueAddr(si) then
     rv32_lw(reg_t1, reg_t1, 0);                { t1 = &caller buffer }
   srcTk := IntToTypeKind(IRTk[valNode]);
 

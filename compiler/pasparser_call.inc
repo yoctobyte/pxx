@@ -3890,7 +3890,11 @@ begin
     PyBindKwArgs(mpi, kwHead, lastArg, kwCount);
     ASTLeft[callNode] := kwHead;
   end
-  else if CanFillDefaultsFrom(mpi, selfBase) then
+  else if CanFillDefaultsFrom(mpi, selfBase) or
+          { `c.Show;`: only a direct call gets its defaults while lowering
+            bug-p-a-virtual-method-called-without-parentheses-in-a-with-gets-no-defaults }
+          (PasSourceNow and (ASTKind[callNode] = AN_CLASS_VIRTUAL_CALL) and
+           ParamsDefaultedFrom(mpi, selfBase)) then
     FillDefaultArgs(mpi, selfBase, callNode, lastArg)
   else
     CheckMethodCallArity(mpi);

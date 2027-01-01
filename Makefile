@@ -30930,6 +30930,36 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_functions_returning_arrays_of_variants | diff -u test/test_functions_returning_arrays_of_variants.expected -
 	./$(COMPILER) test/test_an_index_on_a_result_that_is_an_array_of_variants.pas $(TESTTMP)/test_an_index_on_a_result_that_is_an_array_of_variants > /dev/null
 	$(TESTTMP)/test_an_index_on_a_result_that_is_an_array_of_variants | diff -u test/test_an_index_on_a_result_that_is_an_array_of_variants.expected -
+	./$(COMPILER) test/test_an_index_on_a_method_result_that_is_an_array.pas $(TESTTMP)/test_an_index_on_a_method_result_that_is_an_array > /dev/null
+	$(TESTTMP)/test_an_index_on_a_method_result_that_is_an_array | diff -u test/test_an_index_on_a_method_result_that_is_an_array.expected -
+	./$(COMPILER) test/test_default_properties_and_array_results_of_objects.pas $(TESTTMP)/test_default_properties_and_array_results_of_objects > /dev/null
+	$(TESTTMP)/test_default_properties_and_array_results_of_objects | diff -u test/test_default_properties_and_array_results_of_objects.expected -
+	./$(COMPILER) test/test_default_values_of_short_string_parameters.pas $(TESTTMP)/test_default_values_of_short_string_parameters > /dev/null
+	$(TESTTMP)/test_default_values_of_short_string_parameters | diff -u test/test_default_values_of_short_string_parameters.expected -
+	./$(COMPILER) test/test_short_string_defaults_in_every_spelling_of_a_call.pas $(TESTTMP)/test_short_string_defaults_in_every_spelling_of_a_call > /dev/null
+	$(TESTTMP)/test_short_string_defaults_in_every_spelling_of_a_call | diff -u test/test_short_string_defaults_in_every_spelling_of_a_call.expected -
+	./$(COMPILER) test/test_virtual_calls_without_parentheses_get_their_defaults.pas $(TESTTMP)/test_virtual_calls_without_parentheses_get_their_defaults > /dev/null
+	$(TESTTMP)/test_virtual_calls_without_parentheses_get_their_defaults | diff -u test/test_virtual_calls_without_parentheses_get_their_defaults.expected -
+	./$(COMPILER) test/test_virtual_class_methods_without_parentheses.pas $(TESTTMP)/test_virtual_class_methods_without_parentheses > /dev/null
+	$(TESTTMP)/test_virtual_class_methods_without_parentheses | diff -u test/test_virtual_class_methods_without_parentheses.expected -
+	./$(COMPILER) test/test_a_constructor_through_a_class_reference_gets_its_defaults.pas $(TESTTMP)/test_a_constructor_through_a_class_reference_gets_its_defaults > /dev/null
+	$(TESTTMP)/test_a_constructor_through_a_class_reference_gets_its_defaults | diff -u test/test_a_constructor_through_a_class_reference_gets_its_defaults.expected -
+	./$(COMPILER) test/test_defaults_of_many_types_through_virtual_calls.pas $(TESTTMP)/test_defaults_of_many_types_through_virtual_calls > /dev/null
+	$(TESTTMP)/test_defaults_of_many_types_through_virtual_calls | diff -u test/test_defaults_of_many_types_through_virtual_calls.expected -
+	./$(COMPILER) test/test_short_strings_that_virtual_methods_return.pas $(TESTTMP)/test_short_strings_that_virtual_methods_return > /dev/null
+	$(TESTTMP)/test_short_strings_that_virtual_methods_return | diff -u test/test_short_strings_that_virtual_methods_return.expected -
+	./$(COMPILER) --target=aarch64 test/test_short_strings_that_virtual_methods_return.pas $(TESTTMP)/test_short_strings_that_virtual_methods_return_aarc > /dev/null
+	tools/run_target.sh aarch64 $(TESTTMP)/test_short_strings_that_virtual_methods_return_aarc | diff -u test/test_short_strings_that_virtual_methods_return.expected -
+	./$(COMPILER) test/test_results_of_virtual_methods_of_every_kind.pas $(TESTTMP)/test_results_of_virtual_methods_of_every_kind > /dev/null
+	$(TESTTMP)/test_results_of_virtual_methods_of_every_kind | diff -u test/test_results_of_virtual_methods_of_every_kind.expected -
+	./$(COMPILER) test/test_short_string_results_ordered_against_a_char.pas $(TESTTMP)/test_short_string_results_ordered_against_a_char > /dev/null
+	$(TESTTMP)/test_short_string_results_ordered_against_a_char | diff -u test/test_short_string_results_ordered_against_a_char.expected -
+	./$(COMPILER) test/test_stores_to_short_string_parameters.pas $(TESTTMP)/test_stores_to_short_string_parameters > /dev/null
+	$(TESTTMP)/test_stores_to_short_string_parameters | diff -u test/test_stores_to_short_string_parameters.expected -
+	./$(COMPILER) --target=riscv32 --platform=posix test/test_stores_to_short_string_parameters.pas $(TESTTMP)/test_stores_to_short_string_parameters_risc > /dev/null
+	tools/run_target.sh riscv32 $(TESTTMP)/test_stores_to_short_string_parameters_risc | diff -u test/test_stores_to_short_string_parameters.expected -
+	./$(COMPILER) test/test_results_through_interfaces_properties_and_class_references.pas $(TESTTMP)/test_results_through_interfaces_properties_and_class_references > /dev/null
+	$(TESTTMP)/test_results_through_interfaces_properties_and_class_references | diff -u test/test_results_through_interfaces_properties_and_class_references.expected -
 	./$(COMPILER) test/test_matrix_of_dynamic_arrays_behind_a_pointer.pas $(TESTTMP)/test_matrix_of_dynamic_arrays_behind_a_pointer > /dev/null
 	$(TESTTMP)/test_matrix_of_dynamic_arrays_behind_a_pointer | diff -u test/test_matrix_of_dynamic_arrays_behind_a_pointer.expected -
 	./$(COMPILER) -O2 --target=i386 test/c_i386_many_register_local_accesses.c $(TESTTMP)/c_i386_many_register_local_accesses > /dev/null
