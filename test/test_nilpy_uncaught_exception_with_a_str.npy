@@ -1,0 +1,40 @@
+# an exception nobody catches is reported with its str()
+import subprocess, sys
+
+
+class Refused(Exception):
+    def __init__(self, code, why):
+        super().__init__(code, why)
+        self.code, self.why = code, why
+
+    def __str__(self):
+        return "%s (code %d)" % (self.why, self.code)
+
+
+class Worse(Refused):
+    pass
+
+
+class Broken(Exception):
+    def __str__(self):
+        raise ValueError("no")
+
+
+def go(what):
+    if what == "own": raise Worse(7, "not today")
+    if what == "plain": raise ValueError("plain text")
+    if what == "broken": raise Broken()
+    if what == "exit": sys.exit(5)
+
+
+if len(sys.argv) > 1:
+    try:
+        go(sys.argv[1])
+    finally:
+        print("finally", flush=True)
+else:
+    me = [sys.executable, __file__] if sys.executable and "python" in sys.executable else [sys.argv[0]]
+    for what in ("own", "plain", "broken", "exit", "none"):
+        r = subprocess.run(me + [what], capture_output=True, text=True)
+        last = r.stderr.strip().split("\n")[-1].replace("Unhandled exception: ", "").replace("__main__.", "")
+        print(what, r.stdout.strip(), last, r.returncode in (1, 217), r.returncode if what in ("exit", "none") else "")

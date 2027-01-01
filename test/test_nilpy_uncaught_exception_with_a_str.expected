@@ -1,0 +1,5 @@
+own finally Worse: not today (code 7) True 
+plain finally ValueError: plain text True 
+broken finally Broken: <exception str() failed> True 
+exit finally  False 5
+none finally  False 0

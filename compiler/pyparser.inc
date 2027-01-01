@@ -73668,6 +73668,21 @@ begin
   end;
 end;
 
+{ Has the program an exception class with a __str__ of its own? }
+function PyExcWithStr(u: Integer): Boolean;
+var base, ci, c: Integer;
+begin
+  Result := False;
+  base := FindUClassInUnit('BaseException', u);
+  if base < 0 then Exit;
+  for ci := 0 to UClsCount - 1 do
+  begin
+    c := ci;
+    while (c >= 0) and (c <> base) do c := UClsParent[c];
+    if (c = base) and (FindUMeth(ci, '__str__') >= 0) then begin Result := True; Exit; end;
+  end;
+end;
+
 { sys.exit raises SystemExit, and nothing below the main body handles one the
   program does not catch: wrap the body so that it ends the program with the
   exception's status. Only a program that can raise it pays for the frame. }
@@ -73686,9 +73701,23 @@ begin
         Break;
       end;
     end;
-  if not used then Exit;
   u := FindUnitOrAlias('pylib');
   if u < 0 then Exit;
+  { the exception runtime knows only the message an exception was made with }
+  p := FindProcInUnit('pyexc_uncaught', u);
+  if (p >= 0) and (not PySubExcHook) and PyExcWithStr(u) then
+  begin
+    handler := AllocNode(AN_EXC_HANDLER);
+    ASTIVal[handler] := -1;
+    ASTSOffset[handler] := -1;
+    ASTLeft[handler] := GenMakeSeq(GenMakeCall6(p, tyUnknown, -1, -1, -1, -1, -1, -1), -1);
+    i := AllocNode(AN_TRY_EXCEPT);
+    ASTLeft[i] := bodyNode;
+    ASTRight[i] := handler;
+    bodyNode := i;
+    Result := i;
+  end;
+  if not used then Exit;
   p := FindProcInUnit('pysys_exit_uncaught', u);
   ci := FindUClassInUnit('SystemExit', u);
   flagSym := FindSym('PySysExitRaises');

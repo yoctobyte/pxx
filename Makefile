@@ -9127,6 +9127,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n138_17 | diff -u test/test_nilpy_threadsafe_by_itself.expected -
 	./$(COMPILER) test/test_nilpy_completedprocess_and_its_errors.npy $(TESTTMP)/test_nilpy_n138_18
 	$(TESTTMP)/test_nilpy_n138_18 | diff -u test/test_nilpy_completedprocess_and_its_errors.expected -
+	./$(COMPILER) test/test_nilpy_uncaught_exception_with_a_str.npy $(TESTTMP)/test_nilpy_n138_19
+	$(TESTTMP)/test_nilpy_n138_19 | diff -u test/test_nilpy_uncaught_exception_with_a_str.expected -
 	./$(COMPILER) test/test_nilpy_division_by_a_zero_known_at_run_time.npy $(TESTTMP)/test_nilpy_n127_z0
 	$(TESTTMP)/test_nilpy_n127_z0 | diff -u test/test_nilpy_division_by_a_zero_known_at_run_time.expected -
 	# a program's own logging.py

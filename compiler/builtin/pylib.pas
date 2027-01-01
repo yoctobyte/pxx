@@ -2300,6 +2300,9 @@ function pyos_getcwd: AnsiString;
   an imported module's top level -- nothing would catch it, so it still halts. }
 var PySysExitRaises: Boolean;
 procedure pysys_exit_uncaught;
+{ The report of an exception that left the main body, in a program with an
+  exception class that has a __str__ (PyWrapSystemExit). }
+procedure pyexc_uncaught;
 { Box a QWord as the Python int it is: VT_INT64 when it fits, the promotable
   tag above 2^63. The Pascal box tag for one, VT_QWORD, is known to none of this
   unit's readers, so `y = u.r_u64(); y + 1` raised "expected a number, got
@@ -29741,6 +29744,23 @@ begin
   PySysExitRaises := False;
   if o is SystemExit then PyExitWithCode(SystemExit(o).code);
   Halt(1);
+end;
+
+procedure pyexc_uncaught;
+var o: TObject; s: AnsiString;
+begin
+  o := TObject(__pxxExceptObject);
+  PySysExitRaises := False;
+  if o is SystemExit then PyExitWithCode(SystemExit(o).code);
+  s := '';
+  try
+    if not PyUserObjStr(o, False, s) then s := '';
+  except
+    s := '<exception str() failed>';
+  end;
+  if s <> '' then s := ': ' + s;
+  pystderr_write('Unhandled exception: ' + PyQualTail(o.ClassName) + s + #10);
+  Halt(217);
 end;
 
 procedure pysys_setswitchinterval(v: Double);
