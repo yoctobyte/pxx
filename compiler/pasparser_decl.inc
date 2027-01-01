@@ -13321,7 +13321,21 @@ begin
       begin
         Inc(i); Continue;
       end;
-      if CaseEqual(nm, 'Self') then
+      { in a class method Self is the class: captured like any parameter, for the
+        name itself and for a class method called bare
+        bug-p-a-routine-nested-in-a-class-method-sees-no-class-member }
+      if PasSourceNow and (ci < 0) and (CurProc >= 0) and (CurMethClass >= REC_UCLASS_BASE) then
+        if not ProcNoSelf[CurProc] then
+        begin
+          sidx := FindSym(nm);
+          if (sidx < 0) or ((Procs[CurProc].ScopeBase > 0) and (sidx < Procs[CurProc].ScopeBase)) then
+          begin
+            j := FindUMeth(BareClassMethCi(nm), nm);
+            if j >= 0 then
+              if UMthIsStatic[j] and (FindSym('Self') >= 0) and ClassBodyTakesName(nm) then nm := 'Self';
+          end;
+        end;
+      if CaseEqual(nm, 'Self') and ((ci >= 0) or (CurMethClass < REC_UCLASS_BASE)) then
       begin
         needSelf := True;
         if selfCnt < MAX_NEST_REFS then begin selfPos[selfCnt] := i; Inc(selfCnt); end;
@@ -13420,7 +13434,12 @@ begin
             Inc(cstCount);
           end;
         end
-        else if (sidx < 0) and (ci >= 0) and
+        { a member is nearer than a global of the name, and one this unit cannot
+          see is not there
+          bug-p-a-global-hides-a-class-member-in-a-nested-routine }
+        else if (ci >= 0) and
+                ((sidx < 0) or (PasSourceNow and (CurProc >= 0) and (Procs[CurProc].ScopeBase > 0) and
+                                (sidx < Procs[CurProc].ScopeBase) and not WithMemberHidden(ci, nm))) and
                 ((FindUField(ci, nm) >= 0) or (FindUMeth(ci, nm) >= 0) or
                  (FindUProp(ci, nm) >= 0) or (FindClassVar(ci, nm) >= 0) or
                  (FindClassConst(ci, nm) >= 0)) then
@@ -13537,6 +13556,8 @@ begin
   LiftSelfCi[descIdx] := ci;
   LiftCapStart[descIdx] := LiftCapTot;
   i := NestParentEnd(finalCur, parentBegin);
+  LiftMethCls[descIdx] := REC_NONE;
+  if PasSourceNow and (CurSelfClass < REC_UCLASS_BASE) then LiftMethCls[descIdx] := CurMethClass;
   LiftEsc[descIdx] := PasSourceNow and ((capCount > 0) or needSelf or NestedTypeSeen) and
                       NestAddrTaken(nestedStart, i, nestedName);
   frameNm := '';
@@ -13690,7 +13711,7 @@ begin
     begin
       ins[0].Kind := tkIdent; ins[0].IVal := 0; ins[0].Line := Tokens[fieldPos[k]].Line;
       ins[0].SOffset := nsOff; ins[0].SLen := nsLen;
-      ins[1].Kind := tkDot; ins[1].IVal := 0; ins[1].Line := Tokens[fieldPos[k]].Line;
+      ins[1].Kind := tkDot; ins[1].IVal := NEST_SELF_DOT; ins[1].Line := Tokens[fieldPos[k]].Line;
       ins[1].SOffset := 0; ins[1].SLen := 0;
       InsertTokens(fieldPos[k], ins, 2);
     end;

@@ -13270,6 +13270,54 @@ end;
   would let this door see a routine the ordinary lookup cannot.
 
   Wall eight of umbrella-pxx-compiles-fpc-itself, comphook.pas:386. }
+function NamesSystemRoutine(const nm: AnsiString): Boolean;
+{ A routine of System the parser knows by name }
+const names = ' trunc round int frac sqrt sin cos arctan exp ln pi str val insert delete setlength setstring ' +
+  'uniquestring stringofchar lowercase hexstr octstr binstr random randomize swap hi lo new dispose ' +
+  'reallocmem assign append reset rewrite close erase rename seek filepos filesize blockread blockwrite eof eoln ' +
+  'ioresult runerror paramcount chdir mkdir rmdir getdir sizeof default ';
+begin
+  Result := NamesHardIntrinsic(nm) or (Pos(' ' + LowerCase(nm) + ' ', names) > 0);
+end;
+
+function NamesRuntimeHelper(const nm: AnsiString): Boolean;
+{ What our always-present units export and fpc's System does not have: to a
+  program that uses no unit for them these are no names at all }
+const names = ' floattoexpstr floattostr pchartostring strfloat strfloatsciw strlen strpas valcurr valfloat valqword ' +
+  'varianttagname varianttobool varianttochar varianttocharfpc varianttodouble varianttoint64 varianttostr ' +
+  'varianttostrpas assignfile closefile filereadrec filewriterec textopenstring textreadchar textreadln ' +
+  'textreadnumdone textreadnumtok textreadstrto textwrite textwriteln unicodetoutf8 utf8codepointlen utf8tounicode ' +
+  'getcurrent getenumerator movenext queryinterface ';
+begin
+  Result := Pos(' ' + LowerCase(nm) + ' ', names) > 0;
+end;
+
+function ProcIsLate(idx: Integer): Boolean;
+{ The header of this routine of the program is below the body being compiled. pxx
+  calls it all the same when nothing else has the name; fpc's rule is that the
+  name means what it meant above, so a routine of a used unit or of System has it.
+  bug-p-a-routine-declared-below-takes-the-name-of-a-units-routine }
+var i: Integer;
+begin
+  Result := False;
+  if ProcHdrTok[idx] <= CurBodyHdrTok then Exit;
+  Result := RequireForward;
+  if Result or not PasSourceNow or (ProcUnitIdx[idx] >= 0) then Exit;
+  Result := True;
+  if NamesSystemRoutine(Procs[idx].Name) then Exit;
+  i := ProcChainHead(Procs[idx].Name);
+  while i >= 0 do
+  begin
+    if (ProcUnitIdx[i] >= 0) and (not ProcCaseSensitive[i]) and CaseEqual(Procs[i].Name, Procs[idx].Name) and
+       not (((Strs[ProcUnitIdx[i]].Text = 'builtin') or (Strs[ProcUnitIdx[i]].Text = 'builtinheap') or
+             (Strs[ProcUnitIdx[i]].Text = 'builtinwide') or (Strs[ProcUnitIdx[i]].Text = 'textfile')) and
+            NamesRuntimeHelper(Procs[i].Name)) and
+       DeclVisibleBareRoutine(ProcUnitIdx[i], ProcDeclImpl[i], i, Procs[idx].Name) then Exit;
+    i := ProcHashNext[i];
+  end;
+  Result := False;
+end;
+
 function ProcTakesNoArgs(pi: Integer): Boolean;
 begin
   ProcTakesNoArgs := (pi >= 0) and
@@ -13302,7 +13350,7 @@ begin
   begin
     if (Procs[i].Name = lo) and ProcTakesNoArgs(i) and
        ((not needFunc) or Procs[i].IsFunc) and
-       not (RequireForward and (ProcHdrTok[i] > CurBodyHdrTok)) and
+       not ProcIsLate(i) and
        DeclVisibleBareRoutine(ProcUnitIdx[i], ProcDeclImpl[i], i, name) then
     begin
       if ProcUnitIdx[i] = CurrentUnitIdx then
@@ -13325,7 +13373,7 @@ begin
     if (not ProcCaseSensitive[i]) and ((not ProcExternal[i]) or ProcPasExtern[i]) and
        CaseEqual(Procs[i].Name, lo) and ProcTakesNoArgs(i) and
        ((not needFunc) or Procs[i].IsFunc) and
-       not (RequireForward and (ProcHdrTok[i] > CurBodyHdrTok)) and
+       not ProcIsLate(i) and
        DeclVisibleBareRoutine(ProcUnitIdx[i], ProcDeclImpl[i], i, name) then
     begin
       if ProcUnitIdx[i] = CurrentUnitIdx then
@@ -13358,7 +13406,7 @@ begin
       being compiled is invisible, like the DeclOrderStrict global-var gate.
       ProcHdrTok = 0 (builtins/units/interface/methods/nested) always passes. }
     if (Procs[i].Name = lo) and
-       not (RequireForward and (ProcHdrTok[i] > CurBodyHdrTok)) and
+       not ProcIsLate(i) and
        DeclVisibleBareRoutine(ProcUnitIdx[i], ProcDeclImpl[i], i, name) then
       begin
         { LAST declaration wins, not first. The chain is FIFO = registration
@@ -13409,7 +13457,7 @@ begin
   begin
     if (not ProcCaseSensitive[i]) and ((not ProcExternal[i]) or ProcPasExtern[i]) and
        CaseEqual(Procs[i].Name, lo) and
-       not (RequireForward and (ProcHdrTok[i] > CurBodyHdrTok)) and
+       not ProcIsLate(i) and
        DeclVisibleBareRoutine(ProcUnitIdx[i], ProcDeclImpl[i], i, name) then
     begin
       if ProcUnitIdx[i] = CurrentUnitIdx then
@@ -13694,7 +13742,7 @@ begin
   while i >= 0 do
   begin
     if (Procs[i].Name = lo) and
-       not (RequireForward and (ProcHdrTok[i] > CurBodyHdrTok)) then
+       not ProcIsLate(i) then
     begin
       r := ProcScopeRank(i, -1);
       if r > bestR then
@@ -15126,7 +15174,7 @@ begin
     come through here). ProcHdrTok = 0 (builtins/units/interface/methods/
     nested) always passes; outside a body CurBodyHdrTok is the see-all
     sentinel. }
-  if RequireForward and (ProcHdrTok[idx] > CurBodyHdrTok) then
+  if ProcIsLate(idx) then
   begin
     Result := False;
     Exit;

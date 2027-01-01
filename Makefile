@@ -31464,6 +31464,26 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_last_unit_in_uses_has_the_name_2 | diff -u test/test_last_unit_in_uses_has_the_name_2.expected -
 	./$(COMPILER) test/test_method_that_tests_self_for_nil.pas $(TESTTMP)/test_method_that_tests_self_for_nil > /dev/null
 	$(TESTTMP)/test_method_that_tests_self_for_nil | diff -u test/test_method_that_tests_self_for_nil.expected -
+	./$(COMPILER) test/test_names_in_methods_nested_routines_and_with.pas $(TESTTMP)/test_names_in_methods_nested_routines_and_with > /dev/null
+	$(TESTTMP)/test_names_in_methods_nested_routines_and_with | diff -u test/test_names_in_methods_nested_routines_and_with.expected -
+	./$(COMPILER) test/test_own_routines_named_like_a_builtin.pas $(TESTTMP)/test_own_routines_named_like_a_builtin > /dev/null
+	$(TESTTMP)/test_own_routines_named_like_a_builtin | diff -u test/test_own_routines_named_like_a_builtin.expected -
+	./$(COMPILER) test/test_a_with_and_a_unit_qualified_name.pas $(TESTTMP)/test_a_with_and_a_unit_qualified_name > /dev/null
+	$(TESTTMP)/test_a_with_and_a_unit_qualified_name | diff -u test/test_a_with_and_a_unit_qualified_name.expected -
+	./$(COMPILER) test/test_a_nested_routine_and_the_classs_members.pas $(TESTTMP)/test_a_nested_routine_and_the_classs_members > /dev/null
+	$(TESTTMP)/test_a_nested_routine_and_the_classs_members | diff -u test/test_a_nested_routine_and_the_classs_members.expected -
+	./$(COMPILER) test/test_a_routine_declared_below_and_a_units_routine.pas $(TESTTMP)/test_a_routine_declared_below_and_a_units_routine > /dev/null
+	$(TESTTMP)/test_a_routine_declared_below_and_a_units_routine | diff -u test/test_a_routine_declared_below_and_a_units_routine.expected -
+	./$(COMPILER) test/test_a_class_variable_and_a_units_routine.pas $(TESTTMP)/test_a_class_variable_and_a_units_routine > /dev/null
+	$(TESTTMP)/test_a_class_variable_and_a_units_routine | diff -u test/test_a_class_variable_and_a_units_routine.expected -
+	./$(COMPILER) test/test_a_routine_nested_in_a_class_method.pas $(TESTTMP)/test_a_routine_nested_in_a_class_method > /dev/null
+	$(TESTTMP)/test_a_routine_nested_in_a_class_method | diff -u test/test_a_routine_nested_in_a_class_method.expected -
+	./$(COMPILER) test/test_an_index_on_lowercase.pas $(TESTTMP)/test_an_index_on_lowercase > /dev/null
+	$(TESTTMP)/test_an_index_on_lowercase | diff -u test/test_an_index_on_lowercase.expected -
+	./$(COMPILER) test/test_own_routine_below_named_like_a_runtime_helper.pas $(TESTTMP)/test_own_routine_below_named_like_a_runtime_helper > /dev/null
+	$(TESTTMP)/test_own_routine_below_named_like_a_runtime_helper | diff -u test/test_own_routine_below_named_like_a_runtime_helper.expected -
+	! ./$(COMPILER) test/test_an_address_assigned_to_a_record_error.pas $(TESTTMP)/test_an_address_assigned_to_a_record_error > $(TESTTMP)/test_an_address_assigned_to_a_record_error.log 2>&1
+	test "$$(grep -c "cannot assign an address" $(TESTTMP)/test_an_address_assigned_to_a_record_error.log)" = 3
 	./$(COMPILER) test/test_interfaces_generics_finally_and_variants_with_short_strings.pas $(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings > /dev/null
 	$(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings | diff -u test/test_interfaces_generics_finally_and_variants_with_short_strings.expected -
 	./$(COMPILER) test/test_enumerators_helpers_and_objects_with_short_strings.pas $(TESTTMP)/test_enumerators_helpers_and_objects_with_short_strings > /dev/null

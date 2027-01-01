@@ -6730,6 +6730,51 @@ begin
   Result := der;
 end;
 
+procedure DropNestSelfInWith;
+{ In a nested routine the lifter wrote `__nestself.Fld` for a bare member of the
+  method's class. Where the operand just pushed has a member of the name, that
+  one is nearer: take the prefix off again, as far as the `with` reaches.
+  bug-p-a-with-in-a-nested-routine-takes-the-classs-member }
+var i, depth, ifs: Integer; inHead: Boolean; k: TTokenKind;
+begin
+  if (not PasSourceNow) or (TokPos < 1) then Exit;
+  if FindSym('__nestself') < 0 then Exit;
+  i := TokPos - 1;
+  depth := 0; ifs := 0;
+  inHead := Tokens[i - 1].Kind = tkComma;      { more operands before the `do` }
+  while i + 2 < TokCount do
+  begin
+    k := Tokens[i].Kind;
+    if inHead then
+    begin
+      if k = tkDo then inHead := False;
+    end
+    else if k in [tkBegin, tkCase, tkTry, tkRepeat, tkAsm] then Inc(depth)
+    else if k in [tkEnd, tkUntil] then
+    begin
+      if depth = 0 then Exit;
+      Dec(depth);
+    end
+    else if depth = 0 then
+    begin
+      if k in [tkSemicolon, tkExcept, tkFinally] then Exit;
+      if k = tkIf then Inc(ifs)
+      else if k = tkElse then
+      begin
+        if ifs = 0 then Exit;
+        Dec(ifs);
+      end;
+    end;
+    if (k = tkIdent) and (Tokens[i + 1].Kind = tkDot) and (Tokens[i + 1].IVal = NEST_SELF_DOT) then
+      if WithScopeTakesName(GetTokenStr(i + 2)) then
+      begin
+        RemoveTokens(i, 2);
+        if i = TokPos - 1 then begin TokPos := i; Next; end;
+      end;
+    Inc(i);
+  end;
+end;
+
 function ParseWithStatementAST: Integer;
 var
   varNode, bodyNode, wAssign, wSeq: Integer;
@@ -6768,6 +6813,7 @@ begin
     { Push with variable }
     WithStack[WithStackDepth] := varNode;
     Inc(WithStackDepth);
+    DropNestSelfInWith;
 
     bodyNode := ParseWithStatementAST();
 
@@ -6781,6 +6827,7 @@ begin
     { Push with variable }
     WithStack[WithStackDepth] := varNode;
     Inc(WithStackDepth);
+    DropNestSelfInWith;
 
     bodyNode := ParseStatementAST;
 
@@ -11041,6 +11088,8 @@ begin
           bug-p-a-class-field-loses-its-name-to-a-same-named-unit-routine }
         if (procIdx >= 0) and (qUnit = -1) and (WithStackDepth > 0) then
           if WithScopeTakesName(name) then procIdx := -1;
+        if (procIdx >= 0) and (qUnit = -1) and (si < 0) then
+          if ClassBodyTakesName(name) then procIdx := -1;
         if (procIdx >= 0) and (qUnit = -1) and (si < 0) and (not NilPyUserCode) and
            (CurSelfClass >= REC_UCLASS_BASE) and
            ((FindUMeth(SelfMemberCi(name), name) >= 0) or

@@ -146,6 +146,7 @@ function BareTClassCreate(var node: Integer; const nm: AnsiString; var tk: TType
 procedure NestTok(var buf: array of TRawToken; var n: Integer; k: TTokenKind; const nm: AnsiString; v: Int64; ln: Integer); forward;
 function MemberBeatsIntrinsic(var node: Integer; var tk: TTypeKind): Boolean; forward;
 function RecPropByteSize(rec: Integer; const nm: AnsiString): Integer; forward;
+function FindClassVar(ci: Integer; const name: AnsiString): Integer; forward;
 function SelfMemberTakesName(const nm: AnsiString; qUnit: Integer): Boolean; forward;
 procedure ExpandUnitProperty(asTarget: Boolean); forward;
 function CastTargetBytes(node: Integer): Integer; forward;

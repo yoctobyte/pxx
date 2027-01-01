@@ -144,6 +144,22 @@ begin
   if m >= 0 then WithMemberHidden := not MemberVisHere(MethDeclClass(m), UMthVis[m]);
 end;
 
+function ClassBodyTakesName(const nm: AnsiString): Boolean;
+{ In a CLASS method (no CurSelfClass) a bare `nm` is a class method or class
+  variable of its class, and so not a unit's routine of the name.
+  bug-p-a-class-methods-class-variable-loses-to-a-routine }
+var ci, m: Integer;
+begin
+  Result := False;
+  if (not PasSourceNow) or (CurProc < 0) or (CurSelfClass >= REC_UCLASS_BASE) or
+     (CurMethClass < REC_UCLASS_BASE) then Exit;
+  ci := BareClassMethCi(nm);
+  if ci < 0 then Exit;
+  m := FindUMeth(ci, nm);
+  Result := ((m >= 0) and UMthIsStatic[m]) or (FindClassVar(ci, nm) >= 0);
+  if Result then Result := not WithMemberHidden(ci, nm);
+end;
+
 procedure EnforceMemberVis(declCi, vis: Integer; const memberName: AnsiString);
 var vn: AnsiString;
 begin

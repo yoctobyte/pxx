@@ -6498,6 +6498,8 @@ begin
         released compiler. The sibling guards ~60 lines below spell it `= -1`
         and carry the reason; this one did not.
         bug-p-the-system-qualifier-is-stripped-rather-than-resolved-so-a-shadowing-member-wins }
+      if (procIdx >= 0) and (idx < 0) and (qUnit = -1) then
+        if ClassBodyTakesName(name) then procIdx := -1;
       if (procIdx < 0) and (idx < 0) and (qUnit = -1) and
          { nor when a `with` operand has the name
            bug-p-a-with-operands-method-loses-to-one-of-the-enclosing-class }
@@ -7984,6 +7986,8 @@ begin
             see the Copy arm }
           ASTLeft[CurASTNode] := argSeq; ASTTk[CurASTNode] := Ord(Procs[helperPi].RetType);
           LastExprTk := Procs[helperPi].RetType;
+          if PasSourceNow and (CurTok.Kind = tkLBrack) then   { LowerCase(s)[1] }
+            CurASTNode := CallResultSuffixed(CurASTNode, helperPi);
           Exit;
         end;
         if CaseEqual(name, 'UpCase') then helperPi := FindProc('__pxxUpCase')

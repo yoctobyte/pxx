@@ -21185,6 +21185,14 @@ begin
         dynamically typed and routes through Variant). }
       if (not CProgramMode) and (not PyProgramMode) then
       begin
+        { `r := @x`: an address has no kind of its own above
+          bug-p-an-address-assigned-to-a-record-is-accepted }
+        if PasSourceNow and (ASTKind[ASTRight[node]] = AN_ADDR) and (ASTTk[ASTRight[node]] = Ord(tyPointer)) then
+          if AssignSideKind(ASTLeft[node], asgDstTk) then
+            if ((asgDstTk = tyRecord) or TypeIsFloat(asgDstTk)) and
+               not AssignHasConversionOperator(ASTRight[node], ASTLeft[node]) then
+              ErrorAtRecoverTok(ASTLine[node], ASTTok[node],
+                'incompatible types: cannot assign an address to ' + TypeKindSpelling(asgDstTk));
         if AssignSideKind(ASTLeft[node], asgDstTk) and
            AssignSideKind(ASTRight[node], asgSrcTk) and
            AssignKindsIncompatible(asgDstTk, asgSrcTk) and

@@ -3462,6 +3462,7 @@ const
   MAX_TEMPLATE_TOKENS = 65536;  { FPC fgl alone buffers ~14k tokens of generic method bodies }
   MAX_NESTED_TOKENS = 8192;
   MAX_LIFTS = 1024;
+  NEST_SELF_DOT = 7301;   { IVal of the dot in a `__nestself.` the lifter put before a bare member name }
   MAX_LIFT_CAPS = 2048;
   MAX_GENERIC_METHODS = 2048;   { buffered generic method BODIES per compilation.
                                FPC fgl has ~211. MEASURED insufficient at 512:
@@ -3972,6 +3973,7 @@ var
   { its address is taken with @: it takes one leading pointer, to the frame of
     captured addresses the enclosing routine keeps in LiftFrame, and is the
     Code of a {Code, Data} pair. feature-p-procedural-types-that-are-nested }
+  LiftMethCls        : array[0..MAX_LIFTS-1] of Integer;   { a routine nested in a CLASS method: the class, whose constants and class variables it sees }
   LiftEsc            : array[0..MAX_LIFTS-1] of Boolean;
   LineBreakOff       : Integer;   { the #10 of LineEnding in TokChars, see ReserveLineBreak }
   NestedTypeSeen     : Boolean;   { a type `is nested` was declared }

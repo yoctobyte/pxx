@@ -1429,7 +1429,10 @@ begin
     end;
   end;
 
-  if WithStackDepth > 0 then
+  { `U.X` names the unit's X, whatever the operand declares
+    bug-p-with-takes-a-unit-qualified-name }
+  if (WithStackDepth > 0) and not (PasSourceNow and (idx >= 0) and (identTokIdx > 0) and
+                                   (Tokens[identTokIdx - 1].Kind = tkDot)) then
   begin
     for w := WithStackDepth - 1 downto 0 do
     begin

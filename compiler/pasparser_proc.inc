@@ -3753,6 +3753,8 @@ begin
   for j := GotoLabelBase to MAX_GOTO_LABELS - 1 do GotoLabelIRId[j] := -1;
   FrameSize := 0;
   CurProc := procIdx;
+  if liftIdx >= 0 then
+    if LiftMethCls[liftIdx] >= REC_UCLASS_BASE then CurMethClass := LiftMethCls[liftIdx];
   if declInline then ProcInline[procIdx] := True;
   { Decl-order gating: this body may only see globals declared before its header
     (TokPos is now in this routine's header). FindSym hides later globals. We key
@@ -3767,6 +3769,7 @@ begin
   savedVisVarSeq := CurBodyHdrTok;
   if TokPos < TokCount then CurBodyHdrTok := Tokens[TokPos].SOffset
   else CurBodyHdrTok := $7FFFFFFF;
+  HideRankValid := False;
   Procs[procIdx].ScopeBase := SymCount;
 
   { Set method context before allocating params }
@@ -4934,6 +4937,7 @@ begin
   GotoFixupCount := savedGFC;
   GotoLabelBase := savedGLB;
   CurProc   := -1;
+  HideRankValid := False;
   CurBodyHdrTok := savedVisVarSeq;   { restore decl-order horizon (see all outside a body) }
   CurSelfClass := REC_NONE;
   CurMethClass := REC_NONE;

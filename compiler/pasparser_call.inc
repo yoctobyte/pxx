@@ -3974,8 +3974,12 @@ begin
     ASTTk[Result] := Ord(tyPointer);
     Exit;
   end;
-  if Procs[CurProc].ParamCount <= 0 then Exit;
-  selfIdx := Procs[CurProc].Params[0].SymIdx;
+  { in a routine nested in a class method Self is a captured variable }
+  selfIdx := -1;
+  if PasSourceNow and (CurSelfClass < REC_UCLASS_BASE) and (Pos('.', Procs[CurProc].Name) = 0) then
+    selfIdx := FindSym('Self')
+  else if Procs[CurProc].ParamCount > 0 then
+    selfIdx := Procs[CurProc].Params[0].SymIdx;
   if selfIdx < 0 then Exit;
   selfNode := AllocNode(AN_IDENT);
   ASTIVal[selfNode] := selfIdx;
