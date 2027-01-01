@@ -30555,6 +30555,24 @@ test-core: $(COMPILER)
 	tools/run_target.sh i386 $(TESTTMP)/c_dsgidx26_386 | diff -u test/c_designator_into_array_member.expected -
 	./$(COMPILER) test/c_pointer_to_pointer_to_array_of_pointers.c $(TESTTMP)/c_pp2arr26 > /dev/null
 	$(TESTTMP)/c_pp2arr26 | diff -u test/c_pointer_to_pointer_to_array_of_pointers.expected -
+	./$(COMPILER) test/c_pointer_to_array_reached_through.c $(TESTTMP)/c_ptarr_reached_through > /dev/null
+	$(TESTTMP)/c_ptarr_reached_through | diff -u test/c_pointer_to_array_reached_through.expected -
+	./$(COMPILER) --target=aarch64 test/c_pointer_to_array_reached_through.c $(TESTTMP)/c_ptarr_reached_through_a64 > /dev/null
+	timeout 60 tools/run_target.sh aarch64 $(TESTTMP)/c_ptarr_reached_through_a64 | diff -u test/c_pointer_to_array_reached_through.expected -
+	./$(COMPILER) test/c_pointer_to_array_depths.c $(TESTTMP)/c_ptarr_depths > /dev/null
+	$(TESTTMP)/c_ptarr_depths | diff -u test/c_pointer_to_array_depths.expected -
+	./$(COMPILER) test/c_pointer_to_array_results.c $(TESTTMP)/c_ptarr_results > /dev/null
+	$(TESTTMP)/c_ptarr_results | diff -u test/c_pointer_to_array_results.expected -
+	./$(COMPILER) test/c_pointer_to_array_typeof.c $(TESTTMP)/c_ptarr_typeof > /dev/null
+	$(TESTTMP)/c_ptarr_typeof | diff -u test/c_pointer_to_array_typeof.expected -
+	./$(COMPILER) test/c_pointer_to_array_siblings.c $(TESTTMP)/c_ptarr_siblings > /dev/null
+	$(TESTTMP)/c_ptarr_siblings | diff -u test/c_pointer_to_array_siblings.expected -
+	./$(COMPILER) test/c_pointer_to_array_of_pointers.c $(TESTTMP)/c_ptarr_of_pointers > /dev/null
+	$(TESTTMP)/c_ptarr_of_pointers | diff -u test/c_pointer_to_array_of_pointers.expected -
+	./$(COMPILER) --target=aarch64 test/c_pointer_to_array_of_pointers.c $(TESTTMP)/c_ptarr_of_pointers_a64 > /dev/null
+	timeout 60 tools/run_target.sh aarch64 $(TESTTMP)/c_ptarr_of_pointers_a64 | diff -u test/c_pointer_to_array_of_pointers.expected -
+	! ./$(COMPILER) test/c_pointer_to_array_three_levels_refused.c $(TESTTMP)/c_ptarr_three > $(TESTTMP)/c_ptarr_three.log 2>&1
+	grep -q 'pointer to a pointer to a pointer to an array is not supported' $(TESTTMP)/c_ptarr_three.log
 	./$(COMPILER) --target=aarch64 test/c_pointer_to_pointer_to_array_of_pointers.c $(TESTTMP)/c_pp2arr26_a64 > /dev/null
 	timeout 60 tools/run_target.sh aarch64 $(TESTTMP)/c_pp2arr26_a64 | diff -u test/c_pointer_to_pointer_to_array_of_pointers.expected -
 	./$(COMPILER) test/c_setjmp_through_pointer.c $(TESTTMP)/c_sjptr26 > /dev/null

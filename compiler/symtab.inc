@@ -3852,7 +3852,7 @@ begin
   SetLength(UFldPtrElemTk, n);  SetLength(UFldPtrElemRec, n);   SetLength(UFldPtrAlias, n);  SetLength(UFldPtrElemArrAi, n);
   SetLength(UFldPtrPointeeConst, n);
   SetLength(UFldPtrElemArrLen, n);
-  SetLength(UFldPtrElemNDims, n);  SetLength(UFldPtrElemDimSpan, n * MAX_ARR_DIMS);
+  SetLength(UFldPtrElemNDims, n);  SetLength(UFldPtrArrPteTk, n);  SetLength(UFldPtrElemDimSpan, n * MAX_ARR_DIMS);
   SetLength(UFldPtrElemStrTk, n);
   SetLength(UFldPtrDepth, n);   SetLength(UFldPtrBaseTk, n);    SetLength(UFldPtrBaseRec, n);
   SetLength(UFldProcSig, n);    SetLength(UFldElemProcSig, n);  SetLength(UFldIsArray, n);
@@ -3886,6 +3886,7 @@ begin
   UFldPtrElemRec[dst] := UFldPtrElemRec[src];
   UFldPtrElemArrLen[dst] := UFldPtrElemArrLen[src];
   UFldPtrElemNDims[dst] := UFldPtrElemNDims[src];
+  UFldPtrArrPteTk[dst] := UFldPtrArrPteTk[src];
   UFldPtrDepth[dst] := UFldPtrDepth[src];
   UFldPtrBaseTk[dst] := UFldPtrBaseTk[src];
   UFldPtrBaseRec[dst] := UFldPtrBaseRec[src];
@@ -3963,6 +3964,7 @@ begin
     to an indirect call (LastTypeProcSig set by ParseTypeKind for the field type;
     a plain proc field is tyPointer, a method-pointer field tyRecord). }
   UFldProcSig[fi] := LastTypeProcSig;
+  UFldPtrArrPteTk[fi] := 0;
   UFldElemProcSig[fi] := -1;   { ptr-to-fn-ptr field sig: C struct builder overrides post-AddUField; Pascal fields never set it }
   UFldPtrPointeeConst[fi] := False;   { the C struct builder stamps it post-AddUField }
   if tk = Ord(tyPointer) then
@@ -5253,8 +5255,30 @@ begin
   if rec >= REC_UCLASS_BASE then
   begin
     fi := FindUField(rec - REC_UCLASS_BASE, field2);
-    if fi >= 0 then Result := UFldPtrElemArrLen[fi];
+    { `int (**c)[5]`: the row is two levels down, see RecFieldPtrPtrArrLen }
+    if (fi >= 0) and (UFldPtrDepth[fi] <= 1) then Result := UFldPtrElemArrLen[fi];
   end;
+end;
+
+function RecFieldPtrArrPteTk(rec: Integer; const field: AnsiString): Integer;
+var fi: Integer; field2: AnsiString;
+begin
+  Result := 0; field2 := field;
+  if rec < REC_UCLASS_BASE then Exit;
+  fi := FindUField(rec - REC_UCLASS_BASE, field2);
+  if fi >= 0 then Result := UFldPtrArrPteTk[fi];
+end;
+
+{ A field that is a pointer to a pointer to an array: that array's flattened
+  extent, else 0. Its element is the field's base kind and record.
+  bug-c-pointer-to-array-shapes-that-are-still-lost }
+function RecFieldPtrPtrArrLen(rec: Integer; const field: AnsiString): Integer;
+var fi: Integer; field2: AnsiString;
+begin
+  Result := 0; field2 := field;
+  if rec < REC_UCLASS_BASE then Exit;
+  fi := FindUField(rec - REC_UCLASS_BASE, field2);
+  if (fi >= 0) and (UFldPtrDepth[fi] = 2) then Result := UFldPtrElemArrLen[fi];
 end;
 
 { ...and that pointee's dim count (0 = one dim, the flat length is the whole
@@ -17904,7 +17928,7 @@ begin
   SetLength(ProcRetSemId, n);         SetLength(ProcRetSubAi, n);
   SetLength(ProcRetSetEnumId, n);  SetLength(ProcRetSetElemTk, n);
   SetLength(ProcRetPtrDepth, n); SetLength(ProcRetPtrBaseTk, n); SetLength(ProcRetPtrBaseRec, n);
-  SetLength(ProcRetPtrElemArrLen, n); SetLength(ProcRetPtrElemNDims, n);
+  SetLength(ProcRetPtrElemArrLen, n); SetLength(ProcRetPtrElemNDims, n); SetLength(ProcRetPtrArrPteTk, n);
   SetLength(ProcRetPtrElemDims, n * MAX_ARR_DIMS);
   SetLength(ProcRetDynDepth, n);
   SetLength(CProcHasLocalDef, n);  SetLength(ProcRetPtrElemRec, n);  SetLength(PyCapCount, n);
@@ -18018,6 +18042,7 @@ begin
   ProcRetPtrBaseRec[ProcCount] := REC_NONE;
   ProcRetPtrElemArrLen[ProcCount] := 0;
   ProcRetPtrElemNDims[ProcCount] := 0;
+  ProcRetPtrArrPteTk[ProcCount] := 0;
   ProcRetPtrElemRec[ProcCount] := REC_NONE;
   ProcRetPtrAlias[ProcCount]   := -1;   { -1, not 0: zero is a VALID alias index }
   ProcRetProcSig[ProcCount]    := -1;

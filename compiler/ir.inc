@@ -4905,7 +4905,7 @@ end;
   array's element is its base (SymPtrBaseTk/Rec). }
 function CPtrToArrElemTk(si: Integer): TTypeKind;
 begin
-  if (not Syms[si].IsArray) and (SymPtrDepth[si] >= 2) then
+  if SymPtrDepth[si] >= 2 then
     Result := IntToTypeKind(SymPtrBaseTk[si])
   else
     Result := Syms[si].PtrElemTk;
@@ -4913,7 +4913,7 @@ end;
 
 function CPtrToArrElemRec(si: Integer): Integer;
 begin
-  if (not Syms[si].IsArray) and (SymPtrDepth[si] >= 2) then
+  if SymPtrDepth[si] >= 2 then
     Result := SymPtrBaseRec[si]
   else
     Result := Syms[si].PtrElemRec;
@@ -4940,6 +4940,7 @@ var k: Integer;
 begin
   CPAElemTk := RecFieldPtrElemTk(rec, fname);
   CPAElemRec := RecFieldPtrElemRec(rec, fname);
+  CPAElemPteTk := RecFieldPtrArrPteTk(rec, fname);
   CPAArrLen := RecFieldPtrElemArrLen(rec, fname);
   CPANDims := RecFieldPtrElemNDims(rec, fname);
   for k := 0 to MAX_ARR_DIMS - 1 do CPASpan[k] := 0;
@@ -4947,7 +4948,103 @@ begin
     for k := 0 to CPANDims - 1 do CPASpan[k] := RecFieldPtrElemDimAt(rec, fname, k);
 end;
 
+{ ...from a field that is a pointer to a pointer to an array: the array below }
+function CPtrPtrShapeFromField(rec: Integer; const fname: AnsiString): Boolean;
+var fi, k: Integer; fname2: AnsiString;
+begin
+  Result := False; fname2 := fname;
+  if RecFieldPtrPtrArrLen(rec, fname) <= 0 then Exit;
+  fi := FindUField(rec - REC_UCLASS_BASE, fname2);
+  CPAElemTk := IntToTypeKind(UFldPtrBaseTk[fi]);
+  CPAElemRec := UFldPtrBaseRec[fi];
+  CPAElemPteTk := UFldPtrArrPteTk[fi];
+  CPAArrLen := UFldPtrElemArrLen[fi];
+  CPANDims := UFldPtrElemNDims[fi];
+  for k := 0 to MAX_ARR_DIMS - 1 do CPASpan[k] := 0;
+  if CPANDims > 1 then
+    for k := 0 to CPANDims - 1 do CPASpan[k] := UFldPtrElemDimSpan[fi * MAX_ARR_DIMS + k];
+  Result := True;
+end;
+
 function CPtrToArrShape(node: Integer): Boolean; forward;
+
+{ Is node a pointer to a pointer to an array (`int (**p)[5]`)? CPA* is that
+  array's shape, so `*node` and `node[i]` are the pointer to it.
+  bug-c-pointer-to-array-shapes-that-are-still-lost }
+function CPtrPtrToArrShape(node: Integer): Boolean;
+var si, k, rec: Integer;
+begin
+  Result := False;
+  if not CProgramMode then Exit;
+  node := CCommaValue(node);
+  if node < 0 then Exit;
+  case ASTKind[node] of
+    AN_TERNARY:
+      if ASTRight[node] >= 0 then
+        Result := CPtrPtrToArrShape(ASTRight[ASTRight[node]]) and CPtrPtrToArrShape(ASTLeft[ASTRight[node]]);
+    AN_ASSIGN, AN_INCDEC:
+      Result := CPtrPtrToArrShape(ASTLeft[node]);
+    AN_BINOP:
+      if (ASTSLen[node] <= 0) and (IntToTypeKind(ASTTk[node]) = tyPointer) and
+         ((ASTIVal[node] = Ord(tkPlus)) or (ASTIVal[node] = Ord(tkMinus))) then
+        Result := CPtrPtrToArrShape(CArithPtrSide(node));
+    AN_ADDR:
+      if (ASTLeft[node] >= 0) and
+         ((ASTKind[ASTLeft[node]] = AN_IDENT) or (ASTKind[ASTLeft[node]] = AN_FIELD) or
+          (ASTKind[ASTLeft[node]] = AN_INDEX) or (ASTKind[ASTLeft[node]] = AN_DEREF)) then
+        Result := CPtrToArrShape(ASTLeft[node]);
+    AN_IDENT:
+      begin
+        si := Integer(ASTIVal[node]);
+        if Syms[si].IsArray or (Syms[si].TypeKind <> tyPointer) or (SymPtrDepth[si] <> 2) or
+           (SymPtrElemArrLen[si] <= 0) then Exit;
+        CPtrShapeFromSym(si);
+        Result := True;
+      end;
+    AN_FIELD:
+      begin
+        rec := ResolveNodeRec(ASTLeft[node]);
+        if (rec = REC_NONE) or RecFieldIsArray(rec, GetASTIdentName(node)) then Exit;
+        Result := CPtrPtrShapeFromField(rec, GetASTIdentName(node));
+      end;
+    AN_INDEX:
+      begin
+        { an element of an array of such pointers, `int (**x[2])[5]`; a
+          partial index of more dims is a decayed row, never this }
+        k := CCommaValue(ASTLeft[node]);
+        if k < 0 then Exit;
+        if ASTKind[k] = AN_IDENT then
+        begin
+          si := Integer(ASTIVal[k]);
+          if (not Syms[si].IsArray) or (Syms[si].ElemType <> tyPointer) or (SymPtrDepth[si] <> 2) or
+             (SymPtrElemArrLen[si] <= 0) then Exit;
+          CPtrShapeFromSym(si);
+          Result := True;
+        end
+        else if ASTKind[k] = AN_FIELD then
+        begin
+          rec := ResolveNodeRec(ASTLeft[k]);
+          if (rec = REC_NONE) or not RecFieldIsArray(rec, GetASTIdentName(k)) then Exit;
+          Result := CPtrPtrShapeFromField(rec, GetASTIdentName(k));
+        end;
+      end;
+    AN_CALL, AN_CALL_IND:
+      begin
+        si := Integer(ASTIVal[node]);
+        if (si < 0) or (si >= ProcCount) or (ProcRetPtrDepth[si] <> 2) or
+           (ProcRetPtrElemArrLen[si] <= 0) then Exit;
+        CPAElemTk := IntToTypeKind(ProcRetPtrBaseTk[si]);
+        CPAElemRec := ProcRetPtrBaseRec[si];
+        CPAElemPteTk := ProcRetPtrArrPteTk[si];
+        CPAArrLen := ProcRetPtrElemArrLen[si];
+        CPANDims := ProcRetPtrElemNDims[si];
+        for k := 0 to MAX_ARR_DIMS - 1 do CPASpan[k] := 0;
+        if CPANDims > 1 then
+          for k := 0 to CPANDims - 1 do CPASpan[k] := ProcRetPtrElemDims[si * MAX_ARR_DIMS + k];
+        Result := True;
+      end;
+  end;
+end;
 
 { The array a DECAYED ROW designates -- `m[1]` of `int m[2][3]`, `s.m[1]`,
   `p[1]` / `p[1][2]` of `int (*p)[2][3][4]`, and `*p` (the no-op decay `p + 0`)
@@ -4962,6 +5059,12 @@ begin
   base := ASTLeft[x];
   if base < 0 then Exit;
   spent := ASTNDRowSubs[x];
+  { the no-op decay `*m` of an array itself is its first row }
+  if (spent = 0) and CProgramMode and
+     (((ASTKind[base] = AN_IDENT) and Syms[ASTIVal[base]].IsArray) or
+      ((ASTKind[base] = AN_FIELD) and
+       RecFieldIsArray(ResolveNodeRec(ASTLeft[base]), GetASTIdentName(base)))) then
+    spent := 1;
   for k := 0 to MAX_ARR_DIMS - 1 do dims[k] := 0;
   if (ASTKind[base] = AN_IDENT) and Syms[ASTIVal[base]].IsArray then
   begin
@@ -5145,9 +5248,11 @@ begin
   if ((ASTKind[node] = AN_CALL) or (ASTKind[node] = AN_CALL_IND)) and CProgramMode then
   begin
     si := Integer(ASTIVal[node]);
-    if (si < 0) or (si >= ProcCount) or (ProcRetPtrElemArrLen[si] <= 0) then Exit;
+    if (si < 0) or (si >= ProcCount) or (ProcRetPtrElemArrLen[si] <= 0) or
+       (ProcRetPtrDepth[si] >= 2) then Exit;
     CPAElemTk := IntToTypeKind(ProcRetPtrElemTk[si]);
     CPAElemRec := ProcRetPtrElemRec[si];
+    CPAElemPteTk := ProcRetPtrArrPteTk[si];
     CPAArrLen := ProcRetPtrElemArrLen[si];
     CPANDims := ProcRetPtrElemNDims[si];
     for f := 0 to MAX_ARR_DIMS - 1 do CPASpan[f] := 0;
@@ -5156,6 +5261,14 @@ begin
     Result := True;
     Exit;
   end;
+  { `*pp`, `pp[i]` of a pointer to a pointer to an array }
+  if CProgramMode and ((ASTKind[node] = AN_DEREF) or (ASTKind[node] = AN_INDEX)) and
+     CPtrPtrToArrShape(ASTLeft[node]) then
+  begin
+    Result := True;
+    Exit;
+  end;
+  CPAElemPteTk := 0;
   if ASTKind[node] = AN_FIELD then
   begin
     f := node; wantArr := False;

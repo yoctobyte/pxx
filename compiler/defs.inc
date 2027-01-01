@@ -6072,6 +6072,7 @@ var
     bug-c-a-function-returning-a-pointer-to-an-array-has-no-pointee-shape }
   ProcRetPtrElemArrLen : array of Integer;
   ProcRetPtrElemNDims  : array of Integer;
+  ProcRetPtrArrPteTk   : array of Integer;   { the elements' pointee when they are pointers, else 0 }
   ProcRetPtrElemDims   : array of Integer;
   ProcRetPtrElemProcSig : array of Integer;   { the POINTEE's call signature when the result is a pointer to a function pointer (`ft *get(void)`), so `(*get())(args)` loads and calls; -1 otherwise }
   ProcRetProcSig   : array of Integer;   { call signature when the result is itself a function pointer (`fty go(void)`), so `go()(args)` is an indirect call; -1 otherwise }
@@ -6346,6 +6347,7 @@ var
   CTypedefAlign : array[0..MAX_CTYPEDEF-1] of Integer; { `typedef int T __attribute__((aligned(16)))`: the alignment the NAME carries beyond its type's own; 0 = none. bug-c-an-aligned-typedef-member-does-not-align-the-member }
   CTypedefNDims : array[0..MAX_CTYPEDEF-1] of Integer; { how many dimensions the array typedef has; 0 = not an array typedef. The count is the discriminator: CTypedefArrLen was ONE integer and the parser dropped every dimension after the first SILENTLY, so `typedef int T[2][3]' allocated 2 elements and indexed with a 2-wide row. }
   CTypedefPtrArrNDims : array[0..MAX_CTYPEDEF-1] of Integer; { a POINTER-TO-ARRAY typedef (`typedef int (*rowp)[4]`, `typedef row4 *rowp`): how many dims the pointee array has; 0 = none. Without it a use `rowp q` was a pointer to the ELEMENT: q++ stepped 4 bytes, sizeof *q was 4. bug-c-a-pointer-to-array-typedef-loses-the-row }
+  CTypedefPtrArrPteTk : array[0..MAX_CTYPEDEF-1] of Integer; { its elements' pointee when they are pointers, else 0 }
   CTypedefPtrArrDims : array[0..MAX_CTYPEDEF*MAX_ARR_DIMS-1] of Integer; { ...and those dims, flat as CTypedefDims }
   CTypedefDims : array[0..MAX_CTYPEDEF*MAX_ARR_DIMS-1] of Integer; { the dimensions themselves, flat: typedef i, dim d is at i*MAX_ARR_DIMS + d. Flat rather than 2-D because nothing else in this file is 2-D and the self-host subset is the thing that has to compile it. }
   CTypedefLongRank : array[0..MAX_CTYPEDEF-1] of Integer; { 0 = not a long-family base, 1 = `long`, 2 = `long long`. TTypeKind COLLAPSES these -- both are tyInt64 on a 64-bit target -- so the kind alone cannot tell `typedef long T` from `typedef long long T`, and gcc rejects that pair at BOTH widths. Same distinction SymCLongRank already keeps for _Generic. }
@@ -9843,6 +9845,7 @@ var
     flat length is the whole shape).
     bug-c-a-struct-field-that-points-at-an-array-typedef-has-no-pointee-dims }
   UFldPtrElemNDims : array of Integer;
+  UFldPtrArrPteTk : array of Integer;   { ...and its elements' pointee when they are pointers (SymPtrArrElemPteTk's field twin), else 0 }
   UFldPtrElemDimSpan : array of Integer;   { MAX_ARR_DIMS per field }
   { ...and the rest of a pointer FIELD's identity. The pointee alone cannot tell
     a `PChar` field from a `^PChar` field -- both point at something whose

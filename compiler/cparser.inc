@@ -433,6 +433,8 @@ procedure CRegisterCtor(procIdx, kind: Integer); forward;
 procedure CApplyProcSection(procIdx: Integer; const nm: AnsiString); forward;
 function CApplyGlobalSection(idx: Integer; const nm: AnsiString; isExtern: Boolean): Boolean; forward;
 procedure CSplitDeclarators(isTypedef: Boolean); forward;
+procedure CSplitRowSiblings; forward;
+procedure CNormArrOfPtrStars; forward;
 function CRecMissingFieldKind(recId: Integer): Integer; forward;
 procedure CRefuseIncompleteObject(const name: AnsiString; recId: Integer); forward;
 procedure CRefuseIncompleteSizeof(recId: Integer); forward;
@@ -3431,6 +3433,53 @@ begin
   CGConstA[idx] := False;                   { drop top-level const }
 end;
 
+{ cg describes a pointer of `levels` levels over the array of CPA*, without
+  the array (pointer chain over the element's base type): the same with the
+  array, `int (*)[4]` for `int *`. The base, its const and its rank stay.
+  bug-c-pointer-to-array-shapes-that-are-still-lost }
+function CGWithRow(cg, levels: Integer): Integer;
+var s, n, k: Integer;
+begin
+  { one pointer level of cg stands for the array unless its elements are
+    pointers, which the generic descriptor folds in or not }
+  s := cg;
+  while (s > 0) and ((CGKindA[s] = cgPtr) or (CGKindA[s] = cgArray)) do s := CGSubA[s];
+  if CPAElemTk = tyPointer then
+  begin
+    k := s;
+    if (s <= 0) or ((CPAElemPteTk > 0) and (CPAElemPteTk <> Ord(tyPointer))) then
+    begin
+      s := CGAlloc(CGScalarKindOfTk(CPAElemPteTk));
+      if CPAElemPteTk = Ord(tyRecord) then CGRecA[s] := CPAElemRec;
+      if k > 0 then CGConstA[s] := CGConstA[k];
+    end;
+    n := CGAlloc(cgPtr); CGSubA[n] := s; s := n;
+  end
+  else if (s <= 0) or ((CGKindA[s] <> CGScalarKindOfTk(Ord(CPAElemTk))) and
+                       (CGKindA[s] <> CGApplyLongRank(CGScalarKindOfTk(Ord(CPAElemTk)), 1)) and
+                       (CGKindA[s] <> CGApplyLongRank(CGScalarKindOfTk(Ord(CPAElemTk)), 2))) then
+  begin
+    k := s;
+    s := CGAlloc(CGScalarKindOfTk(Ord(CPAElemTk)));
+    if CPAElemTk = tyRecord then CGRecA[s] := CPAElemRec;
+    if k > 0 then CGConstA[s] := CGConstA[k];
+  end;
+  if CPANDims > 1 then
+    for k := CPANDims - 1 downto 0 do
+    begin
+      n := CGAlloc(cgArray); CGArrLenA[n] := CPASpan[k]; CGSubA[n] := s; s := n;
+    end
+  else
+  begin
+    n := CGAlloc(cgArray); CGArrLenA[n] := CPAArrLen; CGSubA[n] := s; s := n;
+  end;
+  for k := 1 to levels do
+  begin
+    n := CGAlloc(cgPtr); CGSubA[n] := s; s := n;
+  end;
+  Result := s;
+end;
+
 { Parse one _Generic association type-name into a descriptor. }
 function ParseCGAssocType: Integer;
 var tk: TTypeKind;
@@ -3466,6 +3515,16 @@ begin
     CGConstA[innermost] := baseConst;       { pointee const }
     Result := CGAlloc(cgPtr); CGSubA[Result] := innermost;
     for i := 2 to depth do begin p := CGAlloc(cgPtr); CGSubA[p] := Result; Result := p; end;
+    { `int (*)[4]`, or a typedef of it }
+    if (CTypePtrElemArrLen > 0) and (depth <= 2) then
+    begin
+      CPAElemTk := IntToTypeKind(CTypePtrBaseTk); CPAElemRec := CTypePtrBaseRec;
+      if depth = 1 then begin CPAElemTk := IntToTypeKind(CTypeElemTk); CPAElemRec := CTypeElemRec; end;
+      CPAElemPteTk := CTypePtrArrElemPteTk;
+      CPAArrLen := CTypePtrElemArrLen; CPANDims := CTypePtrElemNDims;
+      for i := 0 to MAX_ARR_DIMS - 1 do CPASpan[i] := CTypePtrElemDim[i];
+      Result := CGWithRow(Result, depth);
+    end;
   end
   else if tk = tyRecord then
   begin
@@ -4248,6 +4307,11 @@ begin
         genPool := CGCount;
         genCtrl := ParseCExpr;               { controlling expr (unevaluated) }
         genCtrlCG := CGConvControlling(CExprCG(genCtrl));
+        if ASTTk[genCtrl] = Ord(tyPointer) then
+          if CPtrToArrShape(genCtrl) and (CPAArrLen > 0) then
+            genCtrlCG := CGWithRow(genCtrlCG, 1)
+          else if CPtrPtrToArrShape(genCtrl) and (CPAArrLen > 0) then
+            genCtrlCG := CGWithRow(genCtrlCG, 2);
         genSel := -1; genDefault := -1;
         while CurTok.Kind = tkComma do
         begin
@@ -5966,6 +6030,21 @@ begin
     Result := Ord(elemTk);
     Exit;
   end;
+  { `*e`, `e[i]` of a row element e that is a `T **`: points at T.
+    bug-c-an-array-of-pointers-to-pointers-behind-a-pointer-loses-its-base-type }
+  if CProgramMode and ((ASTKind[node] = AN_DEREF) or (ASTKind[node] = AN_INDEX)) and
+     (ASTTk[node] = Ord(tyPointer)) and (ASTLeft[node] >= 0) and
+     CRowPtrElem(ASTLeft[node], elemTk, elemRec) and (elemTk = tyPointer) then
+  begin
+    inner := CCommaValue(ASTLeft[CCommaValue(ASTLeft[node])]);
+    while (inner >= 0) and (ASTKind[inner] = AN_BINOP) do inner := CArithPtrSide(inner);
+    baseTk := CNodePtrBaseTk(inner);
+    if (inner >= 0) and (baseTk <> Ord(tyUnknown)) and (baseTk <> Ord(tyPointer)) then
+    begin
+      Result := baseTk;
+      Exit;
+    end;
+  end;
   { A pointer-valued `c ? &a.p : &b.p`: both arms point at the same type, so
     the pointee is the THEN arm's. It defaulted to int, so `*(c ? &a.p : &b.p)`
     was no pointer and `->depth` read at the arm's own address (gcc's
@@ -7015,6 +7094,10 @@ begin
       cPtrTk := Syms[si].PtrElemTk;
       cPtrRec := Syms[si].PtrElemRec;
       CPtrShapeFromSym(si);
+      if SymPtrDepth[si] = 2 then
+      begin
+        cPtrDepth := 2; cPtrBaseTk := CPAElemTk; cPtrBaseRec := CPAElemRec;
+      end;
       cPeOn := True; cPeLen := CPAArrLen; cPeNDims := CPANDims;
       for cPeK := 0 to MAX_ARR_DIMS - 1 do cPeSpan[cPeK] := CPASpan[cPeK];
     end;
@@ -7168,6 +7251,13 @@ begin
       if (cTk = tyPointer) and (RecFieldPtrElemArrLen(recId, fieldName) > 0) then
       begin
         CPtrShapeFromField(recId, fieldName);
+        cPeOn := True; cPeLen := CPAArrLen; cPeNDims := CPANDims;
+        for cPeK := 0 to MAX_ARR_DIMS - 1 do cPeSpan[cPeK] := CPASpan[cPeK];
+      end
+      { ...or at a pointer to one, `int (**c)[5]` }
+      else if (cTk = tyPointer) and CPtrPtrShapeFromField(recId, fieldName) then
+      begin
+        cPtrDepth := 2; cPtrBaseTk := CPAElemTk; cPtrBaseRec := CPAElemRec;
         cPeOn := True; cPeLen := CPAArrLen; cPeNDims := CPANDims;
         for cPeK := 0 to MAX_ARR_DIMS - 1 do cPeSpan[cPeK] := CPASpan[cPeK];
       end;
@@ -7467,6 +7557,23 @@ begin
   Result := True;
 end;
 
+{ The array a decayed row stands for, as CPA*, with the pointee of its
+  elements (CRowShape leaves that out). }
+function CDecayedRowShape(x: Integer): Boolean;
+var b, pte, rec: Integer;
+begin
+  b := CArithPtrSide(x);
+  pte := 0; rec := REC_NONE;
+  if (CPtrToArrShape(b) or CArrayRowShape(b)) and (CPAElemTk = tyPointer) then
+  begin
+    pte := CPAElemPteTk; rec := CPAElemRec;
+  end;
+  Result := CRowShape(x);
+  if not Result then Exit;
+  CPAElemPteTk := pte;
+  if pte > 0 then CPAElemRec := rec;
+end;
+
 function CParseOneTypeKey: AnsiString;
 var tk: TTypeKind; depth, baseTk, baseRec, tdNd, d, outer: Integer; isVoid, pteConst, flexArr: Boolean;
     tdDims: AnsiString;
@@ -7494,6 +7601,16 @@ begin
     if outer < 0 then outer := 0;
   end;
   tdDims := '';
+  { `int (*)[4]`, or a pointer typedef or typeof of that type: the same key as
+    a star over an array typedef }
+  if (tdNd < 1) and (tk = tyPointer) and (CTypeProcSig < 0) and (CTypePtrElemArrLen > 0) then
+  begin
+    outer := CTypePtrDepth;
+    if CTypePtrElemNDims <= 1 then tdDims := '[' + AIntToStr(CTypePtrElemArrLen) + ']'
+    else
+      for d := 0 to CTypePtrElemNDims - 1 do
+        tdDims := tdDims + '[' + AIntToStr(CTypePtrElemDim[d]) + ']';
+  end;
   for d := 0 to tdNd - 1 do
     if (d = 0) and (CTypeTypedefNDims < 1) then
       tdDims := tdDims + '[' + AIntToStr(CTypeTypedefArrLen) + ']'
@@ -9555,6 +9672,7 @@ begin
   begin
     Next; { ( }
     castTk := ParseCDeclType;
+    CNormArrOfPtrStars;
     castLongRank := CDeclLongRank;
     if castLongRank = 0 then castLongRank := 3;
     castBaseConst := CTypeBaseConst;
@@ -10043,6 +10161,7 @@ begin
       clP := AllocVar('', tyPointer);
       SetSymPointerType(clP, tyPointer, castElemRec, 2, castBaseTk, castBaseRec);
       SymPtrElemArrLen[clP] := castTdLen;
+      SymPtrArrElemPteTk[clP] := castPaPteTk;
       if castTdNDims > 1 then
       begin
         SymPtrElemNDims[clP] := castTdNDims;
@@ -11757,6 +11876,7 @@ begin
   CTypedefPtrDepth[d] := CTypedefPtrDepth[idx];
   CTypedefPtrBaseTk[d] := CTypedefPtrBaseTk[idx];
   CTypedefPtrArrNDims[d] := CTypedefPtrArrNDims[idx];
+  CTypedefPtrArrPteTk[d] := CTypedefPtrArrPteTk[idx];
   for i := 0 to MAX_ARR_DIMS - 1 do
     CTypedefPtrArrDims[d * MAX_ARR_DIMS + i] := CTypedefPtrArrDims[idx * MAX_ARR_DIMS + i];
   CTypedefVolatile[d] := CTypedefVolatile[idx];
@@ -11892,6 +12012,7 @@ begin
     CTypedefPtrDepth[idx] := 0;
     CTypedefPtrBaseTk[idx] := Ord(tyUnknown);
     CTypedefPtrArrNDims[idx] := 0;
+    CTypedefPtrArrPteTk[idx] := 0;
     if newVol and not CTypedefVolatile[idx] then Inc(CTypedefVolatileCount);
     CTypedefVolatile[idx] := CTypedefVolatile[idx] or newVol;
     Exit;
@@ -11923,6 +12044,7 @@ begin
   CTypedefPtrDepth[CTypedefCount] := 0;
   CTypedefPtrBaseTk[CTypedefCount] := Ord(tyUnknown);
   CTypedefPtrArrNDims[CTypedefCount] := 0;
+  CTypedefPtrArrPteTk[CTypedefCount] := 0;
   CTypedefVolatile[CTypedefCount] := newVol;
   if newVol then Inc(CTypedefVolatileCount);
   CTypedefFromProg[CTypedefCount] := (TokPos > 0) and not fromCrtl;
@@ -12107,15 +12229,58 @@ var
   { what the result points at, for CParseFnSigGroup's caller to hand over and
     the routine to take (and clear) before it reads the parameters: a row
     (`int (*)[3]`), or the signature of a function pointer }
-  CFnSigRetRowLen, CFnSigRetRowN, CFnSigRetSig: Integer;
+  CFnSigRetRowLen, CFnSigRetRowN, CFnSigRetSig, CFnSigRetRowPte: Integer;
+  { ...and a result of two or more pointer levels: the levels and the base }
+  CFnSigRetDepth, CFnSigRetBaseTk, CFnSigRetBaseRec: Integer;
   CFnSigRetRowDim: array[0..MAX_ARR_DIMS - 1] of Integer;
+
+{ `T *e` over an array typedef `typedef char *T[2]`: the star loop counted
+  the elements' own level too, and read as depth 2 it is a `char **` over an
+  array. It is a pointer to the array of pointers, depth 1, the elements'
+  pointee beside it; `T **f` the same one level up. What the local and the
+  parameter declarators do for themselves, for a member, a result and a
+  typedef. bug-c-pointer-to-array-shapes-that-are-still-lost }
+procedure CNormArrOfPtrStars;
+var k: Integer;
+begin
+  if (CTypeProcSig >= 0) or (CTypePtrElemProcSig >= 0) or (CTypeTypedefArrLen < 1) or
+     (CTypeTdDimsOuter >= 0) or (CTypeSpelledStars < 1) or (CTypeSpelledStars > 2) or
+     (CTypePtrElemArrLen > 0) then Exit;
+  if CTypePtrDepth = CTypeSpelledStars + 1 then
+  begin
+    CTypePtrDepth := CTypeSpelledStars;
+    CTypePtrArrElemPteTk := CTypePtrBaseTk;
+    CTypePtrBaseTk := Ord(tyPointer);
+    CTypeElemTk := Ord(tyPointer);
+    if CTypeElemRec = REC_NONE then CTypeElemRec := CTypePtrBaseRec;
+  end
+  { `T **f` over an array of something else: only the row is missing }
+  else if (CTypePtrDepth <> 2) or (CTypeSpelledStars <> 2) then Exit;
+  CTypePtrElemNDims := CTypeTypedefNDims;
+  if CTypePtrElemNDims < 1 then CTypePtrElemNDims := 1;
+  CTypePtrElemArrLen := 1;
+  for k := 0 to CTypePtrElemNDims - 1 do
+  begin
+    if CTypeTypedefNDims < 1 then CTypePtrElemDim[k] := CTypeTypedefArrLen
+    else CTypePtrElemDim[k] := CTypeTypedefDims[k];
+    CTypePtrElemArrLen := CTypePtrElemArrLen * CTypePtrElemDim[k];
+  end;
+end;
 
 procedure CFnSigTakeRet;
 var k: Integer;
 begin
+  CNormArrOfPtrStars;
+  CFnSigRetRowPte := CTypePtrArrElemPteTk;
+  CFnSigRetDepth := 0;
+  if (CTypePtrDepth >= 2) and (CTypeProcSig < 0) and (CTypePtrBaseTk <> Ord(tyUnknown)) then
+  begin
+    CFnSigRetDepth := CTypePtrDepth;
+    CFnSigRetBaseTk := CTypePtrBaseTk; CFnSigRetBaseRec := CTypePtrBaseRec;
+  end;
   CFnSigRetSig := CTypeProcSig;
   CFnSigRetRowLen := 0; CFnSigRetRowN := 0;
-  if (CTypePtrDepth <= 1) and (CTypePtrElemArrLen > 0) then
+  if (CTypePtrDepth <= 2) and (CTypePtrElemArrLen > 0) then
   begin
     CFnSigRetRowLen := CTypePtrElemArrLen;
     CFnSigRetRowN := CTypePtrElemNDims;
@@ -12179,7 +12344,7 @@ var
   fpMsAbi: Boolean;   { the declarator group before the parameters said ms_abi }
   fpConv: Integer;    { ...or regparm/cdecl/stdcall (ProcConv386 bits) }
   fpMk, fpMkDepth: Integer;
-  retRowLen, retRowN, retFnSig, fpRank: Integer;
+  retRowLen, retRowN, retRowPte, retFnSig, retDepth, retBTk, retBRec, fpRank: Integer;
   fpRetConst: Boolean;
   retRowDim: array[0..MAX_ARR_DIMS - 1] of Integer;
   svN: Integer; svVariadic: Boolean;
@@ -12189,13 +12354,15 @@ begin
   fpRetConst := CTypeBaseConst and (fpRet = tyPointer);
   fpNoIntern := CFnSigNoIntern;   { nested fn-pointer parameters parse with interning }
   CFnSigNoIntern := False;
-  retRowLen := 0; retRowN := 0; retFnSig := -1;
+  retRowLen := 0; retRowN := 0; retRowPte := 0; retFnSig := -1;
+  retDepth := 0; retBTk := Ord(tyUnknown); retBRec := REC_NONE;
   if fpRet = tyPointer then
   begin
-    retRowLen := CFnSigRetRowLen; retRowN := CFnSigRetRowN; retFnSig := CFnSigRetSig;
+    retRowLen := CFnSigRetRowLen; retRowN := CFnSigRetRowN; retRowPte := CFnSigRetRowPte; retFnSig := CFnSigRetSig;
+    retDepth := CFnSigRetDepth; retBTk := CFnSigRetBaseTk; retBRec := CFnSigRetBaseRec;
     for fpRi := 0 to MAX_ARR_DIMS - 1 do retRowDim[fpRi] := CFnSigRetRowDim[fpRi];
   end;
-  CFnSigRetRowLen := 0; CFnSigRetRowN := 0; CFnSigRetSig := -1;
+  CFnSigRetRowLen := 0; CFnSigRetRowN := 0; CFnSigRetSig := -1; CFnSigRetDepth := 0;
   { `ret (__attribute__((ms_abi)) *name)(params)`: CurTok is the parameter
     list's `(`, Tokens[TokPos-2] the `)` closing the declarator group; the
     lexer left the mark on a token inside it (the `*`). }
@@ -12314,11 +12481,14 @@ begin
            AIntToStr(Ord(CFnSigVariadic)) + ',' + AIntToStr(CFnSigNParams) + ':';
   if fpRank > 0 then fpKey := fpKey + 'L' + AIntToStr(fpRank) + ':';
   if fpRetConst then fpKey := fpKey + 'K:';
+  if retDepth >= 2 then
+    fpKey := fpKey + 'D' + AIntToStr(retDepth) + '/' + AIntToStr(retBTk) + '/' + AIntToStr(retBRec) + ':';
   if retFnSig >= 0 then fpKey := fpKey + 'F' + AIntToStr(retFnSig) + ':';
   if retRowLen > 0 then
   begin
     fpKey := fpKey + 'R' + AIntToStr(retRowLen);
     for fpRi := 0 to retRowN - 1 do fpKey := fpKey + 'x' + AIntToStr(retRowDim[fpRi]);
+    fpKey := fpKey + 'e' + AIntToStr(retRowPte);
     fpKey := fpKey + ':';
   end;
   for fpRi := 0 to CFnSigNParams - 1 do
@@ -12374,10 +12544,17 @@ begin
     end;
   ProcVariadic[fpSig] := CFnSigVariadic; { `...` in the fn-ptr signature }
   if retFnSig >= 0 then ProcRetProcSig[fpSig] := retFnSig;
+  if retDepth >= 2 then
+  begin
+    ProcRetPtrDepth[fpSig] := retDepth;
+    ProcRetPtrBaseTk[fpSig] := retBTk;
+    ProcRetPtrBaseRec[fpSig] := retBRec;
+  end;
   if retRowLen > 0 then
   begin
     ProcRetPtrElemArrLen[fpSig] := retRowLen;
     ProcRetPtrElemNDims[fpSig] := retRowN;
+    ProcRetPtrArrPteTk[fpSig] := retRowPte;
     for fpRi := 0 to MAX_ARR_DIMS - 1 do
       ProcRetPtrElemDims[fpSig * MAX_ARR_DIMS + fpRi] := retRowDim[fpRi];
   end;
@@ -12604,7 +12781,9 @@ var
   cxName: AnsiString;
   tdIsFnType: Boolean;
   shortCount, longCount, tdIdx, depth, baseRec, tdElemTk, tdElemRec: Integer;
-  tdPaNDims: Integer; tdPaDims: array[0..MAX_ARR_DIMS-1] of Integer;   { a pointer-to-array typedef's pointee dims (CTypedefPtrArrNDims) }
+  paBaseTk: Integer;
+  tyRowPte, tyRowRec: Integer;   { typeof(a row): the element's pointee and record, tyRowPte -1 for none }
+  tdPaNDims, tdPaPteTk: Integer; tdPaDims: array[0..MAX_ARR_DIMS-1] of Integer;   { a pointer-to-array typedef's pointee dims (CTypedefPtrArrNDims) }
   tdPtrDepth, tdPtrBaseTk: Integer;   { a `T **` typedef's own depth and the kind under its stars (CTypedefPtrDepth) }
   tyStarK: Integer;   { typeof(*(&arr)): the array under the decayed deref }
   tyNode, tyCallee, tyCg, tyCgSaved, tyArrD, tyArrN, tyDepth, tyBaseTk, tyBaseRec: Integer;   { typeof(expr): the expression's node (and CNodeProcSig's callee out-param) }
@@ -12636,7 +12815,7 @@ var
   paTwo: Boolean;                  { ...spelled `elem (**name)[N]` }
   retAt: Integer;
   retAgain: Boolean;               { CReorderRetDeclarator put the result type first }
-  fpRetFnSig, fpRetRowLen, fpRetRowN: Integer;   { the result's own signature or row }
+  fpRetFnSig, fpRetRowLen, fpRetRowN, fpRetRowPte, fpRetDepth, fpRetBaseTk, fpRetBaseRec: Integer;   { the result's own signature or row }
   fpRetRowDim: array[0..MAX_ARR_DIMS - 1] of Integer;
   fpRetElemTk, fpRetElemRec: Integer;   { fn-ptr return's pointed-at kind/record (struct*-returning callbacks) }
   fpRetRec: Integer;                    { fn-ptr return's OWN record, for a by-value struct result }
@@ -12662,7 +12841,8 @@ begin
   enumFixed := False;
   shortCount := 0; longCount := 0; base := tyInt32; baseRec := REC_NONE;
   tdElemTk := Ord(tyUnknown); tdElemRec := REC_NONE;
-  tdPtrDepth := 0; tdPtrBaseTk := Ord(tyUnknown); tdPaNDims := 0;
+  tdPtrDepth := 0; tdPtrBaseTk := Ord(tyUnknown); tdPaNDims := 0; tdPaPteTk := 0;
+  tyRowPte := -1; tyRowRec := REC_NONE;
   CTypeTdLvl := 0;
   CTypeSpelledStars := 0;
   tdIsFnType := False;
@@ -12914,6 +13094,26 @@ begin
                 tyNode := tyArrD;
                 base := IntToTypeKind(ASTTk[tyNode]);
               end
+              { `typeof(*p)` of a pointer to an array, and any other spelling of
+                a whole row: that array. It was the decayed pointer, so
+                `typeof(*p) a = {..}` declared a pointer.
+                bug-c-pointer-to-array-shapes-that-are-still-lost }
+              else if (ASTKind[tyNode] = AN_BINOP) and CNodeIsDecayedRow(tyNode) and
+                      CDecayedRowShape(tyNode) and (CPAArrLen > 0) then
+              begin
+                base := CPAElemTk;
+                tyRowPte := CPAElemPteTk; tyRowRec := CPAElemRec;
+                CTypeTypedefNDims := CPANDims;
+                if CPANDims > 1 then
+                  for tyArrD := 0 to CPANDims - 1 do CTypeTypedefDims[tyArrD] := CPASpan[tyArrD]
+                else
+                begin
+                  CTypeTypedefNDims := 1;
+                  CTypeTypedefDims[0] := CPAArrLen;
+                end;
+                CTypeTypedefArrLen := CTypeTypedefDims[0];
+                CTypeTdDimsOuter := 0;
+              end
               { `typeof(&arr)`: a pointer to the array type. Only the type key
                 reads these dims (CTypeTdDimsOuter), so `typeof(&ia)` and
                 `A4 *` stay compatible as they were before the array dims
@@ -12936,7 +13136,17 @@ begin
                 below). NetBSD's sys/cdefs_elf.h and sys/atomic.h spell
                 `__typeof__(ptr) x` and `const volatile __typeof__(t) *p`.
                 feature-c-typeof }
-              if base = tyRecord then
+              if (tyRowPte >= 0) and ((base = tyRecord) or (base = tyPointer)) then
+              begin
+                { the row's element, from the shape: the node is an address }
+                if base = tyRecord then baseRec := tyRowRec
+                else
+                begin
+                  tdElemTk := tyRowPte; tdElemRec := tyRowRec;
+                  if tyRowPte = 0 then tdElemTk := Ord(tyUnknown);
+                end;
+              end
+              else if base = tyRecord then
               begin
                 baseRec := ResolveNodeRec(tyNode);
                 if baseRec < 0 then
@@ -13028,6 +13238,38 @@ begin
                   else tdElemRec := REC_NONE;
                 end;
                 CGCount := tyCgSaved;
+                { a pointer to an array, or to a pointer to one: what a typedef
+                  of that type records. `typeof(&a) p` was a pointer to int.
+                  bug-c-pointer-to-array-shapes-that-are-still-lost }
+                if (CTypeProcSig < 0) and (not CTypeofFlexArr) and
+                   ((CTypeTypedefArrLen < 1) or (CTypeTdDimsOuter = 1)) then
+                begin
+                  if CPtrToArrShape(tyNode) and (CPAArrLen > 0) then
+                  begin
+                    tdPtrDepth := 0; tdPtrBaseTk := Ord(tyUnknown);
+                    tdElemTk := Ord(CPAElemTk);
+                    tdPaPteTk := CPAElemPteTk;
+                    tdPaNDims := 1;
+                  end
+                  else if CPtrPtrToArrShape(tyNode) and (CPAArrLen > 0) then
+                  begin
+                    tdPtrDepth := 2; tdPtrBaseTk := Ord(CPAElemTk);
+                    tdPaPteTk := CPAElemPteTk;
+                    tdElemTk := Ord(tyPointer);
+                    tdPaNDims := 1;
+                  end;
+                  if tdPaNDims > 0 then
+                  begin
+                    tdElemRec := CPAElemRec;
+                    tdPaDims[0] := CPAArrLen;
+                    if CPANDims > 1 then
+                    begin
+                      tdPaNDims := CPANDims;
+                      for tyArrD := 0 to CPANDims - 1 do tdPaDims[tyArrD] := CPASpan[tyArrD];
+                    end;
+                    CTypeTypedefArrLen := -1; CTypeTypedefNDims := 0; CTypeTdDimsOuter := -1;
+                  end;
+                end;
               end
               else if (base = tyUnknown) and (ASTKind[tyNode] = AN_DEREF) then
               begin
@@ -13150,6 +13392,7 @@ begin
               tdPtrDepth := CTypedefPtrDepth[tdIdx];
               tdPtrBaseTk := CTypedefPtrBaseTk[tdIdx];
               tdPaNDims := CTypedefPtrArrNDims[tdIdx];
+              tdPaPteTk := CTypedefPtrArrPteTk[tdIdx];
               for tdDimI := 0 to MAX_ARR_DIMS - 1 do
                 tdPaDims[tdDimI] := CTypedefPtrArrDims[tdIdx * MAX_ARR_DIMS + tdDimI];
               CTypeProcSig := CTypedefProcSig[tdIdx]; { fn-pointer typedef carries a call signature }
@@ -13349,14 +13592,21 @@ begin
     state the inline declarator arm leaves (depth 1, the element as pointee,
     the row extent). With stars (`rowp *pp`) the star block below finishes it
     as `int (**pp)[4]`. bug-c-a-pointer-to-array-typedef-loses-the-row }
-  if isTypedef and (Result = tyPointer) and (tdPaNDims > 0) and (CurTok.Kind <> tkStar) then
+  if isTypedef and (Result = tyPointer) and (tdPaNDims > 0) and (CurTok.Kind <> tkStar) and
+     (tdPtrDepth <= 2) then
   begin
-    CTypePtrDepth := 1;
-    { the level is the typedef's, no written star: in `rowp a, b;` b was an
-      int. bug-c-a-pointer-declared-after-a-pointer-to-array-takes-its-row }
-    CTypeTdLvl := 1;
-    CTypePtrBaseTk := tdElemTk;
-    CTypePtrBaseRec := tdElemRec;
+    { a type two levels above the array (`typedef int (**t)[4]`) has its depth
+      and base from the block above }
+    if tdPtrDepth < 2 then
+    begin
+      CTypePtrDepth := 1;
+      { the level is the typedef's, no written star: in `rowp a, b;` b was an
+        int. bug-c-a-pointer-declared-after-a-pointer-to-array-takes-its-row }
+      CTypeTdLvl := 1;
+      CTypePtrBaseTk := tdElemTk;
+      CTypePtrBaseRec := tdElemRec;
+    end;
+    if tdPaPteTk > 0 then CTypePtrArrElemPteTk := tdPaPteTk;
     CTypePtrElemNDims := tdPaNDims;
     CTypePtrElemArrLen := 1;
     for tdDimI := 0 to tdPaNDims - 1 do
@@ -13465,7 +13715,8 @@ begin
       (pointer element, depth not recorded) and a function typedef keep the
       old reading. bug-c-a-pointer-to-a-pointer-typedef-loses-the-pointee }
     if isTypedef and (Result = tyPointer) and (not tdIsFnType) and
-       (CTypePtrElemProcSig < 0) and (tdElemTk <> Ord(tyPointer)) and
+       (CTypePtrElemProcSig < 0) and
+       ((tdElemTk <> Ord(tyPointer)) or ((tdPaNDims > 0) and (tdPtrDepth < 2))) and
        ((tdElemRec <> REC_NONE) or (tdElemTk <> Ord(tyUnknown))) then
     begin
       Inc(CTypePtrDepth);
@@ -13487,12 +13738,22 @@ begin
       { typeof(ptr-expr) sets no baseRec; its pointee record is the base's }
       if CTypeElemRec = REC_NONE then CTypeElemRec := CTypePtrBaseRec;
     end;
+    { three levels above an array have no carrier: refused, where the reads
+      through one went to the wrong element }
+    if isTypedef and (Result = tyPointer) and (tdPaNDims > 0) then
+    begin
+      tdDimI := CTypeSpelledStars + 1;
+      if tdPtrDepth >= 2 then tdDimI := CTypeSpelledStars + tdPtrDepth;
+      if tdDimI > 2 then
+        Error('C: a pointer to a pointer to a pointer to an array is not supported');
+    end;
     { `rowp *pp` over a pointer-to-array typedef: `int (**pp)[4]`, the
       shape the paTwo declarator arm records (depth 2, a pointer element,
       the row on the base). bug-c-a-pointer-to-array-typedef-loses-the-row }
     if isTypedef and (Result = tyPointer) and (tdPaNDims > 0) and CTypeTdPtrFolded and
        (CTypePtrDepth = 2) then
     begin
+      if tdPaPteTk > 0 then CTypePtrArrElemPteTk := tdPaPteTk;
       CTypePtrElemNDims := tdPaNDims;
       CTypePtrElemArrLen := 1;
       for tdDimI := 0 to tdPaNDims - 1 do
@@ -13570,6 +13831,14 @@ begin
     if (fpRet = tyPointer) and
        ((CTypePtrDepth = 1) or ((CTypePtrDepth = 0) and (CTypeProcSig < 0) and (CTypeElemTk <> Ord(tyPointer)))) then
       CTypePtrArrElemPteTk := CTypeElemTk;   { or a pointer typedef's, `IP (*q)[16]` }
+    { `short **(*q)[2]`: the elements point at pointers; what is below those
+      stays in CTypePtrBaseTk }
+    paBaseTk := Ord(tyUnknown);
+    if (fpRet = tyPointer) and (CTypePtrDepth >= 2) then
+    begin
+      CTypePtrArrElemPteTk := Ord(tyPointer);
+      if not paTwo then paBaseTk := CTypePtrBaseTk;
+    end;
     Next;                            { consume '(' }
     Next;                            { consume '*' }
     if paTwo then Next;              { the second '*' }
@@ -13616,6 +13885,7 @@ begin
     CTypeElemRec := baseRec;
     if paTwo then CTypePtrDepth := 2 else CTypePtrDepth := 1;
     CTypePtrBaseTk := Ord(fpRet);
+    if paBaseTk <> Ord(tyUnknown) then CTypePtrBaseTk := paBaseTk;
     CTypePtrBaseRec := baseRec;
     CTypePtrElemArrLen := paArrLen;  { flattened product for the p+1 stride }
     CTypePtrElemZero := (paArrLen = 0) and (CTypeRowRank = 0);
@@ -13665,7 +13935,9 @@ begin
     fpRetElemRec := CTypeElemRec;
     fpRetFnSig := CTypeProcSig;
     CFnSigTakeRet;
-    fpRetRowLen := CFnSigRetRowLen; fpRetRowN := CFnSigRetRowN;
+    fpRetRowLen := CFnSigRetRowLen; fpRetRowN := CFnSigRetRowN; fpRetRowPte := CFnSigRetRowPte;
+    fpRetDepth := CFnSigRetDepth; fpRetBaseTk := CFnSigRetBaseTk; fpRetBaseRec := CFnSigRetBaseRec;
+    CFnSigRetDepth := 0;
     for fpDi := 0 to MAX_ARR_DIMS - 1 do fpRetRowDim[fpDi] := CFnSigRetRowDim[fpDi];
     CFnSigRetRowLen := 0; CFnSigRetSig := -1;
     { and the BY-VALUE record, for `struct S (*fty)()`. baseRec is a local and
@@ -13834,7 +14106,8 @@ begin
       below reads them to register its second signature. }
     CFnSigNoIntern := pointeeRetFn;   { ProcRetProcSig[fpSig] is written below }
     CFnSigRetSig := fpRetFnSig;
-    CFnSigRetRowLen := fpRetRowLen; CFnSigRetRowN := fpRetRowN;
+    CFnSigRetRowLen := fpRetRowLen; CFnSigRetRowN := fpRetRowN; CFnSigRetRowPte := fpRetRowPte;
+    CFnSigRetDepth := fpRetDepth; CFnSigRetBaseTk := fpRetBaseTk; CFnSigRetBaseRec := fpRetBaseRec;
     for fpDi := 0 to MAX_ARR_DIMS - 1 do CFnSigRetRowDim[fpDi] := fpRetRowDim[fpDi];
     fpSig := CParseFnSigGroup(fpRet, fpRetElemTk, fpRetElemRec, fpRetRec);
     CFnSigNoIntern := False;
@@ -13955,6 +14228,11 @@ begin
       CTypePtrBaseRec := baseRec;
       CTypePtrElemArrLen := paArrLen;
       CTypeIsVoid := False;
+      if fpStars = 2 then   { `ret (**f(params))[N]` }
+      begin
+        CTypeElemTk := Ord(tyPointer);
+        CTypePtrDepth := 2;
+      end;
     end
     else if (fpStars = 2) and (not pointeeRetFn) and (CTypeProcSig >= 0) then
     begin
@@ -15653,7 +15931,29 @@ begin
           (`mat4 *m[2][3]`) they go after them (CPtrElemSpanOff), and a shape
           whose two halves do not fit MAX_ARR_DIMS is not stamped.
           bug-c-an-array-of-pointers-to-arrays-has-no-pointee-shape-so-deref-loads-instead-of-decaying }
-        if (tdArrLen >= 1) and (declPtrDepth = 1) and
+        lclShapeD := declPtrDepth;
+        { `NA *x[2]` over an array typedef of pointers, as for `NA *x` below }
+        if (tdArrLen >= 1) and (lclStars >= 1) and (lclStars <= 2) and
+           (declPtrDepth = lclStars + 1) and (declElemTk = Ord(tyPointer)) then
+        begin
+          SymPtrArrElemPteTk[idx] := declBaseTk;
+          SetSymPointerType(idx, tyPointer, declElemRec, lclStars, Ord(tyPointer), declBaseRec);
+          lclShapeD := lclStars;
+        end;
+        { `rowp x[2]`, `rowp *x[2]` over a pointer-to-array typedef }
+        if (tdArrLen < 1) and (paLen > 0) and (declPtrDepth >= 1) and (declPtrDepth <= 2) and
+           (CPtrElemSpanOff(idx) + lclPaNDims <= MAX_ARR_DIMS) then
+        begin
+          SymPtrElemArrLen[idx] := paLen;
+          SymPtrArrElemPteTk[idx] := paPteTk;
+          if lclPaNDims > 1 then
+          begin
+            SymPtrElemNDims[idx] := lclPaNDims;
+            for di := 0 to lclPaNDims - 1 do
+              SymArrDimSpan[idx * MAX_ARR_DIMS + CPtrElemSpanOff(idx) + di] := lclPaDims[di];
+          end;
+        end;
+        if (tdArrLen >= 1) and (lclShapeD >= 1) and (lclShapeD <= 2) and
            (CPtrElemSpanOff(idx) + tdNDimsL <= MAX_ARR_DIMS) then
         begin
           SymPtrElemArrLen[idx] := tdArrLen;
@@ -15833,6 +16133,7 @@ begin
         if (paLen > 0) and (tdArrLen < 1) and (declPtrDepth >= 1) and (declPtrDepth <= 2) then
         begin
           SymPtrElemArrLen[idx] := paLen;
+          SymPtrArrElemPteTk[idx] := paPteTk;
           if lclPaNDims > 1 then
           begin
             SymPtrElemNDims[idx] := lclPaNDims;
@@ -20419,6 +20720,7 @@ begin
       CLocalThreadDecl := localSawThread;
       CLocalThreadSymCount := 0;
       bsMark := SymCount;
+      CSplitRowSiblings;
       Result := ParseCLocalDeclAST;
       AllocMinAlign := 0;
       CLocalStaticDecl := False;
@@ -20434,6 +20736,7 @@ begin
   begin
     CLocalStaticDecl := False;
     cleanMark := SymCount;
+    CSplitRowSiblings;
     Result := ParseCLocalDeclAST;
     AllocMinAlign := 0;
     if CLexCleanCount > 0 then CCleanRegister(stmtTok, TokPos - 1, cleanMark);
@@ -24843,8 +25146,7 @@ begin
         pointee's shape, as the local path has it.
         bug-c-a-pointer-to-a-pointer-to-an-array-typedef-of-pointers-loses-its-record }
       if (tdArrLen >= 1) and gFirstDecl and (gSpelled >= 1) and (gSpelled <= 2) and
-         (gPtrD = gSpelled + 1) and
-         (not wasArr) and (CTypeElemTk = Ord(tyPointer)) then
+         (gPtrD = gSpelled + 1) and (CTypeElemTk = Ord(tyPointer)) then
       begin
         SymPtrArrElemPteTk[idx] := CTypePtrBaseTk;   { the elements' pointee }
         SetSymPointerType(idx, tyPointer, CTypeElemRec, gSpelled, Ord(tyPointer), CTypePtrBaseRec);
@@ -24857,7 +25159,6 @@ begin
         SymPtrElemArrLen[idx] := 1;
       if (tdArrLen >= 1) and ((gFirstDecl and (gSpelled > 0)) or (gStars > 0)) and
          (gPtrD >= 1) and (gPtrD <= 2) and
-         ((not wasArr) or (gPtrD = 1)) and
          (CPtrElemSpanOff(idx) + gTdNDims <= MAX_ARR_DIMS) then
       begin
         SymPtrElemArrLen[idx] := tdArrLen;
@@ -24875,14 +25176,16 @@ begin
       { a POINTER-TO-ARRAY typedef base, `rowp gp`: the row the type parser
         left. bug-c-a-pointer-to-array-typedef-loses-the-row }
       if (gPaLen > 0) and (tdArrLen < 1) and not gFirstDecl then gPtrD := gStars + gSibLvl;
-      if (gPaLen > 0) and (tdArrLen < 1) and (gPtrD >= 1) and (gPtrD <= 2) and (not wasArr) then
+      if (gPaLen > 0) and (tdArrLen < 1) and (gPtrD >= 1) and (gPtrD <= 2) and
+         (CPtrElemSpanOff(idx) + gPaNDims <= MAX_ARR_DIMS) then
       begin
         SymPtrElemArrLen[idx] := gPaLen;
+        SymPtrArrElemPteTk[idx] := gPaPteTk;
         if gPaNDims > 1 then
         begin
           SymPtrElemNDims[idx] := gPaNDims;
           for gmdi := 0 to gPaNDims - 1 do
-            SymArrDimSpan[idx * MAX_ARR_DIMS + gmdi] := gPaDim[gmdi];
+            SymArrDimSpan[idx * MAX_ARR_DIMS + CPtrElemSpanOff(idx) + gmdi] := gPaDim[gmdi];
         end;
       end;
       { `ft *gpf` global — pointee sig so `(*gpf)(args)` resolves. }
@@ -32544,7 +32847,7 @@ var
   retPtrDepth, retPtrBaseTk, retPtrBaseRec: Integer;
   retBaseConst: Boolean;                             { `const char *f()` }
   retLongRank: Integer;                              { `long *f()`: CDeclLongRank }
-  retPaLen, retPaNDims, retPaK: Integer;             { pointer-to-array result shape }
+  retPaLen, retPaNDims, retPaPte, retPaK: Integer;             { pointer-to-array result shape }
   retPaDims: array[0..MAX_ARR_DIMS - 1] of Integer;
   ptypes: array[0..MAX_PROC_PARAMS-1] of TTypeKind;
   pnames: array[0..MAX_PROC_PARAMS-1] of AnsiString;
@@ -32637,6 +32940,7 @@ begin
     functions are in libm.so.6 on glibc, everything else in libc.so.6. }
   extLib := 'libc.so.6';
   retType := ParseCDeclType;
+  CNormArrOfPtrStars;
   { A function whose RETURN type is itself a function pointer (`fty go(void)`,
     fty a fn-ptr typedef) carries the returned pointer's call signature, so
     `go()(args)` lowers as an indirect call. Captured now, before param parsing
@@ -32667,13 +32971,24 @@ begin
     the pointee's shape, which the declarator left in CTypePtrElem* exactly as
     it does for a variable. Captured now: the parameter list re-runs
     ParseCDeclType. bug-c-a-function-returning-a-pointer-to-an-array-has-no-pointee-shape }
-  retPaLen := 0; retPaNDims := 0;
+  retPaLen := 0; retPaNDims := 0; retPaPte := CTypePtrArrElemPteTk;
   for retPaK := 0 to MAX_ARR_DIMS - 1 do retPaDims[retPaK] := 0;
-  if (retType = tyPointer) and (CTypePtrDepth <= 1) and (CTypePtrElemArrLen > 0) then
+  if (retType = tyPointer) and (CTypePtrDepth <= 2) and (CTypePtrElemArrLen > 0) then
   begin
     retPaLen := CTypePtrElemArrLen;
     retPaNDims := CTypePtrElemNDims;
     for retPaK := 0 to MAX_ARR_DIMS - 1 do retPaDims[retPaK] := CTypePtrElemDim[retPaK];
+  end
+  { `row **f(void)` over an array typedef }
+  else if (retType = tyPointer) and (CTypePtrDepth = 2) and (CTypeTypedefArrLen > 0) and
+          (CTypeTypedefNDims > 0) then
+  begin
+    retPaLen := 1; retPaNDims := CTypeTypedefNDims;
+    for retPaK := 0 to CTypeTypedefNDims - 1 do
+    begin
+      retPaDims[retPaK] := CTypeTypedefDims[retPaK];
+      retPaLen := retPaLen * retPaDims[retPaK];
+    end;
   end;
   { An aggregate return type (`struct S f(...)`) carries its record id in
     CTypeBaseRec; capture it before param parsing overwrites CTypeBaseRec, so the
@@ -33581,6 +33896,7 @@ begin
   ProcRetPtrBaseRec[procIdx] := retPtrBaseRec;
   ProcRetPtrElemArrLen[procIdx] := retPaLen;
   ProcRetPtrElemNDims[procIdx] := retPaNDims;
+  ProcRetPtrArrPteTk[procIdx] := retPaPte;
   for retPaK := 0 to MAX_ARR_DIMS - 1 do
     ProcRetPtrElemDims[procIdx * MAX_ARR_DIMS + retPaK] := retPaDims[retPaK];
   if retProcSig >= 0 then ProcRetProcSig[procIdx] := retProcSig
@@ -37445,6 +37761,8 @@ var
   bfLongRank: array of Byte;
   fldTdDims: array[0..MAX_ARR_DIMS - 1] of Integer;
   sibLvl, sibBaseTk, sibBaseRec: Integer;   { a later member's own base: see the capture }
+  fldPaPte: Integer;
+  bfPtrArrPte: array of Integer;   { the pointee of a pointed-at array's elements, UFldPtrArrPteTk }
   fldPaNDims: Integer; fldPaDims: array[0..MAX_ARR_DIMS - 1] of Integer;   { a pointer-to-array typedef base's row (`rowp r;`) }
   fldNDims, dimVal, ndi, bitWidth, bitUnitOff, bitUnitUsed, bitUnitSize, bitUnitAlign, bitBytes: Integer;
   bitUnitBytes: Integer;   { bytes a bitfield storage unit occupies (8 for long-long) }
@@ -37505,6 +37823,7 @@ begin
   SetLength(bfNDims, bfCap);     SetLength(bfDimSpan, bfCap * MAX_ARR_DIMS);
   SetLength(bfPtrElemArrLen, bfCap);
   SetLength(bfPtrElemNDims, bfCap);
+  SetLength(bfPtrArrPte, bfCap);
   SetLength(bfPtrDepth, bfCap); SetLength(bfPtrBaseTk, bfCap); SetLength(bfPtrBaseRec, bfCap); SetLength(bfPtrPteConst, bfCap);  SetLength(bfPtrElemDim, bfCap * MAX_ARR_DIMS);
   SetLength(bfBaseConst, bfCap);  SetLength(bfPtrElemDim, bfCap * MAX_ARR_DIMS);
   SetLength(bfLongRank, bfCap);
@@ -37620,6 +37939,7 @@ begin
                 bfNDims[bfCount]   := UFldArrNDims[UClsFBase[subci] + k];
                 bfPtrElemArrLen[bfCount] := UFldPtrElemArrLen[UClsFBase[subci] + k];
                 bfPtrElemNDims[bfCount] := UFldPtrElemNDims[UClsFBase[subci] + k];
+                bfPtrArrPte[bfCount] := UFldPtrArrPteTk[UClsFBase[subci] + k];
                 for ndi := 0 to MAX_ARR_DIMS - 1 do
                 begin
                   bfDimSpan[bfCount * MAX_ARR_DIMS + ndi] :=
@@ -37734,6 +38054,8 @@ begin
       CSplitDeclarators(False);
       fieldStartIdx := TokPos - 1;
       fTk := ParseCDeclType;
+      CNormArrOfPtrStars;
+      fldPaPte := CTypePtrArrElemPteTk;
       fldBaseConst := CTypeBaseConst;
       fldLongRank := CDeclLongRank;
       fTk := CApplyAttrMode(fTk, CModeForDeclarators(fieldStartIdx, TokPos - 1));   { mode(..) on a member }
@@ -37752,7 +38074,7 @@ begin
         bug-c-a-pointer-to-array-typedef-loses-the-row }
       fldPaNDims := 0;
       if (CTypeFnPtrName = '') and (CTypePtrElemArrLen > 0) and (CTypePtrElemNDims > 0) and
-         (fldTdArrLen < 1) and ((CTypePtrDepth = 1) or ((CTypePtrDepth = 2) and CTypeTdPtrFolded)) then
+         (fldTdArrLen < 1) and ((CTypePtrDepth = 1) or (CTypePtrDepth = 2)) then
       begin
         fldPaNDims := CTypePtrElemNDims;
         for fldTdK := 0 to MAX_ARR_DIMS - 1 do fldPaDims[fldTdK] := CTypePtrElemDim[fldTdK];
@@ -37795,12 +38117,19 @@ begin
             omission, one scope down from ParseCGlobalVarDecl's.
             bug-c-sizeof-of-a-pointer-to-array-struct-field-answers-the-pointer-size }
           bfPaZero[bfCount] := CTypePtrElemZero;
+          bfPtrArrPte[bfCount] := CTypePtrArrElemPteTk;
           if (CTypePtrElemArrLen > 0) and (CTypePtrDepth = 2) then
           begin
-            { `int (**c)[5];`: its own pointee is a pointer; a member has no
-              place for the row below that }
+            { `int (**c)[5];`: its own pointee is a pointer; the row is that
+              of the array below it (RecFieldPtrPtrArrLen, by the depth) }
             bfElemTk[bfCount] := Ord(tyPointer); bfElemRec[bfCount] := CTypePtrBaseRec;
-            bfPtrElemArrLen[bfCount] := 0; bfPtrElemNDims[bfCount] := 0;
+            bfPtrElemArrLen[bfCount] := CTypePtrElemArrLen; bfPtrElemNDims[bfCount] := 0;
+            if CTypePtrElemNDims > 1 then
+            begin
+              bfPtrElemNDims[bfCount] := CTypePtrElemNDims;
+              for ndi := 0 to CTypePtrElemNDims - 1 do
+                bfPtrElemDim[bfCount * MAX_ARR_DIMS + ndi] := CTypePtrElemDim[ndi];
+            end;
           end
           else if CTypePtrElemArrLen > 0 then
           begin
@@ -38267,7 +38596,8 @@ begin
             no base-pointee carrier) }
           bfPtrElemArrLen[bfCount] := 0;
           bfPtrElemNDims[bfCount] := 0;
-          if (declStars = 1) and (fldTdArrLen >= 1) then
+          bfPtrArrPte[bfCount] := fldPaPte;
+          if ((declStars = 1) or (declStars = 2)) and (fldTdArrLen >= 1) then
           begin
             bfPtrElemArrLen[bfCount] := 1;
             for fldTdK := 0 to fldTdNDims - 1 do
@@ -38284,7 +38614,7 @@ begin
             bfPtrElemArrLen[bfCount] := 1;
             bfPtrElemDim[bfCount * MAX_ARR_DIMS] := 1;
           end
-          else if (fldPaNDims > 0) and (declStars = 1) and not isArr then
+          else if (fldPaNDims > 0) and ((declStars = 1) or (declStars = 2)) then
           begin
             bfPtrElemArrLen[bfCount] := 1;
             for fldTdK := 0 to fldPaNDims - 1 do
@@ -38464,6 +38794,7 @@ begin
     UFldAnonRec[UFldCount-1] := bfAnonRec[k];
     UFldPtrElemArrLen[UFldCount-1] := bfPtrElemArrLen[k];
     UFldPtrElemNDims[UFldCount-1] := bfPtrElemNDims[k];
+    if bfPtrElemArrLen[k] > 0 then UFldPtrArrPteTk[UFldCount-1] := bfPtrArrPte[k];
     UFldPtrDepth[UFldCount-1] := bfPtrDepth[k];
     if Length(CFldBaseConst) < UFldCount then SetLength(CFldBaseConst, UFldCount + 4096);
     CFldBaseConst[UFldCount-1] := bfBaseConst[k];
@@ -39320,6 +39651,13 @@ begin
             (w = '__restrict__') or (w = '__volatile__') or (w = '_Atomic');
 end;
 
+{ a typedef such as `int (*rowp)[4]` or `char *NA[2]` }
+function CTypedefHasPtrRow(g: Integer): Boolean;
+begin
+  Result := (CTypedefPtrArrNDims[g] > 0) or
+            ((CTypedefArrLen[g] > 0) and (CTypedefTk[g] = Ord(tyPointer)) and (CTypedefProcSig[g] < 0));
+end;
+
 procedure CSplitDeclarators(isTypedef: Boolean);
 var s0, sb, sp, k, c, semi, depth, ds, g, firstGroup, b, e, n, i, j, kw: Integer;
     w, tag: AnsiString;
@@ -39460,7 +39798,9 @@ begin
       if (k < ds) and (Tokens[k].Kind = tkIdent) then
       begin
         g := FindCTypedef(GetTokenStrFromRaw(Tokens[k].SOffset, Tokens[k].SLen));
-        if (g >= 0) and (CTypedefProcSig[g] >= 0) then fp := True;
+        { ...or a pointer to an array, or an array of pointers: a later
+          declarator does not get the row }
+        if (g >= 0) and ((CTypedefProcSig[g] >= 0) or CTypedefHasPtrRow(g)) then fp := True;
       end;
     end;
     if not fp then Exit;
@@ -39558,6 +39898,54 @@ begin
   end;
 end;
 
+{ A block's `T a, (**p)[4], (*v)[n];`: a pointer to an array behind another
+  declarator becomes a declaration of its own, which reads two stars, several
+  dimensions and a run-time bound; the declarator list reads none of these.
+  `(*w)[n]` was a row of no elements.
+  bug-c-pointer-to-array-shapes-that-are-still-lost }
+procedure CSplitRowSiblings;
+var k, depth, j, first: Integer;
+begin
+  k := TokPos - 1; depth := 0; first := k;
+  while k < TokCount do
+  begin
+    case Tokens[k].Kind of
+      tkLParen, tkLBrack, tkBegin: Inc(depth);
+      tkRParen, tkRBrack, tkEnd: begin Dec(depth); if depth < 0 then Exit; end;
+      tkSemicolon: if depth = 0 then Exit;
+      tkEOF: Exit;
+      tkIdent:
+        if (depth = 0) and (k < first + 4) then
+        begin
+          j := FindCTypedef(GetTokenStrFromRaw(Tokens[k].SOffset, Tokens[k].SLen));
+          if (j >= 0) and CTypedefHasPtrRow(j) then
+          begin
+            CSplitDeclarators(False);
+            Exit;
+          end;
+        end;
+      tkComma:
+        if depth = 0 then
+        begin
+          j := k + 1;
+          while Tokens[j].Kind = tkStar do Inc(j);
+          if (Tokens[j].Kind = tkLParen) and (Tokens[j + 1].Kind = tkStar) then
+          begin
+            Inc(j);
+            while Tokens[j].Kind = tkStar do Inc(j);
+            if (Tokens[j].Kind = tkIdent) and (Tokens[j + 1].Kind = tkRParen) and
+               (Tokens[j + 2].Kind = tkLBrack) then
+            begin
+              CSplitDeclarators(False);
+              Exit;
+            end;
+          end;
+        end;
+    end;
+    Inc(k);
+  end;
+end;
+
 { `typedef int (imp_t)(int, int);` -- the typedef NAME in parentheses, which
   C allows and NetBSD's sys/vmem.h uses (vmem_import_t). Every path below
   wants `NAME (` or `NAME ;`, so the redundant pair is removed here, from the
@@ -39617,6 +40005,7 @@ var i: Integer;
 begin
   if ci < 0 then Exit;
   CTypedefPtrArrNDims[ci] := CTypePtrElemNDims;
+  CTypedefPtrArrPteTk[ci] := CTypePtrArrElemPteTk;
   for i := 0 to MAX_ARR_DIMS - 1 do
     CTypedefPtrArrDims[ci * MAX_ARR_DIMS + i] := CTypePtrElemDim[i];
 end;
@@ -39868,6 +40257,7 @@ begin
 
   { scalar / pointer typedef }
   tk := ParseCDeclType;
+  CNormArrOfPtrStars;
   { Function-pointer typedef `ret (*Name)(params)`: ParseCDeclType collapses the
     declarator to Pointer and (now) captures the name + a call signature in
     CTypeFnPtrName / CTypeProcSig. Register Name as a pointer typedef that carries
@@ -39906,9 +40296,14 @@ begin
   if (CTypeFnPtrName <> '') and (CTypeProcSig < 0) and (tk = tyPointer) and
      (CTypePtrElemNDims > 0) then
   begin
-    if CTypePtrDepth <> 1 then
-      Error('C: a typedef of a pointer to a pointer to an array is not supported');
+    if CTypePtrDepth > 2 then
+      Error('C: a typedef of a pointer to a pointer to a pointer to an array is not supported');
     AddCTypedefEx(CTypeFnPtrName, tyPointer, CTypeElemTk, CTypeElemRec);
+    if CTypePtrDepth = 2 then   { `typedef int (**t)[4];` }
+    begin
+      CTypedefPtrDepth[FindCTypedef(CTypeFnPtrName)] := 2;
+      CTypedefPtrBaseTk[FindCTypedef(CTypeFnPtrName)] := CTypePtrBaseTk;
+    end;
     CTypedefSetPtrArr(FindCTypedef(CTypeFnPtrName));
     while (CurTok.Kind <> tkSemicolon) and (CurTok.Kind <> tkEOF) do Next;
     CEndStmt;
@@ -40111,7 +40506,7 @@ begin
       if (CTypeProcSig < 0) and (CTypePtrDepth = 1) and (CTypePtrElemProcSig >= 0) then
         CTypedefPtrElemProcSig[FindCTypedef(nm)] := CTypePtrElemProcSig;
       { `typedef row4 *rowp;`: a pointer to an array keeps the row }
-      if (CTypeProcSig < 0) and (CTypePtrDepth = 1) and (CTypePtrElemNDims > 0) and
+      if (CTypeProcSig < 0) and ((CTypePtrDepth = 1) or (CTypePtrDepth = 2)) and (CTypePtrElemNDims > 0) and
          (CTypePtrElemArrLen > 0) then
         CTypedefSetPtrArr(FindCTypedef(nm));
       if (CTypePtrDepth > 0) or (CTypeElemTk <> Ord(tyUnknown)) then
