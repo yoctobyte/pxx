@@ -1592,12 +1592,48 @@ end;
   or a qualified member-access lvalue (ParseForInNodeAST). The element range is
   given by setEnumId (`set of <enum>` → its ordinal range) or setElemTk = tyChar
   (`set of Char` → 0..255). bodyNode is the already-parsed loop body. }
+function ForInBodyMayChange(body, sym, depth: Integer): Boolean;
+{ Can the body of a for-in loop change the container it runs over? sym: its
+  variable, -1 for a field and the like. A call, or the container named. Too
+  deep to see answers True: the loop then runs over a copy. }
+begin
+  Result := False;
+  if body < 0 then Exit;
+  Result := True;
+  if (depth > 60) or ASTNodeIsCall(body) then Exit;
+  if sym < 0 then
+  begin
+    if ASTKind[body] in [AN_ASSIGN, AN_INCDEC, AN_COMPOUND_ASSIGN] then Exit;
+  end
+  else if (ASTKind[body] = AN_IDENT) and (ASTIVal[body] = sym) then Exit;
+  Result := ForInBodyMayChange(ASTChildLeft(body), sym, depth + 1) or
+            ForInBodyMayChange(ASTChildRight(body), sym, depth + 1);
+end;
+
 function BuildForInSetLoop(varIdx, setEnumId, setElemTk, setOperand, bodyNode: Integer): Integer;
 var
+  heldSym, heldAsg: Integer;
   loV, hiV, vtk, oSym, isChar: Integer;
   initN, scanCond, condIn, pairN, ifN, incN, innerSeq, whileN: Integer;
   valNode, assignE, chrArg: Integer;
 begin
+  { the elements are those at the start of the loop
+    bug-p-for-in-sees-what-the-loop-does-to-its-string-or-set }
+  heldAsg := -1;
+  if PasSourceNow and (ASTKind[setOperand] in [AN_IDENT, AN_FIELD, AN_INDEX, AN_DEREF]) then
+  begin
+    heldSym := -1;
+    if ASTKind[setOperand] = AN_IDENT then heldSym := ASTIVal[setOperand];
+    if ForInBodyMayChange(bodyNode, heldSym, 0) then
+    begin
+      heldSym := AllocVar('', tySet);
+      SymSetEnumId[heldSym] := setEnumId;
+      SymSetElemTk[heldSym] := setElemTk;
+      SymSyncTypeRef(heldSym);
+      heldAsg := GenMakeAssign(GenMakeIdent(heldSym, tySet), setOperand);
+      setOperand := GenMakeIdent(heldSym, tySet);
+    end;
+  end;
   isChar := 0;
   if setEnumId >= 0 then
     EnumTypeOrdRange(setEnumId, loV, hiV)
@@ -1662,6 +1698,7 @@ begin
   ASTLeft[whileN] := scanCond;
   ASTRight[whileN] := innerSeq;
   Result := GenMakeSeq(initN, GenMakeSeq(whileN, -1));
+  if heldAsg >= 0 then Result := GenMakeSeq(heldAsg, GenMakeSeq(Result, -1));
 end;
 
 function ParseForInSetAST(varIdx, setSym: Integer): Integer;
@@ -1814,7 +1851,35 @@ var
   idxSym, loNode, hiNode, condNode, elemAccess, idxNode: Integer;
   assignX, incNode, whileNode, innerSeq, initI, rowRec: Integer;
   rowTk: TTypeKind;
+  heldSym, heldAsg: Integer;
 begin
+  { A string is read as it was at the start of the loop, as in fpc: the loop ran
+    on over what its body appended. Of a dynamic array the number of elements is
+    that of the start, or fewer when it has become shorter.
+    bug-p-for-in-sees-what-the-loop-does-to-its-string-or-set }
+  heldAsg := -1; heldSym := -1;
+  if PasSourceNow and not isStaticArr then
+  begin
+    if ckind = 0 then heldSym := csym;
+    if ForInBodyMayChange(bodyNode, heldSym, 0) then
+      if isString and PasDefineExists('PXX_MANAGED_STRING') then
+      begin
+        heldSym := AllocVar('', tyAnsiString);
+        heldAsg := GenMakeAssign(GenMakeIdent(heldSym, tyAnsiString),
+          GenMakeContainerNode(ckind, csym, cselfSym, cfOff, cfLen, ctemplate, contTk));
+        ckind := 0;
+        csym := heldSym;
+        contTk := tyAnsiString;
+      end
+      else if isArr then
+      begin
+        heldSym := AllocVar('', tyInteger);
+        heldAsg := GenMakeAssign(GenMakeIdent(heldSym, tyInteger),
+          GenMakeBinop(tkMinus,
+            GenMakeLengthCallNode(GenMakeContainerNode(ckind, csym, cselfSym, cfOff, cfLen, ctemplate, contTk)),
+            GenMakeIntLit(1), tyInteger));
+      end;
+  end;
   idxSym := AllocVar('', tyInteger);
   if isString then loNode := GenMakeIntLit(1)
   else if isStaticArr then
@@ -1849,6 +1914,10 @@ begin
       GenMakeIntLit(1), tyInteger);
 
   condNode := GenMakeBinop(tkLt, GenMakeIdent(idxSym, tyInteger), hiNode, tyBoolean);
+  if (heldAsg >= 0) and not isString then
+    condNode := GenMakeBinop(tkAnd,
+      GenMakeBinop(tkLt, GenMakeIdent(idxSym, tyInteger), GenMakeIdent(heldSym, tyInteger), tyBoolean),
+      condNode, tyBoolean);
 
   elemAccess := AllocNode(AN_INDEX);
   ASTLeft[elemAccess] := GenMakeContainerNode(ckind, csym, cselfSym, cfOff, cfLen, ctemplate, contTk);
@@ -1933,6 +2002,7 @@ begin
   ASTRight[whileNode] := innerSeq;
 
   Result := GenMakeSeq(initI, GenMakeSeq(whileNode, -1));
+  if heldAsg >= 0 then Result := GenMakeSeq(heldAsg, GenMakeSeq(Result, -1));
 end;
 
 function ParseForInVarAST(varIdx, contSym: Integer): Integer;

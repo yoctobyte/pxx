@@ -31076,6 +31076,8 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_strtotime_with_am_and_pm_and_spans | diff -u test/test_strtotime_with_am_and_pm_and_spans.expected -
 	./$(COMPILER) test/test_variant_arithmetic_with_booleans_and_fractions.pas $(TESTTMP)/test_variant_arithmetic_with_booleans_and_fractions > /dev/null
 	$(TESTTMP)/test_variant_arithmetic_with_booleans_and_fractions | diff -u test/test_variant_arithmetic_with_booleans_and_fractions.expected -
+	./$(COMPILER) test/test_for_in_while_its_container_changes.pas $(TESTTMP)/test_for_in_while_its_container_changes > /dev/null
+	$(TESTTMP)/test_for_in_while_its_container_changes | diff -u test/test_for_in_while_its_container_changes.expected -
 	./$(COMPILER) test/test_interfaces_generics_finally_and_variants_with_short_strings.pas $(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings > /dev/null
 	$(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings | diff -u test/test_interfaces_generics_finally_and_variants_with_short_strings.expected -
 	./$(COMPILER) test/test_enumerators_helpers_and_objects_with_short_strings.pas $(TESTTMP)/test_enumerators_helpers_and_objects_with_short_strings > /dev/null
