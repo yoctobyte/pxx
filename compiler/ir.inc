@@ -9835,8 +9835,12 @@ begin
        or ((Integer(ASTIVal[spTail]) >= 0) and
            (ProcRetRecId[Integer(ASTIVal[spTail])] >= REC_UCLASS_BASE)) ) and
      { ...but a borrow of an argument is not a construction: its object
-       already has an owner (the hoisted temp under `bytes()`). }
-     (not IRCallIsPassThrough(spTail)) then
+       already has an owner (the hoisted temp under `bytes()`). The one that
+       hands on a construction of its own is `E(1, 2)`, made in the call of
+       pyexc_setargs. }
+     ((not IRCallIsPassThrough(spTail)) or
+      ((LowerCase(Procs[Integer(ASTIVal[spTail])].Name) = 'pyexc_setargs') and
+       not IRCallReturnsBorrowedArg(spTail))) then
   begin
     tmpSym := AllocVar('', tyClass);
     if (Integer(ASTIVal[spTail]) = -Ord(tkGetMem)) and

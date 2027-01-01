@@ -2,6 +2,7 @@
 prio: 30
 type: bug
 track: N
+status: done
 ---
 # `if e.args:` and an unnamed exception with two arguments leak
 
@@ -17,3 +18,10 @@ Measured on 2027-01-01, with and without `--threadsafe`, 3,000 rounds each.
   first, nothing leaks. The constructor for several arguments goes through
   `pyexc_setargs`, which gives its argument back, so the result does not count
   as fresh (`ResultExprIsFresh`).
+
+# FIXED 2027-01-01
+
+Test: nothing_left_behind_under_threads. commit PENDING-COMMIT.
+
+## Log
+- 2027-01-01 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

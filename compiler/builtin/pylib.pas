@@ -6560,11 +6560,14 @@ begin
 end;
 
 { Two at once: always the lower address first, or `a |= b` beside `b |= a`
-  would wait for each other. The bits say which were taken. }
+  would wait for each other. The bits say which were taken. The address of a
+  field and not of the object: a cast of a or b counts as letting it out
+  (LocalUseEscapes), and then no list built here would be freed by a caller
+  that drops it. }
 function PyListEnter2(a, b: TPyList): Integer;
 begin
   Result := 0;
-  if NativeUInt(Pointer(a)) < NativeUInt(Pointer(b)) then
+  if NativeUInt(@a.FLockWord) < NativeUInt(@b.FLockWord) then
   begin
     if PyListEnter(a) then Result := 1;
     if PyListEnter(b) then Result := Result + 2;
@@ -6585,7 +6588,7 @@ end;
 function PyDictEnter2(a, b: TPyDict): Integer;
 begin
   Result := 0;
-  if NativeUInt(Pointer(a)) < NativeUInt(Pointer(b)) then
+  if NativeUInt(@a.FLockWord) < NativeUInt(@b.FLockWord) then
   begin
     if PyDictEnter(a) then Result := 1;
     if PyDictEnter(b) then Result := Result + 2;
@@ -28900,31 +28903,13 @@ function BaseException.GetArgs: TPyList;
 begin
   if argsv <> nil then
   begin
-    Result := TPyList(argsv);
-    { RETURN A NEW REFERENCE, because the OTHER arm does. The caller's protocol
-      for a property result is one owned reference per read -- it stores the
-      result into a managed temp, releasing whatever that temp held before, and
-      never retains. That is exactly right for the derived arm below, which
-      hands back a freshly built tuple; handing back the STORED field borrowed
-      made every read one release too many, and the object's own finalize then
-      released argsv a second time.
-
-      It was invisible for as long as a caught NilPy exception was never freed:
-      nothing else ever released argsv, so the surplus release merely drained a
-      leaked block and looked like cleanup. Freeing the exception (the `except X
-      as e` leak fix) makes the two collide, and it lands as a use-after-free on
-      whatever block the allocator recycled into that address -- observed as
-      `e.args` printing `()` on every second iteration of a loop that raises,
-      which is a freed-and-reused tuple, not a wrong args computation.
-      Measured with -dPXX_OBJTRACE: the release of iteration N's tuple fires
-      during iteration N+1's read, and -dPXX_HEAP_DEBUG names it outright as
-      `RELEASE of a FREED object`.
-
-      A mixed-ownership result is the bug -- one arm borrowed, one owned -- so
-      the fix is to make both arms owned rather than to teach the caller which
-      arm it got. No Pascal code reads this property (it exists for NilPy), so
-      the retain has no unreleased consumer. }
-    PXXObjRetain(Pointer(Result));
+    { A new tuple, as the other arm builds one. A borrowed argsv made every read
+      one release too many; argsv with a reference of its own was right for
+      `x = e.args` and lost the tuple in `if e.args:`, for the compiler takes a
+      result for fresh only when every arm makes one (ResultExprIsFresh). }
+    Result := TPyList.Create;
+    Result.FKind := TPyList(argsv).FKind;
+    PyListPushRange(Result, TPyList(argsv), 0, TPyList(argsv).count);
     Exit;
   end;
   Result := TPyList.Create;

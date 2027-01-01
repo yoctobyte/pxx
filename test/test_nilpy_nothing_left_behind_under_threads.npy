@@ -1,0 +1,83 @@
+# values nobody keeps are freed, in a program with threads too
+import threading
+
+
+def kb():
+    with open("/proc/self/statm") as f:
+        return int(f.read().split()[1]) * 4
+
+
+class E(Exception):
+    pass
+
+
+l = [1, 2, 3]
+t = (1, 2)
+
+
+def slices():
+    l[0:1]
+    if l[1:]: pass
+    l[0:2][0:1]
+    t[1:]
+
+
+def sums():
+    l + [3]
+    t + (3,)
+    l * 2
+    if l + l: pass
+
+
+def args():
+    try:
+        raise E("x" * 50, 1)
+    except E as e:
+        if e.args: pass
+        e.args
+        x = e.args
+        for q in e.args: pass
+        y = [x, e.args, len(e.args), list(e.args)]
+
+
+def noargs():
+    try:
+        raise E()
+    except E as e:
+        if not e.args: pass
+        e.args
+
+
+def typed(e: Exception):
+    return 1
+
+
+def handed():
+    typed(E(1, 2))
+    repr(E(1, 2))
+    [E(1, 2)]
+    E(1, 2).args
+
+
+def made():
+    str(ValueError("a" * 40, 5))
+    f"{ValueError('a', 5)}"
+    str(OSError(2, "b"))
+    ValueError("a", 5)
+    x = ValueError("b", 6)
+    str(x)
+
+
+threading.Thread(target=slices).start()
+for f in (slices, sums, args, noargs, handed, made):
+    for _ in range(3000): f()
+    was = kb()
+    for _ in range(12000): f()
+    grown = kb() - was
+    print(f.__name__, "flat" if grown < 300 else grown)
+try:
+    raise E("a", [2])
+except E as e:
+    e.args[1].append(3)  # the text was made with the exception: not printed
+    print(e.args, e.args == ("a", [2, 3]), e.args[0:1], repr(e))
+print(l, t, ValueError("a", 5), [ValueError("a", 5), OSError(2, "b")], str(OSError(2, "b")))

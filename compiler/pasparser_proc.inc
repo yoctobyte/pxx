@@ -1441,26 +1441,38 @@ end;
   included. A var/out parameter never qualifies -- the callee can store a new
   object into the caller's local. A routine with a nested routine is refused
   outright, since that body reaches the parameters through the frame and is
-  not part of this one. }
+  not part of this one.
+  A routine that calls itself (pylib's list routines do, with the object's lock
+  held, under --threadsafe) is judged on the assumption that the call keeps
+  what the routine keeps, again until the answer stands: a parameter that gets
+  out some other way takes that assumption from the ones handed to its slot. }
 procedure ClassifyParamStays(procIdx, bodyNode: Integer);
-var sym, budget, k, j: Integer; bits: LongWord;
+var sym, budget, k, j: Integer; bits, assumed: LongWord;
 begin
   ProcParamStays[procIdx] := 0;
   if bodyNode < 0 then Exit;
   for k := procIdx + 1 to ProcCount - 1 do
     if ProcLexParent[k] = procIdx then Exit;
   bits := 0;
-  LocalUseStrictExit := True;
   for j := 0 to Procs[procIdx].ParamCount - 1 do
-  begin
-    if j >= 32 then Break;
-    if (Procs[procIdx].Params[j].TypeKind <> tyClass) or Procs[procIdx].Params[j].IsRef then Continue;
-    sym := Procs[procIdx].Params[j].SymIdx;
-    if (sym < 0) or (sym >= SymCount) then Continue;
-    budget := 200000;
-    if (not LocalUseEscapes(bodyNode, sym, -1, budget)) and (budget > 0) then
+    if (j < 32) and (Procs[procIdx].Params[j].TypeKind = tyClass) and (not Procs[procIdx].Params[j].IsRef) then
       bits := bits or (LongWord(1) shl j);
-  end;
+  LocalUseStrictExit := True;
+  repeat
+    assumed := bits;
+    ProcParamStays[procIdx] := assumed;
+    bits := 0;
+    for j := 0 to Procs[procIdx].ParamCount - 1 do
+    begin
+      if j >= 32 then Break;
+      if (assumed and (LongWord(1) shl j)) = 0 then Continue;
+      sym := Procs[procIdx].Params[j].SymIdx;
+      if (sym < 0) or (sym >= SymCount) then Continue;
+      budget := 200000;
+      if (not LocalUseEscapes(bodyNode, sym, -1, budget)) and (budget > 0) then
+        bits := bits or (LongWord(1) shl j);
+    end;
+  until bits = assumed;
   LocalUseStrictExit := False;
   ProcParamStays[procIdx] := bits;
   if PxxDbgWants('p.paramstays', Procs[procIdx].Name) then

@@ -36027,6 +36027,14 @@ begin
     end;
 end;
 
+{ `ValueError("a", 5)`: the construction in a call of pyexc_setargs, which gives
+  back the exception it is handed }
+function PyIsExcWithArgs(n: Integer): Boolean;
+begin
+  Result := (n >= 0) and (ASTKind[n] = AN_CALL) and (Integer(ASTIVal[n]) >= 0);
+  if Result then Result := Procs[ASTIVal[n]].Name = 'pyexc_setargs';
+end;
+
 { Is `n` a call whose class result the caller OWNS: a construction, or a
   class-typed call the discard rule above calls owned -- or a fresh-or-argument
   call, which the lowering makes owned on both arms (IRCallFreshOrArgSym).
@@ -36036,6 +36044,11 @@ function PyCallYieldsOwnedObj(n: Integer): Boolean;
 begin
   { A fold's value is its last element -- see PyNodeEndsInCall. }
   while (n >= 0) and (ASTKind[n] = AN_COMMA) do n := ASTRight[n];
+  if PyIsExcWithArgs(n) then
+  begin
+    Result := PyCallYieldsOwnedObj(ASTLeft[ASTLeft[n]]);
+    Exit;
+  end;
   { AN_VIRTUAL_CALL too: it keeps the proc index in IVal, and a method with an
     override returns owned exactly as a static one does. Without it
     `Kid(k).clone().v` / `b.clone().get()` leaked the clone whenever the class
@@ -39813,7 +39826,7 @@ begin
   Result := (n >= 0) and
     (((ASTKind[n] = AN_CALL) and (Integer(ASTIVal[n]) = -Ord(tkGetMem)) and
       (Integer(ASTRight[n]) >= REC_UCLASS_BASE)) or
-     ((ASTKind[n] = AN_COMMA) and PyCallYieldsOwnedObj(n)));
+     (((ASTKind[n] = AN_COMMA) or PyIsExcWithArgs(n)) and PyCallYieldsOwnedObj(n)));
 end;
 
 { `procIdx(n)` as a string-valued call -- the renderers pyobj_str_of,

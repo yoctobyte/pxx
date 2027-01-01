@@ -1,0 +1,8 @@
+slices flat
+sums flat
+args flat
+noargs flat
+handed flat
+made flat
+('a', [2, 3]) True ('a',) E('a', [2, 3])
+[1, 2, 3] (1, 2) ('a', 5) [ValueError('a', 5), FileNotFoundError(2, 'b')] [Errno 2] b

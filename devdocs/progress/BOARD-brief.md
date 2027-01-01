@@ -5,7 +5,7 @@ _ranked queue head, live locks, and what not to claim. Full grid with_
 _summaries: [`BOARD.md`](./BOARD.md). Per-track queue:_
 _`tools/progress.sh ready --track X`; single pick: `next --track X`._
 
-`working:3 unfinished:43 blocked:8 backlog:14 backlog_new:2 backlog-umbrella:17 backlog-core:113 backlog-nilpy:40 backlog-tools:72 backlog-pascal:18 backlog-decide:47 backlog-libs:22 backlog-cfront:38 backlog-web:9 backlog-windows:2 backlog-docs:1 backlog-esp:4 experimental:20 rainy-day:53 low-prio:79 known-incompat:6 float:23 done-followup:3 decided:157 done:6514 rejected:90`
+`working:3 unfinished:43 blocked:8 backlog:14 backlog_new:2 backlog-umbrella:17 backlog-core:113 backlog-nilpy:38 backlog-tools:72 backlog-pascal:20 backlog-decide:47 backlog-libs:22 backlog-cfront:38 backlog-web:9 backlog-windows:2 backlog-docs:1 backlog-esp:4 experimental:20 rainy-day:53 low-prio:79 known-incompat:6 float:23 done-followup:3 decided:157 done:6523 rejected:90`
 
 ## Held now (working/ — do not touch these files)
 
@@ -96,11 +96,11 @@ _`tools/progress.sh ready --track X`; single pick: `next --track X`._
 - `[p 70] [A]` bug-a-the-signal-alt-stack-is-32768-bytes-of-unconditional-bss (unblocks 1)
 - `[p 70] [A]` feature-a-an-extern-only-variable-still-reserves-its-storage (unblocks 1)
 - `[p 70] [A+O]` feature-opt-rtti-emit-on-use (unblocks 1)
+- `[p 70] [P]` bug-p-a-currency-beyond-9e11-is-not-exact
 - `[p 70] [T]` bug-t-a-recipe-that-self-skips-a-missing-oracle-is-not-counted-as-a-coverage-hole
 - `[p 68] [E]` feature-demo-songformatter-pxx-target
 - `[p 65] [U]` decide-t-the-full-suite-hook-refuses-prose-about-the-suite (unblocks 5)
 - `[p 65] [A]` bug-a-a-hand-built-com-interface-cannot-be-called (unblocks 1)
 - `[p 65] [N]` bug-n-a-list-index-past-32-bits-is-cut-to-32-bits
-- `[p 65] [T]` bug-t-run-target-sh-s-exit-code-is-discarded-at-1082-call-sites
 
 _382 more ready — `tools/progress.sh ready --track X` for a lane's full queue._
