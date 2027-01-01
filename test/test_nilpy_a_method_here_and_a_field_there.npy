@@ -1,0 +1,38 @@
+# o.build(..): a method of one class, a field of another, and a receiver of neither
+class Holder:
+    def __init__(self, f):
+        self.pad = [1, 2, 3]
+        self.build = f
+class Real:
+    def __init__(self): self.n = 7
+    def build(self, a, b=2, *, c=3, d=4): return ("real", self.n, a, b, c, d)
+class Sub(Real): pass
+class Dyn:
+    def __getattr__(self, name): return lambda a, b=2, c=3, d=4: (name, a, b, c, d)
+class Own:
+    pass
+def go(o, **kw): return o.build(1, 5, **kw)
+def go1(o): return o.build(1, c=8, d=9)
+def go6(o): return o.six(1, 2, 3, 4, 5, 6)
+def go7(o): return o.six(1, 2, 3, 4, 5, 6, k=7)
+class HS:
+    def __init__(self, f): self.pad = 1; self.six = f
+class RS:
+    def six(self, a, b, c, d, e, f, k=0): return [a, b, c, d, e, f, k]
+own = Own(); own.build = lambda a, b=0, c=0, d=0: ("own", a, b, c, d)
+for o in (Holder(lambda a, b=2, c=3, d=4: ("held", a, b, c, d)), Real(), Sub(), Dyn(), own):
+    print(go(o), go(o, c=6), go(o, **{"d": 1}), go1(o))
+for o in (HS(lambda a, b, c, d, e, f, k=1: (a, b, c, d, e, f, k)), RS()): print(go6(o), go7(o))
+for o in (object(), 5, None):
+    try: go1(o)
+    except AttributeError as e: print(e)
+
+
+class Held:
+    def __init__(self, f): self.take = f
+class Takes:
+    def take(self, a, b=2, *, c=3, d=4): return ("method", a, b, c, d)
+def t(o): return o.take(1, 5)
+def tk(o): return o.take(1, c=6)
+held = Held(lambda a, b=7, c=7, d=7: ("field", a, b, c, d))
+print(t(Takes()), t(held), tk(held), tk(Takes()))

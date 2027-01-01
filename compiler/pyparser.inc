@@ -24461,7 +24461,9 @@ end;
 { ONE arm of a variant field CALL: unbox the receiver, hard-cast it to `ci`,
   read the field and call through it with the ALREADY-PARSED argument list.
   Split out of PyMakeVariantFieldCall so several candidate classes can each get
-  an arm over the same arguments — see there. }
+  an arm over the same arguments — see there.
+  ci = -1: the receiver is of none of those classes, and what it has under that
+  name is looked up at run time. }
 function PyVariantFieldCallArm(baseNode, ci: Integer; const fname: AnsiString;
                                sigPi, argsHead, n: Integer;
                                kwNamesSym, kwValsSym: Integer): Integer;
@@ -24469,25 +24471,33 @@ var unboxArg, unboxCall, castNode, fieldNode: Integer;
     fldFi, fldTk, dispPi, dispArg: Integer;
     kwLit, kwCnt, kwTail, kwN, kwPad, kwNone: Integer;
 begin
-  fldFi := FindUField(ci, fname);
-  fldTk := Ord(tyPointer);
-  if fldFi >= 0 then fldTk := UFldTk[fldFi];
-  unboxArg := AllocNode(AN_ARG);
-  ASTLeft[unboxArg] := baseNode;
-  unboxCall := AllocNode(AN_CALL);
-  ASTIVal[unboxCall] := FindProc('pyvarobj');
-  if ASTIVal[unboxCall] < 0 then Error('Nil Python: pylib (pyvarobj) not loaded');
-  ASTTk[unboxCall] := Ord(tyPointer);
-  ASTLeft[unboxCall] := unboxArg;
-  castNode := AllocNode(AN_CLASS_CAST);
-  ASTLeft[castNode] := unboxCall;
-  ASTIVal[castNode] := ci;
-  ASTTk[castNode]   := Ord(tyClass);
-  fieldNode := AllocNode(AN_FIELD);
-  ASTLeft[fieldNode] := castNode;
-  ASTSOffset[fieldNode] := StoredName(fname);
-  ASTSLen[fieldNode] := Length(fname);
-  ASTTk[fieldNode] := fldTk;
+  if ci < 0 then
+  begin
+    fieldNode := PyMakeDynAttrGet(baseNode, fname);
+    fldTk := Ord(tyVariant);
+  end
+  else
+  begin
+    fldFi := FindUField(ci, fname);
+    fldTk := Ord(tyPointer);
+    if fldFi >= 0 then fldTk := UFldTk[fldFi];
+    unboxArg := AllocNode(AN_ARG);
+    ASTLeft[unboxArg] := baseNode;
+    unboxCall := AllocNode(AN_CALL);
+    ASTIVal[unboxCall] := FindProc('pyvarobj');
+    if ASTIVal[unboxCall] < 0 then Error('Nil Python: pylib (pyvarobj) not loaded');
+    ASTTk[unboxCall] := Ord(tyPointer);
+    ASTLeft[unboxCall] := unboxArg;
+    castNode := AllocNode(AN_CLASS_CAST);
+    ASTLeft[castNode] := unboxCall;
+    ASTIVal[castNode] := ci;
+    ASTTk[castNode]   := Ord(tyClass);
+    fieldNode := AllocNode(AN_FIELD);
+    ASTLeft[fieldNode] := castNode;
+    ASTSOffset[fieldNode] := StoredName(fname);
+    ASTSLen[fieldNode] := Length(fname);
+    ASTTk[fieldNode] := fldTk;
+  end;
 
   { A `Callable[...]` FIELD is a VARIANT now (PyAnnTypeAt), so the slot may hold
     any of the four callable shapes and the ONE thing that tells them apart is
@@ -24707,11 +24717,8 @@ end;
   the rung and let its absence be the answer: -1 means the caller keeps its
   previous shape, and a rung added later is picked up with no edit here.
 
-  SO AN ARITY PAST THE LAST RUNG KEEPS THE OLD UNCHECKED CAST, AND THAT IS A
-  REAL RESIDUAL RATHER THAN A DETAIL — say it here because the -1 above reads
-  like a tidy no-op. Today the rungs are pydyn_meth0..4, so a call of FIVE or
-  more arguments through a variant field on a receiver that is none of the
-  candidates still hard-casts.
+  Past the last rung the caller looks the attribute up and calls the value
+  (PyVariantFieldCallArm with ci = -1).
 
   AND THE OBVIOUS REPAIR IS THE ONE TO AVOID. PyMakeDynMethCall serves those
   arities through pydyn_methl, which takes the arguments as a TPyList — but
@@ -24915,55 +24922,16 @@ begin
     This mirrors PyMakeVariantField's read path arm for arm; see the doc block
     above for why the two used to differ.
 
-    KEYWORDS KEEP THE OLD SHAPE, and that is the one arm of this fix that is
-    NOT done. pydyn_meth's keyword channel is a '|'-separated kwspec string
-    built at the call site, while the keyword arguments here have already been
-    hoisted into TPyList temps (kwNamesSym/kwValsSym) whose contents are only
-    known at run time; there is no honest conversion between the two at this
-    point. PyDynMethL refuses a kwspec on the callable-attribute arm anyway
-    ("takes positional arguments only"), so routing keywords there would trade
-    a wrong answer for a new refusal. A keyword call through a variant field
-    whose receiver is none of the candidates therefore still hard-casts — the
-    same defect, narrowed to a shape nothing measured today reaches. Closing it
-    means teaching the dynamic path the hoisted-list carrier, which is its own
-    ticket and not a line here. }
+    With keywords, or more arguments than pydyn_meth<n> goes to, that dispatch
+    is two steps: what the receiver has under the name, then a call of it. }
   dynArm := -1;
   if kwNamesSym < 0 then
     dynArm := PyMakeDynMethCallFromArgs(baseNode, fname, argsHead, n);
+  if dynArm < 0 then
+    dynArm := PyVariantFieldCallArm(baseNode, -1, fname, -1, argsHead, n, kwNamesSym, kwValsSym);
 
-  if dynArm >= 0 then
-  begin
-    Result := PyForceVariant(dynArm);
-    for i := nc - 1 downto 0 do
-    begin
-      armN := PyForceVariant(PyVariantFieldCallArm(baseNode, cands[i], fname,
-                                                   sigs[i], argsHead, n,
-                                                   kwNamesSym, kwValsSym));
-      condN := PyMakeVariantIsTest(baseNode, cands[i]);
-      pairN := AllocNode(AN_PAIR);
-      ASTLeft[pairN] := armN;
-      ASTRight[pairN] := Result;
-      tern := AllocNode(AN_TERNARY);
-      ASTLeft[tern] := condN;
-      ASTRight[tern] := pairN;
-      ASTTk[tern] := Ord(tyVariant);
-      Result := tern;
-    end;
-    Exit;
-  end;
-
-  { one layout, one class: emit exactly what this used to emit }
-  if nc = 1 then
-  begin
-    Result := PyVariantFieldCallArm(baseNode, cands[0], fname, sigs[0], argsHead, n,
-                                    kwNamesSym, kwValsSym);
-    Exit;
-  end;
-
-  Result := PyForceVariant(PyVariantFieldCallArm(baseNode, cands[nc - 1], fname,
-                                                 sigs[nc - 1], argsHead, n,
-                                                 kwNamesSym, kwValsSym));
-  for i := nc - 2 downto 0 do
+  Result := PyForceVariant(dynArm);
+  for i := nc - 1 downto 0 do
   begin
     armN := PyForceVariant(PyVariantFieldCallArm(baseNode, cands[i], fname,
                                                  sigs[i], argsHead, n,
@@ -24992,6 +24960,14 @@ begin
   tail := PyHoistTail;
   baseNode := PyEvalOnce(baseNode);
   Result := PyFoldHoistSince(tail, PyMakeVariantFieldCall0(baseNode, ci, fname, sigPi));
+end;
+
+{ Has the class ci a field nm that can hold a function? }
+function PyFieldMayBeCalled(ci: Integer; const nm: AnsiString): Boolean;
+var f: Integer;
+begin
+  f := FindUField(ci, nm);
+  PyFieldMayBeCalled := (f >= 0) and ((UFldProcSig[f] >= 0) or (IntToTypeKind(UFldTk[f]) = tyVariant));
 end;
 
 { `w.meth(args)` where `w` is a VARIANT — a for-in loop variable, a list/dict
@@ -31113,11 +31089,13 @@ begin
     Result := PyMakeDynMethCall(baseNode, mname);
     Exit;
   end;
-  { `o.flow()`, a method of one class and a property of another, whose value
-    is what is called: a fixed slot ran whatever the other class has there }
+  { `o.flow()`, a method of one class and a property of another, or a field
+    there that may hold a function: its value is what is called. A fixed slot
+    ran whatever the other class has there. }
   if (hitCi >= 0) and (CurTok.Kind = tkLParen) and not PyRecIsPylibOwnClass(REC_UCLASS_BASE + hitCi) then
     for ci := 0 to UClsCount - 1 do
-      if not UClsIsRecord[ci] and (ci <> hitCi) and (FindUProp(ci, mname) >= 0) and
+      if not UClsIsRecord[ci] and (ci <> hitCi) and
+         ((FindUProp(ci, mname) >= 0) or PyFieldMayBeCalled(ci, mname)) and
          (FindUMeth(ci, mname) < 0) and not PyRecIsPylibOwnClass(REC_UCLASS_BASE + ci) then
       begin
         Result := PyMakeDynMethCall(baseNode, mname);

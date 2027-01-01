@@ -9482,13 +9482,6 @@ begin
   begin
     nPos := 0;
     while (nPos < nargs) and (pystr_of(kwNames.at(nPos)) = '') do Inc(nPos);
-    if nPos > 4 then
-    begin
-      kwNames.Free;
-      raise TypeError.Create(name + '() is dispatched at run time through a '
-        + 'callable attribute, which takes keywords after at most 4 positional '
-        + 'arguments');
-    end;
     kn := TPyList.Create;
     kv := TPyList.Create;
     for i := nPos to nargs - 1 do
@@ -9497,6 +9490,17 @@ begin
       kv.append(args.at(i));
     end;
     kwNames.Free;
+    if nPos > 4 then
+    begin
+      kwNames := TPyList.Create;                 { the positional ones }
+      for i := 0 to nPos - 1 do kwNames.append(args.at(i));
+      try
+        Result := pyvar_callv_kw_star(cb, kwNames, kn, kv);
+      finally
+        PXXObjRelease(Pointer(kwNames)); kn.Free; kv.Free;
+      end;
+      Exit;
+    end;
     for i := 0 to 3 do
       if i < nPos then pa[i] := args.at(i) else pa[i] := pynone;
     try
