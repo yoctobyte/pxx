@@ -158,4 +158,4 @@ Decided "as written". The compiler starts itself again with the flag at the
 import: exact, no scan. Test: threadsafe_by_itself. commit PENDING-COMMIT.
 
 ## Log
-- 2027-01-01 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2027-01-01 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 76fac3b747.
