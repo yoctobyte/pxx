@@ -80,3 +80,12 @@ instantiating it (find an existing instance; CxtNoteEarly already keys
 `S<decl><args>` before an instance exists), or do not keep an instance
 whose value argument did not fold for a cycle (redo it when asked again,
 as 2fc9eabcf4 does for layouts). Both are broad; parked here.
+
+## 2027-01-01: keying without instantiating is not enough
+
+Tried: CxtTypeKeyS's ctkSpecial arm takes CxtFindInstance (an existing
+instance only) and otherwise the early `S<decl><args>` key. The 36-line
+model still fails the same way, so the variant is also instantiated early
+on another path (not only to key vector<Decl>'s argument). Next: the
+enter/leave probe in CxtInstantiateClass again, with this change in, to
+see the new path.
