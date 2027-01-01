@@ -8309,6 +8309,50 @@ begin
   else PointeeByteSize := TypeStorageSize(tk, recName);
 end;
 
+procedure DynElemShape(node: Integer; var tk, rec, row: Integer);
+{ A dynamic array's element, a row in the form every spelling shares: behind a
+  pointer or in a field a row is a hidden record of the same bytes. }
+var fi: Integer;
+begin
+  tk := Ord(NodeDynBaseTk(node)); rec := NodeDynBaseRec(node); row := NodeDynElemRowLen(node);
+  if tk <> Ord(tyRecord) then begin rec := REC_NONE; Exit; end;
+  if not RowWrapIsPlain(rec) then Exit;
+  fi := UClsFBase[rec - REC_UCLASS_BASE];
+  tk := UFldTk[fi]; row := UFldArrLen[fi]; rec := UFldRec_[fi];
+  if tk <> Ord(tyRecord) then rec := REC_NONE;
+end;
+
+function SameDynElem(a, b: Integer): Boolean;
+var t1, r1, n1, t2, r2, n2: Integer;
+begin
+  DynElemShape(a, t1, r1, n1);
+  DynElemShape(b, t2, r2, n2);
+  Result := (t1 = t2) and (r1 = r2) and (n1 = n2);
+end;
+
+function DynEditOnlyIf(cond, pre, edit: Integer): Integer;
+{ Delete of nothing and Insert of nothing leave the array alone, shared as it
+  was: a fresh copy no longer followed the other name of it.
+  bug-p-a-delete-that-removes-nothing-unshares-the-array }
+var pair: Integer;
+begin
+  pair := AllocNode(AN_PAIR); ASTLeft[pair] := edit; ASTRight[pair] := -1;
+  Result := AllocNode(AN_IF);
+  ASTLeft[Result] := cond; ASTRight[Result] := pair;
+  if pre >= 0 then Result := GenMakeSeq(pre, GenMakeSeq(Result, -1));
+end;
+
+function SpillOrdinal(n: Integer; var pre: Integer): Integer;
+{ n, evaluated once before the statement; the node that reads it }
+var t: Integer;
+begin
+  Result := n;
+  if ASTKind[n] = AN_INT_LIT then Exit;
+  t := AllocVar('', tyInteger);
+  pre := GenMakeSeq(pre, GenMakeSeq(GenMakeAssign(GenMakeIdent(t, tyInteger), n), -1));
+  Result := GenMakeIdent(t, tyInteger);
+end;
+
 function BuildDisposeStmt(valNode: Integer): Integer;
 var freeCall, argSeq, der, fin, cond, nilLit, pair, emptyLit, rec: Integer;
     tk: TTypeKind; recName, derefRem, derefBaseTk, derefBaseRec: Integer;
@@ -8354,7 +8398,7 @@ begin
   ASTTk[der] := StrValTk(tk);
 
   fin := -1;
-  if StaticArraySourceInfo(der, saCnt, saTk, saRec, saSz) then
+  if FinalizeArrayInfo(der, saCnt, saTk, saRec, saSz) then
   begin
     { p: ^array[..] of T -- asked FIRST, because the deref carries the
       ELEMENT's type and the arms below would read one element }
@@ -9845,6 +9889,12 @@ begin
           Expect(tkRParen, ')');
           if FindProc('PXXDynDelNewLen') < 0 then
             Error('Delete: dynamic-array helper unavailable (needs the builtin unit; not on ESP)');
+          frozenDest := -1;
+          if PasSourceNow then
+          begin
+            opNode := SpillOrdinal(opNode, frozenDest);
+            stepsNode := SpillOrdinal(stepsNode, frozenDest);
+          end;
           exprNode := AllocNode(AN_DYN_DELETE);
           ASTLeft[exprNode] := valNode;
           argSeq := AllocNode(AN_ARG); ASTLeft[argSeq] := opNode;
@@ -9860,6 +9910,14 @@ begin
           if ASTKind[argIdx] = AN_IDENT then ASTTk[argIdx] := Ord(tyPointer);
           node := AllocNode(AN_ASSIGN);
           ASTLeft[node] := argIdx; ASTRight[node] := exprNode;
+          if PasSourceNow then
+            node := DynEditOnlyIf(
+              GenMakeBinop(tkAnd,
+                GenMakeBinop(tkAnd,
+                  GenMakeBinop(tkGt, CloneAST(stepsNode), GenMakeIntLit(0), tyBoolean),
+                  GenMakeBinop(tkGe, CloneAST(opNode), GenMakeIntLit(0), tyBoolean), tyBoolean),
+                GenMakeBinop(tkLt, CloneAST(opNode), GenMakeLengthCallNode(CloneAST(valNode)), tyBoolean), tyBoolean),
+              frozenDest, node);
         end
         else
         begin
@@ -9992,9 +10050,10 @@ begin
              Syms[ASTIVal[exprNode]].IsArray and (Syms[ASTIVal[exprNode]].ArrLen = -1) then
           begin
             insSrcSym := ASTIVal[exprNode];
-            if (Syms[insSrcSym].ElemType <> NodeDynBaseTk(valNode)) or
-               ((NodeDynBaseTk(valNode) = tyRecord) and
-                (Syms[insSrcSym].ElemRecName <> NodeDynBaseRec(valNode))) then
+            if ((Syms[insSrcSym].ElemType <> NodeDynBaseTk(valNode)) or
+                ((NodeDynBaseTk(valNode) = tyRecord) and
+                 (Syms[insSrcSym].ElemRecName <> NodeDynBaseRec(valNode)))) and
+               not (PasSourceNow and SameDynElem(exprNode, valNode)) then
               Error('Insert: the source array''s element type differs from the destination''s');
             { Same depth = the SPLICE. One level shallower = an ordinary
               one-element insert of a sub-array into a nested destination
@@ -10006,6 +10065,18 @@ begin
               Error('Insert: the source array''s nesting differs from the destination''s');
             insSplice := insSrcSym >= 0;
           end
+          else if PasSourceNow and (NodeDynDepth(exprNode) > 0) and (ASTKind[exprNode] <> AN_ARRAY_CTOR) then
+          begin
+            { the same two meanings for an array that is no plain variable: a
+              field, an element, what a pointer points at, a result. Its address
+              or handle used to go in as one element.
+              bug-p-insert-of-an-array-that-is-no-variable-stores-its-address }
+            if not SameDynElem(exprNode, valNode) then
+              Error('Insert: the source array''s element type differs from the destination''s');
+            insSplice := NodeDynDepth(exprNode) = NodeDynDepth(valNode);
+            if not insSplice and (NodeDynDepth(exprNode) <> NodeDynDepth(valNode) - 1) then
+              Error('Insert: the source array''s nesting differs from the destination''s');
+          end
           { A retagged element list has no SYMBOL, so "is this a splice" cannot
             stay spelled as `insSrcSym >= 0` -- one predicate, both spellings,
             because the three readers below must agree about the same call. }
@@ -10015,6 +10086,7 @@ begin
           { A nested destination's elements are sub-array handles, so a plain
             scalar/record value cannot be one of them. }
           if (NodeDynDepth(valNode) > 1) and (not insSplice) and
+             not (PasSourceNow and (NodeDynDepth(exprNode) = NodeDynDepth(valNode) - 1)) and
              not ((ASTKind[exprNode] = AN_IDENT) and (ASTIVal[exprNode] >= 0) and
                   Syms[ASTIVal[exprNode]].IsArray) then
             Error('Insert: a nested dynamic array takes a sub-ARRAY as the inserted value');
@@ -10041,6 +10113,15 @@ begin
           if ASTKind[argIdx] = AN_IDENT then ASTTk[argIdx] := Ord(tyPointer);
           node := AllocNode(AN_ASSIGN);
           ASTLeft[node] := argIdx; ASTRight[node] := stepsNode;
+          if insSplice and PasSourceNow and (ASTKind[exprNode] in [AN_IDENT, AN_FIELD, AN_DEREF, AN_INDEX]) then
+            if DynTargetIsRereadable(exprNode) then
+            begin
+              frozenDest := -1;
+              ASTLeft[lastArg] := SpillOrdinal(opNode, frozenDest);
+              node := DynEditOnlyIf(
+                GenMakeBinop(tkGt, GenMakeLengthCallNode(CloneAST(exprNode)), GenMakeIntLit(0), tyBoolean),
+                frozenDest, node);
+            end;
         end
         else
         begin

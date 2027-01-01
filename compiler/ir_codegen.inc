@@ -2483,8 +2483,11 @@ begin
     EmitLoadImmArm32(9, off);
     EmitI32($E08B9009);                       { add r9, fp, r9 }
     EmitI32($E3A00000);                       { mov r0, #0 }
+    { post-indexed: a record past 4 KB is beyond the offset field }
     for k := 0 to (nbytes div 4) - 1 do
-      EmitI32($E5890000 or (k * 4));          { str r0, [r9, #4k] }
+      EmitI32($E4890004);                     { str r0, [r9], #4 }
+    for k := 1 to nbytes mod 4 do
+      EmitI32($E4C90001);                     { strb r0, [r9], #1 }
   end
   else if TargetArch = TARGET_AARCH64 then
   begin
@@ -2492,9 +2495,11 @@ begin
     EmitI32($8B0903A9);                       { add x9, x29, x9 }
     EmitI32($D2800000);                       { movz x0, #0 }
     for k := 0 to (nbytes div 8) - 1 do
-      EmitI32($F9000120 or (k shl 10));       { str x0, [x9, #8k] }
+      EmitI32($F8008520);                     { str x0, [x9], #8 }
     if (nbytes mod 8) >= 4 then
-      EmitI32($B9000120 or (((nbytes div 8) * 8 div 4) shl 10));  { str w0, [x9, #4k] }
+      EmitI32($B8004520);                     { str w0, [x9], #4 }
+    for k := 1 to nbytes mod 4 do
+      EmitI32($38001520);                     { strb w0, [x9], #1 }
   end
   else if TargetArch = TARGET_RISCV32 then
   begin
@@ -2546,6 +2551,11 @@ begin
       begin EmitB($48); EmitB($C7); EmitB($85); EmitI32(off + k * 8); EmitI32(0); end;
     if (nbytes mod 8) >= 4 then
       begin EmitB($C7); EmitB($85); EmitI32(off + (nbytes div 8) * 8); EmitI32(0); end;  { mov dword [rbp+off], 0 }
+    { ...and the last one to three bytes of a packed record: a string in them
+      was released as it was found
+      bug-p-the-last-bytes-of-a-packed-record-temporary-are-not-cleared }
+    for k := (nbytes div 4) * 4 to nbytes - 1 do
+      begin EmitB($C6); EmitB($85); EmitI32(off + k); EmitB(0); end;          { mov byte [rbp+off], 0 }
   end;
 end;
 

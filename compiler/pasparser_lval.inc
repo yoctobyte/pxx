@@ -9102,6 +9102,7 @@ begin
     fld := GetASTIdentName(node);
     if not RecFieldIsArray(rec, fld) then Exit;
     if RecFieldDynDepth(rec, fld) <> 0 then Exit;
+    if PasSourceNow then if RecFieldElemDynDepth(rec, fld) <> 0 then Exit;   { of `array of Char` }
     if RecFieldArrNDims(rec, fld) > 1 then Exit;
     if RecFieldType(rec, fld) <> tyChar then Exit;
     flat := RecFieldArrLen(rec, fld);
@@ -9117,6 +9118,7 @@ begin
       compile-time extent. }
     if IntToTypeKind(ASTTk[node]) <> tyChar then Exit;
     if not IsDerefPtrArray(node) then Exit;
+    if PasSourceNow then if DerefArrElemDynDepth(node) > 0 then Exit;
     if not DerefPtrArrayInfo(node, ec, lo, flat) then Exit;
     if flat <= 0 then Exit;
     if ec <> flat then Exit;               { multi-dimensional pointee }
@@ -9175,6 +9177,13 @@ begin
     if not NDRowSourceInfo(node, rowCnt, rowTk, rowRec) then Exit;
     if ASTNDRowSubs[node] <> NDInfoNDims - 1 then Exit;
     if rowTk <> tyChar then Exit;
+    { a row of `array of Char` }
+    if PasSourceNow then
+      case ASTKind[ASTLeft[node]] of
+        AN_IDENT: if SymElemDynDepth[ASTIVal[ASTLeft[node]]] > 0 then Exit;
+        AN_DEREF: if DerefArrElemDynDepth(ASTLeft[node]) > 0 then Exit;
+        AN_FIELD: if RecFieldElemDynDepth(ResolveNodeRec(ASTLeft[ASTLeft[node]]), GetASTIdentName(ASTLeft[node])) > 0 then Exit;
+      end;
     if rowCnt <= 0 then Exit;
     Result := rowCnt;
   end;

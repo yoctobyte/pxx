@@ -1,0 +1,16 @@
+a1 0; a2 0; a3 0; a4 0; a5 0; a6 0; a7 0; a8 0; a9 0; 
+start 0 
+past 2 99
+zero 2 99
+last 1 1
+neg 2 99
+neg1 2 99
+negc 2 99
+insempty 2 99
+insfar 2 99
+far 2 99
+setlen same 2 1
+copy 2 1
+neg3 2 99
+concat 2 1
+plus 2 1

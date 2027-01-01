@@ -895,6 +895,7 @@ function DynTargetIsRereadable(node: Integer): Boolean;
     Result := False;
     if n < 0 then Exit;
     if (ASTKind[n] = AN_INT_LIT) or (ASTKind[n] = AN_IDENT) then Result := True
+    else if ASTKind[n] = AN_NEG then Result := Plain(ASTLeft[n])
     else if ASTKind[n] = AN_BINOP then
       Result := ((ASTIVal[n] = Ord(tkPlus)) or (ASTIVal[n] = Ord(tkMinus)) or (ASTIVal[n] = Ord(tkStar))) and
                 Plain(ASTLeft[n]) and Plain(ASTRight[n]);

@@ -1459,6 +1459,7 @@ AN_PAIR Left clsRefCall
 AN_PAIR Left dcall
 AN_PAIR Left dfltNode
 AN_PAIR Left dn
+AN_PAIR Left edit
 AN_PAIR Left elseBody
 AN_PAIR Left elseSeq
 AN_PAIR Left fin

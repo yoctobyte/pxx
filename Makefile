@@ -30836,6 +30836,20 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_short_strings_and_rows_behind_pointers | diff -u test/test_short_strings_and_rows_behind_pointers.expected -
 	./$(COMPILER) test/test_pointers_in_nested_arrays.pas $(TESTTMP)/test_pointers_in_nested_arrays > /dev/null
 	$(TESTTMP)/test_pointers_in_nested_arrays | diff -u test/test_pointers_in_nested_arrays.expected -
+	./$(COMPILER) test/test_computed_strings_into_short_strings.pas $(TESTTMP)/test_computed_strings_into_short_strings > /dev/null
+	$(TESTTMP)/test_computed_strings_into_short_strings | diff -u test/test_computed_strings_into_short_strings.expected -
+	./$(COMPILER) test/test_packed_record_temporaries.pas $(TESTTMP)/test_packed_record_temporaries > /dev/null
+	$(TESTTMP)/test_packed_record_temporaries | diff -u test/test_packed_record_temporaries.expected -
+	./$(COMPILER) test/test_fixed_arrays_of_char_arrays.pas $(TESTTMP)/test_fixed_arrays_of_char_arrays > /dev/null
+	$(TESTTMP)/test_fixed_arrays_of_char_arrays | diff -u test/test_fixed_arrays_of_char_arrays.expected -
+	./$(COMPILER) test/test_delete_and_insert_of_nothing.pas $(TESTTMP)/test_delete_and_insert_of_nothing > /dev/null
+	$(TESTTMP)/test_delete_and_insert_of_nothing | diff -u test/test_delete_and_insert_of_nothing.expected -
+	./$(COMPILER) test/test_insert_an_array_that_is_no_variable.pas $(TESTTMP)/test_insert_an_array_that_is_no_variable > /dev/null
+	$(TESTTMP)/test_insert_an_array_that_is_no_variable | diff -u test/test_insert_an_array_that_is_no_variable.expected -
+	./$(COMPILER) test/test_heap_balance_of_nested_arrays.pas $(TESTTMP)/test_heap_balance_of_nested_arrays > /dev/null
+	$(TESTTMP)/test_heap_balance_of_nested_arrays | diff -u test/test_heap_balance_of_nested_arrays.expected -
+	./$(COMPILER) test/test_heap_balance_of_fixed_arrays.pas $(TESTTMP)/test_heap_balance_of_fixed_arrays > /dev/null
+	$(TESTTMP)/test_heap_balance_of_fixed_arrays | diff -u test/test_heap_balance_of_fixed_arrays.expected -
 	./$(COMPILER) test/test_matrix_of_dynamic_arrays_behind_a_pointer.pas $(TESTTMP)/test_matrix_of_dynamic_arrays_behind_a_pointer > /dev/null
 	$(TESTTMP)/test_matrix_of_dynamic_arrays_behind_a_pointer | diff -u test/test_matrix_of_dynamic_arrays_behind_a_pointer.expected -
 	./$(COMPILER) -O2 --target=i386 test/c_i386_many_register_local_accesses.c $(TESTTMP)/c_i386_many_register_local_accesses > /dev/null

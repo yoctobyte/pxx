@@ -4674,8 +4674,8 @@ begin
     MatchArgRec[i] := ResolveNodeRec(node);
     { `p^`, p a pointer to an array of rows: a parameter names the row's record
       bug-p-a-pointer-to-an-array-of-rows-of-records-is-refused-as-an-argument }
-    if PasSourceNow and (ASTKind[node] = AN_DEREF) and (argTk = tyRecord) then
-      if NodeDynDepth(node) > 0 then
+    if PasSourceNow and (argTk = tyRecord) then
+      if NodeDynDepth(node) = 1 then
         if RowWrapIsPlain(MatchArgRec[i]) then
           MatchArgRec[i] := UFldRec_[UClsFBase[MatchArgRec[i] - REC_UCLASS_BASE]];
   end

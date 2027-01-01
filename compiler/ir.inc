@@ -421,6 +421,7 @@ end;
 procedure IRReset;
 begin
   IRCount := 0;
+  FrozenStoreTmp := -1;
   PyMarkTop := 0;   { a routine that ends in a return leaves its marks }
   IRLabelCount := 0;
   IRLoopStackDepth := 0;
@@ -8261,7 +8262,8 @@ begin
   if (argAST >= 0) and (pathIdx < MAX_PROC_PARAMS) and (cpi >= 0) then
   begin
     row := ProcParamRecId[cpi * MAX_PROC_PARAMS + pathIdx];
-    if (Procs[cpi].Params[pathIdx].TypeKind = tyRecord) and RecIsRowWrap(row) then
+    if (Procs[cpi].Params[pathIdx].TypeKind = tyRecord) and RecIsRowWrap(row) and
+       (ProcParamElemDynDepth[cpi * MAX_PROC_PARAMS + pathIdx] = 0) then   { not `array of T`, T an array of rows }
     begin
       { rows held as hidden records: one record a row. A single row is an array
         of one, as in fpc }
@@ -8513,6 +8515,24 @@ end;
   float() and len() were flat. `force` binds unconditionally, for a value the
   caller knows it just minted (pystr_ofchar). An lvalue is a borrow and passes
   through untouched. }
+function IRBindForFrozenStore(value: Integer; destTk: TTypeKind): Integer;
+{ A store into a string[N] copies the characters, so a string computed for it
+  (a concatenation, a call's result) still needs an owner that frees it: one
+  hidden local per body, which the next such store releases.
+  bug-p-a-computed-string-stored-in-a-short-string-leaks }
+begin
+  Result := value;
+  if (value < 0) or not TypeIsFrozenString(destTk) then Exit;
+  if (IntToTypeKind(IRTk[value]) <> tyAnsiString) or not IRNodeOwnsManagedStr(value) then Exit;
+  if FrozenStoreTmp < 0 then
+  begin
+    FrozenStoreTmp := AllocVar('', tyAnsiString);
+    SymIsHiddenArgTemp[FrozenStoreTmp] := True;
+  end;
+  IRAppend(IR_STORE_SYM, FrozenStoreTmp, value, -1, 0, Ord(tyAnsiString));
+  Result := IRAppend(IR_LOAD_SYM, FrozenStoreTmp, -1, -1, 0, Ord(tyAnsiString));
+end;
+
 function IRBindFreshStrArg(argAST, value: Integer; force: Boolean): Integer;
 var sym: Integer;
 begin
@@ -16966,7 +16986,7 @@ begin
           handle, so what we capture is that handle -- an rvalue dyn-array
           ident lowers to it, same as the splice arm above. }
         dcValTmp := AllocVar('', tyPointer);
-        IRAppend(IR_STORE_SYM, dcValTmp, IRLowerAST(dcCntAst), -1, 0, Ord(tyPointer));
+        IRAppend(IR_STORE_SYM, dcValTmp, IRParkManagedDyn(IRLowerAST(dcCntAst), dcCntAst), -1, 0, Ord(tyPointer));
       end
       else if NodeDynElemRowLen(dcSrcAst) > 0 then
       begin
@@ -22651,6 +22671,7 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
         end;
         if ASTKind[ASTLeft[node]] = AN_IDENT then
         begin
+          value := IRBindForFrozenStore(value, Syms[ASTIVal[ASTLeft[node]]].TypeKind);
           Result := IRAppend(IR_STORE_SYM, ASTIVal[ASTLeft[node]], value, -1, 0, ASTTk[ASTLeft[node]]);
           { In C an assignment is an expression yielding the stored value, so load
             it back; this lets `g(p = x)` / `(p = x)->f` use the value. Pascal keeps
@@ -22660,6 +22681,7 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
         end
         else
         begin
+          value := IRBindForFrozenStore(value, lhsStoreTk);
           leftAddr := IRLowerDestAddress(ASTLeft[node]);
           Result := IRAppend(IR_STORE_MEM, leftAddr, value, -1, lhsStrCap, Ord(lhsStoreTk));
           if CProgramMode then
