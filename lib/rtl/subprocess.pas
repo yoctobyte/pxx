@@ -75,6 +75,7 @@ type
     output: Variant;     { what was captured before the deadline, or None }
     stdout: Variant;     { the same value as output, as in CPython }
     stderr: Variant;
+    constructor Create(const cmd, timeout: Variant; const output: Variant = 0; const stderr: Variant = 0);
   end;
 
   { run(check=True) on a non-zero exit, and check_returncode().
@@ -86,6 +87,7 @@ type
     output: Variant;
     stdout: Variant;
     stderr: Variant;
+    constructor Create(const returncode, cmd: Variant; const output: Variant = 0; const stderr: Variant = 0);
   end;
 
   { what the child does before it becomes the program }
@@ -153,8 +155,10 @@ type
     returncode: Integer;
     stdout: Variant;
     stderr: Variant;
+    constructor Create(const args, returncode: Variant; const stdout: Variant = 0; const stderr: Variant = 0);
     { CalledProcessError if returncode is not 0 }
     procedure check_returncode;
+    function __repr__: AnsiString;
   end;
 
 { `subprocess.run(argv, ...)` — waits, and hands back a CompletedProcess. cwd
@@ -592,6 +596,74 @@ begin
   Failed(SP_EXEC, saved);
 end;
 
+{ None for an argument that was not given }
+function OrNone(const v: Variant): Variant;
+begin
+  if pyvar_is_inttag(v) then Result := pynone else Result := v;
+end;
+
+{ e.args }
+function TwoArgs(const a, b: Variant): Variant;
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a); l.append(b);
+  Result := l;
+  PXXObjRelease(Pointer(l));
+end;
+
+constructor TimeoutExpired.Create(const cmd, timeout: Variant; const output, stderr: Variant);
+begin
+  inherited Create('');
+  SetArgsV(TwoArgs(cmd, timeout));
+  Message := 'Command ''' + pystr_of(cmd) + ''' timed out after ' + pystr_of(timeout) + ' seconds';
+  Self.cmd := cmd;
+  Self.timeout := timeout;
+  Self.output := OrNone(output);
+  Self.stdout := Self.output;
+  Self.stderr := OrNone(stderr);
+end;
+
+{ str() of a signal.Signals }
+function SignalText(n: Integer): AnsiString;
+const names = 'HUP INT QUIT ILL TRAP ABRT BUS FPE KILL USR1 SEGV USR2 PIPE ALRM TERM STKFLT CHLD CONT STOP TSTP ' +
+              'TTIN TTOU URG XCPU XFSZ VTALRM PROF WINCH IO PWR SYS ';
+var i, k, at: Integer;
+begin
+  Result := 'unknown signal ' + IntToStr(n);
+  if n = 34 then Result := '<Signals.SIGRTMIN: 34>';
+  if n = 64 then Result := '<Signals.SIGRTMAX: 64>';
+  k := 1; at := 1;
+  for i := 1 to Length(names) do
+    if names[i] = ' ' then
+    begin
+      if k = n then
+      begin
+        Result := '<Signals.SIG' + Copy(names, at, i - at) + ': ' + IntToStr(n) + '>';
+        Exit;
+      end;
+      Inc(k);
+      at := i + 1;
+    end;
+end;
+
+constructor CalledProcessError.Create(const returncode, cmd: Variant; const output, stderr: Variant);
+var n: Int64;
+begin
+  inherited Create('');
+  SetArgsV(TwoArgs(returncode, cmd));
+  n := 0;
+  if pyvartag(returncode) <> 0 then n := pyvar_to_int(returncode);
+  Message := 'Command ''' + pystr_of(cmd) + '''';
+  if n < 0 then Message := Message + ' died with ' + SignalText(-n) + '.'
+  else Message := Message + ' returned non-zero exit status ' + pystr_of(returncode) + '.';
+  Self.returncode := n;
+  Self.cmd := cmd;
+  Self.output := OrNone(output);
+  Self.stdout := Self.output;
+  Self.stderr := OrNone(stderr);
+end;
+
 { The pid of the child, which has become the program when this answers; or why
   it has not, and then there is none any more. }
 function Spawn(var c: TChild; var stage, why: Integer): Integer;
@@ -1017,10 +1089,7 @@ procedure RaiseTimeout(const cmd, timeout: Variant; const outS, errS: AnsiString
                        outPiped, errPiped: Boolean);
 var e: TimeoutExpired;
 begin
-  e := TimeoutExpired.Create('Command ''' + pyvar_repr(cmd) + ''' timed out after ' +
-                             pystr_of(timeout) + ' seconds');
-  e.cmd := cmd;
-  e.timeout := timeout;
+  e := TimeoutExpired.Create(cmd, timeout);
   if outPiped then e.output := bytes(outS) else e.output := pynone;
   e.stdout := e.output;
   if errPiped then e.stderr := bytes(errS) else e.stderr := pynone;
@@ -1174,18 +1243,24 @@ end;
 procedure RaiseCalled(code: Integer; const cmd, outV, errV: Variant);
 var e: CalledProcessError;
 begin
-  if code < 0 then
-    e := CalledProcessError.Create('Command ''' + pyvar_repr(cmd) + ''' died with signal ' +
-                                   IntToStr(-code) + '.')
-  else
-    e := CalledProcessError.Create('Command ''' + pyvar_repr(cmd) +
-                                   ''' returned non-zero exit status ' + IntToStr(code) + '.');
-  e.returncode := code;
-  e.cmd := cmd;
-  e.output := outV;
-  e.stdout := outV;
-  e.stderr := errV;
+  e := CalledProcessError.Create(code, cmd, outV, errV);
   raise e;
+end;
+
+constructor CompletedProcess.Create(const args, returncode: Variant; const stdout, stderr: Variant);
+begin
+  Self.args := args;
+  Self.returncode := pyvar_to_int(returncode);
+  if pyvar_is_inttag(stdout) then Self.stdout := pynone else Self.stdout := stdout;
+  if pyvar_is_inttag(stderr) then Self.stderr := pynone else Self.stderr := stderr;
+end;
+
+function CompletedProcess.__repr__: AnsiString;
+begin
+  Result := 'CompletedProcess(args=' + pyrepr_of(args) + ', returncode=' + IntToStr(returncode);
+  if pyvartag(stdout) <> 0 then Result := Result + ', stdout=' + pyrepr_of(stdout);
+  if pyvartag(stderr) <> 0 then Result := Result + ', stderr=' + pyrepr_of(stderr);
+  Result := Result + ')';
 end;
 
 procedure CompletedProcess.check_returncode;
@@ -1235,7 +1310,7 @@ begin
     if p.stderr <> nil then p.stderr.close;
     RaiseTimeout(args, timeout, outS, errS, p.stdout <> nil, p.stderr <> nil);
   end;
-  cp := CompletedProcess.Create;
+  cp := CompletedProcess.Create(args, 0);
   cp.args := args;
   cp.returncode := p.returncode;
   if p.stdout <> nil then cp.stdout := Captured(outS, p) else cp.stdout := pynone;

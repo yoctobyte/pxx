@@ -1,0 +1,16 @@
+CompletedProcess(args=['a', 1], returncode=0, stdout=b'hello') ['a', 1] 0 b'hello' None
+CompletedProcess(args='cmd', returncode=3, stderr='bad') None bad
+Command 'cmd' returned non-zero exit status 3. bad cmd 3
+CompletedProcess(args=('x',), returncode=-9, stdout='', stderr=b'')
+CompletedProcess(args=['sh', '-c', 'echo x; exit 2'], returncode=2, stdout=b'x\n') CompletedProcess(args=['true'], returncode=0) CompletedProcess(args='echo y', returncode=0, stdout='y\n', stderr='')
+2 True
+CalledProcessError Command '['sh', '-c', 'exit 3']' returned non-zero exit status 3.
+CalledProcessError Command 'exit 3' returned non-zero exit status 3.
+TimeoutExpired Command '['sleep', '9']' timed out after 0.3 seconds
+CalledProcessError Command '['sh', '-c', 'kill -9 $$']' died with <Signals.SIGKILL: 9>.
+Command 'make' returned non-zero exit status 4. 4 make b'out' b'out' err
+Command '['x']' timed out after 2.5 seconds ['x'] 2.5 b'o' b'o' None
+CalledProcessError(4, 'make') (4, 'make') TimeoutExpired(['x'], 2.5) (['x'], 2.5)
+Failed Command '['ls']' returned non-zero exit status 7. because ['ls'] 7 because because
+Command 'k' died with <Signals.SIGTERM: 15>. s None
+Command 'k' timed out after 3 seconds None

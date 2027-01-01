@@ -1,0 +1,35 @@
+# a CompletedProcess the program makes itself
+from subprocess import CompletedProcess, CalledProcessError, run, PIPE
+c = CompletedProcess(["a", 1], 0, b"hello", None)
+print(c, c.args, c.returncode, c.stdout, c.stderr)
+c.check_returncode()
+c = CompletedProcess("cmd", 3, stderr="bad")
+print(repr(c), c.stdout, c.stderr)
+try: c.check_returncode()
+except CalledProcessError as e: print(e, e.stderr, e.cmd, e.returncode)
+print(CompletedProcess(args=("x",), returncode=-9, stdout="", stderr=b""))
+print(run(["sh", "-c", "echo x; exit 2"], stdout=PIPE), run(["true"]), run("echo y", shell=True, capture_output=True, text=True))
+K = CompletedProcess
+print(K(1, 2).returncode, isinstance(K(1, 2), CompletedProcess))
+
+# the errors, made by the library and by the program
+import subprocess
+for c, sh in ((["sh", "-c", "exit 3"], False), ("exit 3", True), (["sleep", "9"], False), (["sh", "-c", "kill -9 $$"], False)):
+    try: run(c, shell=sh, check=True, timeout=0.3)
+    except subprocess.SubprocessError as e: print(type(e).__name__, e)
+e = CalledProcessError(4, "make", output=b"out", stderr="err")
+print(e, e.returncode, e.cmd, e.output, e.stdout, e.stderr)
+t = subprocess.TimeoutExpired(["x"], 2.5, output=b"o")
+print(t, t.cmd, t.timeout, t.output, t.stdout, t.stderr)
+print(repr(e), e.args, repr(t), t.args)
+class Failed(CalledProcessError):
+    def __init__(self, cmd, why):
+        super().__init__(7, cmd, output=why)
+        self.why = why
+    def __str__(self): return super().__str__() + " " + self.why
+try: raise Failed(["ls"], "because")
+except CalledProcessError as x: print(type(x).__name__, x, x.cmd, x.returncode, x.stdout, x.why)
+try: raise CalledProcessError(returncode=-15, cmd="k", stderr="s")
+except CalledProcessError as x: print(x, x.stderr, x.output)
+try: raise subprocess.TimeoutExpired(cmd="k", timeout=3)
+except subprocess.SubprocessError as x: print(x, x.output)
