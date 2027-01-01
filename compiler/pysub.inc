@@ -8955,7 +8955,7 @@ end;
   the inner generator is given the exception (pygen_deliver). `return v` keeps v
   for StopIteration.value. }
 procedure PySubYieldValues(lo: Integer);
-var i, s, h, e, k, d, line: Integer; sends, throws, yf: Boolean; num: AnsiString; b, t: TPyTokBuf;
+var i, s, h, e, k, d, q, line: Integer; sends, throws, yf: Boolean; num: AnsiString; b, t, els: TPyTokBuf;
 begin
   sends := False;
   yf := False;
@@ -9065,14 +9065,38 @@ begin
           PyTbInsert(e + 1, b);
         end;
         k := PyNcEnd(s);
-        if (Tokens[e + 2].Kind <> tkIndent) or (k < 0) or (Tokens[k].Kind = tkElse) or PyNcIs(k, 'else') then Continue;
+        if (Tokens[e + 2].Kind <> tkIndent) or (k < 0) then Continue;
+        PyTbInit(els);
+        if Tokens[k].Kind = tkElse then
+        begin
+          { its `else:` runs where the loop ends by the condition, in front of that break }
+          q := PyNcEnd(k);
+          if (Tokens[k + 1].Kind <> tkColon) then Continue;
+          if Tokens[k + 2].Kind <> tkNewline then
+          begin
+            q := k + 2;
+            while not (Tokens[q].Kind in [tkNewline, tkEOF]) do Inc(q);
+            for d := k + 2 to q do PyTbTok(els, Tokens[d]);
+            Inc(q);
+          end
+          else if q < 0 then Continue
+          else for d := k + 4 to q - 2 do PyTbTok(els, Tokens[d]);
+          for d := 0 to els.N - 1 do
+            if (els.T[d].Kind = tkBreak) or (els.T[d].Kind = tkContinue) then q := -1;
+          if q < 0 then Continue;
+          RemoveTokens(k, q - k);
+        end;
         PySubSnippet('if not (0):' + #10 + '    break' + #10, line, t);
         while (t.N > 0) and (t.T[t.N - 1].Kind = tkEOF) do Dec(t.N);
         PyTbInit(b);
         for d := 0 to t.N - 1 do
           if t.T[d].Kind = tkInteger then
             for k := s + 1 to e - 1 do PyTbTok(b, Tokens[k])
-          else PyTbTok(b, t.T[d]);
+          else
+          begin
+            PyTbTok(b, t.T[d]);
+            if t.T[d].Kind = tkIndent then PyTbCat(b, els);
+          end;
         PyTbInsert(e + 3, b);
         i := e + 3 + b.N;
         RemoveTokens(s + 1, e - s - 1);
