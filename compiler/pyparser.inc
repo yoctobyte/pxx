@@ -12301,6 +12301,66 @@ begin
   Result := Result and 4095;
 end;
 
+{ A hash over a list of names `:A:B:` that only grows; PyNsClear when it starts anew. }
+type TPyNameSet = record
+       Done, N: Integer;       { Done: the length of the list that is in }
+       Head: array[0..4095] of Integer;
+       Ofs, Len, Next: array of Integer;
+     end;
+
+procedure PyNsClear(var s: TPyNameSet);
+begin
+  s.Done := 0;
+end;
+
+function PyNsHas(var s: TPyNameSet; const names, nm: AnsiString): Boolean;
+var i, e, h, k: Integer;
+begin
+  Result := False;
+  if Length(names) < s.Done then s.Done := 0;
+  if s.Done = 0 then
+  begin
+    if Length(names) < 2 then Exit;
+    s.N := 0;
+    s.Done := 1;
+    for i := 0 to 4095 do s.Head[i] := -1;
+  end;
+  while s.Done < Length(names) do
+  begin
+    e := s.Done + 1;
+    while (e <= Length(names)) and (names[e] <> ':') do Inc(e);
+    h := e - s.Done - 1;
+    for i := s.Done + 1 to e - 1 do h := (h * 31 + Ord(names[i])) and $FFFFF;
+    h := h and 4095;
+    if s.N >= Length(s.Ofs) then
+    begin
+      k := 2 * s.N + 64;
+      SetLength(s.Ofs, k);
+      SetLength(s.Len, k);
+      SetLength(s.Next, k);
+    end;
+    s.Ofs[s.N] := s.Done + 1;
+    s.Len[s.N] := e - s.Done - 1;
+    s.Next[s.N] := s.Head[h];
+    s.Head[h] := s.N;
+    Inc(s.N);
+    s.Done := e;
+  end;
+  k := s.Head[PyNameHash(nm)];
+  while k >= 0 do
+  begin
+    if s.Len[k] = Length(nm) then
+    begin
+      i := 1;
+      while (i <= Length(nm)) and (names[s.Ofs[k] + i - 1] = nm[i]) do Inc(i);
+      if i > Length(nm) then begin Result := True; Exit; end;
+    end;
+    k := s.Next[k];
+  end;
+end;
+
+var PyHeldSet, PyHeldAll, PyHeldMakers, PyValueSet, PyGenMethSet, PyDefStoreSet: TPyNameSet;
+
 procedure PyClsAttrRedeclScan;
 { Build the redeclaration table: every class-level attribute declaration in the
   program (a base is often in another module than the class that redeclares), with its class and that class's base, from TOKENS.
@@ -12463,8 +12523,7 @@ begin
     baseNm := GetTokenStr(PyRdBaseTok[cur]);
     cur := -1;
     for k := 0 to PyRdCount - 1 do
-      if Tokens[PyRdClsTok[k]].SLen = Length(baseNm) then
-        if GetTokenStr(PyRdClsTok[k]) = baseNm then begin cur := k; Break; end;
+      if PyTokenIsName(PyRdClsTok[k], baseNm) then begin cur := k; Break; end;
     Inc(guard);
   end;
 end;
@@ -12489,13 +12548,12 @@ begin
   if PyRdOverflow then begin Result := True; Exit; end;
   for a := 0 to PyRdAtCount - 1 do
   begin
-    if (Tokens[PyRdAtTok[a]].SLen <> Length(attrName)) or (GetTokenStr(PyRdAtTok[a]) <> attrName) then Continue;
+    if not PyTokenIsName(PyRdAtTok[a], attrName) then Continue;
     ia := PyRdAtCls[a];
-    if (Tokens[PyRdClsTok[ia]].SLen <> Length(clsName)) or (GetTokenStr(PyRdClsTok[ia]) <> clsName) then Continue;
+    if not PyTokenIsName(PyRdClsTok[ia], clsName) then Continue;
     for b := 0 to PyRdAtCount - 1 do
     begin
-      if (b = a) or (Tokens[PyRdAtTok[b]].SLen <> Length(attrName)) then Continue;
-      if GetTokenStr(PyRdAtTok[b]) <> attrName then Continue;
+      if (b = a) or not PyTokenIsName(PyRdAtTok[b], attrName) then Continue;
       ib := PyRdAtCls[b];
       if ib = ia then Continue;
       if PyRdIsAncestor(ib, ia) or PyRdIsAncestor(ia, ib) then
@@ -29091,7 +29149,7 @@ begin
   Result := False;
   if (mmi < 0) or (PyGenMethNames = '') or UMthIsStatic[mmi] then Exit;
   nm := PyRawName(UMthNOff[mmi], UMthNLen[mmi]);
-  if Pos(':' + nm + ':', PyGenMethNames) <= 0 then Exit;
+  if not PyNsHas(PyGenMethSet, PyGenMethNames, nm) then Exit;
   if (CurrentUnitIdx >= 0) and ((Copy(nm, 1, 2) <> '__') or (Copy(nm, Length(nm) - 1, 2) = '__')) then
   begin
     { a generator method itself, or an ordinary one that another class has as
@@ -29322,22 +29380,63 @@ begin
   end;
 end;
 
+var
+  PyRdDefGen, PyRdDefToks, PyRdDefN: Integer;   { PyRdDefs is of this TokSpliceGen and TokCount }
+  PyRdDefHead: array[0..4095] of Integer;       { by the hash of the name }
+  PyRdDefTok, PyRdDefCls, PyRdDefNext: array of Integer;
+
+procedure PyRdDefs;
+{ Every `def` in the body of a class of the table. }
+var c, i, be, d, h: Integer;
+begin
+  if (PyRdDefN > 0) and (PyRdDefGen = TokSpliceGen) and (PyRdDefToks = TokCount) then Exit;
+  PyRdDefGen := TokSpliceGen;
+  PyRdDefToks := TokCount;
+  PyRdDefN := 1;
+  for h := 0 to 4095 do PyRdDefHead[h] := 0;
+  for c := 0 to PyRdCount - 1 do
+  begin
+    i := PyRdClsTok[c] - 1;
+    be := PyNcEnd(i) - 1;
+    d := 0;
+    while i < be do
+    begin
+      if Tokens[i].Kind = tkIndent then Inc(d)
+      else if Tokens[i].Kind = tkDedent then Dec(d)
+      else if (d = 1) and (Tokens[i].Kind = tkFunction) and (Tokens[i + 2].Kind = tkLParen) then
+      begin
+        if PyRdDefN >= Length(PyRdDefTok) then
+        begin
+          h := 2 * PyRdDefN + 256;
+          SetLength(PyRdDefTok, h);
+          SetLength(PyRdDefCls, h);
+          SetLength(PyRdDefNext, h);
+        end;
+        h := PyTokHash(i + 1);
+        PyRdDefTok[PyRdDefN] := i;
+        PyRdDefCls[PyRdDefN] := c;
+        PyRdDefNext[PyRdDefN] := PyRdDefHead[h];
+        PyRdDefHead[h] := PyRdDefN;
+        Inc(PyRdDefN);
+      end;
+      Inc(i);
+    end;
+  end;
+end;
+
 function PyRdDefAt(idx: Integer; const mname: AnsiString): Integer;
-{ The `def mname` in the body of the table's class idx, or -1. }
-var i, be, d: Integer;
+{ The `def mname` in the body of the table's class idx, or -1. The last one
+  counts, and it is the first in the chain. }
+var k: Integer;
 begin
   Result := -1;
-  i := PyRdClsTok[idx] - 1;
-  be := PyNcEnd(i) - 1;
-  d := 0;
-  while i < be do
+  PyRdDefs;
+  k := PyRdDefHead[PyNameHash(mname)];
+  while k > 0 do
   begin
-    if Tokens[i].Kind = tkIndent then Inc(d)
-    else if Tokens[i].Kind = tkDedent then Dec(d)
-    else if (d = 1) and (Tokens[i].Kind = tkFunction) and (Tokens[i + 2].Kind = tkLParen) and
-            (Tokens[i + 1].SLen = Length(mname)) and (GetTokenStr(i + 1) = mname) then
-      Result := i;               { the last one counts }
-    Inc(i);
+    if (PyRdDefCls[k] = idx) and PyTokenIsName(PyRdDefTok[k] + 1, mname) then
+    begin Result := PyRdDefTok[k]; Exit; end;
+    k := PyRdDefNext[k];
   end;
 end;
 
@@ -30657,7 +30756,7 @@ begin
     would answer for it }
   if (CurTok.Kind = tkLParen) and (PyValueNames <> '') and (PyValueNames <> ':') and not clsOwnRecv then
     for i := 0 to UClsCount - 1 do
-      if (Pos(':' + PyRawName(UClsNOff[i], UClsNLen[i]) + ':', PyValueNames) > 0) then
+      if PyNsHas(PyValueSet, PyValueNames, PyRawName(UClsNOff[i], UClsNLen[i])) then
         for k := UClsMBase[i] to UClsMBase[i] + UClsMCount[i] - 1 do
           if UMemberNameMatch(UMthNOff[k], UMthNLen[k], i, mname, ULower(mname)) then
           begin
@@ -30673,6 +30772,7 @@ begin
       for k := UClsMBase[i] to UClsMBase[i] + UClsMCount[i] - 1 do
         if UMthHidesInherited[k] and
            UMemberNameMatch(UMthNOff[k], UMthNLen[k], i, mname, ULower(mname)) then mmi := k;
+      if mmi < 0 then Continue;
       if PyOverridesVary(mmi, TokPos - 1) or PyFamilyDefaultsDiffer(mmi, i) or
          PyStaticFamilyVaries(mmi, i) or PyStaticOverriddenLater(mmi, i) then
       begin
@@ -60794,6 +60894,8 @@ begin
   Result := PyKeyPy[id] = 2;
 end;
 
+var PyRngCount, PyRngIdx, PyRngM: Integer;   { the last answer: of how many ranges, which one, where }
+
 function PyPyRangeAt(idx: Integer; var lo, hi: Integer): Boolean;
 { The idx-th PYTHON source range of the token stream, in stream order: 0 is
   the main file when the program is NilPy, then every appended .py/.npy
@@ -60815,18 +60917,31 @@ begin
     end;
     n := 1;
   end;
-  for m := 0 to PasSrcRangeCount - 1 do
+  m := 0;
+  { asked one by one: on from the one before }
+  if (PyRngIdx > 0) and (idx > PyRngIdx) and (PyRngCount = PasSrcRangeCount) then
+  begin
+    m := PyRngM + 1;
+    n := PyRngIdx + 1;
+  end;
+  while m < PasSrcRangeCount do
+  begin
     if (PasSrcRangeStart[m] > 0) and PyKeyIsPython(PasSrcRangeId[m]) then
     begin
       if n = idx then
       begin
         lo := PasSrcRangeStart[m];
         if m + 1 < PasSrcRangeCount then hi := PasSrcRangeStart[m + 1] else hi := TokCount;
+        PyRngCount := PasSrcRangeCount;
+        PyRngIdx := idx;
+        PyRngM := m;
         Result := True;
         Exit;
       end;
       Inc(n);
     end;
+    Inc(m);
+  end;
 end;
 
 function PyPyRangeFile(idx: Integer): AnsiString;
@@ -61806,6 +61921,9 @@ begin
   for j := 0 to 4095 do isCls[j] := False;
   names := ':';
   PyHeldNames := ':';
+  PyNsClear(PyHeldSet);
+  PyNsClear(PyHeldAll);
+  PyNsClear(PyHeldMakers);
   PyHeldTokCount := TokCount;
   rIdx := 0;
   while PyPyRangeAt(rIdx, lo, hi) do
@@ -61863,8 +61981,8 @@ begin
         if Tokens[j - 1].Kind in [tkFunction, tkEq, tkNeq] then continue;
       end;
       nm := GetTokenStr(j);
-      if Pos(':' + nm + ':', names) = 0 then continue;
-      if Pos(':' + nm + ':', PyHeldNames) > 0 then continue;
+      if not PyNsHas(PyHeldAll, names, nm) then continue;
+      if PyNsHas(PyHeldSet, PyHeldNames, nm) then continue;
       if (Tokens[j + 1].Kind = tkIdent) and (GetTokenStr(j + 1) = 'is') then continue;
       { back over `mod.` }
       k := j - 1;
@@ -61897,7 +62015,7 @@ begin
       for j := lo to hi - 3 do
         if (Tokens[j].Kind = tkClass) and (Tokens[j + 1].Kind = tkIdent) and
            (Tokens[j + 2].Kind = tkLParen) and
-           (Pos(':' + GetTokenStr(j + 1) + ':', PyHeldNames) > 0) then
+           (PyNsHas(PyHeldSet, PyHeldNames, GetTokenStr(j + 1))) then
         begin
           k := j + 3;
           while (k < hi) and (Tokens[k].Kind <> tkRParen) and (Tokens[k].Kind <> tkNewline) do
@@ -61905,7 +62023,7 @@ begin
             if Tokens[k].Kind = tkIdent then
             begin
               nm := GetTokenStr(k);
-              if (Pos(':' + nm + ':', names) > 0) and (Pos(':' + nm + ':', PyHeldNames) = 0) then
+              if (PyNsHas(PyHeldAll, names, nm)) and (not PyNsHas(PyHeldSet, PyHeldNames, nm)) then
               begin
                 PyHeldNames := PyHeldNames + nm + ':';
                 grew := True;
@@ -61936,7 +62054,7 @@ begin
         if (PyNcIs(j - 1, 'cls') or PyNcIs(j - 1, '__class__')) and (Tokens[j - 2].Kind <> tkFunction) or
            (Tokens[j - 1].Kind = tkRParen) and PyNcIs(j - 2, 'self') and (Tokens[j - 3].Kind = tkLParen) and
            PyNcIs(j - 4, 'type') then
-          if Pos(':' + nm + ':', makers) = 0 then makers := makers + nm + ':';
+          if not PyNsHas(PyHeldMakers, makers, nm) then makers := makers + nm + ':';
     end;
   end;
   if makers = ':' then Exit;
@@ -61948,12 +62066,12 @@ begin
       Inc(rIdx);
       for j := lo to hi - 3 do
         if (Tokens[j].Kind = tkClass) and (Tokens[j + 1].Kind = tkIdent) and (Tokens[j + 2].Kind = tkLParen) then
-          if Pos(':' + GetTokenStr(j + 1) + ':', PyHeldNames) = 0 then
+          if not PyNsHas(PyHeldSet, PyHeldNames, GetTokenStr(j + 1)) then
           begin
             k := j + 3;
             while (k < hi) and not (Tokens[k].Kind in [tkRParen, tkNewline]) do
             begin
-              if (Tokens[k].Kind = tkIdent) and (Pos(':' + GetTokenStr(k) + ':', makers) > 0) then
+              if (Tokens[k].Kind = tkIdent) and (PyNsHas(PyHeldMakers, makers, GetTokenStr(k))) then
               begin
                 PyHeldNames := PyHeldNames + GetTokenStr(j + 1) + ':';
                 makers := makers + GetTokenStr(j + 1) + ':';
@@ -61972,7 +62090,7 @@ function PyClassHeldAsValue(const nm: AnsiString): Boolean;
   construct it where no `Cls(` is written, so its call sites are not all known. }
 begin
   if (PyHeldTokCount <> TokCount) or (PyHeldNames = '') then PyCollectHeldClasses;
-  Result := Pos(':' + nm + ':', PyHeldNames) > 0;
+  Result := PyNsHas(PyHeldSet, PyHeldNames, nm);
 end;
 
 var
@@ -62142,6 +62260,7 @@ begin
   begin
     PyDefStoresTok := TokCount;
     PyDefStores := ':';
+    PyNsClear(PyDefStoreSet);
     r := 0;
     while PyPyRangeAt(r, lo, hi) do
     begin
@@ -62166,7 +62285,7 @@ begin
           end;
     end;
   end;
-  Result := Pos(':' + nm + ':', PyDefStores) > 0;
+  Result := PyNsHas(PyDefStoreSet, PyDefStores, nm);
 end;
 
 { Is a named tuple's `_replace` used anywhere? Every one has it (pysub.inc). }
