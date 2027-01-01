@@ -10241,6 +10241,7 @@ function PyCallableDoc(const v: Variant): Variant; forward;
 
 function PyFnSigRec(const v: Variant): Pointer; forward;
 function PySlotOrig(const v: Variant; out f: Variant; out slf: Pointer): Boolean; forward;
+function PyIsClosSlotSig(sig: Pointer): Boolean; forward;
 
 function PyFnKey(const v: Variant): Pointer;
 { What the attributes of a function value are kept under: the code of a def, the
@@ -10253,7 +10254,7 @@ begin
   begin
     b := PPyBoundRec(NativeInt(p^.Payload));
     Result := b^.Code;
-    if (b^.Recv <> nil) and (b^.Sig = Pointer(@PyClosSlotSig)) then
+    if (b^.Recv <> nil) and PyIsClosSlotSig(b^.Sig) then
     begin
       { a closure bound through a class: the closure's }
       b := PPyBoundRec(b^.Recv);
@@ -33202,6 +33203,12 @@ end;
 
 var PySlotFnSig: TPySigRec;    { (*args, **kw) }
     PyClosSlotSig: TPySigRec;  { the same, of PySlotFnCall's pairs: PySlotOrig knows them by it }
+
+{ for PyFnKey, which stands above the variable }
+function PyIsClosSlotSig(sig: Pointer): Boolean;
+begin
+  Result := sig = Pointer(@PyClosSlotSig);
+end;
 
 { A bound method with a Pascal signature: blk holds the object and the method. }
 function PyHostMethCall(blk: Pointer; star: TPyList; kwd: TPyDict): Variant;
