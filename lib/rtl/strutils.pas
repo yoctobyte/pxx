@@ -166,7 +166,8 @@ function DelChars(const S: AnsiString; Chr: Char): AnsiString;
 function DelSpace1(const S: AnsiString): AnsiString;
 function Tab2Space(const S: AnsiString; Numb: Byte): AnsiString;
 function NPos(const C: AnsiString; S: AnsiString; N: Integer): SizeInt;
-function RPosEx(const Substr, Source: AnsiString; offs: Cardinal): SizeInt;
+function RPosEx(const Substr, Source: AnsiString; offs: Cardinal): SizeInt; overload;
+function RPosEx(C: Char; const Source: AnsiString; offs: Cardinal): SizeInt; overload;
 function RPos(const Substr, Source: AnsiString): SizeInt;
 function PadLeft(const S: AnsiString; N: Integer): AnsiString; overload;
 function PadRight(const S: AnsiString; N: Integer): AnsiString; overload;
@@ -939,14 +940,23 @@ begin
   end;
 end;
 
+function RPosEx(C: Char; const Source: AnsiString; offs: Cardinal): SizeInt;
+begin
+  { 0 past the end, where the one below starts at the end }
+  Result := 0;
+  if offs > Length(Source) then Exit;
+  Result := offs;
+  while (Result > 0) and (Source[Result] <> C) do Dec(Result);
+end;
+
 function RPosEx(const Substr, Source: AnsiString; offs: Cardinal): SizeInt;
 var i, last: SizeInt;
 begin
   { the match lies wholly before or at offs }
   Result := 0;
   if (Substr = '') or (Source = '') then Exit;
-  if offs > Length(Source) then Exit;
-  last := offs;
+  last := Length(Source);
+  if offs < last then last := offs;
   for i := last - Length(Substr) + 1 downto 1 do
     if SuMatchAt(@Source[i], Length(Substr), Substr, False) then
     begin
