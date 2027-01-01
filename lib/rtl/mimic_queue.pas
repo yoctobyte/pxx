@@ -119,7 +119,7 @@ type
       parameter's name. With `n` it did not bind at all and the compiler
       correctly refused: "Queue() is missing a value for parameter 1". It
       shadows the field of the same name inside the body, hence Self. }
-    constructor Create(maxsize: Integer = 0);
+    constructor Create(const maxsize: Variant = 0);
     { Internals, public only because this dialect's `private` and the shim
       resolver have not been checked to agree; nothing Python-facing should
       call them. The two predicates exist so the public accessors and the
@@ -155,12 +155,12 @@ type
 
   LifoQueue = class(Queue)
   public
-    constructor Create(maxsize: Integer = 0);
+    constructor Create(const maxsize: Variant = 0);
   end;
 
   PriorityQueue = class(Queue)
   public
-    constructor Create(maxsize: Integer = 0);
+    constructor Create(const maxsize: Variant = 0);
   end;
 
   { unbounded, and nothing beside put and get }
@@ -174,7 +174,7 @@ implementation
 const
   NS_PER_S = 1000 * 1000 * 1000;
 
-constructor Queue.Create(maxsize: Integer);
+constructor Queue.Create(const maxsize: Variant);
 begin
   FBuf := TPyDeque.Create;
   MutexInit(FLock);
@@ -193,13 +193,13 @@ end;
   disagree, and the one that goes wrong is the one inside the loop, where it
   reads as a lost wakeup rather than as a typo. }
 
-constructor LifoQueue.Create(maxsize: Integer);
+constructor LifoQueue.Create(const maxsize: Variant);
 begin
   inherited Create(maxsize);
   FKind := 1;
 end;
 
-constructor PriorityQueue.Create(maxsize: Integer);
+constructor PriorityQueue.Create(const maxsize: Variant);
 begin
   inherited Create(maxsize);
   FKind := 2;
