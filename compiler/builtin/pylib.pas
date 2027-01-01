@@ -24639,7 +24639,10 @@ end;
 function pyfloormod_f(a: Double; b: Double): Double;
 begin
   {$ifdef PXX_PLATFORM_ESP}
-  if b = 0 then begin Result := a - a / b; Exit; end;
+  { IEEE fmod(x, 0): nan for every x. `a - a / b` was 7 - inf = -inf, printed
+    where the test expects nan (ESP32-C3 sweep, 2027-01-01). (a - a) is 0 or nan,
+    and either over a zero b is nan. }
+  if b = 0 then begin Result := (a - a) / b; Exit; end;
   {$else}
   if b = 0 then raise ZeroDivisionError.Create('division by zero');
   {$endif}
