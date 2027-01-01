@@ -3515,7 +3515,7 @@ begin
     emitted := 0;
     for t := 0 to TemplateCount - 1 do
       if not TemplateShadowedByThisFile(t, TokPos) then
-        emitted := emitted + DelphiRewriteGenericUses(t, at, TemplateIsDelphi[t]);
+        emitted := emitted + DelphiRewriteGenericUses(t, at, TemplateIsDelphi[t] or DelphiMode);
     Inc(rounds);
     if rounds > 16 then
       Error('generic specialization nested deeper than 16 levels (or a rewrite loop)');

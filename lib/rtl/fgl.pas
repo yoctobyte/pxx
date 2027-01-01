@@ -145,9 +145,9 @@ type
       TDataCompareFunc = function(const Data1, Data2: TData): Integer;
   protected
     type
-      TItem = record Key: TKey; Data: TData; end;
+      TFPGMapEntry_ = record Key: TKey; Data: TData; end;
     var
-      FItems: array of TItem;
+      FItems: array of TFPGMapEntry_;
       FOnKeyCompare: TKeyCompareFunc;
       FOnDataCompare: TDataCompareFunc;
     function Slot(Index: Integer): Pointer; override;
@@ -602,7 +602,7 @@ end;
 constructor TFPGMap.Create;
 begin
   inherited Create;
-  FItemSize := SizeOf(TItem);
+  FItemSize := SizeOf(TFPGMapEntry_);
   FKeySize := SizeOf(TKey);
   FDataSize := SizeOf(TData);
   FDataIsString := IsStringInfo(TypeInfo(TData));
@@ -610,7 +610,7 @@ end;
 
 function TFPGMap.Slot(Index: Integer): Pointer;
 begin
-  Result := PByte(Pointer(FItems)) + PtrInt(Index) * SizeOf(TItem);
+  Result := PByte(Pointer(FItems)) + PtrInt(Index) * SizeOf(TFPGMapEntry_);
 end;
 
 procedure TFPGMap.Resize(NewCapacity: Integer);

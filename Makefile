@@ -31418,6 +31418,8 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_currency_random_expressions | diff -u test/test_currency_random_expressions.expected -
 	./$(COMPILER) test/test_nilpy_currency_of_a_pascal_unit.npy $(TESTTMP)/test_nilpy_currency_of_a_pascal_unit > /dev/null
 	$(TESTTMP)/test_nilpy_currency_of_a_pascal_unit | diff -u test/test_nilpy_currency_of_a_pascal_unit.expected -
+	./$(COMPILER) test/test_delphi_mode_uses_objfpc_generics.pas $(TESTTMP)/test_delphi_mode_uses_objfpc_generics > /dev/null
+	$(TESTTMP)/test_delphi_mode_uses_objfpc_generics | diff -u test/test_delphi_mode_uses_objfpc_generics.expected -
 	./$(COMPILER) test/test_interfaces_generics_finally_and_variants_with_short_strings.pas $(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings > /dev/null
 	$(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings | diff -u test/test_interfaces_generics_finally_and_variants_with_short_strings.expected -
 	./$(COMPILER) test/test_enumerators_helpers_and_objects_with_short_strings.pas $(TESTTMP)/test_enumerators_helpers_and_objects_with_short_strings > /dev/null
