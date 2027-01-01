@@ -1,0 +1,49 @@
+before ('None', True)
+in ("ValueError('one')", True) True
+1 ('None', True)
+after yield ("ValueError('one')", True)
+inner ("ValueError('two')", True)
+2 ('None', True)
+plain inner ("KeyError('k')", True)
+inner again ("ValueError('two')", True)
+outer again ("ValueError('one')", True)
+ValueError('one')
+done ('None', True)
+3 ('None', True)
+before ("ValueError('caller')", True)
+in ("ValueError('one')", True) True
+after yield ("ValueError('one')", True)
+inner ("ValueError('two')", True)
+plain inner ("KeyError('k')", True)
+inner again ("ValueError('two')", True)
+outer again ("ValueError('one')", True)
+ValueError('one')
+done ("ValueError('caller')", True)
+still ("ValueError('caller')", True)
+('None', True)
+[0, ('None', True)] ('None', True)
+ValueError('first') ValueError('first') ("KeyError('second')", True)
+None ValueError('first') ("KeyError('second')", True)
+work ('ValueError', '0')
+noted ('ValueError', '0')
+work ('ValueError', '1')
+noted ('ValueError', '1')
+work ('ValueError', '2')
+noted ('ValueError', '2')
+again ('ValueError', '0')
+none None
+again ('ValueError', '1')
+none None
+again ('ValueError', '2')
+none None
+[('None', True), ('None', True), ('None', True)]
+('None', True)
+flat
+a [('ValueError(1)', 'None'), ('None', 'None'), ('None', 'None')]
+b [('ValueError(0)', 'None'), ('ValueError(1)', 'None'), ('None', 'None')]
+c [('ValueError(0)', 'None'), ('None', 'None')]
+d [('None', 'None'), ('None', 'None')]
+a [('ValueError(1)', "ValueError('caller')"), ("ValueError('caller')", "ValueError('caller')"), ("ValueError('caller')", "ValueError('caller')")]
+b [('ValueError(0)', "ValueError('caller')"), ('ValueError(1)', "ValueError('caller')"), ("ValueError('caller')", "ValueError('caller')")]
+c [('ValueError(0)', "ValueError('caller')"), ("ValueError('caller')", "ValueError('caller')")]
+d [("ValueError('caller')", "ValueError('caller')"), ("ValueError('caller')", "ValueError('caller')")]

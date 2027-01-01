@@ -221,6 +221,7 @@ type
     FBuf: TByteArray; FLen: Integer;
     FLevel, FWrap, FWbits: Integer;
     FHead, FDone: Boolean;
+    FFlushed: Boolean;                   { the last call was a flush: a second one adds nothing }
     FSum, FTotal: LongWord;
     FDictId: Int64;                      { -1 = no dictionary }
     procedure Head(b: TPyBytes);
@@ -2548,6 +2549,7 @@ begin
   src := PyBytesToArray(data);
   Result := TPyBytes.Create;
   Head(Result);
+  FFlushed := False;
   for i := 0 to Length(src) - 1 do
   begin
     if FLen >= ZCHUNK then Emit(Result, False);
@@ -2568,7 +2570,14 @@ begin
   Head(Result);
   if m <> 4 then
   begin
-    if FLen > 0 then Emit(Result, False);
+    if FLen > 0 then Emit(Result, False)
+    else if not FFlushed then
+    begin
+      { an empty stored block: three bits, the rest of the byte, 00 00 FF FF }
+      for i := 0 to 2 do Result.append(0);
+      for i := 0 to 1 do Result.append(255);
+    end;
+    FFlushed := True;
     Exit;
   end;
   Emit(Result, True);
@@ -2589,7 +2598,7 @@ begin
   none := 0;
   r := TZCompress.Create(FLevel, FWbits, none);
   r.FBuf := ZClone(FBuf, FLen); r.FLen := FLen;
-  r.FHead := FHead; r.FSum := FSum; r.FTotal := FTotal; r.FDictId := FDictId;
+  r.FHead := FHead; r.FSum := FSum; r.FTotal := FTotal; r.FDictId := FDictId; r.FFlushed := FFlushed;
   Result := r;
 end;
 

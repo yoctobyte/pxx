@@ -1,0 +1,8 @@
+# a package's own C extension that lib/rtl has: from .speedups import f
+from websockets import frames
+f = frames.apply_mask
+for n in list(range(20)) + [125, 1001]:
+    d = bytes((i * 7 + 3) & 255 for i in range(n)); m = b"\x12\xff\x00\x81"
+    r = f(d, m); assert r == bytes(c ^ m[i % 4] for i, c in enumerate(d)), n
+    assert f(bytearray(d), bytearray(m)) == r == f(memoryview(d), m) and type(r) is bytes and f(r, m) == d
+print("masked", frames.other, f(b"abcdef", b"\1\2\3\4"))

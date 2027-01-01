@@ -36403,7 +36403,7 @@ end;
   `..pkg.json`, unit pkg_json. So does one whose name another file has already:
   a module beside the program, or `rx` in p/a and in p/b. }
 procedure PyRelQualify(var impName, impRoot: AnsiString; var impLevel: Integer);
-var dir, dotted, base, full: AnsiString; i, rounds: Integer;
+var dir, dotted, base, full, cdir, bdir, rtldir, lcldir, asmdir: AnsiString; i, rounds: Integer;
 
   { the unit that goes by `nm` is not the file `base` }
   function Taken(const nm: AnsiString): Boolean;
@@ -36440,7 +36440,25 @@ begin
   if Length(dir) < 2 then Exit;
   base := dir + PyDottedToRelPath(dotted);
   if not (PySourceExists(base + '.py') or PySourceExists(base + '.npy') or
-          PySourceExists(base + '/__init__.py') or PySourceExists(base + '/__init__.npy')) then Exit;
+          PySourceExists(base + '/__init__.py') or PySourceExists(base + '/__init__.npy')) then
+  begin
+    { a C extension of the package that lib/rtl has: mimic_websockets_speedups }
+    if (Pos('.', dotted) > 0) or NoShims then Exit;
+    full := dir;
+    NormalizePath(full);
+    if (Length(full) > 0) and (full[Length(full)] = '/') then full := Copy(full, 1, Length(full) - 1);
+    i := Length(full);
+    while (i > 0) and (full[i] <> '/') do Dec(i);
+    full := Copy(full, i + 1, Length(full) - i);
+    if full = '' then Exit;
+    ResolveToolchainDirs(cdir, bdir, rtldir, lcldir, asmdir);
+    if not PySourceExists(rtldir + 'mimic_' + LowerCase(full + '_' + dotted) + '.pas') then Exit;
+    impName := full + '_' + dotted;
+    impRoot := impName;
+    PyDottedImport := impName;
+    impLevel := 0;
+    Exit;
+  end;
   NormalizePath(base);
   if not ((Pos('.', dotted) = 0) and (PyNameOfALibModule(LowerCase(impName)) or BesideTheProgram)) and
      not Taken(LowerCase(impName)) then Exit;

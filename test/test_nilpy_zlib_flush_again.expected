@@ -1,0 +1,21 @@
+-1 -15 2 ['0000ffff:True', '0000ffff:True', '0000ffff:True', '0000ffff:True', '0000ffff:True', '0000ffff:True']
+512 True b''
+-1 -15 3 ['0000ffff:True', '0000ffff:True', '0000ffff:True', '0000ffff:True', '0000ffff:True', '0000ffff:True']
+512 True b''
+6 -12 2 ['0000ffff:True', '0000ffff:True', '0000ffff:True', '0000ffff:True', '0000ffff:True', '0000ffff:True']
+512 True b''
+6 -12 3 ['0000ffff:True', '0000ffff:True', '0000ffff:True', '0000ffff:True', '0000ffff:True', '0000ffff:True']
+512 True b''
+1 -15 2 ['0000ffff:True', '0000ffff:True', '0000ffff:True', '0000ffff:True', '0000ffff:True', '0000ffff:True']
+512 True b''
+1 -15 3 ['0000ffff:True', '0000ffff:True', '0000ffff:True', '0000ffff:True', '0000ffff:True', '0000ffff:True']
+512 True b''
+0 -15 2 ['0000ffff:True', '0000ffff:True', '0000ffff:True', '0000ffff:True', '0000ffff:True', '0000ffff:True']
+512 True b''
+0 -15 3 ['0000ffff:True', '0000ffff:True', '0000ffff:True', '0000ffff:True', '0000ffff:True', '0000ffff:True']
+512 True b''
+9 15 2 ['0000ffff:True', '0000ffff:True', '0000ffff:True', '0000ffff:True', '0000ffff:True', '0000ffff:True']
+512 True b''
+9 15 3 ['0000ffff:True', '0000ffff:True', '0000ffff:True', '0000ffff:True', '0000ffff:True', '0000ffff:True']
+512 True b''
+789c000000ffff  b'' 030000000001

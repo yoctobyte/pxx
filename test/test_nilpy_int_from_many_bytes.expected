@@ -1,0 +1,22 @@
+104766233
+955944 47390263963055590408705 -88704013602201063626671478204025107573186726231413939823452669405055976471728618046406308576025545817426599406669463373264544939521131525712993981854972162071444309355347867731708189447868414055580038069441443766784695741029898939778177305603972842357410850586788213127677145794187031690250
+0 0 False b''
+0 0 True b''
+1 0 False OverflowError('int too big to convert')
+1 0 True OverflowError('int too big to convert')
+-1 0 False OverflowError("can't convert negative int to unsigned")
+-1 0 True OverflowError('int too big to convert')
+128 1 False b'\x80'
+128 1 True OverflowError('int too big to convert')
+-128 1 False OverflowError("can't convert negative int to unsigned")
+-128 1 True b'\x80'
+-129 1 False OverflowError("can't convert negative int to unsigned")
+-129 1 True OverflowError('int too big to convert')
+-1 20 False OverflowError("can't convert negative int to unsigned")
+-1 20 True b'\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff'
+9223372036854775808 8 False b'\x80\x00\x00\x00\x00\x00\x00\x00'
+9223372036854775808 8 True OverflowError('int too big to convert')
+-9223372036854775808 8 False OverflowError("can't convert negative int to unsigned")
+-9223372036854775808 8 True b'\x80\x00\x00\x00\x00\x00\x00\x00'
+256 1 False OverflowError('int too big to convert')
+256 1 True OverflowError('int too big to convert')

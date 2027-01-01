@@ -1,0 +1,34 @@
+# int.from_bytes and to_bytes, long ones and the edges
+import random
+random.seed(5)
+# numbers and bytes, every length around the steps of the conversion
+h = 0
+for n in [0, 1, 7, 8, 9, 12, 31, 32, 33, 100, 255, 256, 257, 260, 511, 512, 513, 516, 1000, 1024, 1025, 2049, 4100, 9000]:
+    for kind in range(4):
+        d = bytes(random.getrandbits(8) for i in range(n)) if kind < 2 else (b"\xff" if kind == 2 else b"\0") * n
+        for o in ("little", "big"):
+            for sg in (False, True):
+                x = int.from_bytes(d, o, signed=sg)
+                assert x.to_bytes(n, o, signed=sg) == d, (n, kind, o, sg)
+                y = 0
+                if n < 600:
+                    for c in (d if o == "big" else d[::-1]): y = y * 256 + c
+                    if sg and n and (d[0] if o == "big" else d[-1]) > 127: y -= 1 << 8 * n
+                    assert x == y and hash(x) == hash(y) and str(x) == str(y), (n, kind, o, sg)
+                h = (h * 31 + x) % 1000000007
+print(h)
+a = bytes(range(256)) * 20; m = b"\x12\x34\x56\x78" * 1280
+def mask(a, b): return (int.from_bytes(a, "big") ^ int.from_bytes(b, "big")).to_bytes(len(a), "big")
+assert mask(a, m) == bytes(x ^ y for x, y in zip(a, m)); assert mask(mask(a, m), m) == a
+print(int.from_bytes(a, "big") % 999983, int.from_bytes(a[1:], "little") & 0xFFFFFFFFFFFFFFFFFFFF, -int.from_bytes(m, "big") >> 40000 - 7)
+for n in (0, 1, 8, 9, 31):
+    for top in (b"\0", b"\xff", b"\x80"):
+        for sg in (False, True):
+            d = top * n; x = int.from_bytes(d, "little", signed=sg)
+            try: r = str(x.to_bytes(n, "little", signed=sg) == d)
+            except Exception as e: r = repr(e)
+            if r != "True": print(n, top, sg, x, r)
+for x, n in ((0, 0), (1, 0), (-1, 0), (128, 1), (-128, 1), (-129, 1), (-1, 20), (2**63, 8), (-2**63, 8), (256, 1)):
+    for sg in (False, True):
+        try: print(x, n, sg, x.to_bytes(n, "big", signed=sg))
+        except Exception as e: print(x, n, sg, repr(e))

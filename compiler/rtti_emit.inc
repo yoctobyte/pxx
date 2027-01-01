@@ -549,6 +549,8 @@ begin
     if (k > 0) and (k < ProcCount) then Result := PySigDisplayName(Procs[k].Name);
     Exit;
   end;
+  { ...and a generator method the one beside it that makes the generator }
+  if Copy(Result, 1, 9) = '__pxxgen_' then Result := Copy(Result, 10, Length(Result));
   k := Pos('$', Result);
   if k > 1 then Result := Copy(Result, 1, k - 1);
   { a def that got another name because its own is bound again (PyNcAltName) }

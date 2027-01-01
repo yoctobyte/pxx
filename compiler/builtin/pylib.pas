@@ -2588,6 +2588,12 @@ function pygen_more(it: TPyIter; const sent: Variant): Boolean;
 procedure pygen_deliver(it: TPyIter; e: BaseException);
 function pygen_result(it: TPyIter): Variant;
 procedure pygen_take_thrown;
+{ the running step of a generator handles o; nil: what its caller does, which it
+  asked the three functions when it began }
+procedure pygen_handles(o, base, over: Pointer; cls: Int64);
+function pygen_hbase: Pointer;
+function pygen_hover: Pointer;
+function pygen_hcls: Int64;
 procedure pygen_raise_exit;
 function pygen_is_exit(e: BaseException; closing: Int64): Int64;
 function pyiter_of_list(l: TPyList): TPyIter;
@@ -9685,6 +9691,8 @@ begin
   PyMetaV := f;
 end;
 
+function PyExcNow: TObject; forward;
+
 { The traceback of the exception e: the one it has, or, for what is being
   handled now, a new one from lib/rtl/mimic__pxxtb.py. setIt: tb is its new one;
   with None the next raise makes one. }
@@ -9693,7 +9701,7 @@ var l: TPyList; now_: Boolean;
 begin
   Result := pynone;
   if e = nil then Exit;
-  now_ := Pointer(e) = Pointer(__pxxExceptObject);
+  now_ := Pointer(e) = Pointer(PyExcNow);
   if setIt then
   begin
     if (pyvartag(tb) <> 0) or now_ then pydynattr_set_raw(Pointer(e), '__traceback__', tb)
@@ -15282,7 +15290,7 @@ end;
 procedure PyCtxLink(o: TObject);
 var cur: TObject;
 begin
-  cur := TObject(__pxxExceptObject);
+  cur := PyExcNow;
   if (cur <> nil) and (cur <> o) then pydynattr_set(Pointer(o), '__context__', cur);
 end;
 
@@ -15307,7 +15315,7 @@ begin
       raise TypeError.Create('exception causes must derive from BaseException');
     pydynattr_set(Pointer(o), '__cause__', cause);
   end;
-  cur := TObject(__pxxExceptObject);
+  cur := PyExcNow;
   if (cur <> nil) and (cur <> o) then
     pydynattr_set(Pointer(o), '__context__', cur);
 end;
@@ -19905,6 +19913,8 @@ type
     GenStopOf: Pointer;           { the StopIteration that PyGenStopped answered last: only compared.
                                     An attribute read here would keep the whole callable dispatch
                                     in every program (PyEvalDispatchMark), +300 KB on the ESP32 }
+    GenExc: Pointer;              { what an except suite of a running generator handles; the generator holds it }
+    GenExcOver: Pointer;          { the __pxxExceptObject of then: another one now is further in }
     GenSend, GenSent, GenRet: Variant;   { to the next generator step, in this one, from its return }
   end;
 var
@@ -19926,6 +19936,44 @@ begin
   end;
   Result := PPyThState(PyThP);
   {$endif}
+end;
+
+{ the exception that is being handled here, or nil }
+function PyExcNow: TObject;
+var st: PPyThState;
+begin
+  Result := TObject(__pxxExceptObject);
+  st := PyTh;
+  if (st^.GenExc <> nil) and (st^.GenExcOver = Pointer(Result)) then Result := TObject(st^.GenExc);
+end;
+
+procedure pygen_handles(o, base, over: Pointer; cls: Int64);
+var st: PPyThState; x: Pointer;
+begin
+  st := PyTh;
+  { a try of this step that caught something has emptied it }
+  if Pointer(__pxxExceptObject) <> over then x := __pxxExceptPark(over, Integer(cls));
+  if o = nil then o := base;
+  st^.GenExc := o;
+  st^.GenExcOver := over;
+end;
+
+function pygen_hbase: Pointer;
+var st: PPyThState;
+begin
+  st := PyTh;
+  Result := st^.GenExc;
+  if st^.GenExcOver <> Pointer(__pxxExceptObject) then Result := nil;
+end;
+
+function pygen_hover: Pointer;
+begin
+  Result := Pointer(__pxxExceptObject);
+end;
+
+function pygen_hcls: Int64;
+begin
+  Result := __pxxExceptClass;
 end;
 
 function pyobj_getattribute(const v: Variant; const name: AnsiString): Variant;
@@ -26694,7 +26742,8 @@ begin
   fits := n >= 8;
   if not fits then
   begin
-    if signed then
+    if n = 0 then fits := v = 0
+    else if signed then
       fits := (v >= -(Int64(1) shl (8 * n - 1))) and (v < (Int64(1) shl (8 * n - 1)))
     else
       fits := v < (Int64(1) shl (8 * n));
@@ -26809,6 +26858,9 @@ var bits: AnsiString; neg, one: Boolean; i, k, carry: Integer; p: PByte;
 begin
   if not VarIsPromo(v) then
   begin
+    { a value is what it says: only a machine word may stand for 2**64 - 1 }
+    if (not signed) and (pyvar_to_int(v) < 0) then
+      raise OverflowError.Create('can''t convert negative int to unsigned');
     Result := pyint_to_bytes(pyvar_to_int(v), n, signed);
     Exit;
   end;
@@ -26854,8 +26906,21 @@ begin
   Result := bytes(v);
 end;
 
+{ -x - 1 }
+function pyint_minus_not(const x: Variant): Variant;
+var slot: array[0..1] of NativeInt;
+begin
+  PXXPromoInit(@slot);
+  PXXPromoFromVariant(@slot, @x);
+  PXXPromoMulInt(@slot, @slot, -1);
+  PXXPromoAddInt(@slot, @slot, -1);
+  if PXXPromoFitsInt64(@slot) then Result := pyvar_of_int(PXXPromoToInt64(@slot))
+  else PXXPromoToVariant(@Result, @slot);
+  PXXPromoClear(@slot);
+end;
+
 function pyint_from_bytes_v(b: TPyBytes; signed: Boolean): Variant;
-var slot: array[0..1] of NativeInt; k, n, turn: Integer;
+var n, turn: Integer;
 begin
   n := b.FLen;
   if (n < 8) or ((n = 8) and (signed or (PByte(NativeInt(b.FData) + 7)^ < 128))) then
@@ -26866,21 +26931,8 @@ begin
   { a negative one by its complement: -(not x) - 1 }
   turn := 0;
   if signed and (PByte(NativeInt(b.FData) + n - 1)^ >= 128) then turn := 255;
-  PXXPromoInit(@slot);
-  PXXPromoFromInt(@slot, 0);
-  for k := n - 1 downto 0 do
-  begin
-    PXXPromoMulInt(@slot, @slot, 256);
-    PXXPromoAddInt(@slot, @slot, PByte(NativeInt(b.FData) + k)^ xor turn);
-  end;
-  if turn <> 0 then
-  begin
-    PXXPromoMulInt(@slot, @slot, -1);
-    PXXPromoAddInt(@slot, @slot, -1);
-  end;
-  if PXXPromoFitsInt64(@slot) then Result := pyvar_of_int(PXXPromoToInt64(@slot))
-  else PXXPromoToVariant(@Result, @slot);
-  PXXPromoClear(@slot);
+  PXXPromoVarFromBytes(@Result, b.FData, n, turn);
+  if turn <> 0 then Result := pyint_minus_not(Result);
 end;
 
 { ---- exact decimal core: A COPY of lib/rtl/sysutils.pas ------------------
@@ -29624,7 +29676,7 @@ var t: TPyList; o: TObject; v: Variant;
 begin
   t := TPyList.Create;
   t.FKind := PYSEQ_TUPLE;
-  o := TObject(__pxxExceptObject);
+  o := PyExcNow;
   if o = nil then
   begin
     t.append(pynone);

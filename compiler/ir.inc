@@ -25704,11 +25704,14 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
       { Python has the exception being handled come back when a nested one is
         done with: `except E: cleanup(); traceback.print_exc()`, whatever
         cleanup catches. There is one slot, so a try keeps what is in it. Not
-        in a generator: it is resumed under other handlers than it began. }
+        in a generator that has a stack: it is resumed under other handlers
+        than it began. A try of a stackless one is in one step, or made by the
+        lowering, and then pygen_handles does it. }
       excPrevObj := -1;
       excPrevCls := -1;
       if isNilPy then
-        if (CurProc < 0) or not (ProcIsGenerator[CurProc] or ProcIsStackless[CurProc]) then
+        if (CurProc < 0) or ProcIsStackless[CurProc] and (ASTIVal[node] <> AST_TRY_OF_SL) or
+           not (ProcIsGenerator[CurProc] or ProcIsStackless[CurProc]) then
         begin
           excPrevObj := AllocVar('', tyPointer);
           IRAppend(IR_EXC_STORE, excPrevObj, -1, -1, 0, 0);

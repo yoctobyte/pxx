@@ -103,6 +103,8 @@ function  PXXPromoVarCmpTry(a, b: Pointer; op: Integer): Integer;
 procedure PXXPromoVarGcd(dst, a, b: Pointer);
 { dst := the big int that the canonical decimal text s spells, one no machine word holds }
 procedure PXXPromoVarFromDecimal(dst: Pointer; const s: AnsiString);
+{ dst, a variant, := the n bytes at p, the lowest first, each xor turn }
+procedure PXXPromoVarFromBytes(dst, p: Pointer; n, turn: Integer);
 function  PXXPromoFitsInt64(a: Pointer): Boolean;
 function  PXXPromoToInt64(a: Pointer): Int64;
 function  PXXPromoToInt64Wrap(a: Pointer): Int64;
@@ -873,6 +875,43 @@ begin
   BFromWords := r;
 end;
 
+function BPow2(k: Int64): TBig; forward;
+
+const BIG_WORDS_HALVE = 64;     { words; below it BFromWords alone is faster }
+
+{ the words from..from+n-1 of w; pw[k] is 2^(32 * BIG_WORDS_HALVE * 2^k), made
+  when it is needed }
+function BFromWordsPart(const w: TBitWords; from, n: Integer; var pw: array of TBig; var np: Integer): TBig;
+var t: TBitWords; r: TBig; i, k, m: Integer;
+begin
+  if n <= BIG_WORDS_HALVE then
+  begin
+    SetLength(t, n);
+    for i := 0 to n - 1 do t[i] := w[from + i];
+    BFromWordsPart := BFromWords(t, n);
+    Exit;
+  end;
+  k := 0;
+  m := BIG_WORDS_HALVE;
+  while m * 2 < n do begin m := m * 2; Inc(k); end;
+  while np <= k do
+  begin
+    if np = 0 then pw[0] := BPow2(32 * BIG_WORDS_HALVE) else pw[np] := BMul(pw[np - 1], pw[np - 1]);
+    Inc(np);
+  end;
+  r := BFromWordsPart(w, from + m, n - m, pw, np);
+  r := BMul(r, pw[k]);
+  BFromWordsPart := BAddMag(r, BFromWordsPart(w, from, m, pw, np));
+end;
+
+function BFromWordsFast(const w: TBitWords; n: Integer): TBig;
+var pw: array[0..25] of TBig; np: Integer;
+begin
+  np := 0;
+  while (n > 0) and (w[n - 1] = 0) do Dec(n);
+  BFromWordsFast := BFromWordsPart(w, 0, n, pw, np);
+end;
+
 { The MAGNITUDE of `a` in base 2, 8 or 16, digits only — no sign, no prefix.
   Those are all powers of two, so the digits are read out of the words, by bit
   index: an octal digit can straddle two words. `bpd` is bits per digit: 1, 3
@@ -963,7 +1002,7 @@ begin
   neg := ta[w - 1] >= $80000000;
   if neg then BNegWords(ta, w);
   while (w > 0) and (ta[w - 1] = 0) do Dec(w);
-  r := BFromWords(ta, w);
+  r := BFromWordsFast(ta, w);
   r.neg := neg and not BIsZero(r);
   BBitwise := r;
 end;
@@ -2925,6 +2964,21 @@ begin
     x := BFromInt(xt);
   end;
   BGcd := x;
+end;
+
+procedure PXXPromoVarFromBytes(dst, p: Pointer; n, turn: Integer);
+var w: TBitWords; i, k, m: Integer; v: Int64;
+begin
+  m := (n + 3) div 4;
+  SetLength(w, m);
+  for i := 0 to m - 1 do
+  begin
+    v := 0;
+    for k := 3 downto 0 do
+      if i * 4 + k < n then v := (v shl 8) or (PByte(NativeInt(p) + i * 4 + k)^ xor turn);
+    w[i] := v;
+  end;
+  VarStoreBig(dst, BFromWordsFast(w, m));
 end;
 
 procedure PXXPromoVarFromDecimal(dst: Pointer; const s: AnsiString);

@@ -1,0 +1,11 @@
+# flush(Z_SYNC_FLUSH) again: an empty block after compress(b''), nothing after a flush
+import zlib
+for lvl, w, m in ((-1, -15, 8), (6, -12, 5), (1, -15, 9), (0, -15, 8), (9, 15, 8)):
+    for mode in (zlib.Z_SYNC_FLUSH, zlib.Z_FULL_FLUSH):
+        c = zlib.compressobj(lvl, zlib.DEFLATED, w, m); out = []
+        for d in (b"ab", b"cd", b"", b"", b"x" * 300, b""):
+            x = c.compress(d); y = c.flush(mode); out.append((x + y)[-4:].hex() + ":" + str(len(x + y) > 0))
+        print(lvl, w, mode, out)
+        c = zlib.compressobj(lvl, zlib.DEFLATED, w, m); a = c.compress(b"hello hello ") + c.flush(mode) + c.flush(mode) + c.compress(b"world" * 100) + c.flush(mode) + c.flush()
+        d = zlib.decompressobj(w); print(len(d.decompress(a)), d.eof, d.unconsumed_tail)
+c = zlib.compressobj(); print(c.flush(zlib.Z_SYNC_FLUSH).hex(), c.flush(zlib.Z_SYNC_FLUSH).hex(), c.flush(zlib.Z_NO_FLUSH), c.flush().hex())

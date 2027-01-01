@@ -1,0 +1,10 @@
+# the names of generator methods
+class R:
+    def line(self, m, n=2): yield m; yield n
+    async def co(self): return 1
+    async def ag(self): yield 1
+    def plain(self): return 1
+def g(): yield 1
+r = R()
+for f in (r.line, r.co, r.ag, r.plain, g): print(repr(f).split(" of ")[0].split(" at ")[0], f.__name__, f.__qualname__)
+f = r.line; print(list(f(5)), getattr(r, "line").__name__, R.line.__qualname__)

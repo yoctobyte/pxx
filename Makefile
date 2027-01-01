@@ -9093,6 +9093,16 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n138_6 | diff -u test/test_nilpy_dataclass_order_field_by_field.expected -
 	./$(COMPILER) test/test_nilpy_a_dataclass_after_many_classes.npy $(TESTTMP)/test_nilpy_n138_7
 	$(TESTTMP)/test_nilpy_n138_7 | diff -u test/test_nilpy_a_dataclass_after_many_classes.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_extension_module_of_a_package.npy $(TESTTMP)/test_nilpy_n138_8
+	$(TESTTMP)/test_nilpy_n138_8 | diff -u test/test_nilpy_extension_module_of_a_package.expected -
+	./$(COMPILER) --threadsafe test/test_nilpy_exceptions_handled_in_generators.npy $(TESTTMP)/test_nilpy_n138_9
+	$(TESTTMP)/test_nilpy_n138_9 | diff -u test/test_nilpy_exceptions_handled_in_generators.expected -
+	./$(COMPILER) test/test_nilpy_int_from_many_bytes.npy $(TESTTMP)/test_nilpy_n138_10
+	$(TESTTMP)/test_nilpy_n138_10 | diff -u test/test_nilpy_int_from_many_bytes.expected -
+	./$(COMPILER) test/test_nilpy_zlib_flush_again.npy $(TESTTMP)/test_nilpy_n138_11
+	$(TESTTMP)/test_nilpy_n138_11 | diff -u test/test_nilpy_zlib_flush_again.expected -
+	./$(COMPILER) test/test_nilpy_names_of_generator_methods.npy $(TESTTMP)/test_nilpy_n138_12
+	$(TESTTMP)/test_nilpy_n138_12 | diff -u test/test_nilpy_names_of_generator_methods.expected -
 	./$(COMPILER) test/test_nilpy_division_by_a_zero_known_at_run_time.npy $(TESTTMP)/test_nilpy_n127_z0
 	$(TESTTMP)/test_nilpy_n127_z0 | diff -u test/test_nilpy_division_by_a_zero_known_at_run_time.expected -
 	# a program's own logging.py

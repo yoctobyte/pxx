@@ -1485,6 +1485,7 @@ const
                            bytes of the RTTI BLOB -- two pointers where a GUID belonged, with
                            no diagnostic. bug-a-an-interface-name-as-a-guid-value-copies-rtti }
 
+  AST_TRY_OF_SL    = -77; { ASTIVal of an AN_TRY_EXCEPT that the lowering of a stackless generator made }
   AN_EXCEPTOBJ     = 99; { __pxxExceptObject: the exception OBJECT currently in flight, as an
                            untyped instance pointer. The exact twin of AN_EXCEPTADDR below —
                            the raise stub parks the object in BSS_EXC_OBJ, and IR_EXC_STORE's

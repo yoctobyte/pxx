@@ -1,0 +1,105 @@
+# what an except suite of a generator or a coroutine is handling: sys.exc_info, logging, __context__
+# what an except suite of a generator or a coroutine is handling
+import sys, asyncio, logging
+logging.basicConfig(level=logging.INFO, stream=sys.stdout, format="%(message)s")
+log = logging.getLogger("a")
+def now(): return repr(sys.exc_info()[1]), sys.exception() is sys.exc_info()[1]
+def bad(x): raise ValueError(x)
+def g():
+    print("before", now())
+    try: yield bad("one")
+    except ValueError as e:
+        print("in", now(), e is sys.exception())
+        yield 1
+        print("after yield", now())
+        try: yield bad("two")
+        except ValueError:
+            print("inner", now()); yield 2
+            try: raise KeyError("k")
+            except KeyError: print("plain inner", now())
+            print("inner again", now())
+        print("outer again", now())
+        try: raise TypeError("t")
+        except TypeError as t: print(repr(t.__context__))
+    print("done", now()); yield 3
+for x in g(): print(x, now())
+def outer():
+    try: bad("caller")
+    except ValueError:
+        for x in g(): pass
+        print("still", now())
+outer(); print(now())
+def jump():
+    for i in range(3):
+        try: bad(i)
+        except ValueError:
+            if i == 1: break
+            yield i
+            continue
+    yield now()
+print(list(jump()), now())
+def ctx():
+    try: yield bad("first")
+    except ValueError as e: yield 0; raise KeyError("second") from e
+def ctx2():
+    try: yield bad("first")
+    except ValueError: yield 0; raise KeyError("second")
+for c in (ctx, ctx2):
+    try: list(c())
+    except KeyError as e: print(repr(e.__cause__), repr(e.__context__), now())
+class H(logging.Handler):
+    def emit(self, r): print(r.getMessage(), r.exc_info and r.exc_info[0] and (r.exc_info[0].__name__, str(r.exc_info[1])))
+log.propagate = False; log.addHandler(H())
+async def note(): log.exception("noted"); await asyncio.sleep(0); log.error("again", exc_info=True)
+async def work(n):
+    try: await asyncio.sleep(0.001); bad(n)
+    except ValueError:
+        await asyncio.sleep(0.002); log.exception("work"); await note()
+    log.error("none", exc_info=True); return now()
+async def main(): print(await asyncio.gather(*(work(i) for i in range(3)))); print(now())
+asyncio.run(main())
+def rss(): return int(open("/proc/self/statm").read().split()[1]) * 4
+def one():
+    for x in jump(): pass
+    try: list(ctx())
+    except KeyError: pass
+    a = ctx(); next(a); a.close(); b = ctx2(); next(b); del b
+for i in range(300): one()
+a = rss()
+for i in range(3000): one()
+print("flat" if rss() - a < 400 else rss() - a)
+
+
+
+
+def a():
+    try: yield bad(1)
+    except ValueError: yield repr(sys.exc_info()[1])
+    yield repr(sys.exc_info()[1])
+    yield repr(sys.exc_info()[1])
+def b():
+    for i in range(2):
+        try: bad(i)
+        except ValueError:
+            yield repr(sys.exc_info()[1]); continue
+        print("no")
+    yield repr(sys.exc_info()[1])
+def c():
+    for i in range(2):
+        try: bad(i)
+        except ValueError:
+            yield repr(sys.exc_info()[1]); break
+    yield repr(sys.exc_info()[1])
+def d():
+    yield repr(sys.exc_info()[1])
+    try: bad(5)
+    except ValueError: pass
+    yield repr(sys.exc_info()[1])
+for f in (a, b, c, d): print(f.__name__, [(x, repr(sys.exc_info()[1])) for x in f()])
+def p(f):
+    try: bad("caller")
+    except ValueError:
+        r = []
+        for x in f(): r.append((x, repr(sys.exc_info()[1])))
+        return r
+for f in (a, b, c, d): print(f.__name__, p(f))
