@@ -899,7 +899,7 @@ function AddClassLikeType(existingCi, tnOff, tnLen: Integer;
   class and failed when it was a record — the exact sibling case
   normalise-dont-special-case is about. rtl-generics' TComparerService.TInstance
   is a nested record. }
-var qualNm: AnsiString;
+var qualNm: AnsiString; i, p: Integer;
 begin
   if (existingCi >= 0) and (ParsingClassBodyCi < 0) and (UClsEnclosingCi[existingCi] >= 0) and
      (UClsUnitIdx[existingCi] = CurrentUnitIdx) and PasSourceNow then
@@ -912,6 +912,15 @@ begin
     UClsNOff[existingCi] := TokCharsAppend(qualNm);
     UClsNLen[existingCi] := Length(qualNm);
     UClsIdxDirty := True;
+    { its methods too, or the bodies of the class declared now bind to them
+      bug-p-a-units-class-named-as-a-nested-type-of-an-imported-generic }
+    for i := UClsMBase[existingCi] to UClsMBase[existingCi] + UClsMCount[existingCi] - 1 do
+    begin
+      p := UMthProc_[i];
+      if p >= 0 then
+        if CaseEqual(Copy(Procs[p].Name, 1, Length(tname) + 1), tname + '.') then
+          ProcRename(p, qualNm + Copy(Procs[p].Name, Length(tname) + 1, Length(Procs[p].Name)));
+    end;
   end;
   if (existingCi >= 0) and (ParsingClassBodyCi >= 0) and
      (UClsUnitIdx[existingCi] = CurrentUnitIdx) then

@@ -31436,6 +31436,8 @@ test-core: $(COMPILER)
 	grep -q "address of a method" $(TESTTMP)/test_method_address_for_a_plain_type_refused.log
 	./$(COMPILER) test/test_generic_class_named_as_a_used_units_class.pas $(TESTTMP)/test_generic_class_named_as_a_used_units_class > /dev/null
 	$(TESTTMP)/test_generic_class_named_as_a_used_units_class | diff -u test/test_generic_class_named_as_a_used_units_class.expected -
+	./$(COMPILER) test/test_class_named_as_a_nested_class_of_an_instance.pas $(TESTTMP)/test_class_named_as_a_nested_class_of_an_instance > /dev/null
+	$(TESTTMP)/test_class_named_as_a_nested_class_of_an_instance | diff -u test/test_class_named_as_a_nested_class_of_an_instance.expected -
 	./$(COMPILER) test/test_interfaces_generics_finally_and_variants_with_short_strings.pas $(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings > /dev/null
 	$(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings | diff -u test/test_interfaces_generics_finally_and_variants_with_short_strings.expected -
 	./$(COMPILER) test/test_enumerators_helpers_and_objects_with_short_strings.pas $(TESTTMP)/test_enumerators_helpers_and_objects_with_short_strings > /dev/null

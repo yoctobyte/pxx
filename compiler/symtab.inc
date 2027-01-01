@@ -12971,6 +12971,45 @@ begin
   ProcCount := newCount;
 end;
 
+procedure ProcRename(idx: Integer; const nm: AnsiString);
+{ The one way a registered routine changes its name. The chains stay sorted by
+  index, which ProcRollbackTo relies on. }
+var b, p: Integer;
+begin
+  b := NameFoldHash(Procs[idx].Name);
+  if ProcHashHead[b] = idx then
+  begin
+    ProcHashHead[b] := ProcHashNext[idx];
+    if ProcHashTail[b] = idx then ProcHashTail[b] := -1;
+  end
+  else
+  begin
+    p := ProcHashHead[b];
+    while (p >= 0) and (ProcHashNext[p] <> idx) do p := ProcHashNext[p];
+    if p >= 0 then
+    begin
+      ProcHashNext[p] := ProcHashNext[idx];
+      if ProcHashTail[b] = idx then ProcHashTail[b] := p;
+    end;
+  end;
+  Procs[idx].Name := nm;
+  b := NameFoldHash(nm);
+  p := ProcHashHead[b];
+  if (p < 0) or (p > idx) then
+  begin
+    ProcHashNext[idx] := p;
+    ProcHashHead[b] := idx;
+    if p < 0 then ProcHashTail[b] := idx;
+  end
+  else
+  begin
+    while (ProcHashNext[p] >= 0) and (ProcHashNext[p] < idx) do p := ProcHashNext[p];
+    ProcHashNext[idx] := ProcHashNext[p];
+    ProcHashNext[p] := idx;
+    if ProcHashNext[idx] < 0 then ProcHashTail[b] := idx;
+  end;
+end;
+
 { First candidate (registration order) for a name; walk via ProcHashNext.
   The chain holds every proc with the same FOLDED name (plus rare unrelated
   collisions) — callers still do their own exact/CaseEqual compare. }
