@@ -6847,15 +6847,36 @@ begin
   Result := Supports(Instance, IID, t);
 end;
 
+function ClassHasInterface(Rtti: Pointer; IID: Pointer): Boolean;
+{ __pxxClassHasInterface again: the pinned compiler comes with a builtin unit of
+  its own that does not have it yet }
+type PPtr_ = ^Pointer; PInt_ = ^NativeInt; PGuid_ = ^TGUID;
+var ifaces: Pointer; i: Integer; a, b: PGuid_;
+begin
+  Result := False;
+  b := PGuid_(IID);
+  while (Rtti <> nil) and not Result do
+  begin
+    ifaces := PPtr_(PtrUInt(Rtti) + PXX_RTTI_IFACES)^;
+    if ifaces <> nil then
+      for i := 0 to Integer(PInt_(PtrUInt(Rtti) + PXX_RTTI_IFCOUNT)^) - 1 do
+      begin
+        a := PGuid_(PtrUInt(ifaces) + PtrUInt(i * PXX_RTTI_IFSIZE));
+        if CompareMem(a, b, SizeOf(TGUID)) then Result := True;
+      end;
+    Rtti := PPtr_(PtrUInt(Rtti) + PXX_RTTI_PARENT)^;
+  end;
+end;
+
 function Supports(const Instance: TObject; const IID: TGUID): Boolean;
 begin
   Result := False;
-  if Instance <> nil then Result := __pxxClassHasInterface(Pointer(Instance.ClassType), @IID);
+  if Instance <> nil then Result := ClassHasInterface(Pointer(Instance.ClassType), @IID);
 end;
 
 function Supports(const AClass: TClass; const IID: TGUID): Boolean;
 begin
-  Result := __pxxClassHasInterface(Pointer(AClass), @IID);
+  Result := ClassHasInterface(Pointer(AClass), @IID);
 end;
 {$endif}
 
