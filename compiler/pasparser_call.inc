@@ -1447,6 +1447,17 @@ begin
     rec := RecFieldRecId(br, fname);
     cap := RecFieldStrCap(br, fname);
   end
+  else if ASTKind[base] = AN_DEREF then
+  begin
+    { `sizeof(p^[1])` }
+    br := DerefPtrElemArrAi(base);
+    if br < 0 then Exit;
+    if ArrTypeIsDyn[br] then Exit;
+    if ArrTypeElemDynDepth[br] > 0 then begin Result := TARGET_PTR_SIZE; Exit; end;
+    tk := IntToTypeKind(ArrTypeElemTk[br]);
+    rec := ArrTypeElemRec[br];
+    cap := ArrTypeElemStrCap[br];
+  end
   else Exit;
   if TypeIsFrozenString(tk) then Result := SizeOfSlot(tk, cap)
   else Result := TypeStorageSize(tk, rec);

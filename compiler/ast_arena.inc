@@ -569,6 +569,26 @@ begin
   if not ArrTypeIsDyn[ai] then Result := ArrTypeElemDynDepth[ai];
 end;
 
+function NDRowIsPartial(node: Integer): Boolean;
+{ node, a subscripted fixed array: fewer subscripts than the array has
+  dimensions, so a row. A subscript for every one is stamped too, `p^[1][5]`
+  of two.
+  bug-p-an-element-of-a-dynamic-array-in-a-matrix-behind-a-pointer-reads-garbage }
+var b, ai: Integer;
+begin
+  Result := False;
+  if ASTNDRowSubs[node] <= 0 then Exit;
+  b := ASTLeft[node];
+  if ASTKind[b] = AN_IDENT then Result := ASTNDRowSubs[node] < SymArrNDims[ASTIVal[b]]
+  else if ASTKind[b] = AN_FIELD then
+    Result := ASTNDRowSubs[node] < RecFieldArrNDims(ResolveNodeRec(ASTLeft[b]), GetASTIdentName(b))
+  else if ASTKind[b] = AN_DEREF then
+  begin
+    ai := DerefPtrElemArrAi(b);
+    if ai >= 0 then Result := ASTNDRowSubs[node] < ArrTypeNDims[ai] else Result := True;
+  end;
+end;
+
 function NodeDynDepth(node: Integer): Integer;
 { Dynamic-array nesting of an expression's value: 0 if not a dyn array, else the
   remaining `array of` levels. m (array of array of T) is 2; m[i] is 1; m[i][j]
@@ -654,6 +674,8 @@ begin
       begin
         bd := NodeDynDepth(ASTLeft[node]);
         if bd > 0 then Result := bd - 1
+        else if NDRowIsPartial(node) then
+          Result := 0   { a row, itself a fixed array }
         else if (ASTKind[ASTLeft[node]] = AN_IDENT) and
                 (Syms[ASTIVal[ASTLeft[node]]].IsArray) and
                 (Syms[ASTIVal[ASTLeft[node]]].ArrLen <> -1) and
@@ -669,7 +691,7 @@ begin
             bug-p-a-record-field-of-a-named-fixed-array-of-dynamic-arrays-loses-its-element-depth }
           Result := RecFieldElemDynDepth(ResolveNodeRec(ASTLeft[ASTLeft[node]]),
                                          GetASTIdentName(ASTLeft[node]))
-        else if (ASTKind[ASTLeft[node]] = AN_DEREF) and (ASTNDRowSubs[node] <= 0) then
+        else if ASTKind[ASTLeft[node]] = AN_DEREF then
           { ...and through a pointer to one, `p^[i]`
             bug-p-pointers-to-arrays-of-dynamic-arrays-are-refused-in-some-spellings }
           Result := DerefArrElemDynDepth(ASTLeft[node]);
@@ -865,6 +887,19 @@ end;
   deliberately not here: they are re-readable only when the subscript is, and
   answering that needs a purity walk this does not have. }
 function DynTargetIsRereadable(node: Integer): Boolean;
+
+  { a literal, a variable, or a sum or product of them: the flattened
+    subscripts of `m[i][5]` }
+  function Plain(n: Integer): Boolean;
+  begin
+    Result := False;
+    if n < 0 then Exit;
+    if (ASTKind[n] = AN_INT_LIT) or (ASTKind[n] = AN_IDENT) then Result := True
+    else if ASTKind[n] = AN_BINOP then
+      Result := ((ASTIVal[n] = Ord(tkPlus)) or (ASTIVal[n] = Ord(tkMinus)) or (ASTIVal[n] = Ord(tkStar))) and
+                Plain(ASTLeft[n]) and Plain(ASTRight[n]);
+  end;
+
 begin
   Result := False;
   if node < 0 then Exit;
@@ -877,8 +912,7 @@ begin
     Result := DynTargetIsRereadable(ASTLeft[node])
   else if ASTKind[node] = AN_INDEX then
     { `a[i]`, i a constant or a plain variable: evaluating it twice is safe }
-    Result := DynTargetIsRereadable(ASTLeft[node]) and (ASTRight[node] >= 0) and
-              ((ASTKind[ASTRight[node]] = AN_INT_LIT) or (ASTKind[ASTRight[node]] = AN_IDENT));
+    Result := DynTargetIsRereadable(ASTLeft[node]) and Plain(ASTRight[node]);
 end;
 
 { An integer literal too wide for Int64, carrying its digit text.

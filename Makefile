@@ -30588,6 +30588,8 @@ test-core: $(COMPILER)
 	./$(COMPILER) test/c_packed_bit_field_of_nine_bytes_warns.c $(TESTTMP)/c_bf9 > $(TESTTMP)/c_bf9.log 2>&1
 	grep -q "packed bit-field 'c' would span nine bytes" $(TESTTMP)/c_bf9.log
 	$(TESTTMP)/c_bf9
+	./$(COMPILER) test/test_matrix_of_dynamic_arrays_behind_a_pointer.pas $(TESTTMP)/test_matrix_of_dynamic_arrays_behind_a_pointer > /dev/null
+	$(TESTTMP)/test_matrix_of_dynamic_arrays_behind_a_pointer | diff -u test/test_matrix_of_dynamic_arrays_behind_a_pointer.expected -
 	./$(COMPILER) -O2 --target=i386 test/c_i386_many_register_local_accesses.c $(TESTTMP)/c_i386_many_register_local_accesses > /dev/null
 	tools/run_target.sh i386 $(TESTTMP)/c_i386_many_register_local_accesses | diff -u test/c_i386_many_register_local_accesses.expected -
 	./$(COMPILER) test/test_a_bare_raise_beside_inner_handlers.pas $(TESTTMP)/test_a_bare_raise_beside_inner_handlers > /dev/null

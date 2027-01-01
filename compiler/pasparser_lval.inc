@@ -845,7 +845,8 @@ begin
     br := ResolveNodeRec(ASTLeft[node]);
     fname := GetASTIdentName(node);
     if br >= REC_UCLASS_BASE then Result := RecFieldElemDynDepth(br, fname);
-  end;
+  end
+  else if ASTKind[node] = AN_DEREF then Result := DerefArrElemDynDepth(node);
 end;
 
 function ParseNDSubscriptTail(indexNode: Integer; base: Integer; var isNDOut: Boolean): Integer;
@@ -899,10 +900,16 @@ begin
     begin
       Expect(tkLBrack, '[');
       ParseExpr; idxSave[nIdx] := CurASTNode; Inc(nIdx);
-      while Eat(tkComma) do     { z[1][3, 6] }
+      while (CurTok.Kind = tkComma) and ((nIdx < ndims) or (NodeArrElemDynDepth(base) = 0)) do     { z[1][3, 6] }
       begin
+        Next;
         if nIdx >= ndims then Error('too many subscripts for array');
         ParseExpr; idxSave[nIdx] := CurASTNode; Inc(nIdx);
+      end;
+      if CurTok.Kind = tkComma then
+      begin
+        CurTok.Kind := tkLBrack;   { `b[1][5, 0]`: the 0 indexes the element, a dynamic array }
+        Break;
       end;
       Expect(tkRBrack, ']');
     end;
@@ -8115,11 +8122,13 @@ begin
         dimensions make a row }
       idxSave[0] := CurASTNode; nIdx := 1;
       repeat
-        while Eat(tkComma) do
+        while (CurTok.Kind = tkComma) and ((nIdx < ndims) or (ArrTypeElemDynDepth[arrAi] = 0)) do
         begin
+          Next;
           if nIdx >= ndims then Error('too many subscripts for array');
           ParseExpr; idxSave[nIdx] := CurASTNode; Inc(nIdx);
         end;
+        if CurTok.Kind = tkComma then begin CurTok.Kind := tkLBrack; break; end;   { `f[1][5, 0]` }
         Expect(tkRBrack, ']');
         if (CurTok.Kind <> tkLBrack) or (nIdx >= ndims) then break;
         Next;

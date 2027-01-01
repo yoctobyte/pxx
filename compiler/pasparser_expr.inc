@@ -253,7 +253,12 @@ begin
     Exit;
   end;
   if (ASTKind[n] = AN_INDEX) and NDRowSourceInfo(n, cnt, tk, rec) then
-    bytes := cnt * TypeStorageSize(tk, rec)
+  begin
+    row := NodeArrElemDynDepth(ASTLeft[n]);
+    if row > 0 then bytes := cnt * TARGET_PTR_SIZE
+    else bytes := cnt * TypeStorageSize(tk, rec);
+    Exit;
+  end
   else if (ai > 0) and not ArrTypeIsDyn[ai - 1] then bytes := ArrTypeByteSize(ai - 1)
   else
   begin

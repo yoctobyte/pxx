@@ -1,0 +1,76 @@
+program test_matrix_of_dynamic_arrays_behind_a_pointer;
+{ A fixed matrix whose elements are dynamic arrays, through a pointer and by
+  rows: p^[1][5][1] read garbage. Each line starts from the same values. }
+{$mode objfpc}
+type TRec = record f0: Boolean; n: Integer; end; TA = array[1..4] of array[5..7] of array of TRec;
+  TR = record x: TA; p: ^TA; end; TI = array[1..4] of array[5..7] of array of Integer;
+  TSI = array[1..4, 5..7] of array of string; TRow = array[5..7] of array of Integer;
+var k: Integer; a: TA; p1: ^TA; r: TR; pr: ^TR; i, i2: TI; pi: ^TI; s: TSI; pt: ^TSI; q: array[0..1] of ^TA;
+  rw: TRow; n: array[1..2] of TI; nr: array[0..1] of TRow; rr: record f: array[-2..0] of TRow; end;
+function sm(const x: TI): Integer; begin sm := x[1][5][1] + length(x[1, 5]); end;
+function f: TI; begin f := i; end;
+function same(x: TRow): TRow; begin same := x; end;
+procedure vr(var x: TRow); begin setlength(x[6], 4); x[6][3] := 77; end;
+procedure init;
+begin
+  finalize(a); finalize(r); finalize(i); finalize(i2); finalize(s); finalize(rw); finalize(n); finalize(nr); finalize(rr);
+  p1 := @a; pr := @r; r.p := @a; pi := @i; pt := @s; q[1] := @a;
+  setlength(a[1, 5], 2); setlength(r.x[1, 5], 2); setlength(i[1, 5], 2); setlength(s[1, 5], 2);
+  a[1, 5][1].n := 7; r.x[1, 5][1].n := 8; i[1, 5][1] := 9; i[1, 5][0] := 4; s[1, 5][1] := 'str';
+  for k := 5 to 7 do setlength(rw[k], k);
+  rw[5][1] := 3; nr[1] := rw; rr.f[-1] := rw;
+end;
+begin
+  init; writeln(p1^[1][5][1].n);
+  init; writeln(p1^[1, 5][1].n);
+  init; writeln(p1^[1, 5, 1].n);
+  init; writeln(p1^[1][5, 1].n);
+  init; writeln(a[1][5, 1].n);
+  init; writeln(pr^.x[1][5][1].n, r.p^[1][5][1].n, pr^.p^[1, 5, 1].n);
+  init; writeln(pi^[1][5][1], pi^[1, 5][1], length(pi^[1][5]), high(pi^[1, 5]));
+  init; writeln(pt^[1][5][1], length(pt^[1][5]));
+  init; writeln(q[1]^[1][5][1].n);
+  init; setlength(pi^[2][6], 3); writeln(length(i[2, 6]));
+  init; pi^[1][5][1] := 21; writeln(i[1, 5][1]);
+  init; pi^[1, 5, 1] := 22; inc(pi^[1][5][1]); writeln(i[1, 5][1]);
+  init; pi^[1][6] := pi^[1][5]; writeln(i[1, 6][1]);
+  init; pi^[1][6] := copy(pi^[1][5], 1, 1); writeln(i[1, 6][0], length(i[1, 6]));
+  init; pi^[2] := pi^[1]; writeln(i[2][5][1]);
+  init; i[3] := i[1]; writeln(i[3][5][1], length(i[3][6]));
+  init; i2 := pi^; writeln(i2[1, 5][1]);
+  init; pi^ := i2; writeln(length(i[1, 5]));
+  init; n[1] := i; writeln(n[1][1][5][1]);
+  init; i2 := n[1]; n[2] := n[1]; writeln(length(n[2][1][5]));
+  init; rw := i[1]; writeln(rw[5][1]);
+  init; i[2] := rw; writeln(i[2][5][1], length(i[2][7]));
+  init; for k in pi^[1][5] do write(k, ' '); writeln;
+  init; for k in i[1][5] do write(k, ' '); writeln;
+  init; writeln(sm(i), sm(pi^), sm(f));
+  init; rw := same(rw); writeln(rw[5][1]);
+  init; rw := same(nr[1]); writeln(rw[5][1]);
+  init; nr[0] := same(nr[1]); writeln(nr[0][5][1]);
+  init; rr.f[-2] := same(rr.f[-1]); writeln(rr.f[-2][5][1], length(rr.f[-2][7]));
+  init; vr(nr[1]); writeln(nr[1][6][3]);
+  init; vr(rr.f[0]); writeln(rr.f[0][6][3]);
+  init; vr(pi^[1]); writeln(i[1][6][3]);
+  init; vr(i[1]); writeln(i[1][6][3]);
+  init; rw := same(i[1]); writeln(rw[5][1]);
+  init; nr[0] := nr[1]; nr[0][5] := nil; writeln(nr[1][5][1], length(nr[0][5]));
+  init; s[1, 5][0] := 'ab'; pt^[1, 5][0] := pt^[1, 5][0] + 'c'; writeln(s[1, 5][0], pt^[1][5][0][2]);
+  init; p1^[1][5][0] := p1^[1][5][1]; writeln(a[1][5][0].n);
+  init; pi^[1][5] := nil; writeln(length(i[1, 5]));
+  init; insert(5, pi^[1][5], 0); writeln(i[1, 5][0], length(i[1, 5]));
+  init; delete(pi^[1][5], 0, 1); writeln(i[1, 5][0], length(i[1, 5]));
+  init; finalize(pi^); writeln(length(i[1, 5]));
+  init; writeln(f()[1, 5][1], f()[1][5][1]);
+  init; writeln(f()[1][5, 1], n[1][1][5] = nil);
+  init; writeln(nr[1][5][1], rr.f[-1][7][0]);
+  init; finalize(i[1]); writeln(length(i[1, 5]));
+  init; finalize(pi^[1]); writeln(length(i[1, 5]));
+  init; writeln(length(i[1]), high(i[1]), low(pi^[1]), length(pi^[1]));
+  init; writeln(length(s[1]), sizeof(i[1]), sizeof(pi^), sizeof(pi^[1]));
+  init; i[2] := pi^[1]; i[1][5][1] := 5; writeln(i[2][5][1]); pi^[3] := i[2]; writeln(length(i[3][5]));
+  init; rr.f[0] := i[1]; writeln(rr.f[0][5][1]); i[2] := rr.f[0]; writeln(i[2, 5, 1]);
+  init; k := 5; insert([6, 7], i[1][k], 1); writeln(length(i[1, 5]), i[1, 5, 1]); delete(i[k - 4][5], 0, 2); writeln(length(i[1, 5]));
+  init; writeln(f()[1, 5, 1]);
+end.

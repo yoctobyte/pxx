@@ -4072,8 +4072,7 @@ begin
 
     { ...and through a pointer to one, `p^[i]`: it stepped by the inner element.
       bug-p-pointers-to-arrays-of-dynamic-arrays-are-refused-in-some-spellings }
-    if (ASTKind[baseNode] = AN_DEREF) and (ASTNDRowSubs[node] <= 0) and
-       (DerefArrElemDynDepth(baseNode) > 0) then
+    if (ASTKind[baseNode] = AN_DEREF) and (DerefArrElemDynDepth(baseNode) > 0) then
     begin
       Result := IRAppend(IR_INDEX, baseAddr, indexNode, lo, TARGET_PTR_SIZE, Ord(tyPointer));
       Exit;
@@ -8206,6 +8205,17 @@ begin
     elemRec := RecFieldRecId(r, f);
     cnt := RecFieldArrLen(r, f);
   end
+  else if ASTKind[argAST] = AN_DEREF then
+  begin
+    r := DerefPtrElemArrAi(argAST);
+    if r < 0 then Exit;
+    if ArrTypeIsDyn[r] or (ArrTypeNDims[r] < 2) then Exit;
+    elemTk := IntToTypeKind(ArrTypeElemTk[r]);
+    elemRec := ArrTypeElemRec[r];
+    cnt := ArrTypeHi[r] - ArrTypeLo[r] + 1;
+  end
+  else if (ASTKind[argAST] = AN_INDEX) and NDRowSourceInfo(argAST, cnt, elemTk, elemRec) then
+    { a row }
   else
     Exit;
   if TypeIsFrozenString(elemTk) then Exit;   { owns nothing }
