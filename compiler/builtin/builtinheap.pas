@@ -6355,8 +6355,9 @@ begin
   end
   else if baseKind = 6 then
   begin
-    { Variant elements: PXXVarClear is the portable release the scalar arm
-      uses, payload plus a zeroed slot. }
+    { Variant elements: the payload only, as every kind above. A cleared slot
+      would be what `a := a` copies next
+      bug-p-assigning-an-array-of-variants-to-itself-empties-it }
     elSize := Int64(baseRecDesc);
     if elSize > 0 then
     begin
@@ -6365,7 +6366,7 @@ begin
       begin
         itemAddr := Pointer(Int64(arrData) + i * elSize);
 {$ifndef PXX_ESP}
-        PXXVarClear(itemAddr);
+        PXXVarReleasePayload(itemAddr);
 {$endif}
         i := i + 1;
       end;

@@ -30870,6 +30870,22 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_copies_of_arrays_of_char_rows | diff -u test/test_copies_of_arrays_of_char_rows.expected -
 	./$(COMPILER) test/test_for_in_over_char_rows.pas $(TESTTMP)/test_for_in_over_char_rows > /dev/null
 	$(TESTTMP)/test_for_in_over_char_rows | diff -u test/test_for_in_over_char_rows.expected -
+	./$(COMPILER) test/test_a_row_of_an_open_array_passed_on.pas $(TESTTMP)/test_a_row_of_an_open_array_passed_on > /dev/null
+	$(TESTTMP)/test_a_row_of_an_open_array_passed_on | diff -u test/test_a_row_of_an_open_array_passed_on.expected -
+	./$(COMPILER) test/test_a_char_row_of_an_open_array_is_a_string.pas $(TESTTMP)/test_a_char_row_of_an_open_array_is_a_string > /dev/null
+	$(TESTTMP)/test_a_char_row_of_an_open_array_is_a_string | diff -u test/test_a_char_row_of_an_open_array_is_a_string.expected -
+	./$(COMPILER) test/test_insert_of_variant_elements.pas $(TESTTMP)/test_insert_of_variant_elements > /dev/null
+	$(TESTTMP)/test_insert_of_variant_elements | diff -u test/test_insert_of_variant_elements.expected -
+	./$(COMPILER) test/test_insert_converts_its_value.pas $(TESTTMP)/test_insert_converts_its_value > /dev/null
+	$(TESTTMP)/test_insert_converts_its_value | diff -u test/test_insert_converts_its_value.expected -
+	./$(COMPILER) test/test_copies_of_rows_of_variants.pas $(TESTTMP)/test_copies_of_rows_of_variants > /dev/null
+	$(TESTTMP)/test_copies_of_rows_of_variants | diff -u test/test_copies_of_rows_of_variants.expected -
+	./$(COMPILER) test/test_for_in_over_arrays_of_sets.pas $(TESTTMP)/test_for_in_over_arrays_of_sets > /dev/null
+	$(TESTTMP)/test_for_in_over_arrays_of_sets | diff -u test/test_for_in_over_arrays_of_sets.expected -
+	./$(COMPILER) test/test_open_arrays_of_dynamic_arrays_of_rows.pas $(TESTTMP)/test_open_arrays_of_dynamic_arrays_of_rows > /dev/null
+	$(TESTTMP)/test_open_arrays_of_dynamic_arrays_of_rows | diff -u test/test_open_arrays_of_dynamic_arrays_of_rows.expected -
+	./$(COMPILER) test/test_arrays_and_records_assigned_to_themselves.pas $(TESTTMP)/test_arrays_and_records_assigned_to_themselves > /dev/null
+	$(TESTTMP)/test_arrays_and_records_assigned_to_themselves | diff -u test/test_arrays_and_records_assigned_to_themselves.expected -
 	./$(COMPILER) test/test_matrix_of_dynamic_arrays_behind_a_pointer.pas $(TESTTMP)/test_matrix_of_dynamic_arrays_behind_a_pointer > /dev/null
 	$(TESTTMP)/test_matrix_of_dynamic_arrays_behind_a_pointer | diff -u test/test_matrix_of_dynamic_arrays_behind_a_pointer.expected -
 	./$(COMPILER) -O2 --target=i386 test/c_i386_many_register_local_accesses.c $(TESTTMP)/c_i386_many_register_local_accesses > /dev/null

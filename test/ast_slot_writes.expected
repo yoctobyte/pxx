@@ -517,6 +517,7 @@ AN_ASSIGN Left caArg1
 AN_ASSIGN Left caIdent
 AN_ASSIGN Left chMid
 AN_ASSIGN Left clId
+AN_ASSIGN Left dcTempIdent
 AN_ASSIGN Left derefNode
 AN_ASSIGN Left destNode
 AN_ASSIGN Left dfltIdent
@@ -643,6 +644,7 @@ AN_ASSIGN Right charNode
 AN_ASSIGN Right clsBox
 AN_ASSIGN Right contNode
 AN_ASSIGN Right createNode
+AN_ASSIGN Right dcCntAst
 AN_ASSIGN Right defValN
 AN_ASSIGN Right destNode
 AN_ASSIGN Right dfltAST

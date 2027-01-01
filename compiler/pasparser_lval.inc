@@ -9172,7 +9172,11 @@ begin
     if (NodeDynElemRowLen(ASTLeft[node]) > 0) and (NodeDynDepth(node) = 0) and
        (SymDynElemRowAi[ASTIVal[ASTLeft[node]]] = 0) then
     begin
-      if NodeDynBaseTk(ASTLeft[node]) = tyChar then Result := NodeDynElemRowLen(ASTLeft[node]);
+      if (NodeDynBaseTk(ASTLeft[node]) = tyChar) or
+         { an open array parameter of rows }
+         (PasSourceNow and (ASTKind[ASTLeft[node]] = AN_IDENT) and (SymDynDepth[ASTIVal[ASTLeft[node]]] = 0) and
+          (Syms[ASTIVal[ASTLeft[node]]].Kind = skParam) and (Syms[ASTIVal[ASTLeft[node]]].ElemType = tyChar)) then
+        Result := NodeDynElemRowLen(ASTLeft[node]);
       Exit;
     end;
     if not NDRowSourceInfo(node, rowCnt, rowTk, rowRec) then Exit;

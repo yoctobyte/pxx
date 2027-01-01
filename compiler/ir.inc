@@ -7984,7 +7984,12 @@ begin
       bug-p-a-row-of-a-dynamic-array-of-rows-passed-as-an-open-array-segfaults }
     if (ASTLeft[argAST] >= 0) and (ASTKind[ASTLeft[argAST]] = AN_IDENT) and
        (NodeDynElemRowLen(ASTLeft[argAST]) > 0) and
-       (SymDynDepth[ASTIVal[ASTLeft[argAST]]] = 1) and
+       ((SymDynDepth[ASTIVal[ASTLeft[argAST]]] = 1) or
+        { ...and `x[i]` of an open array parameter of rows: it went on as the
+          row's first bytes, taken for an address
+          bug-p-a-row-of-an-open-array-parameter-passed-on-crashes }
+        (PasSourceNow and (SymDynDepth[ASTIVal[ASTLeft[argAST]]] = 0) and
+         (Syms[ASTIVal[ASTLeft[argAST]]].Kind = skParam))) and
        (ASTRight[argAST] >= 0) and (ASTKind[ASTRight[argAST]] <> AN_PAIR) then
     begin
       sasSym := ASTIVal[ASTLeft[argAST]];
@@ -14174,7 +14179,11 @@ var maSrcTmp, maDstTmp, maFirst, maLast, maArg, maProc, maCall, kindRef: Integer
   end;
 
 begin
-  if baseKind = 4 then kindRef := elemRec - REC_UCLASS_BASE else kindRef := 0;
+  if baseKind = 4 then kindRef := elemRec - REC_UCLASS_BASE
+  { the walks read a Variant's size there, and do nothing for 0
+    bug-p-a-copy-of-a-row-of-variants-does-not-count-its-strings }
+  else if baseKind in [5, 6] then kindRef := elemSize
+  else kindRef := 0;
   { Both addresses are parked in pointer temps: each is needed three times
     (retain, release, copy) and re-lowering an AN_INDEX/AN_FIELD base would
     re-evaluate its subscript. }
@@ -17028,6 +17037,22 @@ begin
         LastTypeStrCap := dcSavedRec;
         IRMarkStatementNode(IRLowerAST(GenMakeAssign(GenMakeIdent(dcValTmp, dcElemTk), dcCntAst)));
       end
+      else if (dcElemTk = tyVariant) or
+              { ...or converted by it: a Variant into an array of strings, an
+                integer into one of Double }
+              (PasSourceNow and (IntToTypeKind(ASTTk[dcCntAst]) <> dcElemTk) and
+               ((IntToTypeKind(ASTTk[dcCntAst]) = tyVariant) or TypeIsFloat(dcElemTk))) then
+      begin
+        { boxed and counted by an ordinary assignment, moved into the gap below
+          bug-p-insert-of-a-variant-element-frees-its-string }
+        dcValTmp := AllocVar('', dcElemTk);
+        if (dcElemTk = tyVariant) or (dcElemTk = tyAnsiString) then SymIsHiddenArgTemp[dcValTmp] := True;
+        dcTempIdent := AllocNode(AN_IDENT); ASTIVal[dcTempIdent] := dcValTmp; ASTTk[dcTempIdent] := Ord(dcElemTk);
+        dcSlCall := AllocNode(AN_ASSIGN); ASTLeft[dcSlCall] := dcTempIdent; ASTRight[dcSlCall] := dcCntAst;
+        ASTTk[dcSlCall] := Ord(dcElemTk);
+        dcSetlenVal := IRLowerAST(dcSlCall);
+        if dcSetlenVal >= 0 then IRIVal[dcSetlenVal] := 1;
+      end
       else
       begin
         dcValTmp := AllocVar('', dcElemTk);
@@ -17161,6 +17186,13 @@ begin
         { Splice: the inserted elements are already in the buffer, and the
           retain walk above covered them along with the kept ones. No gap
           store, so nothing to do here. }
+      end
+      else if (dcDepth = 1) and (dcElemTk = tyVariant) and (NodeDynElemRowLen(dcSrcAst) = 0) then
+      begin
+        IRAppend(IR_COPY_REC, IRAppend(IR_LOAD_SYM, dcGapTmp, -1, -1, 0, Ord(tyPointer)),
+          IRAppend(IR_LEA, dcValTmp, -1, -1, 0, Ord(tyPointer)), -1, dcElemSz, Ord(tyRecord));
+        IRAppend(IR_DEFAULT_MEM, IRAppend(IR_LEA, dcValTmp, -1, -1, 0, Ord(tyPointer)),
+          -1, REC_NONE, dcElemSz, Ord(tyRecord));
       end
       else if dcDepth > 1 then
       begin

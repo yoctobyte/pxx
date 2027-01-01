@@ -1967,7 +1967,7 @@ begin
     keeps the scan; `for i in st` with an Integer takes the operator. Both match
     fpc.
     bug-p-for-in-over-a-string-prefers-a-user-operator-enumerator-and-fpc-prefers-the-builtin }
-  if Syms[contSym].TypeKind = tySet then
+  if (Syms[contSym].TypeKind = tySet) and not Syms[contSym].IsArray then
   begin
     fiOpPi := FindOpOverload(OPK_ENUMERATOR, Ord(tySet), REC_NONE);
     if (fiOpPi >= 0) and
@@ -2442,7 +2442,7 @@ begin
   { set-valued qualified source (obj.field / Self.field of `set of <enum|Char>`)
     → membership scan, equivalent to the symbol-based ParseForInSetAST. The set
     node is cloned so the loop builder owns a private copy. }
-  if contTk = tySet then
+  if (contTk = tySet) and not isArr then
   begin
     { Inline `for var x in obj.field` over a set: backfill before the body is
       parsed, mirroring ParseForInSetAST (feature-inline-loop-var-rio). }

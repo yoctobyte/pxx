@@ -8417,6 +8417,18 @@ begin
     Result := tyRecord;
     Exit;
   end;
+  if ArrTypeIsDyn[ai] and (ArrTypeElemRowLen[ai] > 0) and (ArrTypeElemWrap[ai] >= REC_UCLASS_BASE) then
+  begin
+    { `x: array of T2`, T2 = array of T1, T1 a fixed array: the element's own
+      elements are rows, hidden records as in a variable of that shape
+      bug-p-an-open-array-of-dynamic-arrays-of-rows-is-refused }
+    LoadWrapElem(ArrTypeElemWrap[ai]);
+    LastOpenDyn := ArrTypeDynDepth[ai];
+    if LastOpenDyn <= 0 then LastOpenDyn := 1;
+    Next;
+    Result := tyRecord;
+    Exit;
+  end;
   Result := IntToTypeKind(ArrTypeElemTk[ai]);
   LastTypeRecId := ArrTypeElemRec[ai];
   LoadPointeeFromArrType(ai);

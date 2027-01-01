@@ -1,0 +1,30 @@
+program test_a_row_of_an_open_array_passed_on; {$mode objfpc}{$H+}
+type T1 = array[0..1] of Byte; T2 = array[5..6] of T1; D2 = array of T1; TW = array[1..2] of Integer; TE = array[1..2] of (ea, eb); TD = array[3..5] of Double; CA1 = array[-1..-1] of Char; CA3 = array[1..9] of Char;
+procedure s1(const x: T1); begin write(x[0], x[1], ' '); end;
+procedure o1(const x: array of T1); begin s1(x[1]); end;
+procedure c0; var a: T2; begin a[6][0] := 1; a[6][1] := 2; o1(a); end;
+procedure s2(const x: TW); begin write(x[1], x[2], ' '); end;
+procedure o2(const x: array of TW); begin s2(x[1]); end;
+procedure c1; var a: array[0..1] of TW; begin a[1][1] := 1; a[1][2] := 2; o2(a); end;
+procedure s3(x: TW); begin write(x[1], x[2], ' '); end;
+procedure o3(const x: array of TW); begin s3(x[1]); end;
+procedure c2; var a: array[0..1] of TW; begin a[1][1] := 1; a[1][2] := 2; o3(a); end;
+procedure s4(const x: CA1); begin write(x[-1], ' '); end;
+procedure o4(const x: array of CA1); begin s4(x[1]); end;
+procedure c3; var a: array[0..1] of CA1; begin a[1][-1] := 'x'; o4(a); end;
+procedure s5(const x: array of char); begin write(x[0], x[8], ' '); end;
+procedure o5(const x: array of CA3); begin s5(x[1]); end;
+procedure c4; var a: array[0..1] of CA3; begin a[1] := 'abcdefghi'; o5(a); end;
+procedure s6(const x: string); begin write(x, ' '); end;
+procedure o6(const x: array of CA3); begin s6(x[1]); end;
+procedure c5; var a: array[0..1] of CA3; begin a[1] := 'abcdefghi'; o6(a); end;
+procedure s7(x: CA3); begin write(x[1], x[9], ' '); end;
+procedure o7(x: array of CA3); begin s7(x[1]); end;
+procedure c6; var a: array[0..1] of CA3; begin a[1] := 'abcdefghi'; o7(a); end;
+procedure s8(var x: CA3); begin write(x[1], x[9], ' '); end;
+procedure o8(var x: array of CA3); begin s8(x[1]); end;
+procedure c7; var a: array[0..1] of CA3; begin a[1] := 'abcdefghi'; o8(a); end;
+procedure s9(const x: TD); begin write(x[3]:3:1, x[5]:3:1, ' '); end;
+procedure o9(x: array of TD); begin s9(x[1]); end;
+procedure c8; var a: array[0..1] of TD; begin a[1][3] := 1.5; a[1][5] := 2.5; o9(a); end;
+begin c0; writeln; c1; writeln; c2; writeln; c3; writeln; c4; writeln; c5; writeln; c6; writeln; c7; writeln; c8; writeln; writeln; end.

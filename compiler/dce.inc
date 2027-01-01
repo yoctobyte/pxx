@@ -1953,7 +1953,7 @@ begin
   { the container element walks: baseKind comes only from ManagedElemKind }
   DceCutCalls('PXXDynArrayReleaseDepth', 'PXXVarClear', ElemKindSeen[6], 'no element kind 6', nop);
   DceCutCalls('PXXDynArrayReleaseDepth', 'PXXIntfRelease', ElemKindSeen[4], 'no element kind 4', nop);
-  DceCutCalls('PXXArrayReleaseImmediate', 'PXXVarClear', ElemKindSeen[6], 'no element kind 6', nop);
+  DceCutCalls('PXXArrayReleaseImmediate', 'PXXVarReleasePayload', ElemKindSeen[6], 'no element kind 6', nop);
   DceCutCalls('PXXArrayReleaseImmediate', 'PXXIntfRelease', ElemKindSeen[4], 'no element kind 4', nop);
   DceCutCalls('PXXDynArrayRetainImmediate', 'PXXVarRetain', ElemKindSeen[6], 'no element kind 6', nop);
   DceCutCalls('PXXDynArrayRetainImmediate', 'PXXIntfAddRef', ElemKindSeen[4], 'no element kind 4', nop);
