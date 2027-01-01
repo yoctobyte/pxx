@@ -5,7 +5,7 @@ _ranked queue head, live locks, and what not to claim. Full grid with_
 _summaries: [`BOARD.md`](./BOARD.md). Per-track queue:_
 _`tools/progress.sh ready --track X`; single pick: `next --track X`._
 
-`working:3 unfinished:43 blocked:9 backlog:14 backlog_new:2 backlog-umbrella:17 backlog-core:110 backlog-nilpy:39 backlog-tools:72 backlog-pascal:19 backlog-decide:48 backlog-libs:22 backlog-cfront:37 backlog-web:9 backlog-windows:2 backlog-docs:1 backlog-esp:4 experimental:20 rainy-day:53 low-prio:79 known-incompat:6 float:23 done-followup:3 decided:156 done:6498 rejected:90`
+`working:3 unfinished:43 blocked:8 backlog:14 backlog_new:2 backlog-umbrella:17 backlog-core:111 backlog-nilpy:39 backlog-tools:72 backlog-pascal:19 backlog-decide:47 backlog-libs:22 backlog-cfront:37 backlog-web:9 backlog-windows:2 backlog-docs:1 backlog-esp:4 experimental:20 rainy-day:53 low-prio:79 known-incompat:6 float:23 done-followup:3 decided:157 done:6499 rejected:90`
 
 ## Held now (working/ — do not touch these files)
 
@@ -59,12 +59,11 @@ _`tools/progress.sh ready --track X`; single pick: `next --track X`._
 - `refactor-a-the-durable-param-row-is-hand-copied-on-three-registration-paths` [A] — blocked-by: bug-a-a-nested-routine-cannot-capture-a-fixed-size-array
 - `refactor-p-five-dispatch-sites-for-one-named-type-cast` [P]
 
-## blocked (9) — has an unmet blocker; do not claim
+## blocked (8) — has an unmet blocker; do not claim
 
 - `bug-b-crtl-esp-close-cannot-dispatch-socket-vs-file` [B+S] — blocked-by: feature-pal-esp-posix-fd-semantics
 - `bug-c-crtl-utoa-digit-loop-is-unbounded` [C] — blocked-by: bug-b-reportlab-mimic-multi-font-heap-corruption
 - `feature-a-every-emit-obj-object-links-its-own-full-copy-of-crtl-so-n-objects-cost-n-runtimes` [A] — blocked-by: decide-a-is-a-pxx-object-a-self-contained-runtime-or-a-translation-unit
-- `feature-n-import-threading-should-imply-threadsafe` [N] — blocked-by: decide-should-a-python-program-that-imports-threading-compile-as-written
 - `feature-nodisx-wpa-supplicant-real-wpa2-join-on-ford` [A] — blocked-by: WPA2-PSK, a, ford, hardware:, join, network, on, powered, to
 - `feature-release-checksums-repro` [A] — blocked-by: decide-release-signing-key-custody
 - `regression-lib-test-crtl-atexit-2` [C]
