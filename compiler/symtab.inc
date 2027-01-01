@@ -5493,12 +5493,12 @@ begin
         record{v:Variant}   nested in a managed rec  936 leaked
         (same records as a plain local, or in a fixed array: clean)
 
-      Scalar only, matching RecordDescMember: an ARRAY of Variant or of promo as
-      a member is not described there, so counting it here would make this gate
-      promise a walk the descriptor does not deliver. }
-    if (not UFldIsArray[base + i]) and
-       ((UFldTk[base + i] = Ord(tyVariant)) or
-        TypeIsPromoInt(IntToTypeKind(UFldTk[base + i]))) then
+      A fixed ARRAY of them as well: RecordDescMember describes one, and while
+      this said no, two copies of `record v: array[1..2] of Variant end` shared
+      their strings uncounted.
+      bug-p-copies-of-arrays-of-variants-do-not-count-their-references }
+    if (UFldTk[base + i] = Ord(tyVariant)) or
+       TypeIsPromoInt(IntToTypeKind(UFldTk[base + i])) then
       begin Result := True; Exit; end;
     if (UFldTk[base + i] = Ord(tyRecord)) and (UFldRec_[base + i] <> recId) and
        RecordHasManagedFieldsDepth2(UFldRec_[base + i], depth + 1, inclIntf) then
@@ -5900,6 +5900,7 @@ begin
   else if Syms[i].TypeKind = tyVariant then
   begin
     zeroBytes := TypeSlotSize(tyVariant);
+    if Syms[i].IsArray then zeroBytes := Syms[i].ArrLen * zeroBytes;
     Result := True;
   end
   else if TypeIsPromoInt(Syms[i].TypeKind) then
@@ -5917,6 +5918,11 @@ begin
       releases on overwrite and at scope exit, so it must start nil (all-zero) —
       otherwise the first release resolves an IMT from a garbage instance. }
     zeroBytes := RecSize(SymTR[i].RecId);
+    Result := True;
+  end
+  else if SymElemIsComInterface(i) then
+  begin
+    zeroBytes := Syms[i].ArrLen * RecSize(SymTR[i].ElemRec);
     Result := True;
   end
   else if (Syms[i].TypeKind = tyRecord) and not Syms[i].IsArray and

@@ -4508,7 +4508,10 @@ procedure IRIntfDestReady(procIdx, scratchSym: Integer);
   bug-p-an-interface-returned-through-an-interface-call-is-released-twice }
 var savedRecId, intfA0, intfA1: Integer;
 begin
-  if (Procs[procIdx].RetType = tyRecord) and
+  { an ARRAY of them is moved out of the temporary (IRMoveArrayResult), which
+    then owns nothing: its first slot was released as well
+    bug-p-a-function-returning-an-array-of-interfaces-releases-the-first-twice }
+  if (Procs[procIdx].RetType = tyRecord) and (ProcRetFixedArrBytes[procIdx] = 0) and
      (ProcRetRecId[procIdx] >= REC_UCLASS_BASE) and
      UClsIsInterface[ProcRetRecId[procIdx] - REC_UCLASS_BASE] and
      UClsIsComInterface[ProcRetRecId[procIdx] - REC_UCLASS_BASE] then
@@ -12111,8 +12114,14 @@ begin
                  IRAppend(IR_CONST_INT, -1, -1, -1, elemRec - REC_UCLASS_BASE, Ord(tyPointer)),
                  -1, -1, 0, Ord(tyPointer))
   else
-    argNode := IRAppend(IR_ARG, IRAppend(IR_CONST_INT, -1, -1, -1, 0, Ord(tyPointer)),
+  begin
+    { kinds 5 and 6 carry the element's size: with 0 the walk skipped every
+      Variant, and a copied array of them freed the strings of the other
+      bug-p-copies-of-arrays-of-variants-do-not-count-their-references }
+    if depth > 1 then kind := 0 else kind := ManagedElemRef(elemTk, elemRec);
+    argNode := IRAppend(IR_ARG, IRAppend(IR_CONST_INT, -1, -1, -1, kind, Ord(tyPointer)),
                  -1, -1, 0, Ord(tyPointer));
+  end;
   IRB[last] := argNode;                                        { baseRecDesc }
   AppendDynWalkTail := argNode;
 end;
@@ -21709,6 +21718,11 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
           interfaces: the slot holds one handle
           bug-p-nil-through-a-pointer-to-an-array-of-records-clears-its-neighbours }
         if PasSourceNow and (NodeDynDepth(ASTLeft[node]) > 0) then lhsWholeArray := True;
+        { `e[1] := f`, a row of a fixed array: it stored the first element only
+          bug-p-a-row-of-interfaces-assigned-from-a-function-stores-one }
+        if PasSourceNow and (ASTKind[ASTLeft[node]] = AN_INDEX) and (ASTNDRowSubs[ASTLeft[node]] > 0) and
+           FixedArrayNodeInfo(ASTLeft[node], faCnt, faElTk, faElRec, elemSize) then
+          lhsWholeArray := True;
         isComIntf := (varIdx >= REC_UCLASS_BASE) and
                      UClsIsInterface[varIdx - REC_UCLASS_BASE] and
                      UClsIsComInterface[varIdx - REC_UCLASS_BASE] and

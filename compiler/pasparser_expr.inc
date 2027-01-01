@@ -797,11 +797,17 @@ var si: Integer; et: TTypeKind; isDyn, isOpenParam: Boolean;
 begin
   Result := False;
   if node < 0 then Exit;
+  { any dynamic array that somebody else may hold, whatever its elements: a
+    field, an element, what a pointer points at, a function's result
+    bug-p-a-dynamic-array-in-a-field-passed-to-a-value-open-array-is-not-copied }
+  if CompilingPascalCode then
+    if ASTKind[node] in [AN_IDENT, AN_FIELD, AN_INDEX, AN_DEREF, AN_CALL, AN_VIRTUAL_CALL, AN_INTF_CALL, AN_CALL_IND] then
+      if NodeDynDepth(node) > 0 then begin Result := True; Exit; end;
   if ASTKind[node] <> AN_IDENT then Exit;   { a bare name is the censused shape }
   si := ASTIVal[node];
   if (si < 0) or (si >= SymCount) then Exit;
   if not Syms[si].IsArray then Exit;
-  if SymElemDynDepth[si] > 0 then Exit;     { nested — AN_DYN_COPY refuses it too }
+  if (SymElemDynDepth[si] > 0) and not CompilingPascalCode then Exit;
   isDyn := (Syms[si].ArrLen = -1) and (SymDynDepth[si] = 1);
   { an OPEN-ARRAY parameter: AllocParam stamps the ArrLen = 1000 "length
     unknown" placeholder and leaves the dyn depth at 0, which is exactly what
@@ -818,7 +824,7 @@ begin
             (et = tySingle) or (et = tyDouble) or
             { the copy retains managed elements and fields }
             (et = tyRecord) or (et = tyAnsiString) or (et = tySet) or (et = tyClass) or
-            TypeIsFrozenString(et);
+            (et = tyVariant) or TypeIsFrozenString(et);
 end;
 
 { `Copy(node)` — the whole-array duplicate, built as the very node the Copy

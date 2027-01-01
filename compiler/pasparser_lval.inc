@@ -9090,6 +9090,7 @@ begin
     if Syms[sym].ArrLen < 0 then Exit;
     if SymElemDynDepth[sym] <> 0 then Exit;
     if Syms[sym].ElemType <> tyChar then Exit;
+    if PasSourceNow and (SymArrNDims[sym] > 1) then Exit;   { `e := d[i]`: cut at the first row }
     Result := Syms[sym].ArrLen;
   end
   else if ASTKind[node] = AN_FIELD then

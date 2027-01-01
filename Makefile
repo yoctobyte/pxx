@@ -30850,6 +30850,26 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_heap_balance_of_nested_arrays | diff -u test/test_heap_balance_of_nested_arrays.expected -
 	./$(COMPILER) test/test_heap_balance_of_fixed_arrays.pas $(TESTTMP)/test_heap_balance_of_fixed_arrays > /dev/null
 	$(TESTTMP)/test_heap_balance_of_fixed_arrays | diff -u test/test_heap_balance_of_fixed_arrays.expected -
+	./$(COMPILER) test/test_copies_of_records_with_variant_arrays.pas $(TESTTMP)/test_copies_of_records_with_variant_arrays > /dev/null
+	$(TESTTMP)/test_copies_of_records_with_variant_arrays | diff -u test/test_copies_of_records_with_variant_arrays.expected -
+	./$(COMPILER) test/test_copies_of_arrays_of_variant_rows.pas $(TESTTMP)/test_copies_of_arrays_of_variant_rows > /dev/null
+	$(TESTTMP)/test_copies_of_arrays_of_variant_rows | diff -u test/test_copies_of_arrays_of_variant_rows.expected -
+	./$(COMPILER) test/test_dynamic_arrays_given_to_value_open_arrays.pas $(TESTTMP)/test_dynamic_arrays_given_to_value_open_arrays > /dev/null
+	$(TESTTMP)/test_dynamic_arrays_given_to_value_open_arrays | diff -u test/test_dynamic_arrays_given_to_value_open_arrays.expected -
+	./$(COMPILER) test/test_managed_arrays_given_to_value_open_arrays.pas $(TESTTMP)/test_managed_arrays_given_to_value_open_arrays > /dev/null
+	$(TESTTMP)/test_managed_arrays_given_to_value_open_arrays | diff -u test/test_managed_arrays_given_to_value_open_arrays.expected -
+	./$(COMPILER) test/test_functions_returning_arrays_of_interfaces.pas $(TESTTMP)/test_functions_returning_arrays_of_interfaces > /dev/null
+	$(TESTTMP)/test_functions_returning_arrays_of_interfaces | diff -u test/test_functions_returning_arrays_of_interfaces.expected -
+	./$(COMPILER) --target=aarch64 test/test_functions_returning_arrays_of_interfaces.pas $(TESTTMP)/test_functions_returning_arrays_of_interfaces_a64 > /dev/null
+	tools/run_target.sh aarch64 $(TESTTMP)/test_functions_returning_arrays_of_interfaces_a64 | diff -u test/test_functions_returning_arrays_of_interfaces.expected -
+	./$(COMPILER) test/test_rows_of_interfaces_from_functions.pas $(TESTTMP)/test_rows_of_interfaces_from_functions > /dev/null
+	$(TESTTMP)/test_rows_of_interfaces_from_functions | diff -u test/test_rows_of_interfaces_from_functions.expected -
+	./$(COMPILER) test/test_heap_balance_of_returned_arrays.pas $(TESTTMP)/test_heap_balance_of_returned_arrays > /dev/null
+	$(TESTTMP)/test_heap_balance_of_returned_arrays | diff -u test/test_heap_balance_of_returned_arrays.expected -
+	./$(COMPILER) test/test_copies_of_arrays_of_char_rows.pas $(TESTTMP)/test_copies_of_arrays_of_char_rows > /dev/null
+	$(TESTTMP)/test_copies_of_arrays_of_char_rows | diff -u test/test_copies_of_arrays_of_char_rows.expected -
+	./$(COMPILER) test/test_for_in_over_char_rows.pas $(TESTTMP)/test_for_in_over_char_rows > /dev/null
+	$(TESTTMP)/test_for_in_over_char_rows | diff -u test/test_for_in_over_char_rows.expected -
 	./$(COMPILER) test/test_matrix_of_dynamic_arrays_behind_a_pointer.pas $(TESTTMP)/test_matrix_of_dynamic_arrays_behind_a_pointer > /dev/null
 	$(TESTTMP)/test_matrix_of_dynamic_arrays_behind_a_pointer | diff -u test/test_matrix_of_dynamic_arrays_behind_a_pointer.expected -
 	./$(COMPILER) -O2 --target=i386 test/c_i386_many_register_local_accesses.c $(TESTTMP)/c_i386_many_register_local_accesses > /dev/null
