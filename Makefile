@@ -31078,6 +31078,8 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_variant_arithmetic_with_booleans_and_fractions | diff -u test/test_variant_arithmetic_with_booleans_and_fractions.expected -
 	./$(COMPILER) test/test_for_in_while_its_container_changes.pas $(TESTTMP)/test_for_in_while_its_container_changes > /dev/null
 	$(TESTTMP)/test_for_in_while_its_container_changes | diff -u test/test_for_in_while_its_container_changes.expected -
+	./$(COMPILER) test/test_variant_integers_that_overflow.pas $(TESTTMP)/test_variant_integers_that_overflow > /dev/null
+	$(TESTTMP)/test_variant_integers_that_overflow | diff -u test/test_variant_integers_that_overflow.expected -
 	./$(COMPILER) test/test_interfaces_generics_finally_and_variants_with_short_strings.pas $(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings > /dev/null
 	$(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings | diff -u test/test_interfaces_generics_finally_and_variants_with_short_strings.expected -
 	./$(COMPILER) test/test_enumerators_helpers_and_objects_with_short_strings.pas $(TESTTMP)/test_enumerators_helpers_and_objects_with_short_strings > /dev/null

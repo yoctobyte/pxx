@@ -545,10 +545,8 @@ begin
 end;
 
 function WeeksInYear(const AValue: TDateTime): Word;
-var y: Word;
 begin
-  WeekOfTheYear(AValue, y);
-  Result := WeeksInAYear(y);
+  Result := WeeksInAYear(YearOf(AValue));
 end;
 
 function EncodeDateWeek(const AYear, AWeekOfYear: Word; const ADayOfWeek: Word = 1): TDateTime;

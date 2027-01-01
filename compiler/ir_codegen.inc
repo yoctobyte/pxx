@@ -8263,6 +8263,10 @@ begin
       if PyProgramMode then EmitB($F8) else EmitB($E8);   { sar / shr  rax,cl }
     end
     else Error('Variant arithmetic: unsupported operator (string pending)');
+    { too large for 64 bits: a Double, as in FPC (the other targets:
+      PXXVarBinOpPas). bug-p-variant-integer-arithmetic-wraps }
+    if (not PyProgramMode) and (TTokenKind(opTk) in [tkPlus, tkMinus, tkStar]) then
+      EmitAsmX64(['jo Ldouble']);
     EmitAsmX64(['lea rdx,[@glob]', resultOff]);
     if (not PyProgramMode) and
        ((opTk = Ord(tkAnd)) or (opTk = Ord(tkOr)) or (opTk = Ord(tkXor))) then

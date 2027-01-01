@@ -1669,6 +1669,35 @@ begin
   PXXVarRecHook := @PXXVarRecConv;
 end;
 
+function PXXVarIntOverflows(a, b: Int64; opTk: NativeInt): Boolean;
+{ a + b, a - b or a * b (opTk 70, 71, 72) does not fit 64 bits }
+var r: Int64;
+begin
+  Result := False;
+  if (a >= -$40000000) and (a <= $40000000) and (b >= -$40000000) and (b <= $40000000) then Exit;
+  if opTk = 70 then
+  begin
+    r := a + b;
+    Result := ((a xor r) and (b xor r)) < 0;
+  end
+  else if opTk = 71 then
+  begin
+    r := a - b;
+    Result := ((a xor b) and (a xor r)) < 0;
+  end
+  else if (a <> 0) and (b <> 0) then
+  begin
+    { the quotient of Low(Int64) and -1 is none }
+    if a = -1 then Result := b = Low(Int64)
+    else if b = -1 then Result := a = Low(Int64)
+    else
+    begin
+      r := a * b;
+      Result := r div b <> a;
+    end;
+  end;
+end;
+
 function PXXVarBinOpPas(dest: Pointer; left: Pointer; right: Pointer; opTk: NativeInt; isCompare: NativeInt): Int64;
 { PASCAL's Variant binop. PXXVarBinOp is the raw dispatch that i386, arm32,
   aarch64 and riscv32 call for IR_VAR_BINOP; this wrapper puts FPC's rule in
@@ -1703,6 +1732,7 @@ var
   lStr, rStr, bothBool: Boolean;
   dr: PVariantRecord;
   effOp: NativeInt;
+  lval: Int64;
 begin
   lp := left;
   rp := right;
@@ -1794,6 +1824,17 @@ begin
       rp := PXXVarNumCoerce(right, @ra);
     end;
   end;
+  { too large for 64 bits: a Double, as in FPC
+    bug-p-variant-integer-arithmetic-wraps }
+  if (isCompare = 0) and (opTk >= 70) and (opTk <= 72) then
+    if (PVariantRecord(lp)^.VType in [1, 2, 4, 15]) and (PVariantRecord(rp)^.VType in [1, 2, 4, 15]) then
+      if PXXVarIntOverflows(PVariantRecord(lp)^.Payload, PVariantRecord(rp)^.Payload, opTk) then
+      begin
+        lval := PVariantRecord(lp)^.Payload;
+        la.VType := 3;
+        PDouble(@la.Payload)^ := lval;
+        lp := @la;
+      end;
   { two Booleans under and/or/xor stay a Boolean, as in FPC }
   bothBool := (isCompare = 0) and ((opTk = 30) or (opTk = 31) or (opTk = 117)) and
               (PVariantRecord(left)^.VType = 4) and (PVariantRecord(right)^.VType = 4);
