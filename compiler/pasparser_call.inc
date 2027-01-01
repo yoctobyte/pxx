@@ -348,7 +348,7 @@ begin
         each specialization gets its own.
         bug-p-the-operators-of-a-generic-record-are-refused }
       qualName := GetTokenStr(TokPos + 1);
-      if (FindUClass(qualName) < 0) and IsGenericTemplateName(qualName) then
+      if (FindUClassInUnit(qualName, CurrentUnitIdx) < 0) and IsGenericTemplateName(qualName) then
       begin
         BufferGenericMethod(FindNameableTemplate(qualName, -1), TokPos - 1);
         Exit;

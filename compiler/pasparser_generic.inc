@@ -5038,14 +5038,24 @@ end;
   other side about every header except the one that matters.
   bug-p-a-generic-methods-out-of-line-header-binds-to-a-same-named-non-generic-class }
 function TemplateOwnsMethodImplHdr(scan, ti: Integer): Boolean;
-var nonGenCi: Integer;
+var nonGenCi: Integer; src: AnsiString;
 begin
   TemplateOwnsMethodImplHdr := True;
   if IsDelphiGenMethImplHdr(Tokens[scan].SOffset) then Exit;
   if scan + 2 >= TokCount then Exit;
-  if Tokens[scan + 2].Kind <> tkIdent then Exit;
   nonGenCi := FindUClass(Templates[ti].Name);
   if nonGenCi < 0 then Exit;
+  if UClsUnitIdx[nonGenCi] <> TemplateUnitIdx[ti] then
+  begin
+    { a class of another unit: the bodies in that unit's source are its own,
+      operators included, and the ones beside the template are the template's.
+      bug-p-a-generic-class-named-as-a-used-units-class-is-refused }
+    src := '';
+    if TemplateSrcKey[ti] >= 0 then src := KeyStrs[TemplateSrcKey[ti]];
+    TemplateOwnsMethodImplHdr := CaseEqual(src, PasSrcOfTok(scan));
+    Exit;
+  end;
+  if Tokens[scan + 2].Kind <> tkIdent then Exit;
   if FindUMeth(nonGenCi, GetTokenStrFromRaw(Tokens[scan + 2].SOffset,
                                             Tokens[scan + 2].SLen)) >= 0 then
     TemplateOwnsMethodImplHdr := False;

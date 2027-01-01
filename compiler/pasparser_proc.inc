@@ -1980,7 +1980,9 @@ begin
             wasDelphiGenHdr := True;
       if not wasDelphiGenHdr then
       begin
-        nonGenCi := FindUClass(name);
+        { of this unit only: a used unit's class has its bodies there
+          bug-p-a-generic-class-named-as-a-used-units-class-is-refused }
+        nonGenCi := FindUClassInUnit(name, CurrentUnitIdx);
         if (nonGenCi >= 0) and (FindUMeth(nonGenCi, GetTokenStr(TokPos)) >= 0) then
           depth := -1;
       end;
