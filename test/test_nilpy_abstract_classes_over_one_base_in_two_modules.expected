@@ -1,0 +1,12 @@
+4 3 5
+eof
+closed
+[True, True, True, True, True, True, True]
+abstract
+True False False False
+True False False False
+False True True False
+False False False True
+9
+closed
+done

@@ -17021,6 +17021,7 @@ begin
     begin
       w := PyLexTokText(k);
       if ((w = 'self') or (w = 'cls')) and (Tokens[k + 1].Kind = tkDot) then Exit;
+      if Tokens[k + 1].Kind in [tkLParen, tkLBrack] then Exit;     { `except cancelled():` }
       begin
         d := PySubDefAround(a, lo);
         while d >= 0 do
@@ -23073,6 +23074,8 @@ begin
           if Copy(spec, 1, 5) = 'from ' then al := Copy(spec, 6, Pos(' import ', spec) - 6);
           how := PyMixBinds(w, al, lo);
           if how = 2 then if PyMixHas(spec, lo) then how := 1;
+          { the import of an async def is the compiler's own, the same everywhere }
+          if (how = 2) and (Copy(w, 1, 7) = '_pxxcr_') then how := 1;
         end;
         if (how = 2) and ((spec <> 'def') or (i < h)) then
         begin
@@ -23567,6 +23570,27 @@ begin
           begin
             { the copies stand in front of this class, bases first }
             at := PySubDecorated(i, lo);
+            { `class UO(UR, US)`, both over the one to copy: ahead of the first
+              class that names it, and all of them take the copy }
+            native := False;
+            for k := i + 3 to PySubClose(i + 2) - 1 do
+              if (Tokens[k].Kind = tkIdent) and (Pos(':' + PyLexTokText(k) + ':', want) > 0) then native := True;
+            if not native then
+            begin
+              for d := n - 2 downto 0 do
+                if tok[d] >= 0 then
+                  if Tokens[tok[d] + 2].Kind = tkLParen then
+                    for k := tok[d] + 3 to PySubClose(tok[d] + 2) - 1 do
+                      if (Tokens[k].Kind = tkIdent) and (Pos(':' + PyLexTokText(k) + ':', want) > 0) then
+                        if PySubDecorated(tok[d], lo) < at then at := PySubDecorated(tok[d], lo);
+              if at = PySubDecorated(i, lo) then
+              begin
+                { it is a base of a class in another module }
+                PyMroLeft := PyMroLeft + nm[n - 1] + ':';
+                PyMroAgain := True;
+                Exit;
+              end;
+            end;
             rest := want;
             c := TokCount;
             while Length(rest) > 1 do
@@ -23581,6 +23605,18 @@ begin
             begin
               RemoveTokens(at, TokCount - c);
               PyMroLeft := PyMroLeft + nm[n - 1] + ':';
+            end
+            else if not native then
+            begin
+              k := at + TokCount - c;
+              while k < TokCount - 4 do
+              begin
+                if (Tokens[k].Kind = tkClass) and (Tokens[k + 2].Kind = tkLParen) and PyNcLineStart(k, lo) and (PySubOuter(k, lo) < 0) then
+                  for d := k + 3 to PySubClose(k + 2) - 1 do
+                    if (Tokens[d].Kind = tkIdent) and (Pos(':' + PyLexTokText(d) + ':', want) > 0) then
+                      PyNcSetName(d, '_pxxmx_' + PyLexTokText(d));
+                Inc(k);
+              end;
             end
             else
               for k := i + 3 to PySubClose(i + 2) - 1 do
@@ -35081,6 +35117,287 @@ begin
   PySubInsertTop(at, lo, b);
 end;
 
+{ Where a package that imports its parts when they are asked for (`if
+  TYPE_CHECKING or not install_lazy_importer():` over its from-imports, anyio)
+  has nm from: '.sub.mod', and its name there in real. '' : not said. }
+function PySubLazyFrom(const t, nm: AnsiString; var real: AnsiString): AnsiString;
+var p, q, e: Integer; m, one, al: AnsiString;
+
+  procedure Blanks;
+  begin
+    while (q <= Length(t)) and (t[q] in [' ', #9, #10, #13, '(', ',', '\']) do Inc(q);
+  end;
+
+  function Word: AnsiString;
+  begin
+    Result := '';
+    while (q <= Length(t)) and (t[q] in ['A'..'Z', 'a'..'z', '0'..'9', '_', '.', '*']) do
+    begin
+      Result := Result + t[q];
+      Inc(q);
+    end;
+  end;
+
+begin
+  Result := '';
+  p := Pos('install_lazy_importer():', t);
+  if p = 0 then Exit;
+  while p < Length(t) do
+  begin
+    if (t[p] <> #10) or (Copy(t, p + 1, 9) <> '    from ') then begin Inc(p); Continue; end;
+    q := p + 10;
+    m := Word;
+    Blanks;
+    p := q;
+    if Word <> 'import' then Continue;
+    while (q <= Length(t)) and (t[q] = ' ') do Inc(q);
+    { to the end of the line, or to the bracket that closes }
+    e := q;
+    if t[q] = '(' then
+      while (e < Length(t)) and (t[e] <> ')') do Inc(e)
+    else
+      while (e < Length(t)) and (t[e] <> #10) do Inc(e);
+    Blanks;
+    while q < e do
+    begin
+      one := Word;
+      if one = '' then Break;
+      al := one;
+      while t[q] = ' ' do Inc(q);
+      if Copy(t, q, 3) = 'as ' then
+      begin
+        q := q + 3;
+        al := Word;
+      end;
+      if al = nm then
+      begin
+        real := one;
+        if (Length(m) > 1) and (m[1] = '.') and (m[2] <> '.') then Result := m;
+        Exit;
+      end;
+      Blanks;
+    end;
+    p := e;
+  end;
+end;
+
+{ Such a package, and the imports from one: straight from the part. }
+procedure PySubLazyPackage(lo: Integer);
+var i, k, e, z, level: Integer; path, dots, w, al, m, real, left, txt: AnsiString; b: TPyTokBuf; t: AnsiString;
+begin
+  { the package itself: all of it, now }
+  for i := TokCount - 9 downto lo + 1 do
+    if (Tokens[i].Kind = tkIf) and PyNcIs(i + 1, 'TYPE_CHECKING') and (Tokens[i + 2].Kind = tkOr) and
+       (Tokens[i + 3].Kind = tkNot) and PyNcIs(i + 4, 'install_lazy_importer') and PyNcLineStart(i, lo) then
+    begin
+      e := PyNcEnd(i);
+      if e < 0 then Exit;
+      for k := e - 1 downto i + 8 do
+        if (PyNcIs(k, 'fix_package_names') or PyNcIs(k, 'set_deprecated_aliases')) and PyNcLineStart(k, lo) and
+           (Tokens[k + 1].Kind = tkLParen) then
+        begin
+          z := PySubClose(k + 1);
+          PyNcSetName(k, 'pass');
+          RemoveTokens(k + 1, z - k);
+        end;
+      Tokens[i + 1].Kind := tkTrue;
+      RemoveTokens(i + 2, 5);
+      for k := i - 1 downto lo + 1 do
+        if PyNcIs(k, 'from') and (Tokens[k + 1].Kind = tkDot) and PyNcLineStart(k, lo) then
+        begin
+          z := PySubLineEnd(k);
+          left := '';
+          for e := k to z - 1 do
+            if PyNcIs(e, 'install_lazy_importer') then left := 'y';
+          if left <> '' then begin RemoveTokens(k, z + 1 - k); Break; end;
+        end;
+      Break;
+    end;
+  i := TokCount - 4;
+  while i > lo do
+  begin
+    Dec(i);
+    if not PyNcIs(i, 'from') or not (PyNcLineStart(i, lo) or (Tokens[i - 1].Kind = tkSemicolon)) then Continue;
+    level := 0;
+    k := i + 1;
+    path := '';
+    dots := '';
+    while Tokens[k].Kind = tkDot do begin Inc(level); Inc(k); dots := dots + '.'; end;
+    m := '';
+    while Tokens[k].Kind in [tkIdent, tkDot] do
+    begin
+      if Tokens[k].Kind = tkDot then begin path := path + '/'; m := m + '.'; end
+      else begin path := path + PyLexTokText(k); m := m + PyLexTokText(k); end;
+      Inc(k);
+    end;
+    if Tokens[k].Kind <> tkUses then Continue;
+    if not PySubFindModule(path, level) or PyMvPas or not PyMvOwn then Continue;
+    t := PyMvText;
+    if Pos('install_lazy_importer():', t) = 0 then Continue;
+    e := PySubLineEnd(i);
+    left := '';
+    txt := '';
+    Inc(k);
+    while k < e do
+    begin
+      if Tokens[k].Kind = tkIdent then
+      begin
+        w := PyLexTokText(k);
+        al := w;
+        if PyNcIs(k + 1, 'as') then
+        begin
+          al := PyLexTokText(k + 2);
+          k := k + 2;
+        end;
+        real := w;
+        path := PySubLazyFrom(t, w, real);
+        if path <> '' then
+        begin
+          if m = '' then Delete(path, 1, 1);
+          txt := txt + 'from ' + dots + m + path + ' import ' + real;
+          if al <> real then txt := txt + ' as ' + al;
+          txt := txt + #10;
+        end
+        else
+        begin
+          if left <> '' then left := left + ', ';
+          left := left + w;
+          if al <> w then left := left + ' as ' + al;
+        end;
+      end;
+      Inc(k);
+    end;
+    if txt = '' then Continue;
+    if left <> '' then txt := txt + 'from ' + dots + m + ' import ' + left + #10;
+    PySubSnippet(txt, Tokens[i].Line, b);
+    while b.T[b.N - 1].Kind in [tkNewline, tkEOF] do Dec(b.N);
+    RemoveTokens(i, e - i);
+    PyTbInsert(i, b);
+  end;
+end;
+
+{ Names of the module md that a module `there` of lib/rtl has: `from md import
+  a, name` is an import of its own for the name, and md.name is there.name. }
+procedure PySubMovedNames(const md, names, there: AnsiString; lo: Integer);
+var i, k, n, z, e: Integer; b: TPyTokBuf; asks: Boolean;
+begin
+  if Pos('lib/rtl', CurUnitDir) > 0 then Exit;
+  asks := False;
+  for i := TokCount - 5 downto lo do
+  begin
+    if i < 0 then Break;
+    if not PyNcIs(i, md) then
+    begin
+      if not PyNcIs(i, 'from') or not PyNcIs(i + 1, md) or (Tokens[i + 2].Kind <> tkUses) then Continue;
+      e := PySubLineEnd(i);
+      k := i + 3;
+      while k < e do
+      begin
+        if (Tokens[k].Kind = tkIdent) and (Tokens[k - 1].Kind in [tkUses, tkComma, tkLParen]) and
+           (Pos(':' + PyLexTokText(k) + ':', names) > 0) then
+        begin
+          n := k + 1;
+          if PyNcIs(n, 'as') then n := n + 2;
+          PyTbInit(b);
+          PyTbTok(b, Tokens[i]);
+          PyTbAdd(b, tkIdent, there, Tokens[i].Line);
+          PyTbTok(b, Tokens[i + 2]);
+          for z := k to n - 1 do PyTbTok(b, Tokens[z]);
+          if (Tokens[k - 1].Kind <> tkComma) and not ((Tokens[n].Kind = tkComma) and (Tokens[n + 1].Kind = tkIdent)) then
+          begin
+            { the only one left }
+            RemoveTokens(i, e - i);
+            PyTbInsert(i, b);
+            Break;
+          end;
+          PyTbAdd(b, tkNewline, '', Tokens[i].Line);
+          if Tokens[n].Kind = tkComma then Inc(n) else Dec(k);
+          RemoveTokens(k, n - k);
+          PyTbInsert(i, b);
+          { this statement is behind the new line now }
+          e := e + b.N - (n - k);
+          k := k + b.N;
+          { and it goes on from there }
+          while (k > i) and not PyNcIs(k, 'from') do Dec(k);
+          if (k = i) or not PyNcIs(k + 1, md) then Break;
+          k := k + 3;
+          PySubMovedNames(md, names, there, k - 4);
+          Break;
+        end;
+        Inc(k);
+      end;
+      Continue;
+    end;
+    if (Tokens[i + 1].Kind = tkDot) and (Tokens[i + 2].Kind = tkIdent) and (Pos(':' + PyLexTokText(i + 2) + ':', names) > 0) then
+      if (i = 0) or not (Tokens[i - 1].Kind in [tkDot, tkUses]) and not PyNcIs(i - 1, 'from') then
+      begin
+        PyNcSetName(i, there);
+        asks := True;
+      end;
+  end;
+  if not asks then Exit;
+  k := PySubImportSpot(lo);
+  PySubSnippet('import ' + there + #10, Tokens[k].Line, b);
+  PySubInsertTop(k, lo, b);
+end;
+
+{ The enumerations of socket, whose members are plain ints here:
+  AddressFamily.AF_INET is socket.AF_INET, and the class itself is int. }
+procedure PySubSocketEnums(lo: Integer);
+const ENUMS = ':AddressFamily:SocketKind:MsgFlag:AddressInfo:';
+var i, k: Integer; names, w: AnsiString; b: TPyTokBuf; asks: Boolean;
+begin
+  if Pos('lib/rtl', CurUnitDir) > 0 then Exit;
+  names := ':';
+  for i := TokCount - 5 downto lo do
+    if i >= 0 then
+      if PyNcIs(i, 'from') and PyNcIs(i + 1, 'socket') and (Tokens[i + 2].Kind = tkUses) then
+        for k := PySubLineEnd(i) - 1 downto i + 3 do
+          if (Tokens[k].Kind = tkIdent) and (Pos(':' + PyLexTokText(k) + ':', ENUMS) > 0) and not PyNcIs(k + 1, 'as') then
+          begin
+            { the list keeps its form }
+            names := names + PyLexTokText(k) + ':';
+            PyTbInit(b);
+            PyTbAdd(b, tkIdent, 'as', Tokens[k].Line);
+            PyTbAdd(b, tkIdent, '_pxxsock_' + PyLexTokText(k), Tokens[k].Line);
+            PyNcSetName(k, 'AF_INET');
+            PyTbInsert(k + 1, b);
+          end;
+  asks := False;
+  for i := TokCount - 4 downto lo do
+  begin
+    if i < 0 then Break;
+    if Tokens[i].Kind <> tkIdent then Continue;
+    w := PyLexTokText(i);
+    if Pos(':' + w + ':', ENUMS) = 0 then Continue;
+    k := i;
+    if i > 1 then
+      if (Tokens[i - 1].Kind = tkDot) and PyNcIs(i - 2, 'socket') then k := i - 2
+      else if Tokens[i - 1].Kind = tkDot then Continue;
+    if (k = i) and (Pos(':' + w + ':', names) = 0) then Continue;
+    if k > 0 then
+      if Tokens[k - 1].Kind in [tkDot, tkClass, tkFunction] then Continue;
+    if (Tokens[i + 1].Kind = tkDot) and (Tokens[i + 2].Kind = tkIdent) then
+    begin
+      if k < i then RemoveTokens(i, 2)
+      else
+      begin
+        PyNcSetName(i, '_pxxsock');
+        asks := True;
+      end;
+    end
+    else
+    begin
+      PyNcSetName(k, 'int');
+      if k < i then RemoveTokens(k + 1, 2);
+    end;
+  end;
+  if not asks then Exit;
+  k := PySubImportSpot(lo);
+  PySubSnippet('import socket as _pxxsock' + #10, Tokens[k].Line, b);
+  PySubInsertTop(k, lo, b);
+end;
+
 { `for p in ("urllib3", "idna"): locals()[p] = __import__(p)` of a module
   (requests.packages): `import urllib3`, `import idna` ahead of the loop }
 procedure PySubImportLoop(lo: Integer);
@@ -35316,7 +35633,11 @@ begin
     PySubPropCalls(lo);
     PySubChainModAttr(lo);
     PySubLibraryFiles(lo);
-    PySubImportLoop(lo);
+    PySubLazyPackage(lo);
+    PySubSocketEnums(lo);
+    PySubMovedNames('typing_extensions', ':sentinel:', '_pxxsent', lo);
+    PySubMovedNames('contextlib', ':asynccontextmanager:aclosing:AsyncExitStack:AbstractAsyncContextManager:', '_pxxactx', lo);
+  PySubImportLoop(lo);
     PySubBusy := True;      { its snippets are lowered with the rest }
     PySubImportLines(lo);      { before a pass takes such a line for the import alone }
     PySubJoinLiterals(lo);

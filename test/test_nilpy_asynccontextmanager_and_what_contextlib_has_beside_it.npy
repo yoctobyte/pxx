@@ -1,0 +1,123 @@
+# aclosing, AsyncExitStack; anyio, httpx
+import contextlib
+from contextlib import asynccontextmanager, suppress
+from contextlib import (
+    AsyncExitStack as Stack,
+    contextmanager,
+    aclosing,
+)
+from contextlib import AbstractAsyncContextManager
+
+
+@asynccontextmanager
+async def res(name, fail=False):
+    """what it is"""
+    print("open", name)
+    try:
+        yield name.upper()
+    except KeyError as e:
+        print("seen", e)
+    finally:
+        print("close", name)
+
+
+class Pool:
+    def __init__(self):
+        self.n = 0
+
+    @asynccontextmanager
+    async def get(self, *, k=1):
+        self.n += k
+        yield self
+        self.n -= k
+
+
+class My(AbstractAsyncContextManager):
+    async def __aexit__(self, *a):
+        print("my exit", a[0])
+
+
+@contextmanager
+def plain():
+    print("in")
+    yield 1
+    print("out")
+
+
+async def count():
+    try:
+        yield 1
+        yield 2
+    finally:
+        print("gen closed")
+
+
+async def late(x):
+    print("late", x)
+
+
+@contextlib.asynccontextmanager
+async def never():
+    if False:
+        yield
+
+
+async def twice():
+    yield 1
+    yield 2
+
+
+@res("deco")
+async def work(x):
+    return x + 1
+
+
+async def main():
+    async with res("a") as r:
+        print(r)
+    async with res("b"):
+        raise KeyError("k")
+    try:
+        async with res("c"):
+            raise ValueError("v")
+    except ValueError as e:
+        print("out", e)
+    p = Pool()
+    async with p.get(k=3) as q:
+        print(q.n, q is p)
+    print(p.n, res.__name__, res.__doc__)
+    async with My() as m:
+        print(type(m).__name__)
+    async with aclosing(count()) as g:
+        async for x in g:
+            print(x)
+            break
+    async with Stack() as st:
+        print(await st.enter_async_context(res("s1")), st.enter_context(plain()))
+        st.push_async_callback(late, 5)
+        st.callback(print, "cb")
+        st.push_async_exit(My())
+    try:
+        async with Stack() as st:
+            await st.enter_async_context(res("s2"))
+            raise OSError("x")
+    except OSError as e:
+        print("OSError", e)
+    try:
+        async with never():
+            pass
+    except RuntimeError as e:
+        print(e)
+    try:
+        async with contextlib.asynccontextmanager(twice)():
+            pass
+    except RuntimeError as e:
+        print(e)
+    print(await work(4))
+    with suppress(KeyError):
+        raise KeyError
+
+try:
+    main().send(None)
+except StopIteration:
+    print("done")

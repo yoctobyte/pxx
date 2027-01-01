@@ -1,0 +1,33 @@
+---
+slug: bug-n-a-method-that-setattr-put-over-one-of-the-class-is-passed-by
+title: "A method that setattr put over one the class has is passed by in a direct call"
+track: N
+type: bug
+prio: 40
+status: backlog
+owner: ""
+created: 2027-01-01
+found-by: pxx nilpy, pytz's LazyList
+tags: [nilpy, classes, setattr]
+blocked-by: []
+summary: "`setattr(A, name, f)` with a computed name works for a new name and for a dunder asked at run time; `a.own()`, `str(a)` and `y.append(..)` with a receiver whose class is known still run the method the class was written with."
+---
+
+```python
+class A:
+    def own(self): return "own"
+
+class L(list): pass
+
+for n in ("__str__", "own"):
+    setattr(A, n, lambda s: "set")
+for n in ("append",):
+    setattr(L, n, lambda s, v: print("mine", v))
+a = A()
+print(a.own(), str(a))      # CPython: set set      pxx: own <__main__.A object at ..>
+L().append(3)               # CPython: mine 3       pxx: appends
+```
+
+A literal name (`A.own = f`) is handled by the whole-program passes. Here the
+name is a value. `setattr(C, n, ..)` anywhere with a class as its first
+argument could make the calls on C and the classes over it dynamic.

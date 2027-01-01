@@ -1,0 +1,32 @@
+open a
+A
+close a
+open b
+seen 'k'
+close b
+open c
+close c
+out v
+3 True
+0 res what it is
+My
+my exit None
+1
+gen closed
+open s1
+in
+S1 1
+my exit None
+cb
+late 5
+out
+close s1
+open s2
+close s2
+OSError x
+generator didn't yield
+generator didn't stop
+open deco
+close deco
+5
+done

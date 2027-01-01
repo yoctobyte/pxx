@@ -1,0 +1,52 @@
+# anyio's streams: a diamond over imported classes; isinstance(x, c) with an abstract c in a variable
+from py_diamond.st import OB, UR, US, UO, OS
+from py_diamond.ta import Prov
+from py_diamond.res import AsyncResource
+class My(OB[int]):
+    def __init__(self): self.q = []
+    def close(self): print("closed")
+    def receive(self): return self.q.pop(0)
+    def send(self, x): self.q.append(x)
+    def eof(self): print("eof")
+    @property
+    def extras(self): return {"k": 3}
+m = My()
+m.send(4); print(m.receive(), m.extra("k"), m.extra("z")); m.eof(); m.enter().close()
+print([isinstance(m, c) for c in (OB, UR, US, UO, OS, Prov, AsyncResource)])
+try: OB()
+except TypeError as e: print("abstract")
+from abc import ABCMeta
+
+
+class A(metaclass=ABCMeta):
+    def f(self): pass
+
+
+class B(A):
+    pass
+
+
+class Sized(metaclass=ABCMeta):
+    @classmethod
+    def __subclasshook__(cls, c):
+        return hasattr(c, "size") or NotImplemented
+
+
+class Box:
+    size = 3
+
+
+for c in (A, B, Sized, AsyncResource):
+    print(isinstance(B(), c), isinstance(Box(), c), issubclass(Box, c), isinstance(m, c))
+
+
+async def use():
+    async with My() as s:
+        await s.later(9)
+        print(s.receive())
+
+
+try:
+    use().send(None)
+except StopIteration:
+    print("done")

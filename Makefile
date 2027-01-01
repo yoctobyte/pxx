@@ -6379,10 +6379,18 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
 	./$(COMPILER) test/test_nilpy_comparisons_next_to_a_metaclass_and_ctypes.npy $(TESTTMP)/test_nilpy_b89_132_1_26
 	$(TESTTMP)/test_nilpy_b89_132_1_26 | diff -u test/test_nilpy_comparisons_next_to_a_metaclass_and_ctypes.expected -
+	./$(COMPILER) test/test_nilpy_sentinel_of_typing_extensions.npy $(TESTTMP)/test_nilpy_b89_131_1_26
+	$(TESTTMP)/test_nilpy_b89_131_1_26 | diff -u test/test_nilpy_sentinel_of_typing_extensions.expected -
+	./$(COMPILER) test/test_nilpy_an_except_clause_that_calls_for_its_class.npy $(TESTTMP)/test_nilpy_b89_130_1_26
+	$(TESTTMP)/test_nilpy_b89_130_1_26 | diff -u test/test_nilpy_an_except_clause_that_calls_for_its_class.expected -
 	./$(COMPILER) test/test_nilpy_delattr_of_a_class_attribute.npy $(TESTTMP)/test_nilpy_b89_129_1_26
 	$(TESTTMP)/test_nilpy_b89_129_1_26 | diff -u test/test_nilpy_delattr_of_a_class_attribute.expected -
+	./$(COMPILER) test/test_nilpy_asynccontextmanager_and_what_contextlib_has_beside_it.npy $(TESTTMP)/test_nilpy_b89_128_1_26
+	$(TESTTMP)/test_nilpy_b89_128_1_26 | diff -u test/test_nilpy_asynccontextmanager_and_what_contextlib_has_beside_it.expected -
 	./$(COMPILER) test/test_nilpy_isinstance_with_an_abstract_class_in_a_variable.npy $(TESTTMP)/test_nilpy_b89_127_1_26
 	$(TESTTMP)/test_nilpy_b89_127_1_26 | diff -u test/test_nilpy_isinstance_with_an_abstract_class_in_a_variable.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_abstract_classes_over_one_base_in_two_modules.npy $(TESTTMP)/test_nilpy_b89_126_1_26
+	$(TESTTMP)/test_nilpy_b89_126_1_26 | diff -u test/test_nilpy_abstract_classes_over_one_base_in_two_modules.expected -
 	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_name_of_a_missing_module_that_another_module_has.npy $(TESTTMP)/test_nilpy_b89_125_1_26
 	$(TESTTMP)/test_nilpy_b89_125_1_26 | diff -u test/test_nilpy_a_name_of_a_missing_module_that_another_module_has.expected -
 	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_an_import_that_cannot_succeed_in_a_block_of_a_try.npy $(TESTTMP)/test_nilpy_b89_124_1_26

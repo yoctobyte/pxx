@@ -55648,7 +55648,7 @@ var isGenDef: Boolean;
     savedGenerator, savedGenStackless, savedGenSeen, savedGenIsVariant: Boolean;
     savedGenStateCtr, savedGenSlotNext, savedGenScopeBase, savedGenElemOff: Integer;
     name, savedPfx, savedPfx2: AnsiString;
-    nparams, i, procIdx, idx, savedSC, savedFS, patchPos, bodyStart, bodyNode: Integer;
+    nparams, i, procIdx, idx, savedSC, savedFS, savedGLB, savedGLC, patchPos, bodyStart, bodyNode: Integer;
     pbInit, pbAsgn, pbOwn: Integer;
     pbRedo: Boolean; pbTk: TTypeKind;
     pbLocal: array[0..MAX_PROC_PARAMS - 1] of Integer;
@@ -55873,6 +55873,10 @@ begin
   PyNestPrefix := name;
   savedSC := SymCount;
   savedFS := FrameSize;
+  { the labels of its try, with and yield are the body's own: 2048 are all there are }
+  savedGLB := GotoLabelBase;
+  savedGLC := GotoLabelCount;
+  GotoLabelBase := GotoLabelCount;
   FrameSize := 0;
   CurProc := procIdx;
   Procs[procIdx].ScopeBase := SymCount;
@@ -56110,6 +56114,8 @@ begin
   CurGenScopeBase    := savedGenScopeBase;
   CurGenElemOff      := savedGenElemOff;
   FrameSize := savedFS;
+  GotoLabelBase := savedGLB;
+  GotoLabelCount := savedGLC;
   CurProc := -1;
   PyNestPrefix := savedPfx;
   { Now that the enclosing routine's code is complete, compile the bodies its
@@ -66132,7 +66138,7 @@ var isGenDef: Boolean; textUnit: Integer;
     savedGenerator, savedGenStackless, savedGenSeen, savedGenIsVariant: Boolean;
     savedGenStateCtr, savedGenSlotNext, savedGenScopeBase, savedGenElemOff: Integer;
     savedHoist: Integer; clsAttrSeq: Integer;
-    origName, name, fullName: AnsiString; procIdx, i, idx, nparams, savedSC, savedFS,
+    origName, name, fullName: AnsiString; procIdx, i, idx, nparams, savedSC, savedFS, savedGLB, savedGLC,
     savedSelf, patchPos, bodyNode, bodyStart, annIdx: Integer;
     psDefTok: Integer; isStatic: Boolean;   { the def token and its @staticmethod, for PyParamTypeFromSites }
     { MAX_PROC_PARAMS -- must equal the bound in PyRegisterClassMembers above.
@@ -66404,6 +66410,10 @@ begin
     whole safety property of this pairing. }
   if isClsMeth and (nparams >= 1) then ptypes[0] := tyPointer;
   savedSC := SymCount; savedFS := FrameSize; savedSelf := CurSelfClass;
+  { the labels of its try, with and yield are the body's own: 2048 are all there are }
+  savedGLB := GotoLabelBase;
+  savedGLC := GotoLabelCount;
+  GotoLabelBase := GotoLabelCount;
   FrameSize := 0; CurProc := procIdx; CurSelfClass := REC_UCLASS_BASE + ci;
   Procs[procIdx].ScopeBase := SymCount;
   for i := 0 to nparams - 1 do
@@ -66650,6 +66660,8 @@ begin
   ProcDbgMain[procIdx] := DbgTokIsDebuggable(TokPos);
   if DebugInfo and ProcDbgMain[procIdx] then DbgCaptureProcLocals(procIdx);
   SymRollbackTo(savedSC); FrameSize := savedFS; CurProc := -1; CurSelfClass := savedSelf;
+  GotoLabelBase := savedGLB;
+  GotoLabelCount := savedGLC;
   { Whatever the BODY left queued names this method's locals, which the
     rollback above has just discarded. The queue is global, so the residue was
     flushed into the next statement — at module level that is the import-time

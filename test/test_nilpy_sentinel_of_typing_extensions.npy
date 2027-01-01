@@ -1,0 +1,11 @@
+# 
+from typing import Any
+from typing_extensions import sentinel as mk, Literal
+import copy
+NONE = mk("NONE", repr="<none>")
+other = mk("other")
+def f(x: Any = NONE):
+    return "no" if x is NONE else x
+def g(m: Literal["a"]) -> int:
+    return 1
+print(NONE, other, f(), f(3), other is NONE, copy.deepcopy(NONE) is NONE, [other], g("a"))

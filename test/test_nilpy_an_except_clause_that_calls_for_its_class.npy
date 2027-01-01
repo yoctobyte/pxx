@@ -1,0 +1,31 @@
+# anyio: except get_cancelled_exc_class():
+class Cancelled(BaseException):
+    pass
+
+
+def cancelled():
+    return Cancelled
+
+
+ERRS = [KeyError, (ValueError, OSError)]
+
+
+def run(e):
+    try:
+        raise e
+    except cancelled():
+        return "cancelled"
+    except ERRS[1] as x:
+        return "one of", str(x)
+    except KeyError:
+        return "key"
+    except (ZeroDivisionError, type(IndexError())) as x:
+        return type(x).__name__
+
+
+for e in (Cancelled(), ValueError("v"), OSError("o"), KeyError("k"), ZeroDivisionError(), IndexError()):
+    print(run(e))
+try:
+    run(RuntimeError("through"))
+except RuntimeError as e:
+    print(e)
