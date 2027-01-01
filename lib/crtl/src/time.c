@@ -583,8 +583,13 @@ struct tm *localtime_r(const time_t *timer, struct tm *result) {
    left alone. timegm and mktime both start here. */
 static long long pxx_tm_as_utc(const struct tm *tm) {
   long long y = (long long)tm->tm_year + 1900;
-  long long days = days_from_civil(y, (unsigned)(tm->tm_mon + 1),
-                                   (unsigned)tm->tm_mday);
+  long long days;
+  int mon = tm->tm_mon % 12;
+  /* a month outside 0..11 moves the year: `tm_mon -= 5` in January
+     (bug-c-mktime-does-not-normalise-the-month) */
+  y += tm->tm_mon / 12;
+  if (mon < 0) { mon += 12; y--; }
+  days = days_from_civil(y, (unsigned)(mon + 1), 1) + tm->tm_mday - 1;
   return days * 86400 + (long long)tm->tm_hour * 3600
        + (long long)tm->tm_min * 60 + tm->tm_sec;
 }

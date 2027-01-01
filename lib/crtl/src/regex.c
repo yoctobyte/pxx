@@ -331,7 +331,7 @@ static int rx_interval(struct rx_parse *ps, int start)
   rx_eat_op(ps);                 /* the `{' or `\{' */
   lo = 0; digits = 0;
   while (rx_peek(ps) >= '0' && rx_peek(ps) <= '9') { lo = lo * 10 + (rx_peek(ps) - '0'); ps->pos++; digits++; }
-  if (!digits) { p->err = REG_BADBR; return 0; }
+  if (!digits && rx_peek(ps) != ',') { p->err = REG_BADBR; return 0; }   /* `{,2}` is GNU's {0,2} */
   hi = lo;
   if (rx_peek(ps) == ',') {
     ps->pos++;

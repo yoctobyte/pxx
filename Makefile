@@ -31128,6 +31128,8 @@ test-core: $(COMPILER)
 	$(TESTTMP)/c_printf_long_precision | diff -u test/c_printf_long_precision.expected -
 	./$(COMPILER) --threadsafe test/c_printf_floats_in_threads.c $(TESTTMP)/c_printf_floats_in_threads > /dev/null
 	$(TESTTMP)/c_printf_floats_in_threads | diff -u test/c_printf_floats_in_threads.expected -
+	./$(COMPILER) test/c_mktime_normalises_and_regex_counts.c $(TESTTMP)/c_mktime_normalises_and_regex_counts > /dev/null
+	$(TESTTMP)/c_mktime_normalises_and_regex_counts | diff -u test/c_mktime_normalises_and_regex_counts.expected -
 	./$(COMPILER) test/test_interfaces_generics_finally_and_variants_with_short_strings.pas $(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings > /dev/null
 	$(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings | diff -u test/test_interfaces_generics_finally_and_variants_with_short_strings.expected -
 	./$(COMPILER) test/test_enumerators_helpers_and_objects_with_short_strings.pas $(TESTTMP)/test_enumerators_helpers_and_objects_with_short_strings > /dev/null
