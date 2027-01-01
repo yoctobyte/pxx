@@ -2315,7 +2315,8 @@ var
   rest: array[0..MAXR - 1] of Integer;
   rl0, rl1, rl2: array[0..MAXR - 1] of Integer;
   s0, s1, s2, x0, x1, x2: Integer;
-  rs, re: array[0..3 * MAXR + 1024] of Integer;
+  rs, re: array of Integer;
+  lim: Integer;
   skip, ok: Boolean;
   bit: array[0..2] of Integer;
   rlPos, rlLen: array[0..255] of Integer;   { reloads of the slot just stored }
@@ -2423,12 +2424,17 @@ begin
   { the ranges, in order: they are disjoint (whole instructions, or the tail
     of one), so a sort by start is all they need }
   nr := 0;
+  { a register home's access is at least three bytes; the rest as limited below
+    bug-c-i386-a-large-function-with-register-locals-is-refused }
+  SetLength(rs, (b - a) div 3 + 3 * MAXR + 1040);
+  SetLength(re, Length(rs));
   { Before any byte changes: it decodes the body again. After the `sub esp`
     below, its three dead bytes read as instructions, the walk was out of step
     for a while, and the accesses in that stretch kept the frame slot while
     the others took the register: a loop counter never reached its test
     (strtof crashed). bug-c-i386-a-register-local-is-half-in-its-frame-slot }
   if OptLevel >= 1 then I386RlPromote(p, a, b, stPos + s0 + s1 + s2, nRest, m, rs, re, nr);
+  lim := nr + 3 * MAXR;
   imm := I386SbRead32(subPos + 2);
   if (imm >= 0) and (imm <= 127) then
   begin
@@ -2445,7 +2451,7 @@ begin
         if I386SbBrTgt[k] = rlPos[i] then ok := False;
       for k := 0 to nr - 1 do      { a register home already rewrote it }
         if (rs[k] < rlPos[i] + rlLen[i]) and (re[k] > rlPos[i]) then ok := False;
-      if ok and (nr < 3 * MAXR + 512) then
+      if ok and (nr < lim + 512) then
       begin
         rs[nr] := rlPos[i]; re[nr] := rlPos[i] + rlLen[i]; Inc(nr);
       end;
@@ -2468,7 +2474,7 @@ begin
     if (Code[pos] = $E9) and (I386SbBrPos[i] = pos + 1) then ok := True;
     if (Code[pos] = $0F) and (I386SbBrPos[i] = pos + 2) then ok := True;
     tgt := I386SbBrTgt[i] - (pos + 2);
-    if ok and (tgt >= -128) and (tgt <= 127) and (nr < 3 * MAXR + 1024) then
+    if ok and (tgt >= -128) and (tgt <= 127) and (nr < lim + 1024) then
     begin
       I386SbBrShort[i] := True;
       if Code[pos] = $E9 then begin rs[nr] := pos + 2; re[nr] := pos + 5; end
