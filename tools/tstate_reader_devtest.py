@@ -22,6 +22,7 @@ Run: python3 tools/tstate_reader_devtest.py
 import os
 import pathlib
 import re
+import subprocess
 import sys
 
 TOOLS = pathlib.Path(__file__).resolve().parent
@@ -302,12 +303,24 @@ def case_the_detector_can_still_fail():
         len(must_match), len(must_not_match))
 
 
+class Skip(Exception):
+    """A case that cannot run in this checkout; printed as SKIP, not ok."""
+
+
 def case_the_shared_helper_exists_and_is_whole():
     """`states_at` covers host json only; the dashboard also needs reports/ and
     the tsv files, which is why materialize_tstate brings the whole subtree —
     otherwise the next reader writes its own and gets it wrong again."""
     for name in ("states_at", "materialize_tstate", "head_detached"):
         assert hasattr(twatch, name), f"twatch.{name} is gone"
+    # A checkout with no origin/master ref (the tree seven's job runner ships)
+    # has nothing to materialise from: that is the box, not the helper, and a
+    # red here made every gate on seven red (1 Jan 2027). Skip loudly, as the
+    # gate's test-wiring step does; the helper's presence is still checked.
+    if subprocess.run(["git", "-C", str(TOOLS.parent), "rev-parse", "--verify", "-q",
+                       "origin/master"], stdout=subprocess.DEVNULL,
+                      stderr=subprocess.DEVNULL).returncode != 0:
+        raise Skip("no origin/master ref in this checkout, nothing to materialise from")
     root = twatch.materialize_tstate(str(TOOLS.parent))
     assert root, "could not materialise tstate from origin/master"
     tdir = pathlib.Path(root) / twatch.TSTATE_REL
@@ -417,6 +430,8 @@ def main():
         name = case.__name__.removeprefix("case_").replace("_", "-")
         try:
             note = case()
+        except Skip as e:
+            print(f"  SKIP {name}: {e}")
         except AssertionError as e:
             print(f"  FAIL {name}: {e}")
             rc = 1
