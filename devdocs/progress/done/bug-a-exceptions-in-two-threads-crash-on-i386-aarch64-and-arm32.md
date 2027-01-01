@@ -49,4 +49,4 @@ The program above on all four targets, and
 test/test_nilpy_containers_shared_by_threads.npy on i386, aarch64 and arm32.
 
 ## Log
-- 2027-01-01 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2027-01-01 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 3490dba08a.
