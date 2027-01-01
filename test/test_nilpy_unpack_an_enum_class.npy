@@ -1,0 +1,19 @@
+# A, B, C = State: an enum class is unpacked into its members
+import enum
+class S(enum.IntEnum):
+    A, B, C = range(3)
+class T(enum.Enum):
+    X = 1
+    Y = 2
+A, B, C = S
+X, Y = T
+print(A, repr(B), C is S.C, X, Y)
+def f(E):
+    a, b = E
+    return a, b
+print(f(T))
+(p, q), r = T, 5
+print(p, q, r)
+a, *b = S
+print(a, b)
+print([*S], *T, max(S), dict.fromkeys(T, 1))

@@ -29082,7 +29082,9 @@ begin
 end;
 
 { Is Python method mmi redefined in a subclass, one of them being a generator?
-  Such a call runs the override's twin (PySubGenMethods), found at run time. }
+  Such a call runs the override's twin (PySubGenMethods), found at run time.
+  In a module the answer is yes: who imports it, and what subclasses are there,
+  is not known yet. }
 function PyGenOverridden(mmi: Integer): Boolean;
 var c, d, j, own: Integer; nm: AnsiString;
 begin
@@ -29090,6 +29092,12 @@ begin
   if (mmi < 0) or (PyGenMethNames = '') or UMthIsStatic[mmi] then Exit;
   nm := PyRawName(UMthNOff[mmi], UMthNLen[mmi]);
   if Pos(':' + nm + ':', PyGenMethNames) <= 0 then Exit;
+  if (CurrentUnitIdx >= 0) and ((Copy(nm, 1, 2) <> '__') or (Copy(nm, Length(nm) - 1, 2) = '__')) then
+  begin
+    { a generator method itself, or an ordinary one that another class has as
+      a generator: that one is found among the classes below }
+    if ProcIsGenerator[UMthProc_[mmi]] then begin Result := True; Exit; end;
+  end;
   own := -1;
   for c := 0 to UClsCount - 1 do
     if (mmi >= UClsMBase[c]) and (mmi < UClsMBase[c] + UClsMCount[c]) then

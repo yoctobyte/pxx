@@ -18722,17 +18722,19 @@ begin
   if (l = nil) or (l.count = 0) then pynext_first_or := dflt else pynext_first_or := l.at(0);
 end;
 
+{ hold: a generator kept in a field or a global may put another one there while it
+  runs, `self.g = self.rest()`, and goes only when this step is done }
 function pynext_v(const v: Variant): Variant;
-var o: TObject; l: TPyList; r: Variant;
+var o: TObject; l: TPyList; r, hold: Variant;
 begin
   if (pyvartag(v) = 7) and (pyvarobj(v) <> nil) then
   begin
     o := TObject(pyvarobj(v));
+    if not (o is TPyIter) then hold := v;      { pyiter_next does its own }
     { a CURSOR advances — that is the whole difference between next() and
       "read element 0", and it is what single consumption means }
     if o is TPyIter then
     begin
-      if not pyiter_has(TPyIter(o)) then PyIterStop(TPyIter(o));
       pynext_v := pyiter_next(TPyIter(o));
       Exit;
     end;
@@ -18768,11 +18770,12 @@ begin
 end;
 
 function pynext_or_v(const v: Variant; const dflt: Variant): Variant;
-var o: TObject; l: TPyList; r: Variant;
+var o: TObject; l: TPyList; r, hold: Variant;
 begin
   if (pyvartag(v) = 7) and (pyvarobj(v) <> nil) then
   begin
     o := TObject(pyvarobj(v));
+    if not (o is TPyIter) then hold := v;      { pyiter_next does its own }
     if o is TPyFile then
     begin
       TPyFile(o).CheckRead;
@@ -30225,9 +30228,12 @@ end;
   See TPyIter's declaration for the model and for why the protocol is two
   calls (has/take) rather than one. }
 
+procedure PyIterHold(var hold: Variant; it: TPyIter); forward;
+
 procedure TPyIter.close;
-var going: Boolean;
+var going: Boolean; hold: Variant;
 begin
+  PyIterHold(hold, Self);
   going := (FKind = PYITER_K_SLGEN) and (FGenInst <> nil) and (FGenStep <> nil) and
            (not FEnd) and (PInt64(Pointer(Int64(FGenInst) + 24))^ = 0);
   FHas := False;
@@ -30250,8 +30256,9 @@ end;
 procedure PyIterStop(it: TPyIter); forward;
 
 function TPyIter.throw(const e: Variant): Variant;
-var o: TObject; takes: Boolean; made: Variant;
+var o: TObject; takes: Boolean; made, hold: Variant;
 begin
+  PyIterHold(hold, Self);
   if (pyvartag(e) = 11) and (PyCall0Hook <> nil) then
   begin
     { a class: an instance of it }
@@ -30518,7 +30525,9 @@ begin
 end;
 
 function TPyIter.send(const v: Variant): Variant;
+var hold: Variant;
 begin
+  PyIterHold(hold, Self);
   if FKind <> PYITER_K_SLGEN then
     raise AttributeError.Create('''' + PyObjTypeName(Pointer(Self)) + ''' object has no attribute ''send''');
   if (pyvartag(v) <> 0) and (not FEnd) and (FGenInst <> nil) and (PInt64(FGenInst)^ = 0) then
@@ -31391,8 +31400,19 @@ begin
 end;
 {$IMPLICITEXCEPTIONS ON}
 
-function pyiter_next(it: TPyIter): Variant;
+{ one more reference, which goes when hold does, also with an exception }
+procedure PyIterHold(var hold: Variant; it: TPyIter);
 begin
+  if it = nil then Exit;
+  PXXObjRetain(Pointer(it));
+  PPyVarRec(@hold)^.VType := 7;
+  PPyVarRec(@hold)^.Payload := Int64(NativeInt(Pointer(it)));
+end;
+
+function pyiter_next(it: TPyIter): Variant;
+var hold: Variant;
+begin
+  PyIterHold(hold, it);
   Result := pynone;
   if (it = nil) or (not pyiter_has(it)) then
     PyIterStop(it);
@@ -31400,7 +31420,9 @@ begin
 end;
 
 function pyiter_next_or(it: TPyIter; const dflt: Variant): Variant;
+var hold: Variant;
 begin
+  PyIterHold(hold, it);
   if (it = nil) or (not pyiter_has(it)) then begin Result := dflt; Exit; end;
   Result := pyiter_take(it);
 end;
@@ -45371,7 +45393,11 @@ begin
     end;
   end
   else if not (pyvartag(v) in [5, 6]) then
+  begin
+    l := PyEnumMembersOf(v);              { `A, B, C = State` }
+    if l <> nil then begin pyunpack_list := l; Exit; end;
     raise TypeError.Create('cannot unpack non-iterable ' + pytype_name_v(v) + ' object');
+  end;
   it := pyiter_own_v(v);
   if need < 0 then l := pyiter_drain(it)
   else

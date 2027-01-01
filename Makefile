@@ -9085,6 +9085,10 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n138_2 | diff -u test/test_nilpy_many_coroutines.expected -
 	./$(COMPILER) test/test_nilpy_a_method_here_and_a_field_there.npy $(TESTTMP)/test_nilpy_n138_3
 	$(TESTTMP)/test_nilpy_n138_3 | diff -u test/test_nilpy_a_method_here_and_a_field_there.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_generators_that_change_places.npy $(TESTTMP)/test_nilpy_n138_4
+	$(TESTTMP)/test_nilpy_n138_4 | diff -u test/test_nilpy_generators_that_change_places.expected -
+	./$(COMPILER) test/test_nilpy_unpack_an_enum_class.npy $(TESTTMP)/test_nilpy_n138_5
+	$(TESTTMP)/test_nilpy_n138_5 | diff -u test/test_nilpy_unpack_an_enum_class.expected -
 	./$(COMPILER) test/test_nilpy_division_by_a_zero_known_at_run_time.npy $(TESTTMP)/test_nilpy_n127_z0
 	$(TESTTMP)/test_nilpy_n127_z0 | diff -u test/test_nilpy_division_by_a_zero_known_at_run_time.expected -
 	# a program's own logging.py

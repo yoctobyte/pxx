@@ -1,0 +1,116 @@
+# generators in classes: an override in another module, one that replaces itself, yield from in conditions
+from a_base_with_a_generator import K, through
+class K2(K):
+    def __init__(self): super().__init__(3)
+    def parse(self):
+        x = yield from through(self.reader.line)
+        self.events.append(x)
+        yield from super().parse()
+k = K2()
+print("made", flush=True)
+k.reader.buf.append("x"); next(k.parser); print(k.events, flush=True)
+k.reader.buf.append("y"); next(k.parser); print(k.events)
+
+import gc
+class Big:
+    def __init__(self, n): self.n = n; self.pad = [n] * 10
+class P:
+    def __init__(self, how):
+        self.how = how; self.log = []
+        self.g = self.first(Big(1))
+    def rest(self, b):
+        x = yield "rest %d" % b.n
+        while True: x = yield ("rest", b.n, x)
+    def first(self, b):
+        try:
+            got = yield "start"
+            self.g = self.rest(Big(2))
+            self.log.append(next(self.g))
+            junk = [Big(i) for i in range(50)]
+            yield ("first still here", b.n, b.pad[3], got, len(junk))
+        except KeyError as e:
+            self.g = self.rest(Big(3))
+            junk = [Big(i) for i in range(50)]
+            yield ("caught", b.n, str(e), len(junk))
+    def step(self):
+        if self.how == "send": return self.g.send("s")
+        if self.how == "throw": return self.g.throw(KeyError("k"))
+        if self.how == "default": return next(self.g, "dflt")
+        if self.how == "dunder": return self.g.__next__()
+        return next(self.g)
+for how in ("next", "send", "throw", "default", "dunder"):
+    p = P(how); print(how, next(p.g)); print(p.step(), p.log); print(next(p.g))
+class It:
+    def __init__(self, o, n): self.o = o; self.n = Big(n)
+    def __iter__(self): return self
+    def __next__(self):
+        self.o.it = It(self.o, self.n.n + 1); junk = [Big(7) for i in range(20)]
+        return self.n.n, len(junk)
+    def run(self):
+        self.o.it = None; junk = [Big(7) for i in range(20)]
+        return self.n.n, len(junk)
+class O: pass
+o = O(); o.it = It(o, 1)
+print(next(o.it), next(o.it), next(o.it, 0), o.it.run(), o.it)
+glob = None
+def gg():
+    global glob
+    yield 1
+    b = Big(5); glob = iter([1, 2]); junk = [Big(7) for i in range(20)]
+    yield b.n
+glob = gg(); print(next(glob), next(glob), next(glob))
+def rss(): return int(open("/proc/self/statm").read().split()[1]) * 4
+def one():
+    global glob
+    glob = gg(); next(glob); next(glob); next(glob)
+    g = (i for i in range(2)); next(g); next(g)
+    try: next(g)
+    except StopIteration: pass
+    next(g, 0); g.close()
+for i in range(500): one()
+a = rss()
+for i in range(3000): one()
+print("flat" if rss() - a < 500 else rss() - a)
+
+def at():
+    return True
+    yield
+def d1():
+    while not (yield from at()): pass
+    yield
+    raise AssertionError("no")
+def d2():
+    yield
+    raise AssertionError("no")
+def d3():
+    x = yield from at()
+    yield
+def d4():
+    x = yield from at()
+    yield 3
+    raise AssertionError("no")
+class Q:
+    def __init__(self): self.g = None; self.a = 1; self.st = 0
+    def at(self):
+        while True:
+            if self.a: return True
+            yield
+    def d5(self):
+        while not (yield from self.at()): pass
+        if self.a == 2: self.a = 1
+        self.st = 3
+        yield
+        raise AssertionError("no")
+    def go(self): self.g = self.d5(); next(self.g)
+    def par(self):
+        self.g = self.d5()
+        next(self.g)
+        yield
+    def go2(self): self.g = self.par(); next(self.g)
+for f in (d1, d2, d3, d4):
+    try: print(f.__name__, next(f()))
+    except BaseException as e: print(f.__name__, type(e).__name__, e)
+p = Q()
+for f in (p.go, p.go2):
+    try: f(); print(p.st)
+    except BaseException as e: print(type(e).__name__, e)

@@ -1,0 +1,27 @@
+made
+['x']
+['x', ('base', 'y')]
+next start
+('first still here', 1, 1, None, 50) ['rest 2']
+('rest', 2, None)
+send start
+('first still here', 1, 1, 's', 50) ['rest 2']
+('rest', 2, None)
+throw start
+('caught', 1, "'k'", 50) []
+rest 3
+default start
+('first still here', 1, 1, None, 50) ['rest 2']
+('rest', 2, None)
+dunder start
+('first still here', 1, 1, None, 50) ['rest 2']
+('rest', 2, None)
+(1, 20) (2, 20) (3, 20) (4, 20) None
+1 5 1
+flat
+d1 None
+d2 None
+d3 None
+d4 3
+3
+3
