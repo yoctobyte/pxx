@@ -1467,6 +1467,11 @@ type
     FFunc: Variant;     { types.MethodType(f, obj): f, whose first argument FRecv is }
   end;
 
+  { `int | str`, a union as a value: the frozenset of its classes, so equal
+    whatever their order. isinstance() and issubclass() go by them. }
+  TPyUnion = class(TPyList)
+  end;
+
   TPyDeque = class
   public
     FBuf: TPyList;
@@ -3201,6 +3206,8 @@ function pybtype_of_value(const x: Variant): Int64;
   frontend keeps its own cheap lowering for `type(x).__name__`; every other
   shape (`type(x) == int`, `print(type(x))`, `type(x) is str`) comes here.
   bug-n-a-type-name-is-not-a-first-class-value }
+{ The union of the classes and unions in the tuple t, each once }
+function pyunion(const t: Variant): Variant;
 function pytype_of_v(const x: Variant): Variant;
 { What open() gives is a TPyFile whatever it is for. io, where a program has
   it, names its classes: TextIOWrapper, BufferedReader, BufferedWriter,
@@ -23265,9 +23272,76 @@ begin
   Result := pyvar_of_int(pyvar_to_int(a) and pyvar_to_int(b));
 end;
 
-function pybitor_v(const a: Variant; const b: Variant): Variant;
+{ v, or what a union v is of, goes into u }
+procedure PyUnionAdd(u: TPyUnion; const v: Variant);
+var i: Integer; x: Variant; o: TObject;
 begin
+  x := v;
+  if pyvartag(x) = 0 then x := pytype_of_v(pynone)
+  else if pyvartag(x) = 7 then
+  begin
+    o := TObject(pyvarobj(x));
+    if o is TPyUnion then
+    begin
+      for i := 0 to TPyUnion(o).count - 1 do PyUnionAdd(u, TPyUnion(o).at(i));
+      Exit;
+    end;
+  end;
+  for i := 0 to u.count - 1 do
+    if pyeq_v(u.at(i), x) then Exit;
+  u.append_self(x);
+end;
+
+function pyunion(const t: Variant): Variant;
+var u: TPyUnion; l: TPyList; i: Integer;
+begin
+  l := TPyList(pyvarobj(t));
+  u := TPyUnion.Create;
+  for i := 0 to l.count - 1 do PyUnionAdd(u, l.at(i));
+  if u.count = 1 then
+  begin
+    pyunion := u.at(0);
+    PXXObjRelease(Pointer(u));
+    Exit;
+  end;
+  u.FKind := PYSEQ_FROZENSET;
+  PPyVarRec(@Result)^.VType := 7;
+  PPyVarRec(@Result)^.Payload := Int64(NativeInt(Pointer(u)));
+end;
+
+function PyUnionPart(const v: Variant): Boolean;
+begin
+  case pyvartag(v) of
+    11, 13: PyUnionPart := True;
+    7: PyUnionPart := (pyvarobj(v) <> nil) and (TObject(pyvarobj(v)) is TPyUnion);
+  else PyUnionPart := False;
+  end;
+end;
+
+function pybitor_v(const a: Variant; const b: Variant): Variant;
+var u: TPyUnion;
+begin
+  if (PyUnionPart(a) and (PyUnionPart(b) or (pyvartag(b) = 0))) or (PyUnionPart(b) and (pyvartag(a) = 0)) then
+    if not PyVarUserArith(a, b, '__or__', '__ror__', Result) then
+    begin
+      u := TPyUnion.Create;
+      PyUnionAdd(u, a);
+      PyUnionAdd(u, b);
+      if u.count = 1 then
+      begin
+        Result := u.at(0);
+        PXXObjRelease(Pointer(u));
+        Exit;
+      end;
+      u.FKind := PYSEQ_FROZENSET;
+      PPyVarRec(@Result)^.VType := 7;
+      PPyVarRec(@Result)^.Payload := Int64(NativeInt(Pointer(u)));
+      Exit;
+    end
+    else Exit;
   if PyVarUserArith(a, b, '__or__', '__ror__', Result) then Exit;
+  if PyUnionPart(a) or PyUnionPart(b) then
+    raise TypeError.Create('unsupported operand type(s) for |: ''' + pytype_name_v(a) + ''' and ''' + pytype_name_v(b) + '''');
   if not (PyIsNumTag(@a) and PyIsNumTag(@b)) or PyVarIsFloat(@a) or PyVarIsFloat(@b) then PyNoneArith(@a, @b, 7);
   if PyVarSetOp(a, b, 0, '|', Result) then Exit;
   { an ARBITRARY-PRECISION operand stays exact, as on the inline path the
@@ -43493,7 +43567,7 @@ begin
   if (tt = 7) and (PPyVarRec(@t)^.Payload <> 0) then
   begin
     o := TObject(Pointer(NativeInt(PPyVarRec(@t)^.Payload)));
-    if (o is TPyList) and (TPyList(o).FKind = PYSEQ_TUPLE) then
+    if (o is TPyList) and ((TPyList(o).FKind = PYSEQ_TUPLE) or (o is TPyUnion)) then
     begin
       for i := 0 to TPyList(o).count - 1 do
         if pyissubclass_v(c, TPyList(o).at(i)) then
@@ -45505,10 +45579,32 @@ begin
   Result := PyListReprIn(l);
 end;
 
+function PyUnionText(l: TPyList): AnsiString;
+var i: Integer; t: AnsiString; v: Variant;
+begin
+  Result := '';
+  for i := 0 to l.count - 1 do
+  begin
+    t := pyvar_repr(l.at(i));
+    if t = #60'class ''NoneType'''#62 then t := 'None'
+    else if Copy(t, 1, 8) = '<class '#39 then t := Copy(t, 9, Length(t) - 10)
+    else if pyvartag(l.at(i)) = 11 then
+    begin
+      { an enum writes itself another way }
+      v := l.at(i);
+      t := PyClsModule(Pointer(NativeInt(PPyVarRec(@v)^.Payload))) + '.' +
+           PyClsNameOf(PClassRTTI(Pointer(NativeInt(PPyVarRec(@v)^.Payload))));
+    end;
+    if i > 0 then Result := Result + ' | ';
+    Result := Result + t;
+  end;
+end;
+
 function PyListReprIn(l: TPyList): AnsiString;
 var i: Integer; sb: TPyStrBuf;
 begin
   if l = nil then begin Result := 'None'; Exit; end;   { a list field that holds None }
+  if l is TPyUnion then begin Result := PyUnionText(l); Exit; end;
   { a class over set writes its own name: `Tags({1, 2})` }
   if (l.FKind in [PYSEQ_SET, PYSEQ_FROZENSET]) and PyIsSubObj(l) then
   begin

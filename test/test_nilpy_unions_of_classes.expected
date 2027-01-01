@@ -1,0 +1,20 @@
+str | int __main__.A | __main__.B __main__.A | None __main__.A | None __main__.A | logging.Logger http.HTTPStatus | int __main__.A | __main__.B | int
+5 F.X|Y {1, 2}
+Plain [0, 0, 0, 1, 1, 0, 0, 0, 0, 1]
+Two [1, 1, 1, 0, 0, 0, 0, 0, 0, 0]
+Maybe [1, 0, 1, 0, 0, 1, 0, 0, 0, 0]
+Opt [1, 0, 1, 0, 0, 1, 0, 0, 0, 0]
+Un [1, 0, 1, 0, 0, 0, 0, 0, 0, 0]
+Status [0, 0, 0, 1, 0, 0, 0, 0, 0, 1]
+Three [1, 1, 1, 1, 0, 0, 0, 0, 0, 1]
+True True False
+True True True True True
+A B
+True False
+(True, int | str)
+unsupported operand type(s) for |: 'int' and 'type'
+None None
+True False
+opt True
+two False
+True True 1 False

@@ -1,0 +1,62 @@
+# unions of classes are values: printed, compared, asked by isinstance()
+import logging, http, typing, enum
+import typing as t
+from typing import Optional, Union, Mapping, Any, List, Literal
+import collections.abc
+class A: pass
+class B: pass
+class C(A): pass
+Plain = str | int
+Two = A | B
+Maybe = A | None
+Opt = Optional[A]
+Un = Union[A, logging.Logger]
+Deep = Optional[Union[A, List[int], "B"]]
+Status = http.HTTPStatus | int
+Three = A | B | int
+Maps = Mapping[str, str] | list[int] | tuple[str, ...]
+Dot = typing.Union[str, typing.Sequence[int]]
+Alias = t.Optional[t.Dict[str, int]]
+Long = (
+    A | Mapping[str, int]
+    | None
+)
+FLAGS = [1, 2, 4]
+Bits = FLAGS[0] | FLAGS[2]
+class F(enum.Flag):
+    X = 1
+    Y = 2
+XY = F.X | F.Y
+S1 = {1} | {2}
+print(Plain, Two, Maybe, Opt, Un, Status, Three)
+print(Bits, XY, S1)
+things = [A(), B(), C(), 5, "a", None, [1], {1: 2}, (1,), http.HTTPStatus.OK]
+for n, u in (("Plain", Plain), ("Two", Two), ("Maybe", Maybe), ("Opt", Opt), ("Un", Un), ("Status", Status), ("Three", Three)):
+    print(n, [int(isinstance(x, u)) for x in things])
+print(issubclass(C, Two), issubclass(bool, Plain), issubclass(list, Two))
+print(Plain == int | str, Plain == (str | int), Two != Plain, A | A is A, (A | B | A) == Two)
+def f(x: Maps, y: Long = None, *, z: Opt = None) -> Two: return A() if isinstance(x, dict) else B()
+print(type(f({})).__name__, type(f([1])).__name__)
+def g(x: Union[int, str]): return isinstance(x, Union[int, str]) and not isinstance(x, Optional[str])
+print(g(1), g("a"))
+def h(): 
+    K = int | str
+    return isinstance(3, K), K
+print(h())
+try: 5 | str
+except TypeError as e: print(e)
+from typing import Generic, TypeVar, TypeAlias
+T = TypeVar("T")
+class Stream(Generic[T]): pass
+class Bytes: pass
+Any1: TypeAlias = Stream[bytes] | Bytes
+Any2: TypeAlias = Any1 | A | None
+Any3: "TypeAlias" = Stream[bytes] | None
+def take(x: Any1, y: Any2 = None) -> Any3: return None
+print(take(Stream()), take(Bytes(), A()))
+class Holder:
+    Kind = Union[int, str]
+    def ok(self, x): return isinstance(x, self.Kind)
+print(Holder().ok(3), Holder().ok(3.5))
+for name, typ in {"opt": Opt, "two": Two}.items(): print(name, isinstance(None, typ))
+print(hash(int | str) == hash(str | int), (int | str) in [str | int], {A | B: 1}[B | A], (1, 2) == (A | B))
