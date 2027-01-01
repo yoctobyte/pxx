@@ -1,0 +1,32 @@
+# a thread that ends gives back the free blocks it kept for itself
+import threading
+
+
+def rss():
+    with open("/proc/self/statm") as f:
+        return int(f.read().split()[1]) * 4
+
+
+total = 0
+
+
+def work(n):
+    global total
+    d = {}
+    for i in range(200):
+        d[str(i + n)] = [i, str(i)]
+    total += len(d)
+
+
+def rounds(n):
+    for i in range(n):
+        t = threading.Thread(target=work, args=(i,))
+        t.start()
+        t.join()
+
+
+rounds(200)
+before = rss()
+rounds(1000)
+grown = rss() - before
+print(total, "flat" if grown < 2000 else "grown by %d KB" % grown)

@@ -368,6 +368,7 @@ begin
 
   fn := TThreadEntry(h^.EntryFn);
   fn(h^.EntryArg);
+  if blk > 0 then HeapMagDrain;
 
   { CLEAR THE LIVENESS WORD AND WAKE JOINERS -- the half of CLONE_CHILD_CLEARTID
     that the pthread route has to do by hand.
@@ -409,9 +410,25 @@ begin
 end;
 {$endif}
 
+{$ifdef PXX_HAS_HEAP_MAG}
+procedure PxxCloneStart(a: Pointer);
+{ The body of a cloned thread and the drain behind it, on the thread's own
+  stack, which is unmapped only once the kernel has cleared TidWord. The
+  handle is read first: the body may free it. }
+var h: PThreadHandle; fn: TThreadEntry; arg: Pointer;
+begin
+  h := PThreadHandle(a);
+  fn := TThreadEntry(h^.EntryFn);
+  arg := h^.EntryArg;
+  fn(arg);
+  HeapMagDrain;
+end;
+{$endif}
+
 procedure PalThreadExit;
 var ignore: Int64;
 begin
+  HeapMagDrain;
   { SYS_exit (this thread) rather than exit_group (the process). The clone flags
     include CLONE_CHILD_CLEARTID, so the kernel zeroes TidWord and futex-wakes
     the joiner as part of this call — which is what makes an early exit
@@ -666,6 +683,12 @@ begin
     already in the table. Without the lock it could register the handle
     itself, the parent then add it a second time, and the second entry would
     be read after the first one's sweep freed it. }
+{$ifdef PXX_HAS_HEAP_MAG}
+  h.EntryFn := Pointer(entry);
+  h.EntryArg := arg;
+  entry := @PxxCloneStart;
+  arg := @h;
+{$endif}
   MutexLock(gReapLock);
   h.Tid := __pxxclone(PXX_CLONE_THREAD, h.StackBase + h.StackSize,
                       entry, arg, @h.TidWord);

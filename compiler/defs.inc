@@ -1408,9 +1408,9 @@ const
     threads is the ordinary way to get there) would otherwise park blocks
     forever while the allocating thread always misses, and per-thread memory
     would grow without limit. Capped, the worst case is
-    8 * (8+16+...+512) = 133 KB per thread, and a thread that dies strands at
-    most that -- so there is no drain to write and no thread-exit hook to get
-    wrong.
+    8 * (8+16+...+512) = 133 KB per thread. A thread that ends gives its
+    blocks back (HeapMagDrain in palhostthread.pas); one that leaves by the
+    host's pthread_exit, past our code, still strands at most that.
 
     HEAP_MAG_MAX / HEAP_MAG_BINS mirror builtinheap.pas's HEAP_BIN_MAX /
     HEAP_BIN_COUNT. They are not required to be EQUAL for correctness -- the

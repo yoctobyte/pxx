@@ -22,6 +22,10 @@ interface
   PxxPthreadStart's header in palthread for the ordering rule. }
 function PxxThreadBlockInstall(var tlsBytes, altBytes: Int64): Int64;
 
+{ The calling thread is about to end: the free blocks it has in its heap
+  magazine go back to the shared heap. It has no magazine from here on. }
+procedure HeapMagDrain;
+
 { A C program's pthread_create under --system-libs (the compiler predefines the
   name to this): the host libc's pthread_create, with pxx's per-thread block
   installed in the new thread before its start routine runs. }
@@ -178,6 +182,39 @@ begin
   Result := blk;
 end;
 
+procedure HeapMagDrain;
+{$ifdef PXX_HAS_HEAP_MAG}
+var
+  base, head: PtrUInt;
+  p, next: Int64;
+  i: Integer;
+begin
+  base := PtrUInt(__pxxTlsBase);
+  if base = 0 then Exit;
+  { The guard is taken, and kept: FreeMem below, and whatever this thread still
+    frees after it, finds the magazine busy and goes to the shared heap. An
+    exchange, as in the allocator: a thread made by the host's library may run
+    on this block too. Busy already: that one has it, leave the lists to it. }
+  if __pxxatomic_xchg64(PInt64(base + __pxxHeapMagBusyOff), 1) <> 0 then Exit;
+  for i := 0 to __pxxHeapMagBins - 1 do
+  begin
+    head := base + __pxxHeapMagOff + PtrUInt(i) * 8;
+    p := PInt64(head)^;
+    PInt64(head)^ := 0;
+    PInt64(head + __pxxHeapMagBins * 8)^ := 0;       { its count }
+    while p <> 0 do
+    begin
+      next := PInt64(p)^;                            { the link is in the block }
+      FreeMem(Pointer(p));
+      p := next;
+    end;
+  end;
+end;
+{$else}
+begin
+end;
+{$endif}
+
 {$ifdef CPUX86_64}{$define PXX_HOST_THREAD_ROUTE}{$endif}
 {$ifdef CPUI386}{$define PXX_HOST_THREAD_ROUTE}{$endif}
 
@@ -220,6 +257,7 @@ begin
   arg := rec^.Arg;
   FreeMem(rec);
   Result := fn(arg);
+  if blk > 0 then HeapMagDrain;
   if blk > 0 then
     ignore := __pxxrawsyscall(SYS_munmap, blk, tlsBytes + altBytes, 0, 0, 0, 0);
 end;
@@ -251,6 +289,7 @@ begin
   arg := rec^.Arg;
   FreeMem(rec);
   Result := Pointer(PtrInt(fn(arg)));
+  if blk > 0 then HeapMagDrain;
   if blk > 0 then
     ignore := __pxxrawsyscall(SYS_munmap, blk, tlsBytes + altBytes, 0, 0, 0, 0);
 end;

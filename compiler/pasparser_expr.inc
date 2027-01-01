@@ -1072,6 +1072,9 @@ begin
   else if CaseEqual(name, '__pxxTlsFsEntrySlotOff') then v := 8 * TLS_SLOT_FS_ENTRY
   else if CaseEqual(name, '__pxxTlsOwnerFsSlotOff') then v := 8 * TLS_SLOT_OWNER_FS
   else if CaseEqual(name, '__pxxSigAltStackSize') then v := SIG_ALTSTACK_SIZE
+  else if CaseEqual(name, '__pxxHeapMagOff') then v := 8 * TLS_SLOT_HEAP_MAG
+  else if CaseEqual(name, '__pxxHeapMagBusyOff') then v := HEAP_MAG_BUSYOFF
+  else if CaseEqual(name, '__pxxHeapMagBins') then v := HEAP_MAG_BINS
   else Result := False;
 end;
 

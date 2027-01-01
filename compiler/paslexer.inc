@@ -1426,6 +1426,14 @@ begin
   { ...and for __pxxTlsOwnerFsSlotOff (x86-64's foreign-thread marker, TLS_SLOT_OWNER_FS). }
   name := 'PXX_HAS_TLS_OWNER_FS';
   PasDefine(name);
+  { The allocator may have a per-thread magazine (HeapMagazineEnabled), and
+    __pxxHeapMagOff, __pxxHeapMagBusyOff and __pxxHeapMagBins say where. In a
+    build that turns it off later its lists are just empty. }
+  if ThreadSafeMode and (TargetArch = TARGET_X86_64) then
+  begin
+    name := 'PXX_HAS_HEAP_MAG';
+    PasDefine(name);
+  end;
   { --os=openbsd (experimental): the program is still built against Linux
     (LINUX stays defined), but a few RTL mappings must carry MAP_STACK there:
     OpenBSD kills a syscall made with rsp outside a MAP_STACK region, so a

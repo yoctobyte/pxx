@@ -9079,6 +9079,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n137_2 | diff -u test/test_nilpy_classes_of_files_and_queues.expected -
 	./$(COMPILER) test/test_nilpy_unions_of_classes.npy $(TESTTMP)/test_nilpy_n138_0
 	$(TESTTMP)/test_nilpy_n138_0 | diff -u test/test_nilpy_unions_of_classes.expected -
+	./$(COMPILER) --threadsafe test/test_nilpy_threads_give_back_their_heap.npy $(TESTTMP)/test_nilpy_n138_1
+	$(TESTTMP)/test_nilpy_n138_1 | diff -u test/test_nilpy_threads_give_back_their_heap.expected -
 	./$(COMPILER) test/test_nilpy_division_by_a_zero_known_at_run_time.npy $(TESTTMP)/test_nilpy_n127_z0
 	$(TESTTMP)/test_nilpy_n127_z0 | diff -u test/test_nilpy_division_by_a_zero_known_at_run_time.expected -
 	# a program's own logging.py

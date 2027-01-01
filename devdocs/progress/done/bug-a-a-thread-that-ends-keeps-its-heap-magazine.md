@@ -2,6 +2,7 @@
 prio: 40
 type: bug
 track: A
+status: done
 ---
 # A thread that ends keeps the blocks in its heap magazine
 
@@ -29,3 +30,16 @@ palthread.pas, around the entry on both routes (clone and pthread) and in
 `PalThreadExit`. The offsets should come from the compiler, with a define that
 says the magazine exists: the pin builds lib/rtl as well and has no such
 names.
+
+## Log
+- 2027-01-01 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+
+## Done
+
+`HeapMagDrain` (lib/rtl/palhostthread.pas) runs when a thread's body returns, on
+the clone and the pthread route, and in PalThreadExit, before the block is
+unmapped. It takes the magazine's guard and keeps it, so what it frees goes to
+the shared heap under the lock. 1000 threads: 26 MB before, 0 after. What is
+left: a thread that leaves by the host's pthread_exit, and the block itself
+(8 KB) after PalThreadExit on the pthread route.
+commit PENDING-COMMIT.
