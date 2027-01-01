@@ -122,4 +122,6 @@ double wcstod(const wchar_t *s, wchar_t **end);
 float wcstof(const wchar_t *s, wchar_t **end);
 long double wcstold(const wchar_t *s, wchar_t **end);
 
+wchar_t *wmempcpy(wchar_t *dest, const wchar_t *src, size_t n);
+
 #endif

@@ -388,3 +388,49 @@ int sigisemptyset(const sigset_t *set)
     if (set->__val[i] != 0UL) return 0;
   return 1;
 }
+
+int sigandset(sigset_t *dest, const sigset_t *a, const sigset_t *b)
+{
+  size_t i;
+  for (i = 0; i < sizeof(dest->__val) / sizeof(dest->__val[0]); i++) dest->__val[i] = a->__val[i] & b->__val[i];
+  return 0;
+}
+
+int sigorset(sigset_t *dest, const sigset_t *a, const sigset_t *b)
+{
+  size_t i;
+  for (i = 0; i < sizeof(dest->__val) / sizeof(dest->__val[0]); i++) dest->__val[i] = a->__val[i] | b->__val[i];
+  return 0;
+}
+
+int siginterrupt(int sig, int flag)
+{
+  struct sigaction sa;
+  if (sigaction(sig, 0, &sa) < 0) return -1;
+  if (flag) sa.sa_flags &= ~SA_RESTART; else sa.sa_flags |= SA_RESTART;
+  return sigaction(sig, &sa, 0);
+}
+
+static int __crtl_sigmask1(int how, int sig)
+{
+  sigset_t s;
+  sigemptyset(&s);
+  if (sigaddset(&s, sig) < 0) return -1;
+  return sigprocmask(how, &s, 0);
+}
+int sighold(int sig) { return __crtl_sigmask1(SIG_BLOCK, sig); }
+int sigrelse(int sig) { return __crtl_sigmask1(SIG_UNBLOCK, sig); }
+
+int sigignore(int sig)
+{
+  struct sigaction sa;
+  memset(&sa, 0, sizeof sa);
+  sa.sa_handler = SIG_IGN;
+  return sigaction(sig, &sa, 0);
+}
+
+void psignal(int sig, const char *s)
+{
+  if (s && *s) fprintf(stderr, "%s: %s\n", s, strsignal(sig));
+  else fprintf(stderr, "%s\n", strsignal(sig));
+}

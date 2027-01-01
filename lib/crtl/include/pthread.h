@@ -266,4 +266,18 @@ static void __pxx_sys_pthread_exit(void *retval) {
 int pthread_setaffinity_np(pthread_t thread, size_t cpusetsize, const cpu_set_t *cpuset);
 int pthread_getaffinity_np(pthread_t thread, size_t cpusetsize, cpu_set_t *cpuset);
 
+/* barriers: COUNT threads wait for one another; one of them is told so */
+#define PTHREAD_BARRIER_SERIAL_THREAD (-1)
+typedef struct { int pshared; } pthread_barrierattr_t;
+typedef struct {
+  pthread_mutex_t lock;
+  pthread_cond_t cond;
+  unsigned need, have, round;
+} pthread_barrier_t;
+int pthread_barrierattr_init(pthread_barrierattr_t *a);
+int pthread_barrierattr_destroy(pthread_barrierattr_t *a);
+int pthread_barrier_init(pthread_barrier_t *b, const pthread_barrierattr_t *a, unsigned count);
+int pthread_barrier_destroy(pthread_barrier_t *b);
+int pthread_barrier_wait(pthread_barrier_t *b);
+
 #endif /* _PXX_PTHREAD_H */

@@ -31420,6 +31420,10 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_nilpy_currency_of_a_pascal_unit | diff -u test/test_nilpy_currency_of_a_pascal_unit.expected -
 	./$(COMPILER) test/test_delphi_mode_uses_objfpc_generics.pas $(TESTTMP)/test_delphi_mode_uses_objfpc_generics > /dev/null
 	$(TESTTMP)/test_delphi_mode_uses_objfpc_generics | diff -u test/test_delphi_mode_uses_objfpc_generics.expected -
+	./$(COMPILER) test/c_getsubopt_lockf_quick_exit_and_kin.c $(TESTTMP)/c_getsubopt_lockf_quick_exit_and_kin > /dev/null
+	$(TESTTMP)/c_getsubopt_lockf_quick_exit_and_kin | diff -u test/c_getsubopt_lockf_quick_exit_and_kin.expected -
+	./$(COMPILER) --threadsafe test/c_pthread_barriers.c $(TESTTMP)/c_pthread_barriers > /dev/null
+	$(TESTTMP)/c_pthread_barriers | diff -u test/c_pthread_barriers.expected -
 	./$(COMPILER) test/test_interfaces_generics_finally_and_variants_with_short_strings.pas $(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings > /dev/null
 	$(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings | diff -u test/test_interfaces_generics_finally_and_variants_with_short_strings.expected -
 	./$(COMPILER) test/test_enumerators_helpers_and_objects_with_short_strings.pas $(TESTTMP)/test_enumerators_helpers_and_objects_with_short_strings > /dev/null

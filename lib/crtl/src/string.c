@@ -1167,3 +1167,21 @@ const char *strerrordesc_np(int errnum)
         return __pxx_errstr[errnum];
     return NULL;
 }
+
+int ffsll(long long i)
+{
+  unsigned long long u = (unsigned long long)i;
+  int n = 1;
+  if (u == 0) return 0;
+  while ((u & 1) == 0) { u >>= 1; n++; }
+  return n;
+}
+
+int ffsl(long i) { return ffsll((long long)i); }
+
+void *memfrob(void *s, size_t n)
+{
+  unsigned char *p = (unsigned char *)s;
+  while (n-- > 0) *p++ ^= 42;
+  return s;
+}

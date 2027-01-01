@@ -319,4 +319,12 @@ int sigsuspend(const sigset_t *mask);
 int sigpending(sigset_t *set);
 int sigaltstack(const stack_t *ss, stack_t *oss);
 
+int sigandset(sigset_t *dest, const sigset_t *a, const sigset_t *b);
+int sigorset(sigset_t *dest, const sigset_t *a, const sigset_t *b);
+int siginterrupt(int sig, int flag);
+int sighold(int sig);
+int sigrelse(int sig);
+int sigignore(int sig);
+void psignal(int sig, const char *s);
+
 #endif

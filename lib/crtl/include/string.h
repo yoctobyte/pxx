@@ -100,4 +100,9 @@ char *strsignal(int sig);
 const char *strerrorname_np(int errnum);
 const char *strerrordesc_np(int errnum);
 
+/* ffs for the wider types, and two curiosities of GNU */
+int ffsl(long i);
+int ffsll(long long i);
+void *memfrob(void *s, size_t n);
+
 #endif

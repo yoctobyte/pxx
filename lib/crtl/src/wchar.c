@@ -328,3 +328,8 @@ size_t mbsrtowcs(wchar_t *dst, const char **src, size_t len, mbstate_t *ps)
     i++;
   }
 }
+
+wchar_t *wmempcpy(wchar_t *dest, const wchar_t *src, size_t n)
+{
+  return wmemcpy(dest, src, n) + n;
+}

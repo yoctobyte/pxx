@@ -338,4 +338,13 @@ ssize_t copy_file_range(int fd_in, off_t *off_in, int fd_out, off_t *off_out,
 char *get_current_dir_name(void);
 #endif
 
+/* lockf(3): a lock on the rest of the file or LEN bytes from the position */
+#ifndef F_ULOCK
+#define F_ULOCK 0
+#define F_LOCK  1
+#define F_TLOCK 2
+#define F_TEST  3
+#endif
+int lockf(int fd, int cmd, off_t len);
+
 #endif

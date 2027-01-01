@@ -412,4 +412,11 @@ static const union { unsigned long long __crtl_i; double __crtl_d; }
 #define NAN       (__crtl_nan_bits.__crtl_d)
 #endif
 
+/* BSD and SVID names */
+extern double significand(double x);
+extern double drem(double x, double y);
+extern double gamma(double x);
+extern double nextup(double x);
+extern double nextdown(double x);
+
 #endif

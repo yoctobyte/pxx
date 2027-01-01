@@ -1950,3 +1950,18 @@ float nexttowardf(float x, long double y) {
   if ((long double)x == y) return (float)y;
   return nextafterf(x, (long double)x < y ? (float)(1e308 * 10.0) : (float)(-1e308 * 10.0));
 }
+
+double significand(double x)
+{
+  int e;
+  if (x == 0 || x != x || x - x != 0) return x;
+  return frexp(x, &e) * 2;
+}
+
+double drem(double x, double y) { return remainder(x, y); }
+
+/* log of the gamma function, as in glibc and SVID */
+double gamma(double x) { return lgamma(x); }
+
+double nextup(double x) { return nextafter(x, HUGE_VAL); }
+double nextdown(double x) { return nextafter(x, -HUGE_VAL); }

@@ -2085,3 +2085,73 @@ int malloc_info(int options, FILE *stream)
   if (fputs("<malloc version=\"1\">\n</malloc>\n", stream) < 0) return -1;
   return 0;
 }
+
+static void (*__crtl_quick[32])(void);
+static int __crtl_nquick;
+
+int at_quick_exit(void (*func)(void))
+{
+  if (__crtl_nquick >= 32) return -1;
+  __crtl_quick[__crtl_nquick++] = func;
+  return 0;
+}
+
+void quick_exit(int status)
+{
+  while (__crtl_nquick > 0) __crtl_quick[--__crtl_nquick]();
+  _Exit(status);
+}
+
+static const char __crtl_a64[] = "./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+
+/* six base-64 digits at most, the lowest first; 32 bits, as glibc not sign-extended */
+long a64l(const char *s)
+{
+  unsigned int v = 0;
+  int i;
+  const char *p;
+  for (i = 0; i < 6 && s[i]; i++) {
+    p = strchr(__crtl_a64, s[i]);
+    if (!p) break;
+    v |= (unsigned int)(p - __crtl_a64) << (6 * i);
+  }
+  return (long)v;
+}
+
+char *l64a(long n)
+{
+  static char buf[7];
+  unsigned int v = (unsigned int)n;
+  int i = 0;
+  while (v != 0) { buf[i++] = __crtl_a64[v & 63]; v >>= 6; }
+  buf[i] = 0;
+  return buf;
+}
+
+int getsubopt(char **optionp, char *const *tokens, char **valuep)
+{
+  char *s = *optionp, *e, *v;
+  int i;
+  size_t n;
+  if (*s == 0) return -1;
+  e = s + strcspn(s, ",");
+  v = memchr(s, '=', e - s);
+  n = (v ? v : e) - s;
+  if (*e) *e++ = 0;
+  *optionp = e;
+  for (i = 0; tokens[i]; i++)
+    if (strncmp(tokens[i], s, n) == 0 && tokens[i][n] == 0) {
+      *valuep = v ? v + 1 : NULL;
+      return i;
+    }
+  *valuep = s;
+  return -1;
+}
+
+char *gcvt(double x, int ndigit, char *buf)
+{
+  sprintf(buf, "%.*g", ndigit > 17 ? 17 : ndigit, x);
+  return buf;
+}
+
+char *canonicalize_file_name(const char *path) { return realpath(path, NULL); }

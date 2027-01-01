@@ -267,4 +267,13 @@ int unlockpt(int fd);
 int ptsname_r(int fd, char *buf, size_t buflen);
 char *ptsname(int fd);
 
+/* quick_exit(3) runs the at_quick_exit handlers and nothing else */
+int at_quick_exit(void (*func)(void));
+void quick_exit(int status) __attribute__((noreturn));
+long a64l(const char *s);
+char *l64a(long n);
+int getsubopt(char **optionp, char *const *tokens, char **valuep);
+char *gcvt(double x, int ndigit, char *buf);
+char *canonicalize_file_name(const char *path);
+
 #endif

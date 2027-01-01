@@ -2265,3 +2265,25 @@ useconds_t ualarm(useconds_t usecs, useconds_t interval)
   return (useconds_t)-1;
 #endif
 }
+
+int lockf(int fd, int cmd, off_t len)
+{
+  struct flock fl;
+  memset(&fl, 0, sizeof fl);
+  fl.l_type = F_WRLCK;
+  fl.l_whence = SEEK_CUR;
+  fl.l_len = len;
+  switch (cmd) {
+  case F_ULOCK: fl.l_type = F_UNLCK; return fcntl(fd, F_SETLK, &fl);
+  case F_LOCK:  return fcntl(fd, F_SETLKW, &fl);
+  case F_TLOCK: return fcntl(fd, F_SETLK, &fl);
+  case F_TEST:
+    fl.l_type = F_RDLCK;
+    if (fcntl(fd, F_GETLK, &fl) < 0) return -1;
+    if (fl.l_type == F_UNLCK || fl.l_pid == getpid()) return 0;
+    errno = EACCES;
+    return -1;
+  }
+  errno = EINVAL;
+  return -1;
+}

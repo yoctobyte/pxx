@@ -1173,3 +1173,44 @@ int pthread_getaffinity_np(pthread_t thread, size_t cpusetsize, cpu_set_t *cpuse
   if (sched_getaffinity((pid_t)thread, cpusetsize, cpuset) == 0) return 0;
   r = errno; errno = saved; return r;
 }
+
+int pthread_barrierattr_init(pthread_barrierattr_t *a) { a->pshared = 0; return 0; }
+int pthread_barrierattr_destroy(pthread_barrierattr_t *a) { (void)a; return 0; }
+
+int pthread_barrier_init(pthread_barrier_t *b, const pthread_barrierattr_t *a, unsigned count)
+{
+  (void)a;
+  if (count == 0) return EINVAL;
+  pthread_mutex_init(&b->lock, 0);
+  pthread_cond_init(&b->cond, 0);
+  b->need = count; b->have = 0; b->round = 0;
+  return 0;
+}
+
+/* the last one of a round may still be inside wait: taking the lock once
+   lets it leave */
+int pthread_barrier_destroy(pthread_barrier_t *b)
+{
+  pthread_mutex_lock(&b->lock);
+  pthread_mutex_unlock(&b->lock);
+  pthread_cond_destroy(&b->cond);
+  pthread_mutex_destroy(&b->lock);
+  return 0;
+}
+
+int pthread_barrier_wait(pthread_barrier_t *b)
+{
+  unsigned r;
+  pthread_mutex_lock(&b->lock);
+  if (++b->have == b->need) {
+    b->have = 0;
+    b->round++;
+    pthread_cond_broadcast(&b->cond);
+    pthread_mutex_unlock(&b->lock);
+    return PTHREAD_BARRIER_SERIAL_THREAD;
+  }
+  r = b->round;
+  while (r == b->round) pthread_cond_wait(&b->cond, &b->lock);
+  pthread_mutex_unlock(&b->lock);
+  return 0;
+}
