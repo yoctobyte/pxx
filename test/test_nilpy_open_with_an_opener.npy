@@ -1,0 +1,38 @@
+# open(p, opener=f), by its name and through a value
+import os, tempfile
+from functools import partial
+
+def op(path, flags):
+    print("opener", os.path.basename(path), bool(flags & os.O_CREAT), flags & 3)
+    return os.open(path, flags, 0o600)
+
+d = tempfile.mkdtemp()
+p = os.path.join(d, "a.txt")
+with open(p, "w", opener=op) as f:
+    f.write("one\ntwo\n")
+print(oct(os.stat(p).st_mode & 0o777))
+with open(p, opener=op) as f:
+    print(f.read().splitlines())
+with open(p, opener=None) as f:
+    print(len(f.read()))
+with open(p) as f:
+    for line in f:
+        print(line.strip())
+o = open
+with o(p, "a", opener=op) as f:
+    f.write("three\n")
+with o(p) as f:
+    print(f.readlines())
+dfd = os.open(d, os.O_RDONLY)
+with open("a.txt", "rb", opener=lambda n, fl: os.open(n, fl, dir_fd=dfd)) as f:
+    print(f.read(3))
+try:
+    open(p, opener=lambda n, fl: -1)
+except ValueError as e:
+    print("ValueError", e)
+try:
+    open(p, opener=lambda n, fl: "x")
+except TypeError as e:
+    print("TypeError", e)
+os.remove(p)
+os.rmdir(d)

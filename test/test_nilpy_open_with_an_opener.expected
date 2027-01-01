@@ -1,0 +1,12 @@
+opener a.txt True 1
+0o600
+opener a.txt False 0
+['one', 'two']
+8
+one
+two
+opener a.txt True 1
+['one\n', 'two\n', 'three\n']
+b'one'
+ValueError opener returned -1
+TypeError expected integer from opener

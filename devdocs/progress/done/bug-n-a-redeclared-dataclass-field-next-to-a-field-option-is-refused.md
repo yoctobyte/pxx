@@ -4,7 +4,7 @@ title: a redeclared dataclass field next to field(repr=False) or field(init=Fals
 track: N
 type: bug
 prio: 40
-status: backlog
+status: done
 owner:
 created: 2026-12-31
 found-by: nilpy2
@@ -35,3 +35,15 @@ PySubDcAgain writes the `__init__` of a class that redeclares a field, but only
 where the decorator is a bare `@dataclass`. PySubDataFields runs first and gives
 a class with field options `@dataclass(repr=False, eq=False)`, with its methods
 written out, so PySubDcAgain leaves it alone.
+
+## Fixed
+
+2027-01-01, commit PENDING-COMMIT. PySubDcAgain runs before PySubDataFields (not after it, as said above) and gave
+up at a `field(..)` with more than a default. It now takes repr=, compare= and
+hash= beside one and hands what the new line says of them on (PyDcAgain), so
+`k: int = 9` over `k: int = field(default=3, compare=False)` counts again.
+init=False and kw_only= in a class that redeclares stay refused.
+Test: test_nilpy_dataclass_field_said_again_beside_field_options.
+
+## Log
+- 2027-01-01 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

@@ -1,0 +1,20 @@
+call get
+call add
+call get
+call add
+call get
+1 2 7
+call one
+1 2
+set other
+m
+patched
+wrap fib
+wrap gen
+wrap hello
+a+base b+a+base ob
+5 17 A2 B2 5 [1, 2]
+2 ['fib', 'gen', 'hello'] fib hello
+swapped swapped
+default
+installed stop installed

@@ -1,0 +1,93 @@
+# setattr(C, n, f) with a name known at run time replaces a method the class has
+import functools
+def loud(f):
+    @functools.wraps(f)
+    def w(*a, **k):
+        print("call", f.__name__)
+        return f(*a, **k)
+    return w
+def all_loud(cls):
+    for name, m in list(cls.__dict__.items()):
+        if callable(m) and not name.startswith("_"):
+            setattr(cls, name, loud(m))
+    return cls
+@all_loud
+class A:
+    k = 3
+    def __init__(self, x): self.x = x
+    def get(self): return self.x
+    def add(self, n=1): self.x += n; return self.get()
+a = A(1)
+print(a.get(), a.add(), a.add(n=5))
+
+def only(*names):
+    def deco(cls):
+        for n in names:
+            setattr(cls, n, loud(getattr(cls, n)))
+        return cls
+    return deco
+@only("one")
+class B:
+    def one(self): return 1
+    def two(self): return 2
+b = B(); print(b.one(), b.two())
+
+class C:
+    def own(self): return "own"
+    def other(self): return "other"
+for n in ("own",):
+    setattr(C, n, lambda s: "set")
+c = C(); print(c.own(), c.other())
+
+class D:
+    def m(self): return "m"
+def patch(k, n, f): setattr(k, n, f)
+d = D(); print(d.m()); patch(D, "m", lambda self: "patched"); print(d.m())
+
+import types
+log = []
+def trace(f, name):
+    @functools.wraps(f)
+    def w(self, *a, **k):
+        log.append(name)
+        return f(self, *a, **k)
+    return w
+def traced(cls):
+    for name in sorted(cls.__dict__):
+        m = cls.__dict__[name]
+        if isinstance(m, types.FunctionType) and not name.startswith("__"):
+            print("wrap", name)
+            setattr(cls, name, trace(m, name))
+    return cls
+class Base:
+    def hello(self): return "base"
+    def only_base(self): return "ob"
+@traced
+class A2(Base):
+    size = 4
+    def hello(self): return "a+" + super().hello()
+    def fib(self, n): return n if n < 2 else self.fib(n - 1) + self.fib(n - 2)
+    @classmethod
+    def cm(cls): return cls.__name__
+    @property
+    def prop(self): return self.size + 1
+    def gen(self):
+        yield 1
+        yield 2
+class B2(A2):
+    def hello(self): return "b+" + super().hello()
+a = A2(); b = B2()
+print(a.hello(), b.hello(), b.only_base())
+print(a.fib(5), len(log), A2.cm(), B2.cm(), a.prop, list(a.gen()))
+f = b.fib
+print(f(3), sorted(set(log)), A2.fib.__name__, a.hello.__name__)
+def swap(cls, **methods):
+    for n, f in methods.items():
+        setattr(cls, n, f)
+swap(Base, only_base=lambda self: "swapped")
+print(b.only_base(), Base().only_base())
+class Plug:
+    def run(self): return "default"
+    def stop(self): return "stop"
+def install(name, f): setattr(Plug, name, f)
+p = Plug(); print(p.run()); install("run", lambda self: "installed"); print(p.run(), p.stop(), Plug().run())

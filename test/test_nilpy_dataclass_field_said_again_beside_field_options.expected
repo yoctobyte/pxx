@@ -1,0 +1,5 @@
+B(n=5, k=3) B(n=4, k=3) True False
+C(n=7, k=3) x [1] [] [5]
+D(n=1, k=9) D(n=2, k=3) True False
+['n', 'k', 'secret', 'tags'] {'n': 1, 'k': 9, 'secret': 'q', 'tags': []} D(n=8, k=9)
+H(a=1, c=3) I(a=1, b=4, d=6) True False

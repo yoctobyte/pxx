@@ -1,0 +1,43 @@
+# a field of a dataclass said again in a subclass, next to field(compare=False) and field(repr=False)
+from dataclasses import dataclass, field, fields, asdict, replace
+
+@dataclass
+class A:
+    n: int
+    k: int = field(default=3, compare=False)
+
+@dataclass
+class B(A):
+    n: int = 5
+
+@dataclass
+class C(A):
+    n: int = 7
+    secret: str = field(default="s", repr=False)
+    tags: list = field(default_factory=list, repr=False)
+
+@dataclass
+class D(C):
+    k: int = 9
+    n: int = 1
+
+print(B(), B(4), B(4, 1) == B(4, 2), B(4) == B(5))
+c = C()
+c.tags.append(1)
+print(c, C(1, 2, "x").secret, c.tags, C().tags, C(1, tags=[5]).tags)
+print(D(), D(2, 3), D(1, 2) == D(1, 2), D(1, 2) == D(1, 4))
+print([f.name for f in fields(D)], asdict(D(secret="q")), replace(D(), n=8))
+
+@dataclass
+class H:
+    a: int = 1
+    b: int = field(default=2, repr=False)
+    c: int = 3
+
+@dataclass
+class I(H):
+    b: int = 4
+    c: int = field(default=5, repr=False, compare=False)
+    d: int = 6
+
+print(H(), I(), I(c=1) == I(c=2), I(b=1) == I(b=2))

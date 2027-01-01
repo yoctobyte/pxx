@@ -1940,6 +1940,7 @@ end;
 function PySubOuter(i, lo: Integer): Integer; forward;   { pysub.inc: the statement that owns the block }
 function PySubDefOwn(m, me: Integer; const w: AnsiString): Boolean; forward;
 var PyDcKwOnly: AnsiString = '';      { `:Cls.fld:` the keyword-only fields of dataclasses }
+var PyDcAgain: AnsiString = '';     { `:Cls.fld/rc:` fields said again, with repr=False, compare=False }
 var PyDcFieldFlags: AnsiString = '';  { `:Cls.fld/rci:` field(repr=False, compare=False, init=False), as asked by fields() }
 var PyDcTextOrder: AnsiString = '';   { `:Cls=a,b,` the fields of a dataclass as written, where that is not the order they have }
 function PySubBody(i: Integer): Integer; forward;

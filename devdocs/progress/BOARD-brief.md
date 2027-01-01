@@ -5,7 +5,7 @@ _ranked queue head, live locks, and what not to claim. Full grid with_
 _summaries: [`BOARD.md`](./BOARD.md). Per-track queue:_
 _`tools/progress.sh ready --track X`; single pick: `next --track X`._
 
-`working:3 unfinished:43 blocked:9 backlog:14 backlog_new:2 backlog-umbrella:17 backlog-core:109 backlog-nilpy:40 backlog-tools:72 backlog-pascal:19 backlog-decide:48 backlog-libs:23 backlog-cfront:37 backlog-web:9 backlog-windows:2 backlog-docs:1 backlog-esp:4 experimental:20 rainy-day:53 low-prio:79 known-incompat:6 float:23 done-followup:3 decided:156 done:6484 rejected:90`
+`working:3 unfinished:43 blocked:9 backlog:14 backlog_new:2 backlog-umbrella:17 backlog-core:110 backlog-nilpy:39 backlog-tools:72 backlog-pascal:19 backlog-decide:48 backlog-libs:22 backlog-cfront:37 backlog-web:9 backlog-windows:2 backlog-docs:1 backlog-esp:4 experimental:20 rainy-day:53 low-prio:79 known-incompat:6 float:23 done-followup:3 decided:156 done:6498 rejected:90`
 
 ## Held now (working/ — do not touch these files)
 
@@ -71,7 +71,7 @@ _`tools/progress.sh ready --track X`; single pick: `next --track X`._
 - `regression-test-sqlite-threads-aarch64-output-mismatch-untracked-since-08-29` [A]
 - `task-e-decompose-a-lekkerzeilen-roofs-frame-so-two-perf-tickets-stop-guessing-at-their-own-prize` [E]
 
-## Ready — top 30 of 410, ranked
+## Ready — top 30 of 409, ranked
 
 - `[p 95] [A]` perf-a-every-return-releases-every-managed-local-even-the-untouched-ones (unblocks 1)
 - `[p 95] [N]` perf-n-one-computed-getattr-in-any-imported-module-boxes-every-method-in-the-program (unblocks 1)
@@ -104,4 +104,4 @@ _`tools/progress.sh ready --track X`; single pick: `next --track X`._
 - `[p 65] [T]` bug-t-run-target-sh-s-exit-code-is-discarded-at-1082-call-sites
 - `[p 65] [T]` bug-t-six-real-program-jobs-are-in-no-tier-so-they-never-run
 
-_380 more ready — `tools/progress.sh ready --track X` for a lane's full queue._
+_379 more ready — `tools/progress.sh ready --track X` for a lane's full queue._

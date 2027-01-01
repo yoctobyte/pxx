@@ -6377,6 +6377,12 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_open_with_an_opener.npy $(TESTTMP)/test_nilpy_b89_155_1_26
+	$(TESTTMP)/test_nilpy_b89_155_1_26 | diff -u test/test_nilpy_open_with_an_opener.expected -
+	./$(COMPILER) test/test_nilpy_dataclass_field_said_again_beside_field_options.npy $(TESTTMP)/test_nilpy_b89_154_1_26
+	$(TESTTMP)/test_nilpy_b89_154_1_26 | diff -u test/test_nilpy_dataclass_field_said_again_beside_field_options.expected -
+	./$(COMPILER) test/test_nilpy_setattr_with_a_computed_name_over_a_method.npy $(TESTTMP)/test_nilpy_b89_153_1_26
+	$(TESTTMP)/test_nilpy_b89_153_1_26 | diff -u test/test_nilpy_setattr_with_a_computed_name_over_a_method.expected -
 	./$(COMPILER) --threadsafe test/test_nilpy_every_form_of_async_and_await.npy $(TESTTMP)/test_nilpy_b89_152_1_26
 	$(TESTTMP)/test_nilpy_b89_152_1_26 | diff -u test/test_nilpy_every_form_of_async_and_await.expected -
 	./$(COMPILER) test/test_nilpy_property_made_at_run_time_and_a_store_through_it.npy $(TESTTMP)/test_nilpy_b89_151_1_26
