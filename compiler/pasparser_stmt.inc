@@ -3272,6 +3272,9 @@ const
   SL_JUMP_MAX    = 16;
 var
   SLCtxN: Integer = 0;
+  SLYieldLbl: Integer = -1;   { where every yield of a Python generator saves the locals and leaves the step }
+  SLRootLbl: Integer = -1;    { where an exception goes that no try takes; one for all of them, }
+  SLRootPend: Integer = -1;   { and the variable it is in }
   SLHandSym: Integer = -1;    { the pend of the except suite being lowered: pylib is told at its start,
                                 around each yield, and at the labels where one is left }
   SLHBase: Integer = -1;      { what the caller of this step handles, }
@@ -3597,35 +3600,55 @@ begin
 end;
 
 function SLLowerTry(node, selfSym, retSym: Integer): Integer;
-var root: Boolean; pend, hLbl, overLbl, pexit: Integer;
+var root: Boolean; pend: Integer;
 begin
   root := SLCtxN = 0;
-  if root then SLPush(SL_CTX_ROOT);
-  pend := SLCtxPend[SLCtxN - 1]; hLbl := SLCtxLbl[SLCtxN - 1];
+  if root then
+  begin
+    SLPush(SL_CTX_ROOT);
+    { no root stands in another }
+    if SLRootLbl < 0 then begin SLRootLbl := SLCtxLbl[0]; SLRootPend := SLCtxPend[0]; end;
+    SLCtxLbl[0] := SLRootLbl;
+    SLCtxPend[0] := SLRootPend;
+  end;
+  pend := SLCtxPend[SLCtxN - 1];
   if ASTKind[node] = AN_TRY_EXCEPT then Result := SLLowerTryExcept(node, selfSym, retSym)
   else Result := SLLowerTryFinally(node, selfSym, retSym);
   if not root then Exit;
   Dec(SLCtxN);
+  Result := GenMakeSeq(SLSetNone(pend), Result);
+end;
+
+function SLTail(selfSym, retSym: Integer): Integer;
+{ What stands once behind the body of a Python generator: the ways out of it. }
+var pexit, overLbl, h: Integer;
+begin
   overLbl := NewSyntheticLabel;
-  Result := chainSeq(GenMakeSeq(SLSetNone(pend), Result),
-            GenMakeSeq(GenMakeGoto(overLbl),
-            GenMakeSeq(GenMakeLabel(hLbl),
-            GenMakeSeq(SLHandles(-1), -1))));
-  if SLRkSym >= 0 then
+  Result := GenMakeSeq(GenMakeGoto(overLbl), -1);
+  if SLRootLbl >= 0 then
   begin
-    { a close ends here, unless a finally suite raised something of its own }
-    pexit := GenMakeCall6(FindProc('pygen_is_exit'), tyInt64,
-               GenMakeIdent(pend, tyClass), GenMakeIdent(SLClosSym, tyInt64), -1, -1, -1, -1);
-    Result := chainSeq(Result,
-              GenMakeSeq(GenMakeIfGoto(GenMakeCmp(Ord(tkNeq), pexit, GenMakeIntLit(0)), SLDoneLbl),
-              GenMakeSeq(SLSetInt(SLRkSym, 0), -1)));
+    h := GenMakeSeq(GenMakeLabel(SLRootLbl),
+         GenMakeSeq(SLHandles(-1), -1));
+    if SLRkSym >= 0 then
+    begin
+      { a close ends here, unless a finally suite raised something of its own }
+      pexit := GenMakeCall6(FindProc('pygen_is_exit'), tyInt64,
+                 GenMakeIdent(SLRootPend, tyClass), GenMakeIdent(SLClosSym, tyInt64), -1, -1, -1, -1);
+      h := chainSeq(h,
+           GenMakeSeq(GenMakeIfGoto(GenMakeCmp(Ord(tkNeq), pexit, GenMakeIntLit(0)), SLDoneLbl),
+           GenMakeSeq(SLSetInt(SLRkSym, 0), -1)));
+    end;
+    { nothing in the generator caught it: it is finished, and what it holds is
+      released when it is closed }
+    Result := chainSeq(Result, chainSeq(h,
+              chainSeq(SLSaveLocals(selfSym),
+              GenMakeSeq(GenSlSetStmt(selfSym, SL_OFF_STATE, GenMakeIntLit(SL_STATE_CLOSE)),
+              GenMakeSeq(SLRaise(SLRootPend), -1)))));
   end;
-  { nothing in the generator caught it: it is finished, and what it holds is
-    released when it is closed }
   Result := chainSeq(Result,
-            chainSeq(SLSaveLater,
-            GenMakeSeq(GenSlSetStmt(selfSym, SL_OFF_STATE, GenMakeIntLit(SL_STATE_CLOSE)),
-            GenMakeSeq(SLRaise(pend),
+            GenMakeSeq(GenMakeLabel(SLYieldLbl),
+            chainSeq(SLSaveLocals(selfSym),
+            GenMakeSeq(GenMakeAssign(GenMakeIdent(retSym, tyBoolean), GenMakeBoolLit(1)),
             GenMakeSeq(GenMakeLabel(overLbl), -1)))));
 end;
 
@@ -3703,18 +3726,24 @@ begin
               GenMakeSeq(GenSlSetStmt(selfSym, 32, GenMakeIntLit(1)), -1)));
   end;
   setState := GenSlSetStmt(selfSym, SL_OFF_STATE, GenMakeIntLit(k));
-  if SLRkSym >= 0 then saveSeq := SLSaveLater
+  if PyExprMode then saveSeq := GenMakeSeq(GenMakeGoto(SLYieldLbl), -1)
   else saveSeq := SLSaveLocals(selfSym);
   if SLHandSym >= 0 then saveSeq := chainSeq(GenMakeSeq(SLHandles(-1), -1), saveSeq);
   setRes   := GenMakeAssign(GenMakeIdent(retSym, tyBoolean), GenMakeBoolLit(1));
   exitNode := AllocNode(AN_EXIT); ASTLeft[exitNode] := -1;
 
-  Result := GenMakeSeq(setCur,
-            GenMakeSeq(setState,
-            chainSeq(saveSeq,
-            GenMakeSeq(setRes,
-            GenMakeSeq(exitNode,
-            GenMakeSeq(GenMakeLabel(resumeLbl), -1))))));
+  if PyExprMode then
+    Result := GenMakeSeq(setCur,
+              GenMakeSeq(setState,
+              chainSeq(saveSeq,
+              GenMakeSeq(GenMakeLabel(resumeLbl), -1))))
+  else
+    Result := GenMakeSeq(setCur,
+              GenMakeSeq(setState,
+              chainSeq(saveSeq,
+              GenMakeSeq(setRes,
+              GenMakeSeq(exitNode,
+              GenMakeSeq(GenMakeLabel(resumeLbl), -1))))));
   if SLRkSym < 0 then Exit;
   if SLCtxN = 0 then
     Result := chainSeq(Result, GenMakeSeq(
@@ -4143,6 +4172,8 @@ begin
   doneLbl := NewSyntheticLabel;
   SLNoteLabel(doneLbl);
   SLDoneLbl := doneLbl;
+  SLRootLbl := -1; SLRootPend := -1;
+  if PyExprMode then SLYieldLbl := NewSyntheticLabel;
   if PyExprMode and SLHasTry(bodyAST, True) then
   begin
     SLRkSym := SLNewSlotVar(tyInt64);
@@ -4229,6 +4260,7 @@ begin
             chainSeq(clearCur,
             GenMakeSeq(setDone,
             GenMakeSeq(setRes, -1)))))))));
+  if PyExprMode then Result := chainSeq(Result, SLTail(selfSym, retSym));
   if PyExprMode and SLHoldsManaged then
   begin
     { AN EXCEPTION LEAVES THE STEP: the slots still name what the locals held at
