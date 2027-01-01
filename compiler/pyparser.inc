@@ -14944,6 +14944,11 @@ begin
       Inc(nArgs);
     end;
   end;
+  { a class of a Pascal unit without a constructor dropped them }
+  if (ctorMi < 0) and (nArgs > 0) and (PyDcCtorClass(ci) < 0) then
+    if UClsUnitIdx[ci] >= 0 then
+      if not UnitIsPyModule(UClsUnitIdx[ci]) then
+        Error('Nil Python: ' + name + '() takes no arguments: this class of our library has no constructor');
   { @dataclass: fill omitted trailing args from field defaults. }
   { An INHERITED constructor whose remaining parameters are still unfilled.
     `class E(Exception): pass` then `E()` is the case that matters: NilPy's
