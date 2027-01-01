@@ -8242,6 +8242,13 @@ begin
         decl stores 0..prod(spans)-1), so this byte count covers both. }
       retFixedArrBytes := (ArrTypeHi[paramAi] - ArrTypeLo[paramAi] + 1) *
                           TypeSlotSize(IntToTypeKind(ArrTypeElemTk[paramAi]));
+      { a call above the body has this count only, not the one restated there
+        bug-p-a-forward-function-returning-an-array-of-records-crashes }
+      if IntToTypeKind(ArrTypeElemTk[paramAi]) = tyRecord then
+        retFixedArrBytes := (ArrTypeHi[paramAi] - ArrTypeLo[paramAi] + 1) * RecSize(ArrTypeElemRec[paramAi])
+      else if TypeIsFrozenString(IntToTypeKind(ArrTypeElemTk[paramAi])) then
+        retFixedArrBytes := (ArrTypeHi[paramAi] - ArrTypeLo[paramAi] + 1) *
+                            FrozenStrSlotSize(IntToTypeKind(ArrTypeElemTk[paramAi]), ArrTypeElemStrCap[paramAi]);
       if ArrTypeElemDynDepth[paramAi] > 0 then
         retFixedArrBytes := (ArrTypeHi[paramAi] - ArrTypeLo[paramAi] + 1) * TARGET_PTR_SIZE;
     end;
@@ -12793,6 +12800,37 @@ begin
   Error('nested routine: ' + nm + ' is forward and has no body');
 end;
 
+procedure SaveCapShape(s, row: Integer);
+begin
+  with LiftCapShape[row] do
+  begin
+    StrCap := SymStrCap[s]; StrElemTk := SymStrElemTk[s]; ElemDyn := SymElemDynDepth[s];
+    RowLen := SymDynElemRowLen[s]; RowLo := SymDynElemRowLo[s]; RowAi := SymDynElemRowAi[s];
+    ArrAi := SymArrAi[s]; IdxTk := SymArrIdxTk[s]; IdxEnum := SymArrIdxEnumId[s];
+    ElemSig := SymElemProcSig[s]; SetEnum := SymSetEnumId[s]; SetElemTk := SymSetElemTk[s];
+    SetLo := SymSetElemLo[s]; SetHi := SymSetElemHi[s]; Sem := SymSemId[s];
+    ElemEnum := SymElemEnumId[s]; Alias := SymAliasIdx[s]; FileRec := SymFileRecSize[s];
+    FileTk := SymFileElemTk[s]; PtrStrTk := SymPtrElemStrTk[s]; PtrStrCap := SymPtrElemStrCap[s];
+    PtrArrTk := SymPtrArrElemPteTk[s]; ElemTk := Syms[s].ElemType;
+  end;
+end;
+
+procedure LoadCapShape(s, row: Integer);
+begin
+  with LiftCapShape[row] do
+  begin
+    SymStrCap[s] := StrCap; SymStrElemTk[s] := StrElemTk; SymElemDynDepth[s] := ElemDyn;
+    SymDynElemRowLen[s] := RowLen; SymDynElemRowLo[s] := RowLo; SymDynElemRowAi[s] := RowAi;
+    SymArrAi[s] := ArrAi; SymArrIdxTk[s] := IdxTk; SymArrIdxEnumId[s] := IdxEnum;
+    SymElemProcSig[s] := ElemSig; SymSetEnumId[s] := SetEnum; SymSetElemTk[s] := SetElemTk;
+    SymSetElemLo[s] := SetLo; SymSetElemHi[s] := SetHi; SymSemId[s] := Sem;
+    SymElemEnumId[s] := ElemEnum; SymAliasIdx[s] := Alias; SymFileRecSize[s] := FileRec;
+    SymFileElemTk[s] := FileTk; SymPtrElemStrTk[s] := PtrStrTk; SymPtrElemStrCap[s] := PtrStrCap;
+    SymPtrArrElemPteTk[s] := PtrArrTk;
+    if (Syms[s].TypeKind = tyAnsiString) and not Syms[s].IsArray then Syms[s].ElemType := ElemTk;
+  end;
+end;
+
 procedure ParseNestedRoutine;
 const MAX_NEST_REFS = 4096; MAX_NEST_CAPS = 64; MAX_NEST_DEPTH = 32;
       MAX_NEST_SKIPS = 64;
@@ -12827,7 +12865,7 @@ var
     bug-p-the-enclosing-functions-name-inside-a-nested-function-writes-the-nested-results }
   capActNm: array[0..MAX_NEST_CAPS-1] of AnsiString;
   capTk: array[0..MAX_NEST_CAPS-1] of TTypeKind;
-  capRec, capDyn, capPtrRec, capProcSig: array[0..MAX_NEST_CAPS-1] of Integer;
+  capRec, capDyn, capPtrRec, capProcSig, capSym: array[0..MAX_NEST_CAPS-1] of Integer;
   capPtrDepth, capPtrBaseTk, capPtrBaseRec: array[0..MAX_NEST_CAPS-1] of Integer;
   capPtrArr, capPtrLink, capNDims: array[0..MAX_NEST_CAPS-1] of Integer;
   capIsSub: array[0..MAX_NEST_CAPS-1] of Boolean;
@@ -13221,7 +13259,7 @@ begin
               capPtrBaseRec[capCount] := SymPtrBaseRec[sidx];
               capIsSub[capCount] := SymIsSub[sidx]; capSubLo[capCount] := SymSubLo[sidx]; capSubHi[capCount] := SymSubHi[sidx];
               capPtrArr[capCount] := SymPtrElemArrAi[sidx]; capPtrLink[capCount] := SymPtrElemAlias[sidx]; capNDims[capCount] := 0;
-              capProcSig[capCount]    := SymProcSig[sidx];
+              capProcSig[capCount]    := SymProcSig[sidx]; capSym[capCount] := sidx;
               Inc(capCount);
             end;
             Inc(i); Continue;
@@ -13355,7 +13393,7 @@ begin
                 capDimSpan[capCount * MAX_ARR_DIMS + capD] := SymArrDimSpan[sidx * MAX_ARR_DIMS + capD];
               end;
             end;
-            capProcSig[capCount] := SymProcSig[sidx];
+            capProcSig[capCount] := SymProcSig[sidx]; capSym[capCount] := sidx;
             Inc(capCount);
           end;
         end
@@ -13557,6 +13595,7 @@ begin
       LiftCapDimSpan[LiftCapTot * MAX_ARR_DIMS + capD] := capDimSpan[k * MAX_ARR_DIMS + capD];
     end;
     LiftCapProcSig[LiftCapTot]:= capProcSig[k];
+    SaveCapShape(capSym[k], LiftCapTot);
     Inc(LiftCapTot);
   end;
   Inc(LiftCount);

@@ -4637,7 +4637,10 @@ begin
     dest built after the call node would clear the slot AFTER the callee filled
     it -- which frees the value being returned. All four sites hoist accordingly.
     bug-n-a-method-result-that-rides-the-variant-carrier-leaks-a-reference-per-call }
-  if Procs[procIdx].RetType = tyVariant then
+  { a fixed array of Variants, or of arrays of them, is no Variant: its
+    references moved on with the last result
+    bug-p-a-call-returning-an-array-of-variants-clears-another-variable }
+  if (Procs[procIdx].RetType = tyVariant) and (ProcRetFixedArrBytes[procIdx] = 0) then
   begin
     { created mid-body, after the prologue zero-init pass -- mark it so codegen
       nil-inits its extent, or the FIRST clear dispatches on a stale stack tag.
@@ -4761,7 +4764,7 @@ begin
       top doloop record). The variant-slot protocol is mode-universal (tag-6
       payloads are managed refs even in frozen builds — the EmitVariantClear
       string arm predates all of this), so clear unconditionally. }
-    if Procs[procIdx].RetType = tyVariant then
+    if (Procs[procIdx].RetType = tyVariant) and (ProcRetFixedArrBytes[procIdx] = 0) then
     begin
       { the temp is created mid-body, after the prologue zero-init pass — mark
         it so codegen nil-inits its extent, or the FIRST clear here would
@@ -8261,10 +8264,13 @@ begin
   Result := True;
 end;
 
+function FixedArrayNodeInfo(n: Integer; var cnt: Integer; var elemTk: TTypeKind;
+                            var elemRec, elemSz: Integer): Boolean; forward;
+
 function OpenArraySourceInfo(cpi, pathIdx, argAST: Integer; var cnt: Integer;
                              var elemTk: TTypeKind; var elemRec: Integer;
                              var elemSz: Integer): Boolean;
-var row, d, flat, base: Integer;
+var row, d, flat, base, pRec: Integer; pTk: TTypeKind;
 begin
   Result := False;
   if (argAST >= 0) and (pathIdx < MAX_PROC_PARAMS) and (cpi >= 0) then
@@ -8289,6 +8295,26 @@ begin
       Result := elemSz > 0;
       Exit;
     end;
+  end;
+  { the parameter's elements are rows: count rows, before the walk below counts
+    the elements of `c[1]` or `p^`, or passes an address without a length. One
+    row is an array of one
+    bug-p-an-array-of-rows-behind-a-pointer-passed-as-an-open-array-crashes }
+  if (argAST >= 0) and (pathIdx < MAX_PROC_PARAMS) and (cpi >= 0) then
+  begin
+    row := ProcParamElemRowLen[cpi * MAX_PROC_PARAMS + pathIdx];
+    base := argAST;
+    if (ASTKind[argAST] = AN_SLICE) and (ASTLeft[argAST] >= 0) then base := ASTLeft[ASTLeft[argAST]];
+    if (row > 0) and (base >= 0) and (ASTKind[base] in [AN_IDENT, AN_FIELD, AN_DEREF, AN_INDEX]) then
+      if FixedArrayNodeInfo(base, flat, pTk, pRec, d) then
+        if (flat mod row = 0) and ((flat = row) or (ASTKind[base] in [AN_DEREF, AN_INDEX])) then
+        begin
+          cnt := flat div row;
+          if (base <> argAST) and not SliceConstCount(argAST, cnt) then Exit;
+          elemSz := row * d;
+          Result := elemSz > 0;
+          Exit;
+        end;
   end;
   Result := StaticArraySourceInfo(argAST, cnt, elemTk, elemRec, elemSz);
   if Result or (argAST < 0) or (pathIdx >= MAX_PROC_PARAMS) then Exit;
@@ -8320,7 +8346,8 @@ begin
   if row <= 0 then Exit;
   base := argAST;
   if (ASTKind[argAST] = AN_SLICE) and (ASTLeft[argAST] >= 0) then base := ASTLeft[ASTLeft[argAST]];
-  if (base < 0) or not (ASTKind[base] in [AN_IDENT, AN_FIELD]) then Exit;
+  if base < 0 then Exit;
+  if not (ASTKind[base] in [AN_IDENT, AN_FIELD]) then Exit;
   if not NodeArrShape(base) then Exit;
   if NDInfoNDims < 2 then Exit;
   cnt := NDInfoSpan[0];
@@ -9215,8 +9242,12 @@ begin
        not ProcParamFixedArr[cpi * MAX_PROC_PARAMS + pathIdx] then
     begin
       caNone := ProcRetArrAi[Integer(ASTIVal[argAST])];
-      if (ArrTypeNDims[caNone] < 2) and
-         (IntToTypeKind(ArrTypeElemTk[caNone]) = Procs[cpi].Params[pathIdx].TypeKind) then
+      if ((ArrTypeNDims[caNone] < 2) and
+          (IntToTypeKind(ArrTypeElemTk[caNone]) = Procs[cpi].Params[pathIdx].TypeKind)) or
+         ((ArrTypeNDims[caNone] >= 2) and (ArrTypeElemDynDepth[caNone] = 0) and
+          ((ProcParamElemRowLen[cpi * MAX_PROC_PARAMS + pathIdx] > 0) or
+           ((Procs[cpi].Params[pathIdx].TypeKind = tyRecord) and
+            RecIsRowWrap(ProcParamRecId[cpi * MAX_PROC_PARAMS + pathIdx])))) then
       begin
         savedRec := LastTypeRecId;
         LastTypeRecId := ArrTypeElemRec[caNone];
@@ -9228,6 +9259,15 @@ begin
         caSym := AllocArray('', IntToTypeKind(ArrTypeElemTk[caNone]), ArrTypeLo[caNone], ArrTypeHi[caNone]);
         LastTypeStrCap := caIdent;
         Syms[caSym].ElemRecName := ArrTypeElemRec[caNone];
+        if ArrTypeNDims[caNone] >= 2 then
+        begin
+          SymArrNDims[caSym] := ArrTypeNDims[caNone];
+          for caCount := 0 to ArrTypeNDims[caNone] - 1 do
+          begin
+            SymArrDimLo[caSym * MAX_ARR_DIMS + caCount] := ArrTypeDimLo[caNone * MAX_ARR_DIMS + caCount];
+            SymArrDimSpan[caSym * MAX_ARR_DIMS + caCount] := ArrTypeDimSpan[caNone * MAX_ARR_DIMS + caCount];
+          end;
+        end;
         SymSyncTypeRef(caSym);
         LastTypeRecId := savedRec;
         caIdent := AllocNode(AN_ASSIGN);

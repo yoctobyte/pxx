@@ -540,6 +540,10 @@ begin
   if (tk <> tyVariant) or (not PasSourceNow) or (CurTok.Kind <> tkLBrack) or (node < 0) then Exit;
   if IsNodeArray(node) or (NodeDynDepth(node) > 0) then Exit;
   if IntToTypeKind(ASTTk[node]) <> tyVariant then Exit;
+  { `F[i]`, F returning an array of Variants
+    bug-p-a-call-returning-an-array-of-variants-clears-another-variable }
+  if ASTNodeIsCall(node) and (ASTIVal[node] >= 0) and (ASTIVal[node] < ProcCount) then
+    if (ProcRetFixedArrBytes[ASTIVal[node]] > 0) or ProcRetIsDynArray[ASTIVal[node]] then Exit;
   { a store? the [ ] groups end at an assignment }
   j := TokPos - 1; lev := 0;
   while j < TokCount do

@@ -2178,7 +2178,7 @@ begin
       ptypesProcSig[nparams] := LiftCapProcSig[lcb + i];
       parr[nparams] := LiftCapArr[lcb + i];
       { bug-p-a-captured-subrange-variable-is-not-range-checked }
-      if LiftCapIsSub[lcb + i] then ptypesBnd[nparams] := -2 - (lcb + i) else ptypesBnd[nparams] := -1;
+      ptypesBnd[nparams] := -2 - (lcb + i);
       ptypesPtrArr[nparams] := LiftCapPtrArr[lcb + i]; ptypesPtrStr[nparams] := 0; ptypesPtrLink[nparams] := LiftCapPtrLink[lcb + i];
       ptypesStrCap[nparams] := 0;   { a lifted capture carries no declared capacity }
       pbyref[nparams] := True;            { captured by reference }
@@ -3876,6 +3876,7 @@ begin
     LastTypeIsSub := ptypesBnd[i] <> -1;
     if ptypesBnd[i] < -1 then     { a capture: those of the variable }
     begin
+      LastTypeIsSub := LiftCapIsSub[-2 - ptypesBnd[i]];
       LastTypeSubLo := LiftCapSubLo[-2 - ptypesBnd[i]];
       LastTypeSubHi := LiftCapSubHi[-2 - ptypesBnd[i]];
     end
@@ -4071,6 +4072,7 @@ begin
        (ptypes[i] <> tyPointer) then
       Syms[idx].RecName := REC_NONE;
     SymFixedArrParam[idx] := parr[i] and (pFixedLen[i] > 0) and (pDynDepth[i] = 0);
+    if PasSourceNow and (ptypesBnd[i] < -1) then LoadCapShape(idx, -2 - ptypesBnd[i]);
     if (pFixedLen[i] > 0) and (pDynDepth[i] = 0) then
     begin
       Syms[idx].ArrLen := pFixedLen[i];

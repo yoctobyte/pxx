@@ -30886,6 +30886,24 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_open_arrays_of_dynamic_arrays_of_rows | diff -u test/test_open_arrays_of_dynamic_arrays_of_rows.expected -
 	./$(COMPILER) test/test_arrays_and_records_assigned_to_themselves.pas $(TESTTMP)/test_arrays_and_records_assigned_to_themselves > /dev/null
 	$(TESTTMP)/test_arrays_and_records_assigned_to_themselves | diff -u test/test_arrays_and_records_assigned_to_themselves.expected -
+	./$(COMPILER) test/test_nested_routines_keep_the_type_of_a_captured_variable.pas $(TESTTMP)/test_nested_routines_keep_the_type_of_a_captured_variable > /dev/null
+	$(TESTTMP)/test_nested_routines_keep_the_type_of_a_captured_variable | diff -u test/test_nested_routines_keep_the_type_of_a_captured_variable.expected -
+	./$(COMPILER) test/test_nested_routines_with_captured_arrays_of_arrays.pas $(TESTTMP)/test_nested_routines_with_captured_arrays_of_arrays > /dev/null
+	$(TESTTMP)/test_nested_routines_with_captured_arrays_of_arrays | diff -u test/test_nested_routines_with_captured_arrays_of_arrays.expected -
+	./$(COMPILER) test/test_forward_functions_returning_arrays_of_records.pas $(TESTTMP)/test_forward_functions_returning_arrays_of_records > /dev/null
+	$(TESTTMP)/test_forward_functions_returning_arrays_of_records | diff -u test/test_forward_functions_returning_arrays_of_records.expected -
+	./$(COMPILER) test/test_array_results_called_above_their_bodies.pas $(TESTTMP)/test_array_results_called_above_their_bodies > /dev/null
+	$(TESTTMP)/test_array_results_called_above_their_bodies | diff -u test/test_array_results_called_above_their_bodies.expected -
+	./$(COMPILER) test/test_arrays_of_rows_behind_a_pointer_as_open_arrays.pas $(TESTTMP)/test_arrays_of_rows_behind_a_pointer_as_open_arrays > /dev/null
+	$(TESTTMP)/test_arrays_of_rows_behind_a_pointer_as_open_arrays | diff -u test/test_arrays_of_rows_behind_a_pointer_as_open_arrays.expected -
+	./$(COMPILER) test/test_planes_rows_and_results_as_open_arrays_of_rows.pas $(TESTTMP)/test_planes_rows_and_results_as_open_arrays_of_rows > /dev/null
+	$(TESTTMP)/test_planes_rows_and_results_as_open_arrays_of_rows | diff -u test/test_planes_rows_and_results_as_open_arrays_of_rows.expected -
+	./$(COMPILER) test/test_array_results_stored_through_a_parameter.pas $(TESTTMP)/test_array_results_stored_through_a_parameter > /dev/null
+	$(TESTTMP)/test_array_results_stored_through_a_parameter | diff -u test/test_array_results_stored_through_a_parameter.expected -
+	./$(COMPILER) test/test_functions_returning_arrays_of_variants.pas $(TESTTMP)/test_functions_returning_arrays_of_variants > /dev/null
+	$(TESTTMP)/test_functions_returning_arrays_of_variants | diff -u test/test_functions_returning_arrays_of_variants.expected -
+	./$(COMPILER) test/test_an_index_on_a_result_that_is_an_array_of_variants.pas $(TESTTMP)/test_an_index_on_a_result_that_is_an_array_of_variants > /dev/null
+	$(TESTTMP)/test_an_index_on_a_result_that_is_an_array_of_variants | diff -u test/test_an_index_on_a_result_that_is_an_array_of_variants.expected -
 	./$(COMPILER) test/test_matrix_of_dynamic_arrays_behind_a_pointer.pas $(TESTTMP)/test_matrix_of_dynamic_arrays_behind_a_pointer > /dev/null
 	$(TESTTMP)/test_matrix_of_dynamic_arrays_behind_a_pointer | diff -u test/test_matrix_of_dynamic_arrays_behind_a_pointer.expected -
 	./$(COMPILER) -O2 --target=i386 test/c_i386_many_register_local_accesses.c $(TESTTMP)/c_i386_many_register_local_accesses > /dev/null

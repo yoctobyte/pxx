@@ -3229,6 +3229,19 @@ type
     ...) remain the source of truth until a consumer is migrated to it lane by
     lane, each migration under the self-host byte-identical gate. Do NOT cut
     any existing site over in the same change that introduces this type. }
+  { What a captured variable's symbol says beyond its kind: string capacity,
+    element types, enum and set identity. The symbol's slot is used again
+    before the lifted body is parsed, so these are kept and put on the lifted
+    parameter.
+    bug-p-a-nested-routine-writes-past-the-end-of-a-captured-short-string }
+  TCapShape = record
+    StrCap, StrElemTk, ElemDyn, RowLen, RowLo, RowAi, ArrAi: Integer;
+    IdxTk, IdxEnum, ElemSig, SetEnum, SetElemTk, Sem, ElemEnum, Alias: Integer;
+    FileRec, FileTk, PtrStrTk, PtrStrCap, PtrArrTk: Integer;
+    SetLo, SetHi: Int64;
+    ElemTk: TTypeKind;
+  end;
+
   TTypeRef = record
     Kind      : TTypeKind;  { the value's own type }
     RecId     : Integer;    { record/class id when Kind is a record/class kind, REC_NONE otherwise }
@@ -3963,6 +3976,7 @@ var
   LiftCapTk          : array[0..MAX_LIFT_CAPS-1] of TTypeKind;
   LiftCapRec         : array[0..MAX_LIFT_CAPS-1] of Integer;
   LiftCapArr         : array[0..MAX_LIFT_CAPS-1] of Boolean;
+  LiftCapShape       : array[0..MAX_LIFT_CAPS-1] of TCapShape;
   LiftCapDyn         : array[0..MAX_LIFT_CAPS-1] of Integer;
   { A captured FIXED-size array's shape. A dynamic array is self-describing at
     runtime (LiftCapDyn > 0, ArrLen := -1), but a fixed one carries its extent
