@@ -48,6 +48,8 @@ EXTRA_ARGS = {
     # question about what we infer at option time. This is the harness telling a
     # unit what it already knows it needs, which is what this table is for.
     "mimic_threading": ["--threadsafe"],
+    # the same reason: queue.Queue blocks on palsync, through pythreadlive
+    "mimic_queue": ["--threadsafe"],
 }
 
 # Directories not on the default unit search path, so a bare `uses` cannot find

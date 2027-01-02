@@ -49,7 +49,7 @@ unit subprocess;
 
 interface
 
-uses sysutils, platform, pylib;
+uses sysutils, platform, pylib, typinfo;
 
 const
   PIPE    = -1;

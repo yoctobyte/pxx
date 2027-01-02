@@ -77,7 +77,7 @@ unit mimic_queue;
 
 interface
 
-uses sysutils, platform, palsync, pythreadlive, pylib;
+uses sysutils, exceptions, platform, palsync, pythreadlive, pylib;
 
 type
   { queue.Empty and queue.Full. Distinct classes because real code catches them
