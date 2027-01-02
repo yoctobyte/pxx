@@ -1,0 +1,23 @@
+class P2:
+    def __init__(self, v): self.v = v
+P2.__str__ = P2.__repr__ = lambda s: "x"
+print(P2(1), [P2(1)])
+class Q:
+    def __str__(self): return "q"
+    def __repr__(self): return "r"
+Q.__str__ = Q.__repr__ = lambda s: "x"
+print(Q(), [Q()])
+
+class N9:
+    def __init__(self, v): self.v = v
+    def __index__(self): return self.v
+def t(f):
+    try: return f()
+    except Exception as e: return type(e).__name__ + ": " + str(e)
+n = N9(255)
+print(hex(n), oct(n), bin(n), t(lambda: hex(1.5)), t(lambda: hex("a")), chr(N9(65)), [1, 2, 3][N9(1)], "abc"[N9(1)], [1, 2] * N9(2), "a" * N9(3), list(range(N9(3))), (1, 2, 3)[N9(0):N9(2)], round(2.567, N9(1)), t(lambda: int(N9(5))), t(lambda: pow(2, N9(3))))
+def g(x): return hex(x), bin(x), oct(x)
+print(g(n), g(5), t(lambda: g(1.5)))
+a = [0, -2**63, 7, 2**63]
+print(0 / -2**63, 0 / a[1], 0 / a[3], 0 / -5, 0 / -2**70, -0.0 / 5, 0 // -2**63, 0 % -2**63, 0.0 / a[1])
+class C: pass

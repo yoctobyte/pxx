@@ -1,0 +1,26 @@
+Meta True <class '__main__.Meta'> Meta True Meta type M type
+Meta type Meta
+['S6', 'M6', 'object'] ['M6'] (<class 'object'>,) False False (<class 'type'>,) (<class '__main__.Meta6'>, <class 'type'>, <class 'object'>) <class 'type'> True True
+Reg <class '__main__.Reg'> ['Base'] ['X', 'Base', 'object'] True False Base True
+Reg <class '__main__.Reg'> ['X'] ['Y', 'X', 'Base', 'object'] True False X True
+Sub <class '__main__.Sub'> ['object'] ['Z', 'object'] True False object True
+type <class 'type'> ['object'] ['Base', 'object'] False False object True
+type <class 'type'> ['type'] ['Reg', 'type', 'object'] False True type True
+type <class 'type'> ['Reg'] ['Sub', 'Reg', 'type', 'object'] False True Reg True
+['X', 'Y', 'Z', 'Dyn'] hi X 2 Z True
+DBC4A ['D', 'B', 'C4', 'A', 'object'] 0 1 1 True True 2 dynx AttributeError: no foo False 3
+5.0
+del
+None 7 BA 3 2 {'x': 5.0, 'y': 2} TypeError: D.__init__() missing 2 required positional arguments: 'x' and 'y' TypeError: A.__init__() takes from 1 to 2 positional arguments but 4 were given TypeError: D.who() takes 1 positional argument but 2 were given
+AttributeError: 'V' object has no attribute 'c' and no __dict__ for setting new attributes AttributeError: 'V' object has no attribute 'b' 1 False
+Num(102) True Num(103) Num(103) Num(3) [Num(1), Num(3)] True False True 2 Num(5) [0, 4, 8] True 2 ((1,), {'a': 2}) False <abc> <x> TypeError: '>' not supported between instances of 'Num' and 'int' True 0xff range(0, 3) TypeError: unsupported operand type(s) for -: 'Num' and 'int' TypeError: '<=' not supported between instances of 'Num' and 'Num'
+in
+out ValueError boo
+meta N4
+42 t Meta4
+unset
+8 zz {'_a': 8, '_b': 'zz'} Desc
+2 1 ['X7', 'E']
+tee1 ['u'] 1 5 y70 5 True True True True
+[(7, 8, 9), (1, 2, 3)]
+2 1 Dyn ['X8', 'Dyn'] Reg8

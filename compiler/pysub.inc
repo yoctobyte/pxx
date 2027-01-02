@@ -14037,7 +14037,8 @@ begin
             while q < TokCount - 3 do
             begin
               if PyNcIs(q, cls) and (Tokens[q - 1].Kind <> tkDot) and (Tokens[q + 1].Kind = tkDot) and PyNcIs(q + 2, w) then
-                if not (Tokens[q + 3].Kind in [tkComma, tkAssign]) or not PyNcLineStart(q, lo) or (PySubDefOf(q, lo) >= 0) then
+                if ((q < i) or (q > z)) and       { the targets of this statement are no reads }
+                   (not (Tokens[q + 3].Kind in [tkComma, tkAssign]) or not PyNcLineStart(q, lo) or (PySubDefOf(q, lo) >= 0)) then
                 begin
                   PyNcSetName(q, v);
                   RemoveTokens(q + 1, 2);
@@ -27675,7 +27676,7 @@ begin
       begin
         foreign := False;
         c := ClassDeco(d);
-        if (c = 2) or (PySubOuter(d, first) >= 0) then Continue;
+        if (c = 2) or (PySubOuter(d, first) >= 0) or PyMetaNamed(w) then Continue;
         q := MethOf(d, 0, '__new__');
         if (q >= 0) or foreign then Continue;
         q := MethOf(d, 0, '__init__');
@@ -28815,7 +28816,7 @@ end;
 { `type(name, (cls,), d)` with what only the run knows: pytype_made makes it,
   over one class of the program. }
 procedure PySubTypeMade(lo: Integer);
-var i, c, c2, z: Integer;
+var i, c, c2, z: Integer; b: TPyTokBuf;
 begin
   for i := lo + 1 to TokCount - 6 do
     if (i > 0) and PyNcIs(i, 'type') and (Tokens[i + 1].Kind = tkLParen) then
@@ -28831,6 +28832,37 @@ begin
         PyNcSetName(i, 'pytype_made');
         PyTypeMadeSeen := True;
       end;
+  { Meta(name, bases, d), and type(c)(name, bases, d) where there are metaclasses }
+  i := TokCount - 5;
+  while i > lo + 1 do
+  begin
+    Dec(i);
+    if (Tokens[i].Kind <> tkIdent) or (Tokens[i + 1].Kind <> tkLParen) or (Tokens[i - 1].Kind in [tkDot, tkFunction, tkClass]) then Continue;
+    z := PySubClose(i + 1);
+    if z < 0 then Continue;
+    if PyMetaNamed('') and PyNcIs(i, 'type') and (Tokens[z + 1].Kind = tkLParen) then
+    begin
+      c := z + 1;
+      z := PySubClose(c);
+    end
+    else if PyMetaNamed(PyLexTokText(i)) then c := i + 1
+    else Continue;
+    if z < 0 then Continue;
+    c2 := PySubTop(c + 1, z, tkComma, '');
+    if c2 < 0 then Continue;
+    c2 := PySubTop(c2 + 1, z, tkComma, '');
+    if (c2 < 0) or (c2 = z - 1) then Continue;
+    PyTypeMadeSeen := True;
+    if c > i + 1 then Continue;
+    { the metaclass is the first argument }
+    PyTbInit(b);
+    PyTbAdd(b, tkLParen, '', Tokens[i].Line);
+    PyTbInsert(i, b);
+    PyTbInit(b);
+    PyTbAdd(b, tkIdent, 'pytype_made_by', Tokens[i].Line);
+    PyTbInsert(i, b);
+    Tokens[i + 3].Kind := tkComma;
+  end;
 end;
 
 { `type("t", (t, va), {})`: more than one base in [a, b), and one of them a

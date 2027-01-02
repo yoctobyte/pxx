@@ -35,6 +35,9 @@ def _ask(c: Any, op: str, a: Any):
     if op == 'repr':
         if hasattr(c, '_pxxm_repr'): return (c._pxxm_repr(),)
         if hasattr(c, '_pxxm_str'): return (c._pxxm_str(),)
+    elif op == 'hook':
+        # M(name, bases, d): a is the bases
+        if hasattr(c, '_pxxm_hook'): c._pxxm_hook(a)
     elif op == 'len':
         if hasattr(c, '_pxxm_len'): return (c._pxxm_len(),)
     elif op == 'iter':

@@ -5320,6 +5320,12 @@ var
   strCtor, filled: Boolean;
   dp: Pointer;
 begin
+  if (nargs = 3) and (kwd = nil) then
+    if PyIsMeta(Pointer(NativeInt(PPyRec(@cb)^.Payload))) then
+    begin
+      res := pytype_made_by(cb, av[0], av[1], av[2]);
+      Exit;
+    end;
   res := pynone;
   cls := PClassRTTI(Pointer(NativeInt(PPyRec(@cb)^.Payload)));
   if cls = nil then Exit;
@@ -9105,6 +9111,8 @@ begin
     indistinguishable from the code address a plain def rides as, and this
     site would have jumped into the RTTI blob). }
   if pyclassref_is(cb) then begin PyClassRefNew(cb, 3, a0, a1, a2, pynone, Result); Exit; end;
+  if pybtype_is(cb) then
+    if pybtype_code(cb) = PYBT_TYPE then begin Result := pytype_made(a0, a1, a2); Exit; end;
   if (PPyRec(@cb)^.VType = VT_NC_OBJECT) and PyCallDunder(cb, 3, a0, a1, a2, Result) then Exit;
   PyNotCallable(cb);
   o := PyCallableObj(cb);

@@ -1,0 +1,5 @@
+x [x]
+x [x]
+0xff 0o377 0b11111111 TypeError: 'float' object cannot be interpreted as an integer TypeError: 'str' object cannot be interpreted as an integer A 2 b [1, 2, 1, 2] aaa [0, 1, 2] (1, 2) 2.6 5 TypeError: unsupported operand type(s) for ** or pow(): 'int' and 'N9'
+('0xff', '0b11111111', '0o377') ('0x5', '0b101', '0o5') TypeError: 'float' object cannot be interpreted as an integer
+-0.0 -0.0 0.0 -0.0 -0.0 -0.0 0 0 -0.0

@@ -4095,6 +4095,9 @@ procedure pymod_put(const nm: AnsiString; const m: Variant);   { a module that i
 function pymod_byname(const nm: AnsiString): Variant;
 procedure pysubclass_new(const c: Variant);
 function pytype_made(const nm, bases, ns: Variant): Variant;
+function pytype_made_by(const m, nm, bases, ns: Variant): Variant;
+function PyIsMeta(cls: Pointer): Boolean;
+function PyMetaOver(cls: PClassRTTI): Pointer;
 function pysubclasses(const c: Variant): TPyList;
 function pycls_bases(const c: Variant; const name: AnsiString): Variant;
 procedure pyexc_ctx_on;
@@ -8198,6 +8201,17 @@ end;
 { `type(name, (C,), ns)` at run time: a copy of C's record and of its method
   table, with C as the parent and nothing of its own but what ns stores on it.
   The number of slots is in front of the table (PyParseClass). Never freed. }
+{ M(name, bases, d) of a metaclass M: what M.__new__ and M.__init__ do is run by
+  the _pxxm_hook that the class inherits. }
+function pytype_made_by(const m, nm, bases, ns: Variant): Variant;
+var r: Variant;
+begin
+  Result := pytype_made(nm, bases, ns);
+  if PyMetaOver(PClassRTTI(pyvarobj(Result))) = nil then
+    raise NotImplementedError.Create('the class ' + pystr_of(nm) + ' would be made at run time, over no class of the metaclass');
+  PyMetaAsk(Result, 'hook', bases, r);
+end;
+
 function pytype_made(const nm, bases, ns: Variant): Variant;
 var c, r: PClassRTTI; b, k: Variant; n, i: Integer; w: Int64; v: PByte; keys: TPyList;
 begin
@@ -8412,7 +8426,77 @@ begin
   end;
 end;
 
+function pycls_bases0(const c: Variant; const name: AnsiString): Variant; forward;
+
+{ Is cls itself a metaclass of the program (compiler/pymeta.inc marks it)? }
+function PyIsMeta(cls: Pointer): Boolean;
+var c, v: Variant;
+begin
+  Result := False;
+  if (cls = nil) or (PyClsAttrAddrStore = nil) then Exit;
+  if PyClsAttrAddrStore.indexof(PyDynAttrKey(cls, '_pxxm_is')) < 0 then Exit;
+  { a class with two bases has a copy of the mark: it holds the name }
+  PPyVarRec(@c)^.VType := 11;
+  PPyVarRec(@c)^.Payload := Int64(NativeInt(cls));
+  v := pydynattr_look(c, '_pxxm_is');
+  if pyvartag(v) = 6 then Result := PyNameEqAt(PClassRTTI(cls)^.NamePtr, pystr_of(v), False);
+end;
+
+{ The metaclass among what cls is over, cls itself left out; nil when there is none }
+function PyMetaOver(cls: PClassRTTI): Pointer;
+var i: Integer; p: Pointer;
+begin
+  Result := nil;
+  while cls <> nil do
+  begin
+    for i := 0 to Integer(PInt64(NativeInt(cls) + 112)^ and $FFFFFF) - 1 do
+    begin
+      p := PPointer(PInt64(NativeInt(cls) + 120)^ + i * 8)^;
+      if PyIsMeta(p) then begin Result := p; Exit; end;
+      p := PyMetaOver(PClassRTTI(p));
+      if p <> nil then begin Result := p; Exit; end;
+    end;
+    cls := PClassRTTI(cls^.ParentRTTI);
+    if PyIsMeta(cls) then begin Result := cls; Exit; end;
+  end;
+end;
+
+{ A metaclass is a base of its classes here: none of __bases__ and __mro__. Its
+  own end in type. }
 function pycls_bases(const c: Variant; const name: AnsiString): Variant;
+var l, old: TPyList; i: Integer; own: Boolean; v: Variant;
+begin
+  if name = '__base__' then
+  begin
+    v := pycls_bases(c, '__bases__');
+    Result := TPyList(pyvarobj(v)).at(0);
+    Exit;
+  end;
+  Result := pycls_bases0(c, name);
+  own := PyIsMeta(pyvarobj(c));
+  if not own and (PyMetaOver(PClassRTTI(pyvarobj(c))) = nil) then Exit;
+  old := TPyList(pyvarobj(Result));
+  l := TPyList.Create;
+  l.FKind := PYSEQ_TUPLE;
+  for i := 0 to old.count - 1 do
+  begin
+    v := old.at(i);
+    if pyvartag(v) = 11 then
+    begin
+      if own or not PyIsMeta(pyvarobj(v)) then l.append(v);
+    end
+    else
+    begin
+      if own then l.append(pybtype_make(PYBT_TYPE));
+      if not own or (name = '__mro__') then l.append(v);
+    end;
+  end;
+  if l.count = 0 then l.append(pybtype_make(PYBT_OBJECT));
+  Result := l;
+  PXXObjRelease(Pointer(l));
+end;
+
+function pycls_bases0(const c: Variant; const name: AnsiString): Variant;
 var l, several: TPyList; p: PClassRTTI; r: Variant; nm: AnsiString; done: Boolean; obj: Variant;
 begin
   l := TPyList.Create;
@@ -34452,6 +34536,13 @@ function PyVarTypeNameOf(const v: Variant): AnsiString;
 var t: Int64;
 begin
   t := pyvartag(v);
+  if t = 11 then
+    if not PyIsMeta(pyvarobj(v)) then
+      if PyMetaOver(PClassRTTI(pyvarobj(v))) <> nil then
+      begin
+        Result := PyClsNameOf(PClassRTTI(PyMetaOver(PClassRTTI(pyvarobj(v)))));
+        Exit;
+      end;
   if t = 13 then
   begin
     if pyvar_notimpl(v) then begin Result := 'NotImplementedType'; Exit; end;
@@ -43850,6 +43941,17 @@ var code: Int64; o: Pointer;
 begin
   { a builtin value answers with its builtin type object }
   code := pybtype_of_value(x);
+  if pyvartag(x) = 11 then
+    if not PyIsMeta(pyvarobj(x)) then
+    begin
+      o := PyMetaOver(PClassRTTI(pyvarobj(x)));
+      if o <> nil then
+      begin
+        PPyVarRec(@Result)^.VType := 11;
+        PPyVarRec(@Result)^.Payload := Int64(NativeInt(o));
+        Exit;
+      end;
+    end;
   if (code > 0) or (pyvartag(x) <> 7) or (PPyVarRec(@x)^.Payload = 0) then
   begin
     if code <= 0 then code := PYBT_NONETYPE;   { None, and what has no type object }
@@ -44003,6 +44105,16 @@ var
 begin
   pyisinstance_v := False;
   xo := nil;
+  if pyvartag(t) = 11 then
+    if PyIsMeta(pyvarobj(t)) then
+    begin
+      { a class is one of its metaclass's, and nothing else is }
+      if pyvartag(x) <> 11 then Exit;
+      if PyIsMeta(pyvarobj(x)) then Exit;
+      want := PClassRTTI(PyMetaOver(PClassRTTI(pyvarobj(x))));
+      if want <> nil then Result := __pxxInheritsFrom(Pointer(want), pyvarobj(t));
+      Exit;
+    end;
   { a TUPLE of types: True when ANY member matches, like CPython }
   if (pyvartag(t) = 7) and (PPyVarRec(@t)^.Payload <> 0) then
   begin
@@ -44200,9 +44312,12 @@ begin
   end;
   if (tt <> 11) and (tt <> 13) then
     raise TypeError.Create('issubclass() arg 2 must be a class, a tuple of classes, or a union');
+  if (tt = 11) and (ct = 11) then
+    if PyIsMeta(pyvarobj(t)) and not PyIsMeta(pyvarobj(c)) then Exit;
   if tt = 13 then
   begin
     if pybtype_code(t) = PYBT_OBJECT then Result := True
+    else if (pybtype_code(t) = PYBT_TYPE) and (ct = 11) then Result := PyIsMeta(pyvarobj(c))
     else if ct = 13 then
       Result := (pybtype_code(c) = pybtype_code(t)) or
                 ((pybtype_code(c) = PYBT_BOOL) and (pybtype_code(t) = PYBT_INT)) or

@@ -264,6 +264,7 @@ AN_ARG Left intBaseArg
 AN_ARG Left isFuncNode
 AN_ARG Left itemNode
 AN_ARG Left k
+AN_ARG Left key
 AN_ARG Left keyNode
 AN_ARG Left kindNode
 AN_ARG Left kwDictNode
@@ -359,6 +360,7 @@ AN_ARG Left wrArgExpr
 AN_ARG Left xNode
 AN_ARG Left zeroNode
 AN_ARG Right -1
+AN_ARG Right ASTLeft[call]
 AN_ARG Right ASTRight[chkArg]
 AN_ARG Right ASTRight[prev]
 AN_ARG Right AllocNode(AN_ARG)
@@ -391,6 +393,7 @@ AN_ARG Right flArg2
 AN_ARG Right idxArgs
 AN_ARG Right keyArg
 AN_ARG Right left
+AN_ARG Right lit
 AN_ARG Right margIdx
 AN_ARG Right noArg2
 AN_ARG Right node
@@ -760,6 +763,7 @@ AN_BINOP Left Result
 AN_BINOP Left a
 AN_BINOP Left acc
 AN_BINOP Left asn
+AN_BINOP Left asrtCond
 AN_BINOP Left atDflt
 AN_BINOP Left augRead
 AN_BINOP Left back
@@ -837,6 +841,7 @@ AN_BINOP Right PyMakeIdent(accSym)
 AN_BINOP Right PyMakeIdent(cbN)
 AN_BINOP Right PyMakeIdent(nSym)
 AN_BINOP Right PyMakeIdent(rngStopSym)
+AN_BINOP Right PyMakeIntLit(0)
 AN_BINOP Right PyMakeTruthy(CurASTNode)
 AN_BINOP Right PyMakeTruthy(right)
 AN_BINOP Right Result

@@ -24,6 +24,12 @@ begin
   PyMetaIn := Pos(':' + w + ':', list) > 0;
 end;
 
+function PyMetaNamed(const w: AnsiString): Boolean;
+begin
+  if w = '' then Result := Length(PyMetaNames) > 1      { any? }
+  else Result := PyMetaIn(PyMetaNames, w);
+end;
+
 { Does the module at lo have a metaclass of its own, or name one? }
 function PyMetaAny(lo: Integer): Boolean;
 var i: Integer;
@@ -258,7 +264,7 @@ begin
     end;
     Inc(k);
   end;
-  w := 'class X:' + #10 + '    _pxxm_is = True' + #10;
+  w := 'class X:' + #10 + '    _pxxm_is = "' + nm + '"' + #10;
   if new or init then
   begin
     w := w + '    @classmethod' + #10 + '    def _pxxm_hook(cls, b, **k):' + #10 +

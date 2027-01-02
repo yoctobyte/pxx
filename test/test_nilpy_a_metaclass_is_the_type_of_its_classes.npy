@@ -1,0 +1,124 @@
+# what a metaclass is to its classes: type(C), not a base of C
+class Meta(type):
+    def __len__(cls): return 42
+class M(metaclass=Meta): pass
+class S(M): pass
+print(type(M).__name__, type(M) is Meta, type(M), type(S).__name__, isinstance(M, Meta), M.__class__.__name__, type(type(M)).__name__, type(M()).__name__, type(int).__name__)
+def f(c): return type(c).__name__
+print(f(M), f(int), f(S))
+class Meta6(type):
+    def __len__(cls): return 42
+class M6(metaclass=Meta6): pass
+class S6(M6): pass
+print([c.__name__ for c in S6.__mro__], [c.__name__ for c in S6.__bases__], M6.__bases__, issubclass(M6, Meta6), isinstance(M6(), Meta6), Meta6.__bases__, Meta6.__mro__, type(Meta6), isinstance(Meta6, type), issubclass(Meta6, type))
+class Reg(type):
+    all = []
+    def __new__(m, name, bases, d):
+        c = super().__new__(m, name, bases, d); Reg.all.append(name); return c
+    def hi(cls): return "hi " + cls.__name__
+class Base: pass
+class Sub(Reg): pass
+class X(Base, metaclass=Reg): a = 1
+class Y(X): pass
+class Z(metaclass=Sub): pass
+for c in (X, Y, Z, Base, Reg, Sub):
+    print(type(c).__name__, type(c), [b.__name__ for b in c.__bases__], [b.__name__ for b in c.__mro__], isinstance(c, Reg), issubclass(c, Reg), c.__base__.__name__, c.__class__ is type(c))
+print(Reg.all, X.hi(), type(Y)("Dyn", (Y,), {"q": 2}).q, type(Z()).__name__, type(X()) is X)
+
+# classes
+def t(f):
+    try: return f()
+    except Exception as e: return type(e).__name__ + ": " + str(e)
+class A:
+    n = 0
+    def __new__(cls, *a): cls.n += 1; return super().__new__(cls)
+    def __init__(self, x=1): self.x = x
+    def who(self): return "A"
+    @classmethod
+    def mk(cls, *a): return cls(*a)
+    @staticmethod
+    def st(a, b=2): return a + b
+    @property
+    def dbl(self): return self.x * 2
+    @dbl.setter
+    def dbl(self, v): self.x = v / 2
+    @dbl.deleter
+    def dbl(self): print("del")
+    def __getattr__(self, n):
+        if n.startswith("dyn"): return n
+        raise AttributeError("no " + n)
+class B(A):
+    def who(self): return "B" + super().who()
+class C4(A):
+    def who(self): return "C4" + super().who()
+class D(B, C4):
+    def who(self): return "D" + super().who()
+    def __init__(self, x, y): super().__init__(x); self.y = y
+d = D(1, 2)
+print(d.who(), [c.__name__ for c in D.__mro__], A.n, D.n, D.__dict__.get("n"), isinstance(d, C4), issubclass(D, A), d.dbl, d.dynx, t(lambda: d.foo), hasattr(d, "foo"), getattr(d, "foo", 3))
+d.dbl = 10; print(d.x); del d.dbl
+print(t(lambda: setattr(A(), "who", 5)), A.mk(7).x, B.mk().who(), A.st(1), d.st(1, 1), vars(d), t(lambda: D()), t(lambda: A(1, 2, 3)), t(lambda: d.who(1)))
+class V:
+    __slots__ = ("a", "b")
+    def __init__(self): self.a = 1
+v = V(); print(t(lambda: setattr(v, "c", 1)), t(lambda: v.b), v.a, hasattr(v, "__dict__"))
+class Num:
+    def __init__(self, v): self.v = v
+    def __add__(self, o): return Num(self.v + (o.v if isinstance(o, Num) else o))
+    __radd__ = __add__
+    def __iadd__(self, o): self.v += 100; return self
+    def __eq__(self, o): return isinstance(o, Num) and self.v == o.v
+    def __lt__(self, o): return self.v < o.v
+    def __hash__(self): return hash(self.v)
+    def __repr__(self): return f"Num({self.v})"
+    def __bool__(self): return self.v != 0
+    def __index__(self): return self.v
+    def __getitem__(self, i):
+        if i >= 3: raise IndexError(i)
+        return i * self.v
+    def __contains__(self, x): return x == self.v
+    def __call__(self, *a, **k): return a, k
+    def __enter__(self): print("in"); return self
+    def __exit__(self, t, v, tb): print("out", t and t.__name__, v); return True
+    def __format__(self, s): return "<" + s + ">"
+n = Num(2); m = n
+n += 1; print(n, m is n, n + 1, 1 + n, sum([Num(1), Num(2)]), sorted([Num(3), Num(1)]), Num(1) == Num(1), Num(1) != Num(1), Num(1) in [Num(1)], {Num(1): 2}[Num(1)], max(Num(1), Num(5)), list(Num(4)), 4 in Num(4), [1, 2, 3][Num(1)], Num(3)(1, a=2), bool(Num(0)), f"{n:abc}", "{:x}".format(n), t(lambda: n > 3), Num(1) > Num(0), hex(Num(255)), range(Num(3)), t(lambda: n - 1), t(lambda: Num(1) <= Num(2)))
+with n as q: raise ValueError("boo")
+class Meta4(type):
+    def __call__(cls, *a): print("meta", cls.__name__); return super().__call__(*a)
+    def __len__(cls): return 42
+class M4(metaclass=Meta4):
+    def __init_subclass__(cls, tag=None): cls.tag = tag
+class N4(M4, tag="t"): pass
+print(len(M4), N4().tag, type(M4).__name__)
+class Desc:
+    def __set_name__(self, o, n): self.n = "_" + n
+    def __get__(self, o, t): return self if o is None else getattr(o, self.n, "unset")
+    def __set__(self, o, v): setattr(o, self.n, v * 2)
+class H: a = Desc(); b = Desc()
+h = H(); print(h.a); h.a = 4; h.b = "z"; print(h.a, h.b, h.__dict__, type(H.a).__name__)
+
+class Reg7(type):
+    all = []
+    def __new__(m, name, bases, d):
+        c = super().__new__(m, name, bases, d); Reg7.all.append(name); return c
+class X7(metaclass=Reg7): a = 1
+class P7: b = 1
+def mk(c, n): return type(c)(n, (c,), {"q": 2})
+print(mk(X7, "E").q, mk(P7, "F").b, Reg7.all)
+class I7(type):
+    def __init__(cls, name, bases, d): cls.tag = name.lower() + str(len(bases)); cls.keys = sorted(k for k in d if not k.startswith("__"))
+class Y7(metaclass=I7): z = 1
+T = I7("Tee", (Y7,), {"u": 5})
+print(T.tag, T.keys, T.z, T.u, Y7.tag, T().u, isinstance(T(), Y7), isinstance(T, I7), type(T) is I7, T.__mro__[1] is Y7)
+class Pt:
+    def __init__(self, a, b, c): self.t = a, b, c
+    def again(self): return type(self)(*self.t), type(self)(1, 2, 3)
+print([p.t for p in Pt(7, 8, 9).again()])
+class Reg8(type):
+    all = []
+    def __new__(m, name, bases, d):
+        c = super().__new__(m, name, bases, d); Reg8.all.append(name); return c
+class X8(metaclass=Reg8): a = 1
+D8 = Reg8("Dyn", (X8,), {"q": 2})
+print(D8.q, D8.a, D8.__name__, Reg8.all, type(D8).__name__)

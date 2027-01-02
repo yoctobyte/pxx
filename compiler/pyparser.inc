@@ -4558,7 +4558,7 @@ begin
       A module-qualified `mod.Class` was already routed here; every other
       selector chain belongs here for the same reason.
       bug-n-self-class-cannot-be-called-as-a-constructor }
-    if (CurTok.Kind <> tkIdent) or QualifiedTypeAhead or
+    if (CurTok.Kind <> tkIdent) or QualifiedTypeAhead or PyMetaNamed(CurTok.SVal) or
        ((TokPos < TokCount) and (Tokens[TokPos].Kind = tkDot)) then
     begin
       if CurTok.Kind = tkRParen then
@@ -4822,7 +4822,7 @@ begin
     if tup then Inc(j);
     while names and not (Tokens[j].Kind = tkRParen) do
     begin
-      if UserClassAt(j) < 0 then names := False
+      if (UserClassAt(j) < 0) or PyMetaNamed(GetTokenStr(j)) then names := False
       else
       begin
         if IsClassDescOrSelf(ciA, UserClassAt(j)) then res := True
@@ -82439,7 +82439,7 @@ begin
           that hex(Int64) would take as 0 -- `hex(2 ** 70)` printed 0x0.
           pyvar_tobase renders an integer variant from its promo form and
           sends anything else to the Int64 overload as before. }
-        if not PasSourceNow and (IntToTypeKind(ASTTk[CurASTNode]) in [tyDouble, tyAnsiString, tyString]) then
+        if not PasSourceNow and (IntToTypeKind(ASTTk[CurASTNode]) in [tyDouble, tyAnsiString, tyString, tyClass]) then
           CurASTNode := PyForceVariant(CurASTNode);
         if TypeIsPromoInt(IntToTypeKind(ASTTk[CurASTNode])) or
            (IntToTypeKind(ASTTk[CurASTNode]) = tyVariant) then

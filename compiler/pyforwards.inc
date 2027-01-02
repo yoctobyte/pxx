@@ -235,6 +235,7 @@ function PyParseFactorForm(var stop: Boolean): Boolean; forward; { Nil Python: t
 procedure PyStrCallResultSuffix(var node: Integer; var tk: TTypeKind); forward; { Nil Python `f()[i]` / `f()[a:b]` on a str-returning CALL (pyparser.inc) }
 function PyMakeSuffixIndex(baseNode, idxNode: Integer): Integer; forward; { Nil Python x[i] on a non-lvalue (pyparser.inc) }
 procedure PyBoolSubscript; forward;
+function PyMetaNamed(const w: AnsiString): Boolean; forward;
 function PyParseSubscriptKey: Integer; forward;
 function PyNotSubscriptableNode(ci: Integer): Integer; forward; { Nil Python: run-time TypeError for a class with no __getitem__ (pyparser.inc) }
 function PyClassErrCallNode(const procName: AnsiString; ci: Integer): Integer; forward; { Nil Python: a run-time error call naming the class (pyparser.inc) }
