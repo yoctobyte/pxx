@@ -1073,7 +1073,6 @@ AN_CALL_IND Right indexNode
 AN_CALL_IND Right node
 AN_CALL_IND Right unboxCall
 AN_CALL_IND Right valNode
-AN_CASE Left AllocNode(AN_INT_LIT)
 AN_CASE Left condNode
 AN_CASE Right branchSeq
 AN_CLASSREF Right 0
@@ -1122,6 +1121,7 @@ AN_COMMA Left node
 AN_COMMA Left post
 AN_COMMA Left pyPrintNode
 AN_COMMA Left right
+AN_COMMA Left selNode
 AN_COMMA Left seq
 AN_COMMA Left setTmpAssign
 AN_COMMA Left soAsn
@@ -1139,6 +1139,7 @@ AN_COMMA Right AllocNode(AN_INT_LIT)
 AN_COMMA Right CConvertAsIfAssigned(tk, CVecMember(CVarRef(sym, tyRecord), rec, 1))
 AN_COMMA Right CMakeBinop(Ord(tkNeq), fraArg, fraIdn)
 AN_COMMA Right CMakeIncDec(lv, isInc, isPre)
+AN_COMMA Right CSw128Test
 AN_COMMA Right CVarRef(bfW, tyRecord)
 AN_COMMA Right CVarRef(sym, tyRecord)
 AN_COMMA Right CVarRef(t, tyPointer)

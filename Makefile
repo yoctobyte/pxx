@@ -32934,6 +32934,22 @@ test-core: $(COMPILER)
 	$(TESTTMP)/c_time_as_a_function_value | diff -u test/c_time_as_a_function_value.expected -
 	./$(COMPILER) --target=wasm32 test/c_the_rest_of_c99_math.c $(TESTTMP)/c_the_rest_of_c99_math_w32 > /dev/null
 	tools/run_target.sh wasm32 $(TESTTMP)/c_the_rest_of_c99_math_w32 | diff -u test/c_the_rest_of_c99_math.expected -
+	./$(COMPILER) test/c_predefined_limits_and_dates.c $(TESTTMP)/c_predefined_limits_and_dates > /dev/null
+	$(TESTTMP)/c_predefined_limits_and_dates | diff -u test/c_predefined_limits_and_dates.expected -
+	for d in A B C D E1 G H I J K L M N O Q R; do if ./$(COMPILER) -D$$d test/c_undeclared_reserved_names_refused.c $(TESTTMP)/c_undeclared_reserved_names_refused > $(TESTTMP)/c_undeclared_reserved_names_refused.log 2>&1; then echo "accepted: $$d"; exit 1; fi; grep -q "undeclared identifier '__foo'" $(TESTTMP)/c_undeclared_reserved_names_refused.log || exit 1; done
+	./$(COMPILER) -DZ test/c_undeclared_reserved_names_refused.c $(TESTTMP)/c_undeclared_reserved_names_refused > /dev/null
+	./$(COMPILER) test/c_int128_switch_and_overflow.c $(TESTTMP)/c_int128_switch_and_overflow > /dev/null
+	$(TESTTMP)/c_int128_switch_and_overflow | diff -u test/c_int128_switch_and_overflow.expected -
+	./$(COMPILER) --target=aarch64 test/c_int128_switch_and_overflow.c $(TESTTMP)/c_int128_switch_and_overflow_a64 > /dev/null
+	tools/run_target.sh aarch64 $(TESTTMP)/c_int128_switch_and_overflow_a64 | diff -u test/c_int128_switch_and_overflow.expected -
+	./$(COMPILER) -fsigned-char test/c_int128_from_plain_char.c $(TESTTMP)/c_int128_from_plain_char > /dev/null
+	$(TESTTMP)/c_int128_from_plain_char | diff -u test/c_int128_from_plain_char.expected -
+	./$(COMPILER) --target=aarch64 -fsigned-char test/c_int128_from_plain_char.c $(TESTTMP)/c_int128_from_plain_char_a64 > /dev/null
+	tools/run_target.sh aarch64 $(TESTTMP)/c_int128_from_plain_char_a64 | diff -u test/c_int128_from_plain_char.expected -
+	./$(COMPILER) test/c_int128_variadic.c $(TESTTMP)/c_int128_variadic > /dev/null
+	$(TESTTMP)/c_int128_variadic | diff -u test/c_int128_variadic.expected -
+	./$(COMPILER) --target=aarch64 test/c_int128_variadic.c $(TESTTMP)/c_int128_variadic_a64 > /dev/null
+	tools/run_target.sh aarch64 $(TESTTMP)/c_int128_variadic_a64 | diff -u test/c_int128_variadic.expected -
 	./$(COMPILER) test/c_char32_constants_are_unsigned.c $(TESTTMP)/c_char32_constants_are_unsigned > /dev/null
 	$(TESTTMP)/c_char32_constants_are_unsigned | diff -u test/c_char32_constants_are_unsigned.expected -
 	./$(COMPILER) --system-libs=c test/c_system_libs_c_takes_all_of_libc.c $(TESTTMP)/c_system_libs_c_takes_all_of_libc > /dev/null

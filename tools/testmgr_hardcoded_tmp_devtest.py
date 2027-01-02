@@ -70,6 +70,12 @@ ALLOWED_FILES = {
         "guard for every real test.",
 }
 ALLOWED_PATHS = {
+    "/tmp/none.xml":
+        "test_xmlconf loads a file that must not exist, and prints its name",
+    "/tmp/c_nohost_headers.landlock":
+        "the test asserts that a sandboxed child may NOT create it",
+    "/tmp/pxxmksts":
+        "the prefix c_crtl_mkstemps compares a mkstemps result with",
     "/tmp/test_nilpy_sqlite_crud.db":
         "PINNED: the recipe names it too, so recipe and source must agree",
     "/tmp/pxx_lua_input.lua":
@@ -351,6 +357,15 @@ def report(what, rows):
     print("FAIL: %d %s, listed above." % (len(rows), what))
 
 
+def unique_per_run(path):
+    """Is this a name no second run can get? -> bool
+
+    An mkstemp/mkdtemp template, which the C library fills in, or a name with a
+    %d in it, which every source here fills with the process id.
+    """
+    return "XXXXXX" in path or "%d" in path
+
+
 def main():
     seen, unlisted = set(), []
     for r in ROOTS:
@@ -365,7 +380,7 @@ def main():
             except OSError:
                 continue
             for q in sorted(set(PAT.findall(text))):
-                if q in ALLOWED_PATHS:
+                if q in ALLOWED_PATHS or unique_per_run(q):
                     continue
                 if (rel, q) in KNOWN:
                     seen.add((rel, q))

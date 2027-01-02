@@ -331,7 +331,7 @@ begin
     Exit;
   end;
   sz := TypeSlotSize(tk);
-  if TypeSigned(tk) or (tk = tyUnknown) then
+  if TypeSignedToI128(tk) then
   begin
     if sz = 4 then EmitI32($93407C00)        { sxtw x0, w0 }
     else if sz = 2 then EmitI32($93403C00)   { sxth x0, w0 }
@@ -357,7 +357,7 @@ end;
 procedure A64I128SymRefuse(sym: Integer; const what: AnsiString);
 begin
   Error('__int128: ' + what + ' of ' + Syms[sym].Name +
-        ' is not supported yet on aarch64 (feature-c-int128-other-targets-float-and-narrow-modes)');
+        ' is not supported yet on aarch64 (feature-c-int128-what-is-left)');
 end;
 
 procedure A64I128LoadSym(sym: Integer);
@@ -449,7 +449,7 @@ begin
   end
   else
     Error('__int128: operator ' + AIntToStr(op) +
-          ' is not supported yet on aarch64 (feature-c-int128-other-targets-float-and-narrow-modes)');
+          ' is not supported yet on aarch64 (feature-c-int128-what-is-left)');
 end;
 
 procedure A64I128EmitNode(node: Integer);
@@ -511,7 +511,7 @@ begin
   if inTemp then
   begin
     if sz > 4095 then
-      Error('__int128: an argument temp past add''s 4095-byte reach on aarch64 (feature-c-int128-other-targets-float-and-narrow-modes)');
+      Error('__int128: an argument temp past add''s 4095-byte reach on aarch64 (feature-c-int128-what-is-left)');
     EmitI32($910003E9 or (sz shl 10));             { add x9, sp, #sz }
   end
   else

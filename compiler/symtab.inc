@@ -6273,6 +6273,31 @@ begin
   end;
 end;
 
+{ Is plain `char` signed on the selected target? Each psABI decides: signed on
+  x86-64 and i386, unsigned on aarch64, arm32 and riscv — and gcc follows.
+  `-fsigned-char` / `-funsigned-char` override it, as real projects expect.
+
+  This is the SINGLE source for the property. Before it, the constant folder
+  (CMakeNarrowIntCast below) treated tyChar as signed while codegen treated it
+  as unsigned, so `(char)-1 < 0` folded to 1 while the same comparison on a
+  variable gave 0 — an expression whose meaning depended on whether the value
+  happened to be known at compile time.
+  bug-cfront-plain-char-is-unsigned-and-folds-inconsistently }
+function CPlainCharSigned: Boolean;
+begin
+  if CCharSignedOpt > 0 then Result := True
+  else if CCharSignedOpt = 0 then Result := False
+  else Result := (TargetArch = TARGET_X86_64) or (TargetArch = TARGET_I386);
+end;
+
+{ The same for a C value of kind tk on its way to 128 bits: plain char is
+  tyChar, which TypeSigned calls unsigned, and `(__int128)c` lost the sign.
+  bug-c-a-plain-char-becomes-an-unsigned-int128 }
+function TypeSignedToI128(tk: TTypeKind): Boolean;
+begin
+  Result := TypeSigned(tk) or (tk = tyUnknown) or ((tk = tyChar) and CPlainCharSigned);
+end;
+
 function TypeIsOrdinal(tk: TTypeKind): Boolean;
 { True for integer and character types — types that have a simple ordinal value. }
 begin

@@ -1,6 +1,7 @@
 program test_bitpacked_records_files_and_typed_consts;
 {$mode objfpc}{$H+}
 uses sysutils;
+function TmpDir: string; begin Result := GetEnvironmentVariable('TESTMGR_TMP'); if Result = '' then Result := GetEnvironmentVariable('TESTTMP'); if Result = '' then Result := '/tmp'; end;
 type
   TBits8 = bitpacked record a: 0..3; b: Boolean; c: 0..31; d: -4..3; end; TPA = packed array[0..15] of 0..7;
   TInner = record x: Byte; y: Int64; end; TOuter = record i: TInner; a: array[0..1] of TInner; s: string[5]; f: Single; end; TPOuter = packed record i: TInner; b: Byte; w: Word; end;
@@ -13,6 +14,6 @@ begin
   writeln(SizeOf(TInner), ' ', SizeOf(TOuter), ' ', SizeOf(TPOuter), ' ', SizeOf(TR2), ' ', SizeOf(TR4), ' ', SizeOf(TEnum1), SizeOf(TEnum2), SizeOf(TBigS), ' ', PtrUInt(@o.a[1].y) - PtrUInt(@o), ' ', PtrUInt(@o.f) - PtrUInt(@o));
   for i := 0 to 2 do write(TC[i].n, TC[i].v[1], ' '); writeln(PC, AC, 'b' in SC, 'd' in SC, RC.y, ' ', FC[2, 2]:0:1, WC, ' ', X0, ' ', X1, X2, X3, ' ', X4, ' ', X5:0:2, ' ', 5 in X6, 6 in X6, ' ', X7, X8, X9);
   t := 9; pii := @t; ppi := @pii; Inc(ppi^^, 3); writeln(t); pc2 := 'hello'; Inc(pc2, 2); writeln(pc2, ' ', pc2[1], StrLen(pc2)); ca := 'abc'; writeln(ca, Length(ca)); pc2 := ca; (pc2 + 1)^ := 'X'; writeln(string(pc2)); sh := 'abcdefghijklmn'; sh2 := sh + '12'; SetLength(sh, 3); writeln(sh, Length(sh2), sh2[0] = #12, Ord(sh[0])); li := $01020304; writeln(ab[0], ab[3]);
-  Assign(f, '/tmp/test_bitpacked_rec.tmp'); Rewrite(f, 1); for i := 0 to 9 do by[i] := i * i; BlockWrite(f, by, 10); Seek(f, 4); BlockRead(f, by, 20, r); writeln(r, ' ', by[0], ' ', FilePos(f), FileSize(f)); Close(f); Erase(f); Assign(tx, '/tmp/test_bitpacked_rec.txt'); Rewrite(tx); writeln(tx, 1, ' ', 2.5:0:1, ' ', 'x'); writeln(tx, 'line two'); write(tx, 'no eol'); Close(tx); Append(tx); writeln(tx, '!'); Close(tx); Reset(tx); read(tx, i); writeln(i); readln(tx, s); writeln('[', s, ']'); while not Eof(tx) do begin while not Eoln(tx) do begin read(tx, ca[0]); write(ca[0]); end; readln(tx); write('/'); end; writeln; Close(tx); Erase(tx);
+  Assign(f, TmpDir + '/test_bitpacked_rec.tmp'); Rewrite(f, 1); for i := 0 to 9 do by[i] := i * i; BlockWrite(f, by, 10); Seek(f, 4); BlockRead(f, by, 20, r); writeln(r, ' ', by[0], ' ', FilePos(f), FileSize(f)); Close(f); Erase(f); Assign(tx, TmpDir + '/test_bitpacked_rec.txt'); Rewrite(tx); writeln(tx, 1, ' ', 2.5:0:1, ' ', 'x'); writeln(tx, 'line two'); write(tx, 'no eol'); Close(tx); Append(tx); writeln(tx, '!'); Close(tx); Reset(tx); read(tx, i); writeln(i); readln(tx, s); writeln('[', s, ']'); while not Eof(tx) do begin while not Eoln(tx) do begin read(tx, ca[0]); write(ca[0]); end; readln(tx); write('/'); end; writeln; Close(tx); Erase(tx);
   {$I-} Reset(tx); {$I+} writeln(IOResult <> 0, ' ', IOResult); s := 'abc'; UniqueString(s); s[2] := 'Z'; writeln(s, ' ', s < 'abc', s > 'aZ', ' ', 'a' < 'B', CompareStr('a', 'B')); FillChar(ab, 4, 255); writeln(li); Move(by[1], ab[0], 4); writeln(ab[1]); writeln(Ord(High(TEnum1)), ' ', Sqr(-7), ' ', Abs(-2.5):0:1, ' ', Odd(7), ' ', UpCase('q'), Chr(66), ' ', Int(-2.7):0:1, Frac(-2.75):0:2, ' ', Exp(1):0:5, Ln(10):0:5, ArcTan(1):0:5);
 end.

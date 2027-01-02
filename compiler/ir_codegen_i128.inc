@@ -223,7 +223,9 @@ begin
     Exit;
   end;
   { tyUnknown is a synthesized integer, which x86-64 treats as signed }
-  if TypeSigned(tk) or (tk = tyUnknown) then
+  if (tk = tyChar) and TypeSignedToI128(tk) then
+    begin EmitAsmX64(['movsx rax, al', 'cqo']); end
+  else if TypeSignedToI128(tk) then
     begin EmitAsmX64(['cqo']); end
   else
     begin EmitAsmX64(['xor edx, edx']); end;
@@ -232,7 +234,7 @@ end;
 procedure I128SymRefuse(sym: Integer; const what: AnsiString);
 begin
   Error('__int128: ' + what + ' of ' + Syms[sym].Name +
-        ' is not supported yet (feature-c-int128-and-attribute-mode)');
+        ' is not supported yet (feature-c-int128-what-is-left)');
 end;
 
 procedure I128LoadSym(sym: Integer);
@@ -586,7 +588,7 @@ begin
     EmitAsmX64(['movzx eax, al']);
   end
   else
-    Error('__int128: operator ' + AIntToStr(op) + ' is not supported yet (feature-c-int128-and-attribute-mode)');
+    Error('__int128: operator ' + AIntToStr(op) + ' is not supported yet (feature-c-int128-what-is-left)');
   EmitAsmX64(['add rsp, 16']);
 end;
 

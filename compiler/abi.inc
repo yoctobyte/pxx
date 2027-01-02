@@ -636,6 +636,7 @@ end;
   parallel array rather than another parameter on every walk.
   feature-c-int128-other-targets-float-and-narrow-modes }
 var A64ArgAlign16: TCallBoolArr;
+    A64ArgPair: TCallBoolArr;   { argument i is an __int128: its temp holds the value, a record's its address }
 
 { grown by the vector builders: a call's arguments are not bounded by any
   procedure's parameter count (a variadic tail).
@@ -647,6 +648,7 @@ begin
   n := 128;
   while n < need do n := n * 2;
   SetLength(A64ArgAlign16, n);
+  SetLength(A64ArgPair, n);
 end;
 
 procedure ABIA64ArgPlace(nRegs, size: Integer; isFp: Boolean;

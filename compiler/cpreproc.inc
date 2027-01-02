@@ -495,6 +495,10 @@ begin
   else if CPRangeIsLiteral(src, a, b, '__LINE__') or
      CPRangeIsLiteral(src, a, b, '__FILE__') or
      CPRangeIsLiteral(src, a, b, '__COUNTER__') or
+     CPRangeIsLiteral(src, a, b, '__DATE__') or
+     CPRangeIsLiteral(src, a, b, '__TIME__') or
+     CPRangeIsLiteral(src, a, b, '__BASE_FILE__') or
+     CPRangeIsLiteral(src, a, b, '__FILE_NAME__') or
      CPRangeIsLiteral(src, a, b, '__INCLUDE_LEVEL__') then
     Result := True
   else
@@ -3081,6 +3085,72 @@ end;
   that starts the path is replaced by its NEW. gcc's order: the -ffile- maps
   first, then the -fmacro- ones, each kind last-given first.
   feature-c-ffile-prefix-map }
+function CPFileNameOf(const path: AnsiString): AnsiString;
+var i: Integer;
+begin
+  i := Length(path);
+  while (i > 0) and (path[i] <> '/') do Dec(i);
+  CPFileNameOf := Copy(path, i + 1, Length(path) - i);
+end;
+
+{ __DATE__ as C writes it, `Jan  2 2027`, from PasBuildDate's 2027/01/02 }
+function CPBuildDate: AnsiString;
+var m: Integer; d: AnsiString;
+begin
+  m := (Ord(PasBuildDate[6]) - 48) * 10 + Ord(PasBuildDate[7]) - 48;
+  d := Copy(PasBuildDate, 9, 2);
+  if d[1] = '0' then d := ' ' + Copy(d, 2, 1);
+  CPBuildDate := Copy('JanFebMarAprMayJunJulAugSepOctNovDec', m * 3 - 2, 3) + ' ' + d + ' ' + Copy(PasBuildDate, 1, 4);
+end;
+
+{ gcc's names for the limits of float, double and long double, the ones
+  lib/crtl/include/float.h gives. They read as 0 before; in C++ the standard
+  library's own predefines file has them.
+  bug-c-predefined-limits-and-dates-were-zero }
+procedure CPAddFloatPredefs;
+
+  procedure One(const pfx, suf, maxv, minv, eps, denorm: AnsiString; mant, dig, minE, min10, maxE, max10, decDig: Integer);
+  begin
+    CPAddLiteral(pfx + 'MANT_DIG__', AIntToStr(mant));
+    CPAddLiteral(pfx + 'DIG__', AIntToStr(dig));
+    CPAddLiteral(pfx + 'MIN_EXP__', '(' + AIntToStr(minE) + ')');
+    CPAddLiteral(pfx + 'MIN_10_EXP__', '(' + AIntToStr(min10) + ')');
+    CPAddLiteral(pfx + 'MAX_EXP__', AIntToStr(maxE));
+    CPAddLiteral(pfx + 'MAX_10_EXP__', AIntToStr(max10));
+    CPAddLiteral(pfx + 'DECIMAL_DIG__', AIntToStr(decDig));
+    CPAddLiteral(pfx + 'MAX__', maxv + suf);
+    CPAddLiteral(pfx + 'NORM_MAX__', maxv + suf);
+    CPAddLiteral(pfx + 'MIN__', minv + suf);
+    CPAddLiteral(pfx + 'EPSILON__', eps + suf);
+    CPAddLiteral(pfx + 'DENORM_MIN__', denorm + suf);
+    CPAddLiteral(pfx + 'HAS_DENORM__', '1');
+    CPAddLiteral(pfx + 'HAS_INFINITY__', '1');
+    CPAddLiteral(pfx + 'HAS_QUIET_NAN__', '1');
+  end;
+
+begin
+  One('__FLT_', 'F', '3.40282346638528859811704183484516925e+38', '1.17549435082228750796873653722224568e-38',
+      '1.19209289550781250000000000000000000e-7', '1.40129846432481707092372958328991613e-45', 24, 6, -125, -37, 128, 38, 9);
+  One('__DBL_', '', '1.79769313486231570814527423731704357e+308', '2.22507385850720138309023271733240406e-308',
+      '2.22044604925031308084726333618164062e-16', '4.94065645841246544176568792868221372e-324', 53, 15, -1021, -307, 1024, 308, 17);
+  if TargetArch = TARGET_X86_64 then
+  begin
+    One('__LDBL_', 'L', '1.18973149535723176502126385303097021e+4932', '3.36210314311209350626267781732175260e-4932',
+        '1.08420217248550443400745280086994171e-19', '3.64519953188247460252840593361941982e-4951', 64, 18, -16381, -4931, 16384, 4932, 21);
+    CPAddLiteral('__DECIMAL_DIG__', '21');
+  end
+  else
+  begin
+    { what a long double holds on the other targets, as in float.h }
+    One('__LDBL_', 'L', '1.79769313486231570814527423731704357e+308', '2.22507385850720138309023271733240406e-308',
+        '2.22044604925031308084726333618164062e-16', '4.94065645841246544176568792868221372e-324', 53, 15, -1021, -307, 1024, 308, 17);
+    CPAddLiteral('__DECIMAL_DIG__', '17');
+  end;
+  CPAddLiteral('__FLT_RADIX__', '2');
+  CPAddLiteral('__FLT_EVAL_METHOD__', '0');
+  CPAddLiteral('__FINITE_MATH_ONLY__', '0');
+end;
+
 function CPMapPrefix(const path: AnsiString): AnsiString;
 var k, pass: Integer;
 begin
@@ -3291,6 +3361,16 @@ begin
       end
       else if (mi < 0) and CPRangeIsLit(src, a, b, '__INCLUDE_LEVEL__') then
         dst := dst + AIntToStr(CPCurDepth)
+      else if (mi < 0) and CPRangeIsLit(src, a, b, '__BASE_FILE__') then
+        dst := dst + '"' + CPMapPrefix(CPPathAtDepth[0]) + '"'
+      else if (mi < 0) and CPRangeIsLit(src, a, b, '__FILE_NAME__') then
+        dst := dst + '"' + CPFileNameOf(CPCurPath) + '"'
+      { the build clock of Pascal's DATE macro: UTC, or SOURCE_DATE_EPOCH. Without a
+        clock the name stays and is refused as undeclared }
+      else if (mi < 0) and CPRangeIsLit(src, a, b, '__DATE__') and PasBuildClock(CPCurLine) then
+        dst := dst + '"' + CPBuildDate + '"'
+      else if (mi < 0) and CPRangeIsLit(src, a, b, '__TIME__') and PasBuildClock(CPCurLine) then
+        dst := dst + '"' + PasBuildTime + '"'
       else
         dynMacroHit := False;
       if not dynMacroHit then
@@ -5359,8 +5439,9 @@ end;
 
 { gcc's type-generic checked arithmetic, __builtin_{add,sub,mul}_overflow(a, b,
   &r): r gets the result wrapped to r's type, and the call is true when the
-  infinitely precise result does not fit. Every operand pxx has is at most 64
-  bits wide, so the exact result fits __int128, with one exception: an unsigned
+  infinitely precise result does not fit. With a 128-bit operand or result the
+  helper __pxx_ovf16 works on signs and magnitudes. Else every operand is at
+  most 64 bits wide, so the exact result fits __int128, with one exception: an unsigned
   64x64 product of 2^127 or more. That one wraps. It then differs from every
   64-bit truncation, so it still reports overflow, and it is overflow, because
   such a product fits no 64-bit type. drm-kmod's overflow.h (check_mul_overflow,
@@ -5372,8 +5453,9 @@ const
   ops: array[0..2] of AnsiString = ('add', 'sub', 'mul');
   syms: array[0..2] of AnsiString = ('+', '-', '*');
   sfx: array[0..5] of AnsiString = ('', 'l', 'll', '', 'l', 'll');
-var k, v: Integer; body, d, nm, ops3: AnsiString; wide: Boolean;
+var k, v: Integer; body, d, nm, ops3, auto: AnsiString; wide: Boolean;
 begin
+  if CSourceIsCxx then auto := 'auto ' else auto := '__auto_type ';
   { NO __int128 ON THE 32-BIT TARGETS (i386, arm32, riscv32, xtensa): there
     the macros pass each operand's magnitude and sign, and the result type's
     size and signedness, to __pxx_ovf, a static helper the translation unit
@@ -5392,9 +5474,12 @@ begin
   begin
     ops3 := AIntToStr(k);
     if wide then
-      body := '({ __typeof__(*(p)) *__pxx_ovp = (p); __int128 __pxx_ovw = (__int128)(a) ' +
-              syms[k] + ' (__int128)(b); *__pxx_ovp = (__typeof__(*(p)))__pxx_ovw; ' +
-              '(__int128)*__pxx_ovp != __pxx_ovw; })'
+      body := '({ __typeof__(*(p)) *__pxx_ovp = (p); ' + auto + '__pxx_ova = (a); ' + auto + '__pxx_ovb = (b); int __pxx_ovo; ' +
+              'if (sizeof(__pxx_ova) > 8 || sizeof(__pxx_ovb) > 8 || sizeof(*__pxx_ovp) > 8) { unsigned __int128 __pxx_ovr; ' +
+              '__pxx_ovo = __pxx_ovf16(' + ops3 + ', __pxx_ova, __pxx_ova < 0, __pxx_ovb, __pxx_ovb < 0, ' +
+              '(int)sizeof(*__pxx_ovp), ((__typeof__(*(p)))-1 < 0), &__pxx_ovr); *__pxx_ovp = (__typeof__(*(p)))__pxx_ovr; } ' +
+              'else { __int128 __pxx_ovw = (__int128)__pxx_ova ' + syms[k] + ' (__int128)__pxx_ovb; ' +
+              '*__pxx_ovp = (__typeof__(*(p)))__pxx_ovw; __pxx_ovo = (__int128)*__pxx_ovp != __pxx_ovw; } __pxx_ovo; })'
     else
       body := '({ __typeof__(*(p)) *__pxx_ovp = (p); __typeof__(a) __pxx_ova = (a); ' +
               '__typeof__(b) __pxx_ovb = (b); unsigned long long __pxx_ovr; ' +
@@ -5416,9 +5501,12 @@ begin
       c's value is ignored and it is not evaluated (__typeof__ only), as gcc.
       GRUB's libtasn1 decoding.c. }
     if wide then
-      d := '__builtin_' + ops[k] + '_overflow_p(a, b, c) ({ __typeof__(c) __pxx_ovt; ' +
-           '__int128 __pxx_ovw = (__int128)(a) ' + syms[k] + ' (__int128)(b); ' +
-           '__pxx_ovt = (__typeof__(c))__pxx_ovw; (__int128)__pxx_ovt != __pxx_ovw; })'
+      d := '__builtin_' + ops[k] + '_overflow_p(a, b, c) ({ ' + auto + '__pxx_ova = (a); ' + auto + '__pxx_ovb = (b); int __pxx_ovo; ' +
+           'if (sizeof(__pxx_ova) > 8 || sizeof(__pxx_ovb) > 8 || sizeof(__typeof__(c)) > 8) { unsigned __int128 __pxx_ovr; ' +
+           '__pxx_ovo = __pxx_ovf16(' + ops3 + ', __pxx_ova, __pxx_ova < 0, __pxx_ovb, __pxx_ovb < 0, ' +
+           '(int)sizeof(__typeof__(c)), ((__typeof__(c))-1 < 0), &__pxx_ovr); } ' +
+           'else { __typeof__(c) __pxx_ovt; __int128 __pxx_ovw = (__int128)__pxx_ova ' + syms[k] + ' (__int128)__pxx_ovb; ' +
+           '__pxx_ovt = (__typeof__(c))__pxx_ovw; __pxx_ovo = (__int128)__pxx_ovt != __pxx_ovw; } __pxx_ovo; })'
     else
       d := '__builtin_' + ops[k] + '_overflow_p(a, b, c) ({ __typeof__(a) __pxx_ova = (a); ' +
            '__typeof__(b) __pxx_ovb = (b); unsigned long long __pxx_ovr; ' +
@@ -5459,13 +5547,13 @@ begin
   CPActiveMacroCount := 0;
   CPPushCount := 0;
   CPCounter := 0;
-  CPAddLiteral('__linux__', '01');
-  CPAddLiteral('__unix__', '01');
+  CPAddLiteral('__linux__', '1');
+  CPAddLiteral('__unix__', '1');
   { gcc defines these too, in strict mode as well: cmake sized its command
     lines by `defined(__linux)`, got a limit of 0 and never used a response file }
-  CPAddLiteral('__linux', '01');
-  CPAddLiteral('__unix', '01');
-  CPAddLiteral('__gnu_linux__', '01');
+  CPAddLiteral('__linux', '1');
+  CPAddLiteral('__unix', '1');
+  CPAddLiteral('__gnu_linux__', '1');
   if CPAsmSource then CPAddLiteral('__ASSEMBLER__', '1');   { bug-c-line-file-func-and-predefined-macros-missing:
                                       the most commonly tested of the missing config
                                       macros; every currently-supported target is a
@@ -5489,30 +5577,30 @@ begin
     bug-cfront-arch-predefines-always-x86-64 }
   if TargetArch = TARGET_I386 then
   begin
-    CPAddLiteral('__i386__', '01');
-    CPAddLiteral('__i386', '01');
-    CPAddLiteral('i386', '01');
+    CPAddLiteral('__i386__', '1');
+    CPAddLiteral('__i386', '1');
+    CPAddLiteral('i386', '1');
   end
   else if TargetArch = TARGET_AARCH64 then
   begin
-    CPAddLiteral('__aarch64__', '01');
-    CPAddLiteral('__AARCH64EL__', '01');
+    CPAddLiteral('__aarch64__', '1');
+    CPAddLiteral('__AARCH64EL__', '1');
   end
   else if TargetArch = TARGET_ARM32 then
   begin
-    CPAddLiteral('__arm__', '01');
-    CPAddLiteral('__ARMEL__', '01');
+    CPAddLiteral('__arm__', '1');
+    CPAddLiteral('__ARMEL__', '1');
     CPAddLiteral('__ARM_ARCH', '7');
   end
   else if TargetArch = TARGET_RISCV32 then
   begin
-    CPAddLiteral('__riscv', '01');
+    CPAddLiteral('__riscv', '1');
     CPAddLiteral('__riscv_xlen', '32');   { decimal — '032' would be OCTAL 26 }
   end
   else if TargetArch = TARGET_XTENSA then
   begin
-    CPAddLiteral('__xtensa__', '01');
-    CPAddLiteral('__XTENSA__', '01');
+    CPAddLiteral('__xtensa__', '1');
+    CPAddLiteral('__XTENSA__', '1');
     { every ESP xtensa core is little-endian (the -mdynconfig gcc of an esp32s3
       says so); newlib's machine/ieeefp.h #errors "Endianess not declared"
       without one of _EL_/_EB_ }
@@ -5543,15 +5631,15 @@ begin
       the wasi-libc surface. We provide our own crtl over raw WASI imports, so
       claiming it would send real code down a libc path we do not have.
       Retire that decision the day a program can link against wasi-libc here. }
-    CPAddLiteral('__wasm__', '01');
-    CPAddLiteral('__wasm32__', '01');
+    CPAddLiteral('__wasm__', '1');
+    CPAddLiteral('__wasm32__', '1');
   end
   else
   begin
-    CPAddLiteral('__x86_64__', '01');
-    CPAddLiteral('__x86_64', '01');
-    CPAddLiteral('__amd64__', '01');
-    CPAddLiteral('__amd64', '01');
+    CPAddLiteral('__x86_64__', '1');
+    CPAddLiteral('__x86_64', '1');
+    CPAddLiteral('__amd64__', '1');
+    CPAddLiteral('__amd64', '1');
   end;
   { Does a scalar `__thread` in THIS compilation actually get per-thread storage?
     A header cannot answer that from the arch macro alone, and errno.h was the
@@ -5577,14 +5665,14 @@ begin
     If TryAssignThreadVarStorage grows a sixth TU-level reason, it belongs here
     too, or the macro becomes a name that is not the thing. }
   if TargetHasTlsBlock and not (EmitObjMode or EmitSharedMode) then
-    CPAddLiteral('__pxx_thread_local__', '01');
+    CPAddLiteral('__pxx_thread_local__', '1');
   { An --emit-obj --system-libs object is linked against the host libc, whose
     errno is ITS per-thread one: errno.h then reads it as glibc/musl spell it,
     (*__errno_location()). A plain `extern int errno` was a non-TLS reference
     to glibc's TLS errno, which ld refuses (rumpnic's virtif_user.c).
     feature-c-thread-local-in-x86-64-objects }
   if CUseSystemLibs and EmitObjMode and not EmitSharedMode then
-    CPAddLiteral('__pxx_host_errno__', '01');
+    CPAddLiteral('__pxx_host_errno__', '1');
   { The host's pthread_create starts a thread on its creator's pxx block; the
     rename routes the header's prototype and every call through palthread's
     wrapper, which gives the thread its own (CHostPthreadRoute).
@@ -5627,22 +5715,22 @@ begin
     aarch64 said CHAR_MIN = -128 while its chars compared unsigned.
     CPlainCharSigned is the single source. bug-c-char-min-and-char-max-ignore-the-targets-char-signedness }
   if not CPlainCharSigned then
-    CPAddLiteral('__CHAR_UNSIGNED__', '01');
+    CPAddLiteral('__CHAR_UNSIGNED__', '1');
   { Data-model predefines (C 5.2.4.2): real code branches on these to size long
     (c-testsuite 00212). 64-bit targets are LP64 (long/pointer = 8), 32-bit are
     ILP32 (long/pointer = 4) — matches the native-`long` model (see the C
     `long`=native work). }
   if (TargetArch = TARGET_X86_64) or (TargetArch = TARGET_AARCH64) then
   begin
-    CPAddLiteral('__LP64__', '01');
-    CPAddLiteral('_LP64', '01');
+    CPAddLiteral('__LP64__', '1');
+    CPAddLiteral('_LP64', '1');
     CPAddLiteral('__SIZEOF_LONG__', '8');
     CPAddLiteral('__SIZEOF_POINTER__', '8');
   end
   else
   begin
-    CPAddLiteral('__ILP32__', '01');
-    CPAddLiteral('_ILP32', '01');
+    CPAddLiteral('__ILP32__', '1');
+    CPAddLiteral('_ILP32', '1');
     CPAddLiteral('__SIZEOF_LONG__', '4');
     CPAddLiteral('__SIZEOF_POINTER__', '4');
   end;
@@ -5732,6 +5820,17 @@ begin
   end;
   CPAddLiteral('__ORDER_LITTLE_ENDIAN__', '1234');
   CPAddLiteral('__ORDER_BIG_ENDIAN__', '4321');
+  if not CSourceIsCxx then
+  begin
+    CPAddFloatPredefs;
+    CPAddLiteral('__ORDER_PDP_ENDIAN__', '3412');
+    CPAddLiteral('__FLOAT_WORD_ORDER__', '__ORDER_LITTLE_ENDIAN__');
+    CPAddLiteral('__STDC_UTF_16__', '1');
+    CPAddLiteral('__STDC_UTF_32__', '1');
+    CPAddLiteral('__USER_LABEL_PREFIX__', '');
+    CPAddLiteral('__REGISTER_PREFIX__', '');
+    CPAddLiteral('__VERSION__', '"2.7.0 (pxx)"');
+  end;
   CPAddLiteral('__BYTE_ORDER__', '__ORDER_LITTLE_ENDIAN__');
   { GNU C IDENTITY. This is a FEATURE CLAIM, not a boast, and 2.7 is the
     LOWEST version that unlocks the one thing pxx actually implements and had
@@ -5784,7 +5883,7 @@ begin
   CPAddLiteral('__GNUC_MINOR__', '7');
   CPDefineOverflowBuiltins;
   CPAddLiteral('__GNUC_PATCHLEVEL__', '0');
-  CPAddLiteral('__STDC__', '01');
+  CPAddLiteral('__STDC__', '1');
   { -std= names the standard, as gcc reports it; pxx's own default stays C99
     (crtl ships C99 stdint/inttypes). feature-c-accept-rainydays-gcc-kernel-cflags }
   { C++ has no __STDC_VERSION__ (g++ defines none) }
@@ -5810,7 +5909,7 @@ begin
   if CGccHostedZero then
     CPAddLiteral('__STDC_HOSTED__', '0')
   else
-    CPAddLiteral('__STDC_HOSTED__', '01');
+    CPAddLiteral('__STDC_HOSTED__', '1');
   if CGccCmodelKernel then CPAddLiteral('__code_model_kernel__', '1');
   if CGccCmodelLarge then CPAddLiteral('__code_model_large__', '1');
   { -fno-rtti / -fno-exceptions: g++ then leaves __GXX_RTTI, __cpp_rtti,
@@ -6548,6 +6647,26 @@ procedure CAddOverflowHelpers(var src: AnsiString);
 const
   proto = 'static int __pxx_ovf(int op, unsigned long long au, int an, unsigned long long bu, int bn, int rsz, int rs, unsigned long long *w);';
 begin
+  if Pos('__pxx_ovf16(', src) > 0 then
+  begin
+    src := 'static int __pxx_ovf16(int op, unsigned __int128 a, int an, unsigned __int128 b, int bn, int rsz, int rs, unsigned __int128 *w); ' +
+      src + #10 +
+      'static int __pxx_ovf16(int op, unsigned __int128 a, int an, unsigned __int128 b, int bn, int rsz, int rs, unsigned __int128 *w)' + #10 +
+      '{ unsigned __int128 m; int o = 0, neg;' + #10 +
+      '  if (an) a = -a; if (bn) b = -b;' + #10 +
+      '  if (op == 1) bn = b ? !bn : 0;' + #10 +
+      '  if (op == 2) { m = a * b; o = a && b && m / a != b; neg = an ^ bn; }' + #10 +
+      '  else if (an == bn) { m = a + b; o = m < a; neg = an; }' + #10 +
+      '  else if (a >= b) { m = a - b; neg = an; }' + #10 +
+      '  else { m = b - a; neg = bn; }' + #10 +
+      '  if (!m && !o) neg = 0;' + #10 +
+      '  *w = neg ? -m : m;' + #10 +
+      '  if (o) return 1;' + #10 +
+      '  if (rs) return neg ? m > (unsigned __int128)1 << (rsz * 8 - 1) : m >= (unsigned __int128)1 << (rsz * 8 - 1);' + #10 +
+      '  if (neg) return 1;' + #10 +
+      '  return rsz < 16 && m >> (rsz * 8) != 0;' + #10 +
+      '}' + #10;
+  end;
   if Pos('__pxx_ovf(', src) = 0 then Exit;
   src := proto + ' ' + src + #10 +
     'static int __pxx_ovf(int op, unsigned long long au, int an, unsigned long long bu, int bn, int rsz, int rs, unsigned long long *w)' + #10 +

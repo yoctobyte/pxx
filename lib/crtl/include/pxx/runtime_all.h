@@ -119,6 +119,9 @@
 #include <error.h>
 #include <nl_types.h>
 #include <wchar_io.h>
+#include <ulimit.h>
+#include <utmp.h>
+#include <gnu/libc-version.h>
 #include <complex.h>   /* last: it defines I */
 
 /* the marker every --shared-runtime object references (see shared_runtime.h) */

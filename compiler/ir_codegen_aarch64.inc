@@ -686,7 +686,7 @@ begin
   if TypeIsInt128(srcTk) then
   begin
     if (xReg <> 0) or (dReg <> 0) then
-      Error('__int128: this conversion to a floating type is not supported yet on aarch64 (feature-c-int128-other-targets-float-and-narrow-modes)');
+      Error('__int128: this conversion to a floating type is not supported yet on aarch64 (feature-c-int128-what-is-left)');
     A64I128ToDouble(srcTk = tyInt128);          { double bits in x0 }
     EmitI32($9E670000);                         { fmov d0, x0 }
     Exit;
@@ -2220,7 +2220,7 @@ procedure A64BuildArgVecN(procIdx, selfCount, argChain, nArgs: Integer;
                           var argFp, argInd, argAgg: array of Boolean;
                           var argRegs, argSize: array of Integer);
 var i, an, pi, dRegs, dSize, vaRec: Integer;
-    dFp, dInd, dAgg, dOk: Boolean;
+    dFp, dInd, dAgg, dOk, va128: Boolean;
 begin
   an := argChain;
   A64ArgAlignCap(nArgs);
@@ -2228,6 +2228,7 @@ begin
   begin
     if i >= Length(argFp) then
       Error('target aarch64: argument index past the AAPCS64 class vector');
+    va128 := False;
     pi := i - selfCount;
     if (pi >= 0) and (pi >= Procs[procIdx].ParamCount) and
        ProcVariadic[procIdx] and (an <> -1) then
@@ -2266,6 +2267,9 @@ begin
         argRegs[i] := 1; argSize[i] := 8; argInd[i] := False; argAgg[i] := False;
         { a long double in the tail travels as it does named: one q register }
         if IntToTypeKind(IRTk[IRA[an]]) = tyExtended then argSize[i] := 16;
+        { an __int128 as it does named: two x registers, the first even }
+        if TypeIsInt128(IntToTypeKind(IRTk[IRA[an]])) then
+        begin argRegs[i] := 2; argSize[i] := 16; argAgg[i] := True; va128 := True; end;
       end;
     end
     else
@@ -2278,9 +2282,8 @@ begin
                         (argFp[i] and (argSize[i] = 16) and not argAgg[i]) or
                         (((pi < 0) or (pi >= Procs[procIdx].ParamCount)) and argAgg[i] and
                          (vaRec >= REC_UCLASS_BASE) and (UClsAlign[vaRec - REC_UCLASS_BASE] >= 16));
-    if (not A64ArgAlign16[i]) and (an <> -1) and TypeIsInt128(IntToTypeKind(IRTk[IRA[an]])) and
-       ((pi < 0) or (pi >= Procs[procIdx].ParamCount)) then
-      Error('__int128: as a variadic argument on aarch64 is not supported yet (feature-c-int128-other-targets-float-and-narrow-modes)');
+    if va128 then A64ArgAlign16[i] := True;
+    A64ArgPair[i] := va128 or ABIA64ParamIsInt128(procIdx, pi);
     if PxxDbgEnabled('a.a64argvec') then
       WriteLn('A64ARGVEC ', Procs[procIdx].Name, ' i=', i, ' pi=', pi,
               ' tk=', Ord(Procs[procIdx].Params[pi].TypeKind),
@@ -2291,6 +2294,16 @@ begin
               ' ind=', Ord(argInd[i]));
     if an <> -1 then an := IRB[an];
   end;
+end;
+
+{ Does the value node val go to parameter pi as an __int128: by the parameter's
+  type, or by its own in a variadic tail? }
+function A64ArgIsI128(procIdx, pi, val: Integer): Boolean;
+begin
+  if (pi >= Procs[procIdx].ParamCount) and ProcVariadic[procIdx] then
+    Result := TypeIsInt128(IntToTypeKind(IRTk[val])) and (IRArgRecId[val] <= REC_NONE)
+  else
+    Result := ABIA64ParamIsInt128(procIdx, pi);
 end;
 
 { A C long double argument: an FP scalar sixteen bytes wide (ABIA64ArgDesc).
@@ -2555,7 +2568,7 @@ begin
      (IRKind[node] <> IR_CALL) and (IRKind[node] <> IR_CALL_IND) and
      (IRKind[node] <> IR_DEFAULT_MEM) then
     Error('__int128: ' + IROpName(IRKind[node]) +
-          ' of a 128-bit value is not supported yet on aarch64 (feature-c-int128-other-targets-float-and-narrow-modes)');
+          ' of a 128-bit value is not supported yet on aarch64 (feature-c-int128-what-is-left)');
   case IRKind[node] of
     IR_NOP, IR_BLOCK: ;
 
@@ -4344,7 +4357,7 @@ begin
                  (not TypeIsFloat(Syms[IRA[IRA[argNode]]].TypeKind)) and
                  (Syms[IRA[IRA[argNode]]].TypeKind <> tyRecord) and
                  (not TypeIsInt128(Syms[IRA[IRA[argNode]]].TypeKind)))) and
-               (not ABIA64ParamIsInt128(procIdx, nArgs)) and
+               (not A64ArgIsI128(procIdx, nArgs, IRA[argNode])) and
                (not TypeIsFloat(IntToTypeKind(IRTk[IRA[argNode]]))) and
                ((nArgs >= Procs[procIdx].ParamCount) or
                 ((not TypeIsFloat(Procs[procIdx].Params[nArgs].TypeKind)) and
@@ -4352,7 +4365,7 @@ begin
                  (Procs[procIdx].Params[nArgs].TypeKind <> tyExtended) and
                  (not TypeIsInt128(Procs[procIdx].Params[nArgs].TypeKind)))) then
               a64ArgDef[nArgs] := IRA[argNode]
-            else if ABIA64ParamIsInt128(procIdx, nArgs) then
+            else if A64ArgIsI128(procIdx, nArgs, IRA[argNode]) then
             begin
               A64I128EmitValue(IRA[argNode]);    { x0:x1, widened to the parameter }
               A64I128Push;                       { the whole 16-byte temp }
@@ -4448,7 +4461,7 @@ begin
                 Continue;
               end;
               sz := cdeclBlkA64 + a64ArgOff[i];
-              A64ArgTempToX9(ABIA64ParamIsInt128(procIdx, i), sz);   { x9 = the argument (its temp's address for an __int128) }
+              A64ArgTempToX9(A64ArgPair[i], sz);   { x9 = the argument (its temp's address for an __int128) }
               if argAggA64[i] then
                 A64EmitAggToStack(argSizeA64[i], hi)
               else if A64ArgIsQ(argFpA64[i], argAggA64[i], argSizeA64[i]) then
@@ -4478,13 +4491,13 @@ begin
             sz := cdeclBlkA64 + a64ArgOff[i];
             { a plain integer argument straight into its register, not
               through x9 (ldr x9; mov x[lo], x9) }
-            if (not ABIA64ParamIsInt128(procIdx, i)) and (not argAggA64[i]) and
+            if (not A64ArgPair[i]) and (not argAggA64[i]) and
                (not a64Fp) and (not A64ArgIsQ(a64Fp, argAggA64[i], argSizeA64[i])) then
             begin
               EmitI32($F94003E0 or ((sz div 8) shl 10) or lo);   { ldr x[lo], [sp, #sz] }
               Continue;
             end;
-            A64ArgTempToX9(ABIA64ParamIsInt128(procIdx, i), sz);   { x9 = the argument (its temp's address for an __int128) }
+            A64ArgTempToX9(A64ArgPair[i], sz);   { x9 = the argument (its temp's address for an __int128) }
             if argAggA64[i] then
             begin
               A64EmitAggLoadRegs(argRegsA64[i], lo, argSizeA64[i], a64Fp);
@@ -4727,7 +4740,7 @@ begin
           nArgs := 0;
           while argNode <> -1 do
           begin
-            if ABIA64ParamIsInt128(procIdx, nArgs - Integer(IRC[node])) then
+            if A64ArgIsI128(procIdx, nArgs - Integer(IRC[node]), IRA[argNode]) then
             begin
               A64I128EmitValue(IRA[argNode]);        { x0:x1, widened to the parameter }
               A64I128Push;
@@ -4784,7 +4797,7 @@ begin
             if hi >= 0 then
             begin
               sz := cdeclBlkA64 + (nArgs - 1 - i) * 16;
-              A64ArgTempToX9(ABIA64ParamIsInt128(procIdx, i - Integer(IRC[node])), sz);   { x9 = the argument (its temp's address for an __int128) }
+              A64ArgTempToX9(A64ArgPair[i], sz);   { x9 = the argument (its temp's address for an __int128) }
               if argAggA64[i] then
                 A64EmitAggToStack(argSizeA64[i], hi)
               else if a64Fp and (i - Integer(IRC[node]) >= 0) and
@@ -4803,13 +4816,13 @@ begin
             sz := cdeclBlkA64 + (nArgs - 1 - i) * 16;
             { a plain integer argument straight into its register, not
               through x9 (ldr x9; mov x[lo], x9) }
-            if (not ABIA64ParamIsInt128(procIdx, i - Integer(IRC[node]))) and (not argAggA64[i]) and
+            if (not A64ArgPair[i]) and (not argAggA64[i]) and
                (not a64Fp) and (not A64ArgIsQ(a64Fp, argAggA64[i], argSizeA64[i])) then
             begin
               EmitI32($F94003E0 or ((sz div 8) shl 10) or lo);   { ldr x[lo], [sp, #sz] }
               Continue;
             end;
-            A64ArgTempToX9(ABIA64ParamIsInt128(procIdx, i - Integer(IRC[node])), sz);   { x9 = the argument (its temp's address for an __int128) }
+            A64ArgTempToX9(A64ArgPair[i], sz);   { x9 = the argument (its temp's address for an __int128) }
             if argAggA64[i] then
             begin
               A64EmitAggLoadRegs(argRegsA64[i], lo, argSizeA64[i], a64Fp);

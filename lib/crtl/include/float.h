@@ -8,7 +8,7 @@
 #define FLT_RADIX 2
 #define FLT_ROUNDS 1        /* round to nearest */
 #define FLT_EVAL_METHOD 0
-#define DECIMAL_DIG 21
+#define DECIMAL_DIG LDBL_DECIMAL_DIG
 
 /* float (binary32) */
 #define FLT_MANT_DIG 24

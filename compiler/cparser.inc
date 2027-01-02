@@ -992,23 +992,6 @@ begin
     Result := CMakeTruthy(e);
 end;
 
-{ Is plain `char` signed on the selected target? Each psABI decides: signed on
-  x86-64 and i386, unsigned on aarch64, arm32 and riscv — and gcc follows.
-  `-fsigned-char` / `-funsigned-char` override it, as real projects expect.
-
-  This is the SINGLE source for the property. Before it, the constant folder
-  (CMakeNarrowIntCast below) treated tyChar as signed while codegen treated it
-  as unsigned, so `(char)-1 < 0` folded to 1 while the same comparison on a
-  variable gave 0 — an expression whose meaning depended on whether the value
-  happened to be known at compile time.
-  bug-cfront-plain-char-is-unsigned-and-folds-inconsistently }
-function CPlainCharSigned: Boolean;
-begin
-  if CCharSignedOpt > 0 then Result := True
-  else if CCharSignedOpt = 0 then Result := False
-  else Result := (TargetArch = TARGET_X86_64) or (TargetArch = TARGET_I386);
-end;
-
 { Does C `long double` get its own type (tyExtended), or is it double?
   x86-64 and i386: the x87 80-bit type (16/16 and 12/4). aarch64: IEEE
   binary128, 16/16. arm32 and xtensa: long double IS double in their ABIs.
@@ -4612,7 +4595,8 @@ begin
           the stack, 16-aligned there. It was read as one 8-byte slot, and every
           argument after it shifted.
           bug-c-va-arg-of-an-int128-reads-one-eightbyte }
-        if (TargetArch = TARGET_X86_64) and (vaRecId = REC_NONE) and (vaPtrDepth = 0) and TypeIsInt128(vt) then
+        if ((TargetArch = TARGET_X86_64) or (TargetArch = TARGET_AARCH64)) and
+           (vaRecId = REC_NONE) and (vaPtrDepth = 0) and TypeIsInt128(vt) then
         begin
           vaTmp := AllocVar('', vt);
           a2 := AllocNode(AN_IDENT); ASTIVal[a2] := vaTmp; ASTTk[a2] := Ord(vt);
@@ -4622,12 +4606,21 @@ begin
           a5 := AllocNode(AN_INT_LIT); ASTIVal[a5] := 2; ASTTk[a5] := Ord(tyInteger);
           a5arg := AllocNode(AN_ARG); ASTLeft[a5arg] := a5; ASTRight[a4] := a5arg;
           node := AllocNode(AN_INT_LIT); ASTIVal[node] := 8; ASTTk[node] := Ord(tyInteger);
+          if TargetArch = TARGET_AARCH64 then
+          begin
+            { (&ap, &tmp, 2 registers, not FP, an even pair, 16 bytes) }
+            ASTIVal[node] := 16;
+            a5 := AllocNode(AN_INT_LIT); ASTTk[a5] := Ord(tyInteger);
+            ptrNode := AllocNode(AN_ARG); ASTLeft[ptrNode] := a5; ASTRight[a5arg] := ptrNode;
+            a5arg := ptrNode;
+          end;
           ptrNode := AllocNode(AN_ARG); ASTLeft[ptrNode] := node; ASTRight[a5arg] := ptrNode;
           node := AllocNode(AN_INT_LIT); ASTIVal[node] := 16; ASTTk[node] := Ord(tyInteger);
           valNode := AllocNode(AN_ARG); ASTLeft[valNode] := node; ASTRight[valNode] := -1;
           ASTRight[ptrNode] := valNode;
           callNode := AllocNode(AN_CALL);
-          ASTIVal[callNode] := FindProc('__pxx_va_arg_agg');
+          if TargetArch = TARGET_AARCH64 then ASTIVal[callNode] := FindProc('__pxx_va_arg_agg_a64')
+          else ASTIVal[callNode] := FindProc('__pxx_va_arg_agg');
           ASTTk[callNode] := Ord(tyPointer); ASTLeft[callNode] := argNode;
           a2 := AllocNode(AN_IDENT); ASTIVal[a2] := vaTmp; ASTTk[a2] := Ord(vt);
           Result := AllocNode(AN_COMMA);
@@ -5792,13 +5785,10 @@ begin
               of them compiled green. gcc rejects all of these spellings under
               -std=gnu99, so this is the language's answer, not a house rule.
 
-              RESERVED `__`-NAMES STAY SILENT AND STILL DEGRADE TO 0. That
-              carve-out is a different animal and must survive: it covers the
-              predefined-but-unmodelled __LINE__/__FILE__/__func__ family and
-              the __builtin_* surface, where a missing name is OUR gap in a
-              namespace the program does not own, not the program's mistake. }
-            if (Length(name) < 2) or (name[1] <> '_') or (name[2] <> '_') then
-              ErrorRecover('undeclared identifier ''' + name + ''' used as value');
+              A RESERVED `__`-name is an error too, since 2027-01-02: a
+              predefined name we do not model is our gap, and a silent 0 hid
+              it. bug-c-an-undeclared-reserved-name-is-zero }
+            ErrorRecover('undeclared identifier ''' + name + ''' used as value');
             CLastExprUndeclared := True;   { see the flag's declaration (defs.inc) }
             node := AllocNode(AN_INT_LIT);
             ASTIVal[node] := 0;
@@ -11127,7 +11117,7 @@ begin
         node := inode;
       end;
     end
-    else if CurTok.Kind = tkDot then      { `.` field, or `->` (also tkDot) }
+    else if (CurTok.Kind = tkDot) and not (Tokens[TokPos].Kind = tkDot) then      { `.` field, or `->` (also tkDot); `case A ... B` is neither }
     begin
       Next;
       if CurTok.Kind <> tkIdent then Error('field name expected after .');
@@ -20511,6 +20501,12 @@ var
   CSwLabCount, CSwLabBase: Integer;
   CSwLabMax: Int64;                 { the innermost one's highest value so far }
   CSwHasDefault: Boolean;
+  { A switch on an __int128. A label is kept as 64 bits, so such a switch
+    selects an ordinal: CSw128Sym holds the value, label n becomes `case n`,
+    and CSw128Test is `v == L2 ? 2 : v == L1 ? 1 : 0`.
+    bug-c-a-switch-on-an-int128-tests-64-bits }
+  CSw128Sym: Integer = -1;
+  CSw128N, CSw128Test: Integer;
 
 { C 6.8.4.2p3: no two labels of a switch alike. The second was never reached,
   without a word. bug-c-constraint-violations-are-accepted }
@@ -20539,7 +20535,13 @@ end;
 { one `case`/`default` label, as the marker node the switch lowering turns
   into a dispatch target; CurTok is the keyword }
 function CParseSwitchLabel: Integer;
-var node: Integer;
+var node, savedPos, lo: Integer;
+
+  function Sel: Integer;
+  begin
+    Result := GenMakeIdent(CSw128Sym, Syms[CSw128Sym].TypeKind);
+  end;
+
 begin
   if CurTok.SVal = 'default' then
   begin
@@ -20555,6 +20557,28 @@ begin
   end;
   Next;
   node := AllocNode(AN_CASE);
+  if CSw128Sym >= 0 then
+  begin
+    { once as a constant, for its errors, and once as an expression }
+    savedPos := TokPos;
+    CEvalConstExpr;
+    TokPos := savedPos - 1; Next;
+    lo := ParseCExpr;
+    if CurTok.Kind = tkDot then
+    begin
+      Next; Expect(tkDot, '...'); Expect(tkDot, '...');
+      lo := CMakeBinop(Ord(tkAnd), CMakeBinop(Ord(tkGe), Sel, lo), CMakeBinop(Ord(tkLe), Sel, ParseCExpr));
+    end
+    else
+      lo := CMakeBinop(Ord(tkEq), Sel, lo);
+    Expect(tkColon, ':');
+    Inc(CSw128N);
+    ASTIVal[node] := CSw128N;
+    ASTSLen[node] := 1;
+    CSw128Test := CFpTern(lo, CFpInt(CSw128N), CSw128Test);
+    Result := node;
+    Exit;
+  end;
   ASTIVal[node] := CEvalConstExpr;
   ASTSLen[node] := 1;   { C switch-case MARKER flag (distinct from a Pascal AN_CASE
                           statement, whose ASTRight is a branch chain) — the switch
@@ -21708,6 +21732,13 @@ begin
     Top-level arms only: a statement holding a label (a goto target, or a
     case inside a block) is refused rather than dropped. }
   constSel := (selNode >= 0) and (ASTKind[selNode] = AN_INT_LIT);
+  CSw128Sym := -1;
+  if (not constSel) and (selNode >= 0) and TypeIsInt128(IntToTypeKind(ASTTk[selNode])) then
+  begin
+    CSw128Sym := AllocVar('', IntToTypeKind(ASTTk[selNode]));
+    CSw128N := 0;
+    CSw128Test := CFpInt(0);
+  end;
   selV := 0;
   if constSel then selV := ASTIVal[selNode];
   reachable := False;
@@ -21789,6 +21820,13 @@ begin
           (not ((ASTKind[stmtNode] = AN_CASE) or (ASTKind[stmtNode] = AN_DEFAULT)))
           or (CurTok.Kind = tkEOF);
   end;
+  if CSw128Sym >= 0 then
+  begin
+    selNode := GenMakeAssign(GenMakeIdent(CSw128Sym, Syms[CSw128Sym].TypeKind), selNode);
+    stmtNode := AllocNode(AN_COMMA);
+    ASTLeft[stmtNode] := selNode; ASTRight[stmtNode] := CSw128Test; ASTTk[stmtNode] := Ord(tyInteger);
+    selNode := stmtNode;
+  end;
   node := AllocNode(AN_SWITCH);
   { 6.8.4.2p5: the integer promotions are performed on the controlling
     expression, so `switch (c)` on a negative plain char matches `case -1:`
@@ -21799,13 +21837,15 @@ begin
 end;
 
 function ParseCSwitchAST: Integer;
-var base: Integer; max: Int64; def: Boolean;
+var base, v128, n128, t128: Integer; max: Int64; def: Boolean;
 begin
   base := CSwLabBase; max := CSwLabMax; def := CSwHasDefault;
+  v128 := CSw128Sym; n128 := CSw128N; t128 := CSw128Test;
   CSwLabBase := CSwLabCount; CSwHasDefault := False;
   Result := ParseCSwitchAST0;
   CSwLabCount := CSwLabBase;
   CSwLabBase := base; CSwLabMax := max; CSwHasDefault := def;
+  CSw128Sym := v128; CSw128N := n128; CSw128Test := t128;
 end;
 
 { True iff the brace initializer at CurTok (the open brace) holds ONLY a flat list
@@ -22496,12 +22536,12 @@ begin
     { The shape IS `(type)identifier` in a static initializer but the name is
       not a known proc. If it is also not a known global and not NULL, it is an
       undeclared symbol that would silently become a null slot — sqlite's
-      `(sqlite3_syscall_ptr)pread` in aSyscall[]. Warn (skip reserved __names)
-      before falling back to the caller's null-slot path. }
-    if (FindSym(procName) < 0) and (procName <> 'NULL') and
-       ((Length(procName) < 2) or (procName[1] <> '_') or (procName[2] <> '_')) then
-      WarnAt(Tokens[procTok].Line, 'undeclared identifier ''' + procName +
-             ''' in static initializer cast (treated as null slot)');
+      `(sqlite3_syscall_ptr)pread` in aSyscall[]. gcc refuses it. }
+    if (FindSym(procName) < 0) and (procName <> 'NULL') then
+    begin
+      ErrorPrintAt(Tokens[procTok].Line, 'undeclared identifier ''' + procName + ''' used as value', False);
+      CountRecoveredError;
+    end;
     Exit;
   end;
 
@@ -24363,16 +24403,14 @@ begin
           { NULL or another resolvable global pointer; otherwise a null slot.
             An identifier that is neither a known global nor `NULL` is an
             undeclared symbol silently becoming a null slot — the sqlite
-            aSyscall[] file-VFS null-call class. Warn (skip reserved __names). }
+            aSyscall[] file-VFS null-call class. gcc refuses it. }
           idx := FindSym(CurTok.SVal);
           if (idx >= 0) and (CurTok.SVal <> 'NULL') then
           begin CGIArrKind[nArrElems] := 2; CGIArrSym[nArrElems] := idx; end
           else
           begin
-            if (idx < 0) and (CurTok.SVal <> 'NULL') and
-               ((Length(CurTok.SVal) < 2) or (CurTok.SVal[1] <> '_') or (CurTok.SVal[2] <> '_')) then
-              Warn('undeclared identifier ''' + CurTok.SVal +
-                   ''' in static initializer (treated as null slot)');
+            if (idx < 0) and (CurTok.SVal <> 'NULL') then
+              ErrorRecover('undeclared identifier ''' + CurTok.SVal + ''' used as value');
             CGIArrKind[nArrElems] := 1; CGIArrSym[nArrElems] := 0;
           end;
           Next;
@@ -26085,8 +26123,7 @@ begin
             (Tokens[k - 1].Kind in [tkAssign, tkComma, tkBegin, tkRParen, tkAmp]) then
     begin
       nm := GetTokenStr(k);
-      if ((Length(nm) < 2) or (nm[1] <> '_') or (nm[2] <> '_')) and
-         (nm <> 'NULL') and (FindSym(nm) < 0) and (FindProc(nm) < 0) then
+      if (nm <> 'NULL') and (FindSym(nm) < 0) and (FindProc(nm) < 0) then
       begin
         ErrorPrintAt(Tokens[k].Line, 'undeclared identifier ''' + nm + ''' used as value', False);
         CountRecoveredError;
@@ -36902,9 +36939,7 @@ begin
         sibling, and it was the more dangerous half because it was quiet.
 
         `FindSym` separates the two populations exactly: >= 0 is the VLA case
-        above, which must keep working. `__`-names stay silent for the reason
-        they stay silent in the value path — a missing __LINE__ or __builtin_*
-        is our gap in a namespace the program does not own.
+        above, which must keep working.
 
         ErrorRecover, not Error: Result is already 0, which is the well-formed
         stand-in the contract asks for, and ErrCount being nonzero suppresses
@@ -36936,7 +36971,7 @@ begin
         CConstExprSawNonConst := True;
         wasCall := True;
       end
-      else if (Length(CurTok.SVal) < 2) or (CurTok.SVal[1] <> '_') or (CurTok.SVal[2] <> '_') then
+      else
       begin
         ErrorRecover('undeclared identifier ''' + CurTok.SVal + ''' used as value');
         { an initialiser is read again when it is replayed: say it once }
@@ -38537,6 +38572,9 @@ begin
           Next;
           bitWidth := CEvalConstExpr;
           isBitField := True;
+          { a bit-field is read and written in units of at most eight bytes }
+          if (declStars = 0) and TypeIsInt128(IntToTypeKind(declTk)) then
+            Error('C: a bit-field of type __int128 is not supported yet (feature-c-int128-what-is-left)');
         end;
 
         isArr := False; arrLen := 1; fldNDims := 0;

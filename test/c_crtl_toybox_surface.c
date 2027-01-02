@@ -24,7 +24,7 @@
 #include <sys/eventfd.h>
 #include <sys/resource.h>
 int main(int argc, char **argv) {
-  const char *base = argc > 1 ? argv[1] : "/tmp/x";
+  const char *base = argc > 1 ? argv[1] : "c_crtl_toybox_surface.scratch";
   struct stat a, b; char buf[64]; int d, f; ssize_t n;
   mkdir(base, 0755);
   d = open(base, O_RDONLY | O_DIRECTORY);

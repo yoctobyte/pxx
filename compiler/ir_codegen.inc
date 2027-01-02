@@ -7278,7 +7278,7 @@ begin
   if TypeIsInt128(srcTk) then
   begin
     if reg <> 0 then
-      Error('__int128: this conversion to a floating type is not supported yet (feature-c-int128-other-targets-float-and-narrow-modes)');
+      Error('__int128: this conversion to a floating type is not supported yet (feature-c-int128-what-is-left)');
     I128ToDouble(xmm, srcTk = tyInt128);
     Exit;
   end;
@@ -9994,7 +9994,7 @@ begin
      { zeroing by byte count; the element type is not read }
      (IRKind[node] <> IR_DEFAULT_MEM) then
     Error('__int128: ' + IROpName(IRKind[node]) +
-          ' of a 128-bit value is not supported yet (feature-c-int128-and-attribute-mode)');
+          ' of a 128-bit value is not supported yet (feature-c-int128-what-is-left)');
 
   case IRKind[node] of
     IR_NOP, IR_BLOCK:
@@ -14809,7 +14809,7 @@ begin
             else
             begin   { integer argument }
               if TypeIsInt128(IntToTypeKind(IRTk[val1Node])) then
-                Error('__int128: conversion to a floating type is not supported yet (feature-c-int128-and-attribute-mode)');
+                Error('__int128: conversion to a floating type is not supported yet (feature-c-int128-what-is-left)');
               if specialId = 205 then
               begin EmitAsmX64(['xor rax,rax']); end { (Frac(int)=0) }
               else if specialId = 206 then

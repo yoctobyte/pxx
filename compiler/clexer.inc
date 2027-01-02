@@ -1743,7 +1743,7 @@ begin
   Result := CDecodeCharBodyW(s, pos, last, False);
 end;
 
-function CPlainCharSigned: Boolean; forward;   { real body in cparser.inc }
+function CPlainCharSigned: Boolean; forward;   { real body in symtab.inc }
 
 procedure CLexOne;
 var

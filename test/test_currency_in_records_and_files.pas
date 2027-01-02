@@ -1,6 +1,7 @@
 program test_currency_in_records_and_files;
 {$mode objfpc}{$H+}{$modeswitch advancedrecords}
 uses sysutils, classes, math;
+function TmpDir: string; begin Result := GetEnvironmentVariable('TESTMGR_TMP'); if Result = '' then Result := GetEnvironmentVariable('TESTTMP'); if Result = '' then Result := '/tmp'; end;
 type
   TF = function(a: Currency; b: Double): Currency; TM = function(c: Currency): Double of object;
   II = interface ['{11111111-2222-3333-4444-555555555555}'] function G(c: Currency; d: Currency = 1.25): Currency; end;
@@ -38,7 +39,7 @@ begin
   tv := 3.5; tv := tv - 10; writeln(tv:0:4); i := 5; c := i; c := c + i; c := c - 0.5; writeln(c:0:4); c := i / 3; writeln(c:0:4); c := 1 / 3; writeln(c:0:4); dd := c; writeln(dd:0:6); si := c; writeln(si:0:4);
   if c > 0 then writeln('pos'); if not (c = 0) and (c <> d) then writeln('ne'); c := IfThen(i > 3, 2.5, 1.5); writeln(c:0:4); c := Max(d, 7.5); writeln(c:0:4); writeln(Min(c, d):0:4); writeln(Format('%8.2f|%-9.3f|%n|%m|%g|%s', [c, c, c * 1000, -c, c, 'x']));
   c := 12.5; c += 1; c -= 0.25; c *= 2; c /= 4; writeln(c:0:4); r.c := 1; r.c += 2.5; writeln(r.c:0:4); da[1] += 1.5; writeln(da[1]:0:4); b.V := b.V + 1; b.V *= 3; writeln(b.V:0:4);
-  st := TMemoryStream.Create; st.Write(c, SizeOf(c)); st.Position := 0; st.Read(k, 8); writeln(k); Assign(fl, '/tmp/test_currency_in_records_and_files.tmp'); Rewrite(fl); write(fl, c, d); Write(fl, 1.5); Reset(fl); while not eof(fl) do begin read(fl, c); write(c:0:4, ' '); end; writeln; Close(fl); Erase(fl);
+  st := TMemoryStream.Create; st.Write(c, SizeOf(c)); st.Position := 0; st.Read(k, 8); writeln(k); Assign(fl, TmpDir + '/test_currency_in_records_and_files.tmp'); Rewrite(fl); write(fl, c, d); Write(fl, 1.5); Reset(fl); while not eof(fl) do begin read(fl, c); write(c:0:4, ' '); end; writeln; Close(fl); Erase(fl);
   s := FloatToStr(c); writeln(s); writeln(CurrToStr(-0.5), ' ', CurrToStr(100), ' ', CurrToStr(0)); writeln(StrToCurr('-1.23455'):0:4, ' ', StrToCurrDef('x', 5):0:4, ' ', TryStrToCurr('1e2', c), ' ', c:0:4);
   str(c, s); writeln('[', s, ']'); str(c:10:1, s); writeln('[', s, ']'); val('abc', c, i); writeln(c:0:4, ' ', i); writeln(-c:0:2, ' ', -d:0:2, ' ', (-d * 2):0:2); writeln(c = 0, ' ', d = d, ' ', -d < 0); writeln(0.005:0:2, ' ', Currency(0.005):0:2, ' ', Currency(-0.00004):0:2);
   repeat c := c + 0.1 until c >= 1; writeln(c:0:4); i := 0; while d > 0 do begin d := d - 0.3; inc(i); end; writeln(i, ' ', d:0:4); case i of 1..4: writeln('few'); else writeln('many'); end; Randomize;

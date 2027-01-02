@@ -1,0 +1,9 @@
+c0:5 c0:5 
+1 c0:5 1 c0:5 
+1 2 c0:5 1 2 c0:5 
+1 2 3 4 5 c0:5 1 2 3 4 5 c0:5 
+1 2 3 4 5 6 c0:5 9 1 2 3 4 5 6 c0:5 9 
+1 2 3 4 5 c0:5 ffffffffffffff3f:fffffffffffffffb 7 c0:6 1 2 3 4 5 c0:5 ffffffffffffff3f:fffffffffffffffb 7 c0:6 
+1.5 c0:5 3 2.5 ffffffffffffff3f:fffffffffffffffb 3.5 1.5 c0:5 3 2.5 ffffffffffffff3f:fffffffffffffffb 3.5 
+c0:5 c0:6 c0:7 c0:8 c0:9 8 c0:a c0:5 c0:6 c0:7 c0:8 c0:9 8 c0:a 
+c0:5 c0:6 5 ffffffffffffff3f:fffffffffffffffb 
