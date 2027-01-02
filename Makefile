@@ -30066,6 +30066,11 @@ test-core: $(COMPILER)
 	./$(COMPILER) -O2 --emit-obj --freestanding --system-libs test/c_asm_label.c $(TESTTMP)/c_asmlbl26_f.o > /dev/null
 	gcc test/c_asm_label_main.c $(TESTTMP)/c_asmlbl26_f.o -o $(TESTTMP)/c_asmlbl26_f
 	tools/expect_same.sh c_asmlbl26_f "$$($(TESTTMP)/c_asmlbl26_f)" "$$(cat test/c_asm_label.expected)"
+	@for t in i386 arm32 riscv32 xtensa; do \
+	  ./$(COMPILER) --target=$$t --emit-obj test/c_asm_labels_in_32_bit_objects.c $(TESTTMP)/c_al32_$$t.o > /dev/null || exit 1; \
+	  tools/expect_same.sh c_asm_labels_in_32_bit_objects/$$t "$$(readelf -sW $(TESTTMP)/c_al32_$$t.o | grep -c -w "alias_var\|alias_fn\|defd\|viaother")" 0 || exit 1; \
+	  tools/expect_same.sh c_asm_labels_in_32_bit_objects/$$t "$$(readelf -sW $(TESTTMP)/c_al32_$$t.o | grep -v UND | grep -c -w "FUNC.*other_sym")" 1 || exit 1; \
+	done
 	# code in file-scope asm is assembled now (it was refused here): myfunc is
 	# defined, alias2 stays weak. feature-c-file-scope-asm-that-defines-code
 	./$(COMPILER) --emit-obj test/c_file_scope_asm_code_refused.c $(TESTTMP)/c_fsalias26_r.o > /dev/null

@@ -4722,6 +4722,8 @@ begin
             ((TargetPlatform = PLATFORM_POSIX) and (FindProc('main') < 0));
 end;
 
+procedure ObjApplyAsmLabels; forward;
+
 procedure writeELF32RelIram(const outPath: AnsiString);
 { Extended ET_REL writer used when the program has `iram;` procedures: emits a
   second executable section `.iram1.text` (the IDF linker script routes it to
@@ -5211,6 +5213,7 @@ begin
   if (TargetArch <> TARGET_XTENSA) and (TargetArch <> TARGET_RISCV32) then
     ErrorNoPos('internal: writeELF32Rel serves --target=xtensa and --target=riscv32 '
         + 'only, but was dispatched for --target=' + TargetArchName(TargetArch));
+  ObjApplyAsmLabels;
   { ...and so do named data sections (ObjNsCollect), which only it emits }
   ObjNsCollect;
   if ObjNsCount > 0 then
@@ -10510,6 +10513,7 @@ begin
         + 'arm32 only');
 
   ObjCheckProcAddrBodies;
+  ObjApplyAsmLabels;
   CRegisterCDataImports;   { before anything counts ExternalCount, as the x86-64 writer }
   ObjNameRuntimeStatics;   { before ObjPlanHostedSymbols measures names }
   { i386 names only the LIVE externals, as x86-64 does (ObjPlanExtLive).
