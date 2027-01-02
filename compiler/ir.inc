@@ -10404,7 +10404,7 @@ begin
     widen one of these, look at the other.
     bug-n-a-bytearray-bound-to-a-c-pointer-parameter-passes-the-object-pointer-not-the-data }
   if PyProgramMode and (cpi >= 0) and (pathIdx >= 0) and
-     (cpi < ProcCount) and ProcExternal[cpi] and
+     ProcTakesCPointers(cpi) and
      (pathIdx < Procs[cpi].ParamCount) and
      (not Procs[cpi].Params[pathIdx].IsRef) and
      (Procs[cpi].Params[pathIdx].TypeKind = tyPointer) and

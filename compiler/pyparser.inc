@@ -25613,7 +25613,7 @@ begin
   if (code < 0) or (code >= ProcCount) then Exit;
   if (sigPi < 0) or (sigPi >= ProcCount) then Exit;
   if not Procs[code].IsFunc then Exit;
-  if ProcUnitIdx[code] >= 0 then Exit;            { pylib/pyeval, not a user def }
+  if (ProcUnitIdx[code] >= 0) and not PyProcIsNilPyDef(code) then Exit;   { pylib/pyeval, not a def }
   if Procs[code].ParamCount <> Procs[sigPi].ParamCount then Exit;
   if Procs[code].ParamCount > MAX_PROC_PARAMS then Exit;
   for i := 0 to Procs[code].ParamCount - 1 do
@@ -25697,6 +25697,7 @@ begin
   thunkPi := RegisterProc(thunkName, Procs[sigPi].IsFunc,
                           Procs[sigPi].RetType, n, pnames, ptypes);
   Procs[thunkPi].BodyAddr := -1;
+  ProcCdecl[thunkPi] := ProcCdecl[sigPi];   { C calls it: C's convention }
   if PyPendLamCount >= PY_MAX_NESTED then
     Error('Nil Python: too many pending callable-value wrappers/lambdas');
   PyPendLamTok[PyPendLamCount] := -1;    { sentinel: hand-built body, not parsed }
@@ -40324,7 +40325,7 @@ begin
       pointer, and only for a class that has a `__call__`. }
     if (i < MAX_PROC_PARAMS) and
        (Procs[procIdx].Params[i].TypeKind = tyPointer) and
-       not ((procIdx < ProcCount) and ProcExternal[procIdx]) and
+       not ProcTakesCPointers(procIdx) and
        (ASTLeft[currArg] >= 0) and
        (IntToTypeKind(ASTTk[ASTLeft[currArg]]) = tyClass) then
     begin
@@ -40435,7 +40436,7 @@ begin
       bug-n-a-bytes-expression-in-a-c-seam-argument-passes-the-wrong-pointer }
     if (i < MAX_PROC_PARAMS) and
        (Procs[procIdx].Params[i].TypeKind = tyPointer) and
-       (procIdx < ProcCount) and ProcExternal[procIdx] and
+       ProcTakesCPointers(procIdx) and
        (bytCi >= 0) and
        (ASTLeft[currArg] >= 0) and
        (ASTKind[ASTLeft[currArg]] <> AN_IDENT) and
@@ -40454,7 +40455,7 @@ begin
     end;
     if (i < MAX_PROC_PARAMS) and
        (Procs[procIdx].Params[i].TypeKind = tyPointer) and
-       (procIdx < ProcCount) and ProcExternal[procIdx] and
+       ProcTakesCPointers(procIdx) and
        (lstCi >= 0) and (bytCi >= 0) and (cpaPi >= 0) and
        (ASTLeft[currArg] >= 0) and
        (IntToTypeKind(ASTTk[ASTLeft[currArg]]) = tyClass) and
@@ -40538,6 +40539,11 @@ begin
           Result := True;
         end;
       end
+      else if (code >= 0) and (not PyTypingPass) and ProcIsCSource(procIdx) then
+        ErrorAt(CurTok.Line, 'Nil Python: ' + Procs[code].Name + ' cannot be called from C as '
+             + 'parameter ''' + Procs[procIdx].Params[i].Name + ''' of ' + Procs[procIdx].Name
+             + ': only a def at the top level of a module can, with as many parameters as C '
+             + 'passes; not a method, a lambda or a nested def that uses names around it')
       else if (code >= 0) and (not PyTypingPass) then
         { The shape neither arm above can serve: a callable whose compiled
           signature is not the slot's AND which PyDefFitsCallbackThunk declines
@@ -40589,7 +40595,13 @@ begin
         (NULL is what C means by an absent buffer), and a builtin type passed
         here is no longer refused by name. Neither is a callback question.
         bug-n-a-bytearray-bound-to-a-c-pointer-parameter-passes-the-object-pointer-not-the-data }
-      if (procIdx < ProcCount) and ProcExternal[procIdx] and
+      if ProcTakesCPointers(procIdx) and
+         (ProcParamProcSig[procIdx * MAX_PROC_PARAMS + i] >= 0) and
+         (FindProc('pyvar_cfunc') >= 0) then
+        { a function pointer, and only the run time knows the value: None or a
+          C address. The name of a def was taken above. }
+        capSym := FindProc('pyvar_cfunc')
+      else if ProcTakesCPointers(procIdx) and
          (FindProc('pyvar_cbuf') >= 0) then
       begin
         { ...and a LIST arriving this way is an array of POINTERS, exactly as

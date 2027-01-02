@@ -33935,6 +33935,12 @@ begin
   end;
   for i := 0 to nparams - 1 do
     ProcParamPtrDepth[procIdx * MAX_PROC_PARAMS + i] := pdepths[i];
+  { a function pointer parameter of a C function that Nil Python imports: a def
+    handed to it gets an entry point of this signature (PyCoerceCallableArgsIn) }
+  if PyProgramMode and ProcIsCSource(procIdx) then
+    for i := 0 to nparams - 1 do
+      if (i < MAX_PROC_PARAMS) and (ptypes[i] = tyPointer) and (pprocsig[i] >= 0) then
+        ProcParamProcSig[procIdx * MAX_PROC_PARAMS + i] := pprocsig[i];
   ProcRetPtrElemTk[procIdx] := retPtrElemTk;
   ProcRetPtrElemRec[procIdx] := retPtrElemRec;
   if Length(CProcRetBaseConst) <= procIdx then SetLength(CProcRetBaseConst, procIdx + 4096);

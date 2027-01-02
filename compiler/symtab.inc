@@ -21202,6 +21202,20 @@ begin
   Result := (procIdx >= 0) and ProcCdecl[procIdx];
 end;
 
+{ Declared by C source, a header or a .c file: bit 64 of ProcConv386 says so on
+  every target. Not a C name that is bound to a Pascal routine. }
+function ProcIsCSource(pi: Integer): Boolean;
+begin
+  Result := (pi >= 0) and (pi < ProcCount) and ((ProcConv386[pi] and 64) <> 0);
+end;
+
+{ Nil Python: is a pointer parameter of pi a C pointer to data? Then a bytes
+  arrives as its buffer. A Pascal routine's Pointer gets the object. }
+function ProcTakesCPointers(pi: Integer): Boolean;
+begin
+  Result := (pi >= 0) and (pi < ProcCount) and (ProcExternal[pi] or ProcIsCSource(pi));
+end;
+
 { i386 SysV returns a struct through a hidden FIRST STACK ARGUMENT: the caller
   stores the destination at [esp] below the arguments, the callee returns it in
   eax and pops it (`ret 4`). pxx's own convention passes it in ecx, which is

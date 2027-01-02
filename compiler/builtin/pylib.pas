@@ -1793,6 +1793,7 @@ function pybytes_cbuf(o: TObject): Pointer;
   nothing else. An empty variant (None, which is what an omitted default fills)
   has payload 0 and so answers nil, which is what a C callee wants for None.
   bug-n-a-bytearray-bound-to-a-c-pointer-parameter-passes-the-object-pointer-not-the-data }
+function pyvar_cfunc(const v: Variant; const pname: AnsiString): Pointer;
 function pyvar_cbuf(const v: Variant): Pointer;
 { The ARRAY OF POINTERS a C `char **` parameter wants, materialised as a bytes
   object so that the CALLER owns it.
@@ -8114,9 +8115,7 @@ end;
 { `o.__dict__` and vars(o): what the classes declare, the base's first, then
   what was only ever stored on this object. A declared field the program has not
   assigned yet is there too, as its zero value. }
-{ `A.__bases__`, `A.__mro__`, `A.__base__`. The runtime record of a class with
-  several bases does not say in what order they were written, so one of those
-  anywhere on the chain is refused. }
+{ `A.__bases__`, `A.__mro__`, `A.__base__`: see pycls_bases }
 function pybtype_make(code: Int64): Variant; forward;
 
 { X.__subclasses__(): the classes made so far whose base X is, in order. }
@@ -8284,6 +8283,81 @@ begin
   end;
 end;
 
+function pycls_bases(const c: Variant; const name: AnsiString): Variant; forward;
+function pybtype_bases(const c: Variant; const name: AnsiString): Variant; forward;
+
+{ `C.__mro__` where several bases are on the way up: the order of each base and
+  the bases themselves, merged. The next one is the first head that is in no
+  other tail. }
+function pycls_merged(const c: Variant): TPyList;
+var bases, rows, row: TPyList; at: array of Integer; b, h, m: Variant;
+    i, j, k, left: Integer; found, inTail: Boolean;
+begin
+  Result := TPyList.Create;
+  Result.FKind := PYSEQ_TUPLE;
+  Result.append(c);
+  m := pycls_bases(c, '__bases__');
+  bases := TPyList(pyvarobj(m));
+  rows := TPyList.Create;
+  for i := 0 to bases.count - 1 do
+  begin
+    b := bases.at(i);
+    if pyvartag(b) = 11 then h := pycls_bases(b, '__mro__') else h := pybtype_bases(b, '__mro__');
+    rows.append(h);
+  end;
+  rows.append(m);
+  SetLength(at, rows.count);
+  for i := 0 to rows.count - 1 do at[i] := 0;
+  repeat
+    left := 0;
+    found := False;
+    i := 0;
+    while (i < rows.count) and not found do
+    begin
+      b := rows.at(i);
+      row := TPyList(pyvarobj(b));
+      if at[i] < row.count then
+      begin
+        Inc(left);
+        h := row.at(at[i]);
+        inTail := False;
+        for j := 0 to rows.count - 1 do
+        begin
+          b := rows.at(j);
+          row := TPyList(pyvarobj(b));
+          for k := at[j] + 1 to row.count - 1 do
+          begin
+            b := row.at(k);
+            if (pyvartag(b) = pyvartag(h)) and (PPyVarRec(@b)^.Payload = PPyVarRec(@h)^.Payload) then inTail := True;
+          end;
+        end;
+        found := not inTail;
+      end;
+      Inc(i);
+    end;
+    if found then
+    begin
+      Result.append(h);
+      for j := 0 to rows.count - 1 do
+      begin
+        b := rows.at(j);
+        row := TPyList(pyvarobj(b));
+        if at[j] < row.count then
+        begin
+          b := row.at(at[j]);
+          if (pyvartag(b) = pyvartag(h)) and (PPyVarRec(@b)^.Payload = PPyVarRec(@h)^.Payload) then Inc(at[j]);
+        end;
+      end;
+    end;
+  until not found;
+  PXXObjRelease(Pointer(rows));
+  if left > 0 then
+  begin
+    PXXObjRelease(Pointer(Result));
+    raise TypeError.Create('Cannot create a consistent method resolution order (MRO) for the bases');
+  end;
+end;
+
 function pycls_bases(const c: Variant; const name: AnsiString): Variant;
 var l, several: TPyList; p: PClassRTTI; r: Variant; nm: AnsiString; done: Boolean; obj: Variant;
 begin
@@ -8315,6 +8389,13 @@ begin
     if Copy(p^.NamePtr^, 1, 7) <> '_pxxmi_' then
     begin
       PXXObjRelease(Pointer(l));
+      if name = '__mro__' then
+      begin
+        several := pycls_merged(c);
+        Result := several;
+        PXXObjRelease(Pointer(several));
+        Exit;
+      end;
       raise TypeError.Create('Nil Python: ' + name + ' of a class with several bases is not supported');
     end;
     p := PClassRTTI(p^.ParentRTTI);
@@ -11885,6 +11966,15 @@ begin
     Result := TPyBytes(o).FData
   else
     Result := Pointer(o);
+end;
+
+{ v for a function pointer parameter of a C function: None is NULL, an int an
+  address. A callable in a variable has no entry point that C can call. }
+function pyvar_cfunc(const v: Variant; const pname: AnsiString): Pointer;
+begin
+  if pyvartag(v) = pyvartag(pynone) then Exit(nil);
+  if pyvartag(v) in [1, 2] then Exit(Pointer(PPyVarRec(@v)^.Payload));
+  raise TypeError.Create('parameter ' + pname + ' of a C function: a callable must be named here, as a def at the top level of a module');
 end;
 
 function pyvar_cbuf(const v: Variant): Pointer;
