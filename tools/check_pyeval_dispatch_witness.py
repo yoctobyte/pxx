@@ -30,6 +30,9 @@ HEADER = re.compile(r"(function|procedure|constructor)\s+([A-Za-z0-9_.]+)")
 WITNESS = '@PyEvalDispatchMark'
 
 EXEMPT = {
+    'pycls_bases0': 'called by pycls_bases',
+    'PyClsSlotted': 'a class it looks __slots__ up on; the value does not leave it',
+    'PyIsMeta': 'a class it looks a mark up on; the value does not leave it',
     'PyMakeClosure': 'its object comes from PyMakeClosureObj, a witness',
     'pyvar_of_callable': 're-tags an object a witness made, or a bare code address (Lite calls those)',
     'PyCallKey1': 'is the full dispatch itself',
