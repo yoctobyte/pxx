@@ -54,3 +54,14 @@ Still past 8 GB at ~3 min with master 8810a56167 (+ 61c1e5aeae).
    type identity (CxtTypeKeyS-like, 'C<decl>') rather than by raw mangling.
    A C struct tag has no linkage, so a long one could also become
    `cxd<decl>`.
+
+Later the same day, both not enough, not landed
+(/scratch/pxx-sdred-cxx/omp/rawmemo-taghash.patch):
+- CxaMType in raw mode memoized like CxaRawType: the gdb stack at 3 GB moves
+  out of the mangler.
+- Struct tags over 256 characters hashed (C tags have no linkage).
+With these and the ordering cache, it still passes 8 GB at ~2 min. At 3 GB
+the memory is the C text of one function being built
+(CxgFunction, cxx_emit.inc:6833, AppendString). The next step is to measure
+that text: which names make it long (the function symbols must stay the
+full mangled names), and whether the body is repeated.
