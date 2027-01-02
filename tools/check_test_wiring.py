@@ -389,7 +389,11 @@ def consumed_by(wired, subject_paths, dir_refs=None):
     stem = {}
     for p in subject_paths:
         stem.setdefault(os.path.splitext(os.path.basename(p))[0].lower(), []).append(p)
-    uses_re = re.compile(r"^\s*uses\s+([^;]+);", re.I | re.M)
+    # Not only at the start of a line: `program qg; {$mode objfpc} uses a, b;`
+    # is one line. Comments are removed first (_strip_pascal_comments), so a
+    # sentence in a comment that says "uses x;" credits nothing.
+    uses_re = re.compile(r"(?:^|;|\binterface\b|\bimplementation\b)"
+                         r"\s*uses\s+([^;]+);", re.I | re.M)
     # …and the two halves of one uses ENTRY: see the split loop below.
     # `in`/`as` are dropped by the identifier pass matching them as names that
     # simply correspond to no test file, which is the same way the NilPy import
@@ -401,16 +405,22 @@ def consumed_by(wired, subject_paths, dir_refs=None):
     # legitimate helper (test_nilpy_file_dunder_helper.npy, imported by
     # test_nilpy_file_dunder.npy) sitting in the report, which is how a list
     # becomes something people skim.
-    py_re = re.compile(r"^\s*(?:import\s+([\w.]+)|from\s+([\w.]+)\s+import)",
-                       re.M)
-    for p in subject_paths:
-        if p not in wired and p not in reached:
-            continue                     # only follow from something wired
+    # `import x.pas as w` and `import 'x.pas' as w` name a FILE: see below.
+    py_re = re.compile(r"^\s*(?:import\s+([\w.]+|'[^'\n]+'|\"[^\"\n]+\")"
+                       r"|from\s+([\w.]+)\s+import)", re.M)
+    # Follow imports until nothing new turns up: a unit used by a unit of a
+    # wired test is compiled by that test too. Each file is read once.
+    todo = [p for p in subject_paths if p in wired or p in reached]
+    queued = set(todo)
+    while todo:
+        p = todo.pop()
         try:
             with open(os.path.join(ROOT, p), errors="replace") as f:
                 text = f.read()
         except OSError:
             continue
+        if p.lower().endswith(_PASCAL_EXTS):
+            text = _strip_pascal_comments(text)
         names = []
         for m in uses_re.findall(text):
             for n in m.split(","):
@@ -433,11 +443,27 @@ def consumed_by(wired, subject_paths, dir_refs=None):
                   for i in inc_re.findall(text)]
         for a, b in py_re.findall(text):
             # last dotted component; stdlib names simply match no test file
-            names.append((a or b).split(".")[-1].lower())
+            mod = (a or b).strip("'\"").rsplit("/", 1)[-1].lower()
+            base, ext = os.path.splitext(mod)
+            names.append(base if ext in _IMPORT_EXTS else mod.split(".")[-1])
         for n in names:
             for q in stem.get(n, ()):
                 reached.add(q)
+                if q not in queued:
+                    queued.add(q)
+                    todo.append(q)
     return reached
+
+
+_PASCAL_EXTS = (".pas", ".pp", ".inc", ".lpr", ".dpr")
+_IMPORT_EXTS = (".pas", ".pp", ".npy", ".py", ".c", ".h")
+_pas_token_re = re.compile(r"'[^'\n]*'|\{[^}]*\}|\(\*.*?\*\)|//[^\n]*", re.S)
+
+
+def _strip_pascal_comments(text):
+    """Pascal source with each comment replaced by a space; strings stay."""
+    return _pas_token_re.sub(
+        lambda m: m.group(0) if m.group(0)[0] == "'" else " ", text)
 
 
 _quoted_re = re.compile(r"'([^']*)'")

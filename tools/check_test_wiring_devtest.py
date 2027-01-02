@@ -732,6 +732,61 @@ def t_since_reports_a_runner_THIS_push_added_that_nothing_names():
     return "a runner added by this push that nothing names fails the gate"
 
 
+# ------------------------------------------------ imports of a wired test --
+
+def _import_tree(files):
+    """Only test/main.* is named by the Makefile; file bodies as given."""
+    main = [n for n in files if n.startswith("main.")][0]
+    root = _tree(makefile="all:\n\t./run test/%s\n" % main, tests=list(files))
+    for name, body in files.items():
+        open(os.path.join(root, "test", name), "w").write(body)
+    return root
+
+
+def t_a_uses_clause_later_on_the_line_is_read():
+    rc, out = _run(_import_tree({
+        "main.pas": "program qg; {$mode objfpc} uses ua, ub;\nbegin end.\n",
+        "ua.pas": "unit ua;\n", "ub.pas": "unit ub;\n"}))
+    assert rc == 0, out
+    return "`program x; {$mode ..} uses a, b;` on one line reaches a and b"
+
+
+def t_an_import_of_an_import_is_reached_also_in_a_cycle():
+    rc, out = _run(_import_tree({
+        "main.pas": "program m;\nuses zc;\nbegin end.\n",
+        "zc.pas": "unit zc;\ninterface uses yb;\nend.\n",
+        "yb.pas": "unit yb;\ninterface\nimplementation\nuses xa, zc;\nend.\n",
+        "xa.pas": "unit xa;\n"}))
+    assert rc == 0, out
+    return "imports are followed to the end, in any order"
+
+
+def t_a_nilpy_import_of_a_named_file_is_reached():
+    rc, out = _run(_import_tree({
+        "main.npy": "import ua.pas as w\nimport 'ub.pas' as v\n",
+        "ua.pas": "unit ua;\n", "ub.pas": "unit ub;\n"}))
+    assert rc == 0, out
+    return "`import x.pas as w` and `import 'x.pas' as w` reach x.pas"
+
+
+def t_a_uses_clause_in_a_pascal_comment_reaches_nothing():
+    rc, out = _run(_import_tree({
+        "main.pas": "program m;\n{ old:\nuses ua; }\n(* ; uses ua; *)\n"
+                    "// ; uses ua;\nbegin writeln('{'); end.\n",
+        "ua.pas": "unit ua;\n"}))
+    assert rc == 1 and "test/ua.pas" in out, out
+    return "a commented-out uses clause is not an import"
+
+
+def t_an_import_from_an_UNWIRED_file_reaches_nothing():
+    rc, out = _run(_import_tree({
+        "main.pas": "program m;\nbegin end.\n",
+        "other.pas": "program o;\nuses ua;\nbegin end.\n",
+        "ua.pas": "unit ua;\n"}))
+    assert rc == 1 and "test/ua.pas" in out and "test/other.pas" in out, out
+    return "only imports that start at a wired file count"
+
+
 TESTS = [t_a_commented_mention_does_not_wire_a_file,
          t_a_hash_comment_inside_a_recipe_body_does_not_wire,
          t_a_real_rule_still_wires,
@@ -772,7 +827,12 @@ TESTS = [t_a_commented_mention_does_not_wire_a_file,
          t_a_doc_mentioning_a_runner_does_not_clear_it,
          t_the_checker_NAMING_a_runner_in_its_own_source_does_not_clear_it,
          t_since_reports_a_runner_THIS_push_added_that_nothing_names,
-         t_THIS_devtest_is_not_evidence_for_either_census]
+         t_THIS_devtest_is_not_evidence_for_either_census,
+         t_a_uses_clause_later_on_the_line_is_read,
+         t_an_import_of_an_import_is_reached_also_in_a_cycle,
+         t_a_nilpy_import_of_a_named_file_is_reached,
+         t_a_uses_clause_in_a_pascal_comment_reaches_nothing,
+         t_an_import_from_an_UNWIRED_file_reaches_nothing]
 
 
 def main():

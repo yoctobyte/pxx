@@ -53,3 +53,15 @@ Two real gaps were hidden in this noise. cchar_escapes_b78.c and
 csizeof_deref_ptr_b79.c had been removed from their row by f692d44ee5
 (26 Dec, a Nil Python batch) and ran nowhere for a week. A report full of
 false positives is how such a drop gets skimmed past.
+
+## 2027-01-02: blind spots 1, 2 and 3 fixed (Track T's patch)
+
+Track T wrote the patch on seven (outbox/pxx-check-test-wiring.patch) and
+pxx applied it. It reads `uses` after `;`, `interface`, `implementation` or
+a directive, with Pascal comments stripped and string literals kept;
+follows imports to a fixed point, cycles included; and reads
+`import x.pas as w` / `import 'x.pas' as w`. It comes with five new guards
+in check_test_wiring_devtest.py, one of them negative: an import from an
+unwired file counts for nothing. The 15 UNWIRED.txt entries for imported
+units are removed. Still open: blind spot 4 (names that runners build),
+whose 18 entries stay.
