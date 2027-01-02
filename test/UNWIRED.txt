@@ -206,4 +206,3 @@ test/c_stack_args_caller.c  run by tools/c_vector_abi_mixed.sh with the prefix c
 test/c_stack_args_callee.c  run by tools/c_vector_abi_mixed.sh with the prefix c_stack_args (computed name, cc5824bbba)
 test/link_eh_frame_set.c  compiled by the `for f in link_eh_frame_set link_eh_frame_set_b` loop of the --link rows (34758858d3)
 test/link_eh_frame_set_b.c  compiled by the `for f in link_eh_frame_set link_eh_frame_set_b` loop of the --link rows (34758858d3)
-test/c_a64_stack_float_argument.c  compiled by the test-aarch64 `for t in c_aligned_local ... ` loop (f117b1fe8d)

@@ -72,7 +72,6 @@ OPT_OUT = {
     "test-sqlite-parity": ("hole", SIX),
     "test-wasm32": ("hole", SIX + " (51 jobs, 49 of them qemu)"),
     "test-c-abi-cross": ("hole", "no placement recorded (found by this guard, 2026-11-21)"),
-    "test-c-abi-glibc-oracle": ("hole", "no placement recorded (found by this guard, 2026-11-21)"),
     "test-c-float-const-cross": ("hole", "no placement recorded (found by this guard, 2026-11-21)"),
     "test-packenum-gcc-oracle": ("hole", "no placement recorded (found by this guard, 2026-11-21)"),
     "test-packrecords-c-gcc-oracle": ("hole", "no placement recorded (found by this guard, 2026-11-21)"),
