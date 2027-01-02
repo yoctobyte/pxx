@@ -4971,7 +4971,14 @@ begin
     TiSpanE := DataLen;
     if DumpRTTI then DumpRTTITables;
     EmitResources;
-  end;
+  end
+  else
+    { Rust, BASIC and the other front ends get no class RTTI, but a record of
+      theirs with a String field is still copied and finalized through its
+      layout descriptor; without one every such program failed with "record
+      reference to a record with no RTTI" (test_rust_traits.rs, since
+      89b5c896e6). }
+    EmitLayoutRTTIAlone;
   { Resolve every negative data-ref sentinel Fixups[] carries. The eight
     families and the order they must be tested in live in ONE place --
     ResolveDataRefSentinel in emit.inc -- because wasm32 needs the same chain

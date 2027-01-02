@@ -1465,6 +1465,20 @@ begin
   for ci := 0 to MAX_UCLASS - 1 do UClsRttiBodyS[ci] := -1;
 end;
 
+{ The layout descriptors without the rest of EmitRTTI, for a front end that
+  emits no class RTTI. Only when some record needs one, so a C program's data
+  does not move. }
+procedure EmitLayoutRTTIAlone;
+var ci: Integer;
+    need: Boolean;
+begin
+  need := False;
+  for ci := 0 to UClsCount - 1 do
+    if UClsIsRecord[ci] and RecordHasManagedFields(ci + REC_UCLASS_BASE) then
+      need := True;
+  if need then EmitLayoutRTTI;
+end;
+
 { Does a NilPy program make names at run time, so that any method of a built-in
   class may be asked for: eval and exec, getattr with a name that is no literal? }
 function PyProgramMakesNames: Boolean;

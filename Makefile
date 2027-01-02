@@ -21819,6 +21819,8 @@ test-core: $(COMPILER)
 	# pins that several write!s accumulate rather than overwrite.
 	./$(COMPILER) test/test_rust_traits.rs $(TESTTMP)/test_rust_traits26
 	tools/expect_same.sh test_rust_traits26 "$$($(TESTTMP)/test_rust_traits26)" "$$(printf 'area 16 15\nmv 12-28\nts 12-28\nvia <12-28>\ntag [w=7]\ndbg Move { from: 12, to: 28 }')"
+	./$(COMPILER) test/test_rust_a_struct_with_a_string_field_is_laid_out.rs $(TESTTMP)/test_rust_strfield26 > /dev/null
+	$(TESTTMP)/test_rust_strfield26 | diff test/test_rust_a_struct_with_a_string_field_is_laid_out.expected -
 	# ArrayVec-shaped fixed-capacity vector of structs. The rung is
 	# `[Name { .. }; N]` -- a repeat array whose element is a STRUCT literal --
 	# in both positions it can appear: a `let` initializer and a struct FIELD
