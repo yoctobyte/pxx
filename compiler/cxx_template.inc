@@ -5348,6 +5348,48 @@ begin
   end;
 end;
 
+{ memo entry i, an instance made before the template's latest class
+  specialization was chained: made from the primary (or a partial
+  specialization) while an explicit specialization for its arguments came
+  later, it takes that specialization's members and bases from then on }
+procedure CxtRecheckSpecEntry(i, targs: Integer);
+var tmpl, spec, sargs, e: Integer;
+begin
+  CxtSpecEpoch[i] := CtClassSpecEpoch;
+  tmpl := CxtSpecTmpl[i];
+  if (CtDPattern[CxtSpecDecl[i]] >= 0) and (CtDSpecFirst[tmpl] >= 0) and (targs >= 0) then begin
+    spec := CxtChooseSpec(tmpl, targs, sargs);
+    if (spec >= 0) and (sargs < 0) and (spec <> CxtSpecDecl[i]) then begin
+      { the instance takes the specialization's members and bases, and
+        stays the one class: types made before the specialization name
+        it (llvm DenseMapInfo<AA::RangeTy> in AttributorAttributes.cpp,
+        named by Attributor.h's DenseMap<AA::RangeTy, ...>). Switched to
+        the specialization's decl instead, the two were different
+        classes, and DenseMapIterator<..., true> did not convert }
+      e := CxtSpecDecl[i];
+      CtDInner[e] := CtDInner[spec];
+      CtDBases[e] := CtDBases[spec];
+      CtDFlags[e] := CtDFlags[e] or (CtDFlags[spec] and cdfDefined);
+    end;
+  end;
+end;
+
+{ every instance made while the unit was still being parsed, once it is
+  parsed: one that no later lookup asks for again still takes an explicit
+  specialization declared after it. clang ASTContext.cpp defines
+  `template <> struct llvm::DenseMapInfo<llvm::FoldingSetNodeID>` after
+  DeclOpenMP.h made DenseMapInfo<FoldingSetNodeID> from the empty primary
+  (while parsing); ASTContext's DenseMap<FoldingSetNodeID, AutoType *>
+  names that instance as a class, so nothing looked it up again, and
+  doFind found no `isEqual` }
+procedure CxtRecheckSpecInstances;
+var i: Integer;
+begin
+  for i := 0 to CxtSpecN - 1 do
+    if (CxtSpecEpoch[i] <> CtClassSpecEpoch) and (CxtSpecDecl[i] >= 0) then
+      CxtRecheckSpecEntry(i, CtDTArgs[CxtSpecDecl[i]]);
+end;
+
 function CxtInstantiateClass0(tmpl, targs: Integer; sigCtx: Boolean): Integer; forward;
 
 { (the instance's own bases, fields and nested classes are not in the
@@ -5553,7 +5595,7 @@ begin
 end;
 
 function CxtInstantiateClass0(tmpl, targs: Integer; sigCtx: Boolean): Integer;
-var key: AnsiString; i, j, nb, bt, pat, c, m, nm, l, nl, b, spec, sargs, pushed, base, encP, encA, nest, e: Integer; params: Integer; bases: array of Integer;
+var key: AnsiString; i, j, nb, bt, pat, c, m, nm, l, nl, b, spec, sargs, pushed, base, encP, encA, nest: Integer; params: Integer; bases: array of Integer;
     failed: Boolean;
 begin
   { the same template-id again while its own arguments are being
@@ -5599,24 +5641,7 @@ begin
     cloned ChildrenGetterTy<BasicBlock>, before CFG.h's specialization;
     df_iterator found the primary's (NodeRef UnknownGraphTypeError) and
     GVNHoist's depth_first had no viable `==` }
-  if (i >= 0) and (CxtSpecEpoch[i] <> CtClassSpecEpoch) then begin
-    CxtSpecEpoch[i] := CtClassSpecEpoch;
-    if (CtDPattern[CxtSpecDecl[i]] >= 0) and (CtDSpecFirst[tmpl] >= 0) then begin
-      spec := CxtChooseSpec(tmpl, targs, sargs);
-      if (spec >= 0) and (sargs < 0) and (spec <> CxtSpecDecl[i]) then begin
-        { the instance takes the specialization's members and bases, and
-          stays the one class: types made before the specialization name
-          it (llvm DenseMapInfo<AA::RangeTy> in AttributorAttributes.cpp,
-          named by Attributor.h's DenseMap<AA::RangeTy, ...>). Switched to
-          the specialization's decl instead, the two were different
-          classes, and DenseMapIterator<..., true> did not convert }
-        e := CxtSpecDecl[i];
-        CtDInner[e] := CtDInner[spec];
-        CtDBases[e] := CtDBases[spec];
-        CtDFlags[e] := CtDFlags[e] or (CtDFlags[spec] and cdfDefined);
-      end;
-    end;
-  end;
+  if (i >= 0) and (CxtSpecEpoch[i] <> CtClassSpecEpoch) then CxtRecheckSpecEntry(i, targs);
   if i >= 0 then begin Result := CxtSpecDecl[i]; Exit; end;
   { an instance whose arguments nest instances of its own template too
     deep is left incomplete: an expression template's member signatures

@@ -15801,7 +15801,8 @@ CXX17_ROW := \
   cpp17/return_0_to_a_unique_ptr_skips_its_explicit_ctor_template cpp17/function_type_argument_spelled_two_ways_is_one_instance cpp17/a_member_pointer_spelled_with_the_injected_class_name_takes_the_instance_member cpp17/a_new_array_of_a_class_with_default_arguments_destroys_their_temporaries_per_element \
   cpp17/a_pointer_to_member_function_is_a_constant_initializer_of_a_global cpp17/a_class_whose_base_template_names_another_instance_as_its_base_is_laid_out \
   cpp17/a_class_naming_its_wrapped_state_in_its_body_keeps_the_vectors_size_type \
-   cpp17/call_once_and_async_reach_libstdcxx_thread_locals
+   cpp17/call_once_and_async_reach_libstdcxx_thread_locals \
+   cpp17/an_instance_made_while_parsing_takes_a_later_explicit_specialization
 
 test-core: $(COMPILER)
 	# an indirect call with over six arguments passed no place for its result

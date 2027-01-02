@@ -10009,6 +10009,7 @@ begin
   CxtSpecArgResolve := @CxsResolveT;     { an explicit specialization's argument types }
   CxsLateExternInstances;
   CxtRechainFuncSpecs;   { explicit function specializations on the template of their type }
+  CxtRecheckSpecInstances;   { instances made while parsing, before a later explicit specialization }
   SetLength(CxsDone, CtNN_ + 1024);
   SetLength(CxsUsed, CtDN + 1024);
   SetLength(CxsUsedBy, CtDN + 1024);

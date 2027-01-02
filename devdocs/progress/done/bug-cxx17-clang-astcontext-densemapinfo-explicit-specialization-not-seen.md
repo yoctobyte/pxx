@@ -1,6 +1,6 @@
 # clang ASTContext.cpp: DenseMap<FoldingSetNodeID, ...> uses the primary DenseMapInfo
 
-Status: open (C++ lane). Found by the clang census (census 5), 2026-12-27.
+Status: done (C++ lane), 2027-01-02. Found by the clang census (census 5), 2026-12-27.
 
 ## Symptom
 
@@ -38,3 +38,25 @@ Reduce DeclOpenMP.h itself (a scratch copy) to the declaration that
 triggers it. Likely fix: an explicit specialization declared after an
 implicit instance of the same arguments that nobody needed complete
 should replace it (g++ never instantiates DenseMapInfo there).
+
+## Fixed 2027-01-02
+
+Cause, from a stack dump at the first DenseMapInfo<FoldingSetNodeID>
+instance: it is made WHILE PARSING. In DeclOpenMP.h a type name inside a
+class derived from a template specialization makes the parser look for an
+injected class name in that base (CpInjectedBaseOf → CpSpecScopeHook), which
+instantiates the base; folding its value argument evaluates an enumerator
+that takes sizeof of a class, which prepares the class, completes a
+DenseMap's default KeyInfoT and makes DenseMapInfo<FoldingSetNodeID> from
+the empty primary. ASTContext.cpp's explicit specialization comes later.
+CxtInstantiateClass0 already moves such an instance onto a later
+specialization, but only when the instance is looked up again, and
+ASTContext's DenseMap names it as a class: nobody did.
+
+Fix: CxtRecheckSpecInstances at sema start (after the parse) runs that
+same check (now CxtRecheckSpecEntry) over every memo entry made before the
+last class specialization was chained. ASTContext.cpp compiles.
+
+Test: test/cpp17/an_instance_made_while_parsing_takes_a_later_explicit_specialization.cpp
+(the same shape with std-free classes; = g++, the old build gives the
+same `isEqual` error).
