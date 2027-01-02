@@ -111,3 +111,37 @@ spelling of one type gets the same key. It is not a find (that is the
 path 2c9624737b changed). Keying that argument without instantiating needs
 a canonical key that equals the one its instance would give. That is what
 the 2027-01-01 attempt lacked, and why it moved the failure instead.
+
+## 2027-01-02 (later): three eager paths, each removal exposes the next
+
+Probe: a name stack of CxtInstantiateClass plus Dump_Stack at the first
+`_Variant_storage` whose key starts `class:2:n` (the unfolded
+_S_trivial_dtor). Experiments, each switched by an environment variable
+in a debug build (not landed):
+
+1. As found before: CxtInstantiateClass0 keying its own arguments
+   (CxtTypeKeyS, ctkSpecial arm) instantiates vector<Decl>'s argument.
+   Taking CxtFindInstance there, otherwise the early `S<decl><args>` key:
+   the path moves to 2.
+2. CxtCompleteArgs → a default argument → CxtMemberType (the ctkSpecial
+   branch after the decltype one: a member typedef that names a
+   template-id is instantiated at once): `__alloc_traits<allocator<
+   variant<...>>>`'s value_type instantiated variant<ModuleDecl,
+   ExternModuleDecl>. Taking CxtFindInstance there too: the path moves to 3
+   (with 2 alone, it goes through vector → allocator → variant instead).
+3. CxsPrepClass: `decltype (declval<ModuleDecl &>().~ModuleDecl ())` in
+   __is_destructible_impl prepares ModuleDecl, which prepares every
+   member's type and every member function's signature, recursively
+   (CxsResolveT instantiates each template-id it meets and prepares the
+   instance): ModuleDecl → vector<Decl> → ... → variant<12>, which needs
+   is_trivially_destructible<ModuleDecl>, still being worked out.
+
+So the cause is general eagerness: a class is "prepared" by resolving
+and instantiating everything its members and signatures name, where C++
+instantiates a class only when it must be complete. Fixing it means
+lazy preparation (signatures resolved on first use), which is broad and
+touches every C++ corpus; or breaking the cycle at the value: an
+instance whose value argument did not fold only because a class it needs
+is mid-instantiation is not memoized, and that not-memoized state goes up
+to each instance that took it as a base (like CxbSawCloning for layouts).
+Neither was tried past the probe. Model: /data/tmp/pxx-sdred/vr/r.cpp.
