@@ -334,7 +334,7 @@ procedure CxgEhRegister(d: Integer);
 var cls, ec: Integer; cnt: Int64; nm: AnsiString;
 begin
   if not CxgEhEnabled then Exit;
-  if d >= Length(CxgEhReg) then SetLength(CxgEhReg, d + 256);
+  if d >= Length(CxgEhReg) then SetLength(CxgEhReg, d + d div 2 + 256);
   nm := CxgLocalName(d);
   ec := CxgArrElem(CtDType[d], cnt);
   if ec >= 0 then
@@ -650,7 +650,7 @@ begin
     std::min and kept its guard: 39% of llvm APIntTest
     SolveQuadraticEquationWrap's instructions }
   if ((CtDFlags[g] and cdfVirtual) <> 0) or (CtDBody[g] < 0) then Exit;
-  if g >= Length(CxgEhFnMemo) then SetLength(CxgEhFnMemo, CtDN + 1024);
+  if g >= Length(CxgEhFnMemo) then SetLength(CxgEhFnMemo, CtDN + CtDN div 2 + 1024);
   case CxgEhFnMemo[g] of
     1, 3: Exit;
     2: begin Result := True; Exit; end;
@@ -658,7 +658,7 @@ begin
   CxgEhFnMemo[g] := 1;
   if (CtDFlags[g] and cdfCtor) <> 0 then Result := CxgEhCtorNoThrow(g, 0)
   else Result := CxgEhNoThrow(CtDBody[g], 0);
-  if g >= Length(CxgEhFnMemo) then SetLength(CxgEhFnMemo, CtDN + 1024);
+  if g >= Length(CxgEhFnMemo) then SetLength(CxgEhFnMemo, CtDN + CtDN div 2 + 1024);
   if Result then CxgEhFnMemo[g] := 2 else CxgEhFnMemo[g] := 3;
 end;
 

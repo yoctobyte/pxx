@@ -466,7 +466,11 @@ const
   STRING_CAP  = 8388608;      { 8 MB }
   { the token character pool (TokChars): its own size since gcc's generated
     insn-output.cc lowers to C whose token text passes 8 MB }
-  TOKCHAR_CAP = 67108864;     { 64 MB }
+  { 256 MB: llvm OpenMPDecompositionTest.cpp's C has 98 MB of distinct
+    mangled names (std::variant over ~100 alternatives), after the C lexer
+    shares repeated long identifiers (CLexIdFind); 568 MB without that.
+    BSS: pages never touched cost nothing }
+  TOKCHAR_CAP = 268435456;
   MAX_TOKENS  = 2097152;
   { "No bound" for a TOKEN INDEX — MainProgramTokCount before the main program's
     extent is known, DbgMainTokEnd when every token is still main-file. It used

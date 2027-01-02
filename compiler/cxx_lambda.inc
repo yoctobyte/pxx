@@ -406,11 +406,11 @@ var cls, op, fn, cap, d, k, t, first, init, saveFn, saveCls, saveCv, saveScope, 
     byRef, thisDone: Boolean;
 begin
   cls := CtNDecl[n];
-  if cls >= Length(CxlNode) then SetLength(CxlNode, cls + 1024);
+  if cls >= Length(CxlNode) then SetLength(CxlNode, cls + cls div 2 + 1024);
   if cls >= Length(CxlThisT) then
   begin
     k := Length(CxlThisT);
-    SetLength(CxlThisT, cls + 1024);
+    SetLength(CxlThisT, cls + cls div 2 + 1024);
     while k < Length(CxlThisT) do begin CxlThisT[k] := -1; Inc(k); end;
   end;
   CxlThisT[cls] := -1;

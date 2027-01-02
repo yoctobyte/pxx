@@ -1531,7 +1531,7 @@ begin
       declared in it }
     if r >= Length(CxtTmplClassMemo) then begin
       i := Length(CxtTmplClassMemo);
-      SetLength(CxtTmplClassMemo, r + 256);
+      SetLength(CxtTmplClassMemo, r + r div 2 + 256);
       while i < Length(CxtTmplClassMemo) do begin CxtTmplClassMemo[i] := -2; i := i + 1; end;
     end;
     if CxtTmplClassMemo[r] = -2 then begin
@@ -5248,8 +5248,8 @@ begin
   if ns >= Length(CxtFrScanned) then
   begin
     n := Length(CxtFrScanned);
-    SetLength(CxtFrScanned, ns + 256); SetLength(CxtFrCandHead, ns + 256); SetLength(CxtFrCandTail, ns + 256);
-    for i := n to ns + 255 do begin CxtFrScanned[i] := -2; CxtFrCandHead[i] := -1; CxtFrCandTail[i] := -1; end;
+    SetLength(CxtFrScanned, ns + ns div 2 + 256); SetLength(CxtFrCandHead, ns + ns div 2 + 256); SetLength(CxtFrCandTail, ns + ns div 2 + 256);
+    for i := n to Length(CxtFrScanned) - 1 do begin CxtFrScanned[i] := -2; CxtFrCandHead[i] := -1; CxtFrCandTail[i] := -1; end;
   end;
   if CxtFrScanned[ns] = -2 then f := CtSFirst[ns]
   else f := CtDNextInScope[CxtFrScanned[ns]];
@@ -5257,7 +5257,7 @@ begin
   begin
     if ((CtDKind[f] = cdkFunc) or (CtDKind[f] = cdkTemplate)) and ((CtDFlags[f] and cdfInstantiated) = 0) then
     begin
-      if f >= Length(CxtFrCandNext) then SetLength(CxtFrCandNext, f + 4096);
+      if f >= Length(CxtFrCandNext) then SetLength(CxtFrCandNext, f + f div 2 + 4096);
       CxtFrCandNext[f] := -1;
       if CxtFrCandTail[ns] < 0 then CxtFrCandHead[ns] := f else CxtFrCandNext[CxtFrCandTail[ns]] := f;
       CxtFrCandTail[ns] := f;

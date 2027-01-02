@@ -100,12 +100,12 @@ var i, o: Integer;
 begin
   if Length(CxbDeclMemo) < CtDN then begin
     o := Length(CxbDeclMemo);
-    SetLength(CxbDeclMemo, CtDN + 64); SetLength(CxbLocalMemo, CtDN + 64);
+    SetLength(CxbDeclMemo, CtDN + CtDN div 2 + 64); SetLength(CxbLocalMemo, CtDN + CtDN div 2 + 64);
     for i := o to Length(CxbDeclMemo) - 1 do begin CxbDeclMemo[i] := -1; CxbLocalMemo[i] := -1; end;
   end;
   if Length(CxbTypeMemo) < CtTN_ then begin
     o := Length(CxbTypeMemo);
-    SetLength(CxbTypeMemo, CtTN_ + 64);
+    SetLength(CxbTypeMemo, CtTN_ + CtTN_ div 2 + 64);
     for i := o to Length(CxbTypeMemo) - 1 do CxbTypeMemo[i] := -1;
   end;
 end;

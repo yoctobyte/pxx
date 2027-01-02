@@ -812,7 +812,7 @@ begin
   if Result and not CxeEnumInPattern(d) then begin
     if d >= Length(CxeEnumHas) then begin
       old := Length(CxeEnumHas);
-      SetLength(CxeEnumHas, d + 1024); SetLength(CxeEnumMemo, d + 1024);
+      SetLength(CxeEnumHas, d + d div 2 + 1024); SetLength(CxeEnumMemo, d + d div 2 + 1024);
       for i := old to Length(CxeEnumHas) - 1 do CxeEnumHas[i] := False;
     end;
     CxeEnumHas[d] := True; CxeEnumMemo[d] := v;

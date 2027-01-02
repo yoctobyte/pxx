@@ -1135,7 +1135,7 @@ begin
     begin
       if inner >= Length(CpUsingSeen) then begin
         old := Length(CpUsingSeen);
-        SetLength(CpUsingSeen, inner + 4096);
+        SetLength(CpUsingSeen, inner + inner div 2 + 4096);
         for i := old to Length(CpUsingSeen) - 1 do CpUsingSeen[i] := 0;
       end;
       if CpUsingSeen[inner] <> CpUsingSerial then

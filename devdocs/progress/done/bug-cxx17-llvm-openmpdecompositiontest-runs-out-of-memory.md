@@ -65,3 +65,39 @@ the memory is the C text of one function being built
 (CxgFunction, cxx_emit.inc:6833, AppendString). The next step is to measure
 that text: which names make it long (the function symbols must stay the
 full mangled names), and whether the body is repeated.
+
+## Fixed 2027-01-02: heap fragmentation, then the token pool
+
+The unit now compiles: rc 0, 1232 s, 6.4 GB peak, a 205 MB object.
+
+1. The out-of-memory was fragmentation, not live data. FPC heap at the
+   2800th emitted function: 1031 MB used, 5986 MB size, 4954 MB free.
+   A memory-manager hook logging every block of 1 MB or more put 33 GB
+   of reallocations in CxgFunction's AppendString to CxgFuncs (and
+   CxgProtos, CxgTypes through CxgNeedProto): each append moved a string
+   of tens of MB to a block a little larger than the one it freed, and
+   the freed blocks were never reused. Fix: CxgSpillAll (cxx_emit.inc), at
+   every function, moves each of CxgFwd, CxgTypes, CxgProtos, CxgFuncs
+   past 1 MB into a list of pieces; CxgUnspill joins each with one
+   allocation at the end. CxgGlobals is kept whole, as code keeps offsets
+   into it. The side tables indexed by decl, type, node or scope id
+   (CxbDeclMemo, CxsUsed, CxgTagMemo, ...) also grow by half now instead
+   of a fixed 64..4096: same pattern, smaller.
+2. The C it writes is 574 MB: 1.56 M identifiers, 568 MB of identifier
+   text, 112581 distinct, 98 MB of which are distinct names of 24 chars or
+   more (up to 4268). The C lexer copied every occurrence into the 64 MB
+   token pool ("token char pool overflow"). Now an identifier of 24 chars
+   or more is stored once (CLexIdFind, clexer.inc; a hit is compared
+   character by character), and TOKCHAR_CAP is 256 MB.
+
+Tried before and not needed (patches kept): the partial-ordering cache
+(claude/ordcache; cuts synthesized types 171542 -> 318, worth landing on
+its own later), the raw-mode mangler memo and hashed long struct tags
+(rawmemo-taghash.patch).
+
+Test: cpp17/more_than_a_megabyte_of_c_functions_naming_long_types (3.7 MB
+of C, equal to g++).
+
+Still slow: 20 min for one unit, most of it writing and re-lexing 574 MB
+of C. Shorter C names for types with internal linkage would be the next
+step (perf, not a fault).

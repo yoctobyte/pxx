@@ -2167,8 +2167,80 @@ begin
   end;
 end;
 
+{ A long identifier's characters, shared. The C that the C++ frontend
+  writes names each instance by its mangled name, thousands of characters
+  for std::variant over llvm's ~100-alternative tomp::ClauseT, and names it
+  at every use: OpenMPDecompositionTest.cpp's C filled the 64 MB pool with
+  copies ("token char pool overflow"). An identifier of 24 characters or
+  more is looked up by hash and, if the same text is in the pool already,
+  its token points there. A hit is checked character by character, so a
+  stale slot (the pool rewound) only costs a miss. Only identifiers: the
+  pool text of a token is never written in place afterwards. }
+var CLexIdHash: array of Integer;   { slot -> pool offset + 1, 0 = empty }
+    CLexIdHashLen: array of Integer;
+    CLexIdHashN: Integer = 0;
+
+function CLexIdHashOf(const s: AnsiString): LongWord;
+var i: Integer; h: LongWord;
+begin
+  h := 2166136261;
+  for i := 1 to Length(s) do h := (h xor Ord(s[i])) * 16777619;
+  Result := h;
+end;
+
+function CLexIdSame(off: Integer; const s: AnsiString): Boolean;
+var i: Integer;
+begin
+  Result := False;
+  if (off < 0) or (off + Length(s) > TokCharLen) then Exit;
+  for i := 1 to Length(s) do
+    if TokChars[off + i - 1] <> s[i] then Exit;
+  Result := True;
+end;
+
+procedure CLexIdRehash;
+var oldH, oldL: array of Integer; i, j, n: Integer; h: LongWord; t: AnsiString; k: Integer;
+begin
+  oldH := CLexIdHash; oldL := CLexIdHashLen;
+  n := Length(oldH) * 2;
+  if n < 4096 then n := 4096;
+  SetLength(CLexIdHash, 0); SetLength(CLexIdHashLen, 0);
+  SetLength(CLexIdHash, n); SetLength(CLexIdHashLen, n);
+  CLexIdHashN := 0;
+  for i := 0 to Length(oldH) - 1 do
+    if (oldH[i] > 0) and (oldH[i] - 1 + oldL[i] <= TokCharLen) then
+    begin
+      SetLength(t, oldL[i]);
+      for k := 1 to oldL[i] do t[k] := TokChars[oldH[i] - 1 + k - 1];
+      h := CLexIdHashOf(t);
+      j := Integer(h and LongWord(n - 1));
+      while CLexIdHash[j] <> 0 do j := (j + 1) and (n - 1);
+      CLexIdHash[j] := oldH[i]; CLexIdHashLen[j] := oldL[i];
+      Inc(CLexIdHashN);
+    end;
+end;
+
+{ the pool offset of s if it is there already, else -1 }
+function CLexIdFind(const s: AnsiString; var slot: Integer): Integer;
+var j, n: Integer;
+begin
+  Result := -1;
+  if (CLexIdHashN + 1) * 2 > Length(CLexIdHash) then CLexIdRehash;
+  n := Length(CLexIdHash);
+  j := Integer(CLexIdHashOf(s) and LongWord(n - 1));
+  while CLexIdHash[j] <> 0 do
+  begin
+    if (CLexIdHashLen[j] = Length(s)) and CLexIdSame(CLexIdHash[j] - 1, s) then
+    begin
+      Result := CLexIdHash[j] - 1; Exit;
+    end;
+    j := (j + 1) and (n - 1);
+  end;
+  slot := j;
+end;
+
 procedure CLexAll;
-var off, len, i: Integer; k: TTokenKind;
+var off, len, i, idSlot, idOff: Integer; k: TTokenKind;
 begin
   CLexParenDepth := 0; CLexAtomicTop := 0;
   CLexAliasCount := 0;
@@ -2319,13 +2391,32 @@ begin
     begin
       off := TokCharLen;
       len := Length(CurTok.SVal);
-      if TokCharLen + len > TOKCHAR_CAP then Error('token char pool overflow');
-      Tokens[TokCount].SOffset := off;
-      Tokens[TokCount].SLen    := len;
-      for i := 1 to len do
+      idSlot := -1;
+      if (k = tkIdent) and (len >= 24) then
       begin
-        TokChars[TokCharLen] := CurTok.SVal[i];
-        Inc(TokCharLen);
+        idOff := CLexIdFind(CurTok.SVal, idSlot);
+        if idOff >= 0 then
+        begin
+          Tokens[TokCount].SOffset := idOff;
+          Tokens[TokCount].SLen    := len;
+          len := -1;
+        end;
+      end;
+      if len >= 0 then
+      begin
+        if TokCharLen + len > TOKCHAR_CAP then Error('token char pool overflow');
+        Tokens[TokCount].SOffset := off;
+        Tokens[TokCount].SLen    := len;
+        for i := 1 to len do
+        begin
+          TokChars[TokCharLen] := CurTok.SVal[i];
+          Inc(TokCharLen);
+        end;
+        if idSlot >= 0 then
+        begin
+          CLexIdHash[idSlot] := off + 1; CLexIdHashLen[idSlot] := len;
+          Inc(CLexIdHashN);
+        end;
       end;
     end
     else

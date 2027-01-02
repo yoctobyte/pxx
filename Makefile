@@ -15803,7 +15803,8 @@ CXX17_ROW := \
   cpp17/a_class_naming_its_wrapped_state_in_its_body_keeps_the_vectors_size_type \
    cpp17/call_once_and_async_reach_libstdcxx_thread_locals \
    cpp17/an_instance_made_while_parsing_takes_a_later_explicit_specialization \
-   cpp17/a_programs_own_thread_local_and_libstdcxxs_imported_ones_work_together
+   cpp17/a_programs_own_thread_local_and_libstdcxxs_imported_ones_work_together \
+   cpp17/more_than_a_megabyte_of_c_functions_naming_long_types
 
 test-core: $(COMPILER)
 	# an indirect call with over six arguments passed no place for its result

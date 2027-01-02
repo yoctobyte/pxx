@@ -291,7 +291,7 @@ begin
   if cls >= Length(CxgTagMemo) then
   begin
     i := Length(CxgTagMemo);
-    SetLength(CxgTagMemo, cls + 1024);
+    SetLength(CxgTagMemo, cls + cls div 2 + 1024);
     while i < Length(CxgTagMemo) do begin CxgTagMemo[i] := ''; Inc(i); end;
   end;
   if (cls >= 0) and (CxgTagMemo[cls] <> '') then begin Result := CxgTagMemo[cls]; Exit; end;
@@ -616,7 +616,7 @@ begin
   if cls >= Length(CxgStructDone) then
   begin
     i := Length(CxgStructDone);
-    SetLength(CxgStructDone, CtDN + 256);
+    SetLength(CxgStructDone, CtDN + CtDN div 2 + 256);
     while i < Length(CxgStructDone) do begin CxgStructDone[i] := 0; Inc(i); end;
   end;
   if (CxgStructDone[cls] = 1) or (CxgStructDone[cls] = 2) then Exit;
@@ -6711,12 +6711,57 @@ begin
   Result := Result + rest;
 end;
 
+{ The unit-wide output strings, spilled in pieces. Appending to one string
+  of tens of MB reallocated it at every append to a block a little larger
+  than the one just freed, and the freed blocks were never reused:
+  OpenMPDecompositionTest.cpp's 1 GB of live data took 6 GB of heap,
+  5 GB of it free, and the unit ran out of memory. CxgSpillAll moves each
+  of these (append-only until the end) into a list of ~1 MB pieces at every
+  function; CxgUnspill joins a list and its tail with one allocation. }
+var CxgSpillK: array[0..3] of array of AnsiString;
+    CxgSpillN: array[0..3] of Integer;
+
+procedure CxgSpill1(k: Integer; var buf: AnsiString);
+begin
+  if Length(buf) < 1048576 then Exit;
+  if CxgSpillN[k] >= Length(CxgSpillK[k]) then SetLength(CxgSpillK[k], CxgSpillN[k] * 2 + 16);
+  CxgSpillK[k][CxgSpillN[k]] := buf;
+  Inc(CxgSpillN[k]);
+  buf := '';
+end;
+
+procedure CxgSpillAll;
+begin
+  CxgSpill1(0, CxgFwd);
+  CxgSpill1(1, CxgTypes);
+  CxgSpill1(2, CxgProtos);
+  CxgSpill1(3, CxgFuncs);
+end;
+
+function CxgUnspill(k: Integer; const buf: AnsiString): AnsiString;
+var i, n, at: Integer;
+begin
+  n := Length(buf);
+  for i := 0 to CxgSpillN[k] - 1 do n := n + Length(CxgSpillK[k][i]);
+  SetLength(Result, n);
+  at := 1;
+  for i := 0 to CxgSpillN[k] - 1 do
+  begin
+    if Length(CxgSpillK[k][i]) > 0 then Move(CxgSpillK[k][i][1], Result[at], Length(CxgSpillK[k][i]));
+    at := at + Length(CxgSpillK[k][i]);
+    CxgSpillK[k][i] := '';
+  end;
+  if Length(buf) > 0 then Move(buf[1], Result[at], Length(buf));
+  CxgSpillN[k] := 0;
+end;
+
 procedure CxgFunction(f: Integer);
 var body, saveTempN, saveCleanN, cls, saveNrvo, saveFTN: Integer; saveNrvoEh: Boolean; saveBody, saveTemps, saveIndent, head, pro, epi, nm, tail: AnsiString;
     pro1, epi1, sig, eh, body1, vars: AnsiString; hv, saveOn, saveTry, saveTail, saveGoto, need: Boolean; m1, i: Integer;
     saveFn: Integer; saveSret, ok, inTry: Boolean; ehl: Integer;
 begin
   inTry := False;
+  CxgSpillAll;
   { the key function's unit emits its class's vtable (and type_info) even
     when nothing here uses them: read-md.cc defines
     noop_reader::handle_unknown_directive and constructs no noop_reader,
@@ -7484,6 +7529,7 @@ function CxgEmit: AnsiString;
 var d, w, j, k: Integer; part: AnsiString;
 begin
   CxgTypes := ''; CxgProtos := ''; CxgGlobals := ''; CxgFuncs := ''; CxgFwd := ''; CxgIlaDone := '';
+  for k := 0 to 3 do CxgSpillN[k] := 0;
   CxgLateDefs := '';
   CxgInits := '';
   CxgInitN := 0;
@@ -7493,7 +7539,7 @@ begin
   CxgProtoN := 0;
   CxgTiSeen := '';
   CxgVtSeen := '';
-  SetLength(CxgStructDone, CtDN + 256);
+  SetLength(CxgStructDone, CtDN + CtDN div 2 + 256);
   for d := 0 to Length(CxgStructDone) - 1 do CxgStructDone[d] := 0;
   CxgProtos := '# 1 "stdc++.h"' + #10 +
                'void *_Znwm(unsigned long);' + #10 + 'void *_Znam(unsigned long);' + #10 +
@@ -7526,7 +7572,9 @@ begin
             ((CtSKind[CtDScope[d]] = cskNamespace) or (CtSKind[CtDScope[d]] = cskClass)) then
       CxgGlobal(d);
   end;
-  Result := '/* C++17 frontend output */' + #10 + CxgFwd + CxgTypes + CxgProtos + CxgGlobals + CxgLateDefs;
+  Result := '/* C++17 frontend output */' + #10 + CxgUnspill(0, CxgFwd) + CxgUnspill(1, CxgTypes) +
+            CxgUnspill(2, CxgProtos) + CxgGlobals + CxgLateDefs;
+  CxgFwd := ''; CxgTypes := ''; CxgProtos := '';
   { before every function body, so before main: a program pxx links runs
     only the constructors declared ahead of main (everything it calls has a
     prototype above) }
@@ -7550,7 +7598,8 @@ begin
   if CxgInits <> '' then
     Result := Result + '__attribute__((constructor)) static void cx_global_init(void)' + #10 + '{' + #10 +
               CxgInits + '}' + #10;
-  Result := Result + CxgFuncs;
+  Result := Result + CxgUnspill(3, CxgFuncs);
+  CxgFuncs := '';
   { static, declared first: the prototype CxgNeedProto writes later has no
     storage class and so keeps this internal linkage (C11 6.2.2p5); each
     object has its own, and several link together }

@@ -139,7 +139,7 @@ var i: Integer;
 begin
   if f >= Length(CxsHeldHead) then begin
     i := Length(CxsHeldHead);
-    SetLength(CxsHeldHead, CtDN + 1024);
+    SetLength(CxsHeldHead, CtDN + CtDN div 2 + 1024);
     while i < Length(CxsHeldHead) do begin CxsHeldHead[i] := -1; Inc(i); end;
   end;
   if CxsHeldN >= Length(CxsHeldD) then begin
@@ -162,8 +162,8 @@ begin
   if d >= Length(CxsUsed) then
   begin
     i := Length(CxsUsed);
-    SetLength(CxsUsed, CtDN + 1024);
-    SetLength(CxsUsedBy, CtDN + 1024);
+    SetLength(CxsUsed, CtDN + CtDN div 2 + 1024);
+    SetLength(CxsUsedBy, CtDN + CtDN div 2 + 1024);
     while i < Length(CxsUsed) do begin CxsUsed[i] := False; CxsUsedBy[i] := -1; Inc(i); end;
   end;
   if CxsUsed[d] then Exit;
@@ -336,15 +336,15 @@ begin
   CtNA[n] := m; CtNB[n] := -1; CtNC[n] := -1; CtNKid[n] := -1;
   CtNType2[n] := -1; CtNDecl[n] := -1; CtNQual[n] := -1; CtNTArgs[n] := -1;
   CtNList[n] := -1; CtNIVal[n] := 0; CtNStr[n] := ''; CtNOp[n] := '';
-  if n >= Length(CxsDone) then SetLength(CxsDone, CtNN_ + 1024);
-  if m >= Length(CxsDone) then SetLength(CxsDone, CtNN_ + 1024);
+  if n >= Length(CxsDone) then SetLength(CxsDone, CtNN_ + CtNN_ div 2 + 1024);
+  if m >= Length(CxsDone) then SetLength(CxsDone, CtNN_ + CtNN_ div 2 + 1024);
   CxsDone[m] := True;
   CxsDone[n] := True;
 end;
 
 procedure CxsSetDone(n: Integer);
 begin
-  if n >= Length(CxsDone) then SetLength(CxsDone, CtNN_ + 1024);
+  if n >= Length(CxsDone) then SetLength(CxsDone, CtNN_ + CtNN_ div 2 + 1024);
   CxsDone[n] := True;
 end;
 
@@ -618,7 +618,7 @@ begin
   if cls >= Length(CxsPrepped) then
   begin
     i := Length(CxsPrepped);
-    SetLength(CxsPrepped, CtDN + 1024);
+    SetLength(CxsPrepped, CtDN + CtDN div 2 + 1024);
     while i < Length(CxsPrepped) do begin CxsPrepped[i] := False; Inc(i); end;
   end;
   if CxsPrepped[cls] then Exit;
@@ -1224,7 +1224,7 @@ begin
   if t >= Length(CxsResMemo) then
   begin
     i := Length(CxsResMemo);
-    SetLength(CxsResMemo, CtTN_ + 1024);
+    SetLength(CxsResMemo, CtTN_ + CtTN_ div 2 + 1024);
     while i < Length(CxsResMemo) do begin CxsResMemo[i] := 0; Inc(i); end;
   end;
   if CxsResMemo[t] > 0 then begin Result := CxsResMemo[t] - 1; Exit; end;
@@ -1481,7 +1481,7 @@ begin
   if t >= Length(CxsResMemo) then
   begin
     i := Length(CxsResMemo);
-    SetLength(CxsResMemo, CtTN_ + 1024);
+    SetLength(CxsResMemo, CtTN_ + CtTN_ div 2 + 1024);
     while i < Length(CxsResMemo) do begin CxsResMemo[i] := 0; Inc(i); end;
   end;
   { (in a member function's signature an instance may be left
@@ -1551,7 +1551,7 @@ begin
   if ed >= Length(CxsEnumDone) then
   begin
     i := Length(CxsEnumDone);
-    SetLength(CxsEnumDone, CtDN + 1024);
+    SetLength(CxsEnumDone, CtDN + CtDN div 2 + 1024);
     while i < Length(CxsEnumDone) do begin CxsEnumDone[i] := False; Inc(i); end;
   end;
   if CxsEnumDone[ed] then Exit;
@@ -3093,7 +3093,7 @@ begin
   if cls >= Length(CxsInhMemo) then
   begin
     i := Length(CxsInhMemo);
-    SetLength(CxsInhMemo, CtDN + 1024);
+    SetLength(CxsInhMemo, CtDN + CtDN div 2 + 1024);
     while i < Length(CxsInhMemo) do begin CxsInhMemo[i] := -2; Inc(i); end;
   end;
   if CxsInhMemo[cls] <> -2 then begin Result := CxsInhMemo[cls]; Exit; end;
@@ -9404,7 +9404,7 @@ begin
   if f >= Length(CxsFnDone) then
   begin
     i := Length(CxsFnDone);
-    SetLength(CxsFnDone, CtDN + 1024);
+    SetLength(CxsFnDone, CtDN + CtDN div 2 + 1024);
     while i < Length(CxsFnDone) do begin CxsFnDone[i] := 0; Inc(i); end;
   end;
   if CxsFnDone[f] <> 0 then Exit;
@@ -9550,7 +9550,7 @@ begin
     second would convert the converted initializer again }
   if d >= Length(CxsVarInitDone) then begin
     k := Length(CxsVarInitDone);
-    SetLength(CxsVarInitDone, CtDN + 1024);
+    SetLength(CxsVarInitDone, CtDN + CtDN div 2 + 1024);
     while k < Length(CxsVarInitDone) do begin CxsVarInitDone[k] := False; k := k + 1; end;
   end;
   if CxsVarInitDone[d] then Exit;
@@ -10010,9 +10010,9 @@ begin
   CxsLateExternInstances;
   CxtRechainFuncSpecs;   { explicit function specializations on the template of their type }
   CxtRecheckSpecInstances;   { instances made while parsing, before a later explicit specialization }
-  SetLength(CxsDone, CtNN_ + 1024);
-  SetLength(CxsUsed, CtDN + 1024);
-  SetLength(CxsUsedBy, CtDN + 1024);
+  SetLength(CxsDone, CtNN_ + CtNN_ div 2 + 1024);
+  SetLength(CxsUsed, CtDN + CtDN div 2 + 1024);
+  SetLength(CxsUsedBy, CtDN + CtDN div 2 + 1024);
   for i := 0 to Length(CxsDone) - 1 do CxsDone[i] := False;
   for i := 0 to Length(CxsUsed) - 1 do begin CxsUsed[i] := False; CxsUsedBy[i] := -1; end;
   SetLength(CxsUseDepth, Length(CxsUsed));
