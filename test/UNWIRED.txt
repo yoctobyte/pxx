@@ -138,7 +138,6 @@ test/c_abi_struct_byval_pxx.c  the pxx-compiled half of the pair above; same rea
 # inherits its creator's exception chain head. Wire this the day
 # decide-a-a-foreign-thread-needs-its-own-tls-block-and-the-bounds-are-the-hard-part
 # is answered and the install lands -- it is already the acceptance test for it.
-test/test_foreign_thread_exception_chain.pas  a libc pthread inherits its creator's exception chain and an exception escapes its own try; measured failing 3 of 3. Blocked on bug-a-the-exception-chain-fix-is-defeated-by-a-libc-pthread and the decide- it names; wire it when a foreign thread gets its own TLS block
 
 # A FIXTURE UNIT, not a test: it exists only to be one hop further away than
 # the directive that asks its type's width. prepasserr_mid.pas holds the width
@@ -185,3 +184,41 @@ test/lib_aio_tls_key_update.npy  built and run by tools/aio_tls_devtest.sh (make
 test/lib_aio_tls_streams.npy  built and run by tools/aio_tls_devtest.sh (make aio-tls-devtest), which starts the TLS servers it talks to and passes their ports
 test/lib_tls_memory_bio.npy  built and run by tools/aio_tls_devtest.sh (make aio-tls-devtest), which starts the TLS servers it talks to and passes their ports
 test/lib_tls_threads.npy  built and run by tools/aio_tls_devtest.sh (make aio-tls-devtest), which starts the TLS servers it talks to and passes their ports
+
+# --- 2 Jan 2027: helpers reached from a wired test in ways the checker does not follow ---
+# (reported to Track T, which owns tools/check_test_wiring.py: it reads `uses` only at a
+# line start and follows only one level, and misses `import '<file>.pas' as x`, shell
+# brace expansion, computed names and `for f in name ...` loops)
+test/condunit3.pas  unit of test/test_conditionals_of_a_unit_see_only_its_units.pas (wired); its `uses` is on the program line, not at a line start
+test/condunit5.pas  unit of test/test_conditionals_of_a_unit_see_only_its_units.pas (wired); its `uses` is on the program line, not at a line start
+test/condunit4.pas  unit of test/condunit3.pas, used by test/test_conditionals_of_a_unit_see_only_its_units.pas (wired); two levels down
+test/cycleouter.pas  unit of test/test_a_unit_cycle_through_a_third_interface.pas (wired)
+test/cyclemiddle.pas  unit of test/test_a_unit_cycle_through_a_third_interface.pas and test_a_unit_cycle_entered_in_the_middle.pas (wired)
+test/cycleinner.pas  unit of test/cyclemiddle.pas, used by test/test_a_unit_cycle_through_a_third_interface.pas (wired); two levels down
+test/genericmap3.pas  unit of test/test_a_units_private_dictionary_in_a_used_unit.pas (wired)
+test/genericnestedbase.pas  unit of test/genericnesteduser.pas, used by test/test_a_nested_routine_of_a_generic_method_by_a_unit.pas (wired); two levels down
+test/generictreebase.pas  unit of test/generictreeuser.pas, used by test/test_a_generic_tree_specialized_in_a_unit.pas (wired); two levels down
+test/ownnames2.pas  unit of test/ownnames1.pas, used by test/test_a_units_own_names_before_a_used_units.pas (wired); two levels down
+test/ownnames4.pas  unit of test/ownnames3.pas, used by test/test_a_units_own_enumeration_before_a_used_units.pas (wired); two levels down
+test/unit_generic_elsewhere.pas  unit of test/test_unit_generic_of_a_program_record_field.pas and _in_code.pas (wired)
+test/uown_math_names.pas  unit of test/test_a_used_units_routine_beats_a_guessed_math.pas (wired)
+test/uown_math_names2.pas  unit of test/test_a_used_units_routine_beats_a_guessed_math.pas (wired)
+test/pystar_only_method.pas  imported as `import 'pystar_only_method.pas' as w` by test/test_nilpy_a_pascal_method_of_another_class_does_not_run.npy (wired)
+test/c_objects_initialised_globals_a.c  run by tools/c_objects_cross.sh (Makefile, test-core), which names its pairs by brace expansion
+test/c_objects_struct_abi_a.c  run by tools/c_objects_cross.sh (Makefile, test-core), which names its pairs by brace expansion
+test/c_objects_struct_abi_b.c  run by tools/c_objects_cross.sh (Makefile, test-core), which names its pairs by brace expansion
+test/c_objects_struct_values_a.c  run by tools/c_objects_cross.sh (Makefile, test-core), which names its pairs by brace expansion
+test/c_objects_struct_values_b.c  run by tools/c_objects_cross.sh (Makefile, test-core), which names its pairs by brace expansion
+test/c_objects_variadics_a.c  run by tools/c_objects_cross.sh (Makefile, test-core), which names its pairs by brace expansion
+test/c_objects_variadics_b.c  run by tools/c_objects_cross.sh (Makefile, test-core), which names its pairs by brace expansion
+test/c_objects_vector_values_a.c  run by tools/c_objects_cross.sh (Makefile, test-core), which names its pairs by brace expansion
+test/c_objects_vector_values_b.c  run by tools/c_objects_cross.sh (Makefile, test-core), which names its pairs by brace expansion
+test/c_vector_abi_caller.c  run by tools/c_vector_abi_mixed.sh with the prefix c_vector_abi (computed name <prefix>_caller.c)
+test/c_vector_abi_callee.c  run by tools/c_vector_abi_mixed.sh with the prefix c_vector_abi (computed name <prefix>_callee.c)
+test/c_vector_abi_m128i_caller.c  run by tools/c_vector_abi_mixed.sh with the prefix c_vector_abi_m128i (computed name)
+test/c_vector_abi_m128i_callee.c  run by tools/c_vector_abi_mixed.sh with the prefix c_vector_abi_m128i (computed name)
+test/c_stack_args_caller.c  run by tools/c_vector_abi_mixed.sh with the prefix c_stack_args (computed name, cc5824bbba)
+test/c_stack_args_callee.c  run by tools/c_vector_abi_mixed.sh with the prefix c_stack_args (computed name, cc5824bbba)
+test/link_eh_frame_set.c  compiled by the `for f in link_eh_frame_set link_eh_frame_set_b` loop of the --link rows (34758858d3)
+test/link_eh_frame_set_b.c  compiled by the `for f in link_eh_frame_set link_eh_frame_set_b` loop of the --link rows (34758858d3)
+test/c_a64_stack_float_argument.c  compiled by the test-aarch64 `for t in c_aligned_local ... ` loop (f117b1fe8d)

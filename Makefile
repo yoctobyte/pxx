@@ -31948,6 +31948,10 @@ test-core: $(COMPILER)
 	$(TESTTMP)/cderef_arrow_field_b7626; tools/expect_same.sh cderef_arrow_field_b7626-rc "$$?" "42"
 	./$(COMPILER) test/cglobal_constexpr_array_init_b77.c $(TESTTMP)/cglobal_constexpr_array_init_b7726
 	$(TESTTMP)/cglobal_constexpr_array_init_b7726; tools/expect_same.sh cglobal_constexpr_array_init_b7726-rc "$$?" "42"
+	./$(COMPILER) test/cchar_escapes_b78.c $(TESTTMP)/cchar_escapes_b7826
+	$(TESTTMP)/cchar_escapes_b7826; tools/expect_same.sh cchar_escapes_b7826-rc "$$?" "42"
+	./$(COMPILER) test/csizeof_deref_ptr_b79.c $(TESTTMP)/csizeof_deref_ptr_b7926
+	$(TESTTMP)/csizeof_deref_ptr_b7926; tools/expect_same.sh csizeof_deref_ptr_b7926-rc "$$?" "42"
 	./$(COMPILER) test/cunsigned_arith_compare_b80.c $(TESTTMP)/cunsigned_arith_compare_b8026
 	$(TESTTMP)/cunsigned_arith_compare_b8026; tools/expect_same.sh cunsigned_arith_compare_b8026-rc "$$?" "42"
 	./$(COMPILER) test/cptrcast_deref_double_b81.c $(TESTTMP)/cptrcast_deref_double_b81_5_26
