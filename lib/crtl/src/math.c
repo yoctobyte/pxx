@@ -1963,8 +1963,8 @@ double drem(double x, double y) { return remainder(x, y); }
 /* log of the gamma function, as in glibc and SVID */
 double gamma(double x) { return lgamma(x); }
 
-double nextup(double x) { return nextafter(x, HUGE_VAL); }
-double nextdown(double x) { return nextafter(x, -HUGE_VAL); }
+double nextup(double x) { return nextafter(x, 1e308 * 10.0); }
+double nextdown(double x) { return nextafter(x, -1e308 * 10.0); }
 
 double scalb(double x, double e)
 {
