@@ -31517,6 +31517,14 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_class_members_through_a_class_reference | diff -u test/test_class_members_through_a_class_reference.expected -
 	./$(COMPILER) test/test_class_references_class_vars_and_nested_types.pas $(TESTTMP)/test_class_references_class_vars_and_nested_types > /dev/null
 	$(TESTTMP)/test_class_references_class_vars_and_nested_types | diff -u test/test_class_references_class_vars_and_nested_types.expected -
+	./$(COMPILER) test/test_explicit_forms_run_the_class_operators.pas $(TESTTMP)/test_explicit_forms_run_the_class_operators > /dev/null
+	$(TESTTMP)/test_explicit_forms_run_the_class_operators | diff -u test/test_explicit_forms_run_the_class_operators.expected -
+	./$(COMPILER) test/test_class_operators_through_pointers.pas $(TESTTMP)/test_class_operators_through_pointers > /dev/null
+	$(TESTTMP)/test_class_operators_through_pointers | diff -u test/test_class_operators_through_pointers.expected -
+	./$(COMPILER) test/test_initialize_counts.pas $(TESTTMP)/test_initialize_counts > /dev/null
+	$(TESTTMP)/test_initialize_counts | diff -u test/test_initialize_counts.expected -
+	./$(COMPILER) test/test_untyped_fpslist.pas $(TESTTMP)/test_untyped_fpslist > /dev/null
+	$(TESTTMP)/test_untyped_fpslist | diff -u test/test_untyped_fpslist.expected -
 	! ./$(COMPILER) test/test_an_address_assigned_to_a_record_error.pas $(TESTTMP)/test_an_address_assigned_to_a_record_error > $(TESTTMP)/test_an_address_assigned_to_a_record_error.log 2>&1
 	test "$$(grep -c "cannot assign an address" $(TESTTMP)/test_an_address_assigned_to_a_record_error.log)" = 3
 	./$(COMPILER) test/test_interfaces_generics_finally_and_variants_with_short_strings.pas $(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings > /dev/null
@@ -32918,6 +32926,14 @@ test-core: $(COMPILER)
 	  readelf -d $(TESTTMP)/csystem_libs_granular_math_b11226 | grep -q "Shared library: \\[libm.so.6\\]"; \
 	  ! readelf -d $(TESTTMP)/csystem_libs_granular_math_b11226 | grep -q "Shared library: \\[libc.so.6\\]"; \
 	fi
+	./$(COMPILER) test/c_long_double_functions.c $(TESTTMP)/c_long_double_functions > /dev/null
+	$(TESTTMP)/c_long_double_functions | diff -u test/c_long_double_functions.expected -
+	./$(COMPILER) test/c_long_double_functions_range.c $(TESTTMP)/c_long_double_functions_range > /dev/null
+	$(TESTTMP)/c_long_double_functions_range | diff -u test/c_long_double_functions_range.expected -
+	./$(COMPILER) test/c_time_as_a_function_value.c $(TESTTMP)/c_time_as_a_function_value > /dev/null
+	$(TESTTMP)/c_time_as_a_function_value | diff -u test/c_time_as_a_function_value.expected -
+	./$(COMPILER) --target=wasm32 test/c_the_rest_of_c99_math.c $(TESTTMP)/c_the_rest_of_c99_math_w32 > /dev/null
+	tools/run_target.sh wasm32 $(TESTTMP)/c_the_rest_of_c99_math_w32 | diff -u test/c_the_rest_of_c99_math.expected -
 	./$(COMPILER) test/c_char32_constants_are_unsigned.c $(TESTTMP)/c_char32_constants_are_unsigned > /dev/null
 	$(TESTTMP)/c_char32_constants_are_unsigned | diff -u test/c_char32_constants_are_unsigned.expected -
 	./$(COMPILER) --system-libs=c test/c_system_libs_c_takes_all_of_libc.c $(TESTTMP)/c_system_libs_c_takes_all_of_libc > /dev/null
@@ -36379,7 +36395,7 @@ test-core: $(COMPILER)
 	# same reason: collapsed into one they could not tell "the gate dropped it"
 	# from "the program never asked".
 	@printf 'program rgn;\nbegin WriteLn(1); end.\n' > $(TESTTMP)/rgn_noreader.pas
-	@printf 'program rgy;\nuses typinfo;\ntype TSeen = class\n procedure M; virtual;\nend;\nprocedure TSeen.M; begin end;\nbegin\n if GetClass(%s) <> nil then WriteLn(%s) else WriteLn(%s);\nend.\n' "'TSeen'" "'FOUND'" "'MISSING'" > $(TESTTMP)/rgn_reader.pas
+	@printf 'program rgy;\n{$$M+}\nuses typinfo;\ntype TSeen = class\n procedure M; virtual;\nend;\nprocedure TSeen.M; begin end;\nbegin\n if GetClass(%s) <> nil then WriteLn(%s) else WriteLn(%s);\nend.\n' "'TSeen'" "'FOUND'" "'MISSING'" > $(TESTTMP)/rgn_reader.pas
 	@PXXDBG=a.rttiweight ./$(COMPILER) $(TESTTMP)/rgn_noreader.pas $(TESTTMP)/rgn_noreader26 > $(TESTTMP)/rgn_noreader.log 2>&1
 	@PXXDBG=a.rttiweight ./$(COMPILER) $(TESTTMP)/rgn_reader.pas $(TESTTMP)/rgn_reader26 > $(TESTTMP)/rgn_reader.log 2>&1
 	@grep -q 'reader=0 registry=0 registrybytes=0' $(TESTTMP)/rgn_noreader.log || { echo "FAIL test-core: a program with no __rttireg reader still emitted an RTTI registry"; grep -o 'reader=.*CodeLen=[0-9]*' $(TESTTMP)/rgn_noreader.log; exit 1; }

@@ -1320,6 +1320,47 @@ begin
   WasmLocalLen := n;
 end;
 
+{ The same for the code pool: each resume leaves the old bytes behind, and a
+  C program with <math.h> has one body resumed for each static object. The
+  relocations of bodies that are gone go with them.
+  bug-a-wasm32-code-pool-full-of-old-bodies }
+procedure WasmCompactCode(skip: Integer);
+var i, j, n, own, ofs: Integer; tmp: array of Byte; newOfs: array of Integer;
+begin
+  n := 0;
+  for i := 0 to WasmFuncCount - 1 do
+    if i <> skip then n := n + WasmFuncCodeLen[i];
+  SetLength(tmp, n + 1);
+  SetLength(newOfs, WasmFuncCount);
+  n := 0;
+  for i := 0 to WasmFuncCount - 1 do
+    if (i <> skip) and (WasmFuncCodeLen[i] > 0) then
+    begin
+      ofs := WasmFuncCodeOfs[i];
+      for j := 0 to WasmFuncCodeLen[i] - 1 do tmp[n + j] := WasmCodePool[ofs + j];
+      newOfs[i] := n;
+      n := n + WasmFuncCodeLen[i];
+    end;
+  j := 0;
+  for i := 0 to WasmCallRelLen - 1 do
+  begin
+    own := WasmCallRelOwner[i];
+    ofs := WasmFuncCodeOfs[own];
+    if (own <> skip) and (WasmCallRelPos[i] >= ofs) and (WasmCallRelPos[i] < ofs + WasmFuncCodeLen[own]) then
+    begin
+      WasmCallRelPos[j] := WasmCallRelPos[i] - ofs + newOfs[own];
+      WasmCallRelSlot[j] := WasmCallRelSlot[i];
+      WasmCallRelOwner[j] := own;
+      Inc(j);
+    end;
+  end;
+  WasmCallRelLen := j;
+  for i := 0 to WasmFuncCount - 1 do
+    if (i <> skip) and (WasmFuncCodeLen[i] > 0) then WasmFuncCodeOfs[i] := newOfs[i];
+  for i := 0 to n - 1 do WasmCodePool[i] := tmp[i];
+  WasmCodeLen := n;
+end;
+
 { Seal the scratch body into the code pool for a function slot. }
 procedure WasmBodyEnd(slot: Integer);
 var i: Integer;
@@ -1360,6 +1401,7 @@ begin
     WasmVarNames[WasmVarNameLen] := WFVar[i];
     Inc(WasmVarNameLen);
   end;
+  if WasmCodeLen + WFBLen > MAX_WASM_CODE then WasmCompactCode(slot);
   if WasmCodeLen + WFBLen > MAX_WASM_CODE then WasmFail('wasm: code pool full');
   { Rebase this body's call relocations from WFB offsets to pool offsets
     BEFORE the bytes move, while WasmCodeLen still names where they land. }

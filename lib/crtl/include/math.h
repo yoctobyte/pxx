@@ -82,20 +82,13 @@ extern double pow(double x, double y);
 extern double fmod(double x, double y);
 extern double frexp(double x, int *e);
 extern double ldexp(double x, int e);
-/* The `l` variants: ldexpl is a real long double function; the rest are
-   macros onto the double ones (precision is double's for now). */
+/* The `l` variants are functions, except under --system-libs off x86-64: there
+   an extern sqrtl would bind glibc's, whose long double is not pxx's 8-byte
+   value, so a macro names the double function.
+   feature-crtl-long-double-math-aliases, bug-c-long-double-math-went-through-double */
 extern long double ldexpl(long double x, int e);
-/* The rest are function-like macros, not externs: under --system-libs
-   (__PXX_SYSTEM_MATH__) an extern sqrtl would bind glibc's 80-bit long
-   double sqrtl, whose ABI (x87 stack) is not pxx's 8-byte long double. Not
-   static inline either: pxx emits an unused inline body, so every <math.h>
-   user would reference round/llround/... that crtl does not define and be
-   warned about a host-libc import (csystem_libs_granular_math_b112). A macro
-   names the double function only where a program calls the l one.
-   libxkbcommon's bench.c: llroundl(sqrtl(...)).
-   feature-crtl-long-double-math-aliases */
-#if defined(__x86_64__)
-/* at 80 bits, functions as in C; the macros below are the double ones */
+#if defined(__x86_64__) || !defined(__PXX_SYSTEM_MATH__)
+/* functions, as in C: at 80 bits on x86-64, a double's value elsewhere */
 extern long double sqrtl(long double x);
 extern long double fabsl(long double x);
 extern long double floorl(long double x);
@@ -110,6 +103,16 @@ extern long double modfl(long double x, long double *ip);
 extern long double copysignl(long double x, long double y);
 extern long lrintl(long double x);
 extern long long llrintl(long double x);
+extern long double powl(long double x, long double y);
+extern long double expl(long double x);
+extern long double logl(long double x);
+extern long double log2l(long double x);
+extern long double log10l(long double x);
+extern long double sinl(long double x);
+extern long double cosl(long double x);
+extern long double tanl(long double x);
+extern long double atanl(long double x);
+extern long double atan2l(long double y, long double x);
 #else
 #define sqrtl(x) ((long double)sqrt(x))
 #define fabsl(x) ((long double)fabs(x))
@@ -123,20 +126,6 @@ extern long long llrintl(long double x);
 #define frexpl(x, e) ((long double)frexp(x, e))
 extern long double modfl(long double x, long double *ip);
 #define copysignl(x, y) ((long double)copysign(x, y))
-#endif
-#if defined(__x86_64__) && defined(__PXX_SYSTEM_MATH__)
-/* glibc's, at 80 bits */
-extern long double powl(long double x, long double y);
-extern long double expl(long double x);
-extern long double logl(long double x);
-extern long double log2l(long double x);
-extern long double log10l(long double x);
-extern long double sinl(long double x);
-extern long double cosl(long double x);
-extern long double tanl(long double x);
-extern long double atanl(long double x);
-extern long double atan2l(long double y, long double x);
-#else
 #define powl(x, y) ((long double)pow(x, y))
 #define expl(x) ((long double)exp(x))
 #define logl(x) ((long double)log(x))
@@ -326,9 +315,8 @@ extern float scalblnf(float x, long e);
 extern float nanf(const char *tag);
 #define FP_ILOGB0   (-2147483647 - 1)
 #define FP_ILOGBNAN (-2147483647 - 1)
-/* The `l` ones: glibc's at 80 bits on the system-library path, macros onto the
-   double ones otherwise, as powl above. */
-#if defined(__x86_64__) && defined(__PXX_SYSTEM_MATH__)
+/* The `l` ones, as powl above. */
+#if defined(__x86_64__) || !defined(__PXX_SYSTEM_MATH__)
 extern long double asinl(long double x);
 extern long double acosl(long double x);
 extern long double sinhl(long double x);
@@ -360,6 +348,7 @@ extern long double nextafterl(long double x, long double y);
 extern long double scalbnl(long double x, int e);
 extern long double scalblnl(long double x, long e);
 extern long double nanl(const char *tag);
+extern long double nexttowardl(long double x, long double y);
 #else
 #define asinl(x) ((long double)asin(x))
 #define acosl(x) ((long double)acos(x))

@@ -6346,10 +6346,10 @@ begin
     if CBuiltinSaw(CCrtlMathName[k], '(') or CBuiltinSaw(CCrtlMathName[k], ' ') or
        CBuiltinSaw(CCrtlMathName[k] + 'l', '(') or CBuiltinSaw(CCrtlMathName[k] + 'f', '(') then
       protos := protos + CCrtlMathProto[k] + ' ';
-  if TargetArch = TARGET_X86_64 then
-    for k := 0 to CCrtlMathRN - 1 do
-      if CBuiltinSaw(CCrtlMathR[k], '(') or CBuiltinSaw(CCrtlMathR[k], ' ') then
-        protos := protos + CCrtlMathRProto[k] + ' ';
+  for k := 0 to CCrtlMathLN - 1 do
+    if CMathLIsReal(CCrtlMathL[k]) and
+       (CBuiltinSaw(CCrtlMathL[k], '(') or CBuiltinSaw(CCrtlMathL[k], ' ')) then
+      protos := protos + CLibmMathProto(CCrtlMathL[k]) + ' ';
   { ... and libm's }
   for k := 0 to CBltCount - 1 do
     if (CBltNexts[k] in ['(', ' ']) and CLibmBuiltin(CBltIdents[k]) then

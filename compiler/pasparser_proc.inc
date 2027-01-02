@@ -585,7 +585,7 @@ begin
       + 'desugar is the wrong place for them and a loop over Length() here '
       + 'would initialize nothing at all. A FIXED ' + what
       + ' of any dimensionality is iterated '
-      + '(feature-a-record-rtti-descriptors-for-initializearray-and-finalizearray)'
+      + '(feature-p-dynamic-arrays-of-records-with-class-operators)'
   else
     UnreachableManagedArrayMsg :=
       'an ' + what + ' holding a record that declares Initialize or Finalize '
@@ -934,7 +934,7 @@ end;
   is the condition test, so a `Continue` in a user body would skip a bottom
   increment and spin forever. That hazard cannot arise here: the body is
   synthesised operator calls and contains no user statement to `Continue` from. }
-procedure AppendManagedArrayOps(baseNode, recId, opk, lo, hi: Integer;
+procedure AppendManagedArrayOpsTo(baseNode, recId, opk, lo, hiNode: Integer;
                                 postOrder: Boolean; var head, tail: Integer);
 var kSym, condN, idxN, incN, whileN, opIdx: Integer;
     bHead, bTail: Integer;
@@ -967,13 +967,94 @@ begin
                         GenMakeArith(Ord(tkPlus), GenMakeIdent(kSym, tyInteger),
                                      GenMakeIntLit(1)));
   AppendManagedStmt(incN, bHead, bTail);
-  condN := GenMakeCmp(Ord(tkLe), GenMakeIdent(kSym, tyInteger), GenMakeIntLit(hi));
+  condN := GenMakeCmp(Ord(tkLe), GenMakeIdent(kSym, tyInteger), hiNode);
   whileN := AllocNode(AN_WHILE);
   ASTLeft[whileN]  := condN;
   ASTRight[whileN] := bHead;
   AppendManagedStmt(GenMakeAssign(GenMakeIdent(kSym, tyInteger),
                                   GenMakeIntLit(lo)), head, tail);
   AppendManagedStmt(whileN, head, tail);
+end;
+
+procedure AppendManagedArrayOps(baseNode, recId, opk, lo, hi: Integer;
+                                postOrder: Boolean; var head, tail: Integer);
+begin
+  AppendManagedArrayOpsTo(baseNode, recId, opk, lo, GenMakeIntLit(hi), postOrder, head, tail);
+end;
+
+function RecRunsManagementOps(recId: Integer): Boolean;
+begin
+  Result := (recId >= REC_UCLASS_BASE) and
+            (RecHasScopeManagementOp(recId) or RecContainsManagementOp(recId, 0));
+end;
+
+{ Initialize or Finalize cntNode (-1: one) records of type recId from addrNode
+  on, as the explicit forms do: Initialize(x), New(p), InitializeArray(p, ..)
+  and their opposites. fpc's order is the one of a local variable: the managed
+  fields are made empty, then the operators run, the fields' before the
+  record's own; Finalize goes the other way. Elements ascend in both.
+  bug-p-explicit-initialize-and-new-skip-the-class-operators }
+function BuildManagedPtrOps(addrNode, recId, cntNode: Integer; isFin: Boolean): Integer;
+var pv, cv, head, tail, plain, cntUse, hi, why: Integer;
+begin
+  if RecContainsUnreachableManagedField(recId, 0, why) then
+    Error(UnreachableManagedArrayMsg(why, 'array field'));
+  head := -1; tail := -1;
+  pv := AllocVar('', tyPointer);
+  Syms[pv].PtrElemTk := tyRecord;
+  Syms[pv].PtrElemRec := recId;
+  AppendManagedStmt(GenMakeAssign(GenMakeIdent(pv, tyPointer), addrNode), head, tail);
+  cntUse := -1; hi := GenMakeIntLit(0);
+  if cntNode >= 0 then
+  begin
+    cv := AllocVar('', tyInteger);
+    AppendManagedStmt(GenMakeAssign(GenMakeIdent(cv, tyInteger), cntNode), head, tail);
+    cntUse := GenMakeIdent(cv, tyInteger);
+    hi := GenMakeArith(Ord(tkMinus), GenMakeIdent(cv, tyInteger), GenMakeIntLit(1));
+  end;
+  plain := AllocNode(AN_MANAGED_INIT);
+  ASTLeft[plain] := AllocNode(AN_INDEX);
+  ASTLeft[ASTLeft[plain]] := GenMakeIdent(pv, tyPointer);
+  ASTRight[ASTLeft[plain]] := GenMakeIntLit(0);
+  ASTTk[ASTLeft[plain]] := Ord(tyRecord);
+  ASTRight[plain] := cntUse;
+  ASTIVal[plain] := Ord(isFin);
+  if not isFin then AppendManagedStmt(plain, head, tail);
+  if isFin then
+    AppendManagedArrayOpsTo(GenMakeIdent(pv, tyPointer), recId, OPK_FINALIZE, 0, hi, False, head, tail)
+  else
+    AppendManagedArrayOpsTo(GenMakeIdent(pv, tyPointer), recId, OPK_INITIALIZE, 0, hi, True, head, tail);
+  if isFin then AppendManagedStmt(plain, head, tail);
+  Result := head;
+end;
+
+{ The records p^ holds, when their type runs operators: recId and the count
+  (-1: one record, else a fixed array of them). }
+function PointeeManagementOps(ptrNode: Integer; var recId, cntNode: Integer): Boolean;
+var der, recName, derefRem, baseTk, baseRec, saCnt, saRec, saSz: Integer; tk, saTk: TTypeKind;
+begin
+  Result := False;
+  cntNode := -1;
+  der := AllocNode(AN_DEREF);
+  ASTLeft[der] := CloneAST(ptrNode);
+  tk := tyInteger; recName := REC_NONE;
+  ResolveDerefShape(ASTLeft[der], tk, recName, derefRem, baseTk, baseRec);
+  if derefRem > 0 then Exit;
+  ASTSOffset[der] := derefRem;
+  ASTSLen[der] := baseTk;
+  if baseRec > 0 then ASTIVal[der] := baseRec;
+  ASTTk[der] := StrValTk(tk);
+  if FinalizeArrayInfo(der, saCnt, saTk, saRec, saSz) then
+  begin
+    if (saTk <> tyRecord) or HandleArrayElem(der, saRec) or not RecRunsManagementOps(saRec) then Exit;
+    recId := saRec;
+    cntNode := GenMakeIntLit(saCnt);
+    Result := True;
+    Exit;
+  end;
+  if (NodeDynDepth(der) > 0) or (tk <> tyRecord) then Exit;
+  recId := ResolveNodeRec(der);
+  Result := RecRunsManagementOps(recId);
 end;
 
 { True iff an array symbol is the shape AppendManagedArrayOps can iterate: one
@@ -1049,7 +1130,7 @@ begin
         with only the survivors finalized at scope exit -- so a scope-entry
         loop over Length() initializes ZERO elements and never sees one created
         later. That half needs a record RTTI descriptor SetLength can consult
-        (feature-a-record-rtti-descriptors-for-initializearray-and-finalizearray). }
+        (feature-p-dynamic-arrays-of-records-with-class-operators). }
       if Syms[i].IsArray and (not SymIsLoopableManagedArray(i)) and
          (RecHasScopeManagementOp(mrec) or RecContainsManagementOp(mrec, 0)) then
       begin

@@ -13466,6 +13466,14 @@ end;
 function FindProc(const name: AnsiString): Integer;
 var i, own, last: Integer; lo: AnsiString;
 begin
+  { C's `time' without an argument list: <time.h> has the function as
+    __crtl_time behind a macro, for it must not meet sysutils' Time.
+    bug-c-time-as-a-function-value-is-undeclared }
+  if CaseSensitiveMode and (Length(name) = 4) and (name[1] = 't') and (name = 'time') then
+  begin
+    own := FindProc('__crtl_time');
+    if own >= 0 then begin Result := own; Exit; end;
+  end;
   lo := name;
   own := -1; last := -1;
   { Exact-case match first — always, and the only path for case-sensitive

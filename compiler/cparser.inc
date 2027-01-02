@@ -3997,11 +3997,14 @@ const
     'float nextafterf(float, float);');
   { (ldexpl: fmt's format.h std::ldexp (long double), __builtin_ldexpl in
     format-test) }
-  CCrtlMathLN = 25;
+  CCrtlMathLN = 55;
   CCrtlMathL: array[0..CCrtlMathLN - 1] of AnsiString = (
-    'sqrtl', 'fabsl', 'floorl', 'ceill', 'roundl', 'truncl', 'fmodl', 'powl', 'expl', 'logl',
-    'log2l', 'log10l', 'frexpl', 'modfl', 'sinl', 'cosl', 'tanl', 'atanl', 'atan2l', 'copysignl',
-    'lrintl', 'llrintl', 'lroundl', 'llroundl', 'ldexpl');
+    'sqrtl', 'fabsl', 'floorl', 'ceill', 'roundl', 'truncl', 'fmodl', 'frexpl', 'modfl',
+    'copysignl', 'lrintl', 'llrintl', 'lroundl', 'llroundl', 'ldexpl', 'powl', 'expl', 'logl',
+    'log2l', 'log10l', 'sinl', 'cosl', 'tanl', 'atanl', 'atan2l', 'asinl', 'acosl', 'sinhl',
+    'coshl', 'tanhl', 'asinhl', 'acoshl', 'atanhl', 'cbrtl', 'exp2l', 'expm1l', 'log1pl', 'logbl',
+    'ilogbl', 'erfl', 'erfcl', 'lgammal', 'tgammal', 'rintl', 'nearbyintl', 'hypotl', 'fdiml',
+    'fmaxl', 'fminl', 'fmal', 'remainderl', 'remquol', 'nextafterl', 'scalbnl', 'scalblnl');
   { float forms crtl does not define whose double form gives the same result
     (a float widens to double exactly): libstdc++'s std::lround (float) is
     __builtin_lroundf (cmake cmCTestTestHandler.cxx "call to undeclared
@@ -4015,27 +4018,17 @@ const
     'hypotf', 'ldexpf', 'log10f', 'log1pf', 'nearbyintf', 'remainderf', 'rintf', 'scalbnf',
     'sinhf', 'tanhf');
 
-  { the long double forms crtl has at 80 bits on x86-64 (lib/crtl/src/math.c) }
+  { CCrtlMathL's first: crtl's own in C++ too. The others are libm's there,
+    which a C++ program links anyway. }
   CCrtlMathRN = 15;
-  CCrtlMathR: array[0..CCrtlMathRN - 1] of AnsiString = ('sqrtl', 'fabsl', 'floorl', 'ceill',
-    'roundl', 'truncl', 'fmodl', 'frexpl', 'modfl', 'copysignl', 'lrintl', 'llrintl', 'lroundl',
-    'llroundl', 'ldexpl');
-  CCrtlMathRProto: array[0..CCrtlMathRN - 1] of AnsiString = ('long double sqrtl(long double);',
-    'long double fabsl(long double);', 'long double floorl(long double);',
-    'long double ceill(long double);', 'long double roundl(long double);',
-    'long double truncl(long double);', 'long double fmodl(long double, long double);',
-    'long double frexpl(long double, int *);', 'long double modfl(long double, long double *);',
-    'long double copysignl(long double, long double);', 'long lrintl(long double);',
-    'long long llrintl(long double);', 'long lroundl(long double);',
-    'long long llroundl(long double);', 'long double ldexpl(long double, int);');
 
 function CMathLIsReal(const b: AnsiString): Boolean;
 var k: Integer;
 begin
   Result := False;
   if TargetArch <> TARGET_X86_64 then Exit;
-  for k := 0 to CCrtlMathRN - 1 do
-    if CCrtlMathR[k] = b then begin Result := True; Exit; end;
+  for k := 0 to CCrtlMathLN - 1 do
+    if CCrtlMathL[k] = b then begin Result := (k < CCrtlMathRN) or not CSourceIsCxx; Exit; end;
 end;
 
 function CCrtlMathMap(const name: AnsiString): AnsiString; forward;
@@ -4108,7 +4101,9 @@ begin
   for k := 0 to CCrtlMathLN - 1 do
     if CCrtlMathL[k] = b then
     begin
-      if CMathLIsReal(b) then Result := b else Result := Copy(b, 1, Length(b) - 1);
+      { elsewhere crtl's double form, when it is in the table }
+      if CMathLIsReal(b) then Result := b
+      else Result := CCrtlMathMap(Copy(name, 1, Length(name) - 1));
       Exit;
     end;
   for k := 0 to CCrtlMathFN - 1 do

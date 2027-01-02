@@ -30,10 +30,14 @@ closure. A function declared but defined NOWHERE in crtl is fine and ignored:
 that is a PAL entry point (`__pxx_*`) or a genuinely system-provided symbol.
 Only "crtl defines this, and the caller cannot reach it" is a finding.
 
+The compiler's name map (crtl_names.inc) is a third way in: a function mapped to
+another header is pulled by its name.
+
 Exit 0 = clean, 1 = findings (printed with the header, the function, and where
 the definition actually lives).
 """
 
+import functools
 import os
 import re
 import sys
@@ -52,6 +56,7 @@ NOT_A_FUNCTION = {
 }
 
 
+@functools.lru_cache(maxsize=None)
 def strip_noise(text):
     """Remove comments and string/char literals, keeping newlines so that
     line-anchored patterns still work."""
@@ -150,6 +155,7 @@ def main():
         for nm in scan(text, want_definition=True):
             defined.setdefault(nm, set()).add(rel)
 
+    @functools.lru_cache(maxsize=None)
     def closure(root_header):
         """.c files the preprocessor ends up pulling, starting at root_header."""
         seen_h, pulled_c, queue = set(), set(), [root_header]
@@ -167,6 +173,11 @@ def main():
                     queue.append(inc)
         return pulled_c
 
+    by_name = {}
+    with open(os.path.join(ROOT, "compiler", "crtl_names.inc")) as f:
+        for nm, h in re.findall(r"(\w+):([\w/.-]+\.h)", f.read()):
+            by_name[nm] = h
+
     findings = []
     for rel in sorted(headers):
         reach = closure(rel)
@@ -175,6 +186,11 @@ def main():
             if not homes:
                 continue          # PAL entry point or genuinely system-provided
             if homes & reach:
+                continue
+            # the compiler's own map: a function whose header is another one
+            # (<wchar.h>'s wide stdio is wchar_io.h's) is pulled by its name
+            other = by_name.get(nm)
+            if other and other != rel and homes & closure(other):
                 continue
             findings.append((rel, nm, sorted(homes)))
 

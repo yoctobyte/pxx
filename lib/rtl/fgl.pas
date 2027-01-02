@@ -8,8 +8,8 @@ unit fgl;
   records with them are counted by the compiler. TFPSList moves items about as
   bytes through Slot, which leaves the counts alone.
 
-  Left out: the untyped Add/Insert/IndexOf of TFPSList and TFPSMap, which only
-  FPC's own descendants call. }
+  A TFPSList made by itself holds items of ItemSize bytes, given and returned
+  by address. Left out: TFPSMap. }
 {$mode objfpc}{$H+}
 
 interface
@@ -19,14 +19,17 @@ uses types, sysutils;
 type
   EListError = class(Exception);
 
+  TFPSListCompareFunc = function(Key1, Key2: Pointer): Integer of object;
+
   TFPSList = class
   protected
+    FRaw: array of Byte;   { the items of a list that is no generic one }
     FCount: Integer;
     FCapacity: Integer;
     FItemSize: Integer;
-    function Slot(Index: Integer): Pointer; virtual; abstract;
-    procedure Resize(NewCapacity: Integer); virtual; abstract;
-    procedure Drop(Index: Integer); virtual; abstract;   { the item goes: free or release it }
+    function Slot(Index: Integer): Pointer; virtual;
+    procedure Resize(NewCapacity: Integer); virtual;
+    procedure Drop(Index: Integer); virtual;   { the item goes: free or release it }
     procedure CheckIndex(Index: Integer);
     procedure SwapItems(A, B: Integer);
     procedure MakeRoom(Index: Integer);
@@ -34,8 +37,28 @@ type
     function GetItem(Index: Integer): Pointer;
     procedure SetCapacity(NewCapacity: Integer);
     procedure SetCount(NewCount: Integer);
+    procedure CopyItem(Src, Dest: Pointer); virtual;
+    procedure Deref(Item: Pointer); virtual;
+    procedure PutItem(Index: Integer; Item: Pointer);
+    function FirstItem: Pointer;
+    procedure SetFirstItem(const Value: Pointer);
+    function LastItem: Pointer;
+    procedure SetLastItem(const Value: Pointer);
+    function RawList: PByte;
+    procedure SortItems(L, R: Integer; Compare: TFPSListCompareFunc);
   public
+    constructor Create(AItemSize: Integer = SizeOf(Pointer));
     destructor Destroy; override;
+    class function ItemIsManaged: Boolean; virtual;
+    function Add(Item: Pointer): Integer;
+    procedure Insert(Index: Integer; Item: Pointer); overload;
+    function Insert(Index: Integer): Pointer; overload;
+    function IndexOf(Item: Pointer): Integer;
+    function Remove(Item: Pointer): Integer;
+    procedure Extract(Item: Pointer; ResultPtr: Pointer);
+    procedure Assign(Obj: TFPSList);
+    procedure AddList(Obj: TFPSList);
+    procedure Sort(Compare: TFPSListCompareFunc);
     class procedure Error(const Msg: string; Data: PtrInt);
     procedure Clear;
     procedure Delete(Index: Integer);
@@ -47,7 +70,10 @@ type
     property Capacity: Integer read FCapacity write SetCapacity;
     property Count: Integer read FCount write SetCount;
     property ItemSize: Integer read FItemSize;
-    property Items[Index: Integer]: Pointer read GetItem; default;
+    property Items[Index: Integer]: Pointer read GetItem write PutItem; default;
+    property List: PByte read RawList;
+    property First: Pointer read FirstItem write SetFirstItem;
+    property Last: Pointer read LastItem write SetLastItem;
   end;
 
   generic TFPGListEnumerator<T> = class
@@ -217,6 +243,159 @@ end;
 
 { TFPSList }
 
+constructor TFPSList.Create(AItemSize: Integer);
+begin
+  inherited Create;
+  FItemSize := AItemSize;
+end;
+
+class function TFPSList.ItemIsManaged: Boolean;
+begin
+  Result := False;
+end;
+
+function TFPSList.Slot(Index: Integer): Pointer;
+begin
+  Result := PByte(Pointer(FRaw)) + PtrInt(Index) * FItemSize;
+end;
+
+procedure TFPSList.Resize(NewCapacity: Integer);
+begin
+  SetLength(FRaw, PtrInt(NewCapacity) * FItemSize);
+end;
+
+procedure TFPSList.Drop(Index: Integer);
+begin
+  Deref(Slot(Index));
+end;
+
+procedure TFPSList.CopyItem(Src, Dest: Pointer);
+begin
+  System.Move(Src^, Dest^, FItemSize);
+end;
+
+procedure TFPSList.Deref(Item: Pointer);
+begin
+end;
+
+procedure TFPSList.PutItem(Index: Integer; Item: Pointer);
+begin
+  CheckIndex(Index);
+  Drop(Index);
+  CopyItem(Item, Slot(Index));
+end;
+
+function TFPSList.FirstItem: Pointer;
+begin
+  if FCount = 0 then Result := nil else Result := Slot(0);
+end;
+
+procedure TFPSList.SetFirstItem(const Value: Pointer);
+begin
+  PutItem(0, Value);
+end;
+
+function TFPSList.LastItem: Pointer;
+begin
+  if FCount = 0 then Result := nil else Result := Slot(FCount - 1);
+end;
+
+procedure TFPSList.SetLastItem(const Value: Pointer);
+begin
+  PutItem(FCount - 1, Value);
+end;
+
+function TFPSList.RawList: PByte;
+begin
+  if FCapacity = 0 then Result := nil else Result := Slot(0);
+end;
+
+function TFPSList.Add(Item: Pointer): Integer;
+begin
+  Result := FCount;
+  CopyItem(Item, Insert(FCount));
+end;
+
+function TFPSList.Insert(Index: Integer): Pointer;
+begin
+  MakeRoom(Index);
+  Result := Slot(Index);
+end;
+
+procedure TFPSList.Insert(Index: Integer; Item: Pointer);
+begin
+  CopyItem(Item, Insert(Index));
+end;
+
+function TFPSList.IndexOf(Item: Pointer): Integer;
+begin
+  for Result := 0 to FCount - 1 do
+    if CompareByte(Slot(Result)^, Item^, FItemSize) = 0 then Exit;
+  Result := -1;
+end;
+
+function TFPSList.Remove(Item: Pointer): Integer;
+begin
+  Result := IndexOf(Item);
+  if Result >= 0 then Delete(Result);
+end;
+
+procedure TFPSList.Extract(Item: Pointer; ResultPtr: Pointer);
+{ the item itself goes to the caller: zeros are left for Delete }
+var i: Integer;
+begin
+  i := IndexOf(Item);
+  if i < 0 then FillChar(ResultPtr^, FItemSize, 0)
+  else
+  begin
+    System.Move(Slot(i)^, ResultPtr^, FItemSize);
+    FillChar(Slot(i)^, FItemSize, 0);
+    Delete(i);
+  end;
+end;
+
+procedure TFPSList.AddList(Obj: TFPSList);
+var i: Integer;
+begin
+  if FCapacity < FCount + Obj.Count then SetCapacity(FCount + Obj.Count);
+  for i := 0 to Obj.Count - 1 do Add(Obj[i]);
+end;
+
+procedure TFPSList.Assign(Obj: TFPSList);
+begin
+  Clear;
+  AddList(Obj);
+end;
+
+procedure TFPSList.SortItems(L, R: Integer; Compare: TFPSListCompareFunc);
+var i, j, p: Integer;
+begin
+  repeat
+    i := L;
+    j := R;
+    p := L + (R - L) div 2;
+    repeat
+      while Compare(Slot(p), Slot(i)) > 0 do Inc(i);
+      while Compare(Slot(p), Slot(j)) < 0 do Dec(j);
+      if i <= j then
+      begin
+        SwapItems(i, j);
+        { the pivot moves with its item }
+        if p = i then p := j else if p = j then p := i;
+        Inc(i);
+        Dec(j);
+      end;
+    until i > j;
+    if L < j then SortItems(L, j, Compare);
+    L := i;
+  until i >= R;
+end;
+
+procedure TFPSList.Sort(Compare: TFPSListCompareFunc);
+begin
+  if FCount > 1 then SortItems(0, FCount - 1, Compare);
+end;
+
 destructor TFPSList.Destroy;
 begin
   Clear;
@@ -316,6 +495,8 @@ begin
   p := Slot(A);
   q := Slot(B);
   n := FItemSize;
+  { whole words only where both items are aligned: xtensa faults on others }
+  if (PtrUInt(p) or PtrUInt(q)) and (SizeOf(PtrUInt) - 1) = 0 then
   while n >= SizeOf(PtrUInt) do
   begin
     w := PPtrUInt(p)^; PPtrUInt(p)^ := PPtrUInt(q)^; PPtrUInt(q)^ := w;

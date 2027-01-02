@@ -8656,7 +8656,9 @@ begin
   ASTTk[der] := StrValTk(tk);
 
   fin := -1;
-  if FinalizeArrayInfo(der, saCnt, saTk, saRec, saSz) then
+  if PointeeManagementOps(valNode, saRec, saCnt) then
+    fin := BuildManagedPtrOps(CloneAST(valNode), saRec, saCnt, True)
+  else if FinalizeArrayInfo(der, saCnt, saTk, saRec, saSz) then
   begin
     { p: ^array[..] of T -- asked FIRST, because the deref carries the
       ELEMENT's type and the arms below would read one element }
@@ -9295,6 +9297,20 @@ begin
           end;
         end;
         Expect(tkRParen, ')');
+        { a record with class operators, or a fixed array of them }
+        if (IntToTypeKind(ASTTk[miArg]) = tyRecord) and (NodeDynDepth(miArg) = 0) and not HandleArrayElem(miArg, miSaRec) then
+        begin
+          if StaticArraySourceInfo(miArg, miSaCnt, miSaTk, miSaRec, miSaSz) then
+          begin
+            if (miCnt < 0) and (miSaTk = tyRecord) then miCnt := GenMakeIntLit(miSaCnt);
+          end
+          else miSaRec := ResolveNodeRec(miArg);
+          if RecRunsManagementOps(miSaRec) then
+          begin
+            Result := BuildManagedPtrOps(GenMakeAddrOf(miArg), miSaRec, miCnt, miIsFin);
+            Exit;
+          end;
+        end;
         { Finalize of a STRING is `x := ''` — literally. Assignment already
           releases the old reference and stores the new one, which is Finalize's
           definition down to both load-bearing properties: idempotent (the
@@ -9346,6 +9362,54 @@ begin
         ASTLeft[Result] := miArg;
         ASTRight[Result] := miCnt;   { -1 for the one-element form }
         if miIsFin then ASTIVal[Result] := 1 else ASTIVal[Result] := 0;
+        Exit;
+      end;
+
+      { InitializeArray(p, TypeInfo(T), n) / FinalizeArray: n values of type T
+        from p on, as Initialize(x, n) and Finalize(x, n) do. T has to be
+        written there: a type information pointer carries no operators.
+        feature-a-record-rtti-descriptors-for-initializearray-and-finalizearray }
+      if (qUnit < 0) and (CaseEqual(name, 'FinalizeArray') or CaseEqual(name, 'InitializeArray')) and
+         (Tokens[TokPos].Kind = tkLParen) and
+         (FindProc(name) < 0) and (FindSym(name) < 0) and
+         ((CurSelfClass < REC_UCLASS_BASE) or
+          (FindUMeth(CurSelfClass - REC_UCLASS_BASE, name) < 0)) then
+      begin
+        miIsFin := CaseEqual(name, 'FinalizeArray');
+        Next; Expect(tkLParen, '(');
+        ParseExpr;
+        miArg := CurASTNode;
+        Expect(tkComma, ',');
+        if not ((CurTok.Kind = tkIdent) and CaseEqual(CurTok.SVal, 'TypeInfo')) then
+          Error(name + ': the second argument must be TypeInfo(T), written out');
+        Next; Expect(tkLParen, '(');
+        if (CurTok.Kind = tkIdent) and (FindArrayType(CurTok.SVal) >= 0) then
+          Error(name + ': an array type is not supported here; give its element type and the number of elements');
+        ResetLastTypeChannel;
+        miArgTk := ParseTypeKind;
+        miSaRec := LastTypeRecId;
+        ResetLastTypeChannel;
+        Expect(tkRParen, ')');
+        Expect(tkComma, ',');
+        ParseExpr;
+        miCnt := CurASTNode;
+        Expect(tkRParen, ')');
+        if (miArgTk = tyRecord) and (miSaRec >= REC_UCLASS_BASE) and not RecIsComInterface(miSaRec) then
+        begin
+          Result := BuildManagedPtrOps(miArg, miSaRec, miCnt, miIsFin);
+          Exit;
+        end;
+        idx := AllocVar('', tyPointer);
+        Syms[idx].PtrElemTk := miArgTk;
+        Syms[idx].PtrElemRec := miSaRec;
+        Result := AllocNode(AN_MANAGED_INIT);
+        ASTLeft[Result] := AllocNode(AN_INDEX);
+        ASTLeft[ASTLeft[Result]] := GenMakeIdent(idx, tyPointer);
+        ASTRight[ASTLeft[Result]] := GenMakeIntLit(0);
+        ASTTk[ASTLeft[Result]] := Ord(StrValTk(miArgTk));
+        ASTRight[Result] := miCnt;
+        ASTIVal[Result] := Ord(miIsFin);
+        Result := GenMakeSeq(GenMakeAssign(GenMakeIdent(idx, tyPointer), miArg), GenMakeSeq(Result, -1));
         Exit;
       end;
 
@@ -10733,6 +10797,8 @@ begin
         ASTLeft[opNode] := argSeq; ASTTk[opNode] := Ord(tyPointer);
         node := AllocNode(AN_ASSIGN);
         ASTLeft[node] := valNode; ASTRight[node] := opNode;
+        if PointeeManagementOps(valNode, miSaRec, miCnt) then
+          node := GenMakeSeq(node, BuildManagedPtrOps(CloneAST(valNode), miSaRec, miCnt, False));
         { `New(p, Init(..))`: then run the constructor on p^, and when it
           answers False (`Fail`) give the block back and nil p -- fpc's
           contract, so `if p = nil` after a failed construction is the test. }

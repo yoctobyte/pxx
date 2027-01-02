@@ -4,7 +4,7 @@ title: "`System.InitializeArray` / `FinalizeArray` — the RTTI-driven form of a
 track: A
 prio: 40
 type: feature
-status: unfinished
+status: done
 owner: unassigned
 found: 2026-09-06
 found-by: frankS
@@ -430,3 +430,10 @@ that would make that comparison LIE if it were run from a sibling checkout. Not
 an argument against the finding — the instrument is sound and its precondition
 is not self-evident. **Whoever runs that comparison against the operator-emitter
 change must state the CWD they ran it from.**
+
+## Done 2027-01-02
+
+`InitializeArray(p, TypeInfo(T), n)` and `FinalizeArray` with T written out: the compiler knows T, so no descriptor is
+needed (see `bug-p-explicit-initialize-and-new-skip-the-class-operators`). A type information pointer in a variable is
+refused. tmoperator2, 3 and 9 pass and left pxx.skip. Dynamic arrays:
+`feature-p-dynamic-arrays-of-records-with-class-operators`.

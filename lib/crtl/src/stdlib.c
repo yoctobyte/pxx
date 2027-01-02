@@ -1787,6 +1787,9 @@ int __crtl_u8enc(char *s, wchar_t wc)
 
 /* In the C locale every byte above 127 is EILSEQ: glibc's C locale is ASCII,
    see the note in <stdlib.h>. */
+/* glibc's name for it, which objects built with its headers call */
+size_t __ctype_get_mb_cur_max(void) { return __crtl_utf8() ? 6 : 1; }
+
 int mbtowc(wchar_t *pwc, const char *s, size_t n)
 {
   unsigned char c;

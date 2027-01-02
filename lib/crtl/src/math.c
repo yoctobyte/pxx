@@ -1975,3 +1975,568 @@ double scalb(double x, double e)
   if (e < -65000) return scalbn(x, -65000);
   return scalbn(x, (int)e);
 }
+
+/* ---- the long double functions (C99 7.12) -------------------------------- */
+#if defined(__x86_64__)
+/* x87: the operands by address, as an asm operand of pxx is a register. */
+static long double __crtl_x87_yl2x(long double y, long double x) {      /* y * log2(x) */
+  long double r;
+  __asm__ volatile("fldt (%1)\n\tfldt (%2)\n\tfyl2x\n\tfstpt (%0)" : : "r"(&r), "r"(&y), "r"(&x) : "memory");
+  return r;
+}
+static long double __crtl_x87_yl2xp1(long double y, long double x) {    /* y * log2(1 + x), |x| < 0.29 */
+  long double r;
+  __asm__ volatile("fldt (%1)\n\tfldt (%2)\n\tfyl2xp1\n\tfstpt (%0)" : : "r"(&r), "r"(&y), "r"(&x) : "memory");
+  return r;
+}
+static long double __crtl_x87_2xm1(long double x) {                     /* 2^x - 1, |x| <= 1 */
+  long double r;
+  __asm__ volatile("fldt (%1)\n\tf2xm1\n\tfstpt (%0)" : : "r"(&r), "r"(&x) : "memory");
+  return r;
+}
+static long double __crtl_x87_atan2(long double y, long double x) {
+  long double r;
+  __asm__ volatile("fldt (%1)\n\tfldt (%2)\n\tfpatan\n\tfstpt (%0)" : : "r"(&r), "r"(&y), "r"(&x) : "memory");
+  return r;
+}
+static long double __crtl_x87_sin(long double x) {                      /* |x| <= pi/4 */
+  long double r;
+  __asm__ volatile("fldt (%1)\n\tfsin\n\tfstpt (%0)" : : "r"(&r), "r"(&x) : "memory");
+  return r;
+}
+static long double __crtl_x87_cos(long double x) {
+  long double r;
+  __asm__ volatile("fldt (%1)\n\tfcos\n\tfstpt (%0)" : : "r"(&r), "r"(&x) : "memory");
+  return r;
+}
+
+#define __CRTL_INFL  (0x1p16383L * 0x1p16383L)
+#define __CRTL_L2E   1.44269504088896340736L
+#define __CRTL_LN2   0.69314718055994530942L
+#define __CRTL_LN2HI 0xb.17217f7p-4L            /* ln 2 in two parts: k * HI is exact */
+#define __CRTL_LN2LO 0xd.1cf79abc9e3b398p-36L
+
+static int __crtl_finitel(long double x) { return x - x == 0; }
+
+long double rintl(long double x) { return __crtl_rintl(x); }
+long double nearbyintl(long double x) { return __crtl_rintl(x); }
+
+long double fmaxl(long double x, long double y) {
+  if (x != x) return y;
+  if (y != y) return x;
+  return x < y ? y : x;
+}
+long double fminl(long double x, long double y) {
+  if (x != x) return y;
+  if (y != y) return x;
+  return y < x ? y : x;
+}
+long double fdiml(long double x, long double y) {
+  if (x != x || y != y) return x + y;
+  return x > y ? x - y : 0.0L;
+}
+long double nanl(const char *tag) { return nan(tag); }
+
+int ilogbl(long double x) {
+  int e;
+  if (x == 0 || x != x) return -2147483647 - 1;       /* glibc's x86 answer for a NaN too */
+  if (!__crtl_finitel(x)) return 2147483647;
+  frexpl(x, &e);
+  return e - 1;
+}
+long double logbl(long double x) {
+  if (x != x) return x;
+  if (!__crtl_finitel(x)) return x * x;
+  if (x == 0) return -1.0L / fabsl(x);
+  return ilogbl(x);
+}
+long double scalbnl(long double x, int e) { return ldexpl(x, e); }
+long double scalblnl(long double x, long e) {
+  return ldexpl(x, e > 100000 ? 100000 : e < -100000 ? -100000 : (int)e);
+}
+
+long double nextafterl(long double x, long double y) {
+  union __crtl_ldbits u;
+  if (x != x || y != y) return x + y;
+  if (x == y) return y;
+  u.v = x;
+  if (x == 0) { u.p.m = 1; u.p.e = y > 0 ? 0 : 0x8000; return u.v; }
+  if ((x < y) == (x > 0)) {                     /* away from zero */
+    u.p.m++;
+    if (u.p.m == 0 || (u.p.m == 0x8000000000000000ULL && (u.p.e & 0x7FFF) == 0)) {
+      u.p.m = 0x8000000000000000ULL; u.p.e++;
+    }
+  } else {
+    if (u.p.m == 0x8000000000000000ULL && (u.p.e & 0x7FFF) != 0) {
+      u.p.e--;
+      u.p.m = (u.p.e & 0x7FFF) ? ~0ULL : 0x7FFFFFFFFFFFFFFFULL;
+    } else u.p.m--;
+  }
+  return u.v;
+}
+long double nexttowardl(long double x, long double y) { return nextafterl(x, y); }
+
+/* fprem1: exact; the last step leaves three bits of the quotient in the flags */
+long double remquol(long double x, long double y, int *quo) {
+  long double r;
+  unsigned short sw = 0;
+  int q;
+  *quo = 0;
+  if (x != x || y != y || y == 0 || !__crtl_finitel(x)) return (x * y) / (x * y);
+  if (!__crtl_finitel(y)) return x;
+  r = x;
+  do {
+    __asm__ volatile("fldt (%1)\n\tfldt (%0)\n\tfprem1\n\tfnstsw %%ax\n\tmovw %%ax, (%2)\n\tfstpt (%0)\n\tfstp %%st(0)"
+                     : : "r"(&r), "r"(&y), "r"(&sw) : "memory", "rax");
+  } while (sw & 0x400);
+  q = (sw >> 9 & 1) | (sw >> 13 & 2) | (sw >> 6 & 4);
+  *quo = (x < 0) != (y < 0) ? -q : q;
+  return r == 0 ? copysignl(0.0L, x) : r;
+}
+long double remainderl(long double x, long double y) { int q; return remquol(x, y, &q); }
+
+/* a + b = s + *e exactly */
+static long double __crtl_twosuml(long double a, long double b, long double *e) {
+  long double s = a + b, t = s - a;
+  *e = (a - (s - t)) + (b - t);
+  return s;
+}
+/* x * y + z with one rounding (Boldo and Melquiond): the exact product as two
+   parts, then the small parts are added to odd. */
+long double fmal(long double x, long double y, long double z) {
+  union __crtl_ldbits a, b, o;
+  unsigned __int128 p;
+  long double h, l, t, s, e;
+  int ex, ey, ez, neg;
+  if (!__crtl_finitel(x) || !__crtl_finitel(y) || x == 0 || y == 0) return x * y + z;
+  if (!__crtl_finitel(z)) return z;
+  a.v = frexpl(x, &ex); b.v = frexpl(y, &ey);
+  neg = (x < 0) != (y < 0);
+  p = (unsigned __int128)a.p.m * b.p.m;         /* |x y| = p * 2^(ex + ey - 128) */
+  h = (long double)(unsigned long long)(p >> 64);
+  l = (long double)(unsigned long long)p * 0x1p-64L;
+  if (neg) { h = -h; l = -l; }
+  ex += ey - 64;
+  if (z == 0) return ldexpl(h + l, ex);
+  t = frexpl(z, &ez);
+  if (ez - ex > 300) { ex = ez - 300; h = copysignl(1.0L, h); l = 0; }
+  else if (ez - ex < -200) ez = ex - 200;
+  z = ldexpl(t, ez - ex);
+  h = __crtl_twosuml(h, l, &l);
+  l = __crtl_twosuml(z, l, &t);
+  h = __crtl_twosuml(h, l, &s);
+  o.v = __crtl_twosuml(t, s, &e);
+  if (e != 0 && !(o.p.m & 1)) {
+    if ((e > 0) == (o.v > 0)) o.p.m++;
+    else if (o.p.m == 0x8000000000000000ULL) { o.p.m = ~0ULL; o.p.e--; }
+    else o.p.m--;
+  }
+  return ldexpl(h + o.v, ex);
+}
+
+long double hypotl(long double x, long double y) {
+  int e, f;
+  long double t;
+  x = fabsl(x); y = fabsl(y);
+  if ((x == x && !__crtl_finitel(x)) || (y == y && !__crtl_finitel(y))) return __CRTL_INFL;
+  if (x != x || y != y) return x + y;
+  if (x < y) { t = x; x = y; y = t; }
+  if (y == 0) return x;
+  x = frexpl(x, &e); y = frexpl(y, &f);
+  if (e - f > 66) return ldexpl(x, e);
+  y = ldexpl(y, f - e);
+  return ldexpl(sqrtl(x * x + y * y), e);
+}
+
+long double cbrtl(long double x) {
+  int e, k;
+  long double m, t;
+  if (x == 0 || !__crtl_finitel(x)) return x;
+  m = frexpl(x, &e);
+  k = e % 3; if (k < 0) k += 3;
+  m = ldexpl(m, k);
+  t = cbrt((double)m);
+  t -= (t * t * t - m) / (3 * t * t);
+  return ldexpl(t, (e - k) / 3);
+}
+
+/* logarithms: the x87's are good to the last bit but one */
+static long double __crtl_logl(long double x, long double scale) {
+  if (x != x) return x;
+  if (x == 0) return -1.0L / fabsl(x);
+  if (x < 0) return (x - x) / (x - x);
+  if (!__crtl_finitel(x)) return x;
+  return __crtl_x87_yl2x(scale, x);
+}
+long double logl(long double x) { return __crtl_logl(x, __CRTL_LN2); }
+long double log2l(long double x) { return __crtl_logl(x, 1.0L); }
+long double log10l(long double x) { return __crtl_logl(x, 0.30102999566398119521L); }
+long double log1pl(long double x) {
+  if (fabsl(x) < 0x1p-66L) return x;
+  if (fabsl(x) < 0.25L) return __crtl_x87_yl2xp1(__CRTL_LN2, x);
+  return __crtl_logl(1 + x, __CRTL_LN2);
+}
+
+/* x = k ln 2 + r: f = e^r - 1 */
+static long double __crtl_expr(long double x, int *k) {
+  long double n = __crtl_rintl(x * __CRTL_L2E);
+  *k = (int)n;
+  return __crtl_x87_2xm1(((x - n * __CRTL_LN2HI) - n * __CRTL_LN2LO) * __CRTL_L2E);
+}
+long double expl(long double x) {
+  int k;
+  long double f;
+  if (x != x) return x;
+  if (x > 11357.0L) return __crtl_finitel(x) ? __CRTL_INFL : x;
+  if (x < -11400.0L) return 0.0L;
+  f = __crtl_expr(x, &k);
+  return ldexpl(1 + f, k);
+}
+long double expm1l(long double x) {
+  int k;
+  long double f;
+  if (x != x || fabsl(x) < 0x1p-66L) return x;
+  if (x > 11357.0L) return __crtl_finitel(x) ? __CRTL_INFL : x;
+  if (x < -50.0L) return -1.0L;
+  f = __crtl_expr(x, &k);
+  if (k == 0) return f;
+  if (k > 100) return ldexpl(1 + f, k);
+  return ldexpl(f, k) + (ldexpl(1.0L, k) - 1);
+}
+long double exp2l(long double x) {
+  long double n;
+  if (x != x) return x;
+  if (x >= 16384.0L) return __crtl_finitel(x) ? __CRTL_INFL : x;
+  if (x < -16500.0L) return 0.0L;
+  n = __crtl_rintl(x);
+  return ldexpl(1 + __crtl_x87_2xm1(x - n), (int)n);
+}
+
+/* the high 128 bits of a product of two 128-bit mantissas */
+static unsigned __int128 __crtl_mulh128(unsigned __int128 a, unsigned __int128 b) {
+  unsigned long long ah = (unsigned long long)(a >> 64), al = (unsigned long long)a;
+  unsigned long long bh = (unsigned long long)(b >> 64), bl = (unsigned long long)b;
+  unsigned __int128 m1 = (unsigned __int128)ah * bl, m2 = (unsigned __int128)al * bh;
+  unsigned __int128 lo = ((unsigned __int128)al * bl >> 64) + (unsigned long long)m1 + (unsigned long long)m2;
+  return (unsigned __int128)ah * bh + (m1 >> 64) + (m2 >> 64) + (lo >> 64);
+}
+/* x^y as (x^n)(x^f): the whole part by squaring at 128 bits, the fraction by
+   logarithm. x^n is kept as mantissa and exponent, so it cannot overflow. */
+long double powl(long double x, long double y) {
+  union __crtl_ldbits u;
+  unsigned __int128 b, r;
+  unsigned long long n;
+  long double ay, est, f, g, h, v;
+  long eb, er;
+  int e, neg = 0, yint, yodd;
+  if (y == 0 || x == 1) return 1.0L;
+  if (x != x || y != y) return x + y;
+  ay = fabsl(y);
+  yint = truncl(y) == y;
+  yodd = yint && ay < 0x1p64L && fmodl(ay, 2.0L) == 1;
+  if (x == 0) {
+    if (y > 0) return yodd ? x : 0.0L;
+    return yodd ? 1.0L / x : 1.0L / fabsl(x);
+  }
+  if (!__crtl_finitel(y)) {
+    if (fabsl(x) == 1) return 1.0L;
+    return (fabsl(x) > 1) == (y > 0) ? ay : 0.0L;
+  }
+  if (!__crtl_finitel(x)) {
+    if (y > 0) return x < 0 && !yodd ? -x : x;
+    return x < 0 && yodd ? -0.0L : 0.0L;
+  }
+  if (x < 0) {
+    if (!yint) return (x - x) / (x - x);
+    neg = yodd; x = -x;
+    if (x == 1) return neg ? -1.0L : 1.0L;
+  }
+  est = __crtl_x87_yl2x(y, x);
+  if (est > 16400 || est < -16500) { v = est > 0 ? __CRTL_INFL : 0.0L; return neg ? -v : v; }
+  if (ay >= 0x1p63L) {                          /* x is within 2^-49 of 1 */
+    f = __crtl_rintl(est);
+    v = ldexpl(1 + __crtl_x87_2xm1(est - f), (int)f);
+    return neg ? -v : v;
+  }
+  u.v = frexpl(x, &e);                          /* x = u.v 2^e, u.v in [1/2, 1) */
+  n = (unsigned long long)ay;
+  f = ay - (long double)n;
+  b = (unsigned __int128)u.p.m << 64; eb = e;
+  r = 0; er = 1;                                /* r = 0 stands for one: 1/2 * 2^1 */
+  while (n) {
+    if (n & 1) {
+      if (r == 0) { r = b; er = eb; }
+      else {
+        r = __crtl_mulh128(r, b); er += eb;
+        if (!(r >> 127)) { r <<= 1; er--; }
+      }
+    }
+    n >>= 1;
+    if (n) { b = __crtl_mulh128(b, b); eb *= 2; if (!(b >> 127)) { b <<= 1; eb--; } }
+  }
+  if (r == 0) { h = 0.5L; v = 0; }
+  else {
+    h = (long double)(unsigned long long)(r >> 64) * 0x1p-64L;
+    v = (long double)(unsigned long long)r * 0x1p-128L;
+  }
+  if (y < 0) {                                  /* 1/(h + v) */
+    long double q = 1 / h;
+    v = fmal(-q, h, 1.0L) - v * q;
+    v = v * q; h = q; er = -er;
+  }
+  if (f != 0) {                                 /* x^f = 2^(e f) m^f, m = u.v near one */
+    long double fh, fl, a, c;
+    if (u.v < 0.70710678118654752440L) { u.v *= 2; e--; }
+    if (y < 0) f = -f;
+    fh = (f * 0x1p32L); fh = __crtl_rintl(fh) * 0x1p-32L; fl = f - fh;
+    a = fh * e;                                 /* exact: 32 + 15 bits */
+    c = __crtl_rintl(a);
+    g = (a - c) + fl * e + __crtl_x87_yl2x(f, u.v);
+    er += (long)c;
+    a = __crtl_rintl(g); g -= a; er += (long)a;
+    g = __crtl_x87_2xm1(g);
+    v += h * g; 
+  }
+  v = ldexpl(h + v, (int)er);
+  return neg ? -v : v;
+}
+
+/* 2/pi: the first word is the 64 zeros before the point */
+static const unsigned long long __crtl_2opi[] = { 0,
+  0xa2f9836e4e441529ULL, 0xfc2757d1f534ddc0ULL, 0xdb6295993c439041ULL, 0xfe5163abdebbc561ULL, 0xb7246e3a424dd2e0ULL,
+  0x06492eea09d1921cULL, 0xfe1deb1cb129a73eULL, 0xe88235f52ebb4484ULL, 0xe99c7026b45f7e41ULL, 0x3991d639835339f4ULL,
+  0x9c845f8bbdf9283bULL, 0x1ff897ffde05980fULL, 0xef2f118b5a0a6d1fULL, 0x6d367ecf27cb09b7ULL, 0x4f463f669e5fea2dULL,
+  0x7527bac7ebe5f17bULL, 0x3d0739f78a5292eaULL, 0x6bfb5fb11f8d5d08ULL, 0x56033046fc7b6babULL, 0xf0cfbc209af4361dULL,
+  0xa9e391615ee61b08ULL, 0x6599855f14a06840ULL, 0x8dffd8804d732731ULL, 0x06061556ca73a8c9ULL, 0x60e27bc08c6b47c4ULL,
+  0x19c367cddce8092aULL, 0x8359c4768b961ca6ULL, 0xddaf44d15719053eULL, 0xa5ff07053f7e33e8ULL, 0x32c2de4f98327dbbULL,
+  0xc33d26ef6b1e5ef8ULL, 0x9f3a1f35caf27f1dULL, 0x87f121907c7c246aULL, 0xfa6ed5772d30433bULL, 0x15c614b59d19c3c2ULL,
+  0xc4ad414d2c5d000cULL, 0x467d862d71e39ac6ULL, 0x9b0062337cd2b497ULL, 0xa7b4d55537f63ed7ULL, 0x1810a3fc764d2a9dULL,
+  0x64abd770f87c6357ULL, 0xb07ae715175649c0ULL, 0xd9d63b3884a7cb23ULL, 0x24778ad623545ab9ULL, 0x1f001b0af1dfce19ULL,
+  0xff319f6a1e666157ULL, 0x9947fbacd87f7eb7ULL, 0x652289e83260bfe6ULL, 0xcdc4ef09366cd43fULL, 0x5dd7de16de3b5892ULL,
+  0x9bde2822d2e88628ULL, 0x4d58e232cac616e3ULL, 0x08cb7de050c017a7ULL, 0x1df35be01834132eULL, 0x6212830148835b8eULL,
+  0xf57fb0adf2e91e43ULL, 0x4a48d36710d8ddaaULL, 0x425faece616aa428ULL, 0x0ab499d3f2a6067fULL, 0x775c83c2a3883c61ULL,
+  0x78738a5a8cafbdd7ULL, 0x6f63a62dcbbff4efULL, 0x818d67c12645ca55ULL, 0x36d9cad2a8288d61ULL, 0xc277c9121426049bULL,
+  0x4612c459c444c5c8ULL, 0x91b24df31700ad43ULL, 0xd4e5492910d5fdfcULL, 0xbe00cc941eeece70ULL, 0xf53e1380f1ecc3e7ULL,
+  0xb328f8c79405933eULL, 0x71c1b3092ef3450bULL, 0x9c12887b20ab9fb5ULL, 0x2ec292472f327b6dULL, 0x550c90a7721fe76bULL,
+  0x96cb314a1679e279ULL, 0x4189dff49794e884ULL, 0xe6e29731996bed88ULL, 0x365f5f0efdbbb49aULL, 0x486ca46742727132ULL,
+  0x5d8db8159f09e5bcULL, 0x25318d3974f71c05ULL, 0x30010c0d68084b58ULL, 0xee2c90aa4702e774ULL, 0x24d6bda67df77248ULL,
+  0x6eef169fa6948ef6ULL, 0x91b45153d1f20acfULL, 0x3398207e4bf56863ULL, 0xb25f3edd035d407fULL, 0x8985295255c06437ULL,
+  0x10d86d324832754cULL, 0x5bd4714e6e5445c1ULL, 0x090b69f52ad56614ULL, 0x9d072750045ddb3bULL, 0xb4c576ea17f9877dULL,
+  0x6b49ba271d296996ULL, 0xacccc65414ad6ae2ULL, 0x9089d98850722cbeULL, 0xa4049407777030f3ULL, 0x27fc00a871ea49c2ULL,
+  0x663de06483dd9797ULL, 0x3fa3fd94438c860dULL, 0xde41319d39928c70ULL, 0xdde7b7173bdf082bULL, 0x3715a0805c93805aULL,
+  0x921110d8e80faf80ULL, 0x6c4bffdb0f903876ULL, 0x185915a562bbcb61ULL, 0xb989c7bd401004f2ULL, 0xd2277549f6b6ebbbULL,
+  0x22dbaa140a2f2689ULL, 0x768364333b091a94ULL, 0x0eaa3a51c2a31daeULL, 0xedaf12265c4dc26dULL, 0x9c7a2d9756c0833fULL,
+  0x03f6f0098c402b99ULL, 0x316d07b43915200cULL, 0x5bc3d8c492f54badULL, 0xc6a5ca4ecd37a736ULL, 0xa9e69492ab6842ddULL,
+  0xde6319ef8c76528bULL, 0x6837dbfcaba1ae31ULL, 0x15dfa1ae00dafb0cULL, 0x664d64b705ed3065ULL, 0x29bf56573aff47b9ULL,
+  0xf96af3be75df9328ULL, 0x3080abf68c6615cbULL, 0x040622fa1de4d9a4ULL, 0xb33d8f1b5709cd36ULL, 0xe9424ea4be13b523ULL,
+  0x331aaaf0a8654fa5ULL, 0xc1d20f3f0bcd785bULL, 0x76f923048b7b7217ULL, 0x8953a6c6e26e6f00ULL, 0xebef584a9bb7dac4ULL,
+  0xba66aacfcf761d02ULL, 0xd12df1b1c1998c77ULL, 0xadc3da4886a05df7ULL, 0xf480c62ff0ac9aecULL, 0xddbc5c3f6dded01fULL,
+  0xc790b6db2a3a25a3ULL, 0x9aaf009353ad0457ULL, 0xb6b42d297e804ba7ULL, 0x07da0eaa76a1597bULL, 0x2a12162db7dcfde5ULL,
+  0xfafedb89fdbe896cULL, 0x76e4fca90670803eULL, 0x156e85ff87fd073eULL, 0x2833676186182aeaULL, 0xbd4dafe7b36e6d8fULL,
+  0x3967955bbf3148d7ULL, 0x8416df30432dc735ULL, 0x6125ce70c9b8cb30ULL, 0xfd6cbfa200a4e46cULL, 0x05a0dd5a476f21d2ULL,
+  0x1262845cb9496170ULL, 0xe0566b0152993755ULL, 0x50b7d51ec4f1335fULL, 0x6e13e4305da92e85ULL, 0xc3b21d3632a1a4b7ULL,
+  0x08d4b1ea21f716e4ULL, 0x698f77ff2780030cULL, 0x2d408da0cd4f99a5ULL, 0x20d3a2b30a5d2f42ULL, 0xf9b4cbda11d0be7dULL,
+  0xc1db9bbd17ab81a2ULL, 0xca5c6a0817552e55ULL, 0x0027f0147f8607e1ULL, 0x640b148d4196debeULL, 0x872afddab6256b34ULL,
+  0x897bfef3059ebfb9ULL, 0x4f6a68a82a4a5ac4ULL, 0x4fbcf82d985ad795ULL, 0xc7f48d4d0da63a20ULL, 0x5f57a4b13f149538ULL,
+  0x800120cc86dd71b6ULL, 0xdec9f560bf11654dULL, 0x6b0701acb08cd0c0ULL, 0xb24855510efb1ec3ULL, 0x72953b06a33540c0ULL,
+  0x7bdc06cc45e0fa29ULL, 0x4ec8cad641f3e8deULL, 0x647cd8649b31bed9ULL, 0xc397a4d45877c5e3ULL, 0x6913daf03c3aba46ULL,
+  0x18465f7555f5bdd2ULL, 0xc6926e5d2eaced44ULL, 0x0e423e1c87c461e9ULL, 0xfd29f3d6e7ca7c22ULL, 0x35916fc5e0088dd7ULL,
+  0xffe26a6ec6fdb0c1ULL, 0x0893745d7cb2ad6bULL, 0x9d6ecd7b723e6a11ULL, 0xc6a9cff7df7329baULL, 0xc9b55100b70db2e2ULL,
+  0x24ba74607de58ad8ULL, 0x742c150d0c188194ULL, 0x667e162901767a9fULL, 0xbefdfdef4556367eULL, 0xd913d9ecb9ba8bfcULL,
+  0x97c427a831c36ef1ULL, 0x36c59456a8d8b5a8ULL, 0xb40ecccf2d891234ULL, 0x576f89562ce3ce99ULL, 0xb920d6aa5e6b9c2aULL,
+  0x3ecc5f114a0bfdfbULL, 0xf4e16d3b8e2c86e2ULL, 0x84d4e9a9b4fcd1eeULL, 0xefc9352e61392f44ULL, 0x2138c8d91b0afc81ULL,
+  0x6a4afbd81c2f84b4ULL, 0x538c994ecc2254dcULL, 0x552ad6c6c096190bULL, 0xb8701a649569605aULL, 0x26ee523f0f117f11ULL,
+  0xb5f4f5cbfc2dbc34ULL, 0xeebc34cc5de8605eULL, 0xdd9b8e67ef3392b8ULL, 0x17c99b5861bc57e1ULL, 0xc68351103ed84871ULL,
+  0xdddd1c2da118af46ULL, 0x2c21d7f359987ad9ULL, 0xc0549efa864ffc06ULL, 0x56ae79e536228922ULL, 0xad38dc9367aae855ULL,
+  0x3826829be7caa40dULL, 0x51b133990ed7a948ULL, 0x0569f0b265a7887fULL, 0x974c8836d1f9b392ULL, 0x214a827b21cf98dcULL,
+  0x9f405547dc3a74e1ULL, 0x42eb67df9dfe5fd4ULL, 0x5ea4677b7aacbaa2ULL, 0xf65523882b55ba41ULL, 0x086e59862a218347ULL,
+  0x39e6e389d49ee540ULL, 0xfb49e956ffca0f1cULL, 0x8a59c52bfa94c5c1ULL, 0xd3cfc50fae5adb86ULL, 0xc5476243853b8621ULL,
+  0x94792c8761107b4cULL, 0x2a1a2c8012bf4390ULL, 0x2688893c78e4c4a8ULL, 0x7bdbe5c23ac4eaf4ULL, 0x268a67f7bf920d2bULL,
+  0xa365b1933d0b7cbdULL, 0xdc51a463dd27dde1ULL, 0x6919949a9529a828ULL, 0xce68b4ed09209f44ULL, 0xca984e638270237cULL,
+  0x7e32b90f8ef5a7e7ULL, 0x561408f1212a9db5ULL, 0x4d7e6f5119a5abf9ULL, 0xb5d6df8261dd9602ULL, 0x36169f3ac4a1a283ULL,
+  0x6ded727a8d39a9b8ULL, 0x825c326b5b2746edULL, 0x34007700d255f4fcULL, 0x4d59018071e0e13fULL, 0x89b295f364a8f1aeULL,
+  0xa74b38fc4ceab2bbULL, 0x47270babc3a734baULL, 0x6052dd34f8563aebULL, 0x7e8a31bb365895b7ULL,
+};
+static unsigned long long __crtl_2opi_at(int bit) {        /* 64 bits from this one on */
+  int w = bit >> 6, s = bit & 63;
+  return s ? __crtl_2opi[w] << s | __crtl_2opi[w + 1] >> (64 - s) : __crtl_2opi[w];
+}
+/* x - k pi/2. Below 2^31 with pi/2 in three parts, the products exact; above,
+   the product with the 256 bits of 2/pi that matter (Payne and Hanek). */
+static long double __crtl_rempio2l(long double x, int *k) {
+  union __crtl_ldbits u;
+  unsigned __int128 a, b, c;
+  unsigned long long w0, w1, w2, m;
+  long double n, r;
+  int s, q, neg;
+  if (fabsl(x) < 0x1p31L) {
+    n = __crtl_rintl(x * 0.63661977236758134308L);
+    *k = (int)((long long)n & 3);
+    return ((x - n * 0xc.90fdaa2p-3L) - n * 0x2168c234p-63L) - n * 0xc.4c6628b80dc1cd1p-67L;
+  }
+  u.v = x; m = u.p.m; neg = u.p.e >> 15;
+  s = 64 + (u.p.e & 0x7FFF) - 16383 - 65;       /* the bits before are multiples of four */
+  a = (unsigned __int128)m * __crtl_2opi_at(s);
+  b = (unsigned __int128)m * __crtl_2opi_at(s + 64);
+  c = (unsigned __int128)m * __crtl_2opi_at(s + 128);
+  c += (unsigned __int128)m * __crtl_2opi_at(s + 192) >> 64;
+  w2 = (unsigned long long)c;
+  c = (c >> 64) + (unsigned long long)b;
+  w1 = (unsigned long long)c;
+  w0 = (unsigned long long)a + (unsigned long long)(b >> 64) + (unsigned long long)(c >> 64);
+  q = (int)(w0 >> 62);
+  w0 = w0 << 2 | w1 >> 62; w1 = w1 << 2 | w2 >> 62; w2 <<= 2;
+  s = 0;
+  if (w0 >> 63) { w0 = ~w0; w1 = ~w1; w2 = ~w2; s = 1; q++; }
+  r = ((long double)w0 + (long double)w1 * 0x1p-64L + (long double)w2 * 0x1p-128L) * 0x1p-64L;
+  r *= 1.57079632679489661923L;
+  if (s) r = -r;
+  *k = (neg ? -q : q) & 3;
+  return neg ? -r : r;
+}
+static long double __crtl_sincosl(long double x, int k) {
+  int q;
+  if (!__crtl_finitel(x)) return (x - x) / (x - x);
+  x = __crtl_rempio2l(x, &q);
+  k += q;
+  x = k & 1 ? __crtl_x87_cos(x) : __crtl_x87_sin(x);
+  return k & 2 ? -x : x;
+}
+long double sinl(long double x) { return fabsl(x) < 0x1p-33L ? x : __crtl_sincosl(x, 0); }
+long double cosl(long double x) { return __crtl_sincosl(x, 1); }
+long double tanl(long double x) { return fabsl(x) < 0x1p-33L ? x : __crtl_sincosl(x, 0) / __crtl_sincosl(x, 1); }
+
+long double atan2l(long double y, long double x) { return __crtl_x87_atan2(y, x); }
+long double atanl(long double x) { return __crtl_x87_atan2(x, 1.0L); }
+long double asinl(long double x) {
+  if (fabsl(x) > 1) return (x - x) / (x - x);
+  return fabsl(x) < 0x1p-33L ? x : __crtl_x87_atan2(x, sqrtl((1 - x) * (1 + x)));
+}
+long double acosl(long double x) {
+  if (fabsl(x) > 1) return (x - x) / (x - x);
+  return __crtl_x87_atan2(sqrtl((1 - x) * (1 + x)), x);
+}
+
+long double sinhl(long double x) {
+  long double a = fabsl(x), t;
+  if (x != x || a < 0x1p-33L || !__crtl_finitel(x)) return x;
+  if (a > 50) { t = expl(a / 2); t = t / 2 * t; }
+  else { t = expm1l(a); t = (t + t / (t + 1)) / 2; }
+  return copysignl(t, x);
+}
+long double coshl(long double x) {
+  long double t;
+  x = fabsl(x);
+  if (x > 50) { t = expl(x / 2); return t / 2 * t; }
+  t = expl(x);
+  return (t + 1 / t) / 2;
+}
+long double tanhl(long double x) {
+  long double a = fabsl(x), t;
+  if (x != x || a < 0x1p-33L) return x;
+  if (a > 50) return copysignl(1.0L, x);
+  t = expm1l(2 * a);
+  return copysignl(t / (t + 2), x);
+}
+long double asinhl(long double x) {
+  long double a = fabsl(x), t;
+  if (x != x || a < 0x1p-33L || !__crtl_finitel(x)) return x;
+  if (a > 0x1p33L) t = logl(a) + __CRTL_LN2;
+  else t = log1pl(a + a * a / (1 + sqrtl(a * a + 1)));
+  return copysignl(t, x);
+}
+long double acoshl(long double x) {
+  if (x < 1) return (x - x) / (x - x);
+  if (x > 0x1p33L) return logl(x) + __CRTL_LN2;
+  x -= 1;
+  return log1pl(x + sqrtl(2 * x + x * x));
+}
+long double atanhl(long double x) {
+  long double a = fabsl(x);
+  if (x != x || a < 0x1p-33L) return x;
+  if (a > 1) return (x - x) / (x - x);
+  if (a == 1) return x / 0.0L;
+  return copysignl(log1pl(2 * a / (1 - a)) / 2, x);
+}
+
+/* erf, erfc and the gammas: a double's precision, a long double's range */
+long double erfl(long double x) {
+  return fabsl(x) < 0x1p-60L ? x * 1.12837916709551257390L : (long double)erf((double)x);
+}
+long double erfcl(long double x) {
+  long double h, s;
+  if (!(x > 2.0L)) return erfc((double)x);
+  if (x <= 26.0L) {                             /* the slope makes up for x's last bits */
+    h = (double)x;
+    return erfc((double)h) * (1 + expm1l((h - x) * (h + x)));
+  }
+  if (x > 110.0L) return 0.0L;
+  h = __crtl_rintl(x * 0x1p20L) * 0x1p-20L;     /* h * h is exact */
+  s = 1 / (2 * x * x);
+  s = 1 - s * (1 - 3 * s * (1 - 5 * s * (1 - 7 * s * (1 - 9 * s * (1 - 11 * s * (1 - 13 * s))))));
+  return expl(-h * h) * expl((h - x) * (h + x)) * s / (x * 1.77245385090551602730L);
+}
+static long double __crtl_sinpil(long double x) {          /* sin(pi x), by the period */
+  x -= 2 * __crtl_rintl(x / 2);
+  if (fabsl(x) > 0.5L) x = copysignl(1.0L, x) - x;
+  return sinl(3.14159265358979323846L * x);
+}
+static long double __crtl_stirlingl(long double x) {       /* x > 170 */
+  long double i = 1 / x, p = powl(x, x / 2 - 0.25L);       /* in halves: x^x alone overflows */
+  long double s = 1 + i * (1.0L / 12 + i * (1.0L / 288 - i * (139.0L / 51840
+                  + i * (571.0L / 2488320 - i * (163879.0L / 209018880)))));
+  return 2.50662827463100050242L * p * expl(-x) * p * s;
+}
+long double tgammal(long double x) {
+  long double r;
+  if (x != x) return x;
+  if (x != 0 && fabsl(x) < 0x1p-66L) return 1 / x;
+  if (x > 1760.0L) return __crtl_finitel(x) ? __CRTL_INFL : x;
+  if (x > 170.0L) return __crtl_stirlingl(x);
+  if (x >= -0.5L) return tgamma((double)x);
+  if (truncl(x) == x) return (x - x) / (x - x);
+  r = __crtl_sinpil(x);
+  if (x < -1760.0L) return copysignl(0.0L, r);
+  return 3.14159265358979323846L / (r * (x < -169.0L ? __crtl_stirlingl(1 - x) : (long double)tgamma((double)(1 - x))));
+}
+long double lgammal(long double x) {
+  long double r;
+  if (x != 0 && fabsl(x) < 0x1p-66L) { signgam = x < 0 ? -1 : 1; return -logl(fabsl(x)); }
+  if (x > 1000.0L) {
+    signgam = 1;
+    if (!__crtl_finitel(x)) return x;
+    return x * (logl(x) - 1) - logl(x) / 2 + 0.91893853320467274178L + 1 / (12 * x) - 1 / (360 * x * x * x);
+  }
+  if (x < -1000.0L && __crtl_finitel(x) && truncl(x) != x) {
+    r = lgammal(-x);
+    x *= __crtl_sinpil(x);
+    signgam = x < 0 ? 1 : -1;
+    return logl(3.14159265358979323846L / fabsl(x)) - r;
+  }
+  return lgamma((double)x);
+}
+#elif !defined(__PXX_SYSTEM_MATH__)
+/* a long double has a double's value on the other targets */
+#define __CRTL_L1(f) long double f##l(long double x) { return f(x); }
+#define __CRTL_L2(f) long double f##l(long double x, long double y) { return f(x, y); }
+__CRTL_L1(sqrt) __CRTL_L1(fabs) __CRTL_L1(floor) __CRTL_L1(ceil) __CRTL_L1(round) __CRTL_L1(trunc)
+__CRTL_L1(exp) __CRTL_L1(log) __CRTL_L1(log2) __CRTL_L1(log10) __CRTL_L1(sin) __CRTL_L1(cos) __CRTL_L1(tan)
+__CRTL_L1(atan) __CRTL_L1(asin) __CRTL_L1(acos) __CRTL_L1(sinh) __CRTL_L1(cosh) __CRTL_L1(tanh)
+__CRTL_L1(asinh) __CRTL_L1(acosh) __CRTL_L1(atanh) __CRTL_L1(cbrt) __CRTL_L1(exp2) __CRTL_L1(expm1)
+__CRTL_L1(log1p) __CRTL_L1(logb) __CRTL_L1(erf) __CRTL_L1(erfc) __CRTL_L1(lgamma) __CRTL_L1(tgamma)
+__CRTL_L1(rint) __CRTL_L1(nearbyint)
+__CRTL_L2(fmod) __CRTL_L2(copysign) __CRTL_L2(pow) __CRTL_L2(atan2) __CRTL_L2(hypot) __CRTL_L2(fdim)
+__CRTL_L2(fmax) __CRTL_L2(fmin) __CRTL_L2(remainder) __CRTL_L2(nextafter)
+long double nexttowardl(long double x, long double y) { return nextafter(x, y); }
+long double frexpl(long double x, int *e) { return frexp(x, e); }
+long double fmal(long double x, long double y, long double z) { return fma(x, y, z); }
+long double remquol(long double x, long double y, int *q) { return remquo(x, y, q); }
+long double scalbnl(long double x, int e) { return ldexp(x, e); }
+long double scalblnl(long double x, long e) { return scalbln(x, e); }
+long double nanl(const char *tag) { return nan(tag); }
+int ilogbl(long double x) { return ilogb(x); }
+long lroundl(long double x) { return lround(x); }
+long long llroundl(long double x) { return llround(x); }
+long lrintl(long double x) { return lrint(x); }
+long long llrintl(long double x) { return llrint(x); }
+#endif

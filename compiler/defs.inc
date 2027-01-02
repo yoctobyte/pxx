@@ -2494,7 +2494,7 @@ const
 
   EXTENDING IT: ADD A MEMBER KIND, DO NOT GROW THE HEADER. The obvious way to
   announce something new -- e.g. the record-operator pointers of
-  feature-a-record-rtti-descriptors-for-initializearray-and-finalizearray -- is
+  feature-p-dynamic-arrays-of-records-with-class-operators -- is
   a Flags word at +12 with the payload at the end of the blob. Do not.
 
   THE DESCRIPTOR IS A BOOTSTRAP INTERFACE, not merely a compiler/runtime one.

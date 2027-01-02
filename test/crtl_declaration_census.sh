@@ -46,6 +46,7 @@ LOG=$TMP/crtl_census.log
   | grep ';[ ]*$' \
   | grep -v '^ *#' | grep -v '^ *typedef' | grep -v '^ *extern *"C"' \
   | sed -n 's/^[A-Za-z_][A-Za-z0-9_ \*]* \**\([a-z_][a-z0-9_]*\) *(.*/\1/p' \
+  | grep -v -x -e 'void' -e '__[a-oq-z][a-z_]*' \
   | LC_ALL=C sort -u \
   | while read n; do printf '  __census_sink = (void*)&%s;\n' "$n"; done
   echo '  return 0;'

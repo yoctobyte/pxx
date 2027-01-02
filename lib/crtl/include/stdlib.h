@@ -167,6 +167,7 @@ static int __pxx_sys_atexit(void (*func)(void)) {
    the C locale. Not a constant expression, as in glibc. */
 extern int __crtl_ctype_utf8;
 int __crtl_utf8(void);
+size_t __ctype_get_mb_cur_max(void);
 int __crtl_thread_locale(int k);
 int __crtl_u8dec(wchar_t *pwc, const char *s, size_t n);
 int __crtl_u8enc(char *s, wchar_t wc);
@@ -174,7 +175,6 @@ int __crtl_u8enc(char *s, wchar_t wc);
 /* --system-libs: the C library's own, as glibc's <stdlib.h> spells it; crtl's
    __crtl_utf8 is not linked then (libarchive's archive_string.c, built for
    cmake: an undefined reference) */
-size_t __ctype_get_mb_cur_max(void);
 #define MB_CUR_MAX (__ctype_get_mb_cur_max())
 #else
 #define MB_CUR_MAX ((size_t)(__crtl_utf8() ? 6 : 1))
