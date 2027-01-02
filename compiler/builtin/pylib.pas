@@ -4098,6 +4098,10 @@ function pytype_made(const nm, bases, ns: Variant): Variant;
 function pytype_made_by(const m, nm, bases, ns: Variant): Variant;
 function PyIsMeta(cls: Pointer): Boolean;
 function PyMetaOver(cls: PClassRTTI): Pointer;
+{ in the interface for lib/rtl/subprocess.pas (IsPath: an object with
+  __fspath__): declared only in the implementation, a Pascal program that
+  uses subprocess did not compile (undefined PyFindMethByName) }
+function PyFindMethByName(cls: PClassRTTI; const nm: AnsiString): PMethInfo;
 function pysubclasses(const c: Variant): TPyList;
 function pycls_bases(const c: Variant; const name: AnsiString): Variant;
 procedure pyexc_ctx_on;
@@ -8861,7 +8865,6 @@ begin
 end;
 
 function PyBoxKind(o: TObject): Integer; forward;
-function PyFindMethByName(cls: PClassRTTI; const nm: AnsiString): PMethInfo; forward;
 
 { THE NAMES A BUILTIN VALUE HAS, for hasattr and getattr: CPython 3.14's dir()
   of each type. The classes behind them are Pascal ones, whose own members
