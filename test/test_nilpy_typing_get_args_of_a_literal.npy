@@ -1,0 +1,31 @@
+# the values a Literal names, read at run time
+import typing
+from typing import Literal, Optional, get_args
+
+import literal_modes
+from literal_modes import Level, Mode, Num, put
+
+Color = Literal["red", "green"]
+COLORS = get_args(Color)
+
+
+def paint(c: Color, n: Optional[int] = None) -> Color:
+    if c not in get_args(Color):
+        raise ValueError("no colour %r, one of %s" % (c, ", ".join(get_args(Color))))
+    return c
+
+
+print(COLORS, get_args(Literal["a", 2, None, True]), typing.get_args(Color))
+print(paint("red"))
+try:
+    paint("blue")
+except ValueError as e:
+    print(e)
+print(get_args(Mode), "left" in get_args(Mode), "top" in get_args(Mode))
+print(max(get_args(Level)), typing.get_args(literal_modes.Level))
+print(get_args(Num))
+print(get_args(int), get_args(str))
+print(Mode, put("x"), put("x", "full", 3))
+assert "right" in typing.get_args(literal_modes.Mode)
+for i, m in enumerate(get_args(Mode)):
+    print(i, m)

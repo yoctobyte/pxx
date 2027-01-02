@@ -21303,6 +21303,62 @@ begin
   Result := True;
 end;
 
+{ The `[` of a Literal[..] at k: only strings, numbers, True, False and None? }
+function PySubLiteralArgs(k: Integer): Boolean;
+var z, j: Integer;
+begin
+  Result := False;
+  z := PySubClose(k);
+  if (z <= k + 1) or (Tokens[k].Kind <> tkLBrack) then Exit;
+  for j := k + 1 to z - 1 do
+    if not (Tokens[j].Kind in [tkString, tkInteger, tkTrue, tkFalse, tkNil, tkComma, tkMinus]) then Exit;
+  Result := True;
+end;
+
+{ ..and that as a value: pytype_literal((.., )) }
+procedure PySubLiteralValue(k: Integer; var b: TPyTokBuf);
+var z, j, line: Integer;
+begin
+  z := PySubClose(k);
+  line := Tokens[k].Line;
+  PyTbAdd(b, tkIdent, 'pytype_literal', line);
+  PyTbAdd(b, tkLParen, '', line);
+  PyTbAdd(b, tkLParen, '', line);
+  for j := k + 1 to z - 1 do PyTbTok(b, Tokens[j]);
+  if Tokens[z - 1].Kind <> tkComma then PyTbAdd(b, tkComma, '', line);
+  PyTbAdd(b, tkRParen, '', line);
+  PyTbAdd(b, tkRParen, '', line);
+end;
+
+{ typing.get_args(T), T a Literal, a union or the name of one }
+procedure PySubGetArgs(lo: Integer);
+var i, a, z: Integer; b: TPyTokBuf; imp: Boolean;
+begin
+  imp := PySubImports(lo, 'typing', 'get_args') or PySubImports(lo, 'typing_extensions', 'get_args');
+  for i := TokCount - 3 downto lo + 1 do
+    if PyNcIs(i, 'get_args') and (Tokens[i + 1].Kind = tkLParen) and (Tokens[i - 1].Kind <> tkFunction) and
+       (imp and (Tokens[i - 1].Kind <> tkDot) or
+        (Tokens[i - 1].Kind = tkDot) and (PyNcIs(i - 2, 'typing') or PyNcIs(i - 2, 'typing_extensions'))) then
+    begin
+      a := i;
+      if Tokens[i - 1].Kind = tkDot then a := i - 2;
+      z := PySubClose(i + 1);
+      if z < 0 then Continue;
+      PyTbInit(b);
+      if PyNcIs(i + 2, 'Literal') and (Tokens[i + 3].Kind = tkLBrack) then
+        if (PySubClose(i + 3) = z - 1) and PySubLiteralArgs(i + 3) then
+        begin
+          PySubLiteralValue(i + 3, b);
+          RemoveTokens(i + 2, z - i - 2);
+          PyTbInsert(i + 2, b);
+          PyTbInit(b);
+        end;
+      PyTbAdd(b, tkIdent, 'pytype_args', Tokens[i].Line);
+      RemoveTokens(a, i - a + 1);
+      PyTbInsert(a, b);
+    end;
+end;
+
 { `Handler = Callable[[Event], None]`, `Num = int | float`, `type P = ..`,
   `P: TypeAlias = ..` at the top of a module: a type under a name of its own.
   Every use of the name is written out, for the annotations to be read. }
@@ -21440,7 +21496,8 @@ begin
         { the statement itself: no value here has those names. Not `object`,
           which an isinstance() in a module that imports it would match. }
         PyTbInit(b);
-        PyTbAdd(b, tkIdent, 'NotImplemented', Tokens[r].Line);
+        if (w = 'Literal') and PySubLiteralArgs(r + 1) then PySubLiteralValue(r + 1, b)
+        else PyTbAdd(b, tkIdent, 'NotImplemented', Tokens[r].Line);
         RemoveTokens(r, e - r);
         PyTbInsert(r, b);
       end;
@@ -36635,6 +36692,7 @@ begin
   PySubConcatenate(lo);
   PySubTypingNames(lo);
   PySubTypeAliases(lo);
+  PySubGetArgs(lo);
   PySubUnionValues(lo);
   PySubTypeVars(lo);
   PySubAnnWrappers(lo);

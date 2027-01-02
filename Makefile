@@ -9191,6 +9191,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n138_26 | diff -u test/test_nilpy_defs_called_from_c.expected -
 	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_generator_expression_over_pairs_as_the_argument.npy $(TESTTMP)/test_nilpy_n138_27
 	$(TESTTMP)/test_nilpy_n138_27 | diff -u test/test_nilpy_a_generator_expression_over_pairs_as_the_argument.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_typing_get_args_of_a_literal.npy $(TESTTMP)/test_nilpy_n138_28
+	$(TESTTMP)/test_nilpy_n138_28 | diff -u test/test_nilpy_typing_get_args_of_a_literal.expected -
 	./$(COMPILER) test/test_nilpy_division_by_a_zero_known_at_run_time.npy $(TESTTMP)/test_nilpy_n127_z0
 	$(TESTTMP)/test_nilpy_n127_z0 | diff -u test/test_nilpy_division_by_a_zero_known_at_run_time.expected -
 	# a program's own logging.py

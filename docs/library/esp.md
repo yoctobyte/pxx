@@ -781,6 +781,55 @@ For **Pascal** files on the ESP32, the C3 example `fs-c3` mounts FAT, writes,
 seeks and reads back, under QEMU and on an ESP32-C3 board. See the
 [examples showcase](../examples/index.md#on-a-real-esp32-c3).
 
+## C code that calls Nil Python
+
+Some ESP-IDF components call functions of the application by name. TinyUSB, for
+instance, expects the application to define `tud_hid_get_report_cb`. A Nil
+Python `def` has no C symbol, so a small C file, compiled by pxx like the rest,
+defines the function and calls a function pointer that Nil Python fills in:
+
+```c
+/* hidcb.c */
+#include <stdint.h>
+typedef int (*report_fn)(int instance, int id, int type, intptr_t buf, int len);
+static report_fn on_get;
+void hid_on_get(report_fn f) { on_get = f; }
+void poke(intptr_t p, int i, int v) { ((uint8_t *)p)[i] = (uint8_t)v; }
+uint16_t tud_hid_get_report_cb(uint8_t instance, uint8_t id, int type,
+                               uint8_t *buf, uint16_t len)
+{ return on_get ? (uint16_t)on_get(instance, id, type, (intptr_t)buf, len) : 0; }
+```
+
+```python
+import 'hidcb.c' as hid
+
+def on_get(instance, report_id, report_type, buf, length):
+    hid.poke(buf, 0, 7)
+    return 1
+
+hid.hid_on_get(on_get)
+```
+
+- The callback must be a `def` at the top level of a module, named in the call,
+  with as many parameters as C passes. A method, a lambda, or a nested
+  `def` that uses names around it is a compile error. A function held in a
+  variable raises `TypeError`. `None` is a null pointer.
+- Nil Python sees a C pointer in a callback as an `int`. Small C functions such
+  as `poke` read and write through it.
+- `bytes` and `bytearray` go to a C pointer parameter as their data, without a
+  copy. C must not keep the pointer after the call unless the program keeps the
+  object.
+- **The call must come from the task the program runs in.** There is no
+  `--threadsafe` on the ESP32, so Nil Python code that runs in a second
+  FreeRTOS task at the same time can corrupt memory. Many components call back
+  from a task of their own, TinyUSB's driver task among them. Either let the
+  program run the component's work itself (for TinyUSB: no driver task, and
+  `tud_task()` called from the program's loop), or let the C function only
+  store the event in C variables, which the program's loop then reads.
+
+Checked with ESP-IDF 6.0.1 in the emulator on the S3 and the C3, with the calls
+made from C that Espressif's gcc compiled. It hasn't been run on a board.
+
 ## Numbers on ESP
 
 An embedded device should keep running when a sensor produces a value that

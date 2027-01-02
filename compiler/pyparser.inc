@@ -40531,6 +40531,10 @@ begin
        (ASTLeft[currArg] >= 0) then
     begin
       code := PyCarrierNamedProc(ASTLeft[currArg]);
+      if (code < 0) and ProcIsCSource(procIdx) and (not PyTypingPass) and PyFreshCallableCtor(ASTLeft[currArg]) then
+        ErrorAt(CurTok.Line, 'Nil Python: a lambda cannot be called from C as parameter '''
+             + Procs[procIdx].Params[i].Name + ''' of ' + Procs[procIdx].Name
+             + ': only a def at the top level of a module can');
       if (code >= 0) and
          ProcSigCompatible(code, ProcParamProcSig[procIdx * MAX_PROC_PARAMS + i]) then
       begin

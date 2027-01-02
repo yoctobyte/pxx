@@ -1472,6 +1472,10 @@ type
   TPyUnion = class(TPyList)
   end;
 
+  { Literal["a", "b"] as a value: its arguments }
+  TPyLiteral = class(TPyList)
+  end;
+
   TPyDeque = class
   public
     FBuf: TPyList;
@@ -3223,6 +3227,8 @@ function pybtype_of_value(const x: Variant): Int64;
   shape (`type(x) == int`, `print(type(x))`, `type(x) is str`) comes here.
   bug-n-a-type-name-is-not-a-first-class-value }
 { The union of the classes and unions in the tuple t, each once }
+function pytype_literal(const t: Variant): Variant;
+function pytype_args(const t: Variant): TPyList;
 function pyunion(const t: Variant): Variant;
 function pytype_of_v(const x: Variant): Variant;
 { What open() gives is a TPyFile whatever it is for. io, where a program has
@@ -23618,6 +23624,38 @@ begin
   for i := 0 to u.count - 1 do
     if pyeq_v(u.at(i), x) then Exit;
   u.append_self(x);
+end;
+
+function pytype_literal(const t: Variant): Variant;
+var r: TPyLiteral; l: TPyList; i: Integer;
+begin
+  l := TPyList(pyvarobj(t));
+  r := TPyLiteral.Create;
+  r.FKind := PYSEQ_TUPLE;
+  for i := 0 to l.count - 1 do r.append_self(l.at(i));
+  PPyVarRec(@Result)^.VType := 7;
+  PPyVarRec(@Result)^.Payload := Int64(NativeInt(Pointer(r)));
+end;
+
+{ typing.get_args(t): of a Literal and of a union what it is of; a class has none }
+function pytype_args(const t: Variant): TPyList;
+var l: TPyList; i: Integer; known: Boolean;
+begin
+  l := nil;
+  known := pyvartag(t) in [11, 13];
+  if pyvartag(t) = 7 then
+    if pyvarobj(t) <> nil then
+      if (TObject(pyvarobj(t)) is TPyLiteral) or (TObject(pyvarobj(t)) is TPyUnion) then
+      begin
+        l := TPyList(pyvarobj(t));
+        known := True;
+      end;
+  if not known then
+    raise NotImplementedError.Create('typing.get_args(): only of a Literal, a union and a class');
+  Result := TPyList.Create;
+  Result.FKind := PYSEQ_TUPLE;
+  if l <> nil then
+    for i := 0 to l.count - 1 do Result.append_self(l.at(i));
 end;
 
 function pyunion(const t: Variant): Variant;
@@ -45979,6 +46017,17 @@ var i: Integer; sb: TPyStrBuf;
 begin
   if l = nil then begin Result := 'None'; Exit; end;   { a list field that holds None }
   if l is TPyUnion then begin Result := PyUnionText(l); Exit; end;
+  if l is TPyLiteral then
+  begin
+    Result := 'typing.Literal[';
+    for i := 0 to l.count - 1 do
+    begin
+      if i > 0 then Result := Result + ', ';
+      Result := Result + pyvar_repr(l.at(i));
+    end;
+    Result := Result + ']';
+    Exit;
+  end;
   { a class over set writes its own name: `Tags({1, 2})` }
   if (l.FKind in [PYSEQ_SET, PYSEQ_FROZENSET]) and PyIsSubObj(l) then
   begin

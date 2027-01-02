@@ -1,0 +1,11 @@
+('red', 'green') ('a', 2, None, True) ('red', 'green')
+red
+no colour 'blue', one of red, green
+('left', 'right', 'full') True False
+3 (1, 2, 3)
+(<class 'int'>, <class 'float'>)
+() ()
+typing.Literal['left', 'right', 'full'] x left 1 x full 3
+0 left
+1 right
+2 full

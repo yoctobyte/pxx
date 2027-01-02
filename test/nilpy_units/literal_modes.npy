@@ -1,0 +1,9 @@
+from typing import Literal, Union
+
+Mode = Literal["left", "right", "full"]
+Level = Literal[1, 2, 3]
+Num = Union[int, float]
+
+
+def put(x, mode: Mode = "left", level: Level = 1) -> str:
+    return "%s %s %s" % (x, mode, level)
