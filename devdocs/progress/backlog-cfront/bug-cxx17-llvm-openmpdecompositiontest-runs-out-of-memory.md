@@ -24,3 +24,33 @@ symbol, not landed yet as of this ticket.
 Next: count instantiations per template (PXXDBG) to see whether something
 is instantiated again and again (a memo miss) rather than once per
 (visitor, alternative).
+
+## 2027-01-02: two causes found; the first has a fix in a patch, not landed
+
+Still past 8 GB at ~3 min with master 8810a56167 (+ 61c1e5aeae).
+
+1. Partial ordering, both kinds, re-ran for every call or instance it
+   decided. Each run synthesized new `__synth` types and specialized
+   templates with them, and all those instances are kept:
+   __extra_visit_slot_needed<__synth...> was 4446 of the first 20000
+   specializations, and 171542 synthesized types existed by then. A cache
+   of the answers fixes that: CxtMoreSpecialized keyed by t1, t2, nArgs
+   and the enclosing bindings (CxtEnclosingKey, factored out of
+   CxtSpecialize), and CxtSpecAtLeast keyed by s1, s2 and CxtOrderTmpl. At
+   the same point: 318 synthesized types, 161k declarations instead of
+   484k, heap 805 MB at the last new specialization. Patch:
+   /scratch/pxx-sdred-cxx/omp/ordcache.patch, also on branch
+   claude/ordcache. Not landed: it alone does not make the unit compile,
+   and it needs its own row and canaries run.
+2. With that in, the memory goes in the mangler, not in instantiation.
+   gdb at 3 GB RSS: CxgFunction → CxgNeedStruct → CxgTag → CxaMType
+   recursing through CxaMTArgs / CxaMPrefixEx / CxaRawType, 50 frames deep.
+   The first struct tag of such a type never finishes: no tag was reported
+   at all (probe on every 2000th tag and on any over 20000 chars). Likely
+   the substitution-free raw strings (CxaRawMode keys): inside raw mode
+   CxaMType recurses without CxaRawType's memo, and a type whose arguments
+   repeat the 100-alternative variant expands it in full at every
+   occurrence. Next: memoize inside raw mode, or key substitutions by
+   type identity (CxtTypeKeyS-like, 'C<decl>') rather than by raw mangling.
+   A C struct tag has no linkage, so a long one could also become
+   `cxd<decl>`.
