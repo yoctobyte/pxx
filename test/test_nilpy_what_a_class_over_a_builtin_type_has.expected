@@ -1,0 +1,37 @@
+A list object
+D dict object
+S str object
+I int object
+F float object
+T tuple object
+Z set object
+FS frozenset object
+B bytes object
+BA bytearray object
+E ValueError object
+Q deque object
+O dict OrderedDict object
+DD dict defaultdict object
+C dict Counter object
+AA tuple object
+M ValueError object LookupError
+(<class '__main__.A'>, <class 'list'>, <class 'object'>)
+(<class '__main__.D'>, <class 'dict'>, <class 'object'>)
+(<class '__main__.S'>, <class 'str'>, <class 'object'>)
+(<class '__main__.I'>, <class 'int'>, <class 'object'>)
+(<class '__main__.F'>, <class 'float'>, <class 'object'>)
+(<class '__main__.T'>, <class 'tuple'>, <class 'object'>)
+(<class '__main__.Z'>, <class 'set'>, <class 'object'>)
+(<class '__main__.FS'>, <class 'frozenset'>, <class 'object'>)
+(<class '__main__.B'>, <class 'bytes'>, <class 'object'>)
+(<class '__main__.E'>, <class 'ValueError'>, <class 'Exception'>, <class 'BaseException'>, <class 'object'>)
+(<class '__main__.Q'>, <class 'collections.deque'>, <class 'object'>)
+(<class '__main__.O'>, <class 'collections.OrderedDict'>, <class 'dict'>, <class 'object'>)
+(<class '__main__.DD'>, <class 'collections.defaultdict'>, <class 'dict'>, <class 'object'>)
+(<class '__main__.C'>, <class 'collections.Counter'>, <class 'dict'>, <class 'object'>)
+(<class '__main__.AA'>, <class '__main__.T'>, <class 'tuple'>, <class 'object'>)
+[4] 1 2 <method 'append' of 'list' objects>
+1 1 1 3 dict_keys(['a']) [1]
+dict_keys(['a']) AB 3 2 {1, 2}
+AttributeError: type object 'T' has no attribute 'append' True AttributeError: type object 'D' has no attribute 'append' AttributeError: type object 'A' has no attribute 'nope' 5
+4 2 True True True

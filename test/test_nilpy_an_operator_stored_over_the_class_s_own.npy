@@ -1,0 +1,88 @@
+# C.__add__ = f at the top of the file, over an operator the class has, and by a def that is given the class
+class Q:
+    def __init__(self, x): self.x = x
+    def __add__(self, o): return ("own", self.x, o)
+    def __repr__(self): return "Q"
+def wrap(f):
+    def w(self, *a): return ("wrapped", f(self, *a))
+    return w
+a = Q(1)
+print(a + 1, repr(a))
+Q.__add__ = wrap(Q.__add__)
+old = Q.__repr__
+Q.__repr__ = lambda s: "<" + old(s) + ">"
+print(a + 1, repr(a), a, [a], str(a), f"{a}")
+class W(Q): pass
+w = W(3)
+print(w + 2, w)
+def g(z): return z + 5, str(z)
+print(g(w), g(a))
+class P:
+    def __init__(self, x): self.x = x
+    def show(self): return "show%s" % self.x
+    def __getattr__(self, n): return "ga-" + n
+    def __call__(self, a, b=2): return a, b
+    def __len__(self): return 3
+    def __eq__(self, o): return self.x == o.x
+    def __hash__(self): return 5
+    def __iter__(self): return iter("ab")
+    def __setitem__(self, k, v): self.x = (k, v)
+class R(P):
+    def __call__(self, *a): return ["R"] + list(P.__call__(self, *a))
+    def __len__(self): return 10 + P.__len__(self)
+p = P(1)
+print(p(1), len(p), p == P(1), list(p), p.zz)
+oi = P.__init__
+def init5(self, x, y=0): oi(self, x + 100); self.y = y
+P.__init__ = init5
+oc = P.__call__
+P.__call__ = lambda self, *a, **k: ("c", oc(self, *a, **k))
+P.__len__ = lambda self: 7
+oe = P.__eq__
+P.__eq__ = lambda self, o: not oe(self, o)
+P.__iter__ = lambda self: iter([1])
+P.__setitem__ = lambda self, k, v: print("set", k, v)
+P.__getattr__ = lambda self, n: "new-" + n
+q = P(1)
+print(q.x, q.y, p(5, b=6), len(p), len(q), p == P(1), p == P(-99), list(p), p.zz)
+p[1] = 2
+r = R(4)
+print(r.x, r(8), len(r), r == r, isinstance(r, P), list(r))
+def g5(o): return o(1), len(o), list(o), o == o
+print(g5(p), g5(r))
+P.__len__ = lambda self: 8
+print(g5(p), len(r))
+def deco(cls):
+    cls.__repr__ = lambda s: cls.__name__ + "!"
+    return cls
+def deco2(cls):
+    if "__repr__" not in cls.__dict__:
+        cls.__repr__ = lambda s: cls.__name__ + "?"
+    if not hasattr(cls, "extra"): cls.extra = 5
+    return cls
+def deco3(cls):
+    for n in ("__lt__", "__gt__"):
+        setattr(cls, n, lambda a, b, n=n: n)
+    old = cls.__init__
+    def init(self, *a): old(self, *a); self.seen = True
+    cls.__init__ = init
+    return cls
+@deco
+class A: pass
+@deco2
+class B: pass
+@deco2
+class C:
+    def __repr__(self): return "own"
+@deco3
+class D:
+    def __init__(self, x): self.x = x
+def t(f):
+    try: return f()
+    except Exception as e: return type(e).__name__ + ": " + str(e)
+print(A(), [A()], B(), [B()], B.extra, C(), str(C()), t(lambda: D(1) < 2), t(lambda: D(1) > 2), D(3).x, t(lambda: D(3).seen))
+class E:
+    def __init__(self, a): self.a = a
+def patch(c, f): c.__init__ = f
+patch(E, lambda self, a: setattr(self, "a", -a))
+print(E(5).a)

@@ -1,0 +1,32 @@
+from collections import deque, OrderedDict, defaultdict, Counter
+class A(list): pass
+class D(dict): pass
+class S(str): pass
+class I(int): pass
+class F(float): pass
+class T(tuple): pass
+class Z(set): pass
+class FS(frozenset): pass
+class B(bytes): pass
+class BA(bytearray): pass
+class E(ValueError): pass
+class Q(deque): pass
+class O(OrderedDict): pass
+class DD(defaultdict): pass
+class C(Counter): pass
+class AA(T): pass
+class M(E, KeyError): pass
+def q(c, b): return issubclass(c, b)
+for c in (A, D, S, I, F, T, Z, FS, B, BA, E, Q, O, DD, C, AA, M):
+    print(c.__name__, *[b.__name__ for b in (list, dict, str, int, float, tuple, set, frozenset, bytes, bytearray, ValueError, deque, OrderedDict, defaultdict, Counter, object, LookupError) if q(c, b)])
+from collections import deque, OrderedDict, defaultdict, Counter
+for c in (A, D, S, I, F, T, Z, FS, B, E, Q, O, DD, C, AA): print(c.__mro__)
+def t(f):
+    try: return f()
+    except Exception as e: return type(e).__name__ + ": " + str(e)
+n = "ap" + "pend"; l = "__le" + "n__"
+a = A(); getattr(A, n)(a, 4); print(a, t(lambda: getattr(A, l)(a)), t(lambda: getattr(list, l)([1, 2])), t(lambda: getattr(list, n)))
+print(t(lambda: A.__len__(a)), t(lambda: list.__len__(a)), t(lambda: dict.__len__({1: 2})), t(lambda: str.__len__("abc")), t(lambda: D.keys(D(a=1))), t(lambda: list(map(A.__len__, [a]))))
+print(t(lambda: getattr(D, "ke" + "ys")(D(a=1))), t(lambda: getattr(S, "up" + "per")(S("ab"))), t(lambda: getattr(I, "bit_" + "length")(I(5))), t(lambda: getattr(T, "cou" + "nt")(T([1, 1]), 1)), t(lambda: getattr(Z, "un" + "ion")(Z([1]), [2])))
+print(t(lambda: getattr(T, n)), t(lambda: getattr(E, "ar" + "gs") is not None), t(lambda: getattr(D, n)), t(lambda: getattr(A, "no" + "pe")), t(lambda: getattr(A, "no" + "pe", 5)))
+print(t(lambda: getattr(A, "__getitem" + "__")(a, 0)), t(lambda: getattr(D, "__getitem" + "__")({1: 2}, 1)), t(lambda: getattr(D, "__contains" + "__")(D(a=1), "a")), t(lambda: getattr(A, "__iter" + "__")(a) is not None), t(lambda: getattr(A, "__eq" + "__")(a, [4])))

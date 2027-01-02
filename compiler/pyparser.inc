@@ -9201,6 +9201,8 @@ begin
                               (GetTokenStr(k2) = 'is'))) then
     begin
       Result := tyBoolean;
+      { what the method of an operand returns }
+      if PyCmpObjSeen and NilPyUserCode and not (Tokens[k2].Kind in [tkIn, tkIdent]) then Result := tyVariant;
       Exit;
     end;
     Inc(k2);
@@ -23751,6 +23753,12 @@ begin
   ci := ResolveNodeRec(baseNode);
   if ci < REC_UCLASS_BASE then Exit;
   mmi := FindUMeth(ci - REC_UCLASS_BASE, '__call__');
+  { stored on the class when the program runs, maybe }
+  if (mmi < 0) and PyDynClassStores then
+  begin
+    Result := PyMakeDynMethCall(PyForceVariant(baseNode), '__call__');
+    Exit;
+  end;
   if mmi < 0 then
   begin
     Expect(tkLParen, '(');
@@ -28963,6 +28971,28 @@ begin
     else if mname = 'intersection_update' then Result := 'setintersect'
     else if mname = 'difference_update' then Result := 'setdiff'
     else if mname = 'symmetric_difference_update' then Result := 'setsymdiff';
+  end;
+end;
+
+{ The library's list, dict, bytes or deque that the program's class ci is over,
+  when nm is a method of theirs under another name and no class between has one
+  (any, for ''). }
+function PyLibBaseWith(ci: Integer; const nm: AnsiString): Integer;
+var c: Integer;
+begin
+  Result := -1;
+  if nm <> '' then
+    if FindUMeth(ci, nm) >= 0 then Exit;
+  c := UClsParent[ci];
+  while c >= 0 do
+  begin
+    if PyCiIsLib(c, 'TPyList') or PyCiIsLib(c, 'TPyDict') or PyCiIsLib(c, 'TPyBytes') or PyCiIsLib(c, 'TPyDeque') then
+    begin
+      if nm = '' then Result := c
+      else if (PyPylibMethodAlias(c, nm) <> '') or (nm = '__repr__') then Result := c;
+      Exit;
+    end;
+    c := UClsParent[c];
   end;
 end;
 
@@ -44497,7 +44527,14 @@ begin
     begin
       if Pos('lib/rtl', PyPyRangeFile(idx)) = 0 then
         for i := lo + 1 to hi - 6 do
-          if (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkLParen) and (Tokens[i - 1].Kind <> tkDot) then
+          if (Tokens[i].Kind = tkIdent) and (Tokens[i - 1].Kind = tkDot) and (Tokens[i + 1].Kind = tkAssign) then
+          begin
+            { `cls.__lt__ = f` }
+            if not PyNcIs(i - 2, 'self') then
+              if Copy(PyLexTokText(i), 1, 2) = '__' then
+                if PySubOpParams(PyLexTokText(i)) <> '-' then PyDynClassStoresKnown := 1;
+          end
+          else if (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkLParen) and (Tokens[i - 1].Kind <> tkDot) then
             if PyNcIs(i, 'setattr') and not (PyNcIs(i + 2, 'self') and (Tokens[i + 3].Kind = tkComma)) then
             begin
               k := i + 2;
@@ -54434,7 +54471,7 @@ end;
   header bug. bug-nilpy-one-line-class-body-restraint-is-no-longer-enforced }
 function PyNestedDefHasTwin(defTok: Integer): Boolean; forward;
 procedure PyParseDefHeader;
-var annIdx, hdrDefIdx, hdrRetRec, starCi: Integer;
+var strDunder: Boolean; annIdx, hdrDefIdx, hdrRetRec, starCi: Integer;
     isKwParam: Boolean;
 begin
   if CurTok.Kind <> tkFunction then Error('Nil Python: expected def');
@@ -54672,7 +54709,20 @@ begin
     Forced in BOTH passes -- here for the frame, and in PyMethodRetType for the
     signature -- because a disagreement between them is a silent ABI mismatch.
     bug-nilpy-repr-returning-a-bare-string-field-is-empty }
-  if PyStrDunderName(PyHdrName) and (not PyHdrIsProc) and
+  strDunder := PyStrDunderName(PyHdrName);
+  { a function of that name in a def, which a decorator puts on a class, or at
+    the top of the file is called as any other value }
+  if strDunder then
+  begin
+    hdrRetRec := PyOwnModOf(hdrDefIdx);
+    if hdrRetRec >= 0 then
+    begin
+      hdrRetRec := PySubOuter(hdrDefIdx, hdrRetRec);
+      if hdrRetRec < 0 then strDunder := False
+      else strDunder := Tokens[hdrRetRec].Kind = tkClass;
+    end;
+  end;
+  if strDunder and (not PyHdrIsProc) and
      (PyHdrRetType <> tyAnsiString) then
   begin
     PyHdrRetType := tyAnsiString;
@@ -54690,7 +54740,7 @@ begin
       $pyboundretwrap (PyMakeBoundMethod), so the str result costs nothing.
       bug-n-a-repr-dunder-taken-as-a-value-segfaults-repr }
     if (PyHdrIsProc or (PyHdrRetType <> tyVariant)) and
-       not (PyStrDunderName(PyHdrName) and (PyHdrRetType = tyAnsiString)) then
+       not (strDunder and (PyHdrRetType = tyAnsiString)) then
     begin
       PyHdrIsProc := False;
       PyHdrRetType := tyVariant;
@@ -71883,6 +71933,7 @@ end;
 
 {$I pyenum.inc}
 {$I pyclsown.inc}
+{$I pyops.inc}
 {$I pyhasattr.inc}
 {$I pysub.inc}
 {$I pyshare.inc}
@@ -74285,6 +74336,7 @@ begin
     names are built in); any other from-import is a clean unsupported. }
   PyLexImportClosure;   { every module the program can reach, lexed before any is parsed }
   PyEnumLower;          { ..and their enumerations made ordinary classes }
+  PyOpsLower;           { ..and the operators that a def stores on a class it is given }
   PyOwnLower;           { ..and subclasses given the attributes stored through them }
   PyHasLower;           { ..and hasattr() a flag to ask }
   PyClassStoresLower;   { ..and classes of a module that another one replaces }
@@ -76428,6 +76480,13 @@ begin
             recName := REC_NONE;
             Exit;
           end;
+          { `A.__len__(a)` in a class over list that has none: list's }
+          if PyExprMode and (CurTok.Kind = tkLParen) then
+            if (UClsUnitIdx[ci] < 0) or UnitIsPyModule(UClsUnitIdx[ci]) then
+            begin
+              i := PyLibBaseWith(ci, fieldName);
+              if i >= 0 then ci := i;
+            end;
           fieldName := PyMethNameFor(ci, fieldName);
           mmi := -1;
           { Python's UNBOUND call passes the receiver POSITIONALLY, so `self` is
@@ -76702,7 +76761,7 @@ begin
             { a class of this file whose methods are not known yet (two bases):
               found when it runs }
             if PyDynAttrEverAssigned(fieldName) or
-               NilPyUserCode and PyClsUnread(ci) and (CurTok.Kind = tkLParen) then
+               NilPyUserCode and (CurTok.Kind = tkLParen) and (PyClsUnread(ci) or (PyLibBaseWith(ci, '') >= 0)) then
             begin
               node := AllocNode(AN_CLASSREF);
               ASTIVal[node] := ci;

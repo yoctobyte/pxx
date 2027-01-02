@@ -1,0 +1,35 @@
+# operators stored on a class that has none; asked for before, too
+class V:
+    def __init__(s, x): s.x = x
+def mk(nm, f): setattr(V, nm, f)
+v = V(2)
+def t(f):
+    try: return f()
+    except Exception as e: return type(e).__name__ + ": " + str(e)
+print(t(lambda: v + 1), t(lambda: len(v)), t(lambda: v[0]), t(lambda: v()), t(lambda: 1 in v), bool(v), t(lambda: v < v), t(lambda: [x for x in v]), t(lambda: -v), v == V(2))
+V.__add__ = lambda s, o: ("add", s.x, o)
+V.__radd__ = lambda s, o: ("radd", s.x, o)
+V.__len__ = lambda s: s.x
+V.__getitem__ = lambda s, i: i + s.x
+V.__setitem__ = lambda s, i, o: setattr(s, "x", (i, o))
+V.__call__ = lambda s, n=0: (s.x, n)
+V.__contains__ = lambda s, i: i == s.x
+V.__bool__ = lambda s: False
+V.__lt__ = lambda s, o: s.x < o.x
+V.__eq__ = lambda s, o: s.x == o.x
+V.__hash__ = lambda s: 7
+V.__iter__ = lambda s: iter([s.x, 9])
+V.__neg__ = lambda s: V(-s.x)
+V.__str__ = lambda s: "str%s" % s.x
+V.__repr__ = lambda s: "V(%s)" % s.x
+V.__enter__ = lambda s: s
+V.__exit__ = lambda s, *a: print("exit")
+mk("__sub__", lambda s, o: "sub")
+mk("__mul__", lambda s, o: "mul")
+print(t(lambda: v + 1), t(lambda: 1 + v), t(lambda: len(v)), t(lambda: v[5]), t(lambda: v()), t(lambda: v(4)), t(lambda: 2 in v), t(lambda: 3 in v), bool(v), not v)
+print(t(lambda: v < V(3)), t(lambda: sorted([V(3), V(1)])), v == V(2), v != V(2), hash(v), list(v), t(lambda: (-v).x), str(v), repr(v), f"{v}", [v], t(lambda: v - 1), t(lambda: v * 2))
+with v as w: print(w is v)
+v[1] = 2; print(v.x)
+if v: print("true")
+else: print("false")
+o = V(2); print({V(2): 1}[o], V(2) in [o], [V(1), o].index(V(2)))

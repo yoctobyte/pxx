@@ -1,0 +1,14 @@
+pop
+pop
+1104 [0, 1, 2, 3, 8] True True False eq [1, 2, 3, 8, 5, 'B'] 8 1
+DDD1 DDD6 ['k', 'a', 'b'] [('i', 0), ('a', 1), ('b', 6)] True True False
+3 50 False True
+7 dict_keys(['a', 'b', 'c']) 3
+102 True
+1102 True
+2 True
+True NotImplemented R== False NotImplemented
+R!<__main__.R  <__main__.C object a <__main__.C object a True ('m', 3) X('m', 3)
+True NotImplemented False <__main__.C object a <__main__.C object a True ('m', 3) X('m', 3) <__main__.C object a NotImplemented True
+None None 7 1 None AttributeError: 'C' object has no attribute 'b' True None 8 None 9 <__main__.R object a True
+None 5 None 6 C C

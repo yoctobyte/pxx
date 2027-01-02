@@ -7931,7 +7931,7 @@ procedure PyNotCallable(const cb: Variant);
   pyclassref_is short-circuit ahead of every caller) and are listed anyway — an
   allow-list fails CLOSED, so naming one tag too many costs nothing and omitting
   one costs a TypeError on working code. }
-var t: Int64;
+var t, sk: Int64;
 begin
   { TypeError, not a bare Exception: `except TypeError:` must see it. This was
     the one raise site of the family left in pyeval when the pylib ones were
@@ -7959,6 +7959,7 @@ begin
     if TObject(Pointer(NativeInt(PPyRec(@cb)^.Payload))) is TPyBuiltinMethod then Exit;
     if PyFindMethCI(GetInstanceRTTI(Pointer(NativeInt(PPyRec(@cb)^.Payload))),
                     '__call__') = nil then
+      if PyClsAttrSlotOf(Pointer(GetInstanceRTTI(Pointer(NativeInt(PPyRec(@cb)^.Payload)))), '__call__', sk) = nil then
       raise TypeError.Create('''' + pytype_name_v(cb) + ''' object is not callable');
     Exit;
   end;
@@ -8028,11 +8029,16 @@ procedure PyBuiltinMethodCallL(inst: Pointer; args: TPyList; var res: Variant); 
 
 procedure PyTypeMethodL(m: TPyBuiltinMethod; args, kwNames, kwVals: TPyList; var res: Variant);
 { `getattr(str, "upper")(s)`: a class method, or the method of the first argument }
-var t, an, nm: AnsiString; b: TPyBuiltinMethod; l: TPyList; i: Integer; r: Variant; by: TPyBytes;
+var t, an, nm: AnsiString; b: TPyBuiltinMethod; l: TPyList; i: Integer; r, me: Variant; by: TPyBytes; take: Boolean;
 begin
   r := m.FRecv;
   t := pybtype_name(PPyRec(@r)^.Payload);
   nm := m.FName;
+  if t = 'object' then
+  begin
+    if not PyObjectDunder(r, nm, args, res) then raise TypeError.Create('Nil Python: object.' + nm + ' is not supported here');
+    Exit;
+  end;
   if nm = 'from_bytes' then begin res := PyIntBytesL(m.FRecv, nm, args, kwNames, kwVals); Exit; end;
   if (nm = 'fromhex') and (args.count = 1) then
   begin
@@ -8063,7 +8069,19 @@ begin
   if (an <> t) and not ((t = 'int') and (an = 'bool')) and
      not ((pyvartag(args.at(0)) = 7) and PyIsSubObj(TObject(pyvarobj(args.at(0))))) then
     raise TypeError.Create('descriptor ''' + nm + ''' for ''' + t + ''' objects doesn''t apply to a ''' + an + ''' object');
-  r := pydynattr_get_v(args.at(0), nm);
+  { an instance of a class that has an nm of its own: the builtin's all the same }
+  me := args.at(0);
+  take := False;
+  if pyvartag(me) = 7 then
+    if PyIsSubObj(TObject(pyvarobj(me))) then
+      if PyClsBtHas(GetInstanceRTTI(pyvarobj(me)), nm) < 0 then
+      begin
+        if (t = 'str') or (t = 'int') or (t = 'float') then me := pyvar_plain(me) else me := pysuper_view(me);
+        take := Pos(' ' + nm + ' ', ' append clear extend insert pop remove reverse sort update setdefault popitem add discard ' +
+                    'difference_update intersection_update symmetric_difference_update __setitem__ __delitem__ __iadd__ ' +
+                    '__imul__ __ior__ __iand__ __isub__ __ixor__ appendleft extendleft popleft rotate ') > 0;
+      end;
+  r := pydynattr_get_v(me, nm);
   l := TPyList.Create;
   for i := 1 to args.count - 1 do l.append(args.at(i));
   try
@@ -8074,9 +8092,102 @@ begin
       else PyBuiltinMethodCallL(Pointer(b), l, res);
     end
     else res := pyvar_callv_kw_star(r, l, kwNames, kwVals);
+    if take then
+    begin
+      if (pyvartag(res) = 7) and (pyvarobj(res) = pyvarobj(me)) then res := args.at(0);
+      r := pysuper_take(args.at(0), me);
+    end;
   finally
     l.Free;
   end;
+end;
+
+{ object's own methods by name on an object of the program's classes, or asked of
+  a class: `getattr(o, "__eq__")(p)`, `getattr(C, "__repr__")(o)`. }
+function PyObjectDunder(const recv: Variant; const nm: AnsiString; args: TPyList; var res: Variant): Boolean;
+var me, b: Variant; n, i: Integer; c: Pointer; exc: Boolean; l: TPyList;
+
+  function Own(const m: AnsiString): Boolean;
+  begin
+    Own := PyFindMethCI(PClassRTTI(c), m) <> nil;
+  end;
+
+begin
+  Result := False;
+  me := recv;
+  n := 0;
+  if (pyvartag(me) = 11) or (pyvartag(me) = 13) then
+  begin
+    if args.count = 0 then raise TypeError.Create('unbound method object.' + nm + '() needs an argument');
+    me := args.at(0);
+    n := 1;
+    if (nm = '__new__') and (pyvartag(me) = 11) then begin res := pynew_raw(me); Result := True; Exit; end;
+  end;
+  if (pyvartag(me) <> 7) or (pyvarobj(me) = nil) then
+  begin
+    if n = 0 then Exit;
+    l := TPyList.Create;
+    for i := 1 to args.count - 1 do l.append(args.at(i));
+    try
+      Result := PyDunderByName(me, nm, l, res);
+    finally
+      l.Free;
+    end;
+    Exit;
+  end;
+  c := GetInstanceRTTI(pyvarobj(me));
+  exc := TObject(pyvarobj(me)) is BaseException;
+  Result := True;
+  if args.count > n then b := args.at(n) else b := pynone;
+  if args.count = n then
+  begin
+    if nm = '__repr__' then
+    begin
+      if exc then res := MakeStr(pyrepr_of(me)) else res := MakeStr(pyobj_plain_repr(me));
+    end
+    else if nm = '__str__' then
+    begin
+      if exc then res := MakeStr(pystr_of(me)) else res := MakeStr(pyrepr_of(me));
+    end
+    else if nm = '__hash__' then
+    begin
+      if Own('__hash__') then res := Int64(NativeUInt(pyvarobj(me)) shr 4) else res := pyvar_of_int(pyhash_v(me));
+    end
+    else if nm = '__sizeof__' then res := Int64(48)
+    else if nm = '__dir__' then res := PyBoxObjNew(Pointer(pyobject_dir(me)))
+    else if nm = '__init__' then res := pynone
+    else Result := False;
+    Exit;
+  end;
+  if args.count = n + 2 then
+  begin
+    Result := nm = '__setattr__';
+    if not Result then Exit;
+    pydynattr_set_v(me, pystr_of(b), args.at(n + 1));
+    res := pynone;
+    Exit;
+  end;
+  if (nm = '__eq__') or (nm = '__ne__') then
+  begin
+    if (nm = '__ne__') and Own('__eq__') then
+    begin
+      res := pydynattr_get_v(me, '__eq__');
+      res := pyvar_callv1(res, b);
+      if not pyvar_notimpl(res) then res := pyvar_of_bool(not pyvar_to_bool(res));
+    end
+    else if (pyvartag(b) = 7) and (pyvarobj(b) = pyvarobj(me)) then res := pyvar_of_bool(nm = '__eq__')
+    else res := pynotimplemented;
+  end
+  else if (nm = '__lt__') or (nm = '__le__') or (nm = '__gt__') or (nm = '__ge__') then res := pynotimplemented
+  else if nm = '__format__' then
+  begin
+    if pystr_of(b) <> '' then
+      raise TypeError.Create('unsupported format string passed to ' + pytype_name_v(me) + '.__format__');
+    res := MakeStr(pystr_of(me));
+  end
+  else if nm = '__getattribute__' then res := pyobj_getattribute(me, pystr_of(b))
+  else if nm = '__delattr__' then begin pydynattr_del_v(me, pystr_of(b)); res := pynone; end
+  else Result := False;
 end;
 
 procedure PyBuiltinMethodCallL(inst: Pointer; args: TPyList; var res: Variant);
@@ -8111,6 +8222,9 @@ begin
         PyTypeMethodL(TPyBuiltinMethod(inst), args, nil, nil, res);
         Exit;
       end;
+      if (Copy(nm, 1, 2) = '__') and PyDunderByName(brecv, nm, args, res) then Exit;
+      if (Copy(nm, 1, 2) = '__') and ((pyvartag(brecv) = 11) or (pyvartag(brecv) = 7)) then
+        if PyObjectDunder(brecv, nm, args, res) then Exit;
       if (nm = 'format') and (pyvartag(brecv) in [5, 6]) then
       begin
         PyBuiltinMethodKw(TPyBuiltinMethod(inst), args, nil, nil, res);
@@ -8191,6 +8305,10 @@ begin
         end;
       end;
       if done then
+      else if (PPyRec(@brecv)^.VType = 7) and (Copy(nm, 1, 2) = '__') and (pyvarobj(brecv) <> nil) and
+              (PyFindMethCI(GetInstanceRTTI(pyvarobj(brecv)), nm) = nil) then
+        { the dispatcher would come back here }
+        raise TypeError.Create('Nil Python: ' + nm + ' of a ' + pytype_name_v(brecv) + ' object is not supported')
       else if PPyRec(@brecv)^.VType = 7 then
         res := pydyn_methl(TPyBuiltinMethod(inst).FRecv, TPyBuiltinMethod(inst).FName,
                            '', args)
@@ -8225,7 +8343,7 @@ function PyCallDunder(const cb: Variant; n: Integer;
   this is a receiver + an argument list and nothing else. It is reached only
   after PyFindMethCI has confirmed the method, which is what makes PyHostCall's
   missing-method Halt unreachable from here. }
-var inst: Pointer; args: TPyList; mi: PMethInfo; pair: Variant;
+var inst: Pointer; args: TPyList; mi: PMethInfo; pair: Variant; sk: Int64;
     sig: Pointer;
 begin
   PyCallDunder := False;
@@ -8250,7 +8368,23 @@ begin
     Exit;
   end;
   mi := PyFindMethCI(GetInstanceRTTI(inst), '__call__');
-  if mi = nil then Exit;
+  if mi = nil then
+  begin
+    { stored on the class }
+    if PyClsAttrSlotOf(Pointer(GetInstanceRTTI(inst)), '__call__', sk) = nil then Exit;
+    args := TPyList.Create;
+    if n >= 1 then args.append(a0);
+    if n >= 2 then args.append(a1);
+    if n >= 3 then args.append(a2);
+    try
+      pair := pydynattr_get_v(cb, '__call__');
+      res := pyvar_callv_kw_star(pair, args, TPyList(nil), TPyList(nil));
+    finally
+      args.Free;
+    end;
+    PyCallDunder := True;
+    Exit;
+  end;
   { A `__call__(self, *args)` COLLECTS: PyHostCall passes arguments one slot
     each, so the collector read a loose argument as its packed tuple and the
     program segfaulted -- `functools.lru_cache`'s wrapper reached through a
@@ -8392,7 +8526,7 @@ function PyCallDunderL(const cb: Variant; args, kwNames, kwVals: TPyList;
                        var res: Variant): Boolean;
 { PyCallDunder for any number of arguments, and keywords: the instance's own
   `__call__` as a bound value. }
-var inst: Pointer; m: Variant; rest: TPyList;
+var inst: Pointer; m: Variant; rest: TPyList; sk: Int64;
 begin
   Result := False;
   if PPyRec(@cb)^.VType <> VT_NC_OBJECT then Exit;
@@ -8420,7 +8554,8 @@ begin
     Result := True;
     Exit;
   end;
-  if PyFindMethCI(GetInstanceRTTI(inst), '__call__') = nil then Exit;
+  if PyFindMethCI(GetInstanceRTTI(inst), '__call__') = nil then
+    if PyClsAttrSlotOf(Pointer(GetInstanceRTTI(inst)), '__call__', sk) = nil then Exit;
   m := pydynattr_get_v(cb, '__call__');
   res := pyvar_callv_kw_star(m, args, kwNames, kwVals);
   Result := True;

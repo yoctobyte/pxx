@@ -1079,7 +1079,7 @@ begin
           Dec(k);
         end;
         Defs;
-        if (base = 'tuple') or (base = 'set') or (base = 'frozenset') or (base = 'defaultdict') then
+        if (base = 'tuple') or (base = 'set') or (base = 'frozenset') or (base = 'bytearray') or (PySubIsCollBase(base) and (base <> 'deque')) then
         begin
           PySubSnippet('def __pxx_is_' + base + '__(self):' + #10 + '    pass' + #10, line, b);
           PyTbInsert(j, b);
@@ -6157,7 +6157,6 @@ begin
   end;
 end;
 
-function PySubHasParam(f: Integer; const nm: AnsiString): Boolean; forward;
 { The variables of defs around the def at g that its sibling defs read, those
   that g calls and those that they call, as `:a:!b:`; the ! for a name that is
   nonlocal over there }
@@ -13895,17 +13894,51 @@ begin
               '__divmod__:__rdivmod__:__pow__:__rpow__:__ipow__:__matmul__:__rmatmul__:__and__:__rand__:__iand__:' +
               '__or__:__ror__:__ior__:__xor__:__rxor__:__ixor__:__lshift__:__rlshift__:__ilshift__:__rshift__:' +
               '__rrshift__:__irshift__:__eq__:__ne__:__lt__:__le__:__gt__:__ge__:__getitem__:__delitem__:' +
-              '__contains__:') > 0 then Result := ', a'
-  else if w = '__setitem__' then Result := ', a, b'
+              '__contains__:__getattr__:__delattr__:__format__:__missing__:') > 0 then Result := ', a'
+  else if (w = '__setitem__') or (w = '__setattr__') then Result := ', a, b'
+  else if (w = '__call__') or (w = '__init__') then Result := ', *a, **k'
   else if w = '__exit__' then Result := ', a, b, c';
+end;
+
+{ What the class cn without the operator w does: a statement. }
+function PySubOpNone(const cn, w: AnsiString): AnsiString;
+begin
+  if w = '__len__' then Result := 'raise TypeError("object of type ''' + cn + ''' has no len()")'
+  else if w = '__iter__' then Result := 'raise TypeError("''' + cn + ''' object is not iterable")'
+  else if w = '__contains__' then Result := 'raise TypeError("argument of type ''' + cn + ''' is not a container or iterable")'
+  else if w = '__next__' then Result := 'raise TypeError("''' + cn + ''' object is not an iterator")'
+  else if w = '__getitem__' then Result := 'raise TypeError("''' + cn + ''' object is not subscriptable")'
+  else if w = '__setitem__' then Result := 'raise TypeError("''' + cn + ''' object does not support item assignment")'
+  else if w = '__delitem__' then Result := 'raise TypeError("''' + cn + ''' object doesn''t support item deletion")'
+  else if w = '__call__' then Result := 'raise TypeError("''' + cn + ''' object is not callable")'
+  else if (w = '__enter__') or (w = '__exit__') then
+    Result := 'raise TypeError("''' + cn + ''' object does not support the context manager protocol")'
+  else if w = '__reversed__' then Result := 'raise TypeError("''' + cn + ''' object is not reversible")'
+  else if (w = '__neg__') or (w = '__pos__') or (w = '__invert__') then
+  begin
+    Result := '~';
+    if w = '__neg__' then Result := '-' else if w = '__pos__' then Result := '+';
+    Result := 'raise TypeError("bad operand type for unary ' + Result + ': ''' + cn + '''")';
+  end
+  else if w = '__bool__' then Result := 'return True'
+  else if w = '__repr__' then Result := 'return object.__repr__(self)'
+  else if w = '__str__' then Result := 'return repr(self)'
+  else if w = '__hash__' then Result := 'return id(self) >> 4'
+  else if (w = '__getattr__') or (w = '__delattr__') then
+    Result := 'raise AttributeError("''' + cn + ''' object has no attribute ''" + a + "''")'
+  else if w = '__setattr__' then Result := 'object.__setattr__(self, a, b); return'
+  else if w = '__missing__' then Result := 'raise KeyError(a)'
+  else if w = '__format__' then Result := 'return str(self)'
+  else if PySubOpParams(w) = ', a' then Result := 'return NotImplemented'
+  else Result := 'raise TypeError("''' + cn + ''' object has no ' + w + '")';
 end;
 
 { `P.__add__ = f`, `P.__add__, Q.__add__ = make()` behind the classes, at the top
   of the file: the operators are methods, so the class gets one that calls a
-  variable, and the statement sets that. Not where the class has one itself, or
-  the file reads P.__add__ as well (it would get the one that calls). }
+  variable, and the statement sets that. One that the class has itself is what the
+  variable holds at first. A read of P.__add__ is one of the variable. }
 procedure PySubLateOps(lo: Integer);
-var i, k, c, e, d, q, z: Integer; cls, w, par, v, said: AnsiString; b: TPyTokBuf; ok: Boolean;
+var i, k, c, e, d, q, z, own: Integer; cls, w, par, v, said, none: AnsiString; b: TPyTokBuf; ok: Boolean;
 begin
   if lo < 0 then lo := 0;
   said := ':';
@@ -13954,31 +13987,66 @@ begin
           if ok then e := PyNcEnd(c);
           if (e <= 0) or (e > i) then ok := False
           else if Tokens[e - 1].Kind <> tkDedent then ok := False;
+          { its own: a plain def, and the only one }
+          own := -1;
           if ok then
             for q := c to e - 1 do
-              if PyNcIs(q, w) and ((Tokens[q - 1].Kind = tkFunction) or (Tokens[q + 1].Kind = tkAssign)) then ok := False;
-          { a read of it, or the class bound again }
+              if PyNcIs(q, w) and ((Tokens[q - 1].Kind = tkFunction) or (Tokens[q + 1].Kind = tkAssign)) and (Tokens[q - 1].Kind <> tkDot) then
+                if (own < 0) and (Tokens[q - 1].Kind = tkFunction) and (PySubOwnDef(c, w, lo) = q - 1) and
+                   (PySubDecorated(q - 1, lo) = q - 1) then own := q
+                else ok := False;
+          { a read before the first store finds nothing, or the class is bound again }
           if ok then
             for q := lo + 1 to TokCount - 4 do
               if PyNcIs(q, cls) and (Tokens[q - 1].Kind <> tkDot) then
               begin
                 if (q <> c + 1) and (Tokens[q - 1].Kind = tkClass) then ok := False;
-                if (Tokens[q + 1].Kind = tkDot) and PyNcIs(q + 2, w) then
-                  if not (Tokens[q + 3].Kind in [tkComma, tkAssign]) or (PySubDefOf(q, lo) >= 0) then ok := False;
+                if (own < 0) and (q < i) and (Tokens[q + 1].Kind = tkDot) and PyNcIs(q + 2, w) then ok := False;
               end;
+          if ok and (own >= 0) then
+          begin
+            PyNcSetName(own, '_pxxwas_' + cls + w);
+            PySubSnippet(v + ' = lambda self' + par + ': self._pxxwas_' + cls + w + '(' + Copy(par, 3, Length(par)) + ')' + #10, Tokens[k].Line, b);
+            while (b.N > 0) and (b.T[b.N - 1].Kind = tkEOF) do Dec(b.N);
+            PyTbInsert(e, b);
+            i := i + b.N;
+            k := k + b.N;
+            z := z + b.N;
+          end;
           if ok then
           begin
+            { asked before the statement has run }
+            none := '';
+            if own < 0 then none := '    if ' + v + ' is None: ' + PySubOpNone(cls, w) + #10;
             if par = ', a' then
-              PySubSnippet('def ' + w + '(self, a):' + #10 + '    r = ' + v + '(self, a)' + #10 +
+              PySubSnippet('def ' + w + '(self, a):' + #10 + none + '    r = ' + v + '(self, a)' + #10 +
                            '    if r is NotImplemented: return NotImplemented' + #10 + '    return r' + #10, Tokens[k].Line, b)
             else
-            PySubSnippet('def ' + w + '(self' + par + '): return ' + v + '(self' + par + ')' + #10, Tokens[k].Line, b);
+            if w = '__init__' then
+              PySubSnippet('def ' + w + '(self' + par + '):' + #10 + '    ' + v + '(self' + par + ')' + #10, Tokens[k].Line, b)
+            else
+            PySubSnippet('def ' + w + '(self' + par + '):' + #10 + none + '    return ' + v + '(self' + par + ')' + #10, Tokens[k].Line, b);
             while (b.N > 0) and (b.T[b.N - 1].Kind = tkEOF) do Dec(b.N);
             PyTbInsert(e - 1, b);
             i := i + b.N;
             k := k + b.N;
             z := z + b.N;
             said := said + v + ':';
+            { reads }
+            q := lo + 1;
+            while q < TokCount - 3 do
+            begin
+              if PyNcIs(q, cls) and (Tokens[q - 1].Kind <> tkDot) and (Tokens[q + 1].Kind = tkDot) and PyNcIs(q + 2, w) then
+                if not (Tokens[q + 3].Kind in [tkComma, tkAssign]) or not PyNcLineStart(q, lo) or (PySubDefOf(q, lo) >= 0) then
+                begin
+                  PyNcSetName(q, v);
+                  RemoveTokens(q + 1, 2);
+                  if q < i then i := i - 2;
+                  if q < k then k := k - 2;
+                  if q < z then z := z - 2;
+                end;
+              Inc(q);
+            end;
           end;
         end;
         if Pos(':' + v + ':', said) > 0 then

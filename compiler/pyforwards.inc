@@ -169,7 +169,6 @@ function PyEndOfGroup(openIdx, limit: Integer): Integer; forward;   { just past 
 function PyPyRangeAt(idx: Integer; var lo, hi: Integer): Boolean; forward;         { the idx-th Python source range of the token stream (pyparser.inc) }
 procedure PyDynNamesSettle; forward;   { are the names read off untyped values callable (pyparser.inc) }
 function PyDynAttrStore(asgNode: Integer): Integer; forward;
-function PyDynClassStores: Boolean; forward;
 function PyPyRangeFile(idx: Integer): AnsiString; forward;                       { ...and that range's source file, for a diagnostic (pyparser.inc) }
 function PyNameIsImportedModule(const q: AnsiString; lo, hi: Integer): Boolean; forward;   { is q bound by an import statement in [lo, hi) (pyparser.inc) }
 { PyCallMeth1's forward lives in forwards.inc (FPC-seed catch-all, gated on
@@ -558,6 +557,13 @@ function PyCleanDoc(const s: AnsiString): AnsiString; forward;
 function PyDocOf(n: Integer): AnsiString; forward;
 function PyProgramReadsHdr: Boolean; forward;   { rtti_emit.inc }
 function PySubClose(i: Integer): Integer; forward;
+function PySubDefAround(i, lo: Integer): Integer; forward;
+function PyOwnModOf(j: Integer): Integer; forward;
+function PySubHasParam(f: Integer; const nm: AnsiString): Boolean; forward;
+procedure PySubSnippet(const text: AnsiString; line: Integer; var v: TPyTokBuf); forward;
+function PySubOpParams(const w: AnsiString): AnsiString; forward;
+function PySubOpNone(const cn, w: AnsiString): AnsiString; forward;
+function PySubChainDef(c: Integer; const nm: AnsiString; lo, depth: Integer; var foreign: Boolean): Boolean; forward;
 function PyNameIsAClass(const nm: AnsiString): Boolean; forward;
 function PyInferExprType(startIdx, endIdx: Integer): TTypeKind; forward;
 function PySubTop(i, stop: Integer; k: TTokenKind; const w: AnsiString): Integer; forward;

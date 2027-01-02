@@ -6401,6 +6401,20 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_b89_171_1_26 | diff -u test/test_nilpy_a_shift_count_python_refuses.expected -
 	./$(COMPILER) test/test_nilpy_a_truth_value_beside_a_bitwise_operator.npy $(TESTTMP)/test_nilpy_b89_172_1_26
 	$(TESTTMP)/test_nilpy_b89_172_1_26 | diff -u test/test_nilpy_a_truth_value_beside_a_bitwise_operator.expected -
+	./$(COMPILER) test/test_nilpy_the_operator_methods_of_a_builtin_value_by_name.npy $(TESTTMP)/test_nilpy_b89_173_1_26
+	$(TESTTMP)/test_nilpy_b89_173_1_26 | diff -u test/test_nilpy_the_operator_methods_of_a_builtin_value_by_name.expected -
+	./$(COMPILER) test/test_nilpy_what_a_class_over_a_builtin_type_has.npy $(TESTTMP)/test_nilpy_b89_174_1_26
+	$(TESTTMP)/test_nilpy_b89_174_1_26 | diff -u test/test_nilpy_what_a_class_over_a_builtin_type_has.expected -
+	./$(COMPILER) test/test_nilpy_a_class_above_asked_past_the_override.npy $(TESTTMP)/test_nilpy_b89_175_1_26
+	$(TESTTMP)/test_nilpy_b89_175_1_26 | diff -u test/test_nilpy_a_class_above_asked_past_the_override.expected -
+	./$(COMPILER) test/test_nilpy_an_operator_stored_over_the_class_s_own.npy $(TESTTMP)/test_nilpy_b89_176_1_26
+	$(TESTTMP)/test_nilpy_b89_176_1_26 | diff -u test/test_nilpy_an_operator_stored_over_the_class_s_own.expected -
+	./$(COMPILER) test/test_nilpy_operators_stored_on_a_class_without.npy $(TESTTMP)/test_nilpy_b89_177_1_26
+	$(TESTTMP)/test_nilpy_b89_177_1_26 | diff -u test/test_nilpy_operators_stored_on_a_class_without.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_class_decorator_of_another_module_stores_operators.npy $(TESTTMP)/test_nilpy_b89_178_1_26
+	$(TESTTMP)/test_nilpy_b89_178_1_26 | diff -u test/test_nilpy_a_class_decorator_of_another_module_stores_operators.expected -
+	./$(COMPILER) test/test_nilpy_a_def_named_repr_as_a_value.npy $(TESTTMP)/test_nilpy_b89_179_1_26
+	$(TESTTMP)/test_nilpy_b89_179_1_26 | diff -u test/test_nilpy_a_def_named_repr_as_a_value.expected -
 	./$(COMPILER) --native-int test/test_nilpy_native_int_option.npy $(TESTTMP)/test_nilpy_b89_164_1_26
 	$(TESTTMP)/test_nilpy_b89_164_1_26 | diff -u test/test_nilpy_native_int_option.expected -
 	./$(COMPILER) --native-int --target=wasm32 -Futest/nilpy_units test/test_nilpy_native_int_option.npy $(TESTTMP)/native_int.wasm > /dev/null

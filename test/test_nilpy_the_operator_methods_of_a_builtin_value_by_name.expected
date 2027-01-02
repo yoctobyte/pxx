@@ -1,0 +1,654 @@
+list __len__ 3
+list __iter__ [1, 2, 3]
+list __reversed__ [3, 2, 1]
+list __repr__ '[1, 2, 3]'
+list __str__ '[1, 2, 3]'
+list __hash__ '-'
+list __sizeof__ '-'
+list [1, 2, 3] __eq__ True
+list 2 __eq__ NotImplemented
+list 'a' __eq__ NotImplemented
+list [1, 2, 3] __ne__ False
+list 2 __ne__ NotImplemented
+list 'a' __ne__ NotImplemented
+list [1, 2, 3] __lt__ False
+list 2 __lt__ NotImplemented
+list 'a' __lt__ NotImplemented
+list [1, 2, 3] __le__ True
+list 2 __le__ NotImplemented
+list 'a' __le__ NotImplemented
+list [1, 2, 3] __gt__ False
+list 2 __gt__ NotImplemented
+list 'a' __gt__ NotImplemented
+list [1, 2, 3] __ge__ True
+list 2 __ge__ NotImplemented
+list 'a' __ge__ NotImplemented
+list [1, 2, 3] __add__ [1, 2, 3, 1, 2, 3]
+list 2 __add__ 'TypeError'
+list 'a' __add__ 'TypeError'
+list [1, 2, 3] __mul__ 'TypeError'
+list 2 __mul__ [1, 2, 3, 1, 2, 3]
+list 'a' __mul__ 'TypeError'
+list [1, 2, 3] __rmul__ 'TypeError'
+list 2 __rmul__ [1, 2, 3, 1, 2, 3]
+list 'a' __rmul__ 'TypeError'
+list [1, 2, 3] __contains__ False
+list 2 __contains__ True
+list 'a' __contains__ False
+list [1, 2, 3] __getitem__ 'TypeError'
+list 2 __getitem__ 3
+list 'a' __getitem__ 'TypeError'
+list [1, 2, 3] __format__ 'TypeError'
+list 2 __format__ 'TypeError'
+list 'a' __format__ 'TypeError'
+tuple __len__ 2
+tuple __iter__ [1, 2]
+tuple __repr__ '(1, 2)'
+tuple __str__ '(1, 2)'
+tuple __hash__ '-'
+tuple __sizeof__ '-'
+tuple (1, 2) __eq__ True
+tuple 2 __eq__ NotImplemented
+tuple 'a' __eq__ NotImplemented
+tuple (1, 2) __ne__ False
+tuple 2 __ne__ NotImplemented
+tuple 'a' __ne__ NotImplemented
+tuple (1, 2) __lt__ False
+tuple 2 __lt__ NotImplemented
+tuple 'a' __lt__ NotImplemented
+tuple (1, 2) __le__ True
+tuple 2 __le__ NotImplemented
+tuple 'a' __le__ NotImplemented
+tuple (1, 2) __gt__ False
+tuple 2 __gt__ NotImplemented
+tuple 'a' __gt__ NotImplemented
+tuple (1, 2) __ge__ True
+tuple 2 __ge__ NotImplemented
+tuple 'a' __ge__ NotImplemented
+tuple (1, 2) __add__ (1, 2, 1, 2)
+tuple 2 __add__ 'TypeError'
+tuple 'a' __add__ 'TypeError'
+tuple (1, 2) __mul__ 'TypeError'
+tuple 2 __mul__ (1, 2, 1, 2)
+tuple 'a' __mul__ 'TypeError'
+tuple (1, 2) __rmul__ 'TypeError'
+tuple 2 __rmul__ (1, 2, 1, 2)
+tuple 'a' __rmul__ 'TypeError'
+tuple (1, 2) __contains__ False
+tuple 2 __contains__ True
+tuple 'a' __contains__ False
+tuple (1, 2) __getitem__ 'TypeError'
+tuple 2 __getitem__ 'IndexError'
+tuple 'a' __getitem__ 'TypeError'
+tuple (1, 2) __format__ 'TypeError'
+tuple 2 __format__ 'TypeError'
+tuple 'a' __format__ 'TypeError'
+dict __len__ 2
+dict __iter__ ['a', 'b']
+dict __reversed__ ['b', 'a']
+dict __repr__ "{'a': 1, 'b': 2}"
+dict __str__ "{'a': 1, 'b': 2}"
+dict __hash__ '-'
+dict __sizeof__ '-'
+dict {'a': 1, 'b': 2} __eq__ True
+dict 2 __eq__ NotImplemented
+dict 'a' __eq__ NotImplemented
+dict {'a': 1, 'b': 2} __ne__ False
+dict 2 __ne__ NotImplemented
+dict 'a' __ne__ NotImplemented
+dict {'a': 1, 'b': 2} __lt__ NotImplemented
+dict 2 __lt__ NotImplemented
+dict 'a' __lt__ NotImplemented
+dict {'a': 1, 'b': 2} __le__ NotImplemented
+dict 2 __le__ NotImplemented
+dict 'a' __le__ NotImplemented
+dict {'a': 1, 'b': 2} __gt__ NotImplemented
+dict 2 __gt__ NotImplemented
+dict 'a' __gt__ NotImplemented
+dict {'a': 1, 'b': 2} __ge__ NotImplemented
+dict 2 __ge__ NotImplemented
+dict 'a' __ge__ NotImplemented
+dict {'a': 1, 'b': 2} __or__ {'a': 1, 'b': 2}
+dict 2 __or__ NotImplemented
+dict 'a' __or__ NotImplemented
+dict {'a': 1, 'b': 2} __ror__ {'a': 1, 'b': 2}
+dict 2 __ror__ NotImplemented
+dict 'a' __ror__ NotImplemented
+dict {'a': 1, 'b': 2} __contains__ 'TypeError'
+dict 2 __contains__ False
+dict 'a' __contains__ True
+dict {'a': 1, 'b': 2} __getitem__ 'TypeError'
+dict 2 __getitem__ 'KeyError'
+dict 'a' __getitem__ 1
+dict {'a': 1, 'b': 2} __format__ 'TypeError'
+dict 2 __format__ 'TypeError'
+dict 'a' __format__ 'TypeError'
+set __len__ 2
+set __iter__ [1, 2]
+set __repr__ '{1, 2}'
+set __str__ '{1, 2}'
+set __hash__ '-'
+set __sizeof__ '-'
+set {1, 2} __eq__ True
+set 2 __eq__ NotImplemented
+set 'a' __eq__ NotImplemented
+set {1, 2} __ne__ False
+set 2 __ne__ NotImplemented
+set 'a' __ne__ NotImplemented
+set {1, 2} __lt__ False
+set 2 __lt__ NotImplemented
+set 'a' __lt__ NotImplemented
+set {1, 2} __le__ True
+set 2 __le__ NotImplemented
+set 'a' __le__ NotImplemented
+set {1, 2} __gt__ False
+set 2 __gt__ NotImplemented
+set 'a' __gt__ NotImplemented
+set {1, 2} __ge__ True
+set 2 __ge__ NotImplemented
+set 'a' __ge__ NotImplemented
+set {1, 2} __sub__ set()
+set 2 __sub__ NotImplemented
+set 'a' __sub__ NotImplemented
+set {1, 2} __and__ {1, 2}
+set 2 __and__ NotImplemented
+set 'a' __and__ NotImplemented
+set {1, 2} __or__ {1, 2}
+set 2 __or__ NotImplemented
+set 'a' __or__ NotImplemented
+set {1, 2} __xor__ set()
+set 2 __xor__ NotImplemented
+set 'a' __xor__ NotImplemented
+set {1, 2} __rsub__ set()
+set 2 __rsub__ NotImplemented
+set 'a' __rsub__ NotImplemented
+set {1, 2} __rand__ {1, 2}
+set 2 __rand__ NotImplemented
+set 'a' __rand__ NotImplemented
+set {1, 2} __ror__ {1, 2}
+set 2 __ror__ NotImplemented
+set 'a' __ror__ NotImplemented
+set {1, 2} __rxor__ set()
+set 2 __rxor__ NotImplemented
+set 'a' __rxor__ NotImplemented
+set {1, 2} __contains__ False
+set 2 __contains__ True
+set 'a' __contains__ False
+set {1, 2} __format__ 'TypeError'
+set 2 __format__ 'TypeError'
+set 'a' __format__ 'TypeError'
+frozenset __len__ 1
+frozenset __iter__ [1]
+frozenset __repr__ 'frozenset({1})'
+frozenset __str__ 'frozenset({1})'
+frozenset __hash__ '-'
+frozenset __sizeof__ '-'
+frozenset frozenset({1}) __eq__ True
+frozenset 2 __eq__ NotImplemented
+frozenset 'a' __eq__ NotImplemented
+frozenset frozenset({1}) __ne__ False
+frozenset 2 __ne__ NotImplemented
+frozenset 'a' __ne__ NotImplemented
+frozenset frozenset({1}) __lt__ False
+frozenset 2 __lt__ NotImplemented
+frozenset 'a' __lt__ NotImplemented
+frozenset frozenset({1}) __le__ True
+frozenset 2 __le__ NotImplemented
+frozenset 'a' __le__ NotImplemented
+frozenset frozenset({1}) __gt__ False
+frozenset 2 __gt__ NotImplemented
+frozenset 'a' __gt__ NotImplemented
+frozenset frozenset({1}) __ge__ True
+frozenset 2 __ge__ NotImplemented
+frozenset 'a' __ge__ NotImplemented
+frozenset frozenset({1}) __sub__ frozenset()
+frozenset 2 __sub__ NotImplemented
+frozenset 'a' __sub__ NotImplemented
+frozenset frozenset({1}) __and__ frozenset({1})
+frozenset 2 __and__ NotImplemented
+frozenset 'a' __and__ NotImplemented
+frozenset frozenset({1}) __or__ frozenset({1})
+frozenset 2 __or__ NotImplemented
+frozenset 'a' __or__ NotImplemented
+frozenset frozenset({1}) __xor__ frozenset()
+frozenset 2 __xor__ NotImplemented
+frozenset 'a' __xor__ NotImplemented
+frozenset frozenset({1}) __rsub__ frozenset()
+frozenset 2 __rsub__ NotImplemented
+frozenset 'a' __rsub__ NotImplemented
+frozenset frozenset({1}) __rand__ frozenset({1})
+frozenset 2 __rand__ NotImplemented
+frozenset 'a' __rand__ NotImplemented
+frozenset frozenset({1}) __ror__ frozenset({1})
+frozenset 2 __ror__ NotImplemented
+frozenset 'a' __ror__ NotImplemented
+frozenset frozenset({1}) __rxor__ frozenset()
+frozenset 2 __rxor__ NotImplemented
+frozenset 'a' __rxor__ NotImplemented
+frozenset frozenset({1}) __contains__ False
+frozenset 2 __contains__ False
+frozenset 'a' __contains__ False
+frozenset frozenset({1}) __format__ 'TypeError'
+frozenset 2 __format__ 'TypeError'
+frozenset 'a' __format__ 'TypeError'
+str __len__ 2
+str __iter__ ['a', 'b']
+str __repr__ "'ab'"
+str __str__ 'ab'
+str __hash__ '-'
+str __sizeof__ '-'
+str 'ab' __eq__ True
+str 2 __eq__ NotImplemented
+str 'a' __eq__ False
+str 'ab' __ne__ False
+str 2 __ne__ NotImplemented
+str 'a' __ne__ True
+str 'ab' __lt__ False
+str 2 __lt__ NotImplemented
+str 'a' __lt__ False
+str 'ab' __le__ True
+str 2 __le__ NotImplemented
+str 'a' __le__ False
+str 'ab' __gt__ False
+str 2 __gt__ NotImplemented
+str 'a' __gt__ True
+str 'ab' __ge__ True
+str 2 __ge__ NotImplemented
+str 'a' __ge__ True
+str 'ab' __add__ 'abab'
+str 2 __add__ 'TypeError'
+str 'a' __add__ 'aba'
+str 'ab' __mul__ 'TypeError'
+str 2 __mul__ 'abab'
+str 'a' __mul__ 'TypeError'
+str 'ab' __rmul__ 'TypeError'
+str 2 __rmul__ 'abab'
+str 'a' __rmul__ 'TypeError'
+str 'ab' __contains__ True
+str 2 __contains__ 'TypeError'
+str 'a' __contains__ True
+str 'ab' __getitem__ 'TypeError'
+str 2 __getitem__ 'IndexError'
+str 'a' __getitem__ 'TypeError'
+str 'ab' __format__ 'ValueError'
+str 2 __format__ 'TypeError'
+str 'a' __format__ 'ValueError'
+int __repr__ '5'
+int __str__ '5'
+int __hash__ '-'
+int __bool__ True
+int __neg__ -5
+int __pos__ 5
+int __invert__ -6
+int __abs__ 5
+int __int__ 5
+int __float__ 5.0
+int __index__ 5
+int __trunc__ 5
+int __floor__ 5
+int __ceil__ 5
+int __round__ 5
+int __sizeof__ '-'
+int 5 __eq__ True
+int 2 __eq__ False
+int 'a' __eq__ NotImplemented
+int 5 __ne__ False
+int 2 __ne__ True
+int 'a' __ne__ NotImplemented
+int 5 __lt__ False
+int 2 __lt__ False
+int 'a' __lt__ NotImplemented
+int 5 __le__ True
+int 2 __le__ False
+int 'a' __le__ NotImplemented
+int 5 __gt__ False
+int 2 __gt__ True
+int 'a' __gt__ NotImplemented
+int 5 __ge__ True
+int 2 __ge__ True
+int 'a' __ge__ NotImplemented
+int 5 __add__ 10
+int 2 __add__ 7
+int 'a' __add__ NotImplemented
+int 5 __sub__ 0
+int 2 __sub__ 3
+int 'a' __sub__ NotImplemented
+int 5 __mul__ 25
+int 2 __mul__ 10
+int 'a' __mul__ NotImplemented
+int 5 __mod__ 0
+int 2 __mod__ 1
+int 'a' __mod__ NotImplemented
+int 5 __floordiv__ 1
+int 2 __floordiv__ 2
+int 'a' __floordiv__ NotImplemented
+int 5 __truediv__ 1.0
+int 2 __truediv__ 2.5
+int 'a' __truediv__ NotImplemented
+int 5 __and__ 5
+int 2 __and__ 0
+int 'a' __and__ NotImplemented
+int 5 __or__ 5
+int 2 __or__ 7
+int 'a' __or__ NotImplemented
+int 5 __xor__ 0
+int 2 __xor__ 7
+int 'a' __xor__ NotImplemented
+int 5 __lshift__ 160
+int 2 __lshift__ 20
+int 'a' __lshift__ NotImplemented
+int 5 __rshift__ 0
+int 2 __rshift__ 1
+int 'a' __rshift__ NotImplemented
+int 5 __divmod__ (1, 0)
+int 2 __divmod__ (2, 1)
+int 'a' __divmod__ NotImplemented
+int 5 __radd__ 10
+int 2 __radd__ 7
+int 'a' __radd__ NotImplemented
+int 5 __rsub__ 0
+int 2 __rsub__ -3
+int 'a' __rsub__ NotImplemented
+int 5 __rmul__ 25
+int 2 __rmul__ 10
+int 'a' __rmul__ NotImplemented
+int 5 __rmod__ 0
+int 2 __rmod__ 2
+int 'a' __rmod__ NotImplemented
+int 5 __rfloordiv__ 1
+int 2 __rfloordiv__ 0
+int 'a' __rfloordiv__ NotImplemented
+int 5 __rtruediv__ 1.0
+int 2 __rtruediv__ 0.4
+int 'a' __rtruediv__ NotImplemented
+int 5 __rand__ 5
+int 2 __rand__ 0
+int 'a' __rand__ NotImplemented
+int 5 __ror__ 5
+int 2 __ror__ 7
+int 'a' __ror__ NotImplemented
+int 5 __rxor__ 0
+int 2 __rxor__ 7
+int 'a' __rxor__ NotImplemented
+int 5 __rlshift__ 160
+int 2 __rlshift__ 64
+int 'a' __rlshift__ NotImplemented
+int 5 __rrshift__ 0
+int 2 __rrshift__ 0
+int 'a' __rrshift__ NotImplemented
+int 5 __rdivmod__ (1, 0)
+int 2 __rdivmod__ (0, 2)
+int 'a' __rdivmod__ NotImplemented
+int 5 __format__ 'TypeError'
+int 2 __format__ 'TypeError'
+int 'a' __format__ 'ValueError'
+float __repr__ '2.5'
+float __str__ '2.5'
+float __hash__ '-'
+float __bool__ True
+float __neg__ -2.5
+float __pos__ 2.5
+float __abs__ 2.5
+float __int__ 2
+float __float__ 2.5
+float __trunc__ 2
+float __floor__ 2
+float __ceil__ 3
+float __round__ 2
+float __sizeof__ '-'
+float 2.5 __eq__ True
+float 2 __eq__ False
+float 'a' __eq__ NotImplemented
+float 2.5 __ne__ False
+float 2 __ne__ True
+float 'a' __ne__ NotImplemented
+float 2.5 __lt__ False
+float 2 __lt__ False
+float 'a' __lt__ NotImplemented
+float 2.5 __le__ True
+float 2 __le__ False
+float 'a' __le__ NotImplemented
+float 2.5 __gt__ False
+float 2 __gt__ True
+float 'a' __gt__ NotImplemented
+float 2.5 __ge__ True
+float 2 __ge__ True
+float 'a' __ge__ NotImplemented
+float 2.5 __add__ 5.0
+float 2 __add__ 4.5
+float 'a' __add__ NotImplemented
+float 2.5 __sub__ 0.0
+float 2 __sub__ 0.5
+float 'a' __sub__ NotImplemented
+float 2.5 __mul__ 6.25
+float 2 __mul__ 5.0
+float 'a' __mul__ NotImplemented
+float 2.5 __mod__ 0.0
+float 2 __mod__ 0.5
+float 'a' __mod__ NotImplemented
+float 2.5 __floordiv__ 1.0
+float 2 __floordiv__ 1.0
+float 'a' __floordiv__ NotImplemented
+float 2.5 __truediv__ 1.0
+float 2 __truediv__ 1.25
+float 'a' __truediv__ NotImplemented
+float 2.5 __divmod__ (1.0, 0.0)
+float 2 __divmod__ (1.0, 0.5)
+float 'a' __divmod__ NotImplemented
+float 2.5 __radd__ 5.0
+float 2 __radd__ 4.5
+float 'a' __radd__ NotImplemented
+float 2.5 __rsub__ 0.0
+float 2 __rsub__ -0.5
+float 'a' __rsub__ NotImplemented
+float 2.5 __rmul__ 6.25
+float 2 __rmul__ 5.0
+float 'a' __rmul__ NotImplemented
+float 2.5 __rmod__ 0.0
+float 2 __rmod__ 2.0
+float 'a' __rmod__ NotImplemented
+float 2.5 __rfloordiv__ 1.0
+float 2 __rfloordiv__ 0.0
+float 'a' __rfloordiv__ NotImplemented
+float 2.5 __rtruediv__ 1.0
+float 2 __rtruediv__ 0.8
+float 'a' __rtruediv__ NotImplemented
+float 2.5 __rdivmod__ (1.0, 0.0)
+float 2 __rdivmod__ (0.0, 2.0)
+float 'a' __rdivmod__ NotImplemented
+float 2.5 __format__ 'TypeError'
+float 2 __format__ 'TypeError'
+float 'a' __format__ 'ValueError'
+bool __repr__ 'True'
+bool __str__ 'True'
+bool __hash__ '-'
+bool __bool__ True
+bool __neg__ -1
+bool __pos__ 1
+bool __invert__ -2
+bool __abs__ 1
+bool __int__ 1
+bool __float__ 1.0
+bool __index__ 1
+bool __trunc__ 1
+bool __floor__ 1
+bool __ceil__ 1
+bool __round__ 1
+bool __sizeof__ '-'
+bool True __eq__ True
+bool 2 __eq__ False
+bool 'a' __eq__ NotImplemented
+bool True __ne__ False
+bool 2 __ne__ True
+bool 'a' __ne__ NotImplemented
+bool True __lt__ False
+bool 2 __lt__ True
+bool 'a' __lt__ NotImplemented
+bool True __le__ True
+bool 2 __le__ True
+bool 'a' __le__ NotImplemented
+bool True __gt__ False
+bool 2 __gt__ False
+bool 'a' __gt__ NotImplemented
+bool True __ge__ True
+bool 2 __ge__ False
+bool 'a' __ge__ NotImplemented
+bool True __add__ 2
+bool 2 __add__ 3
+bool 'a' __add__ NotImplemented
+bool True __sub__ 0
+bool 2 __sub__ -1
+bool 'a' __sub__ NotImplemented
+bool True __mul__ 1
+bool 2 __mul__ 2
+bool 'a' __mul__ NotImplemented
+bool True __mod__ 0
+bool 2 __mod__ 1
+bool 'a' __mod__ NotImplemented
+bool True __floordiv__ 1
+bool 2 __floordiv__ 0
+bool 'a' __floordiv__ NotImplemented
+bool True __truediv__ 1.0
+bool 2 __truediv__ 0.5
+bool 'a' __truediv__ NotImplemented
+bool True __and__ True
+bool 2 __and__ 0
+bool 'a' __and__ NotImplemented
+bool True __or__ True
+bool 2 __or__ 3
+bool 'a' __or__ NotImplemented
+bool True __xor__ False
+bool 2 __xor__ 3
+bool 'a' __xor__ NotImplemented
+bool True __lshift__ 2
+bool 2 __lshift__ 4
+bool 'a' __lshift__ NotImplemented
+bool True __rshift__ 0
+bool 2 __rshift__ 0
+bool 'a' __rshift__ NotImplemented
+bool True __divmod__ (1, 0)
+bool 2 __divmod__ (0, 1)
+bool 'a' __divmod__ NotImplemented
+bool True __radd__ 2
+bool 2 __radd__ 3
+bool 'a' __radd__ NotImplemented
+bool True __rsub__ 0
+bool 2 __rsub__ 1
+bool 'a' __rsub__ NotImplemented
+bool True __rmul__ 1
+bool 2 __rmul__ 2
+bool 'a' __rmul__ NotImplemented
+bool True __rmod__ 0
+bool 2 __rmod__ 0
+bool 'a' __rmod__ NotImplemented
+bool True __rfloordiv__ 1
+bool 2 __rfloordiv__ 2
+bool 'a' __rfloordiv__ NotImplemented
+bool True __rtruediv__ 1.0
+bool 2 __rtruediv__ 2.0
+bool 'a' __rtruediv__ NotImplemented
+bool True __rand__ True
+bool 2 __rand__ 0
+bool 'a' __rand__ NotImplemented
+bool True __ror__ True
+bool 2 __ror__ 3
+bool 'a' __ror__ NotImplemented
+bool True __rxor__ False
+bool 2 __rxor__ 3
+bool 'a' __rxor__ NotImplemented
+bool True __rlshift__ 2
+bool 2 __rlshift__ 4
+bool 'a' __rlshift__ NotImplemented
+bool True __rrshift__ 0
+bool 2 __rrshift__ 1
+bool 'a' __rrshift__ NotImplemented
+bool True __rdivmod__ (1, 0)
+bool 2 __rdivmod__ (2, 0)
+bool 'a' __rdivmod__ NotImplemented
+bool True __format__ 'TypeError'
+bool 2 __format__ 'TypeError'
+bool 'a' __format__ 'ValueError'
+bytes __len__ 2
+bytes __iter__ [97, 98]
+bytes __repr__ "b'ab'"
+bytes __str__ "b'ab'"
+bytes __hash__ '-'
+bytes __sizeof__ '-'
+bytes b'ab' __eq__ True
+bytes 2 __eq__ NotImplemented
+bytes 'a' __eq__ NotImplemented
+bytes b'ab' __ne__ False
+bytes 2 __ne__ NotImplemented
+bytes 'a' __ne__ NotImplemented
+bytes b'ab' __lt__ False
+bytes 2 __lt__ NotImplemented
+bytes 'a' __lt__ NotImplemented
+bytes b'ab' __le__ True
+bytes 2 __le__ NotImplemented
+bytes 'a' __le__ NotImplemented
+bytes b'ab' __gt__ False
+bytes 2 __gt__ NotImplemented
+bytes 'a' __gt__ NotImplemented
+bytes b'ab' __ge__ True
+bytes 2 __ge__ NotImplemented
+bytes 'a' __ge__ NotImplemented
+bytes b'ab' __add__ b'abab'
+bytes 2 __add__ 'TypeError'
+bytes 'a' __add__ 'TypeError'
+bytes b'ab' __mul__ 'TypeError'
+bytes 2 __mul__ b'abab'
+bytes 'a' __mul__ 'TypeError'
+bytes b'ab' __rmul__ 'TypeError'
+bytes 2 __rmul__ b'abab'
+bytes 'a' __rmul__ 'TypeError'
+bytes b'ab' __contains__ True
+bytes 2 __contains__ False
+bytes 'a' __contains__ 'TypeError'
+bytes b'ab' __getitem__ 'TypeError'
+bytes 2 __getitem__ 'IndexError'
+bytes 'a' __getitem__ 'TypeError'
+bytes b'ab' __format__ 'TypeError'
+bytes 2 __format__ 'TypeError'
+bytes 'a' __format__ 'TypeError'
+bytearray __len__ 2
+bytearray __iter__ [97, 98]
+bytearray __repr__ "bytearray(b'ab')"
+bytearray __str__ "bytearray(b'ab')"
+bytearray __hash__ '-'
+bytearray __sizeof__ '-'
+bytearray bytearray(b'ab') __eq__ True
+bytearray 2 __eq__ NotImplemented
+bytearray 'a' __eq__ NotImplemented
+bytearray bytearray(b'ab') __ne__ False
+bytearray 2 __ne__ NotImplemented
+bytearray 'a' __ne__ NotImplemented
+bytearray bytearray(b'ab') __lt__ False
+bytearray 2 __lt__ NotImplemented
+bytearray 'a' __lt__ NotImplemented
+bytearray bytearray(b'ab') __le__ True
+bytearray 2 __le__ NotImplemented
+bytearray 'a' __le__ NotImplemented
+bytearray bytearray(b'ab') __gt__ False
+bytearray 2 __gt__ NotImplemented
+bytearray 'a' __gt__ NotImplemented
+bytearray bytearray(b'ab') __ge__ True
+bytearray 2 __ge__ NotImplemented
+bytearray 'a' __ge__ NotImplemented
+bytearray bytearray(b'ab') __add__ bytearray(b'abab')
+bytearray 2 __add__ 'TypeError'
+bytearray 'a' __add__ 'TypeError'
+bytearray bytearray(b'ab') __mul__ 'TypeError'
+bytearray 2 __mul__ bytearray(b'abab')
+bytearray 'a' __mul__ 'TypeError'
+bytearray bytearray(b'ab') __rmul__ 'TypeError'
+bytearray 2 __rmul__ bytearray(b'abab')
+bytearray 'a' __rmul__ 'TypeError'
+bytearray bytearray(b'ab') __contains__ True
+bytearray 2 __contains__ False
+bytearray 'a' __contains__ 'TypeError'
+bytearray bytearray(b'ab') __getitem__ 'TypeError'
+bytearray 2 __getitem__ 'IndexError'
+bytearray 'a' __getitem__ 'TypeError'
+bytearray bytearray(b'ab') __format__ 'TypeError'
+bytearray 2 __format__ 'TypeError'
+bytearray 'a' __format__ 'TypeError'

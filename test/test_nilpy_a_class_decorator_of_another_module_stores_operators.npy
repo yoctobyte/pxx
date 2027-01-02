@@ -1,0 +1,54 @@
+from opsmod import auto_repr, auto_eq, count_init
+import opsmod
+@auto_repr
+@auto_eq("x")
+@count_init
+class A:
+    def __init__(self, x, y=0): self.x = x; self.y = y
+    def __eq__(self, o): return "never"
+    def __hash__(self): return 1
+@auto_repr
+class B:
+    def __repr__(self): return "never"
+    def __init__(self): self.q = [1]
+class C(B):
+    def __init__(self): super().__init__(); self.z = 1
+class D(A):
+    def __repr__(self): return "D:"
+def more(c):
+    c.__add__ = lambda s, o: ("add", o)
+    c.__len__ = lambda s: 4
+    c.__call__ = lambda s, *a: a
+    c.__getitem__ = lambda s, k: k
+    c.__contains__ = lambda s, k: k == 1
+    c.__iter__ = lambda s: iter([1, 2])
+    c.__bool__ = lambda s: False
+    c.__neg__ = lambda s: "neg"
+    c.__lt__ = lambda s, o: True
+more(B)
+a = A(1); b = A(1, y=5); c = A(2)
+print(a, b, [c], a == b, a == c, a != b, hash(a) == hash(b), A.count, len({a, b, c}))
+print(B(), C(), [C()], D(7), D(7) == D(7), D(7) == D(8), A.count)
+b = B()
+print(b + 1, len(b), b(1, 2), b[9], 1 in b, 2 in b, list(b), bool(b), -b, b < b)
+def g(b): return b + 1, len(b), b(1, 2), b[9], 1 in b, 2 in b, list(b), bool(b), -b, b < b, str(b)
+print(g(b), g(C()))
+orig = A.__init__
+def patched(self, *a, **k):
+    orig(self, *a, **k); self.p = True
+A.__init__ = patched
+print(A(3), D(4))
+class M:
+    def __init__(self, v): self.v = v
+    def __enter__(self): return "own"
+    def __exit__(self, *a): print("own exit")
+    def __str__(self): return "own str"
+    def __getattr__(self, n): return n
+def hook(k):
+    k.__enter__ = lambda s: "hooked"
+    k.__exit__ = lambda s, *a: print("hooked exit")
+    k.__str__ = lambda s: "hooked str"
+    k.__getattr__ = lambda s, n: "h" + n
+with M(1) as w: print(w, M(1), M(1).foo)
+hook(M)
+with M(1) as w: print(w, M(1), M(1).foo)

@@ -1,0 +1,28 @@
+# a def named __repr__ that is no method; a comparison whose method returns no bool
+def mk(k):
+    def __repr__(self): return "a%s" % self
+    def other(self): return "b%s" % self
+    def __len__(s): return 7
+    def __add__(s, o): return s + o + 1
+    return [__repr__, other, __len__, __add__][k]
+def call(f, *a): return f(*a)
+for k in range(3):
+    f = mk(k); print(f(3), call(f, 4))
+f = mk(3); print(f(3, 4), call(f, 4, 5))
+def __repr__(self): return "c%s" % self
+h = __repr__
+print(h(5), call(h, 5), call(__repr__, 5))
+class C:
+    def __len__(self): return 3
+print(len([1]) , len(C()))
+def mk(x):
+    if x == "a":
+        return x
+    return x + "b"
+print(mk("a"), mk("c"))
+def __repr__(s): return 5
+print(__repr__(4))
+class D:
+    def __lt__(self, o): return [1]
+def g(a, b): return a < b
+print(g(D(), D()), D() < D(), D() < 2)

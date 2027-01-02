@@ -1185,5 +1185,6 @@ function PyTypeNotUnit(const nm: AnsiString): Boolean; begin PyTypeNotUnit := Fa
 procedure PyShareRewrite(node: Integer);
 begin
 end;
+function PyDynClassStores: Boolean; begin PyDynClassStores := False; end;
 
 {$endif}

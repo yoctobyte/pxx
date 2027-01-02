@@ -14737,6 +14737,18 @@ begin
         node := AllocNode(AN_CALL);
         ASTIVal[node] := ordErr;
         ASTTk[node] := Ord(tyBoolean);
+        if PyCmpObjSeen and PyDynClassStores then
+        begin
+          { what a method stored on the class returns }
+          case op of
+            tkLt: ordErr := FindProc('pyltv_v');
+            tkLe: ordErr := FindProc('pylev_v');
+            tkGt: ordErr := FindProc('pygtv_v');
+          else ordErr := FindProc('pygev_v');
+          end;
+          ASTIVal[node] := ordErr;
+          ASTTk[node] := Ord(tyVariant);
+        end;
         ASTLeft[node] := ordErr2;
       end;
       if node >= 0 then
@@ -14823,7 +14835,8 @@ begin
     if PyExprMode and (PyCmpObjSeen or (PyNeSeen and (op = tkNeq))) and NilPyUserCode and
        (op in [tkEq, tkNeq, tkLt, tkLe, tkGt, tkGe]) and
        not (CurTok.Kind in [tkEq, tkNeq, tkLt, tkLe, tkGt, tkGe]) and
-       ((IntToTypeKind(ASTTk[left]) = tyVariant) or (IntToTypeKind(ASTTk[right]) = tyVariant)) then
+       ((IntToTypeKind(ASTTk[left]) = tyVariant) or (IntToTypeKind(ASTTk[right]) = tyVariant) or
+        ((IntToTypeKind(ASTTk[left]) = tyClass) or (IntToTypeKind(ASTTk[right]) = tyClass)) and PyDynClassStores) then
       ASTTk[node] := Ord(tyVariant);
 
     { Python COMPARISON CHAINING: `0 <= i < n` means `(0 <= i) and (i < n)` with

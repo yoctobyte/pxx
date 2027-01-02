@@ -1,0 +1,43 @@
+class A(list):
+    def __len__(self): return 100 + list.__len__(self)
+    def append(self, x): list.append(self, x * 2)
+class B(A):
+    def __len__(self): return 1000 + A.__len__(self)
+    def __iter__(self): return iter([0] + list(A.__iter__(self)))
+    def __contains__(self, x): return x == 77 or A.__contains__(self, x)
+    def __eq__(self, o): return "eq" if A.__eq__(self, o) else "ne"
+    def __add__(self, o): return A.__add__(self, o) + ["B"]
+    def pop(self, *a): print("pop"); return A.pop(self, *a)
+class D(dict):
+    def __getitem__(self, k): return "D" + str(dict.__getitem__(self, k))
+    def keys(self): return ["k"] + list(dict.keys(self))
+class DD(D):
+    def __getitem__(self, k): return "DD" + D.__getitem__(self, k)
+    def __setitem__(self, k, v): D.__setitem__(self, k, v + 1)
+    def items(self): return [("i", 0)] + list(D.items(self))
+    def __contains__(self, k): return k == "zz" or D.__contains__(self, k)
+b = B([1, 2, 3]); b.append(4)
+print(len(b), list(b), 77 in b, 3 in b, 9 in b, b == [1, 2, 3, 8], b + [5], b.pop(), b.pop(0))
+d = DD(a=1); d["b"] = 5
+print(d["a"], d["b"], d.keys(), d.items(), "zz" in d, "a" in d, "q" in d)
+def g(o, n, *a): return getattr(list, n)(o, *a)
+def h(o, n, *a): return getattr(dict, n)(o, *a)
+g(b, "app" + "end", 50); print(g(b, "__len" + "__"), g(b, "pop"), g(b, "__contains" + "__", 77), g(b, "__eq" + "__", [2, 3]))
+h(d, "__setitem" + "__", "c", 7); print(h(d, "__getitem" + "__", "c"), h(d, "ke" + "ys"), len(d))
+for c in (A, B, list): print(getattr(c, "__len" + "__")(b), getattr(c, "po" + "p") is not None)
+class C:
+    def __init__(self, a): self.a = a
+class R(C):
+    def __repr__(self): return "R!" + object.__repr__(self)[:12]
+    def __eq__(self, o): return "R=="
+class X(ValueError): pass
+def g(c, n): return getattr(c, n)
+def t(f):
+    try: return f()
+    except Exception as e: return type(e).__name__ + ": " + str(e)
+c = C(1); r = R(2); x = X("m", 3)
+print(t(lambda: g(C, "__eq__")(c, c)), t(lambda: g(C, "__eq__")(c, r)), t(lambda: g(R, "__eq__")(r, c)), t(lambda: g(C, "__ne__")(c, c)), t(lambda: g(C, "__lt__")(c, c)))
+print(t(lambda: g(R, "__repr__")(r)[:20]), t(lambda: g(C, "__repr__")(c)[:20]), t(lambda: g(C, "__str__")(c)[:20]), t(lambda: g(C, "__hash__")(c) == hash(c)), t(lambda: g(X, "__str__")(x)), t(lambda: g(X, "__repr__")(x)))
+print(t(lambda: g(c, "__eq__")(c)), t(lambda: g(c, "__eq__")(5)), t(lambda: g(c, "__ne__")(c)), t(lambda: g(c, "__repr__")()[:20]), t(lambda: g(c, "__str__")()[:20]), t(lambda: g(c, "__hash__")() == hash(c)), t(lambda: g(x, "__str__")()), t(lambda: g(x, "__repr__")()), t(lambda: g(c, "__format__")("")[:20]), t(lambda: g(c, "__lt__")(c)), t(lambda: g(c, "__sizeof__")() > 0))
+print(t(lambda: g(c, "__setattr__")("b", 7)), g(c, "__setattr__")("a", 1), t(lambda: c.b), t(lambda: g(c, "__getattribute__")("a")), t(lambda: g(c, "__delattr__")("b")), t(lambda: c.b), "a" in t(lambda: g(c, "__dir__")()), t(lambda: g(C, "__setattr__")(c, "z", 8)), t(lambda: c.z), t(lambda: g(object, "__setattr__")(c, "y", 9)), t(lambda: c.y), t(lambda: g(object, "__repr__")(r)[:20]), t(lambda: g(object, "__eq__")(r, r)))
+print(t(lambda: g(c, "__init__")(5)), c.a, t(lambda: g(C, "__init__")(c, 6)), c.a, t(lambda: type(g(C, "__new__")(C)).__name__), t(lambda: g(c, "__class__").__name__))

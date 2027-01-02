@@ -4119,6 +4119,8 @@ function pyhas_try(const v: Variant; const name: AnsiString): Boolean;   { hasat
 function pyget_try(const v: Variant; const name: AnsiString; const d: Variant): Variant;
 function pyobject_noargs(const name: AnsiString): Variant;   { C(x) of a class with object's constructor }
 function pysuper_view(const o: Variant): Variant;            { super().__add__(x) over a list, dict ... }
+function pyop_slot(const cls: Variant; const name: AnsiString): Variant;   { what was stored on the class itself, or None }
+function PyClsBtHas(cls: PClassRTTI; const nm: AnsiString): Integer;   { of the builtin type cls is over: 1 yes, 0 a Pascal method, -1 not }
 function pysuper_take(const o, r: Variant): Variant;
 function pysuper_missing(const name: AnsiString): Variant;   { super().name() over object }
 function pyhas_marked(const v: Variant; const name: AnsiString): Boolean;   { hasattr(v, name) of a name pyhasattr.inc marks }
@@ -8419,10 +8421,28 @@ begin
       if name = '__mro__' then l.append(obj);
       done := True;
     end
-    else if Copy(nm, 1, 3) = 'TPy' then
+    else if (nm = 'TPyList') or (nm = 'TPyDict') then
     begin
-      PXXObjRelease(Pointer(l));
-      raise TypeError.Create('Nil Python: ' + name + ' of a class over a builtin type is not supported');
+      if nm = 'TPyDict' then
+      begin
+        if PyFindMethByName(PClassRTTI(pyvarobj(c)), '__pxx_is_OrderedDict__') <> nil then l.append(pybtype_make(PYBT_ORDERED))
+        else if PyFindMethByName(PClassRTTI(pyvarobj(c)), '__pxx_is_Counter__') <> nil then l.append(pybtype_make(PYBT_COUNTER))
+        else if PyFindMethByName(PClassRTTI(pyvarobj(c)), '__pxx_is_defaultdict__') <> nil then l.append(pybtype_make(PYBT_DEFDICT));
+        if (l.count = 0) or (name = '__mro__') then l.append(pybtype_make(PYBT_DICT));
+      end
+      else if PyFindMethByName(PClassRTTI(pyvarobj(c)), '__pxx_is_tuple__') <> nil then l.append(pybtype_make(PYBT_TUPLE))
+      else if PyFindMethByName(PClassRTTI(pyvarobj(c)), '__pxx_is_set__') <> nil then l.append(pybtype_make(PYBT_SET))
+      else if PyFindMethByName(PClassRTTI(pyvarobj(c)), '__pxx_is_frozenset__') <> nil then l.append(pybtype_make(PYBT_FROZENSET))
+      else l.append(pybtype_make(PYBT_LIST));
+      if name = '__mro__' then l.append(obj);
+      done := True;
+    end
+    else if nm = 'TPyBytes' then
+    begin
+      if PyFindMethByName(PClassRTTI(pyvarobj(c)), '__pxx_is_bytearray__') <> nil then l.append(pybtype_make(PYBT_BYTEARRAY))
+      else l.append(pybtype_make(PYBT_BYTES));
+      if name = '__mro__' then l.append(obj);
+      done := True;
     end
     else
     begin
@@ -8860,11 +8880,68 @@ begin
   else if t = 'frozenset' then l := SF_FSET
   else if t = 'bytes' then l := SF_TEXT + SF_BYTES
   else if t = 'bytearray' then l := SF_TEXT + SF_BARR
+  else if t = 'deque' then l := SF_DEQ
+  else if t = 'object' then l := ' '
+  else if t = 'exc' then l := ' args with_traceback add_note __traceback__ __cause__ __context__ __suppress_context__ __setstate__ '
   else Exit;
   if (nm = 'real') or (nm = 'imag') or (nm = 'numerator') or (nm = 'denominator') then Exit;
   Result := (Pos(key, l) > 0) or (Pos(key, ' __eq__ __ne__ __lt__ __le__ __gt__ __ge__ __repr__ __str__ __format__ __hash__ '
     + '__init__ __new__ __sizeof__ __reduce__ __reduce_ex__ __getstate__ __dir__ __getattribute__ __setattr__ '
     + '__delattr__ __init_subclass__ __subclasshook__ ') > 0);
+end;
+
+{ The builtin type a class is over, '' for none ('exc' an exception); at is the
+  Pascal class with its methods. }
+function PyClsBtName(cls: PClassRTTI; var at: PClassRTTI): AnsiString;
+var nm: AnsiString; p: PClassRTTI;
+begin
+  Result := '';
+  at := nil;
+  p := cls;
+  while p <> nil do
+  begin
+    nm := p^.NamePtr^;
+    if nm = 'TPyList' then
+    begin
+      if PyFindMethByName(cls, '__pxx_is_tuple__') <> nil then Result := 'tuple'
+      else if PyFindMethByName(cls, '__pxx_is_set__') <> nil then Result := 'set'
+      else if PyFindMethByName(cls, '__pxx_is_frozenset__') <> nil then Result := 'frozenset'
+      else Result := 'list';
+    end
+    else if nm = 'TPyDict' then Result := 'dict'
+    else if nm = 'TPyBytes' then
+    begin
+      if PyFindMethByName(cls, '__pxx_is_bytearray__') <> nil then Result := 'bytearray' else Result := 'bytes';
+    end
+    else if nm = 'TPyDeque' then Result := 'deque'
+    else if nm = '_pxxstr' then Result := 'str'
+    else if nm = '_pxxint' then Result := 'int'
+    else if nm = '_pxxfloat' then Result := 'float'
+    else if nm = 'ExceptionBase' then Result := 'exc';
+    if Result <> '' then
+    begin
+      if p <> cls then at := p else Result := '';
+      Exit;
+    end;
+    p := PClassRTTI(p^.ParentRTTI);
+  end;
+end;
+
+{ Has the class the name from the builtin type it is over? 1 yes, 0 a Pascal
+  method that Python's type has not, -1 the class answers itself. }
+function PyClsBtHas(cls: PClassRTTI; const nm: AnsiString): Integer;
+var t: AnsiString; at: PClassRTTI; mi: PMethInfo;
+begin
+  Result := -1;
+  if cls = nil then Exit;
+  t := PyClsBtName(cls, at);
+  if at = nil then Exit;
+  mi := PyFindMethByName(cls, nm);
+  if mi <> nil then
+    if mi <> PyFindMethByName(at, nm) then Exit;
+  if PyTypeHasMeth(t, nm) then Result := 1
+  else if (mi <> nil) and (t <> 'exc') and (t <> 'bytes') and (Copy(t, 1, 3) <> 'str') and (t <> 'int') and (t <> 'float') and
+          (Copy(nm, 1, 2) <> '__') then Result := 0;
 end;
 
 { The same for an object: -1 for anything but an instance of exactly such a
@@ -10213,6 +10290,17 @@ begin
     PySlotDescrs := PyFindDunder(GetInstanceRTTI(pyvarobj(val)), '__set__') <> nil;
 end;
 
+function pyop_slot(const cls: Variant; const name: AnsiString): Variant;
+var a: Pointer; k: Int64;
+begin
+  PyEvalDispatchWitness := @PyEvalDispatchMark;   { a callable value exists (see PyEvalDispatchMark) }
+  Result := pynone;
+  if (PyClsAttrAddrStore = nil) or (pyvartag(cls) <> 11) then Exit;
+  a := PyClsAttrSlotOf(pyvarobj(cls), name, k);
+  if (a = nil) or (k <> 22) then Exit;
+  if PyClsAttrAddrStore.indexof(PyDynAttrKey(pyvarobj(cls), name)) >= 0 then Result := PVariant(a)^;
+end;
+
 { `delattr(C, name)`: an attribute of that very class. A method it is written
   with stays; what setattr put over one goes, and the method is back. }
 function PyClsAttrRefDel(const v: Variant; const name: AnsiString): Boolean;
@@ -11181,7 +11269,7 @@ end;
 
 function pydynattr_look(const v: Variant; const name: AnsiString): Variant;
 var mi: PMethInfo; obj: Pointer; tg: Int64; cn: AnsiString; declFound: Boolean;
-    gaRes: Variant; slotAddr: Pointer; slotKind: Int64; sf: Integer;
+    gaRes: Variant; slotAddr: Pointer; slotKind: Int64; sf: Integer; at: PClassRTTI;
 begin
   { Reached with a receiver that is a VARIANT — a for-loop element, `d.get(k)`,
     a plain unannotated parameter — whose runtime tag is NOT known at compile
@@ -11202,7 +11290,25 @@ begin
     Result := PyClsMethGet(Pointer(NativeInt(PPyVarRec(@v)^.Payload)), name, declFound);
     if declFound then Exit;
     if (name = '__dict__') and (pyvarobj(v) <> nil) then begin Result := PyClsVars(v); Exit; end;
-    if PyMethUserName(name) and (pyvarobj(v) <> nil) then
+    sf := PyClsBtHas(PClassRTTI(pyvarobj(v)), name);
+    if (sf = 1) and ((Pos(' ' + name + ' ', SF_OBJ) = 0) or
+       (Pos(' ' + name + ' ', ' __eq__ __ne__ __lt__ __le__ __gt__ __ge__ __repr__ __str__ __hash__ __format__ __sizeof__ ') > 0)) then
+    begin
+      cn := PyClsBtName(PClassRTTI(pyvarobj(v)), at);
+      tg := 1;
+      while (tg <= PYBT_LAST) and (pybtype_name(tg) <> cn) do Inc(tg);
+      if tg <= PYBT_LAST then
+      begin
+        PyBuiltinMethodNew(pybtype_make(tg), name, Result);   { PyTypeMethodL calls it }
+        Exit;
+      end;
+      if PyFindMethByName(PClassRTTI(pyvarobj(v)), name) = nil then
+      begin
+        PyBuiltinMethodNew(v, name, Result);
+        Exit;
+      end;
+    end;
+    if (sf <> 0) and PyMethUserName(name) and (pyvarobj(v) <> nil) then
     begin
       gaRes := PyClsAttrRefGet(v, '_pxxdsc_' + name, declFound);
       if declFound and (pyvartag(gaRes) = 7) then
@@ -11215,6 +11321,21 @@ begin
         Exit;
       end;
       mi := PyFindMethByName(PClassRTTI(pyvarobj(v)), name);
+      { the def under one that asks pyop_slot }
+      if (mi <> nil) and (Copy(name, 1, 2) = '__') then
+      begin
+        at := PClassRTTI(pyvarobj(v));
+        while at <> nil do
+        begin
+          if PyFindMethByName(at, '_pxxown_' + PyClsNameOf(at) + name) <> nil then
+          begin
+            if PyFindMethByName(PClassRTTI(pyvarobj(v)), name) = PyFindMethByName(at, name) then
+              mi := PyFindMethByName(at, '_pxxown_' + PyClsNameOf(at) + name);
+            Break;
+          end;
+          at := PClassRTTI(at^.ParentRTTI);
+        end;
+      end;
       if (mi <> nil) and (mi^.Code <> nil) then begin Result := PyUnboundMeth(v, mi); Exit; end;
     end;
     { `cls.__name__` where cls is a class held in a VARIABLE. The compile-time
@@ -11680,7 +11801,7 @@ function pydynattr_has_v(const v: Variant; const name: AnsiString): Boolean;
   unwrapped-pointer form asks — `hasattr(cls, "name")` answered False for an
   attribute the very next line read fine.
   bug-nilpy-class-attribute-through-a-class-reference-reads-garbage }
-var k: Int64; mf: Boolean; mv: Variant;
+var k: Int64; mf: Boolean; mv: Variant; sf: Integer;
 begin
   if (name = '__dict__') and ((pyvartag(v) = 11) or (pyvartag(v) = 13) or (pyvartag(v) = 7) and (PyFnKey(v) = nil)) then
   begin
@@ -11699,7 +11820,8 @@ begin
     if not Result then
     begin
       mv := PyClsMethGet(Pointer(NativeInt(PPyVarRec(@v)^.Payload)), name, mf);
-      Result := mf or (PyMethUserName(name) and (pyvarobj(v) <> nil) and
+      sf := PyClsBtHas(PClassRTTI(pyvarobj(v)), name);
+      Result := mf or (sf = 1) or ((sf <> 0) and PyMethUserName(name) and (pyvarobj(v) <> nil) and
                        ((PyClsAttrSlotOf(pyvarobj(v), '_pxxdsc_' + name, k) <> nil) or
                         (PyFindMethByName(PClassRTTI(pyvarobj(v)), name) <> nil)));
       if not Result and (PyClassField <> nil) then
@@ -24939,6 +25061,7 @@ end;
 
 function callable(const v: Variant): Boolean;
 var o: TObject; cls: PClassRTTI;
+    k: Int64;
 begin
   callable := PyVarIsCallable(v) or (pyvartag(v) = 11) or (pyvartag(v) = 13);   { a class; int, str, .. }
   if callable then Exit;
@@ -24953,7 +25076,7 @@ begin
   if (o is TPyList) or (o is TPyDict) or (o is TPyBytes) then Exit;
   cls := GetInstanceRTTI(Pointer(o));
   if cls = nil then Exit;
-  callable := PyFindDunder(cls, '__call__') <> nil;
+  callable := (PyFindDunder(cls, '__call__') <> nil) or (PyClsAttrSlotOf(Pointer(cls), '__call__', k) <> nil);
 end;
 
 function PyMinMaxNoneKey(const a: Variant; const b: Variant): Boolean;
@@ -41727,11 +41850,11 @@ end;
 function PyDunderOf(const v: Variant; const name: AnsiString): Boolean;
 const
   CMP = ' __eq__ __ne__ __lt__ __le__ __gt__ __ge__ ';
-  ALL = ' __hash__ __str__ __repr__ __format__ ';
+  ALL = ' __hash__ __str__ __repr__ __format__ __sizeof__ ';
   SEQ = ' __len__ __contains__ __getitem__ __iter__ ';
   NUM = ' __add__ __sub__ __mul__ __truediv__ __floordiv__ __mod__ __divmod__ __pow__ __radd__ __rsub__ ' +
-        '__rmul__ __rtruediv__ __rfloordiv__ __rmod__ __rpow__ __neg__ __pos__ __abs__ __bool__ __int__ __float__ __trunc__ __floor__ __ceil__ ';
-  BIT = ' __and__ __or__ __xor__ __lshift__ __rshift__ __rand__ __ror__ __rxor__ __invert__ __index__ ';
+        '__rmul__ __rtruediv__ __rfloordiv__ __rmod__ __rpow__ __rdivmod__ __neg__ __pos__ __abs__ __bool__ __int__ __float__ __trunc__ __floor__ __ceil__ __round__ ';
+  BIT = ' __and__ __or__ __xor__ __lshift__ __rshift__ __rand__ __ror__ __rxor__ __rlshift__ __rrshift__ __invert__ __index__ ';
 var has: AnsiString; tag: Int64; o: TObject;
 begin
   Result := False;
@@ -41747,7 +41870,7 @@ begin
     if o = nil then Exit;
     if o is TPyList then
     begin
-      has := ' __eq__ __ne__ __repr__ __str__ __format__ __len__ __contains__ __iter__ ';
+      has := ' __eq__ __ne__ __repr__ __str__ __format__ __sizeof__ __len__ __contains__ __iter__ ';
       if TPyList(o).FKind = PYSEQ_LIST then
         has := has + CMP + SEQ + ' __add__ __mul__ __rmul__ __iadd__ __imul__ __setitem__ __delitem__ __reversed__ '
       else if TPyList(o).FKind = PYSEQ_TUPLE then
@@ -41757,10 +41880,10 @@ begin
       if TPyList(o).FKind = PYSEQ_FROZENSET then has := has + ' __hash__ ';
     end
     else if o is TPyDict then
-      has := CMP + ' __repr__ __str__ __format__ __or__ __ror__ __ior__ __setitem__ __delitem__ __reversed__ ' + SEQ
+      has := CMP + ' __repr__ __str__ __format__ __sizeof__ __or__ __ror__ __ior__ __setitem__ __delitem__ __reversed__ ' + SEQ
     else if o is TPyBytes then
     begin
-      has := CMP + SEQ + ' __repr__ __str__ __format__ __add__ __mul__ __rmul__ __mod__ ';
+      has := CMP + SEQ + ' __repr__ __str__ __format__ __sizeof__ __add__ __mul__ __rmul__ __mod__ ';
       if TPyBytes(o).FIsByteArray then has := has + ' __setitem__ __delitem__ __iadd__ '
       else has := has + ' __hash__ ';
     end;
@@ -41819,8 +41942,9 @@ begin
   n := 0;
   if args <> nil then n := args.count;
   want := 1;
-  if Pos(' ' + nm + ' ', ' hash str repr len iter reversed neg pos abs bool int float invert index trunc floor ceil ') > 0 then want := 0
-  else if nm = 'setitem' then want := 2;
+  if Pos(' ' + nm + ' ', ' hash str repr sizeof len iter reversed neg pos abs bool int float invert index trunc floor ceil ') > 0 then want := 0
+  else if nm = 'setitem' then want := 2
+  else if (nm = 'round') and (n = 0) then want := 0;
   if n <> want then
     raise TypeError.Create('expected ' + pystr_of(Int64(want)) + ' argument' + Copy('s', 1, Ord(want <> 1)) + ', got ' + pystr_of(Int64(n)));
   a := v;
@@ -41828,7 +41952,7 @@ begin
   if want = 1 then
   begin
     sw := nm;
-    if (nm[1] = 'r') and (Pos(' ' + nm + ' ', ' radd rsub rmul rtruediv rfloordiv rmod rpow rand ror rxor ') > 0) then
+    if (nm[1] = 'r') and (Pos(' ' + nm + ' ', ' radd rsub rmul rtruediv rfloordiv rmod rpow rand ror rxor rlshift rrshift rdivmod ') > 0) then
       nm := Copy(nm, 2, Length(nm));
     if Pos(' ' + nm + ' ', ' eq ne lt le gt ge add sub mul truediv floordiv mod pow divmod and or xor lshift rshift ') > 0 then
       if not PyDunderKnows(a, b, nm) then
@@ -41838,7 +41962,7 @@ begin
       end;
     nm := pystr_of(sw);
   end;
-  if (nm[1] = 'r') and (Pos(' ' + nm + ' ', ' radd rsub rmul rtruediv rfloordiv rmod rpow rand ror rxor ') > 0) then
+  if (nm[1] = 'r') and (Pos(' ' + nm + ' ', ' radd rsub rmul rtruediv rfloordiv rmod rpow rand ror rxor rlshift rrshift rdivmod ') > 0) then
   begin
     sw := a; a := b; b := sw;
     nm := Copy(nm, 2, Length(nm));
@@ -41851,7 +41975,20 @@ begin
   else if nm = 'hash' then res := pyhash_v(a)
   else if nm = 'str' then res := pystr_of(a)
   else if nm = 'repr' then res := pyrepr_of(a)
-  else if nm = 'format' then res := pyformat_v(a, pystr_of(b))
+  else if nm = 'sizeof' then
+  begin
+    if tag = 3 then res := Int64(24) else if tag in [1, 2, 4] then res := Int64(28) else res := Int64(56);
+  end
+  else if nm = 'round' then
+  begin
+    if n = 1 then res := pyround_vn(a, b) else if tag = 3 then res := pyround1_v(a) else res := pyint_v(a);
+  end
+  else if nm = 'format' then
+  begin
+    if not pyvar_is_strtag(b) then
+      raise TypeError.Create('__format__() argument must be str, not ' + pytype_name_v(b));
+    res := pyformat_v(a, pystr_of(b));
+  end
   else if nm = 'len' then res := Int64(len(a))
   else if nm = 'contains' then res := pyvar_of_bool(pyvar_contains(a, b))
   else if nm = 'getitem' then res := pyvar_getitem(a, b)
@@ -44008,6 +44145,10 @@ begin
       else if pybtype_code(t) = PYBT_STR then nm := '__pxx_is_str__'
       else if pybtype_code(t) = PYBT_INT then nm := '__pxx_is_int__'
       else if pybtype_code(t) = PYBT_FLOAT then nm := '__pxx_is_float__'
+      else if pybtype_code(t) = PYBT_BYTEARRAY then nm := '__pxx_is_bytearray__'
+      else if pybtype_code(t) = PYBT_ORDERED then nm := '__pxx_is_OrderedDict__'
+      else if pybtype_code(t) = PYBT_COUNTER then nm := '__pxx_is_Counter__'
+      else if pybtype_code(t) = PYBT_DEFDICT then nm := '__pxx_is_defaultdict__'
       else nm := '';
       if nm <> '' then
       begin
@@ -44022,6 +44163,7 @@ begin
       begin
         nm := curr^.NamePtr^;
         if ((nm = 'TPyDict') and (pybtype_code(t) = PYBT_DICT)) or
+           ((nm = 'TPyBytes') and (pybtype_code(t) = PYBT_BYTES) and (PyFindDunder(PClassRTTI(pyvarobj(c)), '__pxx_is_bytearray__') = nil)) or
            ((nm = 'TPyList') and (pybtype_code(t) = PYBT_LIST)) then Result := True;
         curr := PClassRTTI(curr^.ParentRTTI);
       end;
@@ -45197,7 +45339,7 @@ begin
 end;
 
 function PyUserObjStr(o: TObject; wantRepr: Boolean; var outS: AnsiString): Boolean;
-var cls: PClassRTTI; mi: PMethInfo; fn: TPyDunderFn; sub: Boolean;
+var cls: PClassRTTI; mi: PMethInfo; fn: TPyDunderFn; sub: Boolean; dv: Variant;
 begin
   PyUserObjStr := False;
   if o = nil then Exit;
@@ -45215,6 +45357,12 @@ begin
   { `def __repr__(self, width=0)`: PySubDunderTwins wrote one without }
   if mi <> nil then
     if mi^.Arity > 1 then mi := PyFindDunder(cls, '_pxxn' + mi^.NamePtr^);
+  if (mi = nil) and Assigned(PyDynDunderHook) then
+  begin
+    if not wantRepr then
+      if PyDynDunderHook(o, '__str__', nil, dv) then begin outS := pystr_of(dv); PyUserObjStr := True; Exit; end;
+    if PyDynDunderHook(o, '__repr__', nil, dv) then begin outS := pystr_of(dv); PyUserObjStr := True; Exit; end;
+  end;
   if sub and (mi = nil) then Exit;   { ..so has a class over one, but for its own __repr__ }
   { An EXCEPTION with no __repr__ of its own: CPython prints `ValueError('v')`,
     not an address. That is what appears in a log or a `%r`, and an address there
