@@ -50,6 +50,7 @@ begin
   AsmGlobFix[AsmGlobFixCount].AsmOff := AsmBytesCount;
   AsmGlobFix[AsmGlobFixCount].BSSoff := bssOff;
   AsmGlobFix[AsmGlobFixCount].Abs32 := False;
+  AsmGlobFixRip[AsmGlobFixCount] := EncAsmRipForm;
   AsmGlobFixBase[AsmGlobFixCount] := AsmGlobPendingBase - 1;
   Inc(AsmGlobFixCount);
   AsmI32(0);

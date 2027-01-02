@@ -7990,6 +7990,7 @@ var
     (`"i"(&boot_cpu_data.x86_capability[N])` as `%a`), else -1: an import is
     found by its start (ObjDataSymIndexForOff), and the rest is the addend }
   AsmGlobFixBase: array[0..MAX_ASM_GLOBFIX-1] of Integer;
+  AsmGlobFixRip: array[0..MAX_ASM_GLOBFIX-1] of Boolean;   { the encoder wrote rm=101, no SIB (EncAsmRipForm) }
   AsmGlobPendingBase: Integer;   { the base EncModRMAbs's next fixup records, PLUS ONE: 0 is none }
   AsmGlobFixCount: Integer;
   { A label displacement an AT&T template resolved, in AsmBytes offsets: the

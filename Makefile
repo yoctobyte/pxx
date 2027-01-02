@@ -23145,6 +23145,9 @@ test-core: $(COMPILER)
 	  gcc -O2 -w -o $(TESTTMP)/c_aas_gcc test/c_asm_alternative_sections.c && \
 	  tools/expect_same.sh c_asm_alternative_sections "$$($(TESTTMP)/c_aas | sort)" "$$($(TESTTMP)/c_aas_gcc | sort)" && \
 	  tools/expect_same.sh c_asm_alternative_sections_ff "$$($(TESTTMP)/c_aas_ff | sort)" "$$($(TESTTMP)/c_aas_gcc | sort)"
+	@./$(COMPILER) --emit-obj -O2 -ffreestanding test/c_inline_asm_alternative_around_a_global_operand_measures_its_bytes.c $(TESTTMP)/c_asm_altlen.o > /dev/null 2>&1 && \
+	  gcc -no-pie -o $(TESTTMP)/c_asm_altlen $(TESTTMP)/c_asm_altlen.o && \
+	  tools/expect_same.sh c_inline_asm_alternative_around_a_global_operand_measures_its_bytes "$$($(TESTTMP)/c_asm_altlen)" "6 8 8 8b 05 90 90 1234"
 	@./$(COMPILER) -O2 --emit-obj test/c_switch_constant_drops_dead_arms.c $(TESTTMP)/c_scdda.o > /dev/null && \
 	  gcc -o $(TESTTMP)/c_scdda $(TESTTMP)/c_scdda.o && \
 	  ./$(COMPILER) test/c_switch_constant_drops_dead_arms.c $(TESTTMP)/c_scdda0 > /dev/null && \

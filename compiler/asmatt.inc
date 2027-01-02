@@ -1023,6 +1023,11 @@ var
     feature-c-inline-asm-code32-mode }
   AttCode32: Boolean;
   AttInstrStart: Integer;
+  { By AsmGlobFix index: the start and end of the instruction that fixup is
+    in, set when that instruction is finished (AttNoteRipFix). The bytes
+    after the displacement make the rip-relative addend (AsmBlitBuffered). }
+  AttGlobFixInsnAt, AttGlobFixInsnEnd: array[0..MAX_ASM_GLOBFIX-1] of Integer;
+  AttRipNoted: Integer;   { AttNoteRipFix calls so far (AttEncodeTemplate asks whether a statement made one) }
 
 { `1f(%rip)` / `1b(%rip)`: the address of a numeric local label in this same
   template. Only rip may be the base: a label is a code address, and rip-
@@ -1686,6 +1691,14 @@ end;
 procedure AttNoteRipFix;
 var k: Integer;
 begin
+  Inc(AttRipNoted);
+  k := AsmGlobFixCount - 1;
+  while (k >= 0) and (AsmGlobFix[k].AsmOff >= AttInstrStart) and (AsmGlobFix[k].AsmOff < AsmBytesCount) do
+  begin
+    AttGlobFixInsnAt[k] := AttInstrStart;
+    AttGlobFixInsnEnd[k] := AsmBytesCount;
+    Dec(k);
+  end;
   if AttCode32 then
   begin
     k := AttInstrStart;
@@ -2876,6 +2889,7 @@ end;
 procedure AttEncodeTemplate(const tpl: AnsiString; isExt: Boolean;
                             var startOff, len: Integer);
 var nlI, nlKeep: Integer;   { the named labels kept, see below }
+    stmtAt, stmtFix, stmtNoted: Integer;
 begin
   if isExt then AttSrc := AttPickDialect(tpl) else AttSrc := tpl;
   AttPos := 1;
@@ -2906,12 +2920,24 @@ begin
   AttFixCount := 0;
   AsmRipFixPos := -1;
   AttCode32 := False;
+  EncAsmRipForm := (TargetArch = TARGET_X86_64) and not AttSinkText;
   AttSkipSeparators;
   while not AttAtEnd do
   begin
+    { a statement whose path does not end in AttNoteRipFix (the indirect
+      `call *%[op]`) still gives its global operands the instruction's span,
+      which the rip-relative addend is measured from (AsmBlitBuffered) }
+    stmtAt := AsmBytesCount; stmtFix := AsmGlobFixCount; stmtNoted := AttRipNoted;
     AttEncodeOne;
+    if AttRipNoted = stmtNoted then
+      for nlI := stmtFix to AsmGlobFixCount - 1 do
+      begin
+        AttGlobFixInsnAt[nlI] := stmtAt;
+        AttGlobFixInsnEnd[nlI] := AsmBytesCount;
+      end;
     AttSkipSeparators;
   end;
+  EncAsmRipForm := False;
   if AttCode32 then
     Error('C: inline asm template ends in .code32; it must switch back with .code64');
   AttResolveLabels;
@@ -3042,7 +3068,16 @@ begin
       if AsmGlobFix[q].AsmOff = start + i then
       begin
         GlobRefForceAbs := AsmGlobFix[q].Abs32;
+        { the encoder wrote rm=101 already (EncAsmRipForm): the bytes after
+          the displacement, from the instruction's end, make the addend }
+        if (not AsmGlobFix[q].Abs32) and AsmGlobFixRip[q] and (AttGlobFixInsnEnd[q] >= start + i + 4) then
+          GlobRefRipTrail := AttGlobFixInsnEnd[q] - (start + i + 4);
+        { rm=101 with no trail would be written absolute over a rip-relative
+          operand: a wrong address and no diagnostic }
+        if (not AsmGlobFix[q].Abs32) and AsmGlobFixRip[q] and (GlobRefRipTrail < 0) then
+          Error('internal: an inline asm global operand is rip-relative with no instruction end recorded');
         EmitGlobRef(AsmGlobFix[q].BSSoff);
+        GlobRefRipTrail := -1;
         GlobRefForceAbs := False;
         if (AsmGlobFixBase[q] >= 0) and (AsmGlobFixBase[q] <> AsmGlobFix[q].BSSoff) then
           GlobFixBase[GlobFixCount - 1] := AsmGlobFixBase[q];

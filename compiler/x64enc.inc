@@ -194,8 +194,26 @@ begin
   end;
 end;
 
+var
+  { Set by the compiler while it encodes an x86-64 AT&T inline asm template
+    (AttEncodeTemplate): a global operand goes into the buffer in the form the
+    code will have, mod=00 rm=101 and no SIB (rip-relative; the absolute
+    [disp32] in .code32), so the template's own label arithmetic (`.skip`
+    padding, the lengths in .altinstructions) measures the real length.
+    The buffered SIB form was rewritten one byte shorter only when the bytes
+    were copied out, after those constants were fixed: Linux's paravirt
+    `call *%[op]` alternative recorded 7 bytes for a 6-byte call, and objtool
+    overran its alt_group and crashed. bug-c-an-asm-alternative-around-a-global-operand-records-the-wrong-length }
+  EncAsmRipForm: Boolean = False;
+
 procedure EncModRMAbs(regField: Integer; bssOff: Integer);
 begin
+  if EncAsmRipForm and EncToAsmBuffer then
+  begin
+    EncB(((regField and 7) shl 3) or 5); { mod=00, rm=5 }
+    AsmRecordGlobalFixup(bssOff);
+    Exit;
+  end;
   EncB(((regField and 7) shl 3) or 4); { mod=00, rm=4 }
   EncB($25); { SIB: scale=0, index=4 (none), base=5 }
   if EncToAsmBuffer then

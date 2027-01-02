@@ -754,6 +754,10 @@ var
     replayed: 32-bit code has no rip-relative form, so the operand must stay
     absolute. feature-c-inline-asm-code32-mode }
   GlobRefForceAbs: Boolean;
+  { >= 0: the operand before this displacement is ALREADY rip-relative (an
+    inline asm template's, EncAsmRipForm) with this many instruction bytes
+    after the disp32; record PC32, rewrite nothing (AsmBlitBuffered) }
+  GlobRefRipTrail: Integer = -1;
 
 function PICRefsAreRipRelative: Boolean;
 { Will a global/data reference emitted right now become rip-relative? ONE
@@ -1519,7 +1523,13 @@ begin
     here, or set FixupPCRel themselves, already in rip form -- which is what
     the second branch below is for. .text now carries no absolute relocation
     at all, and that is asserted in the Makefile's test-emit-obj rows. }
-  if PICRefsAreRipRelative and (CodeLen >= 4) and
+  if (GlobRefRipTrail >= 0) and PICRefsAreRipRelative and (CodeLen >= 1) and
+     ((Code[CodeLen-1] and $C7) = $05) then
+  begin
+    GlobFixPCRel[GlobFixCount] := True;
+    GlobFixTrail[GlobFixCount] := GlobRefRipTrail;
+  end
+  else if PICRefsAreRipRelative and (CodeLen >= 4) and
      (Code[CodeLen-1] = $25) and ((Code[CodeLen-2] and $C7) = $04) and
      GlobRefTrailingImm(Code[CodeLen-3], Code[CodeLen-4], Code[CodeLen-2], trailN) then
   begin
