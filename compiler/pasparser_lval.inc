@@ -7639,6 +7639,18 @@ begin
   Result := node;
 end;
 
+function PlainVarPath(node: Integer): Boolean;
+{ a variable, its fields and elements: evaluating it does nothing else }
+begin
+  Result := False;
+  if node < 0 then Exit;
+  case ASTKind[node] of
+    AN_IDENT, AN_INT_LIT: Result := True;
+    AN_FIELD, AN_PTR_CAST: Result := PlainVarPath(ASTLeft[node]);
+    AN_INDEX, AN_BINOP: Result := PlainVarPath(ASTLeft[node]) and PlainVarPath(ASTRight[node]);
+  end;
+end;
+
 function ParseMetaclassMemberTail(node, mcCi: Integer; var outTk: TTypeKind;
                                   var outRec: Integer; var finished: Boolean): Integer;
 { One member access on a METACLASS VALUE (`class of T`), whatever the receiver is
@@ -7695,6 +7707,25 @@ begin
     outTk  := tyClass;
     outRec := REC_UCLASS_BASE + mcCi;
     Exit;
+  end;
+  { `c.Count`, a class property or class variable through a class reference: one
+    for the class and its descendants, so the declared class answers for it. A
+    receiver with a call in it would lose that call, so it is still refused.
+    feature-p-class-properties-through-a-class-reference }
+  if (mmi < 0) and PasSourceNow and PlainVarPath(node) then
+  begin
+    mpi := FindUProp(mcCi, fieldName);
+    if mpi >= 0 then
+      if not UPropIsClass[mpi] then mpi := -1;
+    if (mpi >= 0) or (FindClassVar(mcCi, fieldName) >= 0) then
+    begin
+      Next;                          { consume the member name }
+      if mpi >= 0 then Result := ParseClassPropAccess(mcCi, mpi, fieldName, TokPos - 2)
+      else Result := ParseLValueAST(FindClassVar(mcCi, fieldName), TokPos - 2);
+      outTk := IntToTypeKind(ASTTk[Result]);
+      if (outTk = tyClass) or (outTk = tyRecord) then outRec := ResolveNodeRec(Result);
+      Exit;
+    end;
   end;
   if mmi < 0 then Exit;
 

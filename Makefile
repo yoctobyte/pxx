@@ -31513,6 +31513,10 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_qword_constants_below_zero | diff -u test/test_qword_constants_below_zero.expected -
 	./$(COMPILER) test/test_finalize_arrays_of_short_string_arrays.pas $(TESTTMP)/test_finalize_arrays_of_short_string_arrays > /dev/null
 	$(TESTTMP)/test_finalize_arrays_of_short_string_arrays | diff -u test/test_finalize_arrays_of_short_string_arrays.expected -
+	./$(COMPILER) test/test_class_members_through_a_class_reference.pas $(TESTTMP)/test_class_members_through_a_class_reference > /dev/null
+	$(TESTTMP)/test_class_members_through_a_class_reference | diff -u test/test_class_members_through_a_class_reference.expected -
+	./$(COMPILER) test/test_class_references_class_vars_and_nested_types.pas $(TESTTMP)/test_class_references_class_vars_and_nested_types > /dev/null
+	$(TESTTMP)/test_class_references_class_vars_and_nested_types | diff -u test/test_class_references_class_vars_and_nested_types.expected -
 	! ./$(COMPILER) test/test_an_address_assigned_to_a_record_error.pas $(TESTTMP)/test_an_address_assigned_to_a_record_error > $(TESTTMP)/test_an_address_assigned_to_a_record_error.log 2>&1
 	test "$$(grep -c "cannot assign an address" $(TESTTMP)/test_an_address_assigned_to_a_record_error.log)" = 3
 	./$(COMPILER) test/test_interfaces_generics_finally_and_variants_with_short_strings.pas $(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings > /dev/null
@@ -32914,6 +32918,8 @@ test-core: $(COMPILER)
 	  readelf -d $(TESTTMP)/csystem_libs_granular_math_b11226 | grep -q "Shared library: \\[libm.so.6\\]"; \
 	  ! readelf -d $(TESTTMP)/csystem_libs_granular_math_b11226 | grep -q "Shared library: \\[libc.so.6\\]"; \
 	fi
+	./$(COMPILER) test/c_char32_constants_are_unsigned.c $(TESTTMP)/c_char32_constants_are_unsigned > /dev/null
+	$(TESTTMP)/c_char32_constants_are_unsigned | diff -u test/c_char32_constants_are_unsigned.expected -
 	./$(COMPILER) --system-libs=c test/c_system_libs_c_takes_all_of_libc.c $(TESTTMP)/c_system_libs_c_takes_all_of_libc > /dev/null
 	$(TESTTMP)/c_system_libs_c_takes_all_of_libc | diff -u test/c_system_libs_c_takes_all_of_libc.expected -
 	./$(COMPILER) --target=i386 --system-libs=c test/c_system_libs_c_takes_all_of_libc.c $(TESTTMP)/c_system_libs_c_takes_all_of_libc_386 > /dev/null

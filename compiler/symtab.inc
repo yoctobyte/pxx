@@ -25809,6 +25809,19 @@ begin
        (Syms[si].PtrElemRec >= REC_UCLASS_BASE) then
       Result := Syms[si].PtrElemRec - REC_UCLASS_BASE;
   end
+  else if (ASTKind[node] = AN_INDEX) and (ASTLeft[node] >= 0) and PasSourceNow and
+          (ASTKind[ASTLeft[node]] = AN_FIELD) then
+  begin
+    { an element of an array FIELD of them, `h.a[i]` }
+    mcRec := ResolveNodeRec(ASTLeft[ASTLeft[node]]);
+    mcFi := -1;
+    if mcRec >= REC_UCLASS_BASE then
+      mcFi := FindUField(mcRec - REC_UCLASS_BASE, GetASTIdentName(ASTLeft[node]));
+    if (mcFi >= 0) and (IntToTypeKind(UFldTk[mcFi]) = tyPointer) and
+       (IntToTypeKind(UFldPtrElemTk[mcFi]) = tyClass) and (UFldPtrElemRec[mcFi] >= REC_UCLASS_BASE) then
+      if UFldIsArray[mcFi] and (UFldElemDynDepth[mcFi] <= 0) and (UFldDynDepth[mcFi] <= 1) and (UFldArrNDims[mcFi] <= 1) then
+        Result := UFldPtrElemRec[mcFi] - REC_UCLASS_BASE;
+  end
   else if ASTKind[node] = AN_FIELD then
   begin
     mcRec := ResolveNodeRec(ASTLeft[node]);
