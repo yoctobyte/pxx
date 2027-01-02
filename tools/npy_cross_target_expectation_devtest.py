@@ -43,7 +43,10 @@ TARGET_RE = re.compile(r"^([A-Za-z0-9_][A-Za-z0-9_./%-]*)\s*:(?!=)")
 # above it, and that source read as drifting between targets.
 COMPILE_RE = re.compile(
     r"\$\(COMPILER\)\s.*?([A-Za-z0-9_][A-Za-z0-9_./-]*\.(?:npy|py|pas|c))\s+"
-    r"\$\(TESTTMP\)/([A-Za-z0-9_.-]+)")
+    r"\$\(TESTTMP\)/([A-Za-z0-9_./-]+)")
+# The output name keeps its directories: `$(TESTTMP)/nld/nm` and
+# `$(TESTTMP)/nld/objcopy` are two files, and cut at the first slash both read
+# as one colliding binary `nld`.
 # The two spellings of "compare with this checked-in file". Both name ONE file,
 # so they cannot drift from each other; they are keyed as that file, not as
 # text. Without this a `| diff -u X.expected -` target read as asserting
