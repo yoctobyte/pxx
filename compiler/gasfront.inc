@@ -4634,6 +4634,7 @@ begin
   if GasElf32 then GasPut(52, 2) else GasPut(64, 2);
   GasPut(0, 2); GasPut(0, 2);
   if GasElf32 then GasPut(40, 2) else GasPut(64, 2); { shentsize }
+  if shstrIdx >= $FEFF then ErrorNoPos('this assembler file has more than 65279 sections');
   GasPut(shstrIdx + 1, 2); { shnum }
   GasPut(shstrIdx, 2);     { shstrndx }
 

@@ -43,6 +43,7 @@ const
 var
   ElfRdBuf  : AnsiString;   { the whole object; 1-based like every AnsiString }
   ElfRdErr  : AnsiString;   { '' when the last parse succeeded }
+  ElfRdXTab : Int64;        { offset of the object's .symtab_shndx words, -1 without one }
 
 { ---- little-endian decoders -------------------------------------------------
   OFFSETS ARE 0-BASED ELF OFFSETS and the buffer is 1-BASED Pascal, so every
@@ -91,6 +92,8 @@ begin
   ElfRdStr := s;
 end;
 
+procedure ElfRdFindXTab; forward;
+
 { ---- header ---------------------------------------------------------------- }
 
 { True when the buffer is an ELF64 little-endian RELOCATABLE object. Sets
@@ -118,12 +121,27 @@ begin
     Exit;
   end;
   ElfRdCheckHeader := True;
+  ElfRdFindXTab;
 end;
 
 function ElfRdShOff: Int64;   begin ElfRdShOff   := ElfRdU64($28); end;
 function ElfRdShEntSz: Integer; begin ElfRdShEntSz := ElfRdU16($3A); end;
-function ElfRdShNum: Integer;   begin ElfRdShNum   := ElfRdU16($3C); end;
-function ElfRdShStrNdx: Integer; begin ElfRdShStrNdx := ElfRdU16($3E); end;
+{ From $FF00 sections on the header has 0 here and the count is section 0's
+  sh_size; a name table past that is SHN_XINDEX and section 0's sh_link. }
+function ElfRdShNum: Integer;
+var n: Integer;
+begin
+  n := ElfRdU16($3C);
+  if (n = 0) and (ElfRdShOff > 0) then n := Integer(ElfRdU64(ElfRdShOff + 32));
+  ElfRdShNum := n;
+end;
+function ElfRdShStrNdx: Integer;
+var n: Integer;
+begin
+  n := ElfRdU16($3E);
+  if n = $FFFF then n := Integer(ElfRdU32(ElfRdShOff + 40));
+  ElfRdShStrNdx := n;
+end;
 
 { Byte offset of section header i. }
 function ElfRdShdr(i: Integer): Int64;
@@ -137,6 +155,27 @@ function ElfRdShOffset(i: Integer): Int64; begin ElfRdShOffset := ElfRdU64(ElfRd
 function ElfRdShSize(i: Integer): Int64;   begin ElfRdShSize   := ElfRdU64(ElfRdShdr(i) + 32); end;
 function ElfRdShLink(i: Integer): Int64;   begin ElfRdShLink   := ElfRdU32(ElfRdShdr(i) + 40); end;
 function ElfRdShEntSize(i: Integer): Int64; begin ElfRdShEntSize := ElfRdU64(ElfRdShdr(i) + 56); end;
+
+{ Where the .symtab_shndx words are, looked up once per object }
+procedure ElfRdFindXTab;
+var i: Integer;
+begin
+  ElfRdXTab := -1;
+  if (ElfRdU16($3C) <> 0) or (ElfRdShOff <= 0) then Exit;
+  for i := 1 to ElfRdShNum - 1 do
+    if ElfRdShType(i) = 18 then ElfRdXTab := ElfRdShOffset(i);   { SHT_SYMTAB_SHNDX }
+end;
+
+{ The section of symbol j, whose entry is at e: below 0 for the special ones
+  (SHN_ABS -15, SHN_COMMON -14), as their numbers can be real sections too. }
+function ElfRdSymShndx(e, j: Int64): Int64;
+var v: Int64;
+begin
+  v := ElfRdU16(e + 6);
+  if (v = $FFFF) and (ElfRdXTab >= 0) then v := ElfRdU32(ElfRdXTab + j * 4)
+  else if v >= $FF00 then v := v - 65536;
+  ElfRdSymShndx := v;
+end;
 
 function ElfRdSecName(i: Integer): AnsiString;
 begin
@@ -192,7 +231,7 @@ begin
       for j := 1 to symEnts - 1 do
       begin
         e := stOff + Int64(j) * stEnt;
-        shndx := ElfRdU16(e + 6);
+        shndx := ElfRdSymShndx(e, j);
         if shndx = 0 then nund := nund + 1 else ndef := ndef + 1;
       end;
       { strTab is read so a later stage has the name; touched here so an
@@ -962,7 +1001,7 @@ begin
         if nameIdx = 0 then Continue;
         nm := ElfRdStr(strTab, nameIdx);
         if nm = '' then Continue;
-        shndx := ElfRdU16(e + 6);
+        shndx := ElfRdSymShndx(e, j);
         if shndx = 0 then nm := ElfLnkWrapName(nm);
         k := ElfLnkIntern(nm);
         symG[j] := k;
@@ -976,7 +1015,7 @@ begin
           yet -- it counts as neither a strong nor a weak one, so a real
           definition elsewhere is no duplicate; its size and alignment (in
           st_value) are merged by the largest, as ld does. }
-        if shndx = $FFF2 then
+        if shndx = -14 then
         begin
           if ElfRdU64(e + 16) > ElfLnkComSize[k] then ElfLnkComSize[k] := ElfRdU64(e + 16);
           if ElfRdU64(e + 8) > ElfLnkComAlign[k] then ElfLnkComAlign[k] := ElfRdU64(e + 8);
@@ -991,8 +1030,8 @@ begin
         end;
         { WHERE the definition lives. SHN_ABS carries its address in st_value.
           SHN_COMMON is taken above. }
-        if shndx = $FFF1 then slot := -1
-        else if (shndx >= $FF00) or (shndx >= nsec) then
+        if shndx = -15 then slot := -1
+        else if (shndx < 0) or (shndx >= nsec) then
         begin
           ElfRdErr := 'symbol ''' + nm + ''' is defined against special section index '
                     + AIntToStr(shndx) + ', which pxx does not emit';
@@ -1048,7 +1087,7 @@ begin
         else
         begin
           e := stOff + sidx * 24;
-          shndx := ElfRdU16(e + 6);
+          shndx := ElfRdSymShndx(e, sidx);
           if (shndx > 0) and (shndx < nsec) then
             if ElfLnkSecKindOf[base + Integer(shndx)] <> ELFLNK_NKIND then
               ElfLnkAddEdge(base + tgt, base + Integer(shndx));
@@ -1733,11 +1772,11 @@ begin
   ElfLnkSymS := 0;
   e := stOff + si * 24;
   bind := ElfRdU8(e + 4) shr 4;
-  shndx := ElfRdU16(e + 6);
+  shndx := ElfRdSymShndx(e, si);
   if bind = ELFLNK_STB_LOCAL then
   begin
-    if shndx = $FFF1 then begin ElfLnkSymS := ElfRdU64(e + 8); Exit; end;
-    if (shndx = 0) or (shndx >= nsec) then
+    if shndx = -15 then begin ElfLnkSymS := ElfRdU64(e + 8); Exit; end;
+    if (shndx <= 0) or (shndx >= nsec) then
     begin
       ok := False;
       ElfRdErr := 'local symbol ' + AIntToStr(si) + ' has no section';

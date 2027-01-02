@@ -1088,6 +1088,32 @@ begin
   end;
 end;
 
+{ A section index as st_shndx holds it. From SHN_LORESERVE ($FF00) on the
+  field says SHN_XINDEX and .symtab_shndx has the number: written cut to 16
+  bits, section 65536 read as 0 and its function was undefined, and later ones
+  named some other section. SHN_ABS and SHN_COMMON are passed as -15 and -14,
+  since $FFF1 and $FFF2 are real section numbers here. }
+function ObjShndx16(shndx: Integer): Integer;
+var x: Integer;
+begin
+  x := 0;
+  if shndx >= $FF00 then
+  begin
+    x := shndx;
+    shndx := $FFFF;
+  end;
+  if ObjXOn then
+  begin
+    if ObjXCount >= Length(ObjXSec) then SetLength(ObjXSec, ObjXCount * 2 + 1024);
+    ObjXSec[ObjXCount] := x;
+    Inc(ObjXCount);
+  end
+  else if x <> 0 then
+    ErrorNoPos('this object would have more than 65279 sections, which this target''s ' +
+               'writer does not number: leave out --function-sections or split the file');
+  ObjShndx16 := shndx and $FFFF;
+end;
+
 {$ifdef FPC}
 procedure writeU8(var f:File;v:Byte);   begin Blockwrite(f,v,1); end;
 procedure writeU16(var f:File;v:Word);
@@ -1112,7 +1138,7 @@ end;
 procedure writeSym32(var f: File; name, value, size, info, shndx: Integer);
 begin
   writeU32(f, name); writeU32(f, value); writeU32(f, size);
-  writeU8(f, info); writeU8(f, 0); writeU16(f, shndx);
+  writeU8(f, info); writeU8(f, 0); writeU16(f, ObjShndx16(shndx));
 end;
 procedure writeRela32(var f: File; offset, symIdx, rtype, addend: Integer);
 begin
@@ -1159,14 +1185,14 @@ end;
   A/B for the same >6-param reason as writeShdrA/B) for writeELFRelX64. }
 procedure writeSym64(var f: File; name: Integer; info, shndx: Integer; value, size: Int64);
 begin
-  writeU32(f, name); writeU8(f, info); writeU8(f, 0); writeU16(f, shndx);
+  writeU32(f, name); writeU8(f, info); writeU8(f, 0); writeU16(f, ObjShndx16(shndx));
   writeU64(f, value); writeU64(f, size);
 end;
 { ...with st_other: a C visibility attribute (ProcCVis/SymCVis).
   bug-c-visibility-attribute-was-ignored }
 procedure writeSym64O(var f: File; name: Integer; info, other, shndx: Integer; value, size: Int64);
 begin
-  writeU32(f, name); writeU8(f, info); writeU8(f, other); writeU16(f, shndx);
+  writeU32(f, name); writeU8(f, info); writeU8(f, other); writeU16(f, ObjShndx16(shndx));
   writeU64(f, value); writeU64(f, size);
 end;
 procedure writeRela64(var f: File; offset: Int64; symIdx, rtype: Integer; addend: Int64);
@@ -1309,7 +1335,7 @@ end;
 procedure writeSym32(f: Integer; name, value, size, info, shndx: Integer);
 begin
   writeU32(f, name); writeU32(f, value); writeU32(f, size);
-  writeU8(f, info); writeU8(f, 0); writeU16(f, shndx);
+  writeU8(f, info); writeU8(f, 0); writeU16(f, ObjShndx16(shndx));
 end;
 procedure writeRela32(f: Integer; offset, symIdx, rtype, addend: Integer);
 begin
@@ -1350,14 +1376,14 @@ end;
   A/B for the same >6-param reason as writeShdrA/B) for writeELFRelX64. }
 procedure writeSym64(f: Integer; name: Integer; info, shndx: Integer; value, size: Int64);
 begin
-  writeU32(f, name); writeU8(f, info); writeU8(f, 0); writeU16(f, shndx);
+  writeU32(f, name); writeU8(f, info); writeU8(f, 0); writeU16(f, ObjShndx16(shndx));
   writeU64(f, value); writeU64(f, size);
 end;
 { ...with st_other: a C visibility attribute (ProcCVis/SymCVis).
   bug-c-visibility-attribute-was-ignored }
 procedure writeSym64O(f: Integer; name: Integer; info, other, shndx: Integer; value, size: Int64);
 begin
-  writeU32(f, name); writeU8(f, info); writeU8(f, other); writeU16(f, shndx);
+  writeU32(f, name); writeU8(f, info); writeU8(f, other); writeU16(f, ObjShndx16(shndx));
   writeU64(f, value); writeU64(f, size);
 end;
 procedure writeRela64(f: Integer; offset: Int64; symIdx, rtype: Integer; addend: Int64);
@@ -7643,7 +7669,8 @@ begin
     offsets in the entry). Without a cut each, a crtl copy's whole literal
     pool rode with whichever global preceded it and stayed alive in every
     object (toybox: 182 x 17.6 KiB). Not when the section indices would reach
-    SHN_LORESERVE (0xff00): this writer has no extended numbering. }
+    SHN_LORESERVE (0xff00): past it the object gets extended numbering
+    (ObjShndx16), and these cuts would only make it bigger. }
   if ObjCutCount * 2 + (ODCCount + StrCount + CStrCount) * 2 + 32 < $FF00 then
   begin
     if FunctionSections then
@@ -7953,6 +7980,58 @@ begin
           '  others-in-span=', others, '  bss=', BSSSize);
 end;
 
+{ The data symbols by offset, and each one's place in the export and the import
+  group: a relocation asked for all three with a walk of every symbol, 200 s
+  for an object of 48000 variables. Only between ObjOffIdxOpen and ObjOffIdxOn
+  := False, the span of writeELFRelX64General and the i386 one in which the symbol table is laid
+  out and nothing moves. Chains ascend, so the first match is the walk's. }
+var
+  ObjOffIdxOn: Boolean;
+  ObjOffIdxMask: Integer;
+  ObjOffIdxHead, ObjOffIdxNext, ObjOffIdxExp, ObjOffIdxImp: array of Integer;
+
+procedure ObjOffIdxOpen;
+var k, h, m, e, n: Integer;
+begin
+  m := 1024;
+  while m < SymCount * 2 do m := m * 2;
+  SetLength(ObjOffIdxHead, m);
+  ObjOffIdxMask := m - 1;
+  for k := 0 to m - 1 do ObjOffIdxHead[k] := -1;
+  SetLength(ObjOffIdxNext, SymCount + 1);
+  SetLength(ObjOffIdxExp, SymCount + 1);
+  SetLength(ObjOffIdxImp, SymCount + 1);
+  e := 0; n := 0;
+  for k := 0 to SymCount - 1 do
+  begin
+    ObjOffIdxExp[k] := -1;
+    ObjOffIdxImp[k] := -1;
+    if ObjDataIsExport(k) then begin ObjOffIdxExp[k] := e; Inc(e); end;
+    if ObjDataIsImport(k) then begin ObjOffIdxImp[k] := n; Inc(n); end;
+  end;
+  for k := SymCount - 1 downto 0 do
+    if (ObjOffIdxExp[k] >= 0) or (ObjOffIdxImp[k] >= 0) then
+    begin
+      h := (Syms[k].Offset xor (Syms[k].Offset shr 3)) and ObjOffIdxMask;
+      ObjOffIdxNext[k] := ObjOffIdxHead[h];
+      ObjOffIdxHead[h] := k;
+    end;
+  ObjOffIdxOn := True;
+end;
+
+function ObjOffIdxFind(off: Integer; wantImport: Boolean): Integer;
+var k: Integer;
+begin
+  k := ObjOffIdxHead[(off xor (off shr 3)) and ObjOffIdxMask];
+  while k >= 0 do
+  begin
+    if Syms[k].Offset = off then
+      if (wantImport and (ObjOffIdxImp[k] >= 0)) or ((not wantImport) and (ObjOffIdxExp[k] >= 0)) then Break;
+    k := ObjOffIdxNext[k];
+  end;
+  ObjOffIdxFind := k;
+end;
+
 function ObjDataSymIndexForOff(bssOff: Integer): Integer;
 { The IMPORT whose slot starts exactly at `bssOff`, or -1.
 
@@ -7965,6 +8044,7 @@ function ObjDataSymIndexForOff(bssOff: Integer): Integer;
   while a range keyed on the next symbol's base would silently swallow one. }
 var k: Integer;
 begin
+  if ObjOffIdxOn then begin ObjDataSymIndexForOff := ObjOffIdxFind(bssOff, True); Exit; end;
   ObjDataSymIndexForOff := -1;
   for k := 0 to SymCount-1 do
     if ObjDataIsImport(k) and (Syms[k].Offset = bssOff) then
@@ -7996,6 +8076,7 @@ function ObjDataExportSymForOff(bssOff: Integer): Integer;
   DATA_SYM_BIAS on both sides. }
 var k: Integer;
 begin
+  if ObjOffIdxOn then begin ObjDataExportSymForOff := ObjOffIdxFind(bssOff, False); Exit; end;
   ObjDataExportSymForOff := -1;
   for k := 0 to SymCount-1 do
     if ObjDataIsExport(k) and (Syms[k].Offset = bssOff) then
@@ -8035,6 +8116,7 @@ function ObjDataExportOrdinal(symIdx: Integer): Integer;
   both writers walk -- see ObjDataImportOrdinal for why it is recomputed. }
 var k, n: Integer;
 begin
+  if ObjOffIdxOn then begin ObjDataExportOrdinal := ObjOffIdxExp[symIdx]; Exit; end;
   n := 0;
   for k := 0 to SymCount-1 do
   begin
@@ -9112,7 +9194,7 @@ var
     thunkInitStrOff, thunkFiniStrOff, thunkNext: Integer;
     stubStrOff: array of Integer;   { a stub body's name in .strtab, -1 if none (ObjProcStubLen) }
   nSecSym, c, extraRelaOff, extraRelaCount: Integer;
-  dataRelaOff, dataRelaCount, dshstr: Integer;
+  dataRelaOff, dataRelaCount, dshstr, xOff, xNm: Integer;
   machine, rAbs64: Integer;
   cdrSym: Integer; cdrAdd: Int64;   { a CDataReloc entry's symbol and addend }
 {$ifdef FPC}
@@ -9290,6 +9372,7 @@ begin
     fork the whole procedure -- a third copy of the scaffolding is what
     normalise-dont-special-case is about, and the second copy (i386) is a
     different FORMAT, which is the case that genuinely needs one. }
+  ObjOffIdxOpen;
   if TargetArch = TARGET_AARCH64 then
     ObjBuildTextRelocsA64(firstGlobal, extSym0, impSym0, numExportProcs)
   else
@@ -9393,6 +9476,10 @@ begin
   if hasFiniArr then begin finiArrSec := numSects; numSects := numSects + 2; end;
   numSects := ObjNumberCuts(numSects);
   numSects := ObjNumberDataCuts(numSects);
+  { ..and .symtab_shndx last, when the numbers no longer fit 16 bits }
+  ObjXOn := numSects >= $FF00;
+  ObjXCount := 0;
+  if ObjXOn then Inc(numSects);
 
   { Names are appended to the 66-byte base blob only for sections that EXIST, so
     an object without initialisers is byte-for-byte the file it was before this
@@ -9480,7 +9567,14 @@ begin
   extraRelaOff := relaFiniArrOff;
   if hasFiniArr then extraRelaOff := relaFiniArrOff + 24;
   dataRelaOff := extraRelaOff + extraRelaCount * 24;
-  shstrOff := dataRelaOff + dataRelaCount * 24;
+  xOff := dataRelaOff + dataRelaCount * 24;
+  shstrOff := xOff;
+  xNm := shstrSize;
+  if ObjXOn then
+  begin
+    shstrOff := xOff + numSyms * 4;
+    shstrSize := shstrSize + 14;
+  end;
   shOff := AlignTo(shstrOff + shstrSize, 8);
 
 {$ifdef FPC}
@@ -9499,7 +9593,10 @@ begin
   writeU64(f,0);writeU64(f,0);writeU64(f,shOff);        { entry, phoff, shoff }
   writeU32(f,0);                                        { e_flags }
   writeU16(f,ELF_HEADER_SIZE);writeU16(f,0);writeU16(f,0);
-  writeU16(f,64);writeU16(f,numSects);writeU16(f,8); { shentsize, shnum, shstrndx }
+  { shentsize, shnum, shstrndx; a count past 16 bits is in header 0's sh_size }
+  writeU16(f,64);
+  if ObjXOn then writeU16(f,0) else writeU16(f,numSects);
+  writeU16(f,8);
 
 {$ifdef FPC}
   if CodeLen > 0 then Blockwrite(f,Code[0],CodeLen);
@@ -9564,7 +9661,7 @@ begin
     if ObjDataIsExport(i) then
     begin
       if ObjDataIsCommon(i) then
-        writeSym64(f, ObjDataStrOff[i], $11, $FFF2, ObjCommonAlign(i), SymAllocSize[i])
+        writeSym64(f, ObjDataStrOff[i], $11, -14, ObjCommonAlign(i), SymAllocSize[i])
       else
         writeSym64O(f, ObjDataStrOff[i], ObjDataExportInfo(i),
                    ObjSymVisOther(SymCVis[i], SymObjRuntimeCopy[i] or ObjDataIsRuntimeStatic(i)),
@@ -9646,6 +9743,13 @@ begin
   { and the data cuts' }
   for i := ODRHeadN to ODRCount - 1 do
     writeRela64(f, ODRPos[i], ODRSym[i], ODRType[i], ODRAddn[i]);
+  { .symtab_shndx: one word per symbol, as writeSym64 recorded them }
+  if ObjXOn then
+  begin
+    if ObjXCount <> numSyms then
+      ErrorNoPos('internal: .symtab_shndx has ' + AIntToStr(ObjXCount) + ' entries for ' + AIntToStr(numSyms) + ' symbols');
+    for i := 0 to numSyms - 1 do writeU32(f, ObjXSec[i]);
+  end;
 
   { .shstrtab: 66-byte base blob, plus 29 bytes per array pair that exists. }
   writeU8(f, 0);
@@ -9685,10 +9789,12 @@ begin
     else if ObjDCutKernelPlain(c) then writeStrZ(f, '.bss')
     else if ODCSec[c] = 0 then writeStrZ(f, '.rela.data.' + ODCName[c])
     else writeStrZ(f, '.bss.' + ODCName[c]);
+  if ObjXOn then writeStrZ(f, '.symtab_shndx');
   writePad(f, shOff - (shstrOff + shstrSize));
 
   { shdrs. $40 = SHF_INFO_LINK on rela sections; 6 = ALLOC|EXEC, 3 = ALLOC|WRITE. }
-  writeShdrA64(f, 0, 0, 0, 0, 0);
+  if ObjXOn then writeShdrA64(f, 0, 0, 0, 0, numSects)
+  else writeShdrA64(f, 0, 0, 0, 0, 0);
   writeShdrB64(f, 0, 0, 0, 0);
   { a dead head is not allocated: nothing loads it, objtool does not decode
     it, and pxx --link takes it as one that carries nothing (an A one was
@@ -9775,6 +9881,12 @@ begin
       writeShdrA64(f, ODCNm[c], 8, 3, dataOff + DataLen, ObjDCutEnd(c) - ODCOff[c]);
       writeShdrB64(f, 0, 0, ObjDCutAlign(c), 0);
     end;
+  if ObjXOn then
+  begin
+    writeShdrA64(f, xNm, 18, 0, xOff, numSyms * 4);   { SHT_SYMTAB_SHNDX of .symtab (6) }
+    writeShdrB64(f, 6, 0, 4, 4);
+    ObjXOn := False;
+  end;
 
 {$ifdef FPC}
   Close(f);
@@ -9782,6 +9894,7 @@ begin
   sysfchmod(f, 420); { chmod 644 -- a .o is not executable }
   sysclose(f);
 {$endif}
+  ObjOffIdxOn := False;
   ObjExtMapActive := False;   { ObjPlanExtLive is this writer's alone }
 end;
 
@@ -10611,6 +10724,7 @@ begin
     every section after .rel.text would land at the wrong offset -- an object
     that is structurally wrong in a way no relocation assertion looks at. }
   ObjRelCount := 0;
+  ObjOffIdxOpen;
   if isArm then
     ObjBuildTextRelocsArm32(firstGlobal, gotSym0, impSym0, numExportProcs)
   else
@@ -11139,6 +11253,7 @@ begin
   sysclose(f);
 {$endif}
   ObjExtMapActive := False;   { ObjPlanExtLive: this object only }
+  ObjOffIdxOn := False;
 end;
 
 { Relocatable ELF64 object writer for the .asm frontend's `-c`/--emit-obj
@@ -12032,6 +12147,7 @@ begin
   shoff := RgU(s, $28, 8);
   shentsize := Integer(RgU(s, $3A, 2));
   shnum := Integer(RgU(s, $3C, 2));
+  if shnum = 0 then shnum := Integer(RgU(s, shoff + 32, 8));   { more than 65279 sections }
   symsec := -1;
   for i := 0 to shnum - 1 do
     if RgU(s, shoff + Int64(i) * shentsize + 4, 4) = 2 then symsec := i;   { SHT_SYMTAB }

@@ -6471,6 +6471,41 @@ begin
   end;
 end;
 
+{ An address into Data at pos. Most tables are baked twice, and dropping each
+  entry's old relocation moved the whole list and rebuilt its index: quadratic,
+  85 s for a table of 34000 functions. One that is exactly there is replaced. }
+procedure CBakeAddrAt(pos, size, kind, target: Integer; addend: Int64);
+var b, bk, k, hit: Integer;
+begin
+  hit := -1;
+  if (size = TARGET_PTR_SIZE) and CDRAnyIn(pos, size) then
+  begin
+    bk := (pos - TARGET_PTR_SIZE + 1) shr 3;
+    if bk < 0 then bk := 0;
+    while bk <= (pos + size - 1) shr 3 do
+    begin
+      k := CDRIdxHead[Integer(bk * 40503) and CDRIdxMask];
+      while k >= 0 do
+      begin
+        if (CDRPos[k] + TARGET_PTR_SIZE > pos) and (CDRPos[k] < pos + size) then
+          if (CDRPos[k] = pos) and (not CDRPc32[k]) and ((hit < 0) or (hit = k)) then hit := k
+          else hit := -2;
+        if hit = -2 then Break;
+        k := CDRIdxNext[k];
+      end;
+      if hit = -2 then Break;
+      Inc(bk);
+    end;
+  end;
+  if hit < 0 then CBakeDropRelocsIn(pos, size);
+  for b := 0 to size - 1 do Data[pos + b] := 0;
+  if hit < 0 then CBakeAddReloc(pos, kind, target, addend)
+  else
+  begin
+    CDRKind[hit] := kind; CDRTarget[hit] := target; CDRAddend[hit] := addend;
+  end;
+end;
+
 { The shape below a node, as `kind(left right)` (`5:31` = a binop and its
   operator token), three levels deep: enough to tell a refused initialiser's
   construct without a debugger. }
@@ -6794,9 +6829,7 @@ begin
   if (tk = tyPointer) and (bitW = 0) and
      CBakeAddrValue(value, kind, rtarget, addend) then
   begin
-    CBakeDropRelocsIn(pos, size);
-    for b := 0 to size - 1 do Data[pos + b] := 0;
-    CBakeAddReloc(pos, kind, rtarget, addend);
+    CBakeAddrAt(pos, size, kind, rtarget, addend);
     Result := True;
     Exit;
   end;
@@ -6840,9 +6873,7 @@ begin
       { an ADDRESS in an integer member as wide as a pointer: i915's
         `.driver_data = (kernel_ulong_t)&i830_info` in pciidlist. The same
         relocation as a pointer member's. bug-c-freestanding-address-in-an-integer-member }
-      CBakeDropRelocsIn(pos, size);
-      for b := 0 to size - 1 do Data[pos + b] := 0;
-      CBakeAddReloc(pos, kind, rtarget, addend);
+      CBakeAddrAt(pos, size, kind, rtarget, addend);
       Result := True;
       Exit;
     end

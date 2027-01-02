@@ -4497,6 +4497,9 @@ var
     --freestanding, where nothing would run it and it is refused by name.
     x86-64 executables and objects only. Gibux. }
   CStaticDataMode : Boolean;
+  ObjXOn    : Boolean;            { the object being written has .symtab_shndx: ObjShndx16 }
+  ObjXSec   : array of Integer;   { ..its words, one per symbol written }
+  ObjXCount : Integer;
   CPCrtlPullMode  : Boolean;   { CPullCrtlForPrototypes is preprocessing its synthetic <h> includes (cpreproc CPSearchInclude) }
   NoCStaticData   : Boolean;   { --no-c-static-data: keep the init-thunk stores }
   CStatSymFlag    : array of Boolean;   { by Syms index: placed by CPlaceGlobalInData }

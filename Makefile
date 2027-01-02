@@ -31581,6 +31581,11 @@ test-core: $(COMPILER)
 	tools/run_target.sh i386 $(TESTTMP)/c_negchar_i386 | diff -u test/c_a_negative_character_constant_is_an_int.expected -
 	./$(COMPILER) test/c_long_double_powers_of_ten.c $(TESTTMP)/c_ldpow10 > /dev/null
 	$(TESTTMP)/c_ldpow10 | diff -u test/c_long_double_powers_of_ten.expected -
+	./$(COMPILER) --emit-obj --function-sections test/c_object_with_more_than_65535_sections.c $(TESTTMP)/c_manysec.o > /dev/null 2>&1
+	./$(COMPILER) --link -o $(TESTTMP)/c_manysec $(TESTTMP)/c_manysec.o > /dev/null
+	$(TESTTMP)/c_manysec | diff -u test/c_object_with_more_than_65535_sections.expected -
+	gcc -no-pie -o $(TESTTMP)/c_manysec_ld $(TESTTMP)/c_manysec.o
+	$(TESTTMP)/c_manysec_ld | diff -u test/c_object_with_more_than_65535_sections.expected -
 	./$(COMPILER) test/c_function_types_are_told_apart.c $(TESTTMP)/c_fntypes > /dev/null
 	$(TESTTMP)/c_fntypes | diff -u test/c_function_types_are_told_apart.expected -
 	./$(COMPILER) test/c_function_types_of_compatible_declarations.c $(TESTTMP)/c_fncompat > /dev/null
