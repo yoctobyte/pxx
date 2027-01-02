@@ -9,6 +9,10 @@
    array pre-scan read the braces away before the empty initializer was seen:
    it kept one NULL element, and ehci_hcd_init registered it (a NULL pointer
    dereference in __platform_driver_register at boot).
+
+   And a 2-D array with an empty outer dimension, `T a[][N] = { }`, at file
+   and block scope: it had one row. A later declarator of the same
+   declaration keeps its own size.
    bug-c-an-array-with-an-empty-initializer-or-zero-length-has-one-element */
 #include <stdio.h>
 typedef int (*fp)(void);
@@ -24,6 +28,11 @@ static char *names[] = { };
 const char * const cnames[] = { };
 static struct drv d1 = { 7 };
 static struct drv * const one_drv[] = { &d1 };
+int rows2[][2] = { };
+static char *rowsp[][3] = { };
+struct pair { int a, b; } rowsr[][2] = { };
+int zrows[0][4];
+int mixed[][2] = { }, after1[] = { 1, 2, 3 };
 
 static int count_ids (struct drv * const *list, int n) {
   int s = 0;
@@ -36,6 +45,12 @@ int main (void) {
   printf ("%d %d %d %d %d %d\n", (int)(sizeof none / sizeof none[0]), (int) sizeof a, (int) sizeof z, (int) sizeof loc, (int)(sizeof some / sizeof some[0]), (int)(&a[0] != 0));
   printf ("%d %d %d %d %d\n", (int) sizeof drivers, (int) sizeof ptrs, (int) sizeof names, (int) sizeof cnames,
           (int)(sizeof one_drv / sizeof one_drv[0]));
+  {
+    int l2[][3] = { };
+    static int s2[][2] = { };
+    printf ("%d %d %d %d %d %d %d %d\n", (int) sizeof rows2, (int) sizeof rowsp, (int) sizeof rowsr, (int) sizeof zrows,
+            (int) sizeof mixed, (int) sizeof after1, (int) sizeof l2, (int) sizeof s2);
+  }
   printf ("%d %d\n", count_ids (drivers, (int)(sizeof drivers / sizeof drivers[0])),
           count_ids (one_drv, (int)(sizeof one_drv / sizeof one_drv[0])));
   return 0;

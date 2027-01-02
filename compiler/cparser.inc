@@ -15568,6 +15568,10 @@ begin
       lZeroLen := (dimCount <= 1) and ((arrLen = 0) or
                   ((arrLen < 0) and hadBraceInit and (TokPos + 1 < TokCount) and
                    (Tokens[TokPos + 1].Kind = tkEnd)));
+      { ...and `T a[][N] = { }`: no rows (the storage keeps one) }
+      if (dimCount >= 2) and unsizedOuter and hadBraceInit and (TokPos + 1 < TokCount) and
+         (Tokens[TokPos + 1].Kind = tkEnd) then
+        lZeroLen := True;
       cliBase := CLIArrTop;
       CStrInitCount := 0;
       recArrInitCount := 0;
@@ -24196,7 +24200,7 @@ var
     savedAllowCall: Boolean;
     gRank: Integer;
     baseTk: TTypeKind; name: AnsiString; depth, idx, recBase, fldI, fOff, fTk, fSz: Integer;
-    recId, initSymIdx, procIdx, initOff, di, rangeHiG, gk, gBr: Integer; wasArr, gZeroLen: Boolean; initV: Int64;
+    recId, initSymIdx, procIdx, initOff, di, rangeHiG, gk, gBr: Integer; wasArr, gZeroLen, gMdZero: Boolean; initV: Int64;
     gSpelled: Integer;   { CTypeSpelledStars of the first declarator }
     initDim, initIx, initSpan, fk: Integer;
     negFloat: Boolean; signMask: Int64; dvv: Double;
@@ -24244,6 +24248,7 @@ var
     gHadInit: Boolean;       { the function-pointer declarator has `= ...` }
 begin
   gZeroLen := False;
+  gMdZero := False;
   gHadInit := False;
   fnHadDesig := False;   { read below for an array with no `= {..}` too }
   { PXXDBG=c.staticdata turns CStaticDataMode on for a whole test run, which
@@ -24914,6 +24919,7 @@ begin
     wasArr := False;
     arrLen := 0;
     dimCount := 0;
+    gMdZero := False;
     while CurTok.Kind = tkLBrack do
     begin
       wasArr := True;
@@ -24983,6 +24989,12 @@ begin
       { An unsized leading dim `T a[][N]..` sizes from the initializer: the
         outer count = number of top-level init groups (each fills one
         inner-dims block). Inner dims must be explicit (C requires it). }
+      { `T a[][N] = { }` or a declared `T a[0][N]`: no rows. The storage keeps
+        one row below, as the 1-D case keeps one element, but sizeof says 0
+        (gZeroLen). It was one row, so ARRAY_SIZE counted 1. }
+      gMdZero := (dimSpan[0] = 0) or
+                 ((dimSpan[0] = -1) and (CurTok.Kind = tkAssign) and (TokPos + 1 < TokCount) and
+                  (Tokens[TokPos].Kind = tkBegin) and (Tokens[TokPos + 1].Kind = tkEnd));
       if (dimSpan[0] = -1) and (CurTok.Kind = tkAssign) and
          (Tokens[TokPos].Kind = tkBegin) then
       begin
@@ -25011,7 +25023,7 @@ begin
       (`struct platform_driver * const drivers[] = { }`, Linux's ehci-hcd on
       x86) kept one NULL element and ehci_hcd_init registered it.
       bug-c-an-array-with-an-empty-initializer-or-zero-length-has-one-element }
-    gZeroLen := wasArr and ((arrLen = 0) or
+    gZeroLen := wasArr and (gMdZero or (arrLen = 0) or
                 ((arrLen < 0) and (CurTok.Kind = tkAssign) and (TokPos + 1 < TokCount) and
                  (Tokens[TokPos].Kind = tkBegin) and (Tokens[TokPos + 1].Kind = tkEnd)));
     ptrArrDeferTok := -1;
