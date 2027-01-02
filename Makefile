@@ -1921,7 +1921,7 @@ test-nilpy: $(COMPILER)
 	else echo "  tk: no xvfb-run, skipping the text and method RUNs (compiled only)"; fi
 	# fonts, images, methods, names, validation, variables. What a font measures
 	# differs per machine: those three are compared with CPython itself
-	./$(COMPILER) examples/tk/named_fonts.npy $(TESTTMP)/test_nilpy_tkfont26
+	./$(COMPILER) examples/tk/named_fonts.npy $(TESTTMP)/test_nilpy_tkfont26_b
 	./$(COMPILER) examples/tk/widget_methods.npy $(TESTTMP)/test_nilpy_tkwm26
 	./$(COMPILER) examples/tk/validation_menus_and_options.npy $(TESTTMP)/test_nilpy_tkval26
 	./$(COMPILER) examples/tk/images.npy $(TESTTMP)/test_nilpy_tkimg26
@@ -1934,8 +1934,8 @@ test-nilpy: $(COMPILER)
 	  timeout 120 env GDK_BACKEND=x11 xvfb-run -a $(TESTTMP)/test_nilpy_tkcberr26 2>&1 | diff -u examples/tk/callback_errors_go_to_the_application.expected - || exit 1; \
 	  timeout 120 env GDK_BACKEND=x11 xvfb-run -a $(TESTTMP)/test_nilpy_tkvars26 2>&1 | diff -u examples/tk/variables_and_a_second_root.expected - || exit 1; \
 	  if python3 -c "import tkinter" 2>/dev/null; then \
-	    timeout 120 xvfb-run -a python3 examples/tk/named_fonts.npy > $(TESTTMP)/test_nilpy_tkfont26.want 2>&1 || exit 1; \
-	    timeout 120 env GDK_BACKEND=x11 xvfb-run -a $(TESTTMP)/test_nilpy_tkfont26 2>&1 | diff -u $(TESTTMP)/test_nilpy_tkfont26.want - || exit 1; \
+	    timeout 120 xvfb-run -a python3 examples/tk/named_fonts.npy > $(TESTTMP)/test_nilpy_tkfont26_b.want 2>&1 || exit 1; \
+	    timeout 120 env GDK_BACKEND=x11 xvfb-run -a $(TESTTMP)/test_nilpy_tkfont26_b 2>&1 | diff -u $(TESTTMP)/test_nilpy_tkfont26_b.want - || exit 1; \
 	    timeout 120 xvfb-run -a python3 examples/tk/widget_methods.npy > $(TESTTMP)/test_nilpy_tkwm26.want 2>&1 || exit 1; \
 	    timeout 120 env GDK_BACKEND=x11 xvfb-run -a $(TESTTMP)/test_nilpy_tkwm26 2>&1 | diff -u $(TESTTMP)/test_nilpy_tkwm26.want - || exit 1; \
 	    timeout 120 xvfb-run -a python3 examples/tk/validation_menus_and_options.npy > $(TESTTMP)/test_nilpy_tkval26.want 2>&1 || exit 1; \
@@ -3813,8 +3813,8 @@ test-nilpy: $(COMPILER)
 	./$(COMPILER) test/test_nilpy_qualified_ctor_does_not_capture_its_args.npy $(TESTTMP)/test_nilpy_qualctorargs26
 	$(TESTTMP)/test_nilpy_qualctorargs26 | diff -u test/test_nilpy_qualified_ctor_does_not_capture_its_args.expected -
 	# backslash line continuation, and `class C(object):`
-	./$(COMPILER) test/test_nilpy_line_continuation.npy $(TESTTMP)/test_nilpy_linecont26
-	$(TESTTMP)/test_nilpy_linecont26 | diff -u test/test_nilpy_line_continuation.expected -
+	./$(COMPILER) test/test_nilpy_line_continuation.npy $(TESTTMP)/test_nilpy_linecont26_b
+	$(TESTTMP)/test_nilpy_linecont26_b | diff -u test/test_nilpy_line_continuation.expected -
 	# a SET comprehension over range() must deduplicate (elements must COLLIDE).
 	./$(COMPILER) test/test_nilpy_set_comprehension_dedup.npy $(TESTTMP)/test_nilpy_setcomp26
 	$(TESTTMP)/test_nilpy_setcomp26 | diff -u test/test_nilpy_set_comprehension_dedup.expected -
@@ -3994,8 +3994,8 @@ test-nilpy: $(COMPILER)
 	tools/expect_same.sh test_nilpy_ambfld26.1 "$$($(TESTTMP)/test_nilpy_ambfld26)" "$$(python3 test/test_nilpy_ambiguous_variant_field.npy)"
 	# class attributes BESIDE an __init__ (applied first, overwritable), and a
 	# keyword argument that is not a module assignment
-	./$(COMPILER) test/test_nilpy_class_attrs_with_ctor.npy $(TESTTMP)/test_nilpy_clsattr26
-	tools/expect_same.sh test_nilpy_clsattr26.2 "$$($(TESTTMP)/test_nilpy_clsattr26)" "$$(python3 test/test_nilpy_class_attrs_with_ctor.npy)"
+	./$(COMPILER) test/test_nilpy_class_attrs_with_ctor.npy $(TESTTMP)/test_nilpy_clsattr26_b
+	tools/expect_same.sh test_nilpy_clsattr26_b.2 "$$($(TESTTMP)/test_nilpy_clsattr26_b)" "$$(python3 test/test_nilpy_class_attrs_with_ctor.npy)"
 	# a dispatched method whose candidates return DIFFERENT classes: the result
 	# stays dynamic, so the next call on it dispatches too
 	./$(COMPILER) test/test_nilpy_dispatch_result_class.npy $(TESTTMP)/test_nilpy_dispres26
@@ -4028,8 +4028,8 @@ test-nilpy: $(COMPILER)
 	./$(COMPILER) test/test_nilpy_tuple_eq_round_enum.npy $(TESTTMP)/test_nilpy_treq26
 	tools/expect_same.sh test_nilpy_treq26 "$$($(TESTTMP)/test_nilpy_treq26)" "$$(printf "miss\nhit\nFalse True\n1.23 2\n{'a': 25.0}\n1 b\n0 a\ncaught: nope")"
 	# a string method on the RESULT of an unannotated def
-	./$(COMPILER) test/test_nilpy_method_on_call_result.npy $(TESTTMP)/test_nilpy_mcall26
-	tools/expect_same.sh test_nilpy_mcall26 "$$($(TESTTMP)/test_nilpy_mcall26)" "$$(printf "['200', '100']\n640 480\npadded")"
+	./$(COMPILER) test/test_nilpy_method_on_call_result.npy $(TESTTMP)/test_nilpy_mcall26_b
+	tools/expect_same.sh test_nilpy_mcall26_b "$$($(TESTTMP)/test_nilpy_mcall26_b)" "$$(printf "['200', '100']\n640 480\npadded")"
 	# an unavailable optional import compiles and fails only if used; map()
 	./$(COMPILER) test/test_nilpy_optional_and_map.npy $(TESTTMP)/test_nilpy_opt_map26
 	tools/expect_same.sh test_nilpy_opt_map26 "$$($(TESTTMP)/test_nilpy_opt_map26)" "$$(printf "False\n200 100\n['1', '2']\n[1.5, 2.0]")"
@@ -5489,8 +5489,8 @@ test-nilpy: $(COMPILER)
 	# __len__ right by accident (same FLen offset), __getitem__ empty, and
 	# __setitem__ CORRUPTING the buffer. The mutation rows are why every
 	# spelling is asserted rather than just the one the ticket named.
-	./$(COMPILER) test/test_nilpy_subscript_dunder_spellings.npy $(TESTTMP)/test_nilpy_subdunder26
-	$(TESTTMP)/test_nilpy_subdunder26 | diff -u test/test_nilpy_subscript_dunder_spellings.expected -
+	./$(COMPILER) test/test_nilpy_subscript_dunder_spellings.npy $(TESTTMP)/test_nilpy_subdunder26_b
+	$(TESTTMP)/test_nilpy_subdunder26_b | diff -u test/test_nilpy_subscript_dunder_spellings.expected -
 	# `bytearray.append(self, x)` was `unexpected token`: pylib's parameterless
 	# `function bytearray` made the BARE WORD a complete call, so it parsed as
 	# `bytearray().append(self, x)`. The zero-arg form now comes from the parser
@@ -5999,8 +5999,8 @@ test-nilpy: $(COMPILER)
 	./$(COMPILER) test/test_nilpy_chr_range_check.npy $(TESTTMP)/test_nilpy_chrrange26
 	tools/expect_same.sh test_nilpy_chrrange26 "$$($(TESTTMP)/test_nilpy_chrrange26)" "$$(printf '%b' 'A\n233\n€ 8364\n日 1\n128512 1\ncaught: chr out of range\ncaught: chr negative')"
 	@# min()/max() over a bare string (any iterable), not just a list or two scalars
-	./$(COMPILER) test/test_nilpy_minmax_over_string.npy $(TESTTMP)/test_nilpy_minmax26
-	tools/expect_same.sh test_nilpy_minmax26.2 "$$($(TESTTMP)/test_nilpy_minmax26)" "$$(printf '%b' 'c\na\n3\n1\n7\n2.1')"
+	./$(COMPILER) test/test_nilpy_minmax_over_string.npy $(TESTTMP)/test_nilpy_minmax26_b
+	tools/expect_same.sh test_nilpy_minmax26_b.2 "$$($(TESTTMP)/test_nilpy_minmax26_b)" "$$(printf '%b' 'c\na\n3\n1\n7\n2.1')"
 	@# "{} and {}".format(a, b) -- two positional placeholders, not just one
 	./$(COMPILER) test/test_nilpy_str_format_multiarg.npy $(TESTTMP)/test_nilpy_fmtmulti26
 	tools/expect_same.sh test_nilpy_fmtmulti26 "$$($(TESTTMP)/test_nilpy_fmtmulti26)" "$$(printf 'a and 2\n3.1 then x\n5')"
@@ -6044,8 +6044,8 @@ test-nilpy: $(COMPILER)
 	./$(COMPILER) test/test_nilpy_none_variant_residuals.npy $(TESTTMP)/test_nilpy_noneresid26
 	tools/expect_same.sh test_nilpy_noneresid26 "$$($(TESTTMP)/test_nilpy_noneresid26)" "$$(printf 'None\nTrue\nhi')"
 	@# a bare generator expression as a call argument and in a return statement
-	./$(COMPILER) test/test_nilpy_genexpr_arg.npy $(TESTTMP)/test_nilpy_genexprarg26
-	tools/expect_same.sh test_nilpy_genexprarg26 "$$($(TESTTMP)/test_nilpy_genexprarg26)" "$$(printf '%b' 'def __body__():\n    a\n    b\n    c\n12\n[2, 3, 4]\nTrue')"
+	./$(COMPILER) test/test_nilpy_genexpr_arg.npy $(TESTTMP)/test_nilpy_genexprarg26_b
+	tools/expect_same.sh test_nilpy_genexprarg26_b "$$($(TESTTMP)/test_nilpy_genexprarg26_b)" "$$(printf '%b' 'def __body__():\n    a\n    b\n    c\n12\n[2, 3, 4]\nTrue')"
 	@# a DOTTED package import (from a.b import c / import a.b / import a.b as x)
 	./$(COMPILER) test/test_nilpy_dotted_package_import.npy $(TESTTMP)/test_nilpy_dottedimport26
 	tools/expect_same.sh test_nilpy_dottedimport26 "$$($(TESTTMP)/test_nilpy_dottedimport26)" "dotted imports ok"
@@ -6357,8 +6357,8 @@ test-nilpy: $(COMPILER)
 	tools/assert_no_leak.sh nilpy_reordered_keywords 400 $(TESTTMP)/test_nilpy_kwleak26 1000
 	./$(COMPILER) -dPXX_ALLOC_CENSUS test/test_nilpy_an_override_called_at_run_time_does_not_leak.npy $(TESTTMP)/test_nilpy_ovleak26
 	tools/assert_no_leak.sh nilpy_override_at_run_time 400 $(TESTTMP)/test_nilpy_ovleak26 1000
-	./$(COMPILER) -dPXX_ALLOC_CENSUS test/test_nilpy_a_captured_variable_cell_is_released.npy $(TESTTMP)/test_nilpy_cvleak26
-	tools/assert_no_leak.sh nilpy_captured_variable 400 $(TESTTMP)/test_nilpy_cvleak26 1000
+	./$(COMPILER) -dPXX_ALLOC_CENSUS test/test_nilpy_a_captured_variable_cell_is_released.npy $(TESTTMP)/test_nilpy_cvleak26_b
+	tools/assert_no_leak.sh nilpy_captured_variable 400 $(TESTTMP)/test_nilpy_cvleak26_b 1000
 	./$(COMPILER) test/test_nilpy_a_function_value_sees_the_variable_change.npy $(TESTTMP)/test_nilpy_fvar26
 	$(TESTTMP)/test_nilpy_fvar26 | diff -u test/test_nilpy_a_function_value_sees_the_variable_change.expected -
 	./$(COMPILER) test/test_nilpy_a_lambda_of_up_to_eight_parameters.npy $(TESTTMP)/test_nilpy_lam8p26
@@ -7594,8 +7594,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_typeddict26 | diff -u test/test_nilpy_typeddict_classes.expected -
 	./$(COMPILER) test/test_nilpy_a_number_field_that_can_be_none.npy $(TESTTMP)/test_nilpy_optnumfield26
 	$(TESTTMP)/test_nilpy_optnumfield26 | diff -u test/test_nilpy_a_number_field_that_can_be_none.expected -
-	./$(COMPILER) test/test_nilpy_modules_under_another_name.npy $(TESTTMP)/test_nilpy_modalias26
-	$(TESTTMP)/test_nilpy_modalias26 | diff -u test/test_nilpy_modules_under_another_name.expected -
+	./$(COMPILER) test/test_nilpy_modules_under_another_name.npy $(TESTTMP)/test_nilpy_modalias26_b
+	$(TESTTMP)/test_nilpy_modalias26_b | diff -u test/test_nilpy_modules_under_another_name.expected -
 	./$(COMPILER) test/test_nilpy_evaluation_order_of_a_subscript_store.npy $(TESTTMP)/test_nilpy_subscriptstoreorder26
 	$(TESTTMP)/test_nilpy_subscriptstoreorder26 | diff -u test/test_nilpy_evaluation_order_of_a_subscript_store.expected -
 	./$(COMPILER) test/test_nilpy_a_module_s_functions_beside_the_unit_math.npy $(TESTTMP)/test_nilpy_ownnorm26
@@ -7624,8 +7624,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_ziparg26 | diff -u test/test_nilpy_zip_and_enumerate_as_arguments.expected -
 	./$(COMPILER) test/test_nilpy_property_with_a_deleter.npy $(TESTTMP)/test_nilpy_propdel26
 	$(TESTTMP)/test_nilpy_propdel26 | diff -u test/test_nilpy_property_with_a_deleter.expected -
-	./$(COMPILER) test/test_nilpy_property_calls_in_a_class_body.npy $(TESTTMP)/test_nilpy_propcall26
-	$(TESTTMP)/test_nilpy_propcall26 | diff -u test/test_nilpy_property_calls_in_a_class_body.expected -
+	./$(COMPILER) test/test_nilpy_property_calls_in_a_class_body.npy $(TESTTMP)/test_nilpy_propcall26_b
+	$(TESTTMP)/test_nilpy_propcall26_b | diff -u test/test_nilpy_property_calls_in_a_class_body.expected -
 	./$(COMPILER) test/test_nilpy_a_generator_expression_over_an_endless_source.npy $(TESTTMP)/test_nilpy_genendless26
 	$(TESTTMP)/test_nilpy_genendless26 | diff -u test/test_nilpy_a_generator_expression_over_an_endless_source.expected -
 	./$(COMPILER) test/test_nilpy_a_walrus_rebinds_a_parameter.npy $(TESTTMP)/test_nilpy_walrparm26
@@ -7664,8 +7664,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_tmplkw26 | diff -u test/test_nilpy_string_template_keywords.expected -
 	./$(COMPILER) test/test_nilpy_spreading_a_value_of_no_known_type.npy $(TESTTMP)/test_nilpy_spreadvar26
 	$(TESTTMP)/test_nilpy_spreadvar26 | diff -u test/test_nilpy_spreading_a_value_of_no_known_type.expected -
-	./$(COMPILER) test/test_nilpy_calling_what_a_property_returns.npy $(TESTTMP)/test_nilpy_propcall26
-	$(TESTTMP)/test_nilpy_propcall26 | diff -u test/test_nilpy_calling_what_a_property_returns.expected -
+	./$(COMPILER) test/test_nilpy_calling_what_a_property_returns.npy $(TESTTMP)/test_nilpy_propcall26_c
+	$(TESTTMP)/test_nilpy_propcall26_c | diff -u test/test_nilpy_calling_what_a_property_returns.expected -
 	./$(COMPILER) test/test_nilpy_one_property_name_in_unrelated_classes.npy $(TESTTMP)/test_nilpy_propconf26
 	$(TESTTMP)/test_nilpy_propconf26 | diff -u test/test_nilpy_one_property_name_in_unrelated_classes.expected -
 	./$(COMPILER) test/test_nilpy_a_module_s_method_replaced_by_a_store.npy $(TESTTMP)/test_nilpy_optx26
@@ -7704,8 +7704,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_clsself26 | diff -u test/test_nilpy_class_attribute_through_type_self.expected -
 	./$(COMPILER) test/test_nilpy_returns_self_or_something_else.npy $(TESTTMP)/test_nilpy_retself26
 	$(TESTTMP)/test_nilpy_retself26 | diff -u test/test_nilpy_returns_self_or_something_else.expected -
-	./$(COMPILER) test/test_nilpy_a_constructor_that_collects_and_a_keyword.npy $(TESTTMP)/test_nilpy_ctorkw26
-	$(TESTTMP)/test_nilpy_ctorkw26 | diff -u test/test_nilpy_a_constructor_that_collects_and_a_keyword.expected -
+	./$(COMPILER) test/test_nilpy_a_constructor_that_collects_and_a_keyword.npy $(TESTTMP)/test_nilpy_ctorkw26_b
+	$(TESTTMP)/test_nilpy_ctorkw26_b | diff -u test/test_nilpy_a_constructor_that_collects_and_a_keyword.expected -
 	./$(COMPILER) test/test_nilpy_a_descriptor_class_as_a_decorator.npy $(TESTTMP)/test_nilpy_dscdec26
 	$(TESTTMP)/test_nilpy_dscdec26 | diff -u test/test_nilpy_a_descriptor_class_as_a_decorator.expected -
 	./$(COMPILER) test/test_nilpy_a_bare_tuple_into_an_attribute.npy $(TESTTMP)/test_nilpy_bartup26
@@ -7716,8 +7716,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_reclam26 | diff -u test/test_nilpy_recursive_local_lambda.expected -
 	./$(COMPILER) test/test_nilpy_all_over_int_elements.npy $(TESTTMP)/test_nilpy_allint26
 	$(TESTTMP)/test_nilpy_allint26 | diff -u test/test_nilpy_all_over_int_elements.expected -
-	./$(COMPILER) test/test_nilpy_a_comma_in_a_subscript_is_a_tuple_key.npy $(TESTTMP)/test_nilpy_tupkey26
-	$(TESTTMP)/test_nilpy_tupkey26 | diff -u test/test_nilpy_a_comma_in_a_subscript_is_a_tuple_key.expected -
+	./$(COMPILER) test/test_nilpy_a_comma_in_a_subscript_is_a_tuple_key.npy $(TESTTMP)/test_nilpy_tupkey26_b
+	$(TESTTMP)/test_nilpy_tupkey26_b | diff -u test/test_nilpy_a_comma_in_a_subscript_is_a_tuple_key.expected -
 	./$(COMPILER) test/test_nilpy_total_ordering.npy $(TESTTMP)/test_nilpy_totord26
 	$(TESTTMP)/test_nilpy_totord26 | diff -u test/test_nilpy_total_ordering.expected -
 	./$(COMPILER) test/test_nilpy_except_classes_in_a_value.npy $(TESTTMP)/test_nilpy_xval26
@@ -8059,8 +8059,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_b62_7 | diff -u test/test_nilpy_syntax_error_and_invert_messages.expected -
 	./$(COMPILER) test/test_nilpy_exec_imports_sys.npy $(TESTTMP)/test_nilpy_b62c_0
 	$(TESTTMP)/test_nilpy_b62c_0 | diff -u test/test_nilpy_exec_imports_sys.expected -
-	./$(COMPILER) test/test_nilpy_the_codeop_module.npy $(TESTTMP)/test_nilpy_b62c_0
-	$(TESTTMP)/test_nilpy_b62c_0 | diff -u test/test_nilpy_the_codeop_module.expected -
+	./$(COMPILER) test/test_nilpy_the_codeop_module.npy $(TESTTMP)/test_nilpy_b62c_0_b
+	$(TESTTMP)/test_nilpy_b62c_0_b | diff -u test/test_nilpy_the_codeop_module.expected -
 	./$(COMPILER) test/test_nilpy_the_code_module.npy $(TESTTMP)/test_nilpy_b62c_1
 	$(TESTTMP)/test_nilpy_b62c_1 | diff -u test/test_nilpy_the_code_module.expected -
 	./$(COMPILER) test/test_nilpy_syntax_error_msg_of_a_dynamic_value.npy $(TESTTMP)/test_nilpy_b62c_2
@@ -9277,18 +9277,18 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_clsinstval26 | diff -u test/test_nilpy_class_attribute_instance_value.expected -
 	./$(COMPILER) test/test_nilpy_dataclass_with_class_attributes.npy $(TESTTMP)/test_nilpy_nilpy26
 	$(TESTTMP)/test_nilpy_nilpy26 | diff -u test/test_nilpy_dataclass_with_class_attributes.expected -
-	./$(COMPILER) test/test_nilpy_class_body_statements_more.npy $(TESTTMP)/test_nilpy_nilpy26
-	$(TESTTMP)/test_nilpy_nilpy26 | diff -u test/test_nilpy_class_body_statements_more.expected -
-	./$(COMPILER) test/test_nilpy_class_body_statements.npy $(TESTTMP)/test_nilpy_nilpy26
-	$(TESTTMP)/test_nilpy_nilpy26 | diff -u test/test_nilpy_class_body_statements.expected -
-	./$(COMPILER) test/test_nilpy_global_radd.npy $(TESTTMP)/test_nilpy_nilpy26
-	$(TESTTMP)/test_nilpy_nilpy26 | diff -u test/test_nilpy_global_radd.expected -
-	./$(COMPILER) test/test_nilpy_builtin_and_class_values.npy $(TESTTMP)/test_nilpy_nilpy26
-	$(TESTTMP)/test_nilpy_nilpy26 | diff -u test/test_nilpy_builtin_and_class_values.expected -
-	./$(COMPILER) test/test_nilpy_star_call_any_count.npy $(TESTTMP)/test_nilpy_nilpy26
-	$(TESTTMP)/test_nilpy_nilpy26 | diff -u test/test_nilpy_star_call_any_count.expected -
-	./$(COMPILER) test/test_nilpy_collecting_nested_def_as_value.npy $(TESTTMP)/test_nilpy_nilpy26
-	$(TESTTMP)/test_nilpy_nilpy26 | diff -u test/test_nilpy_collecting_nested_def_as_value.expected -
+	./$(COMPILER) test/test_nilpy_class_body_statements_more.npy $(TESTTMP)/test_nilpy_nilpy26_b
+	$(TESTTMP)/test_nilpy_nilpy26_b | diff -u test/test_nilpy_class_body_statements_more.expected -
+	./$(COMPILER) test/test_nilpy_class_body_statements.npy $(TESTTMP)/test_nilpy_nilpy26_c
+	$(TESTTMP)/test_nilpy_nilpy26_c | diff -u test/test_nilpy_class_body_statements.expected -
+	./$(COMPILER) test/test_nilpy_global_radd.npy $(TESTTMP)/test_nilpy_nilpy26_d
+	$(TESTTMP)/test_nilpy_nilpy26_d | diff -u test/test_nilpy_global_radd.expected -
+	./$(COMPILER) test/test_nilpy_builtin_and_class_values.npy $(TESTTMP)/test_nilpy_nilpy26_e
+	$(TESTTMP)/test_nilpy_nilpy26_e | diff -u test/test_nilpy_builtin_and_class_values.expected -
+	./$(COMPILER) test/test_nilpy_star_call_any_count.npy $(TESTTMP)/test_nilpy_nilpy26_f
+	$(TESTTMP)/test_nilpy_nilpy26_f | diff -u test/test_nilpy_star_call_any_count.expected -
+	./$(COMPILER) test/test_nilpy_collecting_nested_def_as_value.npy $(TESTTMP)/test_nilpy_nilpy26_g
+	$(TESTTMP)/test_nilpy_nilpy26_g | diff -u test/test_nilpy_collecting_nested_def_as_value.expected -
 	./$(COMPILER) test/test_nilpy_int_name_rebound.npy $(TESTTMP)/test_nilpy_intreb26
 	$(TESTTMP)/test_nilpy_intreb26 | diff -u test/test_nilpy_int_name_rebound.expected -
 	./$(COMPILER) test/test_nilpy_field_shift_grows.npy $(TESTTMP)/test_nilpy_fshgrw26
@@ -9516,8 +9516,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_fspc26 | diff -u test/test_nilpy_format_spec_against_cpython.expected -
 	./$(COMPILER) test/test_nilpy_contextlib_contextmanager.npy $(TESTTMP)/test_nilpy_ctxmgr26
 	$(TESTTMP)/test_nilpy_ctxmgr26 | diff -u test/test_nilpy_contextlib_contextmanager.expected -
-	./$(COMPILER) test/test_nilpy_generator_close_and_throw.npy $(TESTTMP)/test_nilpy_genclose26
-	$(TESTTMP)/test_nilpy_genclose26 | diff -u test/test_nilpy_generator_close_and_throw.expected -
+	./$(COMPILER) test/test_nilpy_generator_close_and_throw.npy $(TESTTMP)/test_nilpy_genclose26_b
+	$(TESTTMP)/test_nilpy_genclose26_b | diff -u test/test_nilpy_generator_close_and_throw.expected -
 	./$(COMPILER) test/test_nilpy_a_generator_yields_inside_try_harder.npy $(TESTTMP)/test_nilpy_gentryb26
 	$(TESTTMP)/test_nilpy_gentryb26 | diff -u test/test_nilpy_a_generator_yields_inside_try_harder.expected -
 	./$(COMPILER) test/test_nilpy_a_generator_yields_inside_try_and_with.npy $(TESTTMP)/test_nilpy_gentry26
@@ -9556,8 +9556,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_ntfrozen26 | diff -u test/test_nilpy_a_namedtuple_field_cannot_be_assigned.expected -
 	./$(COMPILER) test/test_nilpy_a_namedtuple_subclass_with_its_own_init.npy $(TESTTMP)/test_nilpy_ntinit26
 	$(TESTTMP)/test_nilpy_ntinit26 | diff -u test/test_nilpy_a_namedtuple_subclass_with_its_own_init.expected -
-	./$(COMPILER) test/test_nilpy_generators_as_nested_defs.npy $(TESTTMP)/test_nilpy_gennest26
-	$(TESTTMP)/test_nilpy_gennest26 | diff -u test/test_nilpy_generators_as_nested_defs.expected -
+	./$(COMPILER) test/test_nilpy_generators_as_nested_defs.npy $(TESTTMP)/test_nilpy_gennest26_b
+	$(TESTTMP)/test_nilpy_gennest26_b | diff -u test/test_nilpy_generators_as_nested_defs.expected -
 	./$(COMPILER) test/test_nilpy_a_list_plus_equals_any_iterable.npy $(TESTTMP)/test_nilpy_plusany26
 	$(TESTTMP)/test_nilpy_plusany26 | diff -u test/test_nilpy_a_list_plus_equals_any_iterable.expected -
 	./$(COMPILER) test/test_nilpy_a_for_loop_over_zip_of_any_iterable.npy $(TESTTMP)/test_nilpy_zipany26
@@ -9617,8 +9617,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_nonlocal226 | diff -u test/test_nilpy_nonlocal_beside_a_module_global_and_two_defs_down.expected -
 	./$(COMPILER) test/test_nilpy_any_all_and_next_stop_at_the_deciding_element.npy $(TESTTMP)/test_nilpy_compstop26
 	$(TESTTMP)/test_nilpy_compstop26 | diff -u test/test_nilpy_any_all_and_next_stop_at_the_deciding_element.expected -
-	./$(COMPILER) test/test_nilpy_del_of_an_object_attribute.npy $(TESTTMP)/test_nilpy_delattr26
-	$(TESTTMP)/test_nilpy_delattr26 | diff -u test/test_nilpy_del_of_an_object_attribute.expected -
+	./$(COMPILER) test/test_nilpy_del_of_an_object_attribute.npy $(TESTTMP)/test_nilpy_delattr26_b
+	$(TESTTMP)/test_nilpy_delattr26_b | diff -u test/test_nilpy_del_of_an_object_attribute.expected -
 	./$(COMPILER) test/test_nilpy_getattr_on_a_name_rebound_to_another_class.npy $(TESTTMP)/test_nilpy_garebound26
 	$(TESTTMP)/test_nilpy_garebound26 | diff -u test/test_nilpy_getattr_on_a_name_rebound_to_another_class.expected -
 	./$(COMPILER) test/test_nilpy_hasattr_asks_what_the_object_was_given.npy $(TESTTMP)/test_nilpy_hasgiven26
@@ -9661,8 +9661,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_modnone26 | diff -u test/test_nilpy_a_module_compared_with_none.expected -
 	./$(COMPILER) test/test_nilpy_math_remainder_ulp_nextafter.npy $(TESTTMP)/test_nilpy_mathrem26
 	$(TESTTMP)/test_nilpy_mathrem26 | diff -u test/test_nilpy_math_remainder_ulp_nextafter.expected -
-	./$(COMPILER) test/test_nilpy_lambda_in_a_comprehension_shares_the_variable.npy $(TESTTMP)/test_nilpy_lamcomp26
-	$(TESTTMP)/test_nilpy_lamcomp26 | diff -u test/test_nilpy_lambda_in_a_comprehension_shares_the_variable.expected -
+	./$(COMPILER) test/test_nilpy_lambda_in_a_comprehension_shares_the_variable.npy $(TESTTMP)/test_nilpy_lamcomp26_b
+	$(TESTTMP)/test_nilpy_lamcomp26_b | diff -u test/test_nilpy_lambda_in_a_comprehension_shares_the_variable.expected -
 	./$(COMPILER) test/test_nilpy_select_and_os_pipes.npy $(TESTTMP)/test_nilpy_selpipe26
 	$(TESTTMP)/test_nilpy_selpipe26 | diff -u test/test_nilpy_select_and_os_pipes.expected -
 	./$(COMPILER) test/test_nilpy_import_inside_exec_is_announced.npy $(TESTTMP)/test_nilpy_execimp26
@@ -9683,12 +9683,12 @@ test-nilpy: $(COMPILER)
 	grep -q "match: this pattern is not supported" $(TESTTMP)/test_nilpy_matchfail.log
 	./$(COMPILER) test/test_nilpy_match_statement.npy $(TESTTMP)/test_nilpy_match126
 	$(TESTTMP)/test_nilpy_match126 | diff -u test/test_nilpy_match_statement.expected -
-	./$(COMPILER) test/test_nilpy_a_builtin_type_in_a_variable_as_a_callback.npy $(TESTTMP)/test_nilpy_btypecb26
-	$(TESTTMP)/test_nilpy_btypecb26 | diff -u test/test_nilpy_a_builtin_type_in_a_variable_as_a_callback.expected -
+	./$(COMPILER) test/test_nilpy_a_builtin_type_in_a_variable_as_a_callback.npy $(TESTTMP)/test_nilpy_btypecb26_b
+	$(TESTTMP)/test_nilpy_btypecb26_b | diff -u test/test_nilpy_a_builtin_type_in_a_variable_as_a_callback.expected -
 	./$(COMPILER) test/test_nilpy_map_zip_divmod_as_values.npy $(TESTTMP)/test_nilpy_mapval26
 	$(TESTTMP)/test_nilpy_mapval26 | diff -u test/test_nilpy_map_zip_divmod_as_values.expected -
-	./$(COMPILER) test/test_nilpy_a_for_loop_stores_into_an_attribute_or_item.npy $(TESTTMP)/test_nilpy_fortgt26
-	$(TESTTMP)/test_nilpy_fortgt26 | diff -u test/test_nilpy_a_for_loop_stores_into_an_attribute_or_item.expected -
+	./$(COMPILER) test/test_nilpy_a_for_loop_stores_into_an_attribute_or_item.npy $(TESTTMP)/test_nilpy_fortgt26_b
+	$(TESTTMP)/test_nilpy_fortgt26_b | diff -u test/test_nilpy_a_for_loop_stores_into_an_attribute_or_item.expected -
 	./$(COMPILER) test/test_nilpy_a_dataclass_method_adds_an_attribute.npy $(TESTTMP)/test_nilpy_dcextra26
 	$(TESTTMP)/test_nilpy_dcextra26 | diff -u test/test_nilpy_a_dataclass_method_adds_an_attribute.expected -
 	./$(COMPILER) test/test_nilpy_dataclasses_asdict_fields_replace.npy $(TESTTMP)/test_nilpy_dcfuncs26
@@ -11729,8 +11729,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_oserr26 | diff -u test/test_nilpy_oserror_class_and_message.expected -
 	./$(COMPILER) test/test_nilpy_to_bytes_byteorder_and_defaults.npy $(TESTTMP)/test_nilpy_tobytes26
 	$(TESTTMP)/test_nilpy_tobytes26 | diff -u test/test_nilpy_to_bytes_byteorder_and_defaults.expected -
-	./$(COMPILER) test/test_nilpy_dict_fromkeys_any_iterable.npy $(TESTTMP)/test_nilpy_fromkeys26
-	$(TESTTMP)/test_nilpy_fromkeys26 | diff -u test/test_nilpy_dict_fromkeys_any_iterable.expected -
+	./$(COMPILER) test/test_nilpy_dict_fromkeys_any_iterable.npy $(TESTTMP)/test_nilpy_fromkeys26_b
+	$(TESTTMP)/test_nilpy_fromkeys26_b | diff -u test/test_nilpy_dict_fromkeys_any_iterable.expected -
 	./$(COMPILER) test/test_nilpy_by_name_list_params_take_a_str.npy $(TESTTMP)/test_nilpy_bynamelist26
 	$(TESTTMP)/test_nilpy_bynamelist26 | diff -u test/test_nilpy_by_name_list_params_take_a_str.expected -
 	./$(COMPILER) test/test_nilpy_indexerror_message_names_the_kind.npy $(TESTTMP)/test_nilpy_ixerr26
@@ -11743,8 +11743,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_halfeven26 | diff -u test/test_nilpy_format_half_even.expected -
 	@# round(x, n) keeps x's TYPE: round(6, 2) is 6, not 6.0 — the two-argument
 	@# form used to disagree with the one-argument one in the same program
-	./$(COMPILER) test/test_nilpy_round_ndigits_keeps_int.npy $(TESTTMP)/test_nilpy_roundint26
-	$(TESTTMP)/test_nilpy_roundint26 | diff -u test/test_nilpy_round_ndigits_keeps_int.expected -
+	./$(COMPILER) test/test_nilpy_round_ndigits_keeps_int.npy $(TESTTMP)/test_nilpy_roundint26_b
+	$(TESTTMP)/test_nilpy_roundint26_b | diff -u test/test_nilpy_round_ndigits_keeps_int.expected -
 	@# an override whose return type differs from its base's: the base's slot
 	@# used to take the value with no conversion, so a float override of an int
 	@# base printed 1.5's IEEE BITS and an int override of a float base either
@@ -11764,8 +11764,8 @@ test-nilpy: $(COMPILER)
 	tools/expect_same.sh test_nilpy_method_string_result26 "$$($(TESTTMP)/test_nilpy_method_string_result26)" "$$(printf 'lit 7 kk-7 kk 9\n3 1 4 2 1\nzz 99 zz\n300 zz-99')"
 	./$(COMPILER) test/test_nilpy_sorted_sequences.npy $(TESTTMP)/test_nilpy_sorted_sequences26
 	tools/expect_same.sh test_nilpy_sorted_sequences26 "$$($(TESTTMP)/test_nilpy_sorted_sequences26)" "$$(printf '[('"'"'a'"'"', 1), ('"'"'b'"'"', 2)]\n[[1, '"'"'a'"'"'], [2, '"'"'b'"'"']]\n[('"'"'a'"'"', 1), ('"'"'a'"'"', 2)]\n[(1,), (1, 2), (1, 2, 3)]\n[1, 2, 3]\n['"'"'a'"'"', '"'"'b'"'"']\n[[1, [2, 1]], [1, [2, 3]]]\n('"'"'b'"'"', 0) ('"'"'a'"'"', 1)\n[('"'"'b'"'"', 2), ('"'"'a'"'"', 1)]')"
-	./$(COMPILER) test/test_nilpy_is_identity.npy $(TESTTMP)/test_nilpy_is_identity26
-	tools/expect_same.sh test_nilpy_is_identity26.2 "$$($(TESTTMP)/test_nilpy_is_identity26)" "$$(printf 'False True True False\nTrue False\nFalse True True\nTrue\nFalse True\nTrue\nTrue False False True\nFalse True\ncopied same')"
+	./$(COMPILER) test/test_nilpy_is_identity.npy $(TESTTMP)/test_nilpy_is_identity26_b
+	tools/expect_same.sh test_nilpy_is_identity26_b.2 "$$($(TESTTMP)/test_nilpy_is_identity26_b)" "$$(printf 'False True True False\nTrue False\nFalse True True\nTrue\nFalse True\nTrue\nTrue False False True\nFalse True\ncopied same')"
 	./$(COMPILER) test/test_nilpy_callable_param_heap_callable.npy $(TESTTMP)/test_nilpy_callable_param26
 	tools/expect_same.sh test_nilpy_callable_param26 "$$($(TESTTMP)/test_nilpy_callable_param26)" "$$(printf '6\n7\n1005\n42\n-1\n42\n105\n105 8\n105\n11 21\ninc 2')"
 	./$(COMPILER) test/test_nilpy_return_ownership.npy $(TESTTMP)/test_nilpy_return_ownership26
@@ -11978,8 +11978,8 @@ test-nilpy: $(COMPILER)
 	./$(COMPILER) test/test_nilpy_print_arg_eval_order.npy $(TESTTMP)/test_nilpy_printorder26
 	tools/expect_same.sh test_nilpy_printorder26 "$$($(TESTTMP)/test_nilpy_printorder26)" "$$(printf '%b' 'label = ERR\n1 2 3\na b c\n[1, 2] {'"'"'k'"'"': 1}\nx 5 3.14 True None\nbefore side\n1 2 3\nlead 1 2 3')"
 	@# mixed str/number `and`/`or` returns the operand, not a Boolean
-	./$(COMPILER) test/test_nilpy_mixed_type_bool_op.npy $(TESTTMP)/test_nilpy_boolop26
-	tools/expect_same.sh test_nilpy_boolop26 "$$($(TESTTMP)/test_nilpy_boolop26)" "$$(printf '%b' '5\nx\nx\na\nx\n1\n5\nx\n0\ntruthy\ndefault\ndefault\ndefault\nval\n5\n['"'"'12'"'"', '"'"'+'"'"', '"'"'34'"'"', '"'"'*'"'"', '"'"'2'"'"']')"
+	./$(COMPILER) test/test_nilpy_mixed_type_bool_op.npy $(TESTTMP)/test_nilpy_boolop26_b
+	tools/expect_same.sh test_nilpy_boolop26_b "$$($(TESTTMP)/test_nilpy_boolop26_b)" "$$(printf '%b' '5\nx\nx\na\nx\n1\n5\nx\n0\ntruthy\ndefault\ndefault\ndefault\nval\n5\n['"'"'12'"'"', '"'"'+'"'"', '"'"'34'"'"', '"'"'*'"'"', '"'"'2'"'"']')"
 	@# math.floor/math.ceil must return an int, not the RTL Math unit's own
 	@# Double->Double Floor/Ceil that `import math` would otherwise reach
 	./$(COMPILER) test/test_nilpy_math_floor_ceil_int.npy $(TESTTMP)/test_nilpy_mathfloor26
@@ -12124,8 +12124,8 @@ test-nilpy: $(COMPILER)
 	./$(COMPILER) test/test_nilpy_nested_def_capture.npy $(TESTTMP)/test_nilpy_nested_def_capture26
 	tools/expect_same.sh test_nilpy_nested_def_capture26 "$$($(TESTTMP)/test_nilpy_nested_def_capture26)" "$$(printf '11\n|x||y|\n11\n223\n13')"
 	tools/expect_same.sh test_nilpy_nested_def26 "$$($(TESTTMP)/test_nilpy_nested_def26)" "$$(printf '11\n34\n200\n7')"
-	./$(COMPILER) test/test_nilpy_str_repeat.npy $(TESTTMP)/test_nilpy_str_repeat26
-	tools/expect_same.sh test_nilpy_str_repeat26 "$$($(TESTTMP)/test_nilpy_str_repeat26)" "$$(printf '300\nababab 6\nqq\nzzy\n12')"
+	./$(COMPILER) test/test_nilpy_str_repeat.npy $(TESTTMP)/test_nilpy_str_repeat26_b
+	tools/expect_same.sh test_nilpy_str_repeat26_b "$$($(TESTTMP)/test_nilpy_str_repeat26_b)" "$$(printf '300\nababab 6\nqq\nzzy\n12')"
 	./$(COMPILER) test/test_nilpy_long_string.npy $(TESTTMP)/test_nilpy_long_string26
 	tools/expect_same.sh test_nilpy_long_string26 "$$($(TESTTMP)/test_nilpy_long_string26)" "$$(printf '300\n1000\nx\n400 y\n300\n300\n0 1 xxx')"
 	./$(COMPILER) test/test_nilpy_subscript_suffix.npy $(TESTTMP)/test_nilpy_subscript_suffix26
@@ -12254,8 +12254,8 @@ test-nilpy: $(COMPILER)
 	# where an object pointer was expected and SEGFAULTED with no diagnostic
 	# (sorted printed [] first). The calls are built by a fixed FindProc index, so
 	# Pascal overloads are never consulted — the str is exploded at the call site.
-	./$(COMPILER) test/test_nilpy_str_iterable_builtins.npy $(TESTTMP)/test_nilpy_striter26
-	tools/expect_same.sh test_nilpy_striter26 "$$($(TESTTMP)/test_nilpy_striter26)" "$$(printf '%b' '[\047a\047, \047b\047, \047c\047]\n[\047a\047, \047b\047, \047c\047]\n3\nabc\n[\047c\047, \047b\047, \047a\047]\n[(\047c\047, \047x\047), (\047a\047, \047y\047), (\047b\047, \047z\047)]\n[(\047c\047, 1), (\047a\047, 2), (\047b\047, 3)]\n[(1, \047c\047), (2, \047a\047), (3, \047b\047)]\n[(0, \047c\047), (1, \047a\047), (2, \047b\047)]\n[(1, \047c\047), (2, \047a\047), (3, \047b\047)]\n[(-2, \047c\047), (-1, \047a\047), (0, \047b\047)]\n1 c\n2 a\n3 b\n(\047c\047, \047x\047)\n(0, \047c\047)\n[]\n[]\n[]\n[1, 2, 3]\n[(1, 1), (2, 2), (3, 3)]\n[(0, 1), (1, 2), (2, 3)]\n[\047a\047, \047b\047, \047c\047]\n[\047b\047, \047a\047, \047c\047]\nbac')"
+	./$(COMPILER) test/test_nilpy_str_iterable_builtins.npy $(TESTTMP)/test_nilpy_striter26_b
+	tools/expect_same.sh test_nilpy_striter26_b "$$($(TESTTMP)/test_nilpy_striter26_b)" "$$(printf '%b' '[\047a\047, \047b\047, \047c\047]\n[\047a\047, \047b\047, \047c\047]\n3\nabc\n[\047c\047, \047b\047, \047a\047]\n[(\047c\047, \047x\047), (\047a\047, \047y\047), (\047b\047, \047z\047)]\n[(\047c\047, 1), (\047a\047, 2), (\047b\047, 3)]\n[(1, \047c\047), (2, \047a\047), (3, \047b\047)]\n[(0, \047c\047), (1, \047a\047), (2, \047b\047)]\n[(1, \047c\047), (2, \047a\047), (3, \047b\047)]\n[(-2, \047c\047), (-1, \047a\047), (0, \047b\047)]\n1 c\n2 a\n3 b\n(\047c\047, \047x\047)\n(0, \047c\047)\n[]\n[]\n[]\n[1, 2, 3]\n[(1, 1), (2, 2), (3, 3)]\n[(0, 1), (1, 2), (2, 3)]\n[\047a\047, \047b\047, \047c\047]\n[\047b\047, \047a\047, \047c\047]\nbac')"
 	# ENUMERATE OVER A STR IN A FOR HEADER compiles. It was refused for a leak
 	# that no longer reproduces; the census row is the claim that it is gone,
 	# `keep` is its positive control, and i386 is the 32-bit leg.
@@ -12383,8 +12383,8 @@ test-nilpy: $(COMPILER)
 	# outer variable at its initial value and every row was an ALIAS of that one
 	# list. A matrix built the ordinary way had identical rows and a matrix
 	# multiply over it returned plausible wrong numbers. .expected is CPython's.
-	./$(COMPILER) test/test_nilpy_nested_comprehension_over_range.npy $(TESTTMP)/test_nilpy_nestcomp26
-	$(TESTTMP)/test_nilpy_nestcomp26 | diff -u test/test_nilpy_nested_comprehension_over_range.expected -
+	./$(COMPILER) test/test_nilpy_nested_comprehension_over_range.npy $(TESTTMP)/test_nilpy_nestcomp26_b
+	$(TESTTMP)/test_nilpy_nestcomp26_b | diff -u test/test_nilpy_nested_comprehension_over_range.expected -
 	# `d[k] += 1` where the BASE is a variant (a nested container, or a local
 	# bound from one): the variant subscript route only handled a plain `=`, so
 	# an augmented token fell through to the getter and the store was never
@@ -12558,8 +12558,8 @@ test-nilpy: $(COMPILER)
 	tools/expect_same.sh riscv32/test_nilpy_modshadow "$$(tools/run_target.sh riscv32 $(TESTTMP)/test_nilpy_modshadow_riscv32)" "$$(cat test/test_nilpy_an_imported_module_shadows_builtins.expected)"
 	./$(COMPILER) --target=xtensa --platform=posix --xtensa-soft-mulhigh --xtensa-abi=windowed --xtensa-long-calls -Futest/nilpy_shadowmod test/test_nilpy_an_imported_module_shadows_builtins.npy $(TESTTMP)/test_nilpy_modshadow_xtw
 	tools/expect_same.sh xtensa-windowed/test_nilpy_modshadow "$$(tools/run_target.sh xtensa $(TESTTMP)/test_nilpy_modshadow_xtw)" "$$(cat test/test_nilpy_an_imported_module_shadows_builtins.expected)"
-	./$(COMPILER) test/test_nilpy_user_def_shadows_builtin.npy $(TESTTMP)/test_nilpy_defshadow26
-	tools/expect_same.sh test_nilpy_defshadow26 "$$($(TESTTMP)/test_nilpy_defshadow26)" "$$(printf '%b' 'mine-sorted mine-counter\nmine-len mine-len mine-len mine-len\nmine-len\nmine-abs mine-str mine-min mine-max\nmine-sum mine-int mine-list mine-round\nmine-divmod mine-hex mine-reversed mine-enumerate\nmine-float mine-bool mine-bool')"
+	./$(COMPILER) test/test_nilpy_user_def_shadows_builtin.npy $(TESTTMP)/test_nilpy_defshadow26_b
+	tools/expect_same.sh test_nilpy_defshadow26_b "$$($(TESTTMP)/test_nilpy_defshadow26_b)" "$$(printf '%b' 'mine-sorted mine-counter\nmine-len mine-len mine-len mine-len\nmine-len\nmine-abs mine-str mine-min mine-max\nmine-sum mine-int mine-list mine-round\nmine-divmod mine-hex mine-reversed mine-enumerate\nmine-float mine-bool mine-bool')"
 	# A Python annotation is metadata, not enforcement: `-> int` returning 2.5 gave
 	# 4612811918334230528 (the double's IEEE bits). And a returned EXPRESSION was
 	# typed by the smallest operand in it. See the test's header; expectations are
@@ -42318,8 +42318,8 @@ test-core: $(COMPILER)
 	tools/expect_same.sh test_nilpy_ambfld26.2 "$$($(TESTTMP)/test_nilpy_ambfld26)" "$$(python3 test/test_nilpy_ambiguous_variant_field.npy)"
 	# class attributes BESIDE an __init__ (applied first, overwritable), and a
 	# keyword argument that is not a module assignment
-	./$(COMPILER) test/test_nilpy_class_attrs_with_ctor.npy $(TESTTMP)/test_nilpy_clsattr26
-	tools/expect_same.sh test_nilpy_clsattr26.4 "$$($(TESTTMP)/test_nilpy_clsattr26)" "$$(python3 test/test_nilpy_class_attrs_with_ctor.npy)"
+	./$(COMPILER) test/test_nilpy_class_attrs_with_ctor.npy $(TESTTMP)/test_nilpy_clsattr26_b
+	tools/expect_same.sh test_nilpy_clsattr26_b.4 "$$($(TESTTMP)/test_nilpy_clsattr26_b)" "$$(python3 test/test_nilpy_class_attrs_with_ctor.npy)"
 	# a dispatched method whose candidates return DIFFERENT classes: the result
 	# stays dynamic, so the next call on it dispatches too
 	./$(COMPILER) test/test_nilpy_dispatch_result_class.npy $(TESTTMP)/test_nilpy_dispres26
@@ -42352,8 +42352,8 @@ test-core: $(COMPILER)
 	./$(COMPILER) test/test_nilpy_tuple_eq_round_enum.npy $(TESTTMP)/test_nilpy_treq26
 	tools/expect_same.sh test_nilpy_treq26.2 "$$($(TESTTMP)/test_nilpy_treq26)" "$$(printf "miss\nhit\nFalse True\n1.23 2\n{'a': 25.0}\n1 b\n0 a\ncaught: nope")"
 	# a string method on the RESULT of an unannotated def
-	./$(COMPILER) test/test_nilpy_method_on_call_result.npy $(TESTTMP)/test_nilpy_mcall26
-	tools/expect_same.sh test_nilpy_mcall26.2 "$$($(TESTTMP)/test_nilpy_mcall26)" "$$(printf "['200', '100']\n640 480\npadded")"
+	./$(COMPILER) test/test_nilpy_method_on_call_result.npy $(TESTTMP)/test_nilpy_mcall26_b
+	tools/expect_same.sh test_nilpy_mcall26_b.2 "$$($(TESTTMP)/test_nilpy_mcall26_b)" "$$(printf "['200', '100']\n640 480\npadded")"
 	# an unavailable optional import compiles and fails only if used; map()
 	./$(COMPILER) test/test_nilpy_optional_and_map.npy $(TESTTMP)/test_nilpy_opt_map26
 	tools/expect_same.sh test_nilpy_opt_map26.2 "$$($(TESTTMP)/test_nilpy_opt_map26)" "$$(printf "False\n200 100\n['1', '2']\n[1.5, 2.0]")"

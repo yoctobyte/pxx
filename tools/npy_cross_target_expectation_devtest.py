@@ -54,21 +54,14 @@ COMPILE_RE = re.compile(
 DIFF_FILE_RE = re.compile(r"\|\s*diff\s+-u\s+(test/[A-Za-z0-9_./-]+)\s+-\s*$")
 CAT_FILE_RE = re.compile(r'^"\$\$\(cat\s+(test/[A-Za-z0-9_./-]+)\)"$')
 
-# The 15 TESTTMP binary names two different sources both write. FROZEN, not
-# ratcheted at zero: they exist today, they are safe only because the recipes
-# that share a name run in order within one target, and the point of the freeze
-# is that a SIXTEENTH cannot be added without someone reading this. The wider
-# hazard -- 117 binaries written from more than one TARGET, which testmgr may
-# run concurrently in one scratch root -- is
+# The TESTTMP binary name that two different sources still write (the Nil Python
+# ones got a name each). FROZEN: it is safe only because the recipes that share
+# it run in order within one target, and the point of the freeze is that another
+# cannot be added without someone reading this. The wider hazard -- binaries
+# written from more than one TARGET, which testmgr may run concurrently in one
+# scratch root -- is
 # bug-t-a-testtmp-binary-name-is-shared-by-two-tests-and-by-two-targets.
-KNOWN_NAME_COLLISIONS = {
-    "test_enumid26", "test_nilpy_boolop26", "test_nilpy_clsattr26",
-    "test_nilpy_defshadow26", "test_nilpy_fromkeys26",
-    "test_nilpy_genexprarg26", "test_nilpy_is_identity26",
-    "test_nilpy_linecont26", "test_nilpy_mcall26", "test_nilpy_minmax26",
-    "test_nilpy_nestcomp26", "test_nilpy_roundint26", "test_nilpy_str_repeat26",
-    "test_nilpy_striter26", "test_nilpy_subdunder26",
-}
+KNOWN_NAME_COLLISIONS = {"test_enumid26"}
 
 
 def shell_words(s):
@@ -193,7 +186,7 @@ def t_no_cross_target_expectation_drift():
 
 
 def t_no_new_binary_name_collision():
-    """Frozen at 15. A sixteenth means two tests overwrite each other's binary."""
+    """Frozen at 1. A second means two tests overwrite each other's binary."""
     collisions = {b for b, s in PRODUCED.items() if len(s) > 1}
     new = collisions - KNOWN_NAME_COLLISIONS
     assert not new, (
