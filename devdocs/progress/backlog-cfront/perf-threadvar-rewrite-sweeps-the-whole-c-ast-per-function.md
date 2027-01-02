@@ -52,3 +52,17 @@ compiler's sources: gprof attributes time inside FPC's own memory manager
 and string routines to neighbouring RTL symbols. The rest of the profile is
 allocation and string traffic spread thin (SetLength, Move, string compare
 and concat, each 2-4%).
+
+## Checked 2 Jan (no code yet)
+
+The C front end never raises ASTArenaFloor; it rolls the count back to the
+floor at two sites only (cparser.inc, after a global initialiser's
+CompileAST: around lines 22882 and 23748). So option 3 as written does not
+apply. Banking ASTNodeCount between calls is unsafe: a rollback followed by
+regrowth past the banked mark between two calls would leave fresh nodes
+unswept (the silent 0-then-8 bug the routine's comment records). A safe
+variant needs a rollback generation counter, which means touching every
+rollback site, or the subtree walk of option 1, which must follow every
+child slot an AST kind uses (ASTChildLeft/Right are not all of them, e.g.
+AN_ASM payloads). Either way it needs its own gate plus a threadvar-heavy
+check (the thread_local rows, rump's curlwp).
