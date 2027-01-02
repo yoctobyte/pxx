@@ -10908,7 +10908,7 @@ begin
   apNOff := TokCharLen;
   for apI := 1 to Length(apKey) do
   begin
-    if TokCharLen >= TOKCHAR_CAP then Error('token char buffer overflow');
+    if not TokCharFits(TokCharLen + 1) then Error('token char buffer overflow');
     TokChars[TokCharLen] := apKey[apI];
     Inc(TokCharLen);
   end;
@@ -10972,7 +10972,7 @@ begin
       Result := i;
       Exit;
     end;
-  if TokCharLen >= TOKCHAR_CAP then Error('token char buffer overflow');
+  if not TokCharFits(TokCharLen + 1) then Error('token char buffer overflow');
   noff := TokCharLen;
   TokChars[TokCharLen] := '^';
   Inc(TokCharLen);
@@ -11004,7 +11004,7 @@ begin
     end;
   if ai < 0 then
   begin
-    if TokCharLen >= TOKCHAR_CAP then Error('token char buffer overflow');
+    if not TokCharFits(TokCharLen + 1) then Error('token char buffer overflow');
     noff := TokCharLen;
     TokChars[TokCharLen] := '^';
     Inc(TokCharLen);
@@ -11161,7 +11161,7 @@ begin
   noff := TokCharLen;
   for i := 1 to Length(nm) do
   begin
-    if TokCharLen >= TOKCHAR_CAP then Error('token char buffer overflow');
+    if not TokCharFits(TokCharLen + 1) then Error('token char buffer overflow');
     TokChars[TokCharLen] := nm[i];
     Inc(TokCharLen);
   end;

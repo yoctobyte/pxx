@@ -1029,6 +1029,7 @@ end;
 procedure MapAppendLine(const s: AnsiString; var pos: Integer);
 var k: Integer;
 begin
+  if not TokCharFits(STRING_CAP) then Exit;
   for k := 1 to Length(s) do
   begin
     if pos >= STRING_CAP then Exit;

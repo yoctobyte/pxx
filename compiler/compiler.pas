@@ -1727,6 +1727,7 @@ var inFile, outFile, option, exePath: AnsiString; readingOptions: Boolean; n, i,
     dmI, dmK, dmBest, dmRank: Integer; dmNamed, dmBestSz: Int64;   { PXXDBG a.datamap's walk of the global-symbol BSS rows }
     tlsR: Integer;                                            { loop index for the per-reason C __thread warn flags. A LOOP and not six assignments on purpose: TLSREFUSE_MAX is the one place the count is written, and an unrolled reset is a second spelling that goes stale the first time a sixth refusal reason is added. It is reset here rather than in cparser.inc because that file is behind {$ifndef PXX_NO_CFRONT} while the flags are declared in defs.inc, which is not. }
 begin
+  TokCharFits(TOKCHAR_INIT);   { the pool's first block: some writers index it unchecked }
 {$ifdef FPC}
   { The exact-decimal core in exdec.inc is lib/rtl code, written for a runtime
     where float exceptions are MASKED — which is pxx's (see

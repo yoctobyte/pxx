@@ -981,7 +981,7 @@ begin
   if Tokens[idx].Kind = tkInteger then
   begin
     s := AIntToStr(Tokens[idx].IVal);
-    if TokCharLen + Length(s) > TOKCHAR_CAP then Error('token char pool overflow');
+    if not TokCharFits(TokCharLen + Length(s)) then Error('token char pool overflow');
     noff := TokCharLen;
     nlen := Length(s);
     for i := 1 to Length(s) do
@@ -1048,7 +1048,7 @@ procedure EnsureCharLitSpan(node: Integer);
 begin
   if not IsCharLitNode(node) then Exit;
   if ASTSLen[node] > 0 then Exit;
-  if TokCharLen + 1 > TOKCHAR_CAP then Error('token char pool overflow');
+  if not TokCharFits(TokCharLen + 1) then Error('token char pool overflow');
   ASTSOffset[node] := TokCharLen;
   ASTSLen[node]    := 1;
   TokChars[TokCharLen] := Chr(Integer(ASTIVal[node]) and 255);

@@ -195,7 +195,7 @@ begin
     begin
       off := TokCharLen;
       len := Length(CurTok.SVal);
-      if TokCharLen + len >= TOKCHAR_CAP then Error('token char buffer overflow');
+      if not TokCharFits(TokCharLen + len + 1) then Error('token char buffer overflow');
       Tokens[TokCount].SOffset := off;
       Tokens[TokCount].SLen := len;
       for i := 1 to len do

@@ -5871,7 +5871,7 @@ begin
     TokIChecks[TokCount] := IChecksVal;
     sval := CurTok.SVal;
     len  := Length(sval);
-    if TokCharLen + len > TOKCHAR_CAP then Error('token char pool overflow');
+    if not TokCharFits(TokCharLen + len) then Error('token char pool overflow');
     { nothing behind the last `end.` is Pascal
       bug-p-text-after-the-final-end-of-a-unit-is-read }
     if (CurTok.Kind = tkDot) and (TokCount > 0) and (Tokens[TokCount - 1].Kind = tkEnd) then

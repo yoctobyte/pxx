@@ -686,7 +686,7 @@ begin
 
   nameOff := TokCharLen;
   nameLen := Length(synName);
-  if TokCharLen + nameLen > TOKCHAR_CAP then Error('token char pool overflow');
+  if not TokCharFits(TokCharLen + nameLen) then Error('token char pool overflow');
   for j := 1 to nameLen do
   begin
     TokChars[TokCharLen] := synName[j];
@@ -4198,7 +4198,7 @@ procedure ReserveLineBreak;
   end of TokChars: made halfway, it would land inside that text. }
 begin
   if (LineBreakOff > 0) and (LineBreakOff < TokCharLen) and (TokChars[LineBreakOff] = #10) then Exit;
-  if TokCharLen + 1 >= TOKCHAR_CAP then Error('string constant buffer overflow');
+  if not TokCharFits(TokCharLen + 1 + 1) then Error('string constant buffer overflow');
   if TokCharLen = 0 then begin TokChars[0] := ' '; Inc(TokCharLen); end;
   LineBreakOff := TokCharLen;
   TokChars[TokCharLen] := #10;

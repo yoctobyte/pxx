@@ -105,3 +105,8 @@ step (perf, not a fault).
 Not yet linked or run: one static constructor comes out as an undefined
 global (bug-c-a-static-function-declared-then-called-then-defined-stays-an-undefined-global).
 The test binary needs about 30 llvm libraries that the shared g++ build does not have.
+
+Later the same day: TOKCHAR_CAP 256 MB as a static array would have been BSS
+past NetBSD's 256 MB default data limit. TokChars is a dynamic array now,
+16 MB at start, grown by half by TokCharFits up to a 1 GB ceiling; the 59
+overflow checks call it.

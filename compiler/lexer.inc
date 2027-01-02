@@ -2,6 +2,24 @@
 
 { ===== Error ===== }
 
+{ The token character pool holds need characters: grown by half (at least
+  TOKCHAR_INIT) up to TOKCHAR_CAP. False past the ceiling; the caller reports
+  its own overflow. Growth moves the pool: nothing keeps a pointer into it
+  across an append (offsets only). }
+function TokCharFits(need: Int64): Boolean;
+var n: Int64;
+begin
+  Result := need <= Length(TokChars);
+  if Result then Exit;
+  if need > TOKCHAR_CAP then Exit;
+  n := Length(TokChars) + Length(TokChars) div 2;
+  if n < TOKCHAR_INIT then n := TOKCHAR_INIT;
+  if n < need then n := need;
+  if n > TOKCHAR_CAP then n := TOKCHAR_CAP;
+  SetLength(TokChars, n);
+  Result := True;
+end;
+
 procedure WriteTokenContext; forward;   { body sits after GetTokenStrFromRaw, which it uses }
 
 procedure WriteDiagSourceFile; forward;   { body sits after PasSrcOfTok is reachable; see below }
@@ -612,7 +630,7 @@ begin
     TokSrcLen[idx] := n;
     Exit;
   end;
-  if TokCharLen + n > TOKCHAR_CAP then Error('token char pool overflow');
+  if not TokCharFits(TokCharLen + n) then Error('token char pool overflow');
   TokSrcOff[idx] := TokCharLen;
   TokSrcLen[idx] := n;
   i := 1;
@@ -1232,7 +1250,7 @@ begin
     TokIChecks[TokCount] := IChecksVal;
     sval := CurTok.SVal;
     len  := Length(sval);
-    if TokCharLen + len > TOKCHAR_CAP then Error('token char pool overflow');
+    if not TokCharFits(TokCharLen + len) then Error('token char pool overflow');
     Tokens[TokCount].SOffset := TokCharLen;
     Tokens[TokCount].SLen    := len;
     i := 1;

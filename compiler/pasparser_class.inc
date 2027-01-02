@@ -911,7 +911,7 @@ begin
   Result := TokCharLen;
   for i := 1 to Length(s) do
   begin
-    if TokCharLen >= TOKCHAR_CAP then Error('token character pool overflow');
+    if not TokCharFits(TokCharLen + 1) then Error('token character pool overflow');
     TokChars[TokCharLen] := s[i];
     Inc(TokCharLen);
   end;

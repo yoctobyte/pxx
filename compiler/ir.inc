@@ -12114,7 +12114,7 @@ function IRSyntheticConstStr(const s: AnsiString): Integer;
 var k, off: Integer;
 begin
   off := TokCharLen;
-  if TokCharLen + Length(s) > TOKCHAR_CAP then Error('token char pool overflow');
+  if not TokCharFits(TokCharLen + Length(s)) then Error('token char pool overflow');
   for k := 1 to Length(s) do
   begin
     TokChars[TokCharLen] := s[k];
@@ -19689,7 +19689,7 @@ begin
       begin
         foldStr := ConstStrLitValue(ASTLeft[node]) + ConstStrLitValue(ASTRight[node]);
         foldOff := TokCharLen;
-        if TokCharLen + Length(foldStr) > TOKCHAR_CAP then Error('token char pool overflow');
+        if not TokCharFits(TokCharLen + Length(foldStr)) then Error('token char pool overflow');
         for foldK := 1 to Length(foldStr) do
         begin
           TokChars[TokCharLen] := foldStr[foldK];

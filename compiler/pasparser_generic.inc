@@ -1150,7 +1150,7 @@ begin
         SpecializeTokens[subCount].SLen := Length(specName);
         SpecSrcOff[subCount] := 0;   { rewritten to the specialization's name }
         SpecSrcLen[subCount] := 0;
-        if TokCharLen + Length(specName) > TOKCHAR_CAP then Error('token char pool overflow');
+        if not TokCharFits(TokCharLen + Length(specName)) then Error('token char pool overflow');
         j := 1;
         while j <= Length(specName) do
         begin
@@ -1187,7 +1187,7 @@ begin
             SpecializeTokens[subCount].SLen := Length(SpecSubValues[k]);
             SpecSrcOff[subCount] := 0;   { rewritten to the concrete argument }
             SpecSrcLen[subCount] := 0;
-            if TokCharLen + Length(SpecSubValues[k]) > TOKCHAR_CAP then Error('token char pool overflow');
+            if not TokCharFits(TokCharLen + Length(SpecSubValues[k])) then Error('token char pool overflow');
             j := 1;
             while j <= Length(SpecSubValues[k]) do
             begin
@@ -1509,7 +1509,7 @@ var j: Integer;
 begin
   if TemplateTokenCount >= MAX_TEMPLATE_TOKENS then
     Error('generic template tokens overflow');
-  if TokCharLen + Length(kw) > TOKCHAR_CAP then Error('token char pool overflow');
+  if not TokCharFits(TokCharLen + Length(kw)) then Error('token char pool overflow');
   TemplateTokens[TemplateTokenCount].Kind := tkIdent;
   TemplateTokens[TemplateTokenCount].IVal := 0;
   TemplateTokens[TemplateTokenCount].Line := 0;
@@ -3704,7 +3704,7 @@ begin
   PendConLine[PendConCount] := CurTok.Line;
   for i := 1 to Length(specArg) do
   begin
-    if TokCharLen >= TOKCHAR_CAP then Error('token char buffer overflow');
+    if not TokCharFits(TokCharLen + 1) then Error('token char buffer overflow');
     TokChars[TokCharLen] := specArg[i];
     Inc(TokCharLen);
   end;
@@ -7780,7 +7780,7 @@ begin
   TemplateSrcOff[TemplateTokenCount] := 0;   { SYNTHETIC -- see above }
   TemplateSrcLen[TemplateTokenCount] := 0;
   CaptureSyntheticTemplateDirs(TemplateTokenCount);
-  if TokCharLen + Length(funcName) > TOKCHAR_CAP then Error('token char pool overflow');
+  if not TokCharFits(TokCharLen + Length(funcName)) then Error('token char pool overflow');
   for j := 1 to Length(funcName) do
   begin
     TokChars[TokCharLen] := funcName[j];

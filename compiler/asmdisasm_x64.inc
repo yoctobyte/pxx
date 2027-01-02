@@ -921,8 +921,9 @@ var i, len: Integer;
 begin
   len := Length(s);
   if len > STRING_CAP then len := STRING_CAP;
+  if not TokCharFits(len) then Exit;
   for i := 0 to len - 1 do TokChars[i] := s[i + 1];
-  if len > 0 then syswrite(fd, TokChars, len);
+  if len > 0 then syswrite(fd, TokChars[0], len);
 end;
 
 { `-S`: disassemble Code[0..CodeLen-1] (whatever codegen just produced, for

@@ -5541,7 +5541,7 @@ begin
   ASTSOffset[tblNode] := TokCharLen;
   ASTSLen[tblNode] := Length(tbl);
   ASTTk[tblNode] := Ord(tyAnsiString);
-  if TokCharLen + Length(tbl) > TOKCHAR_CAP then Error('token char pool overflow');
+  if not TokCharFits(TokCharLen + Length(tbl)) then Error('token char pool overflow');
   for k := 1 to Length(tbl) do
   begin
     TokChars[TokCharLen] := tbl[k];

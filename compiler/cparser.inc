@@ -361,7 +361,7 @@ begin
   CLocalLabNewLen[CLocalLabCount] := Length(nm);
   for k := 1 to Length(nm) do
   begin
-    if TokCharLen >= TOKCHAR_CAP then Error('C: token char buffer overflow (local label)');
+    if not TokCharFits(TokCharLen + 1) then Error('C: token char buffer overflow (local label)');
     TokChars[TokCharLen] := nm[k];
     Inc(TokCharLen);
   end;
@@ -3703,7 +3703,7 @@ var i, k, u: Integer;
 
   procedure Put(b: Integer);
   begin
-    if TokCharLen >= TOKCHAR_CAP then Error('C: token char buffer overflow (wide string literal)');
+    if not TokCharFits(TokCharLen + 1) then Error('C: token char buffer overflow (wide string literal)');
     TokChars[TokCharLen] := Chr(b and 255);
     Inc(TokCharLen);
   end;
@@ -3808,7 +3808,7 @@ begin
   Result := AllocNode(AN_FLOAT_LIT);
   ASTTk[Result] := Ord(tyExtended);
   ASTIVal[Result] := StrToDoubleBits(txt);
-  if TokCharLen + Length(txt) > TOKCHAR_CAP then Error('token char pool overflow');
+  if not TokCharFits(TokCharLen + Length(txt)) then Error('token char pool overflow');
   ASTSOffset[Result] := TokCharLen;
   ASTSLen[Result] := Length(txt);
   for i := 1 to Length(txt) do begin TokChars[TokCharLen] := txt[i]; Inc(TokCharLen); end;
@@ -28171,7 +28171,7 @@ begin
          CTyFnFindDecl(f, fromIdx, i, retStart, nameTok, lpar, rpar, endTok) then
       begin
         tname := '__pxx_typeof_fn_' + f;
-        if TokCharLen + 2 * Length(tname) + 16 > TOKCHAR_CAP then Exit;
+        if not TokCharFits(TokCharLen + 2 * Length(tname) + 16) then Exit;
         have := False;
         for d := 0 to nDone - 1 do if done[d] = f then have := True;
         if not have then
@@ -28218,7 +28218,7 @@ begin
                          retStart, nameTok, lpar, rpar, endTok) then
       begin
         tname := '__pxx_typeof_mfn_' + f;
-        if TokCharLen + 2 * Length(tname) + 16 > TOKCHAR_CAP then Exit;
+        if not TokCharFits(TokCharLen + 2 * Length(tname) + 16) then Exit;
         have := False;
         for d := 0 to nDone - 1 do if done[d] = '.' + f then have := True;
         if not have then
@@ -28263,7 +28263,7 @@ begin
                          retStart, nameTok, lpar, rpar, endTok) then
       begin
         tname := '__pxx_typeof_mfn_' + f;
-        if TokCharLen + 2 * Length(tname) + 16 > TOKCHAR_CAP then Exit;
+        if not TokCharFits(TokCharLen + 2 * Length(tname) + 16) then Exit;
         have := False;
         for d := 0 to nDone - 1 do if done[d] = '.' + f then have := True;
         if not have then
@@ -28575,7 +28575,7 @@ begin
             end;
             si := nSpecs; Inc(nSpecs);
           end;
-          if TokCharLen + Length(defs[d].name) + 24 > TOKCHAR_CAP then Exit;
+          if not TokCharFits(TokCharLen + Length(defs[d].name) + 24) then Exit;
           Tokens[i] := IdentTok(defs[d].name + '__pxxk' + AIntToStr(si), Tokens[i]);
         end;
         i := e - 1;
@@ -28621,7 +28621,7 @@ begin
           end;
           if j = defs[d].nameTok then
           begin
-            if TokCharLen + Length(defs[d].name) + 24 > TOKCHAR_CAP then Exit;
+            if not TokCharFits(TokCharLen + Length(defs[d].name) + 24) then Exit;
             Put(IdentTok(defs[d].name + '__pxxk' + AIntToStr(si), Tokens[j]));
           end
           else if (j > defs[d].rpar) and (j > keepEnd) and (Tokens[j].Kind = tkIdent) and (Tokens[j - 1].Kind <> tkDot) then
@@ -40137,7 +40137,7 @@ begin
       { anonymous: give it a tag the copies can name }
       Inc(CTdAnonSeq);
       tag := '__pxx_td_anon_' + AIntToStr(CTdAnonSeq);
-      if TokCharLen + Length(tag) > TOKCHAR_CAP then Exit;
+      if not TokCharFits(TokCharLen + Length(tag)) then Exit;
       t := Tokens[b];
       t.Kind := tkIdent;
       t.IVal := 0;

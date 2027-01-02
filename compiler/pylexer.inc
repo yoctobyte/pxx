@@ -125,7 +125,7 @@ begin
   begin
     off := TokCharLen;
     len := Length(sval);
-    if TokCharLen + len >= TOKCHAR_CAP then
+    if not TokCharFits(TokCharLen + len + 1) then
     begin
       CurTok.Line := line;
       Error('token char buffer overflow');
@@ -1278,7 +1278,7 @@ begin
   { the name token, re-pointed at the hidden spelling in the pool }
   Tokens[nameTok].SOffset := TokCharLen;
   Tokens[nameTok].SLen := Length(hidden);
-  if TokCharLen + Length(hidden) >= TOKCHAR_CAP then Error('token char buffer overflow');
+  if not TokCharFits(TokCharLen + Length(hidden) + 1) then Error('token char buffer overflow');
   for i := 1 to Length(hidden) do
   begin
     TokChars[TokCharLen] := hidden[i];
@@ -1423,7 +1423,7 @@ begin
                   begin
                     if selfOff < 0 then
                     begin
-                      if TokCharLen + 4 >= TOKCHAR_CAP then Error('token char buffer overflow');
+                      if not TokCharFits(TokCharLen + 4 + 1) then Error('token char buffer overflow');
                       selfOff := TokCharLen;
                       TokChars[TokCharLen] := 's'; TokChars[TokCharLen + 1] := 'e';
                       TokChars[TokCharLen + 2] := 'l'; TokChars[TokCharLen + 3] := 'f';
@@ -1613,7 +1613,7 @@ begin
       k := dTok[a];
       Inc(PyDecSeq);
       hidden := '__pxxdec' + PyIntLiteralText(PyDecSeq) + '_' + dName[a];
-      if TokCharLen + 2 * Length(hidden) + Length(dName[a]) >= TOKCHAR_CAP then
+      if not TokCharFits(TokCharLen + 2 * Length(hidden) + Length(dName[a]) + 1) then
         Error('token char buffer overflow');
       Tokens[k + 1].SOffset := TokCharLen;
       Tokens[k + 1].SLen := Length(hidden);
@@ -1721,7 +1721,7 @@ end;
 procedure PyNcSetName(k: Integer; const nm: AnsiString);
 var i: Integer;
 begin
-  if TokCharLen + Length(nm) >= TOKCHAR_CAP then Error('token char buffer overflow');
+  if not TokCharFits(TokCharLen + Length(nm) + 1) then Error('token char buffer overflow');
   Tokens[k].Kind := tkIdent;
   Tokens[k].SOffset := TokCharLen;
   Tokens[k].SLen := Length(nm);
