@@ -3726,6 +3726,12 @@ function CParseWideStringLit: Integer;
 var lit, ai, elem, sOff, sLen: Integer;
 begin
   if CStrRunUnit(TokPos - 1) = 2 then elem := Ord(tyUInt16) else elem := Ord(tyInteger);
+  ai := TokPos - 1;
+  while (ai < TokCount) and (Tokens[ai].Kind = tkString) do
+  begin
+    if (CAttrFlags[ai] and 4) <> 0 then elem := Ord(tyUInt32);   { a U"..." piece }
+    Inc(ai);
+  end;
   CWideLitSpan(sOff, sLen);
   lit := AllocNode(AN_STR_LIT);
   ASTSOffset[lit] := sOff;
@@ -4151,6 +4157,7 @@ begin
         ASTTk[node] := Ord(tyInt64)
       else
         ASTTk[node] := Ord(tyInteger);
+      if (CAttrFlags[TokPos - 1] and 64) <> 0 then ASTTk[node] := Ord(tyUInt16);   { u'a' }
       { l/L / ll suffix: at least `long`. `long long` is 64-bit on every target;
         `long` is 64-bit only on LP64. Promote a 32-bit-tagged value so `17L` reads
         as long (C11 _Generic dispatch, printf width). Preserves unsignedness. }
@@ -4178,7 +4185,8 @@ begin
         cannot express: `17L` on ILP32 stays 32-bit (right) but is not an `int`, and
         `17LL` on LP64 is 64-bit like `long` but is not a `long`. _Generic must tell
         them apart (bug-c-generic-long-vs-int-ilp32). }
-      if (CAttrFlags[TokPos - 1] and 32) <> 0 then ASTCLongRank[node] := 2
+      if ((CAttrFlags[TokPos - 1] and 32) <> 0) or
+         ((TARGET_PTR_SIZE < 8) and (IntToTypeKind(ASTTk[node]) in [tyInt64, tyUInt64])) then ASTCLongRank[node] := 2
       else if (CAttrFlags[TokPos - 1] and 16) <> 0 then ASTCLongRank[node] := 1;
       Next;
       Result := node;
@@ -5800,6 +5808,8 @@ begin
           node := AllocNode(AN_INT_LIT);
           ASTIVal[node] := Syms[idx].ConstVal;
           ASTTk[node] := Ord(Syms[idx].TypeKind);
+          { where long has 32 bits, a 64-bit enumerator is a long long }
+          if (TARGET_PTR_SIZE < 8) and (Syms[idx].TypeKind in [tyInt64, tyUInt64]) then ASTCLongRank[node] := 2;
         end
         else
         begin
@@ -12834,7 +12844,7 @@ begin
     if (CEnumBodyMin < -2147483648) or (CEnumBodyMax > 2147483647) then CEnumTypeOfBody := tyInt64
     else CEnumTypeOfBody := tyInt32;
   end
-  else if CEnumBodyMax > 4294967295 then CEnumTypeOfBody := tyUInt64
+  else if CEnumBodyU64 or (CEnumBodyMax > 4294967295) then CEnumTypeOfBody := tyUInt64
   else CEnumTypeOfBody := tyUInt32;
 end;
 
@@ -13598,6 +13608,7 @@ begin
   begin
     CTypeLongLong := (longCount >= 2);
     CTypeLong     := (longCount = 1);
+    if enumFixed and (TARGET_PTR_SIZE < 8) and (base in [tyInt64, tyUInt64]) then CTypeLongLong := True;
   end;
 
   if isVoid then
@@ -37280,7 +37291,7 @@ end;
   Registers each enumerator as a constant (auto-incrementing from 0,
   or from the last explicit value + 1). Leaves CurTok after the closing brace. }
 procedure ParseCEnumBody;
-var nextVal, val: Int64; nm: AnsiString; i, back: Integer;
+var nextVal, val: Int64; nm: AnsiString; i, back, firstSym: Integer; big: Boolean; tk: TTypeKind;
 begin
   { `enum [__attribute__((packed))] [Tag] { ... } [__attribute__((packed))]`:
     the lexer flags the attribute on a token (CAttrFlags bit 0), so look from
@@ -37298,7 +37309,8 @@ begin
   end;
   Next; { consume the opening brace }
   nextVal := 0;
-  CEnumBodyMin := 0; CEnumBodyMax := 0;
+  CEnumBodyMin := 0; CEnumBodyMax := 0; CEnumBodyU64 := False;
+  firstSym := SymCount; big := False;
   while CBlockContinues do
   begin
     if CurTok.Kind = tkIdent then
@@ -37308,14 +37320,19 @@ begin
       begin
         Next;
         val := CEvalConstExpr;
+        big := (val < 0) and CConstUns and CConstWide;   { 2^63 or more }
       end
       else
+      begin
         val := nextVal;
+        big := big and (val <> 0);
+      end;
       { an enumerator is an int if it fits, as in gcc }
-      if (val >= -2147483648) and (val <= 2147483647) then AddConst(nm, tyInt32, val)
+      if big then begin AddConst(nm, tyUInt64, val); CEnumBodyU64 := True; end
+      else if (val >= -2147483648) and (val <= 2147483647) then AddConst(nm, tyInt32, val)
       else if (val > 0) and (val <= 4294967295) then AddConst(nm, tyUInt32, val)
       else AddConst(nm, tyInt64, val);
-      if val < CEnumBodyMin then CEnumBodyMin := val;
+      if (val < CEnumBodyMin) and not big then CEnumBodyMin := val;
       if val > CEnumBodyMax then CEnumBodyMax := val;
       nextVal := val + 1;
       if CurTok.Kind = tkComma then Next;
@@ -37336,6 +37353,15 @@ begin
     if (i < TokCount) and (i < Length(CAttrFlags)) and ((CAttrFlags[i] and 1) <> 0) then
       CEnumBodyPacked := True;
     Next; { consume the closing brace }
+  end;
+  { One enumerator past int makes them all the enum's type, in gcc from the
+    closing brace on: with `enum { A = 1, B = 0x80000000 }`, -1 < A is false.
+    bug-c-an-enumerator-beside-a-big-one-is-not-the-enums-type }
+  if CEnumBodyU64 or (CEnumBodyMin < -2147483648) or (CEnumBodyMax > 2147483647) then
+  begin
+    tk := CEnumTypeOfBody;
+    for i := firstSym to SymCount - 1 do
+      if Syms[i].Kind = skConst then Syms[i].TypeKind := tk;
   end;
 end;
 

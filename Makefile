@@ -32950,6 +32950,14 @@ test-core: $(COMPILER)
 	$(TESTTMP)/c_int128_variadic | diff -u test/c_int128_variadic.expected -
 	./$(COMPILER) --target=aarch64 test/c_int128_variadic.c $(TESTTMP)/c_int128_variadic_a64 > /dev/null
 	tools/run_target.sh aarch64 $(TESTTMP)/c_int128_variadic_a64 | diff -u test/c_int128_variadic.expected -
+	./$(COMPILER) test/c_enumerators_have_the_enums_type.c $(TESTTMP)/c_enumerators_have_the_enums_type > /dev/null
+	$(TESTTMP)/c_enumerators_have_the_enums_type | diff -u test/c_enumerators_have_the_enums_type.expected -
+	./$(COMPILER) --target=i386 test/c_enumerators_have_the_enums_type.c $(TESTTMP)/c_enumerators_have_the_enums_type_i386 > /dev/null
+	tools/run_target.sh i386 $(TESTTMP)/c_enumerators_have_the_enums_type_i386 | diff -u test/c_enumerators_have_the_enums_type_32.expected -
+	./$(COMPILER) test/c_types_of_literals.c $(TESTTMP)/c_types_of_literals > /dev/null
+	$(TESTTMP)/c_types_of_literals | diff -u test/c_types_of_literals.expected -
+	./$(COMPILER) --target=i386 test/c_types_of_literals.c $(TESTTMP)/c_types_of_literals_i386 > /dev/null
+	tools/run_target.sh i386 $(TESTTMP)/c_types_of_literals_i386 | diff -u test/c_types_of_literals_32.expected -
 	./$(COMPILER) test/c_char32_constants_are_unsigned.c $(TESTTMP)/c_char32_constants_are_unsigned > /dev/null
 	$(TESTTMP)/c_char32_constants_are_unsigned | diff -u test/c_char32_constants_are_unsigned.expected -
 	./$(COMPILER) --system-libs=c test/c_system_libs_c_takes_all_of_libc.c $(TESTTMP)/c_system_libs_c_takes_all_of_libc > /dev/null

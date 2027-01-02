@@ -2031,6 +2031,7 @@ begin
     end;
     if SrcPos <= Length(Source) then Inc(SrcPos);
     CurTok.Kind := tkString; CurTok.SVal := s;
+    if isU32 then CLexUnsignedSuffix := True;   { its units are char32_t }
     if wide16 then CurTok.IVal := 2
     else if wide then CurTok.IVal := 1;   { wide string L"..." — decoded at parse time }
     Exit;
@@ -2049,6 +2050,7 @@ begin
     if (SrcPos <= Length(Source)) and (Source[SrcPos] = '''') then Inc(SrcPos);
     { char32_t is unsigned: `-U'a' > 0` bug-c-a-char32-t-constant-is-signed }
     if isU32 then CLexUnsignedSuffix := True;
+    if wide16 then CLexFloatSuffixF := True;   { on an integer: char16_t, an unsigned short }
     CurTok.Kind := tkInteger; Exit;
   end;
 

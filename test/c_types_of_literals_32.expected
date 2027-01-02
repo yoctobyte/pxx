@@ -1,0 +1,46 @@
+2147483647 4 int
+2147483648 8 llong
+4294967295 8 llong
+4294967296 8 llong
+0x7fffffff 4 int
+0x80000000 4 uint
+0xffffffff 4 uint
+0x100000000 8 llong
+037777777777 4 uint
+2147483648U 4 uint
+2147483648L 8 llong
+0x80000000L 4 ulong
+4294967296U 8 ullong
+1L 4 long
+1UL 4 ulong
+1LL 8 llong
+9223372036854775807 8 llong
+0xffffffffffffffff 8 ullong
+-2147483648 8 llong
+2147483648 - 1 8 llong
+1 ? 1 : 2147483648 8 llong
+B 4 uint
+C 4 uint
+N 4 int
+'a' 4 int
+1 << 2 4 int
+sizeof 1 4 uint
+(char)1 + (short)2 4 int
+1u + 1L 4 ulong
+-2147483648 4294967296
+2147483648
+1 1
+-2147483648 4294967296
+3000000000 1
+0
+1
+pp
+u'a' 2 ushort
+U'a' 4 uint
+'a' 4 int
+u"ab"[0] 2 ushort
+U"ab"[0] 4 uint
+"ab"[0] 1 char
+u'a'+1 4 int
+1 65535
+1
