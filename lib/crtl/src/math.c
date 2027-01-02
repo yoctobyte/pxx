@@ -2011,8 +2011,8 @@ static long double __crtl_x87_cos(long double x) {
 }
 
 #define __CRTL_INFL  (0x1p16383L * 0x1p16383L)
-#define __CRTL_L2E   1.44269504088896340736L
-#define __CRTL_LN2   0.69314718055994530942L
+#define __CRTL_L2E   1.442695040888963407359924681001892137L
+#define __CRTL_LN2   0.693147180559945309417232121458176568L
 #define __CRTL_LN2HI 0xb.17217f7p-4L            /* ln 2 in two parts: k * HI is exact */
 #define __CRTL_LN2LO 0xd.1cf79abc9e3b398p-36L
 
@@ -2170,7 +2170,7 @@ static long double __crtl_logl(long double x, long double scale) {
 }
 long double logl(long double x) { return __crtl_logl(x, __CRTL_LN2); }
 long double log2l(long double x) { return __crtl_logl(x, 1.0L); }
-long double log10l(long double x) { return __crtl_logl(x, 0.30102999566398119521L); }
+long double log10l(long double x) { return __crtl_logl(x, 0.301029995663981195213738894724493026L); }
 long double log1pl(long double x) {
   if (fabsl(x) < 0x1p-66L) return x;
   if (fabsl(x) < 0.25L) return __crtl_x87_yl2xp1(__CRTL_LN2, x);
@@ -2286,7 +2286,7 @@ long double powl(long double x, long double y) {
   }
   if (f != 0) {                                 /* x^f = 2^(e f) m^f, m = u.v near one */
     long double fh, fl, a, c;
-    if (u.v < 0.70710678118654752440L) { u.v *= 2; e--; }
+    if (u.v < 0.707106781186547524400844362104849039L) { u.v *= 2; e--; }
     if (y < 0) f = -f;
     fh = (f * 0x1p32L); fh = __crtl_rintl(fh) * 0x1p-32L; fl = f - fh;
     a = fh * e;                                 /* exact: 32 + 15 bits */
@@ -2370,7 +2370,7 @@ static long double __crtl_rempio2l(long double x, int *k) {
   long double n, r;
   int s, q, neg;
   if (fabsl(x) < 0x1p31L) {
-    n = __crtl_rintl(x * 0.63661977236758134308L);
+    n = __crtl_rintl(x * 0.636619772367581343075535053490057448L);
     *k = (int)((long long)n & 3);
     return ((x - n * 0xc.90fdaa2p-3L) - n * 0x2168c234p-63L) - n * 0xc.4c6628b80dc1cd1p-67L;
   }
@@ -2389,7 +2389,7 @@ static long double __crtl_rempio2l(long double x, int *k) {
   s = 0;
   if (w0 >> 63) { w0 = ~w0; w1 = ~w1; w2 = ~w2; s = 1; q++; }
   r = ((long double)w0 + (long double)w1 * 0x1p-64L + (long double)w2 * 0x1p-128L) * 0x1p-64L;
-  r *= 1.57079632679489661923L;
+  r *= 1.570796326794896619231321691639751442L;
   if (s) r = -r;
   *k = (neg ? -q : q) & 3;
   return neg ? -r : r;
@@ -2461,7 +2461,7 @@ long double atanhl(long double x) {
 
 /* erf, erfc and the gammas: a double's precision, a long double's range */
 long double erfl(long double x) {
-  return fabsl(x) < 0x1p-60L ? x * 1.12837916709551257390L : (long double)erf((double)x);
+  return fabsl(x) < 0x1p-60L ? x * 1.128379167095512573896158903121545171L : (long double)erf((double)x);
 }
 long double erfcl(long double x) {
   long double h, s;
@@ -2474,18 +2474,18 @@ long double erfcl(long double x) {
   h = __crtl_rintl(x * 0x1p20L) * 0x1p-20L;     /* h * h is exact */
   s = 1 / (2 * x * x);
   s = 1 - s * (1 - 3 * s * (1 - 5 * s * (1 - 7 * s * (1 - 9 * s * (1 - 11 * s * (1 - 13 * s))))));
-  return expl(-h * h) * expl((h - x) * (h + x)) * s / (x * 1.77245385090551602730L);
+  return expl(-h * h) * expl((h - x) * (h + x)) * s / (x * 1.772453850905516027298167483341145182L);
 }
 static long double __crtl_sinpil(long double x) {          /* sin(pi x), by the period */
   x -= 2 * __crtl_rintl(x / 2);
   if (fabsl(x) > 0.5L) x = copysignl(1.0L, x) - x;
-  return sinl(3.14159265358979323846L * x);
+  return sinl(3.141592653589793238462643383279502884L * x);
 }
 static long double __crtl_stirlingl(long double x) {       /* x > 170 */
   long double i = 1 / x, p = powl(x, x / 2 - 0.25L);       /* in halves: x^x alone overflows */
   long double s = 1 + i * (1.0L / 12 + i * (1.0L / 288 - i * (139.0L / 51840
                   + i * (571.0L / 2488320 - i * (163879.0L / 209018880)))));
-  return 2.50662827463100050242L * p * expl(-x) * p * s;
+  return 2.506628274631000502415765284811045253L * p * expl(-x) * p * s;
 }
 long double tgammal(long double x) {
   long double r;
@@ -2497,7 +2497,7 @@ long double tgammal(long double x) {
   if (truncl(x) == x) return (x - x) / (x - x);
   r = __crtl_sinpil(x);
   if (x < -1760.0L) return copysignl(0.0L, r);
-  return 3.14159265358979323846L / (r * (x < -169.0L ? __crtl_stirlingl(1 - x) : (long double)tgamma((double)(1 - x))));
+  return 3.141592653589793238462643383279502884L / (r * (x < -169.0L ? __crtl_stirlingl(1 - x) : (long double)tgamma((double)(1 - x))));
 }
 long double lgammal(long double x) {
   long double r;
@@ -2505,13 +2505,13 @@ long double lgammal(long double x) {
   if (x > 1000.0L) {
     signgam = 1;
     if (!__crtl_finitel(x)) return x;
-    return x * (logl(x) - 1) - logl(x) / 2 + 0.91893853320467274178L + 1 / (12 * x) - 1 / (360 * x * x * x);
+    return x * (logl(x) - 1) - logl(x) / 2 + 0.918938533204672741780329736405617639L + 1 / (12 * x) - 1 / (360 * x * x * x);
   }
   if (x < -1000.0L && __crtl_finitel(x) && truncl(x) != x) {
     r = lgammal(-x);
     x *= __crtl_sinpil(x);
     signgam = x < 0 ? 1 : -1;
-    return logl(3.14159265358979323846L / fabsl(x)) - r;
+    return logl(3.141592653589793238462643383279502884L / fabsl(x)) - r;
   }
   return lgamma((double)x);
 }

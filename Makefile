@@ -31523,6 +31523,8 @@ test-core: $(COMPILER)
 	$(TESTTMP)/c_negchar | diff -u test/c_a_negative_character_constant_is_an_int.expected -
 	./$(COMPILER) --target=i386 test/c_a_negative_character_constant_is_an_int.c $(TESTTMP)/c_negchar_i386 > /dev/null
 	tools/run_target.sh i386 $(TESTTMP)/c_negchar_i386 | diff -u test/c_a_negative_character_constant_is_an_int.expected -
+	./$(COMPILER) test/c_long_double_powers_of_ten.c $(TESTTMP)/c_ldpow10 > /dev/null
+	$(TESTTMP)/c_ldpow10 | diff -u test/c_long_double_powers_of_ten.expected -
 	./$(COMPILER) test/test_explicit_forms_run_the_class_operators.pas $(TESTTMP)/test_explicit_forms_run_the_class_operators > /dev/null
 	$(TESTTMP)/test_explicit_forms_run_the_class_operators | diff -u test/test_explicit_forms_run_the_class_operators.expected -
 	./$(COMPILER) test/test_class_operators_through_pointers.pas $(TESTTMP)/test_class_operators_through_pointers > /dev/null
@@ -38613,9 +38615,9 @@ test-core: $(COMPILER)
 	# The implicit-libc-import warning lists the program's symbols, never the
 	# compiler-made libc$fflush import.
 	./$(COMPILER) test/c_implicit_libc_import_warning.c $(TESTTMP)/c_ilw26 > $(TESTTMP)/c_ilw26.log 2>&1
-	grep -q 'crtl does not define ffsll ' $(TESTTMP)/c_ilw26.log || { echo 'FAIL: c_ilw26 warning:'; cat $(TESTTMP)/c_ilw26.log; exit 1; }
+	grep -q 'crtl does not define strfry ' $(TESTTMP)/c_ilw26.log || { echo 'FAIL: c_ilw26 warning:'; cat $(TESTTMP)/c_ilw26.log; exit 1; }
 	if grep -q 'libc\$$' $(TESTTMP)/c_ilw26.log; then echo 'FAIL: c_ilw26 warning names a compiler-made libc$$ import'; cat $(TESTTMP)/c_ilw26.log; exit 1; fi
-	tools/expect_same.sh c_ilw26 "$$($(TESTTMP)/c_ilw26)" "ffsll 9"
+	tools/expect_same.sh c_ilw26 "$$($(TESTTMP)/c_ilw26)" "strfry a"
 	# clearenv() -- busybox's `env -i' calls it, and coreutils/env.c would not
 	# compile at all without the declaration.
 	# ROW 1 IS THE TEST AND IT MUST COME FIRST: pxx_env_load() is lazy, so an
