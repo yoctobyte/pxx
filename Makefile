@@ -44511,13 +44511,31 @@ test-aarch64: $(COMPILER)
 	# locals were misaligned in c_every... gcc on the host is the oracle.
 	# A STACK-PASSED FLOAT is a single in its slot's low 4 bytes: it read 0.
 	# feature-c-an-over-aligned-local-is-not-aligned
-	for t in c_aligned_local c_an_over_aligned_local_array_is_aligned c_every_over_aligned_local_is_aligned c_over_aligned_locals_and_stack_parameters c_a64_stack_float_argument; do \
-	  gcc -w -std=gnu99 -o $(TESTTMP)/$${t}_gcc test/$$t.c -lm || exit 1; \
-	  for O in -O0 -O3; do \
-	    ./$(COMPILER) --target=aarch64 $$O test/$$t.c $(TESTTMP)/$${t}_a64 > /dev/null || exit 1; \
-	    tools/expect_same.sh aarch64/$$t$$O "$$(tools/run_target.sh aarch64 $(TESTTMP)/$${t}_a64)" "$$($(TESTTMP)/$${t}_gcc)" || exit 1; \
-	  done; \
-	done
+	gcc -w -std=gnu99 -o $(TESTTMP)/c_aligned_local_gcc test/c_aligned_local.c -lm
+	./$(COMPILER) --target=aarch64 -O0 test/c_aligned_local.c $(TESTTMP)/c_aligned_local_a64 > /dev/null
+	tools/expect_same.sh aarch64/c_aligned_local-O0 "$$(tools/run_target.sh aarch64 $(TESTTMP)/c_aligned_local_a64)" "$$($(TESTTMP)/c_aligned_local_gcc)"
+	./$(COMPILER) --target=aarch64 -O3 test/c_aligned_local.c $(TESTTMP)/c_aligned_local_a64 > /dev/null
+	tools/expect_same.sh aarch64/c_aligned_local-O3 "$$(tools/run_target.sh aarch64 $(TESTTMP)/c_aligned_local_a64)" "$$($(TESTTMP)/c_aligned_local_gcc)"
+	gcc -w -std=gnu99 -o $(TESTTMP)/c_an_over_aligned_local_array_is_aligned_gcc test/c_an_over_aligned_local_array_is_aligned.c -lm
+	./$(COMPILER) --target=aarch64 -O0 test/c_an_over_aligned_local_array_is_aligned.c $(TESTTMP)/c_an_over_aligned_local_array_is_aligned_a64 > /dev/null
+	tools/expect_same.sh aarch64/c_an_over_aligned_local_array_is_aligned-O0 "$$(tools/run_target.sh aarch64 $(TESTTMP)/c_an_over_aligned_local_array_is_aligned_a64)" "$$($(TESTTMP)/c_an_over_aligned_local_array_is_aligned_gcc)"
+	./$(COMPILER) --target=aarch64 -O3 test/c_an_over_aligned_local_array_is_aligned.c $(TESTTMP)/c_an_over_aligned_local_array_is_aligned_a64 > /dev/null
+	tools/expect_same.sh aarch64/c_an_over_aligned_local_array_is_aligned-O3 "$$(tools/run_target.sh aarch64 $(TESTTMP)/c_an_over_aligned_local_array_is_aligned_a64)" "$$($(TESTTMP)/c_an_over_aligned_local_array_is_aligned_gcc)"
+	gcc -w -std=gnu99 -o $(TESTTMP)/c_every_over_aligned_local_is_aligned_gcc test/c_every_over_aligned_local_is_aligned.c -lm
+	./$(COMPILER) --target=aarch64 -O0 test/c_every_over_aligned_local_is_aligned.c $(TESTTMP)/c_every_over_aligned_local_is_aligned_a64 > /dev/null
+	tools/expect_same.sh aarch64/c_every_over_aligned_local_is_aligned-O0 "$$(tools/run_target.sh aarch64 $(TESTTMP)/c_every_over_aligned_local_is_aligned_a64)" "$$($(TESTTMP)/c_every_over_aligned_local_is_aligned_gcc)"
+	./$(COMPILER) --target=aarch64 -O3 test/c_every_over_aligned_local_is_aligned.c $(TESTTMP)/c_every_over_aligned_local_is_aligned_a64 > /dev/null
+	tools/expect_same.sh aarch64/c_every_over_aligned_local_is_aligned-O3 "$$(tools/run_target.sh aarch64 $(TESTTMP)/c_every_over_aligned_local_is_aligned_a64)" "$$($(TESTTMP)/c_every_over_aligned_local_is_aligned_gcc)"
+	gcc -w -std=gnu99 -o $(TESTTMP)/c_over_aligned_locals_and_stack_parameters_gcc test/c_over_aligned_locals_and_stack_parameters.c -lm
+	./$(COMPILER) --target=aarch64 -O0 test/c_over_aligned_locals_and_stack_parameters.c $(TESTTMP)/c_over_aligned_locals_and_stack_parameters_a64 > /dev/null
+	tools/expect_same.sh aarch64/c_over_aligned_locals_and_stack_parameters-O0 "$$(tools/run_target.sh aarch64 $(TESTTMP)/c_over_aligned_locals_and_stack_parameters_a64)" "$$($(TESTTMP)/c_over_aligned_locals_and_stack_parameters_gcc)"
+	./$(COMPILER) --target=aarch64 -O3 test/c_over_aligned_locals_and_stack_parameters.c $(TESTTMP)/c_over_aligned_locals_and_stack_parameters_a64 > /dev/null
+	tools/expect_same.sh aarch64/c_over_aligned_locals_and_stack_parameters-O3 "$$(tools/run_target.sh aarch64 $(TESTTMP)/c_over_aligned_locals_and_stack_parameters_a64)" "$$($(TESTTMP)/c_over_aligned_locals_and_stack_parameters_gcc)"
+	gcc -w -std=gnu99 -o $(TESTTMP)/c_a64_stack_float_argument_gcc test/c_a64_stack_float_argument.c -lm
+	./$(COMPILER) --target=aarch64 -O0 test/c_a64_stack_float_argument.c $(TESTTMP)/c_a64_stack_float_argument_a64 > /dev/null
+	tools/expect_same.sh aarch64/c_a64_stack_float_argument-O0 "$$(tools/run_target.sh aarch64 $(TESTTMP)/c_a64_stack_float_argument_a64)" "$$($(TESTTMP)/c_a64_stack_float_argument_gcc)"
+	./$(COMPILER) --target=aarch64 -O3 test/c_a64_stack_float_argument.c $(TESTTMP)/c_a64_stack_float_argument_a64 > /dev/null
+	tools/expect_same.sh aarch64/c_a64_stack_float_argument-O3 "$$(tools/run_target.sh aarch64 $(TESTTMP)/c_a64_stack_float_argument_a64)" "$$($(TESTTMP)/c_a64_stack_float_argument_gcc)"
 	# DISPOSE FINALIZES THE MANAGED POINTEE. It was FreeMem alone, so a record's
 	# string, a ^string, ^dynarray, ^interface and ^Variant all leaked their
 	# value (pin v438: 56/56/64/16/56 B/iter, 160 for a nested record); fpc 0.
