@@ -1,0 +1,125 @@
+True False True True 2 3 True True 4 1 0 0 0 2 True True -1 False
+False True True False False False False True True True True True
+(True, False, False, False, 2, 'x') (False, False, False, True, 0, '') (False, False, False, True, 2, [])
+(False, False, 1, 1, False, False, True, False, 5, 4, False, 1, False, False, 1, False, 1, 1, 1, True, 1)
+(True, True, 1, 1, True, False, False, True, 4, 0, False, 0, True, False, 0, True, 1, 1, 1, False, 0)
+(False, False, 0, 0, True, False, True, False, 5, 4, False, 0, False, False, 0, False, 0, 0, 0, False, 0)
+(False, False, 0, 0, True, False, False, True, 4, 0, False, 0, False, False, 0, False, 0, 0, 0, False, 0)
+False False 0 1 0 4
+right
+True & (1.5 == v) False
+bool("x") & (1.5 == v) False
+bool(1) & (2 == v) False
+b & (2 == v) False
+w & (2 == v) 0
+(2 == v) & bool("x") False
+bool(x) & (v == 2) False
+bool("x") | (1.5 == v) True
+len("x") & (1.5 == v) 0
+len("x") & (2 > v) 1
+abs(w) & (1 == v) 1
+int("3") & (1 == v) 1
+(bool(1) & b) True
+2.5 * (bool(1) & b) 2.5
+2.5 * (bool(1) & isinstance(3, int)) 2.5
+2.5 * (b & isinstance(3, int)) 2.5
+2.5 * (b & b) 2.5
+3 * (b | True) 3
+w * (bool(0.5) & b) 5
+w + (bool(0.5) & b) 6
+w * (len("ab") & 3) 10
+w * (abs(-2) & 3) 10
+w - (len("ab") | 1) 2
+2 ** (len("ab") & 3) 4
+w * (len("ab") << 2) 40
+-(len("ab") & 1) 0
+w % (len("abc") ^ 1) 1
+(len("ab") & 3) * w 10
+not (bool(1) & b) False
+[w * (len("ab") & 3)] [10]
+w * (ord("a") & 3) 5
+w * (isinstance(3, int) & b) 5
+w * (min(2, 3) & 3) 10
+w * (round(2.2) & 3) 10
+w * (sum([1, 2]) & 2) 10
+w * (f(3) & 1) 5
+w * (hash(3) & 1) 5
+w * (int(2.5) & 3) 10
+w == (len("ab") & 3) False
+w * (len("ab") and 3) 15
+w * (len("ab") == 2) 5
+w * (len("ab") + 3) 25
+w * (len("ab") > 1) 5
+w * (3 & len("ab")) 10
+w * (callable(f) & True) 5
+w * (any([1]) & True) 5
+w * (chr(97) in "a") 5
+w * (bool(1) ^ True) 0
+w / (len("ab") & 3) 2.5
+w // (len("ab") & 3) 2
+bool(1) & (v in [1])  True
+bool(1) & (not b) False
+bool(1) & (w and b) True
+bool(1) & (x is None) False
+bool(1) & (1 < 2 < 3) True
+~(len("ab") & 1) -1
+w * (x == "x") 5
+w * ("x" == x) * 2 10
+True & (1.5 == v) False
+bool("x") & (1.5 == v) False
+bool(1) & (2 == v) False
+b & (2 == v) False
+w & (2 == v) 0
+(2 == v) & bool("x") False
+bool(x) & (v == 2) False
+bool("x") | (1.5 == v) True
+len("x") & (1.5 == v) 0
+len("x") & (2 > v) 1
+abs(w) & (1 == v) 1
+int("3") & (1 == v) 1
+(bool(1) & b) True
+2.5 * (bool(1) & b) 2.5
+2.5 * (bool(1) & isinstance(3, int)) 2.5
+2.5 * (b & isinstance(3, int)) 2.5
+2.5 * (b & b) 2.5
+3 * (b | True) 3
+w * (bool(0.5) & b) 5
+w + (bool(0.5) & b) 6
+w * (len("ab") & 3) 10
+w * (abs(-2) & 3) 10
+w - (len("ab") | 1) 2
+2 ** (len("ab") & 3) 4
+w * (len("ab") << 2) 40
+-(len("ab") & 1) 0
+w % (len("abc") ^ 1) 1
+(len("ab") & 3) * w 10
+not (bool(1) & b) False
+[w * (len("ab") & 3)] [10]
+w * (ord("a") & 3) 5
+w * (isinstance(3, int) & b) 5
+w * (min(2, 3) & 3) 10
+w * (round(2.2) & 3) 10
+w * (sum([1, 2]) & 2) 10
+w * (f(3) & 1) 5
+w * (hash(3) & 1) 5
+w * (int(2.5) & 3) 10
+w == (len("ab") & 3) False
+w * (len("ab") and 3) 15
+w * (len("ab") == 2) 5
+w * (len("ab") + 3) 25
+w * (len("ab") > 1) 5
+w * (3 & len("ab")) 10
+w * (callable(f) & True) 5
+w * (any([1]) & True) 5
+w * (chr(97) in "a") 5
+w * (bool(1) ^ True) 0
+w / (len("ab") & 3) 2.5
+w // (len("ab") & 3) 2
+bool(1) & (v in [1])  True
+bool(1) & (not b) False
+bool(1) & (w and b) True
+bool(1) & (x is None) False
+bool(1) & (1 < 2 < 3) True
+~(len("ab") & 1) -1
+w * (x == "x") 5
+w * ("x" == x) * 2 10

@@ -1,0 +1,68 @@
+# a negative or huge shift count, and >>= by 64 and more
+def t(f):
+    try: return f()
+    except Exception as e: return type(e).__name__ + ": " + str(e)
+def sh(a, n): return a << n
+def shi(a: int, n: int): return a << n
+def sr(a, n): return a >> n
+def sri(a: int, n: int): return a >> n
+n = -1; m = 70; z = 0
+print(t(lambda: 1 << n), t(lambda: 1 >> n), t(lambda: 1 << -1), t(lambda: 1 >> -1))
+print(t(lambda: sh(1, n)), t(lambda: shi(1, n)), t(lambda: sr(1, n)), t(lambda: sri(1, n)))
+print(t(lambda: sh(5, m)), t(lambda: shi(5, m)), t(lambda: sr(-5, m)), t(lambda: sri(-5, m)), t(lambda: sri(5, 64)), t(lambda: sri(-5, 63)))
+print(t(lambda: sh(2 ** 80, n)), t(lambda: sr(2 ** 80, n)), t(lambda: sr(2 ** 80, 79)), t(lambda: 0 << 2 ** 70), t(lambda: 5 >> 2 ** 70), t(lambda: -5 >> 2 ** 70))
+def aug(x, k):
+    x <<= k
+    return x
+def aug2(x: int, k: int):
+    x >>= k
+    return x
+print(t(lambda: aug(3, n)), t(lambda: aug2(3, n)), t(lambda: aug(3, 2)), t(lambda: aug2(-3, 200)), t(lambda: True << -1), t(lambda: True << 3))
+i = -3
+try:
+    y = 8 << i; print("no error", y)
+except ValueError as e: print(e)
+B = 2 ** 70
+print(t(lambda: sh(1, B)), t(lambda: 1 << B), t(lambda: 0 << B), t(lambda: 0 << n), t(lambda: 5 >> B), t(lambda: B >> -B), t(lambda: 1 << -B), t(lambda: B << 3), t(lambda: -B << 3), t(lambda: -B >> 69), t(lambda: 7 >> n), t(lambda: -7 >> n))
+def a(x: int, k: int):
+    x >>= k
+    return x
+def b_(x: int, k: int):
+    x <<= k
+    return x
+def c(k):
+    x = 5
+    x >>= k
+    return x
+def d(k: int):
+    x = 5
+    x >>= k
+    y = 5
+    y <<= k
+    return x, y
+class C:
+    def __init__(s): s.v = 5; s.w: int = -5
+    def go(s, k: int): s.v >>= k; s.w >>= k; return s.v, s.w
+
+def e(k: int):
+    q = [5, -5]
+    q[0] >>= k; q[1] <<= k
+    return q
+for k in (0, 1, 63, 64, 65, 128, 200, -1, -64):
+    for f in (lambda: a(5, k), lambda: a(-5, k), lambda: b_(3, k), lambda: c(k), lambda: d(k), lambda: C().go(k), lambda: e(k)):
+        try: print(f(), end=" ")
+        except ValueError as z: print(z, end=" ")
+    print()
+g = 5; n = 64
+g >>= n; print(g)
+h = 5; h >>= 64; print(h); h = -9; h >>= 1; print(h); h = True; h >>= 1; print(h)
+def w(x: int, k: int):
+    x >>= k
+    return x
+for k in (1, 64, -1):
+    try: print(w(9, k))
+    except ValueError as z: print(z)
+class P:
+    def __init__(s): s.a = 9
+p = P(); n = 65
+p.a >>= n; print(p.a)

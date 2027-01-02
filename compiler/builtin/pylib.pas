@@ -22420,6 +22420,8 @@ procedure PyNoneArith(a, b: Pointer; op: Integer);
 const SYM: array[1..15] of AnsiString = ('+', '-', '*', '//', '%', '&', '|', '^', '<<', '>>', '//', '%', '/', '** or pow()', 'divmod()');
 var ka, kb: Integer; ta, tb: AnsiString; ok, na, nb: Boolean;
 begin
+  if op > 300 then raise MemoryError.Create('');
+  if op > 200 then raise OverflowError.Create('too many digits in integer');
   if op > 100 then raise ValueError.Create('negative shift count');
   if (op < 1) or (op > 15) then Exit;
   { a big int and a type, a function: neither converts to the other }

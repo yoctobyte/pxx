@@ -6397,6 +6397,10 @@ test-nilpy: $(COMPILER)
 	tools/run_target.sh riscv32 $(TESTTMP)/index_by_name_rv | diff -u test/test_nilpy_an_index_for_a_method_by_name.expected -
 	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_class_a_subpackage_reexports_as_a_value.npy $(TESTTMP)/test_nilpy_b89_170_1_26
 	$(TESTTMP)/test_nilpy_b89_170_1_26 | diff -u test/test_nilpy_a_class_a_subpackage_reexports_as_a_value.expected -
+	./$(COMPILER) test/test_nilpy_a_shift_count_python_refuses.npy $(TESTTMP)/test_nilpy_b89_171_1_26
+	$(TESTTMP)/test_nilpy_b89_171_1_26 | diff -u test/test_nilpy_a_shift_count_python_refuses.expected -
+	./$(COMPILER) test/test_nilpy_a_truth_value_beside_a_bitwise_operator.npy $(TESTTMP)/test_nilpy_b89_172_1_26
+	$(TESTTMP)/test_nilpy_b89_172_1_26 | diff -u test/test_nilpy_a_truth_value_beside_a_bitwise_operator.expected -
 	./$(COMPILER) --native-int test/test_nilpy_native_int_option.npy $(TESTTMP)/test_nilpy_b89_164_1_26
 	$(TESTTMP)/test_nilpy_b89_164_1_26 | diff -u test/test_nilpy_native_int_option.expected -
 	./$(COMPILER) --native-int --target=wasm32 -Futest/nilpy_units test/test_nilpy_native_int_option.npy $(TESTTMP)/native_int.wasm > /dev/null

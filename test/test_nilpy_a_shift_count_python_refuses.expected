@@ -1,0 +1,24 @@
+ValueError: negative shift count ValueError: negative shift count ValueError: negative shift count ValueError: negative shift count
+ValueError: negative shift count ValueError: negative shift count ValueError: negative shift count ValueError: negative shift count
+5902958103587056517120 5902958103587056517120 -1 -1 0 -1
+ValueError: negative shift count ValueError: negative shift count 2 0 0 -1
+ValueError: negative shift count ValueError: negative shift count 12 -1 ValueError: negative shift count 8
+negative shift count
+OverflowError: too many digits in integer OverflowError: too many digits in integer 0 ValueError: negative shift count 0 ValueError: negative shift count ValueError: negative shift count 9444732965739290427392 -9444732965739290427392 -2 ValueError: negative shift count ValueError: negative shift count
+5 -5 3 5 (5, 5) (5, -5) [5, -5] 
+2 -3 6 2 (2, 10) (2, -3) [2, -10] 
+0 -1 27670116110564327424 0 (0, 46116860184273879040) (0, -1) [0, -46116860184273879040] 
+0 -1 55340232221128654848 0 (0, 92233720368547758080) (0, -1) [0, -92233720368547758080] 
+0 -1 110680464442257309696 0 (0, 184467440737095516160) (0, -1) [0, -184467440737095516160] 
+0 -1 1020847100762815390390123822295304634368 0 (0, 1701411834604692317316873037158841057280) (0, -1) [0, -1701411834604692317316873037158841057280] 
+0 -1 4820814132776970826625886277023487807566608981348378505904128 0 (0, 8034690221294951377709810461705813012611014968913964176506880) (0, -1) [0, -8034690221294951377709810461705813012611014968913964176506880] 
+negative shift count negative shift count negative shift count negative shift count negative shift count negative shift count negative shift count 
+negative shift count negative shift count negative shift count negative shift count negative shift count negative shift count negative shift count 
+0
+0
+-5
+0
+4
+0
+negative shift count
+0

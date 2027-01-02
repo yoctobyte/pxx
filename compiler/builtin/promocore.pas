@@ -2431,6 +2431,29 @@ begin
   PromoShiftCount := r;
 end;
 
+{ -1, 0 or 1 }
+function PXXPromoSign(a: Pointer): Integer;
+var v: Int64;
+begin
+  if SlotTag(a) = PROMO_TAG_INLINE then
+  begin
+    v := SlotInt(a);
+    if v < 0 then PXXPromoSign := -1 else if v > 0 then PXXPromoSign := 1 else PXXPromoSign := 0;
+  end
+  else if SlotBig(a).neg then PXXPromoSign := -1
+  else PXXPromoSign := 1;
+end;
+
+{ A shift count Python refuses: a negative one and, to the left, one that no
+  memory holds the result of. The hook is NilPy's and raises. }
+procedure PromoShiftRefuse(b: Pointer; left: Boolean);
+begin
+  if PXXNoneArithHook = nil then Exit;
+  if PXXPromoSign(b) < 0 then PXXNoneArithHook(nil, nil, 109);
+  if not left then Exit;
+  if SlotTag(b) <> PROMO_TAG_INLINE then PXXNoneArithHook(nil, nil, 209)
+  else if SlotInt(b) > 34359738368 then PXXNoneArithHook(nil, nil, 309);
+end;
 
 { ---- bitwise: Python two's-complement semantics ---- }
 procedure PXXPromoAnd(dst, a, b: Pointer);
@@ -2505,8 +2528,7 @@ begin
     { 62 rather than 63 leaves the sign bit alone: lim = 2^(62-k), so the
       result is strictly inside Int64 with a bit to spare. k = 62 collapses
       lim to 1 and admits only av = 0, which is correct rather than a special
-      case. A NEGATIVE k falls through to BShl, which returns a unchanged --
-      preserving the existing behaviour rather than inventing one here. }
+      case. A NEGATIVE k falls through to PromoShiftRefuse. }
     if (k >= 0) and (k <= 62) then
     begin
       lim := Int64(1) shl (62 - k);
@@ -2517,6 +2539,13 @@ begin
       end;
     end;
   end;
+  if PXXPromoSign(a) = 0 then
+  begin
+    PromoShiftRefuse(b, False);
+    PXXPromoFromInt(dst, 0);
+    Exit;
+  end;
+  PromoShiftRefuse(b, True);
   StoreBig(dst, BShl(SlotBig(a), PromoShiftCount(b)));
 end;
 
@@ -2543,6 +2572,7 @@ begin
       Exit;
     end;
   end;
+  PromoShiftRefuse(b, False);
   { no number has that many bits }
   if SlotTag(b) <> PROMO_TAG_INLINE then
   begin

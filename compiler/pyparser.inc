@@ -3733,7 +3733,8 @@ procedure PyBitGuard(n: Integer);
   for. bug-nilpy-bitwise-op-rejects-boolean-variable-operand. }
 begin
   if ASTKind[n] <> AN_BINOP then Exit;
-  if ASTSLen[n] = PY_BINOP_PARENED then Exit;
+  { `is` is taken a level above the bitwise operators: from parentheses }
+  if (ASTSLen[n] = PY_BINOP_PARENED) or (ASTSLen[n] = PY_BINOP_IDENTITY) then Exit;
   case ASTIVal[n] of
     Ord(tkEq), Ord(tkNeq), Ord(tkLt), Ord(tkLe), Ord(tkGt), Ord(tkGe):
       Error('Nil Python: parenthesize the comparison next to a bitwise operator');
@@ -3746,7 +3747,8 @@ function PyIsBareCmp(n: Integer): Boolean;
 begin
   Result := False;
   if (n < 0) or (ASTKind[n] <> AN_BINOP) then Exit;
-  if ASTSLen[n] = PY_BINOP_PARENED then Exit;
+  { `is` is taken a level above the bitwise operators: from parentheses }
+  if (ASTSLen[n] = PY_BINOP_PARENED) or (ASTSLen[n] = PY_BINOP_IDENTITY) then Exit;
   case ASTIVal[n] of
     Ord(tkEq), Ord(tkNeq), Ord(tkLt), Ord(tkLe), Ord(tkGt), Ord(tkGe): Result := True;
   end;
@@ -44946,6 +44948,21 @@ begin
                     (k = tkShl) or (k = tkShr);
 end;
 
+function PyAugShiftNode(op: TTokenKind; l, r: Integer): Integer;
+{ `n >>= k` of machine ints: the machine takes the count modulo 64, so 64 was
+  0 and -1 was 63. A count that stands there and is good keeps the machine
+  shift. With --native-int `<<=` too. -1: not this. }
+begin
+  Result := -1;
+  if (op <> tkShr) and not ((op = tkShl) and NilPyNativeInt) then Exit;
+  if not (IntToTypeKind(ASTTk[l]) in [tyInteger, tyInt64, tyBoolean]) or
+     not (IntToTypeKind(ASTTk[r]) in [tyInteger, tyInt64, tyBoolean]) then Exit;
+  if (op = tkShr) and (ASTKind[r] = AN_INT_LIT) then
+    if (ASTIVal[r] >= 0) and (ASTIVal[r] <= 63) then Exit;
+  if op = tkShl then Result := PyCallProc2('pyint_shl', l, r)
+  else Result := PyCallProc2('pyint_shr', l, r);
+end;
+
 function PyAugAtRunTime(op: TTokenKind; l, r: Integer; out wide: Boolean): Boolean;
 { `x op= y` whose static types do not make the plain machine operation: `f &= 1`
   on a float, `s ^= s`, `n *= [1, 2]`, `b //= b` of bools. The run-time operator
@@ -50658,6 +50675,14 @@ begin
           Result := PyMakeUnsupportedOperand;
         Exit;
       end;
+      node := PyAugShiftNode(augTk, lhsNode, CurASTNode);
+      if node >= 0 then
+      begin
+        Result := AllocNode(AN_ASSIGN);
+        ASTLeft[Result] := CloneAST(lhsNode);
+        ASTRight[Result] := node;
+        Exit;
+      end;
       { `o.xs *= 2` / `d[k] *= 2` on a SEQUENCE — the repeat, see PyAugMulNode }
       if augTk = tkStar then
       begin
@@ -50967,6 +50992,14 @@ begin
       end
       else
         Result := PyMakeUnsupportedOperand;
+      Exit;
+    end;
+    node := PyAugShiftNode(augTk, PyMakeIdent(symIdx), CurASTNode);
+    if node >= 0 then
+    begin
+      Result := AllocNode(AN_ASSIGN);
+      ASTLeft[Result] := PyMakeIdent(symIdx);
+      ASTRight[Result] := node;
       Exit;
     end;
     { `xs *= 2` / `s *= 2` on a SEQUENCE — the repeat, see PyAugMulNode }

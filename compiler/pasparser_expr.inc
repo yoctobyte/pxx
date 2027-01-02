@@ -1209,6 +1209,11 @@ begin
   if PyExprMode then
   begin
     PyParseFactorCore;
+    { A factor is never a bare comparison: `bool(x)` is made as `x <> 0`, and
+      PyBitRotate took the `& y` after it into the call. }
+    if CurASTNode >= 0 then
+      if (ASTKind[CurASTNode] = AN_BINOP) and (ASTSLen[CurASTNode] = 0) and
+         (ASTTk[CurASTNode] = Ord(tyBoolean)) then ASTSLen[CurASTNode] := PY_BINOP_PARENED;
     PyNarrowIntMinMax;
     PyProcCallValueIsNone;
     Exit;
