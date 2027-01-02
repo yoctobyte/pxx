@@ -1729,9 +1729,20 @@ procedure EmitElfTlsAddr(sym: Integer);
   routed here. The writer picks the relocation from GlobFixTls.
   With -ftls-model=initial-exec (CTlsInitialExec) a static one takes the
   initial-exec form too, which ld keeps in a shared object loaded at startup.
-  feature-c-thread-local-in-x86-64-objects }
+  feature-c-thread-local-in-x86-64-objects
+  In an executable the only such symbol is a library's thread-local
+  (CApplyThreadLocalStorage): its slot holds the offset from fs that ld.so
+  wrote there (R_X86_64_TPOFF64), so
+      mov rax, [x's slot] ; add rax, fs:[0]
+  bug-cxx17-async-and-call-once-need-tls-variables-of-libstdcxx }
 begin
-  if SymCStaticLink[sym] and not CTlsInitialExec then
+  if not EmitObjMode then
+  begin
+    EmitB($48); EmitB($8B); EmitB($04); EmitB($25);
+    EmitGlobRef(Syms[sym].Offset);
+    EmitB($64); EmitB($48); EmitB($03); EmitB($04); EmitB($25); EmitI32(0);
+  end
+  else if SymCStaticLink[sym] and not CTlsInitialExec then
   begin
     EmitB($64); EmitB($48); EmitB($8B); EmitB($04); EmitB($25); EmitI32(0);
     EmitB($48); EmitB($8D); EmitB($80);

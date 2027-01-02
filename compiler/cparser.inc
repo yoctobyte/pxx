@@ -23927,6 +23927,7 @@ begin
         CopyRelSym[j] := CopyRelSym[j + 1];
         CopyRelLib[j] := CopyRelLib[j + 1];
         CopyRelSize[j] := CopyRelSize[j + 1];
+        CopyRelTls[j] := CopyRelTls[j + 1];
       end;
       Dec(CopyRelCount);
       Exit;
@@ -23935,7 +23936,7 @@ end;
 
 function CHeaderLibraryFor(tok: Integer; const sym: AnsiString;
                            var soname: AnsiString): Boolean; forward;
-procedure CTryCopyRelocImport(idx: Integer; const name: AnsiString);
+procedure CTryCopyRelocImport0(idx: Integer; const name: AnsiString; tls: Boolean);
 var cands: array of AnsiString; nc, i, j, al: Integer; soname, path: AnsiString;
     sz: Int64;
 
@@ -23970,26 +23971,52 @@ begin
   for i := 0 to nc - 1 do
   begin
     if not LdCacheNativePathFor(cands[i], path) then Continue;
-    sz := ElfSoObjectSize(path, name);
+    if tls then sz := ElfSoTlsSize(path, name) else sz := ElfSoObjectSize(path, name);
     if sz <= 0 then Continue;
-    al := 16;
-    if sz >= 32 then al := 32;
-    BSSSize := AlignTo(BSSSize, al);
-    if al > ReqBssAlign then ReqBssAlign := al;
-    Syms[idx].Offset := BSSSize;
-    SymAllocSize[idx] := Integer(sz);
-    Inc(BSSSize, Integer(sz));
+    if tls then
+    begin
+      { the slot ld.so writes the variable's thread-pointer offset into }
+      BSSSize := AlignTo(BSSSize, 8);
+      Syms[idx].Offset := BSSSize;
+      SymAllocSize[idx] := 8;
+      Inc(BSSSize, 8);
+    end
+    else
+    begin
+      al := 16;
+      if sz >= 32 then al := 32;
+      BSSSize := AlignTo(BSSSize, al);
+      if al > ReqBssAlign then ReqBssAlign := al;
+      Syms[idx].Offset := BSSSize;
+      SymAllocSize[idx] := Integer(sz);
+      Inc(BSSSize, Integer(sz));
+    end;
     if CopyRelCount >= Length(CopyRelSym) then
     begin
       j := 2 * CopyRelCount + 8;
       SetLength(CopyRelSym, j); SetLength(CopyRelLib, j); SetLength(CopyRelSize, j);
+      SetLength(CopyRelTls, j);
     end;
     CopyRelSym[CopyRelCount] := idx;
     CopyRelLib[CopyRelCount] := InternStr(cands[i]);
     CopyRelSize[CopyRelCount] := sz;
+    CopyRelTls[CopyRelCount] := tls;
     Inc(CopyRelCount);
     Exit;
   end;
+end;
+
+function SymIsCopyRelocatedC(idx: Integer): Boolean;
+var k: Integer;
+begin
+  Result := False;
+  for k := 0 to CopyRelCount - 1 do
+    if CopyRelSym[k] = idx then begin Result := True; Exit; end;
+end;
+
+procedure CTryCopyRelocImport(idx: Integer; const name: AnsiString);
+begin
+  CTryCopyRelocImport0(idx, name, False);
 end;
 
 procedure CRecordGlobalLinkage(idx: Integer; const name: AnsiString;
@@ -24176,8 +24203,26 @@ begin
     a null __once_call. Left an ordinary extern, CheckUndefinedExternData
     refuses it by name, as it did before C++ thread_local reached the C
     stage. A later definition in this unit comes back here and gets its slot.
-    bug-c-extern-thread-local-import-in-an-executable }
-  if (not EmitObjMode) and (idx < Length(SymObjDataExternOnly)) and SymObjDataExternOnly[idx] then Exit;
+    bug-c-extern-thread-local-import-in-an-executable
+    One a DT_NEEDED library defines as STT_TLS is imported: an 8-byte slot
+    ld.so fills with its offset from fs (R_X86_64_TPOFF64), reached
+    initial-exec style (EmitElfTlsAddr). std::call_once and std::async then
+    link (bug-cxx17-async-and-call-once-need-tls-variables-of-libstdcxx) }
+  if (not EmitObjMode) and (idx < Length(SymObjDataExternOnly)) and SymObjDataExternOnly[idx] then
+  begin
+    if (not SymElfTls[idx]) and (TargetArch = TARGET_X86_64) and (not EmitSharedMode) then
+    begin
+      CTryCopyRelocImport0(idx, Syms[idx].Name, True);
+      if SymIsCopyRelocatedC(idx) then SymElfTls[idx] := True;
+    end;
+    Exit;
+  end;
+  { defined here after all: its own slot, not the library's }
+  if (not EmitObjMode) and SymElfTls[idx] then
+  begin
+    CDropCopyRelocImport(idx);
+    SymElfTls[idx] := False;
+  end;
   if TryAssignThreadVarStorage(idx, '__thread', why, reason) then Exit;
 
   { THE ONE REASON THE PROGRAMMER CAN FIX IS THE ONE THAT STOPS. `why` already

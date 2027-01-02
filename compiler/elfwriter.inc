@@ -726,11 +726,23 @@ begin
   for i := 0 to CopyRelCount - 1 do
   begin
     DataPutU32(copyNameOff[i]);
-    DataPutB($11);
-    DataPutB(0);
-    DataPutU16(1);
-    DataPutU64(0);
-    DataPutU64(CopyRelSize[i]);
+    if CopyRelTls[i] then
+    begin
+      { a library's thread-local: GLOBAL TLS, undefined here }
+      DataPutB($16);
+      DataPutB(0);
+      DataPutU16(0);
+      DataPutU64(0);
+      DataPutU64(0);
+    end
+    else
+    begin
+      DataPutB($11);
+      DataPutB(0);
+      DataPutU16(1);
+      DataPutU64(0);
+      DataPutU64(CopyRelSize[i]);
+    end;
   end;
 
   { SysV hash: one bucket, every symbol on one chain. The loader walks the
@@ -758,8 +770,11 @@ begin
   CopyRelRelaOff := DataLen;
   for i := 0 to CopyRelCount - 1 do
   begin
-    DataPutU64(0); { patched to the variable's address }
-    DataPutU64((Int64(1 + ExternalCount + DynExportCount + i) * 4294967296) + 5); { R_X86_64_COPY }
+    DataPutU64(0); { patched to the variable's address (the TLS slot's) }
+    if CopyRelTls[i] then
+      DataPutU64((Int64(1 + ExternalCount + DynExportCount + i) * 4294967296) + 18) { R_X86_64_TPOFF64 }
+    else
+      DataPutU64((Int64(1 + ExternalCount + DynExportCount + i) * 4294967296) + 5); { R_X86_64_COPY }
     DataPutU64(0);
   end;
 
@@ -788,7 +803,7 @@ begin
   for i := 0 to CopyRelCount - 1 do
   begin
     a := bssBase + BssRemap(Syms[CopyRelSym[i]].Offset);
-    PatchDataU64(CopyRelSymOff + i * 24 + 8, a);
+    if not CopyRelTls[i] then PatchDataU64(CopyRelSymOff + i * 24 + 8, a);
     PatchDataU64(CopyRelRelaOff + i * 24, a);
   end;
 end;

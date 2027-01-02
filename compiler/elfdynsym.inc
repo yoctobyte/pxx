@@ -266,6 +266,16 @@ begin
     ElfSoObjectSize := ElfLastSymSize;
 end;
 
+{ the st_size of thread-local variable `sym` the library defines (STT_TLS),
+  or -1 }
+function ElfSoTlsSize(const libpath, sym: AnsiString): Int64;
+begin
+  ElfSoTlsSize := -1;
+  if ElfSoFindSymbol(libpath, sym, True) and (ElfLastSymType = 6) and
+     (ElfLastSymSize > 0) then
+    ElfSoTlsSize := ElfLastSymSize;
+end;
+
 function ElfSoExportsSymbol(const libpath, sym: AnsiString): Boolean;
 begin
   ElfSoExportsSymbol := ElfSoFindSymbol(libpath, sym, True);

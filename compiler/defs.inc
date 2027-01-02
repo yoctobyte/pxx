@@ -6620,6 +6620,12 @@ var
   CopyRelSym : array of Integer;    { Syms[] index }
   CopyRelLib : array of Integer;    { Strs[] index of the soname (a DT_NEEDED) }
   CopyRelSize : array of Int64;
+  { the entry is a thread-local variable (STT_TLS) of the library: not a copy
+    but an 8-byte .bss slot at the symbol's offset that ld.so fills with the
+    variable's offset from the thread pointer (R_X86_64_TPOFF64), read
+    initial-exec style by EmitElfTlsAddr. bug-cxx17-async-and-call-once-need-
+    tls-variables-of-libstdcxx }
+  CopyRelTls : array of Boolean;
   CopyRelCount : Integer;
   CopyRelSymOff : Integer;          { Data[] offset of the first copy Elf64_Sym }
   CopyRelRelaOff : Integer;         { Data[] offset of the first R_X86_64_COPY }
