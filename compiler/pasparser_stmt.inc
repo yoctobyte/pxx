@@ -101,6 +101,64 @@ begin
   end;
 end;
 
+function QWordConstBelowZero(op: TTokenKind; l, r: Int64; lU, rU: Boolean): Boolean;
+{ l op r with a QWord among them: is the result below zero? lU, rU: that operand
+  is a QWord. A constant keeps its sign then, `QWord(1) - 2` is -1 -- but a sum
+  is a QWord in fpc too, `QWord(3) + -4` is 18446744073709551615.
+  bug-p-a-qword-constant-that-goes-below-zero-wraps }
+var lNeg, rNeg: Boolean;
+begin
+  lNeg := (not lU) and (l < 0);
+  rNeg := (not rU) and (r < 0);
+  Result := False;
+  if op = tkStar then
+    Result := (l <> 0) and (r <> 0) and (lNeg <> rNeg)
+  else if op = tkMinus then
+  begin
+    if lNeg and rNeg then Result := UInt64(-l) > UInt64(-r)
+    else if lNeg then Result := True
+    else if not rNeg then Result := UInt64(l) < UInt64(r);
+  end;
+end;
+
+function QWordConstValue(node: Integer; var v: Int64; var uns: Boolean; depth: Integer): Boolean;
+{ ASTConstIntValue, and the constants with a cast to QWord in them }
+var tk: TTypeKind; a, b: Int64; aU, bU: Boolean;
+begin
+  Result := False;
+  if (node < 0) or (depth > 16) then Exit;
+  tk := IntToTypeKind(ASTTk[node]);
+  uns := tk = tyUInt64;
+  if (ASTKind[node] = AN_PTR_CAST) and (ASTIVal[node] = -1) and TypeIsMachineInt(tk) then
+  begin
+    Result := QWordConstValue(ASTLeft[node], v, aU, depth + 1);
+    if Result then v := ConstApplyCast(v, TypeSlotSize(tk), TypeSigned(tk));
+  end
+  else if (ASTKind[node] = AN_BINOP) and (TTokenKind(ASTIVal[node]) in [tkPlus, tkMinus, tkStar]) then
+  begin
+    if not QWordConstValue(ASTLeft[node], a, aU, depth + 1) then Exit;
+    if not QWordConstValue(ASTRight[node], b, bU, depth + 1) then Exit;
+    Result := True;
+    case TTokenKind(ASTIVal[node]) of
+      tkPlus:  v := a + b;
+      tkMinus: v := a - b;
+      tkStar:  v := a * b;
+    end;
+  end
+  else
+    Result := ASTConstIntValue(node, v, 0);
+end;
+
+procedure NoteQWordConstBelowZero(node: Integer);
+var a, b: Int64; aU, bU: Boolean;
+begin
+  if (not PasSourceNow) or PyExprMode or (ASTTk[node] <> Ord(tyUInt64)) or (ASTKind[node] <> AN_BINOP) then Exit;
+  if not (TTokenKind(ASTIVal[node]) in [tkPlus, tkMinus, tkStar]) then Exit;
+  if not QWordConstValue(ASTLeft[node], a, aU, 0) then Exit;
+  if not QWordConstValue(ASTRight[node], b, bU, 0) then Exit;
+  if QWordConstBelowZero(TTokenKind(ASTIVal[node]), a, b, aU, bU) then ASTTk[node] := Ord(tyInt64);
+end;
+
 function NegWidensToInt64(tk: TTypeKind): Boolean;
 begin
   Result := False;

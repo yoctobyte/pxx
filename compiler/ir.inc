@@ -8303,10 +8303,12 @@ begin
     { a row }
   else
     Exit;
-  if TypeIsFrozenString(elemTk) then Exit;   { owns nothing }
   elemSz := TypeStorageSize(elemTk, elemRec);
+  { dynamic arrays of string[N] are handles too: asked first
+    bug-p-finalize-of-arrays-of-dynamic-arrays-of-short-strings }
   if HandleArrayElem(argAST, elemRec) then
-  begin elemTk := tyRecord; elemSz := TARGET_PTR_SIZE; end;
+  begin elemTk := tyRecord; elemSz := TARGET_PTR_SIZE; end
+  else if TypeIsFrozenString(elemTk) then Exit;   { owns nothing }
   Result := elemSz > 0;
 end;
 

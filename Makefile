@@ -31505,6 +31505,14 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_a_published_propertys_accessor_and_a_descendants_field | diff -u test/test_a_published_propertys_accessor_and_a_descendants_field.expected -
 	./$(COMPILER) test/test_rposex_offsets_past_the_end.pas $(TESTTMP)/test_rposex_offsets_past_the_end > /dev/null
 	$(TESTTMP)/test_rposex_offsets_past_the_end | diff -u test/test_rposex_offsets_past_the_end.expected -
+	./$(COMPILER) test/test_constants_written_as_casts.pas $(TESTTMP)/test_constants_written_as_casts > /dev/null
+	$(TESTTMP)/test_constants_written_as_casts | diff -u test/test_constants_written_as_casts.expected -
+	./$(COMPILER) test/test_constants_written_as_casts_used.pas $(TESTTMP)/test_constants_written_as_casts_used > /dev/null
+	$(TESTTMP)/test_constants_written_as_casts_used | diff -u test/test_constants_written_as_casts_used.expected -
+	./$(COMPILER) test/test_qword_constants_below_zero.pas $(TESTTMP)/test_qword_constants_below_zero > /dev/null
+	$(TESTTMP)/test_qword_constants_below_zero | diff -u test/test_qword_constants_below_zero.expected -
+	./$(COMPILER) test/test_finalize_arrays_of_short_string_arrays.pas $(TESTTMP)/test_finalize_arrays_of_short_string_arrays > /dev/null
+	$(TESTTMP)/test_finalize_arrays_of_short_string_arrays | diff -u test/test_finalize_arrays_of_short_string_arrays.expected -
 	! ./$(COMPILER) test/test_an_address_assigned_to_a_record_error.pas $(TESTTMP)/test_an_address_assigned_to_a_record_error > $(TESTTMP)/test_an_address_assigned_to_a_record_error.log 2>&1
 	test "$$(grep -c "cannot assign an address" $(TESTTMP)/test_an_address_assigned_to_a_record_error.log)" = 3
 	./$(COMPILER) test/test_interfaces_generics_finally_and_variants_with_short_strings.pas $(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings > /dev/null

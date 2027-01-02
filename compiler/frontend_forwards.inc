@@ -147,6 +147,11 @@ procedure NestTok(var buf: array of TRawToken; var n: Integer; k: TTokenKind; co
 function MemberBeatsIntrinsic(var node: Integer; var tk: TTypeKind): Boolean; forward;
 function RecPropByteSize(rec: Integer; const nm: AnsiString): Integer; forward;
 function FindClassVar(ci: Integer; const name: AnsiString): Integer; forward;
+function QWordConstBelowZero(op: TTokenKind; l, r: Int64; lU, rU: Boolean): Boolean; forward;
+procedure NoteQWordConstBelowZero(node: Integer); forward;
+function ConstApplyCast(r: Int64; bytes: Integer; signed: Boolean): Int64; forward;
+function BuiltinScalarSemId(const nm: AnsiString): Integer; forward;
+function ConstUseNode(idx, node: Integer): Integer; forward;
 function SelfMemberTakesName(const nm: AnsiString; qUnit: Integer): Boolean; forward;
 procedure ExpandUnitProperty(asTarget: Boolean); forward;
 function CastTargetBytes(node: Integer): Integer; forward;

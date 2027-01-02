@@ -1,0 +1,5 @@
+word byte int64 short dword qword 
+short long dword int64 short small short small byte 
+char char string string single double 
+short short 
+word byte int64 qword long int64 byte dword word int64 

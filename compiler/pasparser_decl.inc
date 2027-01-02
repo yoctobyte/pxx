@@ -4940,6 +4940,41 @@ begin
   end;
 end;
 
+function ConstWholeCastTk: TTypeKind;
+{ `const A = Word(1);`: the value that starts at the current token is one cast
+  and nothing else -- the kind it casts to, tyUnknown for anything else }
+var i, depth, ai: Integer;
+begin
+  Result := tyUnknown;
+  if (not PasSourceNow) or (CurTok.Kind in [tkLParen, tkString, tkInteger]) or (TokPos >= TokCount) then Exit;
+  { `const B = A` has the type of A }
+  if (CurTok.Kind = tkIdent) and (Tokens[TokPos].Kind = tkSemicolon) then
+  begin
+    i := FindSym(CurTok.SVal);
+    if (i >= 0) and (Syms[i].Kind = skConst) then
+      if SymConstCast[i] <> 0 then Result := IntToTypeKind(SymConstCast[i]);
+    Exit;
+  end;
+  if Tokens[TokPos].Kind <> tkLParen then Exit;
+  depth := 0;
+  i := TokPos;
+  while i < TokCount do
+  begin
+    if Tokens[i].Kind = tkLParen then Inc(depth)
+    else if Tokens[i].Kind = tkRParen then
+    begin
+      Dec(depth);
+      if depth = 0 then break;
+    end;
+    Inc(i);
+  end;
+  if (i + 1 >= TokCount) or (Tokens[i + 1].Kind <> tkSemicolon) then Exit;
+  ai := FindTypeAlias(CurTok.SVal);
+  if ai >= 0 then Result := IntToTypeKind(AliasTk[ai])
+  else if (FindEnumType(CurTok.SVal) >= 0) or (BuiltinScalarSemId(CurTok.SVal) <> SEM_NONE) then Exit
+  else Result := BuiltinTypeNameTk(CurTok.SVal);
+end;
+
 procedure ParseConstSection(clsCi, clsVis: Integer; isResStr: Boolean);
 { clsCi >= 0 (the owning UClass) when this is a class-body `const` section, else
   -1 for a unit/program/record const section. The class context is held in the
@@ -4949,7 +4984,8 @@ procedure ParseConstSection(clsCi, clsVis: Integer; isResStr: Boolean);
   gets parsed by a NESTED on-demand unit compile fired mid-value — that nested
   ParseConstSection(-1,..) sets the global to -1 for its own duration and restores
   ours after (bug-pascal-class-const-visibility, C-frontend crtl-autopull leak). }
-var tcK, tcDepth: Integer;   { dyn-array typed const -> var, see the loop head }
+var wcTk: TTypeKind;
+    tcK, tcDepth: Integer;   { dyn-array typed const -> var, see the loop head }
     tcIns: array[0..0] of TRawToken;
     name: AnsiString; v: Int64;
     cElemSem: Integer;
@@ -6054,7 +6090,9 @@ begin
         { Untyped real constant (`const EPS = 0.001;` / `= -2.5` / `= 1e-9`). FPC
           infers a real-typed const. Store the IEEE-754 double bits tagged
           tyDouble (sign handled by ParseInitVal); a use builds an AN_FLOAT_LIT. }
-        AddConst(name, tyDouble, ParseInitVal);
+        wcTk := ConstWholeCastTk;
+        cOrdIdx := AddConst(name, tyDouble, ParseInitVal);
+        if wcTk = tySingle then SymConstCast[cOrdIdx] := Ord(tySingle);
       end
       else if (CurTok.Kind in [tkTrue, tkFalse]) and
               (Tokens[TokPos].Kind = tkSemicolon) then
@@ -6070,8 +6108,18 @@ begin
       end
       else
       begin
+        wcTk := ConstWholeCastTk;
         v := ConstEval;
-        if CEOrdTk = tyBoolean then
+        if (wcTk = tyChar) or (wcTk = tyWideChar) then
+          AddConst(name, wcTk, v)
+        else if (wcTk in [tyInt8, tyUInt8, tyInt16, tyUInt16, tyUInt32, tyInt64, tyUInt64]) and (CEEnumId < 0) then
+        begin
+          cOrdIdx := AddConst(name, tyInteger, v);
+          if wcTk = tyUInt64 then Syms[cOrdIdx].TypeKind := tyUInt64
+          else if (v > 2147483647) or (v < -2147483648) then Syms[cOrdIdx].TypeKind := tyInt64;
+          SymConstCast[cOrdIdx] := Ord(wcTk);
+        end
+        else if CEOrdTk = tyBoolean then
           { A folded BOOLEAN expression -- `const F = 1 > 0`,
             `const G = (a > b) and (c < d)`, `const H = not F`. ConstEval
             collapses every ordinal to an Int64, so without the CEOrdTk channel

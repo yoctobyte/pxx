@@ -8189,7 +8189,7 @@ begin
   SetLength(SymSubHi, n);          SetLength(SymPtrDepth, n);       SetLength(SymPtrBaseTk, n);
   SetLength(SymPtrBaseRec, n);     SetLength(SymPtrElemArrLen, n);  SetLength(SymPtrElemNDims, n);  SetLength(SymCVla, n);  SetLength(SymPtrElemArrAi, n);  SetLength(SymPtrElemAlias, n);  SetLength(SymPtrElemStrCap, n);  SetLength(SymPtrArrElemPteTk, n);  SetLength(SymPtrElemDynDepth, n);  SetLength(SymArrNDims, n);
   SetLength(SymRTTIOff, n);        SetLength(SymIsHiddenArgTemp, n); SetLength(SymNestedWrites, n); SetLength(SymIsCtorResultTemp, n); SetLength(SymHeldBox, n); SetLength(SymBlockId, n);
-  SetLength(SymStaticLocal, n);   SetLength(SymAbsAliased, n);   SetLength(SymIsOverlay, n);
+  SetLength(SymStaticLocal, n);   SetLength(SymAbsAliased, n);   SetLength(SymConstCast, n);   SetLength(SymIsOverlay, n);
   SetLength(SymDeclTok, n);        SetLength(SymHashPrev, n);       SetLength(SymPtrPointeeConst, n); SetLength(SymCConstObj, n); SetLength(SymCInitByCode, n); SetLength(SymCVis, n);
   SetLength(SymHashBkt, n);
   SetLength(SymCLongRank, n);      SetLength(SymTR, n);
@@ -9814,6 +9814,7 @@ begin
   SymUnitIdx[SymCount] := CurrentUnitIdx; SymDeclImpl[SymCount] := DeclInImplNow;
   SymSyncTypeRef(SymCount);
   SymIsOverlay[SymCount] := False;
+  SymConstCast[SymCount] := 0;
   SymAbsAliased[SymCount] := False;   { recycled slot: an earlier scope's `absolute` must not leak in }
   { A recycled slot could have been an `except .. as e` binder. AddConst is the
     ONE allocator that does not reset the parallel arrays -- SymGenSlot is not

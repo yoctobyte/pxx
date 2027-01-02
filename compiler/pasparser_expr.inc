@@ -2769,6 +2769,18 @@ begin
         sets False cannot see it.
         bug-p-a-sized-boolean-is-true-and-not-true-at-the-same-time }
       left := SemBoolAsBoolean(left);
+      { `not Byte(5)` is -6, as `not 5` is: a constant stays one under a cast.
+        bug-p-a-constant-written-as-a-cast-loses-its-type }
+      if PasSourceNow and (not PyExprMode) and (ASTKind[left] = AN_PTR_CAST) and (ASTIVal[left] = -1) and
+         (ASTSemId[left] = SEM_NONE) and (ASTKind[ASTLeft[left]] = AN_INT_LIT) and
+         (IntToTypeKind(ASTTk[left]) in [tyInt8, tyUInt8, tyInt16, tyUInt16, tyUInt32]) then
+      begin
+        node := AllocNode(AN_INT_LIT);
+        ASTIVal[node] := ConstApplyCast(ASTIVal[ASTLeft[left]], TypeSlotSize(IntToTypeKind(ASTTk[left])),
+                                        TypeSigned(IntToTypeKind(ASTTk[left])));
+        if ASTTk[left] = Ord(tyUInt32) then ASTTk[node] := Ord(tyInt64) else ASTTk[node] := Ord(tyInteger);
+        left := node;
+      end;
       if PasNarrowShift(left) then
       begin
         node := AllocNode(AN_PTR_CAST);
@@ -5058,6 +5070,8 @@ begin
                   end
                   else if (Syms[sci].TypeKind = tyRecord) and (Syms[sci].RecName >= 0) then
                     prevTok := RecSize(Syms[sci].RecName)
+                  else if (Syms[sci].Kind = skConst) and (SymConstCast[sci] <> 0) then
+                    prevTok := TypeSlotSize(IntToTypeKind(SymConstCast[sci]))
                   else
                     prevTok := SizeOfSlot(Syms[sci].TypeKind, SymStrCap[sci]);
                 end
@@ -10385,6 +10399,7 @@ begin
           shape rather than two spellings of it.
           bug-single-char-literal-as-pchar-argument-segfaults }
         if IntToTypeKind(ASTTk[node]) = tyChar then EnsureCharLitSpan(node);
+        node := ConstUseNode(idx, node);
         CurASTNode := node; Next;
       end
       else if (CurProc >= 0) and Procs[CurProc].IsFunc and
@@ -12128,6 +12143,19 @@ begin
   Result := TryScalarNamedCast1(castTk, semId, castCap);
 end;
 
+function ConstUseNode(idx, node: Integer): Integer;
+{ node, the literal a use of constant idx stands for, with the type its cast gave
+  it. bug-p-a-constant-written-as-a-cast-loses-its-type }
+var saved: Integer;
+begin
+  Result := node;
+  if SymConstCast[idx] = 0 then Exit;
+  saved := CurASTNode;
+  CurASTNode := node;
+  if TryScalarNamedCast(IntToTypeKind(SymConstCast[idx]), SEM_NONE, -1) then Result := CurASTNode;
+  CurASTNode := saved;
+end;
+
 function TryExplicitOpCast(n: Integer; castTk: TTypeKind; castCap: Integer): Integer;
 { `operator Explicit(a: TFoo): Integer` — a value cast of a RECORD or CLASS
   operand that has a matching Explicit overload is the conversion CALL, not a
@@ -13093,6 +13121,7 @@ begin
     else
       ASTTk[node] := Ord(tyInteger);
     CheckArithOperandsHaveAMeaning(op, left, right);
+    NoteQWordConstBelowZero(node);
     CurASTNode := node;
     { Keep the side channel with the VALUE. LastExprTk was last written by
       ParseFactor, so after `7 / 2` it held the type of the `2` — and every
@@ -13598,6 +13627,7 @@ begin
     else
       ASTTk[node] := Ord(tyInteger);
     CheckArithOperandsHaveAMeaning(op, left, right);
+    NoteQWordConstBelowZero(node);
     CurASTNode := node;
     { the additive level's half of the same rule — see ParseTerm's note }
     LastExprTk := IntToTypeKind(ASTTk[node]);
@@ -15198,6 +15228,17 @@ begin
     Result := ConstEnumCastWidth(nm, bytes, signed);
   if not Result then
     Result := ConstIntCastWidth(nm, bytes, signed);
+  { `Boolean(1)`: what it gives is settled at the cast itself }
+  if not Result and PasSourceNow then
+    if BuiltinTypeNameTk(nm) = tyBoolean then
+    begin
+      bytes := 1; signed := False; Result := True;
+    end;
+  if not Result and PasSourceNow then
+    if BuiltinTypeNameTk(nm) = tyWideChar then
+    begin
+      bytes := 2; signed := False; Result := True;
+    end;
   { `Pointer(-1)`, as a pointer type with a name of its own already was }
   if not Result and PasSourceNow then
     if CaseEqual(nm, 'Pointer') or CaseEqual(nm, 'CodePointer') or CaseEqual(nm, 'PChar') or
@@ -15546,7 +15587,7 @@ function ConstEvalFactor: Int64;
 { Primary of a const expression: literal / true / false / single-char literal /
   named const / parenthesised expr / integer typecast. Unary +/- binds tightest
   (so -2*3 = -(2)*3 = -6 and 2*-3 = -6). No code emitted. }
-var r: Int64; idx: Integer; castBytes: Integer; castEnumId: Integer; castSigned: Boolean;
+var r: Int64; idx: Integer; castBytes: Integer; castEnumId: Integer; castSigned, castBool: Boolean;
     cName: AnsiString; cQUnit, ceOrd: Integer; hasConstCast, hlHigh: Boolean; sofTk: TTypeKind;
   sofSize: Integer;
     ccBaseCi, ccReg: Integer;
@@ -15611,9 +15652,11 @@ begin
       the inner expression then reinterpret to the cast width. FPC/Delphi fold
       these; ISO Pascal does not. NB: `ConstEval()` needs the parens — a bare
       `ConstEval` in an assignment RHS reads the function result var, not a call. }
+    castBool := PasSourceNow and (castEnumId < 0) and (FindTypeAlias(CurTok.SVal) < 0) and
+                ((BuiltinTypeNameTk(CurTok.SVal) = tyBoolean) or (BuiltinScalarSemId(CurTok.SVal) <> SEM_NONE));
     Next; Expect(tkLParen, '(');
     r := ConstEval(); Expect(tkRParen, ')');
-    r := ConstApplyCast(r, castBytes, castSigned);
+    if not castBool then r := ConstApplyCast(r, castBytes, castSigned);
     { An integer typecast REPLACES the operand's kind, whatever it was -- and an
       8-byte UNSIGNED cast is how `QWord(x)` and `NativeUInt(x)` are spelled, so
       the cast is also the way to ENTER unsigned folding without a High()/Low().
@@ -15621,6 +15664,7 @@ begin
       329 casts a signed bound up and then compares unsigned. }
     if (castBytes = 8) and (not castSigned) then CEOrdTk := tyUInt64
     else CEOrdTk := tyInteger;
+    if castBool then begin r := Ord(r <> 0); CEOrdTk := tyBoolean; end;
     CEEnumId := castEnumId;
   end
   else if CurTok.Kind = tkInteger then
@@ -16024,7 +16068,8 @@ begin
         not a char -- so everything else clears, exactly as before. }
       if (op = tkAnd) and (lTk = tyBoolean) and (CEOrdTk = tyBoolean) then
         lTk := tyBoolean
-      else if unsg then
+      else if unsg and not ((op = tkStar) and
+              QWordConstBelowZero(op, r, v, TkIsUnsigned64(lTk), TkIsUnsigned64(CEOrdTk))) then
       begin lTk := tyUInt64; lEid := -1; end
       else
       begin lTk := tyInteger; lEid := -1; end;
@@ -16065,7 +16110,8 @@ begin
       would compare signed one level up and answer FALSE. Propagating the type
       through the operations that do not need it is the whole reason the
       relational level can trust it. }
-    else if TkIsUnsigned64(lTk) or TkIsUnsigned64(CEOrdTk) then
+    else if (TkIsUnsigned64(lTk) or TkIsUnsigned64(CEOrdTk)) and
+            not QWordConstBelowZero(op, r, v, TkIsUnsigned64(lTk), TkIsUnsigned64(CEOrdTk)) then
     begin lTk := tyUInt64; lEid := -1; end
     else
     begin lTk := tyInteger; lEid := -1; end;

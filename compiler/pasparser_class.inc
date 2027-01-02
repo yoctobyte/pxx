@@ -836,7 +836,8 @@ begin
     ASTIVal[nd] := Syms[si].ConstVal;
     ASTTk[nd] := Ord(Syms[si].TypeKind);
     ASTSemId[nd] := SymSemId[si];
-    outTk := Syms[si].TypeKind;
+    nd := ConstUseNode(si, nd);
+    outTk := IntToTypeKind(ASTTk[nd]);
     Result := nd; Exit;
   end;
   sti := FindStrConst(key);
