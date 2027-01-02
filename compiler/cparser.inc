@@ -3022,6 +3022,7 @@ begin
   Result := CGPtrChainRank(depth, baseTk, baseRec, baseConst, 0);
 end;
 
+function CNodeProcSig(node: Integer; var callee: Integer): Integer; forward;
 function CExprCG(node: Integer): Integer; forward;
 
 { The pointer shape of a pointer-VALUED expression that is not a variable, a
@@ -3167,6 +3168,25 @@ var sym, sub, cgD, cgLvl, cgL, cgR, nd, ai, rec, fi: Integer;
 begin
   Result := 0;
   if node < 0 then Exit;
+  { an object or a result that is a function pointer: its signature }
+  if (ASTTk[node] = Ord(tyPointer)) and
+     (ASTKind[node] in [AN_IDENT, AN_FIELD, AN_INDEX, AN_DEREF, AN_CALL, AN_CALL_IND, AN_PTR_CAST]) and
+     not ((ASTKind[node] = AN_IDENT) and (ASTIVal[node] >= 0) and Syms[ASTIVal[node]].IsArray) then
+  begin
+    sym := CNodeProcSig(node, sub);
+    if sym >= 0 then
+    begin
+      sub := CGAlloc(cgFunc);
+      CGRecA[sub] := sym;
+      if ASTKind[node] = AN_DEREF then
+        { `*fp` is the function, `*pfp` the pointer }
+        if (ASTKind[ASTLeft[node]] = AN_IDENT) and (SymProcSig[ASTIVal[ASTLeft[node]]] >= 0) then
+        begin Result := sub; Exit; end;
+      Result := CGAlloc(cgPtr);
+      CGSubA[Result] := sub;
+      Exit;
+    end;
+  end;
   case ASTKind[node] of
     AN_STR_LIT:
       begin
@@ -3175,7 +3195,10 @@ begin
         CGConstA[CGSubA[Result]] := ASTCLongRank[node] = 4;   { under `(const char *)` }
       end;
     AN_PROCADDR:
-      Result := CGAlloc(cgFunc);             { function — decays to fn-pointer }
+      begin
+        Result := CGAlloc(cgFunc);             { function — decays to fn-pointer }
+        CGRecA[Result] := ASTIVal[node];
+      end;
     AN_IDENT, AN_COMPOUND_LITERAL:
       { a compound literal is its hidden temp (IVal), described as a named
         object of the same type would be: `(int[]){1, 2}` an int array,
@@ -3498,6 +3521,7 @@ begin
     { fn-pointer typedef (e.g. `fptr`): pointer-to-function. }
     Result := CGAlloc(cgPtr);
     CGSubA[Result] := CGAlloc(cgFunc);
+    CGRecA[CGSubA[Result]] := CTypeProcSig;
     for i := 2 to depth do begin p := CGAlloc(cgPtr); CGSubA[p] := Result; Result := p; end;
     Exit;
   end;
@@ -3558,6 +3582,7 @@ end;
 
 { Structural match of an association type (a) against the (already lvalue-
   converted) controlling type (c). Function types match loosely. }
+function CSigsMatch(a, b: Integer): Boolean; forward;
 function CGMatch(a, c: Integer): Boolean;
 begin
   Result := False;
@@ -3568,7 +3593,7 @@ begin
     cgStruct: Result := (CGRecA[a] = CGRecA[c]);
     cgPtr:    Result := CGMatch(CGSubA[a], CGSubA[c]);
     cgArray:  Result := (CGArrLenA[a] = CGArrLenA[c]) and CGMatch(CGSubA[a], CGSubA[c]);
-    cgFunc:   Result := True;
+    cgFunc:   Result := CSigsMatch(CGRecA[a], CGRecA[c]);
     else      Result := True;               { scalar kinds already equal }
   end;
 end;
@@ -7594,6 +7619,7 @@ end;
   LP64, `int` and `long` on ILP32.
   bug-c-types-compatible-p-says-long-and-long-long-are-the-same }
 var CTypeKeyRank: Integer;
+    CTypeKeySig: Integer;   { ...and its function signature, -1 for none }
 
 function CParseOneTypeKey: AnsiString;
 var startTypeof: Boolean; rank: Integer;
@@ -7683,6 +7709,7 @@ begin
      not (IntToTypeKind(baseTk) in [tyInteger, tyInt32, tyUInt32, tyInt64, tyUInt64, tyNativeInt, tyNativeUInt]) then
     rank := -1;
   CTypeKeyRank := rank;
+  CTypeKeySig := CTypeProcSig;
   { `p - q` is a NativeInt here: the long or int it is in C }
   if (baseTk = Ord(tyNativeInt)) and (TARGET_PTR_SIZE = 8) then baseTk := Ord(tyInt64)
   else if (baseTk = Ord(tyNativeUInt)) and (TARGET_PTR_SIZE = 8) then baseTk := Ord(tyUInt64)
@@ -7701,10 +7728,7 @@ begin
       `struct pt_regs *`; typeof(&fn) keyed as a bare pointer). The return
       kind and each parameter's kind; Linux's DEFINE_IDTENTRY_SYSVEC checks
       typeof(&__sysvec_x) against void (*)(struct pt_regs *). }
-    Result := 'F' + AIntToStr(Ord(tk)) + ':' + AIntToStr(Ord(Procs[CTypeProcSig].RetType)) + '(';
-    for d := 0 to Procs[CTypeProcSig].ParamCount - 1 do
-      Result := Result + AIntToStr(Ord(Procs[CTypeProcSig].Params[d].TypeKind)) + ',';
-    Result := Result + ')';
+    Result := 'F:';   { the signatures themselves: CSigsMatch }
     depth := 0; outer := 0;
   end;
   while CurTok.Kind = tkStar do
@@ -7729,18 +7753,18 @@ begin
 end;
 
 function CParseTypesCompatible: Integer;
-var k1, k2: AnsiString; r1: Integer;
+var k1, k2: AnsiString; r1, sg1: Integer;
 begin
   Next;   { the keyword }
   Expect(tkLParen, '(');
   if not IsCTypeTok then Error('__builtin_types_compatible_p: expected a type name');
   k1 := CParseOneTypeKey;
-  r1 := CTypeKeyRank;
+  r1 := CTypeKeyRank; sg1 := CTypeKeySig;
   Expect(tkComma, ',');
   if not IsCTypeTok then Error('__builtin_types_compatible_p: expected a type name');
   k2 := CParseOneTypeKey;
   Expect(tkRParen, ')');
-  if k1 = k2 then Result := 1 else Result := 0;
+  if (k1 = k2) and CSigsMatch(sg1, CTypeKeySig) then Result := 1 else Result := 0;
   if (r1 >= 0) and (CTypeKeyRank >= 0) and (r1 <> CTypeKeyRank) then Result := 0;
 end;
 
@@ -9087,7 +9111,6 @@ var
   { the element record of the row CDerefDecayStride just answered for, or
     REC_NONE: the decayed node carries it, for `( *(p + 2))[1].f` }
   CDerefDecayRec: Integer;
-function CNodeProcSig(node: Integer; var callee: Integer): Integer; forward;
 
 { The node the `*` arm builds for `*x` when x points at an array: the no-op
   decay `x + 0`, stamped with what it steps by. The subscript arm unwraps it so
@@ -12384,6 +12407,81 @@ var
   CFnSigRetDepth, CFnSigRetBaseTk, CFnSigRetBaseRec: Integer;
   CFnSigRetRowDim: array[0..MAX_ARR_DIMS - 1] of Integer;
 
+{ The type the last ParseCDeclType read, as text for CSigRetKey/CSigParKey:
+  the bottom of its pointers, and the levels in depth. tk is its result. }
+function CSigTypeBase(tk: TTypeKind; var depth: Integer): AnsiString;
+var bt, br: Integer;
+begin
+  depth := CTypePtrDepth;
+  if CTypeProcSig >= 0 then
+  begin
+    if depth < 1 then depth := 1;
+    if (CTypeProcSig < Length(CSigRetKey)) and (CSigRetKey[CTypeProcSig] <> '') then
+      Result := '<' + CSigRetKey[CTypeProcSig] + '|' + CSigParKey[CTypeProcSig] + '>'
+    else Result := '?';
+    Exit;
+  end;
+  if (CTypePtrElemProcSig >= 0) or (CTypePtrElemArrLen > 0) or (CTypeTypedefArrLen >= 0) or
+     CTypeTypedefUnsized then begin Result := '?'; Exit; end;
+  if (tk = tyPointer) and (depth = 0) then
+  begin
+    depth := 1; bt := CTypeElemTk; br := CTypeElemRec;
+  end
+  else if depth > 0 then begin bt := CTypePtrBaseTk; br := CTypePtrBaseRec; end
+  else begin bt := Ord(tk); br := CTypeBaseRec; end;
+  if CTypeBaseVoid and ((depth = 0) or (bt = Ord(tyUnknown))) then Result := 'v'
+  else
+  begin
+    if depth > 0 then
+      if (bt = Ord(tyUnknown)) or (bt = Ord(tyPointer)) then begin Result := '?'; Exit; end;
+    if (bt = Ord(tyNativeInt)) and (TARGET_PTR_SIZE = 8) then bt := Ord(tyInt64)
+    else if (bt = Ord(tyNativeUInt)) and (TARGET_PTR_SIZE = 8) then bt := Ord(tyUInt64)
+    else if (bt = Ord(tyNativeInt)) or (bt = Ord(tyInteger)) then bt := Ord(tyInt32)
+    else if bt = Ord(tyNativeUInt) then bt := Ord(tyUInt32);
+    Result := AIntToStr(bt);
+    if bt = Ord(tyRecord) then Result := Result + 'r' + AIntToStr(br)
+    { `int` and `long`, or `long` and `long long`, are one kind }
+    else if IntToTypeKind(bt) in [tyInt32, tyUInt32, tyInt64, tyUInt64] then
+      Result := Result + 'L' + AIntToStr(CDeclLongRank);
+  end;
+  if (depth > 0) and CTypeBaseConst then Result := Result + 'c';
+end;
+
+function CSigTypeText(const base: AnsiString; depth: Integer): AnsiString;
+begin
+  Result := base;
+  while depth > 0 do begin Result := Result + '*'; Dec(depth); end;
+  Result := Result + ',';
+end;
+
+procedure CSigSetKeys(sig: Integer; const ret, par: AnsiString);
+begin
+  if sig < 0 then Exit;
+  if Length(CSigRetKey) <= sig then
+  begin
+    SetLength(CSigRetKey, sig * 2 + 256);
+    SetLength(CSigParKey, sig * 2 + 256);
+  end;
+  { `int f(int); int f();`: the second says nothing of the parameters }
+  if (Pos('?', par) > 0) and (CSigRetKey[sig] <> '') and (CSigParKey[sig] <> '?') then Exit;
+  CSigRetKey[sig] := ret;
+  CSigParKey[sig] := par;
+end;
+
+{ Are two C function types the same one? True when one is not known, and for a
+  part with a '?' in it. bug-c-function-types-match-whatever-their-parameters }
+function CSigsMatch(a, b: Integer): Boolean;
+begin
+  Result := True;
+  if (a < 0) or (b < 0) or (a = b) then Exit;
+  if (a >= Length(CSigRetKey)) or (b >= Length(CSigRetKey)) then Exit;
+  if (CSigRetKey[a] = '') or (CSigRetKey[b] = '') then Exit;
+  if (Pos('?', CSigRetKey[a]) = 0) and (Pos('?', CSigRetKey[b]) = 0) and
+     (CSigRetKey[a] <> CSigRetKey[b]) then begin Result := False; Exit; end;
+  if (Pos('?', CSigParKey[a]) = 0) and (Pos('?', CSigParKey[b]) = 0) and
+     (CSigParKey[a] <> CSigParKey[b]) then Result := False;
+end;
+
 { `T *e` over an array typedef `typedef char *T[2]`: the star loop counted
   the elements' own level too, and read as depth 2 it is a `char **` over an
   array. It is a pointer to the array of pointers, depth 1, the elements'
@@ -12499,7 +12597,11 @@ var
   retRowDim: array[0..MAX_ARR_DIMS - 1] of Integer;
   svN: Integer; svVariadic: Boolean;
   svTypes: array of TTypeKind; svRecs: array of Integer;
+  skRet, skPar, skB: AnsiString; skD, skN: Integer;
 begin
+  skB := CSigTypeBase(fpRet, skD); skRet := CSigTypeText(skB, skD); skPar := '';
+  if CSigRetLoose then skRet := '?,';
+  CSigRetLoose := False;
   fpRank := CDeclLongRank;        { of the return type; the parameters overwrite it }
   fpRetConst := CTypeBaseConst and (fpRet = tyPointer);
   fpNoIntern := CFnSigNoIntern;   { nested fn-pointer parameters parse with interning }
@@ -12541,6 +12643,7 @@ begin
   if CurTok.Kind = tkLParen then
   begin
     Next;                           { consume the parameter-list '(' }
+    if (CurTok.Kind = tkRParen) and (not CStdC23) then skPar := '?';
     while (CurTok.Kind <> tkRParen) and (CurTok.Kind <> tkEOF) do
     begin
       if IsCTypeTok then
@@ -12567,6 +12670,9 @@ begin
           CFnSigPTypes[fpRi] := svTypes[fpRi]; CFnSigPRecIds[fpRi] := svRecs[fpRi];
           CFnSigPNames[fpRi] := 'a';
         end;
+        skB := CSigTypeBase(fpPType, skD);
+        if CTypeIsVoid and (fpPType <> tyPointer) then skB := '';
+        skN := 0;
         if CTypeIsVoid then
         begin
           { (void) — no parameter }
@@ -12602,10 +12708,13 @@ begin
           begin
             while (CurTok.Kind <> tkRBrack) and (CurTok.Kind <> tkEOF) do Next;
             Eat(tkRBrack);
+            Inc(skN);
           end;
           CFnSigPTypes[CFnSigNParams - 1] := tyPointer;
           CFnSigPRecIds[CFnSigNParams - 1] := REC_NONE;
         end;
+        if (skN > 1) or not (CurTok.Kind in [tkComma, tkRParen]) then skB := '?';
+        if skB <> '' then skPar := skPar + CSigTypeText(skB, skD + skN);
       end
       else
       begin
@@ -12619,6 +12728,7 @@ begin
       Eat(tkComma);
     end;
     Eat(tkRParen);
+    if CFnSigVariadic then skPar := skPar + '...';
   end;
   { Register the call signature whether or not the declarator carried a name.
     A NAMED form `ret (*name)(params)` threads CTypeFnPtrName onto the
@@ -12630,6 +12740,7 @@ begin
            AIntToStr(fpRetRec) + ',' + AIntToStr(Ord(fpMsAbi)) + ',' + AIntToStr(fpConv) + ',' +
            AIntToStr(Ord(CFnSigVariadic)) + ',' + AIntToStr(CFnSigNParams) + ':';
   if fpRank > 0 then fpKey := fpKey + 'L' + AIntToStr(fpRank) + ':';
+  fpKey := fpKey + skRet + '|' + skPar + ':';
   if fpRetConst then fpKey := fpKey + 'K:';
   if retDepth >= 2 then
     fpKey := fpKey + 'D' + AIntToStr(retDepth) + '/' + AIntToStr(retBTk) + '/' + AIntToStr(retBRec) + ':';
@@ -12660,6 +12771,7 @@ begin
   fpSig := RegisterProc('$cfnptr', True, fpRet, CFnSigNParams, CFnSigPNames, CFnSigPTypes);
   if Length(CFnSigKeyOfProc) <= fpSig then SetLength(CFnSigKeyOfProc, fpSig * 2 + 256);
   CFnSigKeyOfProc[fpSig] := '';
+  CSigSetKeys(fpSig, skRet, skPar);
   if not fpNoIntern then
   begin
     CFnSigKeyOfProc[fpSig] := fpKey;
@@ -13115,6 +13227,7 @@ begin
                 its own body is the function's RESULT variable }
               base := ParseCDeclType();
               if CTypeIsVoid then isVoid := True;
+              if CDeclLongRank > 0 then tyofLongRank := CDeclLongRank;
               { `typeof(struct ue)`: the record comes along. Without it the
                 base was a record with no record, so `typeof(struct ue) v =
                 {3, 4}` laid v out as nothing (sizeof 8, members read 0) and
@@ -13586,6 +13699,7 @@ begin
   end;
 
   CTypeIsVoid := isVoid;
+  CTypeBaseVoid := isVoid;
   { A TYPEDEF NAME INHERITS THE RANK IT WAS DEFINED WITH. `typedef long T;
     typedef T Alias;` reaches here with longCount = 0 -- no `long` token was
     spelled at this occurrence -- so a rank read from the token count alone
@@ -15228,6 +15342,7 @@ begin
         { a struct result keeps its record in the scalar base: `struct B b,
           (*f)(int);` left it out and the call passed no result pointer }
         if declTk = tyRecord then sibPaLen := scalarRec else sibPaLen := declElemRec;
+        CSigRetLoose := True;   { the globals describe the last parameter read }
         sibPaLen := CParseFnSigGroup(declTk, declElemTk, declElemRec, sibPaLen);
         idx := CAllocDeclVar(name, tyPointer);
         if sibPaLen >= 0 then SymProcSig[idx] := sibPaLen;
@@ -33086,6 +33201,7 @@ end;
 procedure ParseCSubroutine;
 var
   retType, ptype: TTypeKind;
+  skRet, skPar, skB: AnsiString; skD: Integer;   { the signature as text, CSigSetKeys }
   cretV: Int64;   { the constant a body only returns, see ProcConstRetSet }
   cretEmpty: Boolean;   { the body has no statement at all }
   cretSz: Integer;      { the return type's size, to wrap the constant to it }
@@ -33227,6 +33343,7 @@ begin
   retPtrDepth := 0; retPtrBaseTk := Ord(tyUnknown); retPtrBaseRec := REC_NONE;
   retBaseConst := CTypeBaseConst;
   retLongRank := CDeclLongRank;
+  skB := CSigTypeBase(retType, skD); skRet := CSigTypeText(skB, skD); skPar := '';
   if (retType = tyPointer) and
      ((CTypePtrDepth > 0) or (CTypeElemTk <> Ord(tyUnknown))) then
   begin
@@ -33365,6 +33482,7 @@ begin
         CTypeRowInParam := True;
         ptype := ParseCDeclType;
         CTypeRowInParam := False;
+        skB := CSigTypeBase(ptype, skD);
         { `void name(params)` is a FUNCTION-typed parameter returning void
           (C 6.7.6.3p8 makes it a pointer, the arm below), not the `(void)`
           of an empty list: a name or a `(name)` follows. util-linux
@@ -33560,6 +33678,8 @@ begin
             pprocsig[nparams] := CParseFnSigGroup(ptypes[nparams],
                                                   pelemtk[nparams], pelemrec[nparams],
                                                   precid[nparams]);
+            CTypeProcSig := pprocsig[nparams]; CTypePtrDepth := 1;
+            skB := CSigTypeBase(tyPointer, skD);
             ptypes[nparams] := tyPointer;
             pdepths[nparams] := 0;        { a fn-pointer, as the `(*name)` form }
             pbasetk[nparams] := Ord(tyUnknown);
@@ -33656,6 +33776,7 @@ begin
               if apTdN > 0 then
                 Error('C: a variable-length array of an array typedef is not supported as a parameter');
             end;
+            if (apN >= 2) or (apTdN > 0) or (pvlaRank[nparams] > 0) then skB := '?' else Inc(skD);
             { the FIRST dimension decays away; the rest are the pointee's shape }
             { `char *a[2][3]` is `char *(*a)[3]`: the shape `T *q` has over
               `typedef E *T[3]` above. It was taken for a char** and a[1][2]
@@ -33731,6 +33852,7 @@ begin
             end;
             ptypes[nparams] := tyPointer;
           end;
+          skPar := skPar + CSigTypeText(skB, skD);
           Inc(nparams);
         end;
       end
@@ -34169,6 +34291,10 @@ begin
   CProcRetBaseConst[procIdx] := retBaseConst and (retType = tyPointer);
   if Length(CProcRetLongRank) <= procIdx then SetLength(CProcRetLongRank, procIdx + 4096);
   CProcRetLongRank[procIdx] := retLongRank;
+  if emptyList or fnRetIsFunc then skPar := '?'
+  else if isVariadic then skPar := skPar + '...';
+  if fnRetIsFunc then skRet := '?,';
+  CSigSetKeys(procIdx, skRet, skPar);
   ProcRetPtrDepth[procIdx] := retPtrDepth;
   ProcRetPtrBaseTk[procIdx] := retPtrBaseTk;
   ProcRetPtrBaseRec[procIdx] := retPtrBaseRec;

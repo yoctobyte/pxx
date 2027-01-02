@@ -18391,7 +18391,7 @@ begin
   ProcNoSelf[ProcCount]       := False;
   ProcObjRuntimeCopy[ProcCount] := False;   { set when a crtl module supplies the BODY }
   ProcCStaticLink[ProcCount] := False;      { set when the C definition said `static` }
-  ProcCInlineDef[ProcCount] := False;  ProcCEmptyList[ProcCount] := False;  ProcCExtDecl[ProcCount] := False;  ProcCGnuExtInline[ProcCount] := False;
+  ProcCInlineDef[ProcCount] := False;  ProcCEmptyList[ProcCount] := False;  if ProcCount < Length(CSigRetKey) then begin CSigRetKey[ProcCount] := ''; CSigParKey[ProcCount] := ''; end;  ProcCExtDecl[ProcCount] := False;  ProcCGnuExtInline[ProcCount] := False;
   ProcCWeakDef[ProcCount] := False; ProcCVis[ProcCount] := 0;
   ProcCaseSensitive[ProcCount] := DeclCaseSensitive;
   ProcPasExtern[ProcCount] := False;

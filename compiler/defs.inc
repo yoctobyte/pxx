@@ -6157,6 +6157,8 @@ var
   ProcParamDefaultSOff  : array of Integer; { char-pool offset of the string default's text. }
   ProcParamDefaultSLen  : array of Integer; { its length. }
   CurrentCLibrary : AnsiString;
+  CTypeBaseVoid : Boolean; { ...its base is void, pointer or not }
+  CSigRetLoose : Boolean;  { the next CParseFnSigGroup cannot read its result type from the CType* globals }
   CTypeIsVoid : Boolean; { last ParseCDeclType saw bare void (no pointer) }
   CTypeBaseIsEnum : Boolean; { last ParseCDeclType's BASE type was an unsigned `enum`. Only consulted for BITFIELDS: C leaves the signedness
                                of an enum bitfield implementation-defined, and gcc makes it
@@ -6404,6 +6406,10 @@ var
   CTypedefPendingVolatile : Boolean; { ParseCTypedef -> AddCTypedefEx, as CTypedefPendingRank }
   CTypedefPtrDepth : array[0..MAX_CTYPEDEF-1] of Integer; { a POINTER typedef's own star count (`typedef struct D **PPD` = 2); 0 = not a pointer typedef or not recorded. CTypedefElemTk alone says only `pointer to pointer`, so every use of PPD lost the struct and `q[0]->w` read a stray word. bug-c-pointer-to-pointer-struct-member-reads-offset-0 }
   CTypedefPtrBaseTk : array[0..MAX_CTYPEDEF-1] of Integer; { with CTypedefPtrDepth >= 2: the kind under ALL the stars (tyRecord for PPD; its record is CTypedefRec) }
+  { a C function's or function pointer's type as text, by Procs index: the
+    result and the parameters. '' is not known, a '?' in it is a part not told
+    apart. Read by CSigsMatch only (_Generic, __builtin_types_compatible_p) }
+  CSigRetKey, CSigParKey : array of AnsiString;
   CEnumBodyU64 : Boolean;   { ...and one of them is 2^63 or more }
   CEnumBodyMin, CEnumBodyMax : Int64;  { the range of the last ParseCEnumBody's enumerators, 0 included }
   CEnumBodyPacked : Boolean;  { the last body's enum carries __attribute__((packed)), before its brace or after it up to the `;` }
