@@ -19,3 +19,10 @@ Fix options (pick one, do not loosen silently):
   lists them; a generated split keeps one source of truth), or
 - give testmgr the row as its own parallel job class, as cx17row.py does.
 A larger timeout alone only moves the cliff.
+
+## Fixed (4c7eb917f3, 2027-01-01)
+
+The first option: the row is one list, CXX17_ROW in the Makefile, run
+by tools/cxx17_row.sh as 9 testmgr jobs (slice k/9 each). Whatever stays
+in the job named after parse_cases.cpp (parse_cases, the header parse) takes
+0.06 s. Confirm it in the next full run (open-list B14).
