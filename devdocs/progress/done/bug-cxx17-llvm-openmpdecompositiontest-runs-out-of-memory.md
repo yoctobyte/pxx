@@ -101,3 +101,7 @@ of C, equal to g++).
 Still slow: 20 min for one unit, most of it writing and re-lexing 574 MB
 of C. Shorter C names for types with internal linkage would be the next
 step (perf, not a fault).
+
+Not yet linked or run: one static constructor comes out as an undefined
+global (bug-c-a-static-function-declared-then-called-then-defined-stays-an-undefined-global).
+The test binary needs about 30 llvm libraries that the shared g++ build does not have.
