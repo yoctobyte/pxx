@@ -35210,7 +35210,7 @@ begin
     The lexer drops the word and marks the token after it. A typedef'd
     volatile scalar local is seen through CTypedefVolatile. ir_codegen's
     ReloadElimSym, RegcallAssignResidency and UnifiedResidencyAssign. }
-  CBodyMentionsVolatile := CRangeHasVolatile(volFromTok - 1, TokPos);
+  CBodyMentionsVolatile := CRangeHasVolatile(volFromTok - 1, TokPos - 2);   { the current token is Tokens[TokPos - 1], the one after the closing brace: a volatile in the next declaration marks its first token }
   if PxxDbgWants('a.reload', '*') then
     WriteLn('PXXDBG a.reload body ', Procs[procIdx].Name, ' volatile ', CBodyMentionsVolatile);
   CVecKeepBody(procIdx, node);

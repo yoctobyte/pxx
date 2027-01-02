@@ -32,11 +32,18 @@ static long sum_buf(const char *s, long n) {
   return t;
 }
 
+/* The arguments are read from volatiles: a constant argument of a static
+   function is propagated into its body, and a parameter it replaces is not
+   read in the loop, so it is never made resident (the row counted 4 of 8). */
+static volatile int in_n = -7, in_bias = -100000;
+static volatile unsigned in_u = 0xFFFFFFF0u, in_v = 0x80000001u;
+static volatile long in_len = 5, in_blen = 11;
+
 int main(void) {
   long a[5] = {1, -2, 30, -400, 5000};
-  printf("%ld\n", sum_int(-7, -100000));
-  printf("%lu\n", sum_uns(0xFFFFFFF0u, 0x80000001u));
-  printf("%ld\n", sum_ptr(a, 5));
-  printf("%ld\n", sum_buf("pxx-argcopy", 11));
+  printf("%ld\n", sum_int(in_n, in_bias));
+  printf("%lu\n", sum_uns(in_u, in_v));
+  printf("%ld\n", sum_ptr(a, in_len));
+  printf("%ld\n", sum_buf("pxx-argcopy", in_blen));
   return 0;
 }

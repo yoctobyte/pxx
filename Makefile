@@ -39827,6 +39827,10 @@ test-core: $(COMPILER)
 	n=$$(PXXDBG='a.argcopy:*' ./$(COMPILER) -O2 test/c_param_copied_from_its_register.c $(TESTTMP)/c_argcopy 2>&1 | grep -cE 'a.argcopy 1 sum_(int|uns|ptr|buf) '); \
 	  [ $$n -eq 8 ] || { echo "c_argcopy: $$n params copied from their register, want 8"; exit 1; }
 	$(TESTTMP)/c_argcopy | diff -u test/c_param_copied_from_its_register.expected -
+	# a volatile in the declaration after a body is not the body's: f and h
+	# keep their optimisations, g and k (volatile inside) do not
+	tools/expect_same.sh c_volatile_next_decl "$$(PXXDBG='a.reload:*' ./$(COMPILER) -O2 test/c_volatile_of_the_next_declaration_is_not_the_body_s.c $(TESTTMP)/c_volnd 2>&1 | grep -E 'a.reload body [fghk] ' | sort | tr -s '\n' ' ')" "PXXDBG a.reload body f volatile FALSE PXXDBG a.reload body g volatile TRUE PXXDBG a.reload body h volatile FALSE PXXDBG a.reload body k volatile TRUE "
+	tools/expect_same.sh c_volatile_next_decl_run "$$($(TESTTMP)/c_volnd)" "10 10 15 4 1 7"
 	#   ...and under the stack protector, whose canary store sits between the spills and the init
 	n=$$(PXXDBG='a.argcopy:*' ./$(COMPILER) -O2 -fstack-protector-strong -mstack-protector-guard=global test/c_param_copied_from_its_register.c $(TESTTMP)/c_argcopy_ssp 2>&1 | grep -cE 'a.argcopy 1 sum_buf '); \
 	  [ $$n -eq 2 ] || { echo "c_argcopy: $$n sum_buf params copied under -fstack-protector-strong, want 2"; exit 1; }
