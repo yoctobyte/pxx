@@ -31519,6 +31519,10 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_class_references_class_vars_and_nested_types | diff -u test/test_class_references_class_vars_and_nested_types.expected -
 	./$(COMPILER) test/test_format_star_arguments.pas $(TESTTMP)/test_format_star_arguments > /dev/null
 	$(TESTTMP)/test_format_star_arguments | diff -u test/test_format_star_arguments.expected -
+	./$(COMPILER) test/c_a_negative_character_constant_is_an_int.c $(TESTTMP)/c_negchar > /dev/null
+	$(TESTTMP)/c_negchar | diff -u test/c_a_negative_character_constant_is_an_int.expected -
+	./$(COMPILER) --target=i386 test/c_a_negative_character_constant_is_an_int.c $(TESTTMP)/c_negchar_i386 > /dev/null
+	tools/run_target.sh i386 $(TESTTMP)/c_negchar_i386 | diff -u test/c_a_negative_character_constant_is_an_int.expected -
 	./$(COMPILER) test/test_explicit_forms_run_the_class_operators.pas $(TESTTMP)/test_explicit_forms_run_the_class_operators > /dev/null
 	$(TESTTMP)/test_explicit_forms_run_the_class_operators | diff -u test/test_explicit_forms_run_the_class_operators.expected -
 	./$(COMPILER) test/test_class_operators_through_pointers.pas $(TESTTMP)/test_class_operators_through_pointers > /dev/null

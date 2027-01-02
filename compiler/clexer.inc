@@ -2046,7 +2046,10 @@ begin
       bug-c-a-character-constant-above-7f-is-positive }
     if (not wide) and (not isU8) and (CurTok.IVal > 127) and (CurTok.IVal < 256) and
        CPlainCharSigned then
+    begin
       CurTok.IVal := CurTok.IVal - 256;
+      CLexFloatSuffixF := True;   { on a NEGATIVE integer: this, and no literal of 2^63 or more }
+    end;
     if (SrcPos <= Length(Source)) and (Source[SrcPos] = '''') then Inc(SrcPos);
     { char32_t is unsigned: `-U'a' > 0` bug-c-a-char32-t-constant-is-signed }
     if isU32 then CLexUnsignedSuffix := True;

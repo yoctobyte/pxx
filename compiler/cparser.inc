@@ -4157,7 +4157,7 @@ begin
         ASTTk[node] := Ord(tyInt64)
       else
         ASTTk[node] := Ord(tyInteger);
-      if (CAttrFlags[TokPos - 1] and 64) <> 0 then ASTTk[node] := Ord(tyUInt16);   { u'a' }
+      if ((CAttrFlags[TokPos - 1] and 64) <> 0) and (CurTok.IVal >= 0) then ASTTk[node] := Ord(tyUInt16);   { u'a' }
       { l/L / ll suffix: at least `long`. `long long` is 64-bit on every target;
         `long` is 64-bit only on LP64. Promote a 32-bit-tagged value so `17L` reads
         as long (C11 _Generic dispatch, printf width). Preserves unsignedness. }
@@ -12841,7 +12841,7 @@ begin
   end;
   if CEnumBodyMin < 0 then
   begin
-    if (CEnumBodyMin < -2147483648) or (CEnumBodyMax > 2147483647) then CEnumTypeOfBody := tyInt64
+    if CEnumBodyU64 or (CEnumBodyMin < -2147483648) or (CEnumBodyMax > 2147483647) then CEnumTypeOfBody := tyInt64
     else CEnumTypeOfBody := tyInt32;
   end
   else if CEnumBodyU64 or (CEnumBodyMax > 4294967295) then CEnumTypeOfBody := tyUInt64
@@ -36703,6 +36703,7 @@ begin
       CConstUns := True;
       CConstWide := (Result < 0) or (Result > $FFFFFFFF);
     end
+    else if (Result < 0) and ((fl and 64) <> 0) then   { '\xff': an int, see CLexOne }
     else if (Result < 0) then begin CConstUns := True; CConstWide := True; end
     else if (Result > $FFFFFFFF) or (((fl and 8) = 0) and (Result > 2147483647)) then
       CConstWide := True
@@ -37357,7 +37358,9 @@ begin
   { One enumerator past int makes them all the enum's type, in gcc from the
     closing brace on: with `enum { A = 1, B = 0x80000000 }`, -1 < A is false.
     bug-c-an-enumerator-beside-a-big-one-is-not-the-enums-type }
-  if CEnumBodyU64 or (CEnumBodyMin < -2147483648) or (CEnumBodyMax > 2147483647) then
+  if CEnumBodyU64 and (CEnumBodyMin < 0) then
+    { no 64-bit type holds them all (gcc takes __int128): each keeps its own }
+  else if CEnumBodyU64 or (CEnumBodyMin < -2147483648) or (CEnumBodyMax > 2147483647) then
   begin
     tk := CEnumTypeOfBody;
     for i := firstSym to SymCount - 1 do
