@@ -3811,6 +3811,15 @@ begin
   if not ok then FmtBadArg(fmt);
 end;
 
+{ the argument of a `*` width or precision is a number, and nothing else: a
+  Char's code made a field of 98 blanks }
+procedure FmtCheckStar(const args: array of const; ai: Integer; const fmt: AnsiString);
+begin
+  if (ai < 0) or (ai > High(args)) then FmtBadArg(fmt);
+  if not (args[ai].VType in [vtInteger, vtInt64, vtQWord, vtVariant]) then
+    raise EConvertError.Create('Invalid format specifier : "' + fmt + '"');
+end;
+
 { Read one array-of-const element as Int64 / string / double. }
 function FmtArgInt(const v: TVarRec): Int64;
 var sv: AnsiString; dv: Double;
@@ -4507,7 +4516,7 @@ begin
       six on the right, it does not left-align — so take the magnitude. }
     if (i <= n) and (fmt[i] = '*') then
     begin
-      FmtCheckArg('d', args, argIdx, fmt);
+      FmtCheckStar(args, argIdx, fmt);
       width := Integer(FmtArgInt(args[argIdx]));
       if width < 0 then width := -width;
       Inc(argIdx); Inc(i);
@@ -4521,7 +4530,7 @@ begin
       Inc(i); hasPrec := True;
       if (i <= n) and (fmt[i] = '*') then
       begin
-        FmtCheckArg('d', args, argIdx, fmt);
+        FmtCheckStar(args, argIdx, fmt);
         prec := Integer(FmtArgInt(args[argIdx]));
         if prec < 0 then prec := 0;
         Inc(argIdx); Inc(i);

@@ -1,0 +1,7 @@
+%*d -> [ !! EConvertError Invalid format specifier : "%*d"
+%*d -> [ !! EConvertError Invalid format specifier : "%*d"
+%*d -> [ !! EConvertError Invalid format specifier : "%*d"
+%.*d -> [ !! EConvertError Invalid format specifier : "%.*d"
+%*.*d| -> [   007|]
+%*d| -> [     7|]
+%.*f -> [2.5]
