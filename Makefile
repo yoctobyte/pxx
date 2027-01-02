@@ -27414,6 +27414,12 @@ test-core: $(COMPILER)
 	$(TESTTMP)/cinit2 | diff -u test/c_local_multi_dimensional_initialisers.expected -
 	./$(COMPILER) test/c_a_flexible_array_member_from_a_string.c $(TESTTMP)/cinit3 > /dev/null
 	$(TESTTMP)/cinit3 | diff -u test/c_a_flexible_array_member_from_a_string.expected -
+	# ...and at -O0/-O1, where the block-scope static is set up at run time: its
+	# grown storage was a frame slot, so it lay before .bss, over .data
+	./$(COMPILER) -O0 test/c_a_flexible_array_member_from_a_string.c $(TESTTMP)/cinit3_o0 > /dev/null
+	$(TESTTMP)/cinit3_o0 | diff -u test/c_a_flexible_array_member_from_a_string.expected -
+	./$(COMPILER) -O1 test/c_a_flexible_array_member_from_a_string.c $(TESTTMP)/cinit3_o1 > /dev/null
+	$(TESTTMP)/cinit3_o1 | diff -u test/c_a_flexible_array_member_from_a_string.expected -
 	./$(COMPILER) test/c_int128_to_and_from_floats.c $(TESTTMP)/cinit4 > /dev/null
 	$(TESTTMP)/cinit4 | diff -u test/c_int128_to_and_from_floats.expected -
 	# Calls through pointers whose result points at an array or a function; gcc's output.

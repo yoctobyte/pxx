@@ -14483,7 +14483,7 @@ end;
   elements live past sizeof (gcc does the same; the symbol's st_size covers
   them). Repoints the row at a fresh slot, as CGrowGlobalRecord does. }
 procedure CGrowGlobalBytes(idx, need, align: Integer);
-var grown: Integer;
+var grown, savedCurProc: Integer;
     wasData: Boolean;
 begin
   if (idx < 0) or (need <= SymAllocSize[idx]) then Exit;
@@ -14492,7 +14492,15 @@ begin
   if align < 8 then align := 8;
   AllocMinAlign := align;
   if align > ReqBssAlign then ReqBssAlign := align;
+  { the new storage is a global: inside a function (a block-scope static
+    with a flexible array member, `static struct f s = {3, "static"}`)
+    AllocArray made a FRAME slot, and its negative offset was taken as the
+    static's .bss offset, so s lay before .bss, over the end of .data. The
+    one-time guard below does the same. }
+  savedCurProc := CurProc;
+  CurProc := -1;
   grown := AllocArray('', tyUInt8, 0, need - 1);
+  CurProc := savedCurProc;
   AllocMinAlign := 0;
   Syms[idx].Offset := Syms[grown].Offset;
   SymAllocSize[idx] := SymAllocSize[grown];
