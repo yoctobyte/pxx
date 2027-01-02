@@ -4509,6 +4509,8 @@ begin
   { once, whether the answer is known already or asked of a type at a time }
   if xAsgn < 0 then
   begin
+    { a lambda is a callable only boxed, no pointer in a name }
+    if IntToTypeKind(ASTTk[xNode]) = tyPointer then xNode := PyForceVariant(xNode);
     left := AllocNode(AN_ARG);
     node := PyOperandFirst(xNode, left);
     if node <> left then xAsgn := ASTLeft[node];

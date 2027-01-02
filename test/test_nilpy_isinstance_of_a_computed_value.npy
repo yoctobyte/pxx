@@ -1,0 +1,7 @@
+# isinstance of what is computed there and then
+import types, functools
+class C:
+    def m(s): pass
+def f(): return 1
+def g(): yield 1
+print(isinstance(lambda: 1, types.LambdaType), isinstance((lambda: 1)(), int), isinstance(f, types.FunctionType), isinstance(C().m, types.MethodType), isinstance(g(), types.GeneratorType), isinstance(functools.partial(f), functools.partial), isinstance(C, type), isinstance(print, types.BuiltinFunctionType), isinstance(f(), (str, int)), isinstance(f() + 0.5, float), isinstance(str(1), str), isinstance(iter([]), list), isinstance(type(3), type), isinstance(C(), C), isinstance({1: 2}.items(), dict), isinstance(lambda: 1, int), isinstance(bytes(2), bytes), isinstance(not f(), bool), isinstance(-f(), int), isinstance([f()] * 2, list), isinstance(Exception("a"), BaseException))

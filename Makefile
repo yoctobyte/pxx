@@ -6431,6 +6431,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_b89_186_1_26 | diff -u test/test_nilpy_a_metaclass_is_the_type_of_its_classes.expected -
 	./$(COMPILER) test/test_nilpy_one_lambda_for_str_and_repr.npy $(TESTTMP)/test_nilpy_b89_187_1_26
 	$(TESTTMP)/test_nilpy_b89_187_1_26 | diff -u test/test_nilpy_one_lambda_for_str_and_repr.expected -
+	./$(COMPILER) test/test_nilpy_isinstance_of_a_computed_value.npy $(TESTTMP)/test_nilpy_b89_196_1_26
+	$(TESTTMP)/test_nilpy_b89_196_1_26 | diff -u test/test_nilpy_isinstance_of_a_computed_value.expected -
 	./$(COMPILER) --native-int test/test_nilpy_native_int_option.npy $(TESTTMP)/test_nilpy_b89_164_1_26
 	$(TESTTMP)/test_nilpy_b89_164_1_26 | diff -u test/test_nilpy_native_int_option.expected -
 	./$(COMPILER) --native-int --target=wasm32 -Futest/nilpy_units test/test_nilpy_native_int_option.npy $(TESTTMP)/native_int.wasm > /dev/null

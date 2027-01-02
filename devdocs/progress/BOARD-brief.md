@@ -5,7 +5,7 @@ _ranked queue head, live locks, and what not to claim. Full grid with_
 _summaries: [`BOARD.md`](./BOARD.md). Per-track queue:_
 _`tools/progress.sh ready --track X`; single pick: `next --track X`._
 
-`working:3 unfinished:43 blocked:8 backlog:14 backlog_new:2 backlog-umbrella:17 backlog-core:113 backlog-nilpy:39 backlog-tools:72 backlog-pascal:20 backlog-decide:47 backlog-libs:22 backlog-cfront:39 backlog-web:9 backlog-windows:2 backlog-docs:1 backlog-esp:4 experimental:20 rainy-day:53 low-prio:79 known-incompat:6 float:23 done-followup:3 decided:157 done:6525 rejected:90`
+`working:3 unfinished:42 blocked:8 backlog:14 backlog_new:2 backlog-umbrella:17 backlog-core:114 backlog-nilpy:39 backlog-tools:74 backlog-pascal:24 backlog-decide:47 backlog-libs:22 backlog-cfront:41 backlog-web:9 backlog-windows:2 backlog-docs:1 backlog-esp:4 experimental:20 rainy-day:53 low-prio:79 known-incompat:6 float:23 done-followup:3 decided:157 done:6580 rejected:90`
 
 ## Held now (working/ — do not touch these files)
 
@@ -13,7 +13,7 @@ _`tools/progress.sh ready --track X`; single pick: `next --track X`._
 - `feature-port-libc-family-openbsd-netbsd-minix` [A] — owner: pxx2 (taken over 2026-12-22 from pxx2-bsd, which is not running; no unlanded work found: no branch, stash or worktree of its own)
 - `feature-port-windows-pe` [M] — owner: the kernels session (BSD/Minix/OpenBSD ports)
 
-## unfinished (43) — parked mid-flight; re-claim, do not duplicate
+## unfinished (42) — parked mid-flight; re-claim, do not duplicate
 
 - `bug-a-a-frontend-cannot-see-that-a-backend-calls-library-routines-it-never-mentions` [A]
 - `bug-a-nilpy-on-cross-targets-four-remaining-walls` [A]
@@ -29,7 +29,6 @@ _`tools/progress.sh ready --track X`; single pick: `next --track X`._
 - `feature-a-a-stackful-coroutine-is-four-targets-only-so-examples-net-httpdemo-cannot-cross` [A]
 - `feature-a-build-a-reduced-compiler-by-selecting-frontends-and-targets` [A]
 - `feature-a-dynamic-array-of-frozen-strings` [A] — blocked-by: decide-a-what-is-a-plain-frozen-strings-capacity-255-or-eight-megabytes
-- `feature-a-record-rtti-descriptors-for-initializearray-and-finalizearray` [A]
 - `feature-a-there-is-no-read-only-load-segment-so-nothing-can-be-flash-resident` [A]
 - `feature-a-unreferenced-class-rtti-keeps-every-method-alive` [A]
 - `feature-a-xtensa-should-not-need-a-flag-to-build-a-large-image` [A+S]
@@ -70,7 +69,7 @@ _`tools/progress.sh ready --track X`; single pick: `next --track X`._
 - `regression-test-sqlite-threads-aarch64-output-mismatch-untracked-since-08-29` [A]
 - `task-e-decompose-a-lekkerzeilen-roofs-frame-so-two-perf-tickets-stop-guessing-at-their-own-prize` [E]
 
-## Ready — top 30 of 414, ranked
+## Ready — top 30 of 422, ranked
 
 - `[p 95] [A]` perf-a-every-return-releases-every-managed-local-even-the-untouched-ones (unblocks 1)
 - `[p 95] [N]` perf-n-one-computed-getattr-in-any-imported-module-boxes-every-method-in-the-program (unblocks 1)
@@ -84,7 +83,6 @@ _`tools/progress.sh ready --track X`; single pick: `next --track X`._
 - `[p 80] [B]` feature-busybox-kiosk-selfhosting-target
 - `[p 80] [A]` umbrella-track-p-and-a-have-no-open-bugs
 - `[p 75] [A]` bug-a-pascal-nilpy-rust-and-zig-over-align-an-8-byte-member-on-i386 (unblocks 1)
-- `[p 75] [A]` feature-a-record-rtti-descriptors-for-initializearray-and-finalizearray (unblocks 1)
 - `[p 75] [P]` feature-pascal-management-operators-copy-and-addref (unblocks 1)
 - `[p 75] [P]` feature-pascal-management-operators-nested-and-array (unblocks 1)
 - `[p 75] [N]` feature-n-register-every-module-s-classes-before-any-module-s-methods-are-typed
@@ -96,11 +94,12 @@ _`tools/progress.sh ready --track X`; single pick: `next --track X`._
 - `[p 70] [A]` bug-a-the-signal-alt-stack-is-32768-bytes-of-unconditional-bss (unblocks 1)
 - `[p 70] [A]` feature-a-an-extern-only-variable-still-reserves-its-storage (unblocks 1)
 - `[p 70] [A+O]` feature-opt-rtti-emit-on-use (unblocks 1)
-- `[p 70] [P]` bug-p-a-currency-beyond-9e11-is-not-exact
 - `[p 70] [T]` bug-t-a-recipe-that-self-skips-a-missing-oracle-is-not-counted-as-a-coverage-hole
 - `[p 68] [E]` feature-demo-songformatter-pxx-target
 - `[p 65] [U]` decide-t-the-full-suite-hook-refuses-prose-about-the-suite (unblocks 5)
 - `[p 65] [A]` bug-a-a-hand-built-com-interface-cannot-be-called (unblocks 1)
 - `[p 65] [T]` bug-t-run-target-sh-s-exit-code-is-discarded-at-1082-call-sites
+- `[p 65] [T]` bug-t-six-real-program-jobs-are-in-no-tier-so-they-never-run
+- `[p 65] [T]` bug-t-the-job-map-cannot-be-asked-whether-a-given-source-was-exercised
 
-_384 more ready — `tools/progress.sh ready --track X` for a lane's full queue._
+_392 more ready — `tools/progress.sh ready --track X` for a lane's full queue._
