@@ -17390,9 +17390,9 @@ test-core: $(COMPILER)
 	# report that the bounds are wrong. The `neg` rows use (i+5)*10 rather than
 	# i*10 because the symmetric version sums to 0 -- the same 0 a slice returning
 	# nothing prints.
-	./$(COMPILER) test/test_an_open_array_slice_passes_a_sub_range.pas $(TESTTMP)/test_slice26
+	./$(COMPILER) test/test_an_open_array_slice_passes_a_sub_range.pas $(TESTTMP)/test_oaslice26
 	tools/expect_same.sh test_an_open_array_slice_passes_a_sub_range \
-	  "$$($(TESTTMP)/test_slice26)" \
+	  "$$($(TESTTMP)/test_oaslice26)" \
 	  "$$(cat test/test_an_open_array_slice_passes_a_sub_range.expected)"
 	# `a + [4]`, `[0] + a`, `a += [5]`, `Concat(a, [x])`. An element list arrives
 	# as a SET -- `[...]` is a set until something names its element type -- and in
@@ -22436,8 +22436,8 @@ test-core: $(COMPILER)
 	# The name->kind table used to exist twice; a dozen names that declared fine
 	# were "undefined variable" in a cast, and where the two overlapped they
 	# disagreed (nativeint cast as tyInt64 = 8 bytes on a 32-bit target).
-	./$(COMPILER) -Fulib/rtl test/test_builtin_type_names_cast_and_declare.pas $(TESTTMP)/test_typenames26
-	tools/expect_same.sh test_typenames26 "$$($(TESTTMP)/test_typenames26 | tail -1)" "ALL OK"
+	./$(COMPILER) -Fulib/rtl test/test_builtin_type_names_cast_and_declare.pas $(TESTTMP)/test_typenames2_26
+	tools/expect_same.sh test_typenames26 "$$($(TESTTMP)/test_typenames2_26 | tail -1)" "ALL OK"
 	# `p := 'literal'` on a PChar stored the literal's HANDLE, so WriteLn(p)
 	# printed nothing; a one-char literal stored the ORDINAL and segfaulted on
 	# the next read; and `p = 'alpha'` compared pointers, not contents.
@@ -23205,8 +23205,8 @@ test-core: $(COMPILER)
 	  tools/expect_same.sh c_a_call_through_a_functions_own_address_is_direct_O0 "$$($(TESTTMP)/c_cdir0)" "6 15 42 2 12 24"
 	@./$(COMPILER) --emit-obj -O2 -DNO_MAIN test/c_a_call_through_a_functions_own_address_is_direct.c $(TESTTMP)/c_cdir.o > /dev/null && \
 	  tools/expect_same.sh c_a_call_through_a_functions_own_address_is_direct_obj "$$(objdump -d $(TESTTMP)/c_cdir.o | awk '/^[0-9a-f]+ <(direct_|via_)/{f=$$2} /^[0-9a-f]+ <[^dv]/{f=""} /call +\*/{if (f != "") print f}' | tr '\n' ' ')" "<via_pointer>: "
-	@./$(COMPILER) --emit-obj -O2 -ffreestanding -mcmodel=kernel -mno-red-zone -mgeneral-regs-only test/c_a_static_call_site_starts_with_its_call.c $(TESTTMP)/c_sct.o > /dev/null && \
-	  tools/expect_same.sh c_a_static_call_site_starts_with_its_call "$$(objdump -d $(TESTTMP)/c_sct.o | sed -n '/<tick_then_other>:/,/^$$/p' | grep -oE '(67 )?e8 00 00 00 00|\s90\s' | tr -s ' \t\n' ' ')" "e8 00 00 00 00 90 67 e8 00 00 00 00 "
+	@./$(COMPILER) --emit-obj -O2 -ffreestanding -mcmodel=kernel -mno-red-zone -mgeneral-regs-only test/c_a_static_call_site_starts_with_its_call.c $(TESTTMP)/c_scs.o > /dev/null && \
+	  tools/expect_same.sh c_a_static_call_site_starts_with_its_call "$$(objdump -d $(TESTTMP)/c_scs.o | sed -n '/<tick_then_other>:/,/^$$/p' | grep -oE '(67 )?e8 00 00 00 00|\s90\s' | tr -s ' \t\n' ' ')" "e8 00 00 00 00 90 67 e8 00 00 00 00 "
 	@if command -v qemu-i386 > /dev/null; then \
 	  ./$(COMPILER) --target=i386 -O2 test/c_i386_a_64_bit_op_with_a_32_bit_constant.c $(TESTTMP)/c_i386_c64 > /dev/null && \
 	  tools/expect_same.sh c_i386_a_64_bit_op_with_a_32_bit_constant "$$(qemu-i386 $(TESTTMP)/c_i386_c64)" "$$(printf 'f0 9abcdef0 80000000 d0f0\n123456789abcdef4 123456789abcdef0 123456789abcdef1\n123456786543210f 123456789abcdef1 123456781abcdef0\n100000000 123456791abcdeef 123456799abcdeef 100000004\n-13 16 240\n15 48879 239 3735928576')"; fi
@@ -25625,8 +25625,8 @@ test-core: $(COMPILER)
 	tools/run_target.sh riscv32 $(TESTTMP)/cdeclabove_riscv32 | diff - test/test_cdecl_methods_above_their_bodies.expected
 	! ./$(COMPILER) test/test_cdecl_override_of_a_plain_method_refused.pas $(TESTTMP)/cdeclrefused > $(TESTTMP)/cdeclrefused.log 2>&1
 	grep -q "differs from that of the method it overrides" $(TESTTMP)/cdeclrefused.log
-	! ./$(COMPILER) test/test_cdecl_interface_method_with_a_plain_body_refused.pas $(TESTTMP)/cdeclrefused > $(TESTTMP)/cdeclrefused.log 2>&1
-	grep -q "has another calling convention" $(TESTTMP)/cdeclrefused.log
+	! ./$(COMPILER) test/test_cdecl_interface_method_with_a_plain_body_refused.pas $(TESTTMP)/cdeclrefused2 > $(TESTTMP)/cdeclrefused2.log 2>&1
+	grep -q "has another calling convention" $(TESTTMP)/cdeclrefused2.log
 	./$(COMPILER) -O2 test/test_cdecl_record_parameters.pas $(TESTTMP)/cdecl_recs > /dev/null
 	$(TESTTMP)/cdecl_recs | diff - test/test_cdecl_record_parameters.expected
 	./$(COMPILER) --target=i386 test/test_cdecl_record_parameters.pas $(TESTTMP)/cdecl_recs_i386 > /dev/null
@@ -30207,8 +30207,8 @@ test-core: $(COMPILER)
 	$(COMPILER) test/c_crtl_new_mount_api.c $(TESTTMP)/c_nmnt > /dev/null
 	tools/expect_same.sh c_crtl_new_mount_api "$$($(TESTTMP)/c_nmnt)" "$$(cat test/c_crtl_new_mount_api.expected)"
 	# an array-of-fn-pointer parameter calls its elements: `cbs[i](args)` (systemd exec-util.c)
-	$(COMPILER) test/c_fnptr_array_param_calls_its_elements.c $(TESTTMP)/c_fpap > /dev/null
-	tools/expect_same.sh c_fnptr_array_param "$$($(TESTTMP)/c_fpap)" "$$(cat test/c_fnptr_array_param_calls_its_elements.expected)"
+	$(COMPILER) test/c_fnptr_array_param_calls_its_elements.c $(TESTTMP)/c_fpapc > /dev/null
+	tools/expect_same.sh c_fnptr_array_param "$$($(TESTTMP)/c_fpapc)" "$$(cat test/c_fnptr_array_param_calls_its_elements.expected)"
 	# <gnu/libc-version.h>: crtl is not glibc, so empty (systemd libudev links it)
 	$(COMPILER) test/c_crtl_gnu_libc_version.c $(TESTTMP)/c_glv > /dev/null
 	tools/expect_same.sh c_crtl_gnu_libc_version "$$($(TESTTMP)/c_glv)" "$$(cat test/c_crtl_gnu_libc_version.expected)"
