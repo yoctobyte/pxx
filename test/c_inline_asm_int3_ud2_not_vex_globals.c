@@ -27,6 +27,21 @@ long arr[4] = { 1, 2, 3, 4 };
 static unsigned char src[32] __attribute__((aligned(32))), dst[32] __attribute__((aligned(32)));
 #endif
 
+/* AVX usable here: cpuid.1 ECX has AVX (28) and OSXSAVE (27), and XCR0 has
+   the xmm and ymm state (bits 1, 2). seven's Xeon E5645 has none: the vex
+   moves raised SIGILL there, the handler jumped back into the ud2 check's
+   stale buffer, and both binaries printed until their timeout (the row got
+   "Argument list too long"). xgetbv is written as bytes for old assemblers. */
+static int avx_usable(void)
+{
+    unsigned a = 1, c = 0, d, lo = 0, hi;
+    __asm__ volatile("cpuid" : "+a"(a), "+c"(c), "=d"(d) : : "ebx");
+    if (!(c & (1u << 28)) || !(c & (1u << 27))) return 0;
+    c = 0;
+    __asm__ volatile(".byte 0x0f, 0x01, 0xd0" : "=a"(lo), "=d"(hi) : "c"(c));
+    return (lo & 6) == 6;
+}
+
 int main(void)
 {
     struct sigaction sa;
@@ -77,6 +92,12 @@ int main(void)
         printf("global inc: %ld\n", counter);
 
         for (i = 0; i < 32; i++) src[i] = (unsigned char)(i * 7 + 1);
+        got = 0;
+        if (!avx_usable())
+            puts("vex: no AVX on this host");
+        else if (sigsetjmp(back, 1))
+            printf("vex: signal %d\n", got);
+        else {
         __asm__ volatile("vmovdqu %1, %%ymm9\n\t"
                          "vmovdqa %%ymm9, %%ymm2\n\t"
                          "vmovups %%ymm2, %%ymm12\n\t"
@@ -92,10 +113,15 @@ int main(void)
         ok = memcmp(src, dst, 16) == 0;
         for (i = 16; i < 32; i++) ok = ok && dst[i] == 0;
         printf("vex xmm: %d\n", ok);
+        }
     }
 #else
     puts("global rip: 1\nglobal imm: 0x55\nglobal +16: 3\nglobal add: 7\nglobal bare: 0x55\n"
-         "global inc: 6\nvex ymm: 1\nvex xmm: 1");
+         "global inc: 6");
+    if (avx_usable())
+        puts("vex ymm: 1\nvex xmm: 1");
+    else
+        puts("vex: no AVX on this host");
 #endif
     return 0;
 }
