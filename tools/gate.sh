@@ -1259,7 +1259,7 @@ case "$MODE" in
 
     step "self-host fixedpoint" "$LOGDIR/fixedpoint.log" fixedpoint      || RC=1
     step "testmgr --tier quick" "$LOGDIR/quick.log" \
-         tools/testmgr.py --tier quick                                   || RC=1
+         tools/testmgr.py --tier quick --report-json "$LOGDIR/quick-report.json" || RC=1
 
     if [ -n "$seed_pid" ]; then
       if wait "$seed_pid"; then
@@ -1352,6 +1352,14 @@ esac
 # 1)` is visibly the wrapper's error rather than a suspected bug in here. Same
 # property as the seed canary naming the sha it stands on — publish the evidence
 # you rely on, so a reader can check the claim instead of trusting it.
+# ON A RED UNDER seven, KEEP THE EVIDENCE. seven sweeps /tmp and its scratch
+# after a job; only $SEVEN_OUT survives. Three test-quick#03 reds under load
+# left nothing but "ok:" lines, no status or step to say timeout or fail
+# (bug-testmgr-test-quick-03-argv0-canary-job-dies-silently-under-load).
+if [ "$RC" != 0 ] && [ -n "${SEVEN_OUT:-}" ] && [ -d "$SEVEN_OUT" ]; then
+  mkdir -p "$SEVEN_OUT/gate-logs" && cp -r "$LOGDIR"/. "$SEVEN_OUT/gate-logs/" 2>/dev/null &&
+    say "gate:      logs and testmgr report kept in \$SEVEN_OUT/gate-logs"
+fi
 if [ "$RC" = 0 ]; then say "gate: GREEN (exit 0)"; else say "gate: RED (exit $RC)"; fi
 # A green quick or full gate on a committed tree is what apps build with
 # ("latest", tools/pxx_publish_latest.sh). It refuses an uncommitted build by
