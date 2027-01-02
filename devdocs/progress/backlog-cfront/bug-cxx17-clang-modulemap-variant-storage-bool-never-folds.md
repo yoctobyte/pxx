@@ -145,3 +145,17 @@ instance whose value argument did not fold only because a class it needs
 is mid-instantiation is not memoized, and that not-memoized state goes up
 to each instance that took it as a base (like CxbSawCloning for layouts).
 Neither was tried past the probe. Model: /data/tmp/pxx-sdred/vr/r.cpp.
+
+## 2027-01-02: lazy class preparation alone does not fix it (nor GlobalISel)
+
+Tried: CxsPrepClass split in two. A class met while another one is
+prepared got only its layout (bases, fields). Its member signatures
+waited until it was prepared itself, with traits, overload resolution,
+constexpr calls and function bodies always asking for the full
+preparation. The 36-line model and the GlobalISel pair repro
+(bug-cxx17-pair-implicitly-convertible-value-undeclared-in-tablegen-globalisel,
+whose stack at the error has the same shape: is_convertible →
+CxsResolveT → CxsPrepClass → instantiation → _ImplicitlyConvertiblePair
+re-entered) still fail the same way. Instantiation itself is eager too
+(CxtCloneMembers → CxtClassOf instantiates member types), so laziness has
+to start there. Reverted; not landed.
