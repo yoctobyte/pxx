@@ -1,0 +1,5 @@
+import module_with_a_main_block as m
+
+out = []
+print(m.Painter("abcdefghij").paint(out), out)
+print(m.render("abc", width=2))

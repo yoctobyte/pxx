@@ -1,0 +1,29 @@
+# its main block would not compile: it is out, although names of it are
+# parameters and locals of the functions above
+def render(text, console=None, width=4):
+    page = [text[i:i + width] for i in range(0, len(text), width)]
+    if console is not None:
+        console.append(page)
+    return page
+
+
+class Painter:
+    def __init__(self, markdown):
+        self.markdown = markdown
+
+    def paint(self, console):
+        return render(self.markdown, console=console)
+
+
+if __name__ == "__main__":  # pragma: no cover
+    import argparse
+    import pydoc
+
+    parser = argparse.ArgumentParser()
+    args = parser.parse_args()
+    markdown = Painter("x")
+    console = []
+    width = 3
+    page = markdown.paint(console)
+    pydoc.no_such_function_at_all(page)
+    nothing_binds_this(width)

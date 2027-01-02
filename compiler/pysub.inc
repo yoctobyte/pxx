@@ -11259,6 +11259,12 @@ var i, k, e: Integer; dead: Boolean;
           while (z > lo) and not PyNcLineStart(z, lo) do Dec(z);
           { imported at the top as well }
           if ((Tokens[z].Kind = tkUses) or PyNcIs(z, 'from')) and (PySubOuter(z, lo) < 0) then Exit(False);
+          { a parameter or a local of a def there, or f(nm=..): another name }
+          if not PyNcIs(z, 'global') then
+          begin
+            if (Tokens[k + 1].Kind = tkAssign) and (Tokens[k - 1].Kind in [tkLParen, tkComma]) and (k > z) then Continue;
+            if PySubBoundIn(k, lo, nm) then Continue;
+          end;
           Result := True;
         end;
   end;
