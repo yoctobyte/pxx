@@ -89,3 +89,25 @@ model still fails the same way, so the variant is also instantiated early
 on another path (not only to key vector<Decl>'s argument). Next: the
 enter/leave probe in CxtInstantiateClass again, with this change in, to
 see the new path.
+
+## 2027-01-02: the path, from a stack dump; 2c9624737b does not fix it
+
+2c9624737b (CxtFindInstance keys without instantiating) leaves the 36-line
+model failing the same way. A Dump_Stack at the first _Variant_storage made
+with an unfolded first argument (classes being instantiated then:
+__is_destructible_impl, _Move_assign_base, _Copy_ctor_base), innermost
+first, abridged:
+
+    CxtInstantiateClass <- CxtClassOf <- CxtCloneMembers (5072)
+    <- CxtInstantiateClass0 (5772) <- ... CxtSubstType ... (several levels)
+    <- CxtInstantiateClass <- CxtTypeKeyS (ctkSpecial arm, 3937)
+    <- CxtArgsKeyS <- CxtInstantiateClass0 (5586: computing the instance's
+       own key) <- CxtInstantiateClass <- CxtSubstType <- CxtCompleteArgs
+    <- CxtInstantiateClass0 <- CxsResolveT <- CxsPrepClass
+
+So the early variant comes from computing an instance's OWN key: the
+ctkSpecial arm of CxtTypeKeyS instantiates a type argument so that every
+spelling of one type gets the same key. It is not a find (that is the
+path 2c9624737b changed). Keying that argument without instantiating needs
+a canonical key that equals the one its instance would give. That is what
+the 2027-01-01 attempt lacked, and why it moved the failure instead.
