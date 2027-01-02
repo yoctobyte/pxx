@@ -66,15 +66,27 @@ echo "odiff: levels  $LEVELS"
 
 fail=0
 built=""
+# The levels build at the same time, and below each input is emitted by
+# every level at the same time: one after another the eight self-compiles
+# took ~1300s on a loaded seven, past the job's 1200s selfhost budget
+# (full run 2027-01-01, test-selfcompile-odiff#00 TIMEOUT). The comparison
+# is unchanged; only the waiting is.
 for L in $LEVELS; do
   stage="$TMP/p26${L//-/_}"
-  t0=$SECONDS
-  if "$CC" "$L" compiler/compiler.pas "$stage" > "$TMP/build$L.log" 2>&1; then
-    printf "  BUILD    %-4s ok   %5ds  %9d bytes\n" "$L" "$((SECONDS-t0))" "$(stat -c%s "$stage")"
+  ( t0=$SECONDS
+    "$CC" "$L" compiler/compiler.pas "$stage" > "$TMP/build$L.log" 2>&1
+    echo "$? $((SECONDS-t0))" > "$TMP/build$L.rc" ) &
+done
+wait
+for L in $LEVELS; do
+  stage="$TMP/p26${L//-/_}"
+  read -r rc secs < "$TMP/build$L.rc"
+  if [ "$rc" -eq 0 ]; then
+    printf "  BUILD    %-4s ok   %5ds  %9d bytes\n" "$L" "$secs" "$(stat -c%s "$stage")"
     built="$built $L"
   else
     # Lower levels emit MORE code, so this is where a size ceiling bites first.
-    printf "  BUILD-FAIL %-4s     %5ds  %s\n" "$L" "$((SECONDS-t0))" "$(tail -1 "$TMP/build$L.log")"
+    printf "  BUILD-FAIL %-4s     %5ds  %s\n" "$L" "$secs" "$(tail -1 "$TMP/build$L.log")"
     fail=1
   fi
 done
@@ -98,7 +110,13 @@ for src in $INPUTS; do
   for L in $built; do
     stage="$TMP/p26${L//-/_}"
     out="$TMP/out${L//-/_}_$(basename "$src" | tr './' '__')"
-    if ! "$stage" "$src" "$out" > "$TMP/emit$L.log" 2>&1 || [ ! -f "$out" ]; then
+    ( "$stage" "$src" "$out" > "$TMP/emit$L.log" 2>&1; echo "$?" > "$TMP/emit$L.rc" ) &
+  done
+  wait
+  for L in $built; do
+    stage="$TMP/p26${L//-/_}"
+    out="$TMP/out${L//-/_}_$(basename "$src" | tr './' '__')"
+    if [ "$(cat "$TMP/emit$L.rc")" != 0 ] || [ ! -f "$out" ]; then
       printf "  EMIT-FAIL %-4s %s — %s\n" "$L" "$src" "$(tail -1 "$TMP/emit$L.log")"
       fail=1
       continue
