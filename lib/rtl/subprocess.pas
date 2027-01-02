@@ -49,7 +49,7 @@ unit subprocess;
 
 interface
 
-uses sysutils, platform, pylib, typinfo;
+uses sysutils, platform, pylib;
 
 const
   PIPE    = -1;
@@ -281,13 +281,24 @@ begin
 end;
 {$endif}
 
-{ One path by itself, not a list: a str, bytes or an object with __fspath__ }
+{ One path by itself, not a list: a str, bytes or an object with __fspath__.
+  The method is looked up, never called (os.PathLike's test), through
+  PyBindMethOf, which pylib has exported for long: gate.sh's "pinned builds
+  live lib/rtl" compiles this unit with the pin, whose pylib (v458) does not
+  export PyFindMethByName }
 function IsPath(const v: Variant): Boolean;
+var found: Boolean;
 begin
   Result := pyvartag(v) in [5, 6];
   if not Result and (pyvartag(v) = 7) and (pyvarobj(v) <> nil) then
-    Result := (TObject(pyvarobj(v)) is TPyBytes) or
-              (PyFindMethByName(PClassRTTI(GetInstanceRTTI(pyvarobj(v))), '__fspath__') <> nil);
+  begin
+    Result := TObject(pyvarobj(v)) is TPyBytes;
+    if not Result then
+    begin
+      PyBindMethOf(pyvarobj(v), '__fspath__', found);
+      Result := found;
+    end;
+  end;
 end;
 
 { The list to run: shell=True hands the text to /bin/sh -c, and a plain string
