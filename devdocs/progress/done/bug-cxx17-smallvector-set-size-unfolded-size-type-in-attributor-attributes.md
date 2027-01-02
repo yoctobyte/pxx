@@ -73,3 +73,26 @@ requesting context's class scopes hidden.
 - Not a clash of the two `Base` names (ValueAndContext's and
   AAPotentialValues'): with ValueAndContext's renamed to VBase it fails
   the same (j1). The pointer-member variant has no `Base` at all and fails.
+
+## 2027-01-02: FIXED
+
+A stack dump at the moment PotentialValuesState was instantiated inside
+std::pair's members showed the path: CxsNodeDependent -> CpLookup (from
+the open class AAPotentialValues) -> CpLookupBases -> CxtFoundSpecScope ->
+CxtFindInstance -> CxtArgsKeyS -> CxtTypeKeyS, whose ctkSpecial arm
+instantiated StateWrapper's argument PotentialValuesState<...> only to key
+it. CxtFindInstance is documented as "never instantiates"; now the keying
+inside it doesn't either. A template-id argument with no instance yet is a
+miss, and the find returns -1. That is sound because an instance keyed
+with that argument made the argument's instance when it was keyed. It
+counts as a miss only when the argument's template has a definition, so a
+template whose instantiation fails keeps its old key.
+
+AttributorAttributes.cpp compiles (rc 0), and so does the 33-line repro.
+Test: test/cpp17/a_class_naming_its_wrapped_state_in_its_body_keeps_the_
+vectors_size_type.cpp (std only; the old compiler fails it, and without the
+member alias it passes). cxh 17/0, the four llvm canaries rc 0.
+
+The ModuleMap ticket (bug-cxx17-clang-modulemap-variant-storage-bool-never-
+folds) may share this family (early instantiation while keying). Check it
+again with this fix.

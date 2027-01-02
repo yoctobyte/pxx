@@ -3113,14 +3113,31 @@ begin
   else CxtSpecHashPut(CxtSpecN - 1);
 end;
 
+{ CxtFindInstance never instantiates, and keying its arguments must not
+  either: inside it a template-id argument with no instance yet is a miss
+  (CxtFindMiss), because an instance whose key names that argument made the
+  argument's instance when it was keyed. Instantiated only to be keyed,
+  llvm Attributor.h's PotentialValuesState was made in the middle of
+  std::pair's members (a base lookup from the open class AAPotentialValues,
+  CpLookupBases -> CxtFoundSpecScope), the pair had no size in that cycle,
+  and SmallVector's set_size had no viable function }
+var CxtFindNoInst: Integer = 0;
+    CxtFindMiss: Boolean = False;
+
 { the existing instance of class template tmpl for targs, -1 when none
   (never instantiates) }
 function CxtFindInstance(tmpl, targs: Integer): Integer;
-var key: AnsiString; i: Integer;
+var key: AnsiString; i: Integer; miss: Boolean;
 begin
   Result := -1;
   if (tmpl < 0) or (CtDKind[tmpl] <> cdkTemplate) or (targs < 0) then Exit;
+  miss := CxtFindMiss;
+  CxtFindMiss := False;
+  Inc(CxtFindNoInst);
   key := 'class:' + CxtArgsKeyS(CxtFoldedArgs(CxtCompleteArgs(tmpl, targs)));
+  Dec(CxtFindNoInst);
+  if CxtFindMiss then begin CxtFindMiss := miss; Exit; end;
+  CxtFindMiss := miss;
   i := CxtSpecLookup(tmpl, key);
   if i >= 0 then begin Result := CxtSpecDecl[i]; Exit; end;
 end;
@@ -3910,7 +3927,14 @@ begin
         if (CtTList[t] >= 0) and (CxtAliasOf(CtTDecl[t]) < 0) and not CxtDependent(t) then
         begin
           failed := CxtSubstFailed;
-          c := CxtInstantiateClass(CtTDecl[t], CtTList[t]);
+          if CxtFindNoInst > 0 then
+          begin
+            c := CxtFindInstance(CtTDecl[t], CtTList[t]);
+            if (c < 0) and (CtDPattern[CtTDecl[t]] >= 0) and
+               ((CtDFlags[CtDPattern[CtTDecl[t]]] and cdfDefined) <> 0) then CxtFindMiss := True;
+          end
+          else
+            c := CxtInstantiateClass(CtTDecl[t], CtTList[t]);
           CxtSubstFailed := failed;
         end;
         { an alias template's specialization is the type it denotes: keyed
