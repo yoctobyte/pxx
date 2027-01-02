@@ -1,0 +1,11 @@
+A ['A', 'object'] ['object']
+C ['C', 'A', 'B', 'object'] ['A', 'B']
+D ['D', 'C', 'A', 'B', 'object'] ['C']
+Diamond ['Diamond', 'Left', 'Right', 'A', 'object'] ['Left', 'Right']
+Below ['Below', 'Diamond', 'Left', 'Right', 'A', 'B', 'object'] ['Diamond', 'B']
+['D', 'C', 'A', 'B', 'object']
+True True True 5
+['Below', 'Diamond', 'Left', 'Right', 'A', 'B', 'object']
+['Mixed', 'B', 'MyError']
+a is from A
+['a', 'b', 'd']

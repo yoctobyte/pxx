@@ -27249,7 +27249,8 @@ begin
     while (e < z) and (Tokens[e].Kind <> tkComma) do
     begin
       if Tokens[e].Kind in [tkLParen, tkLBrack, tkBegin] then e := PySubClose(e)
-      else if PyNcIs(e, 'lambda') then e := PyLambdaColon(e);
+      else if PyNcIs(e, 'lambda') then e := PyLambdaColon(e)
+      else if PySubIsFor(e) then e := z - 1;   { f(x for a, b in y): one argument }
       if e < 0 then Exit;
       Inc(e);
     end;

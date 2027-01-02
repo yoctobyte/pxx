@@ -1,0 +1,68 @@
+# f((k, v) for k, v in pairs): one argument, whatever the commas of the target
+from gen_of_values import gen as gen_there
+import gen_of_values
+
+
+def plain(values):
+    return list(values)
+
+
+def gen(values):
+    for v in values:
+        yield v
+
+
+def first(values, n=1):
+    it = iter(values)
+    for _ in range(n):
+        yield next(it)
+
+
+class C:
+    def __init__(self, start=()):
+        self.start = list(start)
+
+    def m(self, values):
+        return list(values)
+
+    def g(self, values):
+        for v in values:
+            yield v
+
+    def call(self, pairs):
+        return self.m((v, k) for k, v in pairs), list(self.g(v for k, v in pairs))
+
+
+P = [("x", 1), ("y", 2)]
+print(plain((k, v) for k, v in P))
+print(plain(k * v for k, v in P if v > 1))
+print(list(gen((k, v) for k, v in P)))
+print(list(gen([k, v] for k, v in P)))
+print(list(first(((k, v) for k, v in P), n=2)))
+print(C((k, v) for k, v in P).start)
+print(C().m((k, v) for k, v in P))
+print(list(C().g((k, v) for k, v in P)))
+c = C()
+print(c.m(k for k, v in P), list(c.g(v for k, v in P)))
+print(c.call(P))
+for a, b in c.g((i, j) for i, j in enumerate("ab")):
+    print(a, b)
+
+
+def nested(pairs):
+    def attrs():
+        for name, value in gen((k, v) for k, v in pairs):
+            yield name, value
+
+    return list(attrs())
+
+
+print(nested(P))
+
+
+# the generator function of another module, and the loop's own name in the argument
+for f in gen_there(f for f in [1, 0, 2] if f):
+    print(f)
+for k, v in gen_of_values.gen((v, k) for k, v in P):
+    print(k, v)
+print(list(gen_there(f for f in [1, 0, 2] if f)))

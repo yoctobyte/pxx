@@ -9185,6 +9185,12 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n138_23 | diff -u test/test_nilpy_args_stored_on_any_object.expected -
 	./$(COMPILER) test/test_nilpy_defs_named_like_a_modules_constants.npy $(TESTTMP)/test_nilpy_n138_24
 	$(TESTTMP)/test_nilpy_n138_24 | diff -u test/test_nilpy_defs_named_like_a_modules_constants.expected -
+	./$(COMPILER) test/test_nilpy_mro_of_several_bases.npy $(TESTTMP)/test_nilpy_n138_25
+	$(TESTTMP)/test_nilpy_n138_25 | diff -u test/test_nilpy_mro_of_several_bases.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_defs_called_from_c.npy $(TESTTMP)/test_nilpy_n138_26
+	$(TESTTMP)/test_nilpy_n138_26 | diff -u test/test_nilpy_defs_called_from_c.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_generator_expression_over_pairs_as_the_argument.npy $(TESTTMP)/test_nilpy_n138_27
+	$(TESTTMP)/test_nilpy_n138_27 | diff -u test/test_nilpy_a_generator_expression_over_pairs_as_the_argument.expected -
 	./$(COMPILER) test/test_nilpy_division_by_a_zero_known_at_run_time.npy $(TESTTMP)/test_nilpy_n127_z0
 	$(TESTTMP)/test_nilpy_n127_z0 | diff -u test/test_nilpy_division_by_a_zero_known_at_run_time.expected -
 	# a program's own logging.py

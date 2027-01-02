@@ -1,0 +1,69 @@
+# Nil Python functions called from C that the program compiles itself, and bytes
+# handed to C functions
+import 'ccallback_c.c' as c
+import ccallback_mod
+
+seen = []
+
+
+def report(rid, buf, length):
+    seen.append((rid, c.peek8(buf, 0), c.peek8(buf, 1), length))
+    c.poke8(buf, 0, 7)
+    c.poke8(buf, 1, rid)
+    return 2
+
+
+def typed(rid: int, buf: int, length: int) -> int:
+    return rid + length
+
+
+def note(rid):
+    seen.append("note %d" % rid)
+
+
+def note_typed(rid: int) -> None:
+    seen.append("typed note %d" % rid)
+
+
+def blend(a, b):
+    return a * 10 + b
+
+
+print(c.have_report(), c.run(1))
+c.set_report(report)
+c.set_note(note)
+print(c.have_report(), c.run(3))
+print(seen)
+c.set_report(typed)
+c.set_note(note_typed)
+print(c.run(4), seen[-1])
+c.set_report(None)
+print(c.have_report(), c.run(1))
+print(c.mix(blend, 1.5, 2.0))
+
+print(c.sum8(bytes([1, 2, 3]), 3), c.sum8(b"\x01\x02", 2))
+data = bytes([10, 20, 30, 40])
+print(c.sum8(data, 4))
+buf = bytearray(5)
+c.fill8(buf, 5, 65)
+print(buf, c.sum8(buf, 5))
+
+
+def through(b, n):
+    return c.sum8(b, n)
+
+
+print(through(buf, 2), through(data, 2))
+print(c.text_len("hello"), c.text_len(b"four"))
+
+# a def of another module, and values that have no entry point for C
+c.set_report(ccallback_mod.from_module)
+print(c.run(3))
+held = report
+try:
+    c.set_report(held)
+except TypeError as e:
+    print("TypeError", e)
+held = None
+c.set_report(held)
+print(c.have_report())

@@ -1888,6 +1888,7 @@ begin
 end;
 
 function PyCallHasKwArgAt(parenTok: Integer): Boolean; forward;
+function PyCallOverGenExprAt(parenTok: Integer): Boolean; forward;
 { PyNewContainerTemp is forward-declared in pasparser_*.inc, which is included first
   and now calls it (the leading `**d` lowering). Re-forwarding it here is an FPC
   seed error -- "Function is already declared Public/Forward" -- since FPC is
@@ -27226,6 +27227,25 @@ begin
   end;
 end;
 
+{ f(x for x in xs), the `(` at parenTok: a generator expression with no brackets
+  of its own }
+function PyCallOverGenExprAt(parenTok: Integer): Boolean;
+var k, depth: Integer;
+begin
+  Result := False;
+  if (parenTok < 0) or (parenTok >= TokCount) or (Tokens[parenTok].Kind <> tkLParen) then Exit;
+  k := parenTok + 1;
+  depth := 1;
+  while (k < TokCount) and (depth > 0) and not Result do
+  begin
+    if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(depth)
+    else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(depth)
+    else if depth = 1 then
+      Result := (Tokens[k].Kind = tkFor) or ((Tokens[k].Kind = tkIdent) and (GetTokenStr(k) = 'for'));
+    Inc(k);
+  end;
+end;
+
 { Does the call whose `(` is at parenTok pass a KEYWORD argument (`name=` at
   an argument start)? Same argument-start tracking as PyCallHasStarArgAt, for
   the same reason: `f(a == b)` is a comparison. }
@@ -43509,7 +43529,9 @@ begin
       begin
         if sawKw then
           Error('Nil Python: positional argument follows keyword argument');
-        PyParseBoolExpr;
+        { o.m(x for x in xs), m a generator method }
+        if PyBareGenExprAhead then CurASTNode := PyCallProc1('pyiter_gen', PyParseCompExprValue(False))
+        else PyParseBoolExpr;
         if nargs >= nUser then
           Error('Nil Python: too many arguments to generator `'
                 + Procs[gpi].Name + '`');
@@ -43743,7 +43765,8 @@ begin
       PyBuildGeneratorValueAt binds keywords by name.
       bug-nilpy-a-keyword-argument-to-a-generator-does-not-compile }
     if (genPi >= 0) and ProcIsStackless[genPi] and ProcIsGenerator[genPi] and
-       (ProcGenInstSize[genPi] > 0) and not PyCallHasKwArgAt(TokPos) then
+       (ProcGenInstSize[genPi] > 0) and not PyCallHasKwArgAt(TokPos) and
+       not PyCallOverGenExprAt(TokPos) then
     begin
       symIdx := PyGenBindTarget(name, name2, genProl);
       Next;                                { past the generator's name }
@@ -43810,6 +43833,7 @@ begin
       if genMi >= 0 then genPi := UMthProc_[genMi] else genPi := -1;
       if (genPi >= 0) and ProcIsStackless[genPi] and ProcIsGenerator[genPi] and
          (ProcGenInstSize[genPi] > 0) and not PyCallHasKwArgAt(TokPos + 2) and
+         not PyCallOverGenExprAt(TokPos + 2) and
          not PyGenOverridden(genMi) then
       begin
         symIdx := PyGenBindTarget(name, name2, genProl);

@@ -1,0 +1,3 @@
+def gen(values):
+    for v in values:
+        yield v

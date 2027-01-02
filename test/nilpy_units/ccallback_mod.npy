@@ -1,0 +1,2 @@
+def from_module(rid, buf, length):
+    return rid * 2

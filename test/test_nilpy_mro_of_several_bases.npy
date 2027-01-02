@@ -1,0 +1,60 @@
+import inspect
+
+
+class A:
+    def a(self):
+        return "A.a"
+
+
+class B:
+    def b(self):
+        return "B.b"
+
+
+class C(A, B):
+    pass
+
+
+class D(C):
+    def d(self):
+        return "D.d"
+
+
+class Left(A):
+    pass
+
+
+class Right(A):
+    pass
+
+
+class Diamond(Left, Right):
+    pass
+
+
+class Below(Diamond, B):
+    pass
+
+
+class MyError(ValueError):
+    pass
+
+
+class Mixed(B, MyError):
+    pass
+
+
+def names(t):
+    return [k.__name__ for k in t]
+
+
+for k in (A, C, D, Diamond, Below):
+    print(k.__name__, names(k.__mro__), names(k.__bases__))
+print(names(inspect.getmro(D)))
+print(D.__mro__[0] is D, D.__mro__[1] is C, D.__mro__[-1] is object, len(D.__mro__))
+print(names(type(Below()).__mro__))
+print(names(Mixed.__mro__)[:3])
+for k in Below.__mro__:
+    if "a" in k.__dict__:
+        print("a is from", k.__name__)
+print(sorted(n for n, v in inspect.getmembers(D) if not n.startswith("_")))
