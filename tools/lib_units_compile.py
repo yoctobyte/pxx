@@ -50,6 +50,8 @@ EXTRA_ARGS = {
     "mimic_threading": ["--threadsafe"],
     # the same reason: queue.Queue blocks on palsync, through pythreadlive
     "mimic_queue": ["--threadsafe"],
+    # the threading module's own runtime half: it starts threads
+    "mimic__pxxthread": ["--threadsafe"],
 }
 
 # Directories not on the default unit search path, so a bare `uses` cannot find
