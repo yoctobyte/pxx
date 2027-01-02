@@ -1,0 +1,54 @@
+# a call is made once, whether its value is used, known already or thrown away
+def f1(): print("f1"); return 3 > 2
+def f2(): print("f2"); return {1: 2}
+def f3(): print("f3"); return [1]
+if isinstance(f1(), dict): print("x")
+else: print("no")
+if isinstance(f2(), dict): print("yes")
+if isinstance(f1(), (float, list)) or not -2.25 + 0.0: print("x")
+v = isinstance(f3(), (float, list)); print(v)
+def g(n):
+    if isinstance(f1(), dict): print("x")
+    else: print("no")
+    if isinstance(f2(), dict): print("yes")
+    if isinstance(f1(), (float, list)) or not -2.25 + 0.0: print("x")
+    yield isinstance(f3(), dict)
+print(list(g(1)))
+def h(): return (f1() or f1()) or 5
+def k(): return ((f1() or f1()) or {str(q): q for q in [3]}) or 7
+print(h()); print(k())
+def m():
+    if f3() == f3(): print("eq")
+    if (f2() or f2()) == f2(): print("eq2")
+    print(f1() or {'a': 1}); print(f3() * (f1() >= 0)); print(repr(f1()).find("T") in [c if False else c for c in f3() if not [0]])
+    return f1() & f1()
+print(m())
+def g2(n):
+    for q in range(2):
+        try:
+            if f3() == f3(): print("eq", q)
+        except Exception as e: print(e)
+        yield f1()
+print(list(g2(1)))
+def f1(): print("f1"); return 3
+def fs(): print("fs"); return "a"
+class C:
+    n = 0
+    def m(self): C.n += 1; return self.n
+c = C()
+print(isinstance(f1(), int), isinstance(f1(), str), isinstance(fs(), (str, int)), isinstance(fs(), (bytes, int)), isinstance(c.m(), (str, float, list, int)), C.n)
+n = 0
+while not isinstance(c.m(), (str, list)) and n < 3: n += 1
+print(C.n, isinstance(C(), C), issubclass(type(f1()), int), isinstance([f1()], (list, tuple)), isinstance((f1(), 2), list), isinstance(f1() + 1.5, (int, float)), isinstance(-f1(), str))
+t = (int, str)
+print(isinstance(f1(), t), type(f1()) is str, type(f1()) in (int, str), callable(f1()), hasattr(f1(), "x"), getattr(f1(), "zz", 4))
+print(f1() is None, f1() is not None, (f1(), 1) == None, fs() is None, [f1()] is None, bool([f1()]), not (f1(), 2), len([f1()]), len((f1(), fs())), len({f1(): 1}), len("a" + fs()))
+if [f1()]: print("t")
+if not (f1(),): print("t2")
+x = f1() and None
+f1() == 3; fs() < "b"; [f1()]; (f1(), 2); -f1(); f1() is None; not f1(); isinstance(f1(), str)
+def gk2(): f1() == 3; fs() < "b"; [f1()]; (f1(), 2); -f1(); f1() is None; not f1(); isinstance(f1(), str); f1() * 0; f1() in [1]; c.m().real; (lambda: f1())(); {1: f1()}; f1() if f1() else 0; fs()[0]; fs()[0:1]; fs().upper(); f"{f1()}"
+gk2(); print(C.n, 0 * f1(), f1() * 0, [] * f1(), "" * f1(), f1() & 0, f1() or 5, 0 and f1(), True or f1())
+for i in range(f1()): pass
+for i in range(0): f1()
+for _ in []: f1()

@@ -1,0 +1,44 @@
+TypeError:'bool' object is not subscriptable
+TypeError:can only concatenate str (not "list") to str
+['TypeError:can only concatenate str (not "int") to str', 'TypeError:can only concatenate str (not "int") to str']
+TypeError:'bool' object is not subscriptable TypeError:'bool' object is not subscriptable TypeError:'bool' object is not subscriptable TypeError:'bool' object is not subscriptable
+i 0
+TypeError:'bool' object is not subscriptable
+i 0
+TypeError:'bool' object is not subscriptable
+i 1
+i 2
+i 3
+i 3
+TypeError:'bool' object is not subscriptable TypeError:'bool' object is not subscriptable TypeError:'int' object is not subscriptable TypeError:'int' object is not subscriptable
+i 4
+i 5
+i 6
+i 7
+i 8
+TypeError:'bool' object is not subscriptable TypeError:'float' object is not subscriptable TypeError:'int' object is not subscriptable TypeError:'bool' object is not subscriptable TypeError:'NoneType' object is not subscriptable
+i 2
+i 1
+i 1
+i 1
+i 1
+i 1
+i 1
+i 1
+TypeError:'bool' object is not subscriptable TypeError:'bool' object is not subscriptable TypeError:'bool' object is not subscriptable TypeError:'bool' object is not subscriptable TypeError:'bool' object is not subscriptable TypeError:'bool' object is not subscriptable TypeError:'int' object is not subscriptable TypeError:'int' object is not subscriptable
+3
+[]
+a
+1.5
+3
+True
+True
+True
+2
+2
+TypeError:unsupported operand type(s) for +: 'C' and 'int' TypeError:unsupported operand type(s) for +: 'C' and 'list' TypeError:unsupported operand type(s) for -: 'C' and 'str' TypeError:unsupported operand type(s) for *: 'C' and 'float' TypeError:unsupported operand type(s) for +: 'int' and 'C' TypeError:unsupported operand type(s) for |: 'C' and 'bool' TypeError:unsupported operand type(s) for /: 'C' and 'bool' TypeError:unsupported operand type(s) for %: 'C' and 'bool' TypeError:unsupported operand type(s) for ** or pow(): 'C' and 'int' TypeError:unsupported operand type(s) for //: 'C' and 'int'
+TypeError:unsupported operand type(s) for +: 'C' and 'int' TypeError:unsupported operand type(s) for +: 'C' and 'list' TypeError:can only concatenate list (not "C") to list TypeError:can only concatenate str (not "C") to str
+i 0
+TypeError:'C' object is not subscriptable
+i 0
+TypeError:'C' object is not subscriptable

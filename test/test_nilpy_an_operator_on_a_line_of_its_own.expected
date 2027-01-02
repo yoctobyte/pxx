@@ -1,0 +1,96 @@
+A
+f1
+B
+fs
+C
+f1
+D
+f1
+E
+f1
+F
+f1
+G
+f1
+H
+f1
+I
+f1
+f1
+B
+fs
+C
+f1
+D
+f1
+f1
+F
+f1
+f1
+J
+f1
+f1
+K
+f1
+f1
+L
+fs
+fs
+M
+fs
+f1
+N
+f1
+fs
+f1
+f1
+fs
+fs
+f1
+f1
+f1
+f1
+f1
+fs
+fs
+fs
+f1
+f1
+O
+f1
+f1
+f1
+f1
+f1
+f1
+f1
+f1
+f1
+f1
+f1
+f1
+f1
+f1
+IE list index out of range
+f1
+KE 3
+f1
+ZE division by zero
+f1
+AE 'int' object has no attribute 'foo'
+fs
+f1
+TE can only concatenate str (not "int") to str
+fs
+VE invalid literal for int() with base 10: 'a'
+IE list index out of range
+TE '<' not supported between instances of 'list' and 'int'
+TE bad operand type for unary -: 'list'
+ZE division by zero
+ZE division by zero
+ZE division by zero
+KE 'k'
+IE string index out of range
+TE 'int' object is not subscriptable
+VE negative shift count
+TE argument of type 'int' is not a container or iterable

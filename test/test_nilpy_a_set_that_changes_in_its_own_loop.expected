@@ -1,0 +1,31 @@
+RuntimeError: Set changed size during iteration
+RuntimeError: Set changed size during iteration
+RuntimeError: Set changed size during iteration
+RuntimeError: Set changed size during iteration
+3
+RuntimeError: Set changed size during iteration
+RuntimeError: Set changed size during iteration
+6
+RuntimeError: Set changed size during iteration
+AttributeError: 'V' object has no attribute 'c' and no __dict__ for setting new attributes
+AttributeError: 'V' object has no attribute 'c' and no __dict__ for setting new attributes None AttributeError: 'W' object has no attribute 'd' and no __dict__ for setting new attributes None
+AttributeError: 'V' object has no attribute 'zz' and no __dict__ for setting new attributes
+AttributeError: 'V' object has no attribute 'zz' and no __dict__ for setting new attributes 3
+-0.0 -0.0 0.0 -0.0 -0.0 -0.0 0 0 -0.0
+2 3
+4
+[5] 5
+4
+5
+4
+2
+4
+7
+4
+None
+4
+2
+4
+5
+4 5
+[5]

@@ -1,0 +1,34 @@
+# an index into what has none: worked out first, then the TypeError
+def tryit(f):
+    try: return f()
+    except Exception as e: return type(e).__name__ + ":" + str(e)
+def small(x): return list(x)[:3]
+def f7(p8, p9):
+    return tryit(lambda: isinstance(5, dict)[min(0, 1)])
+def f18(p19):
+    return f7([], f7([2, -128], [7, 1]))
+print(f18(1))
+print(tryit(lambda: f18(1) + sorted([1, 2], key=lambda q: -q)))
+def f19(p): return tryit(lambda: p + 1)
+print([tryit(lambda: f19("a")) for i in small([1, 2])])
+b = True
+print(tryit(lambda: b[0]), tryit(lambda: (1 > 2)[0]), tryit(lambda: isinstance(5, int)[0]), tryit(lambda: isinstance(5, int)[min(0, 1)]))
+def t(f):
+    try: return f()
+    except Exception as e: return type(e).__name__ + ":" + str(e)
+def i(k): print("i", k); return k
+b = True
+def f1(): return 3 > 2
+def f2(): return 3
+print(t(lambda: isinstance(5, int)[i(0)]))
+print(t(lambda: (1 > 2)[i(0)]))
+print(t(lambda: f1()[i(1)]), t(lambda: b[i(2)]), t(lambda: f2()[i(3)]), t(lambda: (1 + 2)[i(3)]))
+print(t(lambda: (not b)[i(4)]), t(lambda: (1.5)[i(5)]), t(lambda: len("a")[i(6)]), t(lambda: callable(5)[i(7)]), t(lambda: None[i(8)]))
+print(t(lambda: isinstance(5, int)[1:i(2)]), t(lambda: "a".startswith("b")[i(1)]), t(lambda: (1 in [1])[i(1)]), t(lambda: (b and f1())[i(1)]), t(lambda: hasattr(5, "x")[i(1)]), t(lambda: bool(5)[i(1)]), t(lambda: int("5")[i(1)]), t(lambda: abs(5)[i(1)]))
+class C: pass
+def show(x): print(x); return x
+print(t(lambda: C() + show(3)), t(lambda: C() + show([])), t(lambda: C() - show("a")), t(lambda: C() * show(1.5)), t(lambda: show(3) + C()), t(lambda: C() | show(True)), t(lambda: C() / show(True)), t(lambda: C() % show(True)), t(lambda: C() ** show(2)), t(lambda: C() // show(2)))
+def g(o, x): return o + x
+print(t(lambda: g(C(), 3)), t(lambda: g(C(), [])), t(lambda: g([], C())), t(lambda: g("a", C())))
+class C: pass
+print(t(lambda: C()[i(0)])); o = C(); print(t(lambda: o[i(0)]))

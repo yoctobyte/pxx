@@ -1,0 +1,63 @@
+# assert with a number: any but 0 is true; a message that is no text
+def f1(): return 3
+def show(x): print("m"); return x
+assert True, 5
+assert f1(), 5
+x = [1]
+assert x, x
+assert x, (1, 2)
+assert x, show("a")
+print("ok1")
+assert x, show(1)
+print("ok2")
+assert x, show([1])
+assert x and f1(), f1()
+def g(a): assert a, show(a); return a
+print(g(1), g("a"), g([2]))
+n = 256
+assert n, "no"
+assert f1() * 512, "no"
+assert 2**70, "no"
+assert 2**32, "no"
+assert -1, 4
+def z(a, b, c=0.5):
+    assert a, "no"; assert b, b; assert c, c; assert a & 256, 1; assert not (a & 1), a; assert a * 1.5, 2; assert -a, 3
+    return 1
+print(z(256, 2**40), not 256, not n, not f1(), [not k for k in (256, 0, 2**40)], bool(256), 1 if n else 0, 1 if not n else 0, 1 if 2**32 else 0)
+while not n: pass
+def y(a: int, b: int):
+    if not a: return 5
+    if not (a and b): return 6
+    return not a or not b
+print(y(256, 2), y(2**33, 3), y(0, 1), y(4, 0), [1 if not k & 256 else 2 for k in (256, 1)], all([256, 512]), any([256]), n and not f1(), filter(None, [256]).__next__())
+def f1(): print("f1"); return 3
+def fs(): print("fs"); return "a"
+def t(): print("t"); return True
+def fv(x): print("fv"); return x
+def ff(): print("ff"); return 1.5
+print("A"); print(f1() is None)
+print("B"); print(f1() is not None)
+print("C"); print((f1(), 1) == None)
+print("D"); print(fs() is None)
+print("E"); print([f1()] is None)
+print("F"); print(bool([f1()]))
+print("G"); print(not (f1(), 2))
+print("H"); print(len([f1()]), len((f1(), fs())), len({f1(): 1}))
+print("I"); print(ff() is None, t() is None, fv(1) is None)
+print("J"); print(f1() == None, fs() == None, ff() != None, t() == None)
+print("K"); print(f1() == "a", fs() == 3, fs() == ff(), t() == "x", fs() != [1], f1() == [1], fs() in [1], f1() == fs())
+print("L")
+if f1() is None: print("x")
+if fs() is None or ff() is None: print("x")
+print("M"); assert t(), "no"
+print("N"); assert f1(), "no"
+print("O"); assert fs(), fs()
+print("P"); assert fv(2), fv(3)
+print("Q"); assert not fv(0), fs()
+def g(): return fs() is None, f1() is not None, {1: 2} == fs()
+print("R", g())
+print("S"); assert f1(), f1()
+print("T"); assert f1() == 3, fv(3)
+print("U")
+try: assert f1() == 4, fv(3)
+except AssertionError as e: print("AE", e)

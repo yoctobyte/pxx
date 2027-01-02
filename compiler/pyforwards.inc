@@ -234,6 +234,8 @@ function PyParseFactorPrefix: Boolean; forward; { Nil Python: type()/super()/lam
 function PyParseFactorForm(var stop: Boolean): Boolean; forward; { Nil Python: the FACTOR forms ParseFactorCore is the else of (pyparser.inc) }
 procedure PyStrCallResultSuffix(var node: Integer; var tk: TTypeKind); forward; { Nil Python `f()[i]` / `f()[a:b]` on a str-returning CALL (pyparser.inc) }
 function PyMakeSuffixIndex(baseNode, idxNode: Integer): Integer; forward; { Nil Python x[i] on a non-lvalue (pyparser.inc) }
+procedure PyBoolSubscript; forward;
+function PyParseSubscriptKey: Integer; forward;
 function PyNotSubscriptableNode(ci: Integer): Integer; forward; { Nil Python: run-time TypeError for a class with no __getitem__ (pyparser.inc) }
 function PyClassErrCallNode(const procName: AnsiString; ci: Integer): Integer; forward; { Nil Python: a run-time error call naming the class (pyparser.inc) }
 function PyClassStrNode(node, argCi: Integer): Integer; forward; { Nil Python: __str__/__repr__ else an Exception's .msg (pyparser.inc) }

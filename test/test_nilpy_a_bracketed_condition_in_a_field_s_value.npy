@@ -1,0 +1,60 @@
+# the type of a field or result with brackets, not, in, and
+class C:
+    def __init__(self, b):
+        self.a = (not {1: 2}) + b
+        self.c = (not [1]) + b
+        self.d = (not {1: 2})
+        self.e = not {1: 2}
+        self.f = ([3] == False) + b
+        self.g = ({1: 2} == b) * 3
+        self.h = ({1: 2} or b)
+        self.i = ({1: 2}) and b
+        self.j = ([1] and 5) + b
+        self.k = (len([1])) + b
+        self.l = ([4, 5])[1] + b
+        self.m = ({1: 4})[1] + b
+        self.n = -(not [1]) + b
+        self.o = (b in [1, 2]) + b
+        self.p = (b, 2)[0] + b
+        self.q = ({1, 2} < {1, 2, 3}) + 1
+        self.r = ([1] + [2]) == [b]
+        self.s = (not (1, 2)) + b
+        self.t = ("a" == b) + 1
+        self.u = (not "a") + b
+        self.v = ("ab")[1]
+        self.w = ({} if b else 4)
+c = C(3)
+print(sorted(c.__dict__.items()))
+print(c.a + 1, c.c, c.d, c.e, c.f, c.g, c.h, c.i, c.j, c.k, c.l, c.m, c.n, c.o, c.p, c.q, c.r, c.s, c.t, c.u, c.v, c.w)
+def f(b): return (not {1: 2}) + b
+def g(b):
+    x = (not {1: 2}) + b
+    y = ([1] and 5) + b
+    z = ({1, 2} < {1, 2, 3}) + 1
+    return x, y, z
+print(f(3), g(3))
+def at(l, i):
+    return l[i % len(l)]
+class C1:
+    def __init__(self, a, b=7):
+        self.x = a
+        self.y = b
+class C2:
+    def __init__(self, a, b=7):
+        self.x = a
+        self.y = ((not {1: 2}) + b)
+o = C1((((float("inf") + 1e-3) - ([3] == False)) * 2), 5)
+print(type(o).__name__, o.x)
+o = C2(1, 2); print(o.y)
+p = C1(1, (((({"Zz": 3, "Zz": 1}.get("", 3) ^ ((7 & 1023) << 40)) & (5 if ("Zz" in "") else min(0, 2147483647))) & 1023) << 3)); print(p.y)
+class E:
+    def __init__(self, b):
+        self.a = [1] and b
+        self.b = ([1]) and b
+        self.c = ([1] and b) + 1
+        self.d = (b and [1])
+        self.e = -([1] == b) + b
+        self.f = ("a" if b else "b") + "c"
+        self.g = [1] + ([2] if b else [3])
+        self.h = ({1: 2} or {}).get(1)
+print(sorted(E(3).__dict__.items()))

@@ -1,0 +1,64 @@
+# operators on a line of their own
+def f1(): print("f1"); return 3
+def fs(): print("fs"); return "a"
+print("A"); f1() == 3
+print("B"); fs() < "b"
+print("C"); [f1()]
+print("D"); (f1(), 2)
+print("E"); -f1()
+print("F"); f1() is None
+print("G"); not f1()
+print("H"); isinstance(f1(), str)
+print("I"); f1() * 0; f1() in [1]
+def g():
+    print("B"); fs() < "b"
+    print("C"); [f1()]
+    print("D"); (f1(), 2); -f1()
+    print("F"); f1() is None; not f1()
+    print("J"); (lambda: f1())(); {1: f1()}
+    print("K"); f1() if f1() else 0
+    print("L"); fs()[0]; fs()[0:1]
+    print("M"); fs().upper(); f"{f1()}"
+    print("N"); f1() and fs(); f1() or fs(); {f1()}; fs() + "a"; "a" + fs(); 1 + f1(); "%s" % f1(); [f1() for i in range(2)]; f1().real; fs() == "a" == fs(); fs() in "abc"; f1() < 5 < f1()
+    print("O"); 1 / f1(); f1() // 1; f1() ** 2; ~f1(); f1() | 1; f1() % 2; str(f1()); [1, 2, 3, 4][f1()]; {3: 1}[f1()]; len([f1()]); (f1(),)[0]; min(f1(), 2); int(f1()); (fs(), fs()) < (1, 2) if 0 else 1
+g()
+def h():
+    try: [1][f1()]
+    except IndexError as e: print("IE", e)
+    try: {}[f1()]
+    except KeyError as e: print("KE", e)
+    try: 1 / (f1() - 3)
+    except ZeroDivisionError as e: print("ZE", e)
+    try: f1().foo
+    except AttributeError as e: print("AE", e)
+    try: fs() + f1()
+    except TypeError as e: print("TE", e)
+    try: int(fs())
+    except ValueError as e: print("VE", e)
+    x = [1]
+    try: x[5]
+    except IndexError as e: print("IE", e)
+    try: x < 5
+    except TypeError as e: print("TE", e)
+    try: -x
+    except TypeError as e: print("TE", e)
+    a, b = 1, 0
+    try: a / b
+    except ZeroDivisionError as e: print("ZE", e)
+    try: a // b
+    except ZeroDivisionError as e: print("ZE", e)
+    try: a % b
+    except ZeroDivisionError as e: print("ZE", e)
+    d = {}
+    try: d["k"]
+    except KeyError as e: print("KE", e)
+    s = "abc"
+    try: s[7]
+    except IndexError as e: print("IE", e)
+    try: a[0]
+    except TypeError as e: print("TE", e)
+    try: a << -1
+    except ValueError as e: print("VE", e)
+    try: a in b
+    except TypeError as e: print("TE", e)
+h()

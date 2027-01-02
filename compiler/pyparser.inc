@@ -4343,6 +4343,7 @@ end;
   a side-effecting operand would double-evaluate — b346 family, noted). }
 function PyBindOwnedOperand(n: Integer; var asgn: Integer): Integer; forward;
 function PyWithOperandBinding(asgn, node: Integer): Integer; forward;
+function PyOperandFirst(var first: Integer; second: Integer): Integer; forward;
 procedure PyParseIsinstance;
 var xNode, xAsgn, node, left, term, callN, argN, tagCall: Integer;
     isVar, hadTuple: Boolean; nm: AnsiString; ci: Integer;
@@ -4505,6 +4506,13 @@ begin
   { a fresh object is bound once and released: every type in a tuple reads
     xNode, and nothing released it (pin v451, one per call) }
   xNode := PyBindOwnedOperand(CurASTNode, xAsgn);
+  { once, whether the answer is known already or asked of a type at a time }
+  if xAsgn < 0 then
+  begin
+    left := AllocNode(AN_ARG);
+    node := PyOperandFirst(xNode, left);
+    if node <> left then xAsgn := ASTLeft[node];
+  end;
   isVar := IntToTypeKind(ASTTk[xNode]) = tyVariant;
   Expect(tkComma, ',');
   left := -1;
@@ -8885,6 +8893,29 @@ begin
 end;
 
 function PyInferExprTypeOf(startIdx, endIdx: Integer): TTypeKind; forward;
+{ Is there a comparison, a `not`, an `and`, `or` or `if` right inside the group
+  at k, or `and` / `or` behind it? }
+function PyGroupHasLogic(k, stop: Integer): Boolean;
+var e, d, j: Integer;
+begin
+  Result := False;
+  e := PyEndOfGroup(k, stop);
+  if (e <= k + 1) or (e >= stop) then Exit;
+  Result := Tokens[e].Kind in [tkAnd, tkOr];
+  d := 0;
+  j := k + 1;
+  while (j < e - 1) and not Result do
+  begin
+    if Tokens[j].Kind in [tkBegin, tkLBrack, tkLParen] then Inc(d)
+    else if Tokens[j].Kind in [tkEnd, tkRBrack, tkRParen] then Dec(d)
+    else if d = 0 then
+      if (Tokens[j].Kind = tkIdent) and PyNcIs(j, 'lambda') then Exit
+      else
+        Result := (Tokens[j].Kind in [tkNot, tkIn, tkEq, tkNeq, tkLt, tkLe, tkGt, tkGe, tkAnd, tkOr, tkIf]) or
+                  ((Tokens[j].Kind = tkIdent) and PyNcIs(j, 'is'));
+    Inc(j);
+  end;
+end;
 
 function PyInferExprType(startIdx, endIdx: Integer): TTypeKind;
 begin
@@ -9103,7 +9134,9 @@ begin
         if ((Result = tyUnknown) and (PyNumeric(ternTk) or TypeIsPromoInt(ternTk) or
              (ternTk in [tyBoolean, tyString, tyAnsiString]))) or
            ((ternTk = tyUnknown) and (PyNumeric(Result) or TypeIsPromoInt(Result) or
-             (Result in [tyBoolean, tyString, tyAnsiString]))) then
+             (Result in [tyBoolean, tyString, tyAnsiString]))) or
+           ((ternTk = tyUnknown) and (Result = tyClass) and      { `[1] and b` }
+            (Tokens[startIdx].Kind in [tkLBrack, tkBegin, tkLParen])) then
         begin
           Result := tyVariant;
           PyInferLastCi := -1;
@@ -9166,7 +9199,9 @@ begin
         if ((Result = tyUnknown) and (PyNumeric(ternTk) or TypeIsPromoInt(ternTk) or
              (ternTk in [tyBoolean, tyString, tyAnsiString]))) or
            ((ternTk = tyUnknown) and (PyNumeric(Result) or TypeIsPromoInt(Result) or
-             (Result in [tyBoolean, tyString, tyAnsiString]))) then
+             (Result in [tyBoolean, tyString, tyAnsiString]))) or
+           ((ternTk = tyUnknown) and (Result = tyClass) and      { `[1] and b` }
+            (Tokens[startIdx].Kind in [tkLBrack, tkBegin, tkLParen])) then
         begin
           Result := tyVariant;
           PyInferLastCi := -1;
@@ -9615,6 +9650,21 @@ begin
       Inc(i);
       Continue;
     end;
+    { `(not {1: 2}) + b`, `(x in [1, 2]) + 1`: what is in the brackets answers
+      as a whole, a truth value counts as a number }
+    if (Tokens[i].Kind = tkLParen) and
+       ((i = startIdx) or not (Tokens[i - 1].Kind in [tkIdent, tkRParen, tkRBrack, tkString])) then
+      if PyGroupHasLogic(i, endIdx) then
+      begin
+        k2 := PyEndOfGroup(i, endIdx);
+        tk := PyInferExprType(i + 1, k2 - 1);
+        if tk = tyBoolean then tk := tyInt64;
+        if tk <> tyClass then PyInferLastCi := -1;
+        if (k2 < endIdx) and (Tokens[k2].Kind in [tkAnd, tkOr]) then tk := tyVariant;
+        Result := PyWidenArith(Result, tk);
+        i := k2;
+        Continue;
+      end;
     if ((Tokens[i].Kind = tkLBrack) or (Tokens[i].Kind = tkBegin)) and
        (i > startIdx) and
        not (Tokens[i - 1].Kind in [tkIdent, tkRParen, tkRBrack, tkString]) then
@@ -16099,8 +16149,8 @@ begin
   end;
   { `x * isinstance(y, int)`: as an operand of * // ** too }
   if PyExprMode and (TokPos < TokCount) and (Tokens[TokPos].Kind = tkLParen) then
-    if PyIsIdent('isinstance') then begin PyParseIsinstance; LastExprTk := IntToTypeKind(ASTTk[CurASTNode]); Result := True; Exit; end
-    else if PyIsIdent('issubclass') then begin PyParseIssubclass; LastExprTk := IntToTypeKind(ASTTk[CurASTNode]); Result := True; Exit; end;
+    if PyIsIdent('isinstance') then begin PyParseIsinstance; PyBoolSubscript; LastExprTk := IntToTypeKind(ASTTk[CurASTNode]); Result := True; Exit; end
+    else if PyIsIdent('issubclass') then begin PyParseIssubclass; PyBoolSubscript; LastExprTk := IntToTypeKind(ASTTk[CurASTNode]); Result := True; Exit; end;
   if PyExprMode and PyIsIdent('lambda') then
   begin
     PyParseLambdaStub;
@@ -19819,6 +19869,45 @@ begin
   ASTIVal[PyNotSubscriptableNode] := procIdx;
   ASTTk[PyNotSubscriptableNode] := Ord(tyInt64);
   ASTLeft[PyNotSubscriptableNode] := a0;
+end;
+
+{ ...and the key is worked out before that: call is the one of PyNotSubscriptable }
+function PyNotSubscrKey(call, key: Integer): Integer;
+var a: Integer;
+begin
+  Result := call;
+  if (call < 0) or (key < 0) then Exit;
+  if ASTKind[key] in [AN_INT_LIT, AN_STR_LIT, AN_IDENT] then Exit;
+  if FindProc('PyNotSubscriptableK') < 0 then Exit;
+  key := PyForceVariant(key);
+  a := AllocNode(AN_ARG);
+  ASTLeft[a] := key;
+  ASTRight[a] := ASTLeft[call];
+  ASTLeft[call] := a;
+  ASTIVal[call] := FindProc('PyNotSubscriptableK');
+end;
+
+{ isinstance(x, t)[k]: a bool has no items }
+procedure PyBoolSubscript;
+var key, lit, a: Integer;
+begin
+  if CurTok.Kind <> tkLBrack then Exit;
+  Next;
+  key := PyForceVariant(PyParseSubscriptKey);
+  Expect(tkRBrack, ']');
+  lit := AllocNode(AN_STR_LIT);
+  ASTSOffset[lit] := StoredName('bool');
+  ASTSLen[lit] := 4;
+  ASTTk[lit] := Ord(tyString);
+  a := AllocNode(AN_ARG);
+  ASTLeft[a] := lit; ASTRight[a] := -1;
+  lit := a;
+  a := AllocNode(AN_ARG);
+  ASTLeft[a] := key; ASTRight[a] := lit;
+  CurASTNode := AllocNode(AN_CALL);
+  ASTIVal[CurASTNode] := FindProc('PyNotSubscriptableK');
+  ASTTk[CurASTNode] := Ord(tyInt64);
+  ASTLeft[CurASTNode] := a;
 end;
 
 { A run-time error call that NAMES THE CLASS — PyNoSetitemError /
@@ -36193,6 +36282,17 @@ begin
     borrow (IRNodeYieldsOwnedRef's note). The assignment lowering still takes
     every class-typed call as owned, so `t = s.add(k)` has the same flaw;
     nobody writes that, and everyone writes `s.add(k)`. }
+  { `f() == 3`, `-f()`, `not f()` on a line of its own: no code came of an
+    operator whose value nobody reads, nor of the calls below it }
+  if Result >= 0 then
+    if ASTKind[Result] in [AN_BINOP, AN_NOT, AN_NEG] then
+    begin
+      discNew := Result;
+      discSym := AllocNode(AN_ARG);
+      node := PyOperandFirst(discNew, discSym);
+      if node <> discSym then Result := ASTLeft[node];
+      Exit;
+    end;
   if (Result >= 0) and PyCallYieldsOwnedObj(Result) then
   begin
     discNew := Result;         { the call whose value is dropped }
@@ -42603,7 +42703,11 @@ begin
     ASTRight[cmpNode] := PyMakeIdent(nSym)
   else if not isIter then
   begin
-    lenNode := PyCallMeth1(ci, PySeqLenMethod(ci), PyMakeIdent(cSym), -1);
+    lenNode := -1;
+    { a set says so when its size has changed }
+    if PySeqLenMethod(ci) = 'count' then
+      if FindUMeth(ci, 'loop_count') >= 0 then lenNode := PyCallMeth1(ci, 'loop_count', PyMakeIdent(cSym), PyMakeIdent(nSym));
+    if lenNode < 0 then lenNode := PyCallMeth1(ci, PySeqLenMethod(ci), PyMakeIdent(cSym), -1);
     if lenNode < 0 then
     begin
       { Name the method the READER would add. A class with __getitem__ and no
@@ -49738,6 +49842,16 @@ begin
     Next;
     PyParseBoolExpr;
     asrtCond := PyMakeTruthy(CurASTNode);
+    if IntToTypeKind(ASTTk[asrtCond]) <> tyBoolean then
+    begin
+      { a number as it is: `not 3` is -4, and the low byte of 256 is 0 }
+      asrtA1 := AllocNode(AN_BINOP);
+      ASTIVal[asrtA1] := Ord(tkNeq);
+      ASTLeft[asrtA1] := asrtCond;
+      ASTRight[asrtA1] := PyMakeIntLit(0);
+      ASTTk[asrtA1] := Ord(tyBoolean);
+      asrtCond := asrtA1;
+    end;
     if (CurTok.Kind = tkComma) and
        not ((Tokens[TokPos].Kind = tkString) and
             (Tokens[TokPos + 1].Kind in [tkNewline, tkSemicolon, tkDedent, tkEOF])) then
@@ -72968,7 +73082,7 @@ end;
 procedure PyAllocModuleGlobals;
 const PY_ALLOCMOD_MAXDEPTH = 255;
 var i, j, k, depth, idx, ci, pci: Integer; nm: AnsiString;
-    usedEarlier, pendingDef, pendingShadow, group, outgrown: Boolean;
+    defAbove, usedEarlier, pendingDef, pendingShadow, group, outgrown: Boolean;
     inDefStack: array[0..PY_ALLOCMOD_MAXDEPTH] of Boolean;
     shadowStack: array[0..PY_ALLOCMOD_MAXDEPTH] of Boolean;
     { opq[d]: the suite at depth d is a def or class body (or inside one), so an
@@ -73101,6 +73215,15 @@ begin
           end;
         end;
         outgrown := PyModVarOutgrown(nm, i);
+        { `def a(..)` above `a = [5]`: it holds the function first, and a lambda
+          on the way reads it }
+        defAbove := False;
+        for j := PyScanLo to i - 2 do
+          if (Tokens[j].Kind = tkFunction) and PyNcIs(j + 1, nm) then
+            if (PySubDefAround(j, PyScanLo) < 0) and not PySubInClassBody(j, PyScanLo) then defAbove := True;
+        if defAbove and not usedEarlier then
+          for j := PyScanLo to i - 2 do
+            if (Tokens[j].Kind = tkIdent) and PyNcIs(j, 'lambda') then begin usedEarlier := True; Break; end;
         if usedEarlier or outgrown then
         begin
           { The pre-created symbol is what the assignment below then STORES
@@ -73125,6 +73248,7 @@ begin
           pci := PyFindConstraint(nm);
           { what a tuple, a `for` or an `as` puts there is known when it is }
           group := (Tokens[i + 1].Kind <> tkAssign) or PyTokBindsName(i, False) or PyIsModuleUnpackTarget(nm);
+          if defAbove then group := True;
           if not group and not outgrown and (pci >= 0) and (PyLocals[pci].TypeKind = tyClass) and
              (PyLocals[pci].RecCi >= 0) then
           begin
@@ -75378,7 +75502,7 @@ begin
         begin
           { declares only __setitem__: a READ has no getter, and CPython raises
             at RUN time — the same trade the named path makes }
-          node := PyNotSubscriptableNode(ci);
+          node := PyNotSubscrKey(PyNotSubscriptableNode(ci), margIdx);
           if node < 0 then Error('Nil Python: pylib (not-subscriptable) not loaded');
           tk := tyInt64; recId := REC_NONE;
           CurASTNode := node;
@@ -77645,11 +77769,11 @@ begin
           end;
           if (i < TokCount) and (Tokens[i].Kind = tkAssign) then isAssign := True;
           Next;                     { consume '[' }
-          PyParseSubscriptKey;      { the key is still evaluated, as Python does }
+          i := PyParseSubscriptKey;      { the key is still evaluated, as Python does }
           Expect(tkRBrack, ']');
           if not isAssign then
           begin
-            node := PyNotSubscriptableNode(mci);
+            node := PyNotSubscrKey(PyNotSubscriptableNode(mci), i);
             tk := tyInt64; recName := REC_NONE;
             continue;
           end;

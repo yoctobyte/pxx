@@ -1,0 +1,85 @@
+# a set that changes in its own loop; __slots__ and setattr; a zero over a large int
+def t(f):
+    try: return f()
+    except Exception as e: return type(e).__name__ + ": " + str(e)
+def a(s, f):
+    for k in s: f(s, k)
+    return len(s)
+print(t(lambda: a({1, 2, 3}, lambda s, k: s.add(k + 10))))
+print(t(lambda: a({1, 2, 3}, lambda s, k: s.discard(k))))
+print(t(lambda: a({1, 2, 3}, lambda s, k: s.clear())))
+print(t(lambda: a({1}, lambda s, k: s.discard(k))))
+print(t(lambda: a({1, 2, 3}, lambda s, k: s.add(k))))
+s = {1, 2, 3}
+def g():
+    for k in s: s.add(k + 1)
+print(t(g))
+def h():
+    return [s.add(k + 1) for k in s]
+print(t(h))
+def b():
+    for k in s:
+        s.add(100); break
+    return len(s)
+print(t(b))
+it = iter(s); next(it); s.add(77); print(t(lambda: next(it)))
+def t(f):
+    try: return f()
+    except Exception as e: return type(e).__name__ + ": " + str(e)
+class V:
+    __slots__ = ("a", "b")
+    def __init__(self): self.a = 1
+class W(V):
+    __slots__ = ("c",)
+class X(V): pass
+v = V()
+print(t(lambda: setattr(v, "c", 1)))
+n = "c"
+print(t(lambda: setattr(v, n, 1)), t(lambda: setattr(W(), n, 1)), t(lambda: setattr(W(), "d", 1)), t(lambda: setattr(X(), "d", 1)))
+def s():
+    v.zz = 3
+    return v.zz
+print(t(s))
+def s2(o):
+    o.zz = 3
+    return o.zz
+print(t(lambda: s2(v)), t(lambda: s2(X())))
+a = [0, -2**63, 7, 2**63]
+print(0 / -2**63, 0 / a[1], 0 / a[3], 0 / -5, 0 / -2**70, -0.0 / 5, 0 // -2**63, 0 % -2**63, 0.0 / a[1])
+def a(s): return s + 1
+def t(f): return f()
+print(a(1), t(lambda: a(2)))
+def u(): return a(3)
+print(u())
+a = [5]
+print(a, t(lambda: a[0]))
+def a(s): return s + 1
+print(a(3))
+a = 5
+print(a)
+def b(s): return s + 1
+print(b(3))
+b = b(1)
+print(b)
+def c(s): return s + 1
+print(c(3))
+c = lambda s: 7
+print(c(1))
+def d(s): return s + 1
+print(d(3))
+d = None
+print(d)
+def e(s): return s + 1
+print(e(3))
+for e in [1, 2]: pass
+print(e)
+def a(s): return s + 1
+def u(): return a(3)
+print(u())
+a = 5
+print(a)
+
+def a9(s): return s + 1
+print(a9(3), (lambda: a9(4))())
+a9 = [5]
+print(a9)

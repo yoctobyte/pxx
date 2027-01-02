@@ -357,6 +357,7 @@ type
       Python's own `l.count(v)` counts OCCURRENCES of a value. Overloaded rather
       than renamed because the corpus writes both. }
     function count: Integer; overload;
+    function loop_count(n0: Integer): Integer;   { the length, in a `for` that began with n0 items }
     function count(const v: Variant): Integer; overload;
     { Python's list.index / list.remove: both find the FIRST element equal to
       v, by PyVarEq — the same content rule count() and `in` already use. index
@@ -3130,6 +3131,7 @@ function pyaugfloormod_v(const a: Variant; const b: Variant): Variant;
   both sides through int() and are DISTINCT from pyand_v/pyor_v (those are the
   boolean `and`/`or`; these are `&`/`|`). pycmp_v returns -1/0/1 with Python
   cross-type numeric rules; pyeq_v is value equality across tags. }
+function PyNotSubscriptableK(const key: Variant; const clsName: AnsiString): Int64;
 function pyadd_v(const a: Variant; const b: Variant): Variant;
 function pyaugadd_v(const a: Variant; const b: Variant): Variant;
 function pyselfadd_v(const a: Variant; const b: Variant): Variant;
@@ -7970,6 +7972,47 @@ begin
   Result := True;
 end;
 
+{ Do the __slots__ of cls and of all above it leave no place for name? }
+function PyClsSlotted(cls: PClassRTTI; const name: AnsiString): Boolean;
+var v, e: Variant; c: Variant; l: TPyList; i: Integer; any: Boolean; k: Int64; nm: AnsiString;
+begin
+  Result := False;
+  if PyClsAttrSlotOf(Pointer(cls), '__slots__', k) = nil then Exit;
+  any := False;
+  while cls <> nil do
+  begin
+    nm := cls^.NamePtr^;
+    if (nm = 'TObject') or (nm = 'TPyList') or (nm = 'TPyDict') or (nm = '_pxxstr') or (nm = '_pxxint') or (nm = '_pxxfloat') then Break;
+    { several bases in one: not followed }
+    if PInt64(NativeInt(cls) + 112)^ and $FFFFFF <> 0 then Exit;
+    if PyClsAttrAddrStore.indexof(PyDynAttrKey(Pointer(cls), '__slots__')) < 0 then Exit;
+    PPyVarRec(@c)^.VType := 11;
+    PPyVarRec(@c)^.Payload := Int64(NativeInt(cls));
+    v := pydynattr_look(c, '__slots__');
+    any := True;
+    if pyvartag(v) = 7 then
+    begin
+      if not (TObject(pyvarobj(v)) is TPyList) then Exit;
+      l := TPyList(pyvarobj(v));
+      for i := 0 to l.count - 1 do
+      begin
+        e := l.at(i);
+        if pyvartag(e) <> 6 then begin if pyvartag(e) <> 5 then Exit; end;
+        nm := pystr_of(e);
+        if (nm = name) or (nm = '__dict__') then Exit;
+      end;
+    end
+    else if (pyvartag(v) = 6) or (pyvartag(v) = 5) then
+    begin
+      nm := pystr_of(v);
+      if (nm = name) or (nm = '__dict__') then Exit;
+    end
+    else Exit;
+    cls := PClassRTTI(cls^.ParentRTTI);
+  end;
+  Result := any;
+end;
+
 procedure pydynattr_set(obj: Pointer; const name: AnsiString; const val: Variant);
 begin
   if PySlotDescrs and (obj <> nil) then
@@ -8019,6 +8062,9 @@ begin
     PySetDict(obj, val);
     Exit;
   end;
+  if (name[1] <> '_') and PyClsSlotted(GetInstanceRTTI(obj), name) then
+    raise AttributeError.Create('''' + PyObjTypeName(obj) + ''' object has no attribute ''' + name
+      + ''' and no __dict__ for setting new attributes');
   PyDynAttrNameSeen[PyDynAttrNameSlot(name)] := 1;   { BEFORE the store: see PyDynAttrNameSeen }
   PyDynAttrsNew(obj).store(name, val);
 end;
@@ -13531,6 +13577,13 @@ end;
 function TPyList.count: Integer;
 begin
   Result := FLen;
+end;
+
+function TPyList.loop_count(n0: Integer): Integer;
+begin
+  Result := FLen;
+  if (Result <> n0) and (FKind = PYSEQ_SET) then
+    raise RuntimeError.Create('Set changed size during iteration');
 end;
 
 { len() on a str. Same name as the list one — plain overloading inside a single
@@ -21363,6 +21416,12 @@ begin
   PyNotSubscriptable := 0;   { unreachable }
 end;
 
+{ ...behind the key, which is worked out first }
+function PyNotSubscriptableK(const key: Variant; const clsName: AnsiString): Int64;
+begin
+  PyNotSubscriptableK := PyNotSubscriptable(clsName);
+end;
+
 { A call that is STATICALLY invalid -- `s.init(m, baudrate=5)` where m already
   filled baudrate. CPython raises TypeError when such a call RUNS, and only
   then, so a driver that spells one in a branch it never takes (st7789's
@@ -21876,7 +21935,12 @@ begin
   neg := (pycmp_v(a, Int64(0)) < 0) <> (pycmp_v(b, Int64(0)) < 0);
   x := pyabs_v(a);
   y := pyabs_v(b);
-  if pycmp_v(x, Int64(0)) = 0 then begin Result := 0.0; Exit; end;
+  if pycmp_v(x, Int64(0)) = 0 then
+  begin
+    Result := 0.0;
+    if neg then Result := -Result;
+    Exit;
+  end;
   { the quotient of x * 2^s has 56 or 57 bits: the 53 kept, and enough below
     for the rounding once the lowest says whether anything was left over }
   s := 56 - Integer(pyint_bit_length(x) - pyint_bit_length(y));
@@ -23444,6 +23508,12 @@ begin
     raise TypeError.Create('unsupported operand type(s) for +: ' + Chr(39) +
                            pytype_name_v(a) + Chr(39) + ' and ' + Chr(39) +
                            'str' + Chr(39));
+  if pa^.VType = 7 then
+    if TObject(pyvarobj(a)) is TPyList then
+      if (TPyList(pyvarobj(a)).FKind = PYSEQ_LIST) or (TPyList(pyvarobj(a)).FKind = PYSEQ_TUPLE) then
+        raise TypeError.Create('can only concatenate ' + pytype_name_v(a) + ' (not "' + pytype_name_v(b) + '") to ' + pytype_name_v(a));
+  if (pa^.VType = 7) or (pb^.VType = 7) then
+    raise TypeError.Create('unsupported operand type(s) for +: ''' + pytype_name_v(a) + ''' and ''' + pytype_name_v(b) + '''');
   if PyVarIsFloat(pa) or PyVarIsFloat(pb) then
   begin
     r^.VType := 3;
@@ -31056,6 +31126,7 @@ begin
   Result := TPyIter.Create;
   Result.FKind := PYITER_K_LIST;
   Result.FSrc := l;
+  Result.FStart := l.FLen;
   PXXObjRetain(Pointer(l));
 end;
 
@@ -31506,6 +31577,7 @@ begin
   if it.FKind = PYITER_K_LIST then
   begin
     l := it.FSrc;
+    if (l <> nil) and (l.FLen <> it.FStart) then l.loop_count(it.FStart);
     if (l = nil) or (it.FPos >= l.count) then begin it.FEnd := True; Exit; end;
     it.FBox.put(0, l.at(it.FPos));
     Inc(it.FPos);
@@ -31842,8 +31914,9 @@ begin
   begin
     l := it.FSrc;
     {$ifdef PXX_THREADSAFE}
-    if PyThreadsOn then if PyListEnter(l) then begin Result := pyiter_has(it); PyListLeave(l); Exit; end;
+    if PyThreadsOn then if PyListEnter(l) then begin try Result := pyiter_has(it); finally PyListLeave(l); end; Exit; end;
     {$endif}
+    if (l <> nil) and (l.FLen <> it.FStart) then l.loop_count(it.FStart);
     if (l = nil) or (it.FPos >= l.count) then begin it.FEnd := True; Exit; end;
     { slot to slot: `put(0, l.at(pos))` made a Variant temporary between
       them, one more retain and release per element of every `for` over a

@@ -6415,6 +6415,18 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_b89_178_1_26 | diff -u test/test_nilpy_a_class_decorator_of_another_module_stores_operators.expected -
 	./$(COMPILER) test/test_nilpy_a_def_named_repr_as_a_value.npy $(TESTTMP)/test_nilpy_b89_179_1_26
 	$(TESTTMP)/test_nilpy_b89_179_1_26 | diff -u test/test_nilpy_a_def_named_repr_as_a_value.expected -
+	./$(COMPILER) test/test_nilpy_a_call_whose_value_nobody_reads.npy $(TESTTMP)/test_nilpy_b89_180_1_26
+	$(TESTTMP)/test_nilpy_b89_180_1_26 | diff -u test/test_nilpy_a_call_whose_value_nobody_reads.expected -
+	./$(COMPILER) test/test_nilpy_an_operator_on_a_line_of_its_own.npy $(TESTTMP)/test_nilpy_b89_181_1_26
+	$(TESTTMP)/test_nilpy_b89_181_1_26 | diff -u test/test_nilpy_an_operator_on_a_line_of_its_own.expected -
+	./$(COMPILER) test/test_nilpy_assert_of_a_number.npy $(TESTTMP)/test_nilpy_b89_182_1_26
+	$(TESTTMP)/test_nilpy_b89_182_1_26 | diff -u test/test_nilpy_assert_of_a_number.expected -
+	./$(COMPILER) test/test_nilpy_an_index_into_what_has_none.npy $(TESTTMP)/test_nilpy_b89_183_1_26
+	$(TESTTMP)/test_nilpy_b89_183_1_26 | diff -u test/test_nilpy_an_index_into_what_has_none.expected -
+	./$(COMPILER) test/test_nilpy_a_bracketed_condition_in_a_field_s_value.npy $(TESTTMP)/test_nilpy_b89_184_1_26
+	$(TESTTMP)/test_nilpy_b89_184_1_26 | diff -u test/test_nilpy_a_bracketed_condition_in_a_field_s_value.expected -
+	./$(COMPILER) test/test_nilpy_a_set_that_changes_in_its_own_loop.npy $(TESTTMP)/test_nilpy_b89_185_1_26
+	$(TESTTMP)/test_nilpy_b89_185_1_26 | diff -u test/test_nilpy_a_set_that_changes_in_its_own_loop.expected -
 	./$(COMPILER) --native-int test/test_nilpy_native_int_option.npy $(TESTTMP)/test_nilpy_b89_164_1_26
 	$(TESTTMP)/test_nilpy_b89_164_1_26 | diff -u test/test_nilpy_native_int_option.expected -
 	./$(COMPILER) --native-int --target=wasm32 -Futest/nilpy_units test/test_nilpy_native_int_option.npy $(TESTTMP)/native_int.wasm > /dev/null
