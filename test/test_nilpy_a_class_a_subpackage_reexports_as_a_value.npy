@@ -1,0 +1,19 @@
+# `import pkg`, then pkg.part.Kind as a value, where part/__init__ has the class
+# from a module of its own (httpcore names anyio.abc.SocketAttribute so)
+import subreexp
+
+for c in (subreexp.part.Kind, subreexp.part.Other, subreexp.part.Own, subreexp.part.set_up):
+    print(c.__name__, c().__class__ is c)
+print(subreexp.part.Other.raw, subreexp.part.set_up.n, isinstance(subreexp.part.Other(), subreexp.part.Kind))
+subreexp.part.Kind.raw = 11
+
+
+def kind():
+    return subreexp.part.Kind
+
+
+print(kind()().raw, subreexp.part.Other.raw, subreexp.part.f())
+try:
+    print(subreexp.part.kind)
+except AttributeError as e:
+    print(e)

@@ -243,7 +243,7 @@ _none_
 | task-a-add-fu-to-the-compiler-usage-line | A | 40 | task | One line: `-FuDIR` is missing from the compiler's own `usage:` output, so the flag that makes a third-party Python package resolvable is undiscoverable from the compiler itself. The docs half is done (doc-n-fu-is-how-a-python-package-is-found); this is the code half that ticket split off. | — |
 | task-a-devdocs-developer-is-83-unowned-pages-and-73-are-two-months-stale | A | 40 | task | devdocs/developer/ is 83 .md files that CLAUDE.md and devdocs/dev/README.md both fail to name, so no lane owns it. 73 of 83 were last touched on 2026-06-26 by the commit that CREATED the tree, and that same commit broke citations inside it: 35 of 157 distinct cited paths do not resolve, including one that points at docs/historic/ for a file the split moved to devdocs/developer/historic/. Rationale is measured, not assumed: across the whole night's audit, doc accuracy tracked WHO IS ACCOUNTABLE for a page, not how many people read it -- docs/** (owned by D, fewer readers who could check it) was more accurate than devdocs/dev/** (heavily read, unowned). | — |
 
-## backlog-nilpy (38)
+## backlog-nilpy (39)
 
 | Ticket | Track | Prio | Type | Summary | Blocked-by |
 | --- | --- | --- | --- | --- | --- |
@@ -251,6 +251,7 @@ _none_
 | addendum-the-property-warning-fires-on-the-safe-pair-and-is-silent-on-the-lethal-one | A | 50 | addendum | Addendum: the property warning fires on the SAFE pair and is silent on the lethal one | — |
 | bug-n-a-class-attribute-bound-to-a-def-that-is-defined-twice-takes-the-first | N | 25 | bug | `def f` twice in a module, then `class K: z = f`: K().z() runs the first f, or raises a TypeError about a missing argument. | — |
 | bug-n-a-descriptor-stored-over-a-class-attribute-is-read-as-itself | N | 20 | bug | `x = 1` in the class body, then `setattr(B, 'x', D())` with D a class with __get__: `b.x` gives the D object, not what its __get__ answers. | — |
+| bug-n-a-submodule-named-through-its-package-is-no-value | N | 35 | bug | pkg.sub.name works; pkg.sub alone as a value is refused, also after import pkg.sub | — |
 | bug-n-a-variant-argument-picks-the-class-overload-without-a-tag-test | N | 30 | bug | A variant argument to a typed receiver's overload set picks the CLASS overload by declaration order; ttk Notebook.select(idx) with idx from JSON raises TypeError | — |
 | bug-n-an-argument-object-dies-later-than-in-cpython | N | 25 | bug | f(C()) keeps the C in a hidden temp until its slot is reused or the scope ends; generators alone are released when the statement ends (PyHoldGenValue). | — |
 | bug-n-class-t-over-a-variable-t-inherits-from-itself | N | 25 | bug | the base name of a class line is matched without case, so t is the class T being declared | — |
@@ -1271,6 +1272,7 @@ _none_
 - [p 35] [A] bug-a-wasm32-drops-a-body-that-passes-a-static-array-to-a-function-returning-a-record
 - [p 35] [A+S] bug-a-xtensa-cpu-lx6-is-a-no-op-and-its-premise-is-wrong
 - [p 35] [B] bug-b-the-pascal-unit-dns-hides-behind-a-python-package-of-that-name
+- [p 35] [N] bug-n-a-submodule-named-through-its-package-is-no-value
 - [p 35] [N] bug-n-two-return-type-inference-passes-answer-different-kinds-for-one-def
 - [p 35] [T] bug-t-publishing-a-claim-requires-moving-the-tree-so-a-session-that-is-measuring-cannot-claim-anything
 - [p 35] [T] bug-t-stale-park-is-dominated-by-wall-ladder-tickets-that-can-never-stop-firing

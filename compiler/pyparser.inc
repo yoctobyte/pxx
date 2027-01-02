@@ -76296,7 +76296,9 @@ begin
            { `configparser.Error` beside os's `error`: asked in its own module }
            not ((PyQualNameTok = prevTok) and (PyQualNameUnit >= 0) and
                 (PyClassOfUnit(fieldName, PyQualNameUnit) = ci) and
-                PyIsExactCtorNameInUnit(fieldName, PyQualNameUnit)) then
+                { declared there, or brought there: `pkg.sub.C`, where sub has
+                  `from ._impl import C` }
+                (PyIsExactCtorNameInUnit(fieldName, PyQualNameUnit) or PyUnitBringsClass(fieldName, PyQualNameUnit))) then
           ci := -1;
         { A BUILTIN type name as a RECEIVER — `list.append(self, x)`,
           `dict.__getitem__(self, k)`: how a subclass of a builtin reaches the

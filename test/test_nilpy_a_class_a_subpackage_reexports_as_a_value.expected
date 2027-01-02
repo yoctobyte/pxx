@@ -1,0 +1,7 @@
+Kind True
+Kind True
+Own True
+set_up True
+3 1 True
+11 11 5
+module 'subreexp.part' has no attribute 'kind'
