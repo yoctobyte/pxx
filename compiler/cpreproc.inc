@@ -5114,6 +5114,7 @@ end;
   not hide it), exactly as if an #include stood there; that header also names
   its va_list `__builtin_va_list`. Once per unit, and never once <stdarg.h> is
   in (PXX_CRTL_STDARG_H). bug-c-builtin-va-list-needs-stdarg }
+const CPDumpPpMark = '#pragma pxx_preprocessed';
 var CPBuiltinVaDone: Boolean;
     CPComplexDone: Boolean;   { pxx/complex_types.h pulled (feature-c-complex-types-as-layout) }
 
@@ -5543,6 +5544,16 @@ begin
   CPCondCount := 0;
   CPBuiltinVaDone := False;
   CPComplexDone := False;
+  { --dump-pp output (compiler.pas) starts with this line: the stdarg and
+    complex blocks pulled in above their first use are in its text already,
+    without the guard macros that kept them from being pulled twice, so a
+    dump fed back as the source (test-case reduction) said "redefinition".
+    bug-cxx17-dump-pp-output-does-not-recompile-the-same }
+  if Copy(src, 1, Length(CPDumpPpMark)) = CPDumpPpMark then
+  begin
+    CPBuiltinVaDone := True;
+    CPComplexDone := True;
+  end;
   CPOnceCount := 0;
   CPActiveMacroCount := 0;
   CPPushCount := 0;

@@ -27583,6 +27583,20 @@ test-core: $(COMPILER)
 	  g++ -no-pie -o $(TESTTMP)/cx17_sso $(TESTTMP)/cx17_sso_a.o $(TESTTMP)/cx17_sso_b.o || exit 1; \
 	  tools/expect_same.sh cx17_shared_static_once "$$($(TESTTMP)/cx17_sso)" "built=2 inl=43 tm=52" || exit 1; \
 	fi
+	@# --dump-pp output compiles as the unit did (test-case reduction feeds it back):
+	@# the stdarg and complex blocks pulled in above their first use are not pulled twice
+	@if [ -d /usr/include/c++/15 ]; then \
+	    ./$(COMPILER) --cxx17 -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
+	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
+	      -I/usr/include/x86_64-linux-gnu -I/usr/include -include tools/cxx/gxx15-cxx17-predefs.h \
+	      --dump-pp test/cpp17/dump_pp_output_recompiles_as_the_unit.cpp $(TESTTMP)/cx17_dpp 2>/dev/null | grep -v '^pascal26:' > $(TESTTMP)/cx17_dpp.cpp; \
+	    ./$(COMPILER) --cxx17 -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
+	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
+	      -I/usr/include/x86_64-linux-gnu -I/usr/include -include tools/cxx/gxx15-cxx17-predefs.h \
+	      $(TESTTMP)/cx17_dpp.cpp $(TESTTMP)/cx17_dpp > $(TESTTMP)/cx17_dpp.err 2>&1 \
+	      || { echo "=== cxx17 dump_pp_output_recompiles_as_the_unit: the dump does not compile ==="; grep 'error' $(TESTTMP)/cx17_dpp.err | head -3; exit 1; }; \
+	    tools/expect_same.sh cx17_dump_pp_recompiles "$$($(TESTTMP)/cx17_dpp)" "6 4 ok" || exit 1; \
+	fi
 	@# no static_assert of an instance only a signature names: Ref<const unsigned char>'s
 	@# std::vector<T> in its signatures made std::vector<const unsigned char>, which warned
 	@if [ -d /usr/include/c++/15 ] && command -v g++ > /dev/null; then \
