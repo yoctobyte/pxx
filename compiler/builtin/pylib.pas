@@ -4102,6 +4102,8 @@ function PyMetaOver(cls: PClassRTTI): Pointer;
   __fspath__): declared only in the implementation, a Pascal program that
   uses subprocess did not compile (undefined PyFindMethByName) }
 function PyFindMethByName(cls: PClassRTTI; const nm: AnsiString): PMethInfo;
+{ ..and pyeval.pas, which sets attributes by name }
+procedure pydynattr_set_v(const v: Variant; const name: AnsiString; const val: Variant);
 function pysubclasses(const c: Variant): TPyList;
 function pycls_bases(const c: Variant; const name: AnsiString): Variant;
 procedure pyexc_ctx_on;
@@ -7980,6 +7982,9 @@ begin
 end;
 
 { Do the __slots__ of cls and of all above it leave no place for name? }
+var
+  PyClsAttrAddrStore: TPyDict;   { key -> the hidden global's address, as Int64; see PyClsAttrKindStore }
+
 function PyClsSlotted(cls: PClassRTTI; const name: AnsiString): Boolean;
 var v, e: Variant; c: Variant; l: TPyList; i: Integer; any: Boolean; k: Int64; nm: AnsiString;
 begin
@@ -9883,7 +9888,6 @@ var
     consult this; it exists for the one route that has no class index at compile
     time, a class held as a VALUE.
     bug-nilpy-class-attribute-through-a-class-reference-reads-garbage }
-  PyClsAttrAddrStore: TPyDict;   { key -> the hidden global's address, as Int64 }
   PyClsAttrKindStore: TPyDict;   { key -> Ord(TTypeKind) of that global }
 
 var PyClsLkUsed: Boolean = False;
