@@ -4746,6 +4746,9 @@ begin
     end;
     CPreprocess(Source, SourceFileDir);
     if DumpPp then begin write(Source); Halt(0); end;
+    { the C++ front end looks names up, so the overflow helper has to be there
+      before it; a C source gets it below }
+    if isCpp and (Cxx17Ast or Cxx17) then CAddOverflowHelpers(Source);
     if isCpp and Cxx17Ast then
     begin
       {$ifndef PXX_NO_CFRONT}CxxParse17(Source, inFile); CpDump;{$endif}

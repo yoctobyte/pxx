@@ -15551,7 +15551,7 @@ test-asm: $(COMPILER)
 CXX17_ROW := \
   cpp_static_namespace cpp_classes_basic cpp_multiple_inheritance cpp_object_arrays \
   cpp_copy_ctor cpp_conversion_operators cpp_operators cpp_function_templates \
-  cpp_modern_basics cpp_range_for_containers cpp_class_templates cpp17/lib_exceptions \
+  cpp_modern_basics cpp_range_for_containers cpp_class_templates cpp17/lib_exceptions cpp17/overflow_builtins \
   cpp17/twelve_hundred_chained_member_calls cpp17/glibc_streams cpp17/member_types cpp17/long_tuple \
   cpp17/string_literal_in_a_signature cpp17/auto_return cpp17/unused_classes cpp17/extern_template \
   cpp17/out_of_line_members cpp17/move_only cpp17/functional_casts cpp17/static_members \
