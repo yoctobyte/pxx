@@ -1286,12 +1286,11 @@ begin
       caller marshals SysV into a callee reading the internal convention, with
       nothing to diagnose it. Rejecting is also the only arm that can be relaxed
       later without breaking a program that compiles today. }
-    else if (not ProcConventionIsC(pi)) and (TargetArch = TARGET_XTENSA) then
+    else if TargetArch = TARGET_XTENSA then
       ErrorAt(ExportLine[i], 'exports `' + ExportName[i] +
               '`: pxx does not export routines for C callers on xtensa. Its ' +
               'convention agrees with C for word-sized arguments but is not ' +
-              'verified for 64-bit argument alignment or record results, and ' +
-              '`cdecl` selects nothing on this target')
+              'verified for 64-bit argument alignment or record results')
     else if not ProcConventionIsC(pi) then
       ErrorAt(ExportLine[i], 'exports `' + ExportName[i] +
               '`, which is not `cdecl`: it would be callable and wrong from outside ' +
