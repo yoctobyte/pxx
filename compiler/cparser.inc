@@ -24841,6 +24841,18 @@ begin
       arrLen := flatLen;
     end;
     nArrElems := 0;
+    { a declared `[0]`, or `[]` with an empty initializer `= { }`: gcc
+      gives it no elements. The storage below stays one element (no symbol
+      is zero bytes), but sizeof answers 0 (CSymZeroLen), so a loop over
+      ARRAY_SIZE runs no times. busybox volume_id_probe_all called the one
+      NULL entry of an empty probe list (blkid, findfs). Decided HERE, before
+      the pointer-array pre-scan below reads `= { }` away: a pointer array
+      (`struct platform_driver * const drivers[] = { }`, Linux's ehci-hcd on
+      x86) kept one NULL element and ehci_hcd_init registered it.
+      bug-c-an-array-with-an-empty-initializer-or-zero-length-has-one-element }
+    gZeroLen := wasArr and ((arrLen = 0) or
+                ((arrLen < 0) and (CurTok.Kind = tkAssign) and (TokPos + 1 < TokCount) and
+                 (Tokens[TokPos].Kind = tkBegin) and (Tokens[TokPos + 1].Kind = tkEnd)));
     ptrArrDeferTok := -1;
     ptrArrDeferCnt := 0;
     gPreScanInit := False;
@@ -24951,15 +24963,8 @@ begin
         nArrElems := 0;
       end;
     end;
-    { a declared `[0]`, or `[]` with an empty initializer `= { }`: gcc
-      gives it no elements. The storage below stays one element (no symbol
-      is zero bytes), but sizeof answers 0 (CSymZeroLen), so a loop over
-      ARRAY_SIZE runs no times. busybox volume_id_probe_all called the one
-      NULL entry of an empty probe list (blkid, findfs).
-      bug-c-an-array-with-an-empty-initializer-or-zero-length-has-one-element }
-    gZeroLen := wasArr and ((arrLen = 0) or
-                ((arrLen < 0) and (CurTok.Kind = tkAssign) and (TokPos + 1 < TokCount) and
-                 (Tokens[TokPos].Kind = tkBegin) and (Tokens[TokPos + 1].Kind = tkEnd)));
+    { gZeroLen is decided above, before the pointer-array pre-scan consumes
+      the initializer }
     if wasArr then
     begin
       if arrLen < 1 then
