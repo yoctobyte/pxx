@@ -27058,7 +27058,7 @@ begin
     predicate TRUE where it was falsely false -- and the code it pulls is now
     reached by the .init_array thunk below.
     bug-a-c-an-emit-obj-object-linked-into-a-non-pxx-program-never-runs-its-initialisers }
-  if CUseSystemLibs or NoDefaultRtl then Exit;
+  if CSystemLibStemSelected('c') or NoDefaultRtl then Exit;
   { A hosted windowed xtensa OBJECT always has pre-main work: environ, and the
     other objects' .init_array slots, both in __pxx_run_initializers.
     feature-xtensa-objects-run-their-initialisers }

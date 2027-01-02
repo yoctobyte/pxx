@@ -5086,7 +5086,16 @@ begin
      (lo = 'unistd') or (lo = 'wchar') or (lo = 'wctype') or
      (lo = 'arpa/inet') or (lo = 'netinet/in') or
      (lo = 'sys/socket') or (lo = 'sys/types') or
-     (lo = 'sys/_types') or (lo = 'sys/cdefs') then
+     (lo = 'sys/_types') or (lo = 'sys/cdefs') or
+     { the rest of what libc.so itself exports: with these left out,
+       --system-libs=c took stdio from the host and time(), stat() and open()
+       from crtl, whose own bridge is not there then
+       bug-c-system-libs-c-takes-some-of-libc-from-crtl }
+     (lo = 'time') or (lo = 'fcntl') or (lo = 'dirent') or (lo = 'poll') or
+     (lo = 'pwd') or (lo = 'grp') or (lo = 'termios') or (lo = 'strings') or
+     (lo = 'sys/stat') or (lo = 'sys/time') or (lo = 'sys/wait') or
+     (lo = 'sys/mman') or (lo = 'sys/ioctl') or (lo = 'sys/select') or
+     (lo = 'sys/uio') or (lo = 'sys/resource') or (lo = 'sys/utsname') then
     stem := 'c'
   else if (lo = 'math') or (lo = 'm') then
     stem := 'm'

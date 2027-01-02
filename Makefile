@@ -32914,6 +32914,9 @@ test-core: $(COMPILER)
 	  readelf -d $(TESTTMP)/csystem_libs_granular_math_b11226 | grep -q "Shared library: \\[libm.so.6\\]"; \
 	  ! readelf -d $(TESTTMP)/csystem_libs_granular_math_b11226 | grep -q "Shared library: \\[libc.so.6\\]"; \
 	fi
+	./$(COMPILER) --system-libs=c test/c_system_libs_c_takes_all_of_libc.c $(TESTTMP)/c_system_libs_c_takes_all_of_libc > /dev/null
+	$(TESTTMP)/c_system_libs_c_takes_all_of_libc | diff -u test/c_system_libs_c_takes_all_of_libc.expected -
+	./$(COMPILER) --target=i386 --system-libs=c test/c_system_libs_c_takes_all_of_libc.c $(TESTTMP)/c_system_libs_c_takes_all_of_libc_386 > /dev/null
 	./$(COMPILER) --system-libs=c test/csystem_libs_granular_libc_b113.c $(TESTTMP)/csystem_libs_granular_libc_b11326
 	@if command -v readelf >/dev/null 2>&1; then \
 	  readelf -d $(TESTTMP)/csystem_libs_granular_libc_b11326 | grep -q "Shared library: \\[libc.so.6\\]"; \

@@ -62,8 +62,8 @@ struct stat64 {
   struct timespec st_ctim;
   long      __glibc_reserved[3];
 };
-#elif defined(__i386__) && defined(__PXX_SYSTEM_LIBC__)
-/* i386 against the host's glibc (--system-libs): glibc's struct stat64,
+#elif (defined(__i386__) || defined(__arm__)) && defined(__PXX_SYSTEM_LIBC__)
+/* i386 and arm32 against the host's glibc (--system-libs): glibc's struct stat64,
    96 bytes, for BOTH names, and stat/fstat/lstat/fstatat bound to the
    stat64 symbols below. crtl's own 80-byte order went to glibc's stat, which
    writes its 88-byte 32-bit struct: S_ISDIR read st_nlink, st_size read
@@ -193,7 +193,7 @@ extern int fstatat64(int dirfd, const char *path, struct stat64 *buf, int flags)
 #define S_ISFIFO(m) (((m) & S_IFMT) == S_IFIFO)
 #define S_ISSOCK(m) (((m) & S_IFMT) == S_IFSOCK)
 
-#if defined(__i386__) && defined(__PXX_SYSTEM_LIBC__)
+#if (defined(__i386__) || defined(__arm__)) && defined(__PXX_SYSTEM_LIBC__)
 /* glibc's stat64 family, which takes the struct above (see there) */
 extern int stat(const char *path, struct stat *buf) __asm__("stat64");
 extern int fstat(int fd, struct stat *buf) __asm__("fstat64");
@@ -216,7 +216,7 @@ extern mode_t umask(mode_t mask);
    cp -r -- resolves every name through these, so a version that accepted only
    AT_FDCWD would look right in a test run from the top directory and stat the
    wrong file one level down. */
-#if defined(__i386__) && defined(__PXX_SYSTEM_LIBC__)
+#if (defined(__i386__) || defined(__arm__)) && defined(__PXX_SYSTEM_LIBC__)
 extern int fstatat(int dirfd, const char *path, struct stat *buf, int flags) __asm__("fstatat64");
 #else
 extern int fstatat(int dirfd, const char *path, struct stat *buf, int flags);

@@ -294,6 +294,9 @@ TIERS = {
         # feature-testmgr-enroll-c-cross-conformance)
         "test-c-conformance-i386", "test-c-conformance-aarch64",
         "test-c-conformance-arm32", "test-c-conformance-riscv32",
+        # arguments to glibc on i386 and arm32 under qemu; in no tier until
+        # 2027-01-02, so its compile error went unseen
+        "test-c-abi-glibc-oracle",
         "test-lua-cross",
         "test-lua", "test-cjson", "test-zlib", "test-quickjs",
         # see the note in `limited`; fpjson is full-only because it is
