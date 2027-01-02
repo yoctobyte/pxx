@@ -3,7 +3,7 @@ slug: bug-cxx17-llvm-attributor-pair-member-type-stays-a-template-id
 track: C
 prio: 30
 type: bug
-status: backlog
+status: done
 created: 2026-12-25
 owner: unassigned
 summary: "sizeof (PotentialLLVMValuesState): SmallVectorTemplateCommon<std::pair<AA::ValueAndContext, AA::ValueScope>> cannot be laid out, its T a template-id never resolved"
@@ -94,3 +94,10 @@ CxtClassOf-only wrapper (no subst): set_size back as well. Any instantiation fro
 746adc4752 (a failing layout resolves concrete template-id bases and retries) gets AttributorAttributes past "cannot lay out class IRAttribute". With one more retry (when a failure memoized while a base could not be laid out, the bases now lay out: reset the memo and lay out again, not landed) AAAlign lays out too, and the unit is back at SmallVector.h:1026 set_size. The candidate there is `SmallVectorBase<std::conditional_t<...>>::set_size`: an instance whose argument is still the alias template-id SmallVectorSizeType<T>, made while sizeof (T) (a std::pair<...>) was not known. It is a class of its own, not the SmallVectorBase<unsigned> the object derives from. A way out would be to map an instance whose arguments now resolve differently to the instance of the resolved arguments wherever a base is followed (CxtBaseClassOf) and in member lookup. Not tried.
 
 Tried (wip/stale-instance-freshen.patch: CxtFreshInstance, used in CxtBaseClassOf and in CxsPrepClass's base loop, plus the AAAlign memo retry): AAAlign lays out, but the set_size candidate is still SmallVectorBase<conditional_t<...>>. The member is reached through some other base walk; not found yet.
+
+## Closed 2027-01-02: no longer reproduces
+
+The three-line repro compiles (rc 0) with master af480d3e8d and with
+claude/tlsimport, and so does the whole Attributor.cpp (43 s, 0.9 GB
+peak). Fixed on the way by the set_size / CxtFindInstance change
+(8810a56167) or an earlier one; not bisected.
