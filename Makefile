@@ -31482,6 +31482,24 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_an_index_on_lowercase | diff -u test/test_an_index_on_lowercase.expected -
 	./$(COMPILER) test/test_own_routine_below_named_like_a_runtime_helper.pas $(TESTTMP)/test_own_routine_below_named_like_a_runtime_helper > /dev/null
 	$(TESTTMP)/test_own_routine_below_named_like_a_runtime_helper | diff -u test/test_own_routine_below_named_like_a_runtime_helper.expected -
+	./$(COMPILER) test/test_local_types_constants_and_on_variables.pas $(TESTTMP)/test_local_types_constants_and_on_variables > /dev/null
+	$(TESTTMP)/test_local_types_constants_and_on_variables | diff -u test/test_local_types_constants_and_on_variables.expected -
+	./$(COMPILER) test/test_members_locals_and_overloads_by_scope.pas $(TESTTMP)/test_members_locals_and_overloads_by_scope > /dev/null
+	$(TESTTMP)/test_members_locals_and_overloads_by_scope | diff -u test/test_members_locals_and_overloads_by_scope.expected -
+	./$(COMPILER) test/test_a_field_named_like_an_inherited_default_property.pas $(TESTTMP)/test_a_field_named_like_an_inherited_default_property > /dev/null
+	$(TESTTMP)/test_a_field_named_like_an_inherited_default_property | diff -u test/test_a_field_named_like_an_inherited_default_property.expected -
+	./$(COMPILER) test/test_a_member_of_another_kind_hides_the_inherited_one.pas $(TESTTMP)/test_a_member_of_another_kind_hides_the_inherited_one > /dev/null
+	$(TESTTMP)/test_a_member_of_another_kind_hides_the_inherited_one | diff -u test/test_a_member_of_another_kind_hides_the_inherited_one.expected -
+	./$(COMPILER) test/test_members_private_to_another_unit.pas $(TESTTMP)/test_members_private_to_another_unit > /dev/null
+	$(TESTTMP)/test_members_private_to_another_unit | diff -u test/test_members_private_to_another_unit.expected -
+	./$(COMPILER) test/test_a_strict_private_field_named_like_an_inherited_one.pas $(TESTTMP)/test_a_strict_private_field_named_like_an_inherited_one > /dev/null
+	$(TESTTMP)/test_a_strict_private_field_named_like_an_inherited_one | diff -u test/test_a_strict_private_field_named_like_an_inherited_one.expected -
+	./$(COMPILER) test/test_writing_past_a_member_private_to_another_unit.pas $(TESTTMP)/test_writing_past_a_member_private_to_another_unit > /dev/null
+	$(TESTTMP)/test_writing_past_a_member_private_to_another_unit | diff -u test/test_writing_past_a_member_private_to_another_unit.expected -
+	./$(COMPILER) test/test_a_published_propertys_accessor_and_a_descendants_field.pas $(TESTTMP)/test_a_published_propertys_accessor_and_a_descendants_field > /dev/null
+	$(TESTTMP)/test_a_published_propertys_accessor_and_a_descendants_field | diff -u test/test_a_published_propertys_accessor_and_a_descendants_field.expected -
+	./$(COMPILER) test/test_rposex_offsets_past_the_end.pas $(TESTTMP)/test_rposex_offsets_past_the_end > /dev/null
+	$(TESTTMP)/test_rposex_offsets_past_the_end | diff -u test/test_rposex_offsets_past_the_end.expected -
 	! ./$(COMPILER) test/test_an_address_assigned_to_a_record_error.pas $(TESTTMP)/test_an_address_assigned_to_a_record_error > $(TESTTMP)/test_an_address_assigned_to_a_record_error.log 2>&1
 	test "$$(grep -c "cannot assign an address" $(TESTTMP)/test_an_address_assigned_to_a_record_error.log)" = 3
 	./$(COMPILER) test/test_interfaces_generics_finally_and_variants_with_short_strings.pas $(TESTTMP)/test_interfaces_generics_finally_and_variants_with_short_strings > /dev/null

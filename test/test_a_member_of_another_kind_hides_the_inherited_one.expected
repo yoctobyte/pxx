@@ -1,0 +1,8 @@
+inT 300 const FF 105 m2T kk cv
+inT 300 const FF 105 m2T kk cv
+inU 300 const FF 105 m2T kk cv
+105 105 105 5 200 201 1 3
+cp 105
+wp 300 const FF 105 wm kk cv
+wpwm 2 106
+108wpwp

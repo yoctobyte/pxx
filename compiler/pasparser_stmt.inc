@@ -4699,7 +4699,7 @@ begin
       if HiddenByDeclOrder(CurTok.SVal) then
         Error('for counter is a global declared later — declare it before use, or add a local')
       else
-      if (CurSelfClass >= REC_UCLASS_BASE) and (FindUField(CurSelfClass - REC_UCLASS_BASE, CurTok.SVal) >= 0) then
+      if (CurSelfClass >= REC_UCLASS_BASE) and (FindUField(SelfMemberCi(CurTok.SVal), CurTok.SVal) >= 0) then
         Error('a for counter must be a local or global variable, not a field')
       else
         Error('for: undefined');
@@ -4943,7 +4943,7 @@ begin
       if (CurSelfClass >= REC_UCLASS_BASE) and (CurProc >= 0) and (Procs[CurProc].ParamCount > 0)
          and (TokPos < TokCount) and (Tokens[TokPos].Kind = tkDo) then
       begin
-        selfClassCi := CurSelfClass - REC_UCLASS_BASE;
+        selfClassCi := SelfMemberCi(CurTok.SVal);
         fldIdx := FindUField(selfClassCi, CurTok.SVal);
         if fldIdx >= 0 then
         begin

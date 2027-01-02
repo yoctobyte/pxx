@@ -126,22 +126,26 @@ function WithMemberHidden(ci: Integer; const nm: AnsiString): Boolean;
   such a name on to the scope outside, as FPC does. `with r do OnNull := @NullV`
   took r's own protected NullV.
   bug-p-a-with-binds-a-private-member-of-its-operand }
-var m, d: Integer;
+var m, d: Integer; hid: Boolean;
 begin
   WithMemberHidden := False;
   if (ci < 0) or not PasSourceNow then Exit;
+  if ClassHelperRecFor(REC_UCLASS_BASE + ci, nm) <> REC_UCLASS_BASE + ci then Exit;
+  { one that may be seen, of any kind, is enough }
+  hid := False;
   m := FindUField(ci, nm);
-  if m >= 0 then begin WithMemberHidden := not MemberVisHere(FieldDeclClass(m), UFldVis[m]); Exit; end;
+  if m >= 0 then begin hid := not MemberVisHere(FieldDeclClass(m), UFldVis[m]); if not hid then Exit; end;
   m := FindUProp(ci, nm);
   if m >= 0 then
   begin
     d := ci;
     while (d >= 0) and ((m < UClsPBase[d]) or (m >= UClsPBase[d] + UClsPCount[d])) do d := UClsParent[d];
-    WithMemberHidden := not MemberVisHere(d, UPropVis[m]);
-    Exit;
+    hid := not MemberVisHere(d, UPropVis[m]);
+    if not hid then Exit;
   end;
   m := FindUMeth(ci, nm);
-  if m >= 0 then WithMemberHidden := not MemberVisHere(MethDeclClass(m), UMthVis[m]);
+  if m >= 0 then hid := not MemberVisHere(MethDeclClass(m), UMthVis[m]);
+  WithMemberHidden := hid;
 end;
 
 function ClassBodyTakesName(const nm: AnsiString): Boolean;
@@ -214,17 +218,17 @@ function FindClassVar(ci: Integer; const name: AnsiString): Integer;
 { Class-variable lookup by (class ci, name), walking up the parent chain so a
   subclass sees an inherited `class var`. Returns the backing global var sym idx,
   or -1. }
-var i, cur: Integer; lo: AnsiString;
+var i, cur, ci0: Integer; lo: AnsiString;
 begin
   Result := -1;
   lo := ULower(name);
-  cur := ci;
+  cur := ci; ci0 := ci;
   while cur >= 0 do
   begin
     for i := 0 to ClassVarCount - 1 do
       if (ClassVarCi[i] = cur) and
          UMemberNameMatch(ClassVarNOff[i], ClassVarNLen[i], cur, name, lo) then
-      begin Result := ClassVarSym[i]; Exit; end;
+      begin if not NearerMember(ci0, cur, 4, name) then Result := ClassVarSym[i]; Exit; end;
     cur := NextInClassChain(ci, cur);
   end;
 end;
@@ -686,15 +690,15 @@ function FindClassConst(ci: Integer; const nm: AnsiString): Integer;
   ancestors) so a subclass method sees an inherited class const. Returns the
   ClassConst* registry index, or -1. Newest-first within a class so a later
   redeclaration shadows an earlier one. }
-var i, cur: Integer;
+var i, cur, ci0: Integer;
 begin
   Result := -1;
-  cur := ci;
+  cur := ci; ci0 := ci;
   while cur >= 0 do
   begin
     for i := ClassConstCount - 1 downto 0 do
       if (ClassConstCi[i] = cur) and CaseEqual(ClassConstName[i], nm) then
-        begin Result := i; Exit; end;
+        begin if not NearerMember(ci0, cur, 5, nm) then Result := i; Exit; end;
     cur := NextInClassChain(ci, cur);
   end;
 end;

@@ -6975,7 +6975,7 @@ begin
   if NilPyUserCode then Exit;
   if (CurSelfClass >= REC_UCLASS_BASE) and (Procs[CurProc].ParamCount > 0) then
   begin
-    m := FindUField(CurSelfClass - REC_UCLASS_BASE, nm);
+    m := FindUField(SelfMemberCi(nm), nm);
     if (m >= 0) and MemberVisHere(FieldDeclClass(m), UFldVis[m]) then begin Result := -1; Exit; end;
     ci := SelfMemberCi(nm);
     m := FindUMeth(ci, nm);

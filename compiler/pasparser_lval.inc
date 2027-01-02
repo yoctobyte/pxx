@@ -1112,6 +1112,21 @@ end;
   no helper claims the name), a record helper -- plain or advanced record --
   through FindHelperForType on the record. A member counts whether it is a
   method or a property, as for the dotted spelling. }
+function SeenAsAncestor(node, recId, asRec: Integer): Integer;
+{ ClassHelperRecFor sent a member lookup on recId to asRec. When that is an
+  ancestor, the nearer member of the name being private to another unit, the
+  receiver is looked at as the ancestor: a field is found by name again later.
+  bug-p-a-private-member-of-another-unit-hides-the-inherited-one }
+begin
+  Result := node;
+  if (asRec = recId) or (recId < REC_UCLASS_BASE) or (asRec < REC_UCLASS_BASE) or not PasSourceNow then Exit;
+  if (UClsHelperTk[asRec - REC_UCLASS_BASE] >= 0) or UClsIsRecord[asRec - REC_UCLASS_BASE] then Exit;
+  Result := AllocNode(AN_CLASS_CAST);
+  ASTLeft[Result] := node;
+  ASTIVal[Result] := asRec - REC_UCLASS_BASE;
+  ASTTk[Result] := Ord(tyClass);
+end;
+
 function WithHelperRecFor(recId: Integer; const name: AnsiString): Integer;
 var h: Integer;
 begin
@@ -1472,7 +1487,7 @@ begin
         Next;                         { stand on the name, as after a `.` }
         SelMemberTok := prevTok;
         tk := IntToTypeKind(ASTTk[withNode]);
-        node := ParseClassRecordSelectors(withNode, whRec, tk);
+        node := ParseClassRecordSelectors(SeenAsAncestor(withNode, recId, whRec), whRec, tk);
         SelMemberTok := -1;
         LastExprTk := tk;
         Result := node;
@@ -1811,8 +1826,24 @@ begin
       fldIdx := -1;
       if (CurSelfClass >= REC_UCLASS_BASE) and (CurProc >= 0) and (Procs[CurProc].ParamCount > 0) then
       begin
-        selfClassCi := CurSelfClass - REC_UCLASS_BASE;
+        selfClassCi := SelfMemberCi(fieldName);
         fldIdx := FindUField(selfClassCi, fieldName);
+        if PasSourceNow and (identTokIdx >= 0) and (selfClassCi <> CurSelfClass - REC_UCLASS_BASE) and
+           (UClsHelperTk[selfClassCi] < 0) then
+        begin
+          { the name is an ancestor's, see SeenAsAncestor: as `TAnc(Self).Name` }
+          node := GenMakeIdent(Procs[CurProc].Params[0].SymIdx, tyClass);
+          node := SeenAsAncestor(node, CurSelfClass, REC_UCLASS_BASE + selfClassCi);
+          TokPos := identTokIdx;
+          Next;
+          SelMemberTok := identTokIdx;
+          tk := tyClass;
+          node := ParseClassRecordSelectors(node, REC_UCLASS_BASE + selfClassCi, tk);
+          SelMemberTok := -1;
+          LastExprTk := tk;
+          Result := node;
+          Exit;
+        end;
       end;
 
       { Bare `GetInterface(IID, Obj)` inside a method — implicit Self, which is how
@@ -3593,7 +3624,9 @@ begin
       { A CLASS HELPER standing in front of the receiver's own members — see
         ClassHelperRecFor. Asked once, here, where the member name is known and
         before any of the lookups below run. }
+      helperRec := recName;
       recName := ClassHelperRecFor(recName, fieldName);
+      node := SeenAsAncestor(node, helperRec, recName);
 
       { `x.__class__.__name__`, ahead of the dynamic-attribute fallback below —
         which is what used to claim it and raise AttributeError at run time. }
@@ -6720,7 +6753,7 @@ function ParseClassRecordSelectors(node, recId: Integer; var outTk: TTypeKind): 
 var crBlob, crNode: Integer;   { class-reference ops on a chained value }
 var dfCi, dfPri, dfMmi, dfMpi, dfI, dfIdxHead, dfIdxTail: Integer;   { default property on a chained value }
     dfName: AnsiString;
-var sub, prevTok: Integer; fieldName, accName: AnsiString; tk: TTypeKind;
+var sub, prevTok, seenRec: Integer; fieldName, accName: AnsiString; tk: TTypeKind;
     frLen, frLo: Integer;
     ndFlat: Integer; ndIsND: Boolean;   { fixed N-D subscript tail — ParseNDSubscriptTail }
     ci, mmi, mpi, callN, selfArg, lastA, aSeq, aNode, aIdx, mai: Integer;
@@ -6904,7 +6937,9 @@ begin
 
       { A CLASS HELPER standing in front of the receiver's own members —
         see ClassHelperRecFor. }
+      seenRec := recId;
       recId := ClassHelperRecFor(recId, fieldName);
+      node := SeenAsAncestor(node, seenRec, recId);
       if recId >= REC_UCLASS_BASE then ci := recId - REC_UCLASS_BASE;
 
       { The class-reference OPERATIONS on a chained value: `(Data as TJSONArray).ClassType`,

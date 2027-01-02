@@ -3012,6 +3012,55 @@ begin
   if UClsCaseSensFields[ci] then UCtorName := '__init__' else UCtorName := 'create';
 end;
 
+function MemberVisHere(declCi, vis: Integer): Boolean; forward;
+
+function LevelHasOther(ci, kind: Integer; const name, lo: AnsiString): Boolean;
+{ class ci itself declares a member `name`, visible here, that is not of this
+  kind: 1 field, 2 property, 3 method, 4 class var, 5 class const }
+var i: Integer;
+begin
+  Result := True;
+  if kind <> 1 then
+    for i := UClsFBase[ci] to UClsFBase[ci] + UClsFCount[ci] - 1 do
+      if UNameMatch(UFldNOff[i], UFldNLen[i], lo) then
+        if MemberVisHere(ci, UFldVis[i]) then Exit;
+  if kind <> 2 then
+    for i := UClsPBase[ci] to UClsPBase[ci] + UClsPCount[ci] - 1 do
+      if UNameMatch(UPropNOff[i], UPropNLen[i], lo) then
+        if MemberVisHere(ci, UPropVis[i]) then Exit;
+  if kind <> 3 then
+    for i := UClsMBase[ci] to UClsMBase[ci] + UClsMCount[ci] - 1 do
+      if UNameMatch(UMthNOff[i], UMthNLen[i], lo) then
+        if MemberVisHere(ci, UMthVis[i]) then Exit;
+  if kind <> 4 then
+    for i := 0 to ClassVarCount - 1 do
+      if (ClassVarCi[i] = ci) and UNameMatch(ClassVarNOff[i], ClassVarNLen[i], lo) then
+        if MemberVisHere(ci, ClassVarVis[i]) then Exit;
+  if kind <> 5 then
+    for i := 0 to ClassConstCount - 1 do
+      if (ClassConstCi[i] = ci) and CaseEqual(ClassConstName[i], name) then
+        if MemberVisHere(ci, ClassConstVis[i]) then Exit;
+  Result := False;
+end;
+
+function NearerMember(ci, owner, kind: Integer; const name: AnsiString): Boolean;
+{ A lookup of one kind of member that began at ci found `name` in the ancestor
+  `owner`: does a class between them declare it as something else, which then
+  hides it?
+  bug-p-a-member-of-another-kind-does-not-hide-the-inherited-one }
+var lo: AnsiString;
+begin
+  Result := False;
+  if (ci = owner) or not PasSourceNow then Exit;
+  lo := ULower(name);
+  while (ci >= 0) and (ci <> owner) do
+  begin
+    if UClsCaseSensFields[ci] then Exit;
+    if LevelHasOther(ci, kind, name, lo) then begin Result := True; Exit; end;
+    ci := UClsParent[ci];
+  end;
+end;
+
 function FindUField(ci: Integer; const name: AnsiString): Integer;
 var i, base, cnt: Integer; lo, name2: AnsiString; curr: Integer; hit: Boolean;
 begin
@@ -3027,7 +3076,7 @@ begin
     while i < cnt do
     begin
       hit := UMemberNameMatch(UFldNOff[base + i], UFldNLen[base + i], curr, name, lo);
-      if hit then begin Result := base + i; Exit; end;
+      if hit then begin if not NearerMember(ci, curr, 1, name) then Result := base + i; Exit; end;
       Inc(i);
     end;
     if UClsAccPaths[curr] > 0 then
@@ -3083,7 +3132,7 @@ begin
     while i < cnt do
     begin
       hit := UMemberNameMatch(UMthNOff[base + i], UMthNLen[base + i], curr, name, lo);
-      if hit then begin Result := base + i; Exit; end;
+      if hit then begin if not NearerMember(ci, curr, 3, name) then Result := base + i; Exit; end;
       Inc(i);
     end;
     curr := UClsParent[curr];
@@ -3424,7 +3473,8 @@ begin
     i := 0;
     while i < cnt do
     begin
-      if UMemberNameMatch(UPropNOff[base + i], UPropNLen[base + i], curr, name, lo) then begin Result := base + i; Exit; end;
+      if UMemberNameMatch(UPropNOff[base + i], UPropNLen[base + i], curr, name, lo) then
+      begin if not NearerMember(ci, curr, 2, name) then Result := base + i; Exit; end;
       Inc(i);
     end;
     curr := UClsParent[curr];
@@ -3773,9 +3823,10 @@ function ClassHelperRecFor(recId: Integer; const memberName: AnsiString): Intege
   bug-p-a-generic-template-body-is-resolved-in-the-specializers-scope-not-its-own.
   frankZ's framing, recorded here because a reader who finds the four-loop note
   will otherwise take the scope question for settled. }
-var ci, hci, hm: Integer;
+var ci, hci, hm, vis: Integer; own, passed: Boolean;
 begin
   Result := recId;
+  passed := False;
   if recId < REC_UCLASS_BASE then Exit;
   ci := recId - REC_UCLASS_BASE;
   if ci >= UClsCount then Exit;
@@ -3825,12 +3876,32 @@ begin
       TBase.Own where FPC calls the helper's. The walk up is this loop's job; a
       hit counts here only when it lies in ci's own rows.
       bug-p-with-rec-do-a-helper-member-is-undefined }
+    { One that may not be seen from here -- private to another unit -- is not
+      there: the walk goes on, and a visible one further up is looked up there.
+      bug-p-a-private-member-of-another-unit-hides-the-inherited-one }
+    own := False;
+    vis := VIS_PUBLIC;
     hm := FindUMeth(ci, memberName);
-    if (hm >= UClsMBase[ci]) and (hm < UClsMBase[ci] + UClsMCount[ci]) then Exit;
-    hm := FindUField(ci, memberName);
-    if (hm >= UClsFBase[ci]) and (hm < UClsFBase[ci] + UClsFCount[ci]) then Exit;
-    hm := FindUProp(ci, memberName);
-    if (hm >= UClsPBase[ci]) and (hm < UClsPBase[ci] + UClsPCount[ci]) then Exit;
+    if (hm >= UClsMBase[ci]) and (hm < UClsMBase[ci] + UClsMCount[ci]) then begin own := True; vis := UMthVis[hm]; end;
+    if not own then
+    begin
+      hm := FindUField(ci, memberName);
+      if (hm >= UClsFBase[ci]) and (hm < UClsFBase[ci] + UClsFCount[ci]) then begin own := True; vis := UFldVis[hm]; end;
+    end;
+    if not own then
+    begin
+      hm := FindUProp(ci, memberName);
+      if (hm >= UClsPBase[ci]) and (hm < UClsPBase[ci] + UClsPCount[ci]) then begin own := True; vis := UPropVis[hm]; end;
+    end;
+    if own then
+    begin
+      if (not PasSourceNow) or (vis = VIS_PUBLIC) or MemberVisHere(ci, vis) then
+      begin
+        if passed then Result := REC_UCLASS_BASE + ci;
+        Exit;
+      end;
+      passed := True;
+    end;
     ci := UClsParent[ci];
   end;
 end;
@@ -15425,6 +15496,9 @@ begin
       Result := True;
       Exit;
     end;
+  { ...and a field, property, class var or const hides the methods too }
+  if PasSourceNow and (UClsParent[curr] >= 0) and not UClsCaseSensFields[curr] then
+    Result := LevelHasOther(curr, 3, name, lo);
 end;
 
 function PropAccessorClass(ci, pri: Integer): Integer;

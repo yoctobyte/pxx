@@ -387,7 +387,7 @@ begin
     if fIdx >= 0 then PatchDataU64(piPos + 72, UFldOff_[fIdx])
     else
     begin
-      mIdx := FindUMeth(ci, nm);
+      mIdx := FindUMeth(PropAccessorClass(ci, pri), nm);
       procs := procs + 16;
       if mIdx >= 0 then
         if UMthVirSlot[mIdx] >= 0 then
@@ -3193,7 +3193,7 @@ begin
       end
       else if UPropReadMLen[pri] > 0 then
       begin
-        mi := FindUMeth(ci, TokSliceStr(UPropReadMOff[pri], UPropReadMLen[pri]));
+        mi := FindUMeth(PropAccessorClass(ci, pri), TokSliceStr(UPropReadMOff[pri], UPropReadMLen[pri]));
         if mi >= 0 then write(' getMethProc=', UMthProc_[mi]);
       end;
       if UPropWriteFLen[pri] > 0 then
@@ -3203,7 +3203,7 @@ begin
       end
       else if UPropWriteMLen[pri] > 0 then
       begin
-        mi := FindUMeth(ci, TokSliceStr(UPropWriteMOff[pri], UPropWriteMLen[pri]));
+        mi := FindUMeth(PropAccessorClass(ci, pri), TokSliceStr(UPropWriteMOff[pri], UPropWriteMLen[pri]));
         if mi >= 0 then write(' setMethProc=', UMthProc_[mi]);
       end;
       writeln;
